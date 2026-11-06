@@ -272,8 +272,6 @@ async function fixture(
     })
     const projection: WorkspaceProjection = {
       workspaceId,
-      async applied() {},
-      async reconcile() {},
       async revoke() {
         return true
       },

@@ -26,7 +26,6 @@ import {
   projection,
   deferred,
   cleanupLifecycleFixtures,
-  reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
 const subscriptions: Array<() => void> = []
 afterEach(async () => {
@@ -65,7 +64,7 @@ describe.skipIf(process.platform === 'win32')(
         fixture({ catalogue: { bytes: Buffer.from('{}'), signature: Buffer.alloc(64) } }),
       ).rejects.toMatchObject({ code: 'unavailable' })
     })
-    it('downloads, verifies, journals, stages and checks readiness before activation and local receipt', async () => {
+    it('downloads, verifies, journals, stages and checks readiness before activation', async () => {
       const f = await fixture()
       const id = randomUUID()
       expect((await f.controller.status()).cards).toEqual([
@@ -78,24 +77,20 @@ describe.skipIf(process.platform === 'win32')(
       ])
       await f.controller.install(f.handle, 'chrome', id)
       const active = f.state.exportActivation().entries[0]!
-      expect(f.events).toEqual(['deny', 'download', 'start', 'ready', 'bind', 'receipt'])
+      expect(f.events).toEqual(['deny', 'download', 'start', 'ready'])
       expect(f.state.inspect().operations[0]!.status).toBe('completed')
-      expect(f.local.rows.get('chrome')?.installId).toBe(active.installId)
-      expect(f.state.projections(f.local.sink.workspaceId)[0]?.installId).toBe(active.installId)
       expect(f.controller.admitted(f.handle, 'chrome', active.installId)).toBe(true)
       await f.controller.install(f.handle, 'chrome', id)
       expect(f.starts()).toBe(1)
       expect(f.downloads()).toBe(1)
       expect(f.state.inspect().guards[0]!.installId).toBe(active.installId)
     })
-    it('projects a new global installation into every live workspace without a reopen', async () => {
+    it('admits a new global installation into every live workspace without a reopen', async () => {
       const f = await fixture()
       const second = projection()
       const other = await f.controller.attach(second.sink)
       await f.controller.install(f.handle, 'chrome')
       const installId = f.state.exportActivation().entries[0]!.installId
-      expect(f.state.projections(second.sink.workspaceId)[0]?.installId).toBe(installId)
-      expect(second.rows.get('chrome')?.installId).toBe(installId)
       expect(f.controller.admitted(other, 'chrome', installId)).toBe(true)
     })
     it('reads legacy skill declarations without using them as an install admission rule', async () => {
@@ -104,84 +99,51 @@ describe.skipIf(process.platform === 'win32')(
       const active = f.state.exportActivation().entries[0]!
       expect(active.pluginId).toBe('fictional-bakery')
       expect(f.starts()).toBe(1)
-      expect(f.local.rows.get('fictional-bakery')?.installId).toBe(active.installId)
+      expect(f.controller.admitted(f.handle, 'fictional-bakery', active.installId)).toBe(true)
       expect(
         await readFile(join(f.root, 'package-vault', active.release.archiveSha256, 'archive')),
       ).toEqual(f.pkg.archive)
     })
-    it('clears restored tool/UI bindings even when the global receipt still matches B', async () => {
+    it('a reattached workspace uses the current run while its old handle stays invalid', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')
-      const receipt = f.state.projections(f.local.sink.workspaceId)[0]!
+      const active = f.state.currentInstallation('chrome')!
+      const current = f.controller.agentAttachments(f.local.sink.workspaceId)[0]!.current
       await f.controller.detach(f.handle)
-      f.events.length = 0
       const fresh = await f.controller.attach(f.local.sink)
       await afterConsumerChange(f.controller, f.local.sink.workspaceId, () =>
-        f.controller.admitted(fresh, 'chrome', receipt.installId),
+        f.controller.admitted(fresh, 'chrome', active.installId),
       )
-      expect(f.events).toEqual(['revoke', 'clear', 'receipt', 'bind', 'receipt'])
-      expect(f.controller.admitted(fresh, 'chrome', receipt.installId)).toBe(true)
+      expect(f.controller.admitted(fresh, 'chrome', active.installId)).toBe(true)
+      expect(f.controller.admitted(f.handle, 'chrome', active.installId)).toBe(false)
+      expect(current()).toBe(false)
+      expect(f.starts()).toBe(1)
     })
-    it('an unproved restored binding cleanup cannot inherit an otherwise matching receipt', async () => {
+    it('a failed consumer revoke cannot retain a removed installation', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')
-      const receipt = f.state.projections(f.local.sink.workspaceId)[0]!
-      await f.controller.detach(f.handle)
+      const active = f.state.currentInstallation('chrome')!
+      const current = f.controller.agentAttachments(f.local.sink.workspaceId)[0]!.current
       f.local.failRevoke()
-      f.events.length = 0
-      const targets: Array<[string, string]> = []
-      const revoke = f.local.sink.revoke
-      f.local.sink.revoke = async (id, installId) => {
-        targets.push([id, installId])
-        return revoke(id, installId)
-      }
-      try {
-        const fresh = await f.controller.attach(f.local.sink)
-        await afterConsumerChange(f.controller, f.local.sink.workspaceId, () =>
-          f.controller
-            .consumerBindings(fresh)
-            .some((one) => one.pluginId === 'chrome' && one.state === 'failed'),
-        )
-        expect(f.events).not.toContain('bind')
-        expect(f.controller.admitted(fresh, 'chrome', receipt.installId)).toBe(false)
-        await expect(f.controller.detach(fresh)).rejects.toMatchObject({
-          code: 'cleanup-pending',
-        })
-        expect(() => f.controller.hostWorkspace(fresh)).toThrow()
-        expect(f.controller.admitted(fresh, 'chrome', receipt.installId)).toBe(false)
-        expect(f.controller.admitted(f.handle, 'chrome', receipt.installId)).toBe(false)
-        expect(f.events).not.toContain('bind')
-        expect((await f.controller.status()).cleanupPending).toContain('chrome')
-        expect(targets).toEqual([
-          ['chrome', receipt.installId],
-          ['chrome', receipt.installId],
-        ])
-        expect(f.controller.cleanForShutdown()).toBe(false)
-      } finally {
-        f.local.sink.revoke = revoke
-      }
+      await expect(f.controller.uninstall(f.handle, 'chrome')).resolves.toBeUndefined()
+      expect(f.controller.admitted(f.handle, 'chrome', active.installId)).toBe(false)
+      expect(current()).toBe(false)
+      expect(f.events).toContain('revoke')
+      expect(f.events).toContain('remove-code')
+      expect(f.state.inspect().pending).toBeNull()
+      expect((await f.controller.status()).cards[0]?.state).toBe('Available')
+      expect(f.controller.cleanForShutdown()).toBe(true)
     })
-    it('a restored workspace with no canonical receipt still clears tombstoned tool/UI origins', async () => {
+    it('a workspace reopened after removal cannot expose the removed installation', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')
+      const active = f.state.currentInstallation('chrome')!
       await f.controller.uninstall(f.handle, 'chrome')
       await f.controller.detach(f.handle)
-      expect(f.state.projections(f.local.sink.workspaceId)).toEqual([])
-      f.events.length = 0
-      const cleared = deferred<void>()
-      const applied = f.local.sink.applied
-      f.local.sink.applied = async (id, receipt) => {
-        await applied(id, receipt)
-        if (id === 'chrome' && receipt === null) cleared.resolve()
-      }
-      try {
-        await f.controller.attach(f.local.sink)
-        await cleared.promise
-      } finally {
-        f.local.sink.applied = applied
-      }
-      expect(f.events).toEqual(['revoke', 'clear', 'receipt'])
-      expect(f.state.projections(f.local.sink.workspaceId)).toEqual([])
+      const fresh = await f.controller.attach(f.local.sink)
+      expect(f.state.currentInstallation('chrome')).toBeNull()
+      expect(f.controller.admitted(fresh, 'chrome', active.installId)).toBe(false)
+      expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toEqual([])
     })
     it('removes legacy package code while preserving data for both packages and issuing no domain cleanup', async () => {
       const shown = (events: string[]) =>
@@ -212,8 +174,8 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.starts()).toBe(0)
       expect(f.state.inspect().guards).toEqual([])
     })
-    it.each(['prepared', 'staged', 'ready', 'receipted'] as const)(
-      'unwinds a failed first install at %s without leaving an active receipt',
+    it.each(['prepared', 'staged', 'ready'] as const)(
+      'unwinds a failed first install at %s without leaving an active installation',
       async (point) => {
         const f = await fixture({
           fault: (at) => {
@@ -226,11 +188,11 @@ describe.skipIf(process.platform === 'win32')(
         expect(f.state.inspect().pending).toBeNull()
         expect(f.state.exportActivation().entries).toEqual([])
         expect(f.state.inspect().guards[0]!.phase).toBe('removed')
-        expect(f.local.rows.size).toBe(0)
+        expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toEqual([])
         expect(f.events).toContain('remove-code')
       },
     )
-    it('a lost response after atomic activation retains all committed receipts and retries without allocation', async () => {
+    it('a lost response after atomic activation retains the committed installation and retries without allocation', async () => {
       const f = await fixture({
         fault(point) {
           if (point === 'activated') throw new Error('fictional response loss after commit')
@@ -239,7 +201,6 @@ describe.skipIf(process.platform === 'win32')(
       const operationId = randomUUID()
       await expect(f.controller.install(f.handle, 'chrome', operationId)).resolves.toBeUndefined()
       const active = f.state.exportActivation().entries[0]!
-      expect(f.state.projections(f.local.sink.workspaceId)[0]?.installId).toBe(active.installId)
       expect(f.controller.admitted(f.handle, 'chrome', active.installId)).toBe(true)
       const sequence = f.state.inspect().sequence
       await f.controller.install(f.handle, 'chrome', operationId)
@@ -254,19 +215,6 @@ describe.skipIf(process.platform === 'win32')(
       })
       expect(f.events.indexOf('stop')).toBeGreaterThan(f.events.indexOf('ready'))
       expect(f.state.exportActivation().entries).toEqual([])
-    })
-    it('a receipt failure aborts with the pre-reserved outcome before any activation', async () => {
-      const f = await fixture()
-      f.local.failWrite()
-      await expect(f.controller.install(f.handle, 'chrome')).rejects.toMatchObject({
-        code: 'unavailable',
-      })
-      expect(f.state.exportActivation().entries).toEqual([])
-      expect(
-        f.state.inspect().operations.map((one) => one.operation.request.consent.action),
-      ).toEqual(['install'])
-      expect(f.state.inspect().operations[0]!.status).toBe('aborted')
-      expect(f.local.rows.size).toBe(0)
     })
     it('denies before awaiting uninstall, tombstones before cleanup, and keeps mutable data', async () => {
       const f = await fixture()
@@ -539,7 +487,7 @@ describe.skipIf(process.platform === 'win32')(
       await expect(drainResult).resolves.toBeUndefined()
       expect(f.controller.cleanForShutdown()).toBe(true)
     })
-    it('offline A tool/UI bindings are cleaned on reopen before rebinding B', async () => {
+    it('a workspace returning after reinstall admits B while callbacks for A stay stale', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')
       const old = projection()
@@ -548,24 +496,21 @@ describe.skipIf(process.platform === 'win32')(
       await afterConsumerChange(f.controller, old.sink.workspaceId, () =>
         f.controller.admitted(oldHandle, 'chrome', installA.installId),
       )
-      const receiptA = old.rows.get('chrome')!
+      const currentA = f.controller.agentAttachments(old.sink.workspaceId)[0]!.current
+      expect(currentA()).toBe(true)
       await f.controller.detach(oldHandle)
       await f.controller.uninstall(f.handle, 'chrome')
       await f.controller.install(f.handle, 'chrome')
-      const receiptB = f.local.rows.get('chrome')!
-      expect(receiptB.installId).not.toBe(receiptA.installId)
-      const changes: string[] = []
-      old.sink.reconcile = async (change) => {
-        changes.push(change.receipt ? 'bind' : 'clear')
-      }
+      const installB = f.state.currentInstallation('chrome')!
+      expect(installB.installId).not.toBe(installA.installId)
       const fresh = await f.controller.attach(old.sink)
       await afterConsumerChange(f.controller, old.sink.workspaceId, () =>
-        f.controller.admitted(fresh, 'chrome', receiptB.installId),
+        f.controller.admitted(fresh, 'chrome', installB.installId),
       )
-      expect(changes).toEqual(['clear', 'bind'])
-      expect(old.rows.get('chrome')!.installId).toBe(receiptB.installId)
-      expect(f.state.matchesProjection(receiptA, old.sink.workspaceId)).toBe(false)
-      expect(f.controller.admitted(fresh, 'chrome', receiptA.installId)).toBe(false)
+      expect(f.controller.admitted(fresh, 'chrome', installB.installId)).toBe(true)
+      expect(f.controller.admitted(fresh, 'chrome', installA.installId)).toBe(false)
+      expect(f.controller.admitted(oldHandle, 'chrome', installB.installId)).toBe(false)
+      expect(currentA()).toBe(false)
     })
     it('reopens a pending first install only with clean predecessor proof, then unwinds it', async () => {
       const f = await fixture({
@@ -587,15 +532,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.state.inspect().pending).toBeNull()
       expect(f.state.exportActivation().entries).toEqual([])
       expect((await recovered.status()).cards[0]!.installed).toBe(false)
-    })
-    it('canonical workspace receipts survive store reopen without any workspace database table', async () => {
-      const f = await fixture()
-      await f.controller.install(f.handle, 'chrome')
-      const receipt = f.state.projections(f.local.sink.workspaceId)[0]!
-      await f.controller.detach(f.handle)
-      const reopened = reopenLifecycleFixture(f)
-      expect(reopened.projections(f.local.sink.workspaceId)).toEqual([receipt])
-      expect(reopened.matchesProjection(receipt, f.local.sink.workspaceId)).toBe(true)
     })
     it('the Settings seam installs/configures/uninstalls over separate person authority and awaits UI teardown', async () => {
       const f = await fixture({ appVersion: '1.0.0' }, false, 'fictional-bakery')
@@ -654,15 +590,21 @@ describe.skipIf(process.platform === 'win32')(
         expect(callTool).toHaveBeenCalledOnce()
         const destroyed = deferred<void>()
         screen.onInvalidate(() => destroyed.promise)
-        const uninstall = client.uninstall('fictional-bakery')
-        await new Promise((resolve) => setTimeout(resolve, 5))
-        expect(screen.current(screen.binding)).toBe(false)
-        expect(f.events).not.toContain('remove-code')
-        destroyed.resolve()
-        await uninstall
+        let settled = false
+        const uninstall = client.uninstall('fictional-bakery').then(() => {
+          settled = true
+        })
+        try {
+          await vi.waitFor(() => expect(f.events).toContain('remove-code'))
+          expect(screen.current(screen.binding)).toBe(false)
+          expect(settled).toBe(false)
+        } finally {
+          destroyed.resolve()
+          await uninstall
+        }
         expect(f.events).toContain('remove-code')
         expect((await client.catalogue())[0]?.state).toBe('Available')
-        expect(f.state.projections(local.sink.workspaceId)).toEqual([])
+        expect(f.controller.agentAttachments(local.sink.workspaceId)).toEqual([])
       } finally {
         await client?.close()
         await bridge.close()
@@ -777,7 +719,7 @@ describe.skipIf(process.platform === 'win32')(
       await expect(bridge.close()).resolves.toBeUndefined()
       expect(f.controller.cleanForShutdown()).toBe(true)
     })
-    it('a detach refused while its channel is open holds once that channel closes', async () => {
+    it('a person detach invalidates its routes without waiting for a consumer revoke', async () => {
       const f = await fixture()
       await f.controller.detach(f.handle)
       const key = 'a'.repeat(64)
@@ -786,18 +728,19 @@ describe.skipIf(process.platform === 'win32')(
         key,
         controller: sharedLifecycleWorkspaces(f.controller),
       })
-      let refuses = false
       const consumer = await connectPersonPluginControl({
         path: bridge.path,
         key,
-        handle: async (input) => !(refuses && (input as { kind: string }).kind === 'revoke'),
+        handle: async () => false,
       })
-      await consumer.call({ kind: 'attach', workspaceId: randomUUID() })
+      const workspaceId = randomUUID()
+      await consumer.call({ kind: 'attach', workspaceId })
       await consumer.call({ kind: 'install', pluginId: 'chrome', operationId: randomUUID() })
-      refuses = true // Its window could not close the plugin's screen.
-      await expect(consumer.call({ kind: 'detach' })).rejects.toMatchObject({
-        code: 'unavailable',
-      })
+      const current = f.controller.agentAttachments(workspaceId)[0]!.current
+      expect(current()).toBe(true)
+      await expect(consumer.call({ kind: 'detach' })).resolves.toBe(true)
+      expect(current()).toBe(false)
+      expect(f.controller.agentAttachments(workspaceId)).toEqual([])
       const consumerClosed = new Promise<void>((resolve) => consumer.onClose(resolve))
       await expect(bridge.close()).resolves.toBeUndefined()
       // The consumer learns of the close from its own socket, after the server has finished.
@@ -852,30 +795,18 @@ describe.skipIf(process.platform === 'win32')(
         }),
       ).rejects.toMatchObject({ code: 'unavailable' })
     })
-    it('refuses a mismatched receipt key before publication, preserving readable history', async () => {
-      const f = await fixture()
-      await f.controller.install(f.handle, 'chrome')
-      const receipt = f.state.projections(f.local.sink.workspaceId)[0]!,
-        sequence = f.state.inspect().sequence
-      expect(() =>
-        f.state.recordProjection(f.local.sink.workspaceId, 'fictional-other', receipt),
-      ).toThrow()
-      expect(f.state.inspect().sequence).toBe(sequence)
-      expect(f.state.matchesProjection(receipt, f.local.sink.workspaceId)).toBe(true)
-    })
-    it('projection writes cannot consume a pending resolution, and same-operation uninstall retries resolve it', async () => {
+    it('a later uninstall press completes the original unfinished removal', async () => {
       const f = await fixture()
       await f.controller.install(f.handle, 'chrome')
       const operationId = randomUUID()
       f.failStop()
       await expect(f.controller.uninstall(f.handle, 'chrome', operationId)).rejects.toThrow()
-      const sequence = f.state.inspect().sequence
-      expect(() => f.state.recordProjection(f.local.sink.workspaceId, 'chrome', null)).toThrow()
-      expect(f.state.inspect().sequence).toBe(sequence)
+      expect(f.state.operation(operationId)?.status).toBe('prepared')
       f.failStop(false)
       await f.controller.uninstall(f.handle, 'chrome', randomUUID())
       expect(f.state.inspect().pending).toBeNull()
-      expect(f.state.projections(f.local.sink.workspaceId)).toEqual([])
+      expect(f.state.operation(operationId)?.status).toBe('completed')
+      expect(f.state.exportActivation().entries).toEqual([])
     })
     it('correlates ordinary frames and refuses a second attach on one person session', async () => {
       const f = await fixture()
@@ -944,7 +875,7 @@ describe.skipIf(process.platform === 'win32')(
       await installing
       await removing
       expect(f.state.exportActivation().entries).toEqual([])
-      expect(f.local.rows.size).toBe(0)
+      expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toEqual([])
     })
   },
 )

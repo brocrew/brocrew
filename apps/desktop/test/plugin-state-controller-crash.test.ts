@@ -99,12 +99,14 @@ it.each(['install', 'update', 'uninstall'] as const)(
     })
     if (action === 'uninstall') {
       expect(state.exportActivation().entries).toEqual([])
-      expect(f.local.rows.has(manifest.id)).toBe(false)
+      expect(recovered.agentAttachments(f.local.sink.workspaceId)).toEqual([])
     } else {
       expect(state.exportActivation().entries[0]?.incarnation).toBe(
         archived.operation.next?.incarnation,
       )
-      expect(f.local.rows.get(manifest.id)?.installId).toBe(archived.operation.next?.installId)
+      expect(recovered.agentAttachments(f.local.sink.workspaceId)[0]?.installation.installId).toBe(
+        archived.operation.next?.installId,
+      )
     }
   },
 )

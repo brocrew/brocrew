@@ -246,7 +246,7 @@ export async function proof(config: {
     const state = GlobalPluginState.open({ root: join(root, 'state'), workspaceRoots: [workspace] })
     try {
       assert.equal(state.inspect().guards[0]?.phase, 'removed')
-      assert.deepEqual(state.projections(workspaceId), [])
+      assert.equal(state.currentInstallation('chrome'), null)
     } finally {
       state.close()
     }
@@ -273,7 +273,7 @@ export async function proof(config: {
       codeRemoved: true,
       dataKept: true,
       tombstoneDurable: true,
-      receiptsInGlobalJournal: true,
+      selectionRemovalDurable: true,
       exactRunProof: true,
       descendantsExited: true,
       supervisorExited: true,

@@ -42,19 +42,19 @@ async function accepted(
   const stop = controller.onHostChanged((changed) => {
     if (changed === workspaceId) check()
   })
-  receiptSubscriptions.add(stop)
+  bindingSubscriptions.add(stop)
   try {
     check()
     await ready
   } finally {
-    receiptSubscriptions.delete(stop)
+    bindingSubscriptions.delete(stop)
     stop()
   }
 }
-const receiptSubscriptions = new Set<() => void>()
+const bindingSubscriptions = new Set<() => void>()
 afterEach(async () => {
-  for (const stop of receiptSubscriptions) stop()
-  receiptSubscriptions.clear()
+  for (const stop of bindingSubscriptions) stop()
+  bindingSubscriptions.clear()
   for (const close of closes.splice(0).reverse()) await close().catch(() => undefined)
   await cleanupLifecycleFixtures()
 })
@@ -288,15 +288,14 @@ describe.skipIf(process.platform === 'win32')(
         await closing.catch(() => undefined)
       }
     })
-    it('a proven unexpected exit clears acknowledged cleanup but stays denied', async () => {
+    it('a proven unexpected exit permits clean drain while the crashed run stays denied', async () => {
       const exit = deferred<void>()
       const f = await fixture({ runtime: exitingRuntime(exit.promise) })
       await f.controller.install(f.handle, 'chrome')
       const revoke = vi.spyOn(f.local.sink, 'revoke')
       exit.resolve()
       await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-      // The exact process is gone and its consumers acknowledged cleanup; the crashed run is
-      // still unavailable, but there is no unresolved obligation to block a clean owner drain.
+      // The crashed run stays unavailable after its physical exit has been proved.
       await vi.waitFor(async () => expect((await f.controller.status()).cleanupPending).toEqual([]))
       expect((await f.controller.status()).cards).toMatchObject([{ state: 'Unavailable' }])
       expect(
@@ -318,12 +317,9 @@ describe.skipIf(process.platform === 'win32')(
       const revoke = vi.spyOn(f.local.sink, 'revoke').mockImplementation(() => ack.promise)
       exit.resolve()
       await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-      expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
-      expect(f.controller.cleanForShutdown()).toBe(false)
+      await vi.waitFor(async () => expect((await f.controller.status()).cleanupPending).toEqual([]))
       const selected = snapshotPath(join(f.root, 'state'))
       const before = await readFile(selected)
-      const applied = vi.spyOn(f.local.sink, 'applied')
-      const publish = vi.spyOn(f.state, 'recordProjection')
       f.controller.consumersEnded()
       const draining = f.controller.drain()
       try {
@@ -334,112 +330,55 @@ describe.skipIf(process.platform === 'win32')(
         expect(revoke).toHaveBeenCalledOnce()
         ack.resolve(true)
         await new Promise<void>((resolve) => setImmediate(resolve))
-        expect(applied).not.toHaveBeenCalled()
-        expect(publish).not.toHaveBeenCalled()
         expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(before)
       } finally {
         ack.resolve(true)
         await draining.catch(() => undefined)
       }
     })
-    it.each(['revoke', 'reconcile', 'applied'] as const)(
-      'a proven exit retains an unacknowledged %s cleanup',
-      async (step) => {
+    it.each(['refused', 'rejected'] as const)(
+      'a proven exit drains despite a %s consumer notification',
+      async (failure) => {
         const exit = deferred<void>()
         const f = await fixture({ runtime: exitingRuntime(exit.promise) })
         await f.controller.install(f.handle, 'chrome')
-        if (step === 'revoke') vi.spyOn(f.local.sink, step).mockResolvedValue(false)
-        else vi.spyOn(f.local.sink, step).mockRejectedValue(new Error('fictional cleanup refused'))
+        const installId = f.state.currentInstallation('chrome')!.installId
         const revoke = vi.spyOn(f.local.sink, 'revoke')
+        if (failure === 'refused') revoke.mockResolvedValue(false)
+        else revoke.mockRejectedValue(new Error('fictional cleanup refused'))
         exit.resolve()
         await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-        expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
-        expect(f.controller.cleanForShutdown()).toBe(false)
-        await expect(f.controller.drain()).rejects.toMatchObject({ code: 'cleanup-pending' })
-        expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
+        await vi.waitFor(async () =>
+          expect((await f.controller.status()).cleanupPending).toEqual([]),
+        )
+        expect(f.controller.admitted(f.handle, 'chrome', installId)).toBe(false)
+        await expect(f.controller.drain()).resolves.toBeUndefined()
+        expect(f.controller.cleanForShutdown()).toBe(true)
       },
     )
-    it('a late crash acknowledgement cannot clear a newer consumer cleanup failure', async () => {
+    it('a late crash notification cannot revive a detached consumer', async () => {
       const exit = deferred<void>(),
         ack = deferred<boolean>()
       const f = await fixture({ runtime: exitingRuntime(exit.promise) })
       await f.controller.install(f.handle, 'chrome')
-      const snapshot = snapshotPath(join(f.root, 'state')),
-        selected = await readFile(snapshot)
-      const installation = f.state.currentInstallation('chrome')!
-      type Revoke = (install: typeof installation, currentOnly?: boolean) => Promise<void>
-      const originalRevoke = Reflect.get(f.controller, 'revoke') as Revoke
-      const captured = deferred<{ work: Promise<void> }>()
-      const observing = vi
-        .spyOn(f.controller as unknown as { revoke: Revoke }, 'revoke')
-        .mockImplementation(function (
-          this: PluginLifecycleController,
-          ...args: Parameters<Revoke>
-        ) {
-          const work = originalRevoke.apply(this, args)
-          if (
-            this === f.controller &&
-            args[0].pluginId === 'chrome' &&
-            args[0].installId === installation.installId &&
-            args[1] === undefined
-          )
-            captured.resolve({ work })
-          return work
-        })
+      const selected = await readFile(snapshotPath(join(f.root, 'state')))
+      const view = f.controller.agentAttachments(f.local.sink.workspaceId)[0]!
       const revoke = vi.spyOn(f.local.sink, 'revoke').mockImplementation(() => ack.promise)
-      const applied = vi.spyOn(f.local.sink, 'applied')
-      const oldReconcile = vi.spyOn(f.local.sink, 'reconcile')
-      const writes = vi.spyOn(f.state, 'recordProjection')
-      const reconcile = vi.fn(async () => {
-        throw new Error('fictional newer cleanup failure')
-      })
       try {
         exit.resolve()
-        const { work } = await captured.promise
         await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-        expect(observing).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ pluginId: 'chrome', installId: installation.installId }),
-        )
-        expect(observing.mock.contexts[0]).toBe(f.controller)
-        expect(observing.mock.results[0]!.value).toBe(work)
-        await f.controller.reconcileConsumer(f.handle, {
-          ...f.local.sink,
-          revoke: async () => true,
-          reconcile,
-        })
-        await vi.waitFor(() =>
-          expect(f.controller.consumerBindings(f.handle)).toContainEqual({
-            pluginId: 'chrome',
-            state: 'failed',
-          }),
-        )
-        expect(reconcile).toHaveBeenCalledExactlyOnceWith({
-          pluginId: 'chrome',
-          before: null,
-          receipt: null,
-        })
-        expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(selected)
+        await f.controller.detach(f.handle)
+        expect(view.current()).toBe(false)
         ack.resolve(true)
-        await work
-        expect(observing).toHaveBeenCalledOnce()
-        expect(oldReconcile).not.toHaveBeenCalled()
-        expect(applied).not.toHaveBeenCalled()
-        expect(writes).not.toHaveBeenCalled()
-        expect(f.controller.consumerBindings(f.handle)).toContainEqual({
-          pluginId: 'chrome',
-          state: 'failed',
-        })
-        expect(reconcile).toHaveBeenCalledExactlyOnceWith({
-          pluginId: 'chrome',
-          before: null,
-          receipt: null,
-        })
-        expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
-        expect(f.controller.cleanForShutdown()).toBe(false)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(view.current()).toBe(false)
+        expect(f.controller.agentAttachments(f.local.sink.workspaceId)).toEqual([])
+        expect(() => f.controller.hostWorkspace(f.handle)).toThrow()
+        await expect(f.controller.drain()).resolves.toBeUndefined()
+        expect(f.controller.cleanForShutdown()).toBe(true)
         expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(selected)
       } finally {
         ack.resolve(true)
-        observing.mockRestore()
       }
     })
     it('a proven crash drains the shared owner and its successor starts while another plugin stays running', async () => {
@@ -501,7 +440,7 @@ describe.skipIf(process.platform === 'win32')(
         if (!closed) await first.client.uninstall('chrome').catch(() => undefined)
       }
     })
-    it('closes the person bridge at last-lease drain while crash cleanup is pending', async () => {
+    it('closes the person bridge at last-lease drain while a crash notification is pending', async () => {
       const f = await fixture()
       const first = await attached(f)
       await first.client.install('chrome')
@@ -598,13 +537,15 @@ describe.skipIf(process.platform === 'win32')(
           .mockResolvedValue(failure !== 'failed acknowledgement')
         run.fake.runs[0]!.exit.resolve({ exited: failure !== 'unproved exit' })
         await vi.waitFor(() => expect(revoke).toHaveBeenCalled())
-        await expect(run.service.controller.drain()).rejects.toMatchObject({
-          code: 'cleanup-pending',
-        })
+        if (failure === 'unproved exit')
+          await expect(run.service.controller.drain()).rejects.toMatchObject({
+            code: 'cleanup-pending',
+          })
+        else await expect(run.service.controller.drain()).resolves.toBeUndefined()
         expect(await run.owner.shutdown()).toBe(failure !== 'unproved exit')
         await expect(run.client.catalogue()).rejects.toThrow()
         expect(run.fake.runs[0]!.process.stop).toHaveBeenCalled()
-        expect(run.service.controller.cleanForShutdown()).toBe(false)
+        expect(run.service.controller.cleanForShutdown()).toBe(failure !== 'unproved exit')
         expect(await phase(f.root)).toBe(failure === 'unproved exit' ? 'blocked' : 'stopped')
       },
     )

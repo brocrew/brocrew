@@ -65,7 +65,6 @@ it('retains the selected process until its stop completes, then reprojects the s
   expect(fresh.installation).toEqual(old.installation)
   expect(fresh.current()).toBe(true)
   expect(old.current()).toBe(false)
-  expect(f.local.rows.get('fictional-orchard')?.installId).toBe(old.installation.installId)
   expect(runIds[1]).not.toBe(runIds[0])
   expect(f.downloads()).toBe(1)
 })
