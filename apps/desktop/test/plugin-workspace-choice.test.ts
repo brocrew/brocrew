@@ -87,7 +87,7 @@ function mutate(
   })
   state.complete(operationId)
 }
-it('migrates absent choices to old auto-on behavior and titles off without inferring from bindings', () => {
+it('migrates absent choices to old auto-on behavior and titles off', () => {
   const { state, root } = open(),
     workspaceId = randomUUID(),
     id = 'fictional .风筝'
@@ -100,10 +100,8 @@ it('migrates absent choices to old auto-on behavior and titles off without infer
   const reopened = open(root).state
   expect(reopened.getEnabled(workspaceId, id)).toEqual({ enabled: true, revision: 0 })
   expect(reopened.getTitlesEnabled(workspaceId, id)).toEqual({ enabled: false, revision: 0 })
-  reopened.recordProjection(workspaceId, id, null)
-  expect(reopened.getEnabled(workspaceId, id)).toEqual({ enabled: true, revision: 0 })
 })
-it('keeps explicit choices through bindings, updates, uninstall/reinstall and activation restore', () => {
+it('keeps explicit choices through updates, uninstall/reinstall and activation restore', () => {
   const { state, root } = open(),
     workspaceId = randomUUID(),
     id = 'fictional-kite'
@@ -114,8 +112,6 @@ it('keeps explicit choices through bindings, updates, uninstall/reinstall and ac
   expect(state.setEnabled(workspaceId, id, false)).toEqual({ enabled: false, revision: 1 })
   expect(state.inspect().sequence).toBe(sequence)
   expect(state.setTitlesEnabled(workspaceId, id, true)).toEqual({ enabled: true, revision: 1 })
-  state.recordProjection(workspaceId, id, state.emptyProjection(workspaceId, id))
-  state.recordProjection(workspaceId, id, null)
   mutate(state, 'update', id)
   mutate(state, 'uninstall', id)
   mutate(state, 'install', id)

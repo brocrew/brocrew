@@ -95,12 +95,6 @@ export async function proof(config: { root: string; resources: string; archive: 
       events.push('revoke')
       return true
     },
-    async applied() {
-      events.push('applied')
-    },
-    async reconcile(change) {
-      events.push(change.receipt ? 'bind' : 'clear')
-    },
   }
   try {
     lease = await PluginWorkspaceLease.attach({
@@ -239,16 +233,15 @@ export async function proof(config: { root: string; resources: string; archive: 
     const state = GlobalPluginState.open({ root: join(root, 'state'), workspaceRoots: [workspace] })
     try {
       assert.equal(state.inspect().guards[0]?.phase, 'removed')
-      assert.deepEqual(state.projections(workspaceId), [])
+      assert.equal(state.currentInstallation('chrome'), null)
     } finally {
       state.close()
     }
-    assert.ok(events.includes('bind'))
     assert.ok(events.includes('revoke'))
     cleanupSafe = true
     return {
       passed: true,
-      assertions: 27,
+      assertions: 26,
       realPackage: true,
       fictionalSignedCatalogue: true,
       fixtureDownload: true,
@@ -263,7 +256,7 @@ export async function proof(config: { root: string; resources: string; archive: 
       codeRemoved: true,
       dataKept: true,
       tombstoneDurable: true,
-      receiptsInGlobalJournal: true,
+      selectionRemovalDurable: true,
       exactRunProof: true,
       descendantsExited: true,
       supervisorExited: true,

@@ -9,7 +9,6 @@ import { PluginSupervisorError, Hex } from '../supervisor/protocol'
 import { PersonChannel } from './transport'
 import type { PluginLifecycleController } from './controller'
 import type { LifecycleWorkspace } from './types'
-import { ProjectionReceipt } from '../state/format'
 import {
   PluginHostUiRequest,
   PluginTitlesInput,
@@ -48,11 +47,6 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('page-cancel'), input: PluginPageCancel }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
-export const ProjectionChange = z.strictObject({
-  pluginId: id,
-  before: ProjectionReceipt.nullable(),
-  receipt: ProjectionReceipt.nullable(),
-})
 export const ConsumerCommand = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('host-changed') }),
   z.strictObject({
@@ -62,12 +56,6 @@ export const ConsumerCommand = z.discriminatedUnion('kind', [
     handle: z.string(),
   }),
   z.strictObject({ kind: z.literal('revoke'), pluginId: id, installId: z.uuid() }),
-  z.strictObject({ kind: z.literal('reconcile'), change: ProjectionChange }),
-  z.strictObject({
-    kind: z.literal('applied'),
-    pluginId: id,
-    receipt: ProjectionReceipt.nullable(),
-  }),
 ])
 /** Local settings methods served by the current supervisor instance. */
 export async function servePersonPluginControl(options: {
@@ -145,19 +133,6 @@ export async function servePersonPluginControl(options: {
               workspaceId: request.workspaceId,
               revoke: async (pluginId, installId) =>
                 (await tell({ kind: 'revoke', pluginId, installId })) === true,
-              applied: async (pluginId, receipt) => {
-                await tell({ kind: 'applied', pluginId, receipt })
-              },
-              reconcile: async (change) => {
-                await tell({
-                  kind: 'reconcile',
-                  change: {
-                    pluginId: change.pluginId,
-                    before: change.before,
-                    receipt: change.receipt,
-                  },
-                })
-              },
             })
           } catch (error) {
             session.attaching = false

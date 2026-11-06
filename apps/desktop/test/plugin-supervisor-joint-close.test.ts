@@ -169,7 +169,7 @@ async function accepted(
   closers.push(async () => stop())
   try {
     check()
-    await bounded(ready.promise, 'actual accepted A receipt')
+    await bounded(ready.promise, 'actual admitted A binding')
   } finally {
     stop()
   }
@@ -356,26 +356,15 @@ it.each(['service first', 'last lease first'] as const)(
       installId: install.installId,
       runId: children.get(A)!.child.runId,
     })
-    const positiveEntered = deferred<void>(),
-      positiveHold = deferred<void>(),
-      positiveReturned = deferred<void>()
-    releases.push(() => positiveHold.resolve())
-    const pendingPerson = projection()
-    const applied = vi.fn(
-      async (id: string, receipt: Parameters<WorkspaceProjection['applied']>[1]) => {
-        await pendingPerson.sink.applied(id, receipt)
-        if (id === A && receipt) {
-          positiveEntered.resolve()
-          await positiveHold.promise
-          positiveReturned.resolve()
-        }
-      },
-    )
-    const stalled = await person({ ...pendingPerson.sink, workspaceId, applied })
-    await bounded(positiveEntered.promise, 'additional person actual positive callback')
+    const secondPerson = await person({ ...projection().sink, workspaceId })
     const personHandle = handles[1]!
-    expect(service.controller.admitted(personHandle, A, install.installId)).toBe(false)
+    await accepted(service.controller, personHandle, workspaceId, install.installId)
+    expect(service.controller.admitted(personHandle, A, install.installId)).toBe(true)
     expect(service.controller.admitted(healthyHandle, A, install.installId)).toBe(true)
+    expect(service.controller.consumerBindings(personHandle)).toContainEqual({
+      pluginId: B,
+      state: 'pending',
+    })
 
     const routeEntered = deferred<void>(),
       routeHold = deferred<void>(),
@@ -451,8 +440,6 @@ it.each(['service first', 'last lease first'] as const)(
     await bounded(effectEntered.promise, 'actual tracked staging write before close')
     const paths = [statePath, dataPath, stagePath, ...effectPaths]
     const before = await Promise.all(paths.map((path) => readFile(path)))
-    const writes = vi.spyOn(f.state, 'recordProjection')
-    const callbacks = applied.mock.calls.length
     const downloads = download.mock.calls.length
     const starts = host.start.mock.calls.length
     const markEntered = deferred<void>()
@@ -500,7 +487,7 @@ it.each(['service first', 'last lease first'] as const)(
     await denied.body?.cancel()
     expect(ownedRouteCloses).not.toHaveBeenCalled()
     await expect(healthy.catalogue()).rejects.toMatchObject({ code: 'unavailable' })
-    await expect(stalled.catalogue()).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(secondPerson.catalogue()).rejects.toMatchObject({ code: 'unavailable' })
     expect(service.controller.cleanForShutdown()).toBe(false)
     let physicalClose: Promise<boolean> | undefined
     if (order === 'last lease first') {
@@ -579,10 +566,7 @@ it.each(['service first', 'last lease first'] as const)(
     expect(snapshotPath(join(f.root, 'state'))).toBe(statePath)
     const afterPhysical = await Promise.all(paths.map((path) => readFile(path)))
     expect(afterPhysical).toEqual(before)
-    expect(applied).toHaveBeenCalledTimes(callbacks)
-    positiveHold.resolve()
     routeHold.resolve()
-    await bounded(positiveReturned.promise, 'late person acknowledgement returned')
     await bounded(routeClosed.promise, 'captured late route closed its own actual HTTP server')
     await bounded(service.close(), 'eventual person and route cleanup join')
     await bounded(closing, 'original close caller')
@@ -593,8 +577,6 @@ it.each(['service first', 'last lease first'] as const)(
       fetch(heldRoute!.server.url, { signal: AbortSignal.timeout(2000) }),
     ).rejects.toBeDefined()
     await expect(outside.listTools()).resolves.toMatchObject({ tools: [{ name: 'echo' }] })
-    expect(applied).toHaveBeenCalledTimes(callbacks)
-    expect(writes).not.toHaveBeenCalled()
     expect(service.controller.cleanForShutdown()).toBe(true)
     expect((await service.controller.status()).cleanupPending).toEqual([])
     expect(service.controller.agentAttachments(workspaceId)).toEqual([])

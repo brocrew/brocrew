@@ -100,7 +100,7 @@ describe('persistent plugin selection', () => {
     expect(() => f.store.prepare(older)).toThrow()
     expect(f.open().inspect().pending).toEqual(pending)
   })
-  it('reuses an unpublished allocation after workspace receipt changes without changing its saved request', () => {
+  it('reuses an unpublished allocation after workspace choice changes without changing its saved request', () => {
     let armed = false
     const f = fixture((point) => {
       if (armed && point === 'staged') {
@@ -114,11 +114,7 @@ describe('persistent plugin selection', () => {
     expect(() => f.store.prepare(input)).toThrow()
     const before = f.store.operation(input.operationId)!.operation
     const workspace = randomUUID()
-    f.store.recordProjection(
-      workspace,
-      'fictional-bakery',
-      f.store.emptyProjection(workspace, 'fictional-bakery'),
-    )
+    f.store.setEnabled(workspace, 'fictional-bakery', false)
     expect(f.store.inspect().sequence).toBeGreaterThan(input.consent.expectedSequence)
     expect(f.open().prepare(input)).toEqual(before)
     f.store.complete(input.operationId)
@@ -169,8 +165,6 @@ describe('persistent plugin selection', () => {
       input.consent.release!.version = 'fictional version ' + 'x'.repeat(200)
       const operation = f.store.prepare(input)
       f.store.complete(input.operationId)
-      const receipt = f.store.emptyProjection(randomUUID(), id)!
-      f.store.recordProjection(receipt.workspaceId, id, receipt)
       expect(
         f
           .open()
@@ -181,18 +175,15 @@ describe('persistent plugin selection', () => {
   })
   it('records a stable allocation before mutation and selects it only on completion', () => {
     const f = fixture(),
-      input = request(f.store),
-      workspace = randomUUID()
+      input = request(f.store)
     const operation = f.store.prepare(input)
     expect(f.open().inspect().pending?.request).toEqual(input)
-    expect(f.store.emptyProjection(workspace, 'fictional-bakery')).toBeNull()
     expect(f.store.currentInstallation('fictional-bakery')).toBeNull()
     expect(f.store.inspect().pending).toEqual(operation)
     f.store.complete(input.operationId)
-    const receipt = f.open().emptyProjection(workspace, 'fictional-bakery')!
-    expect(receipt.installId).toBe(operation.next?.installId)
-    expect(f.store.matchesProjection(receipt, workspace)).toBe(true)
-    expect(f.store.matchesProjection(receipt, randomUUID())).toBe(false)
+    expect(f.open().currentInstallation('fictional-bakery')?.installId).toBe(
+      operation.next?.installId,
+    )
   })
   it('retries retain allocation and completion without repeating an operation', () => {
     const f = fixture(),
@@ -221,35 +212,31 @@ describe('persistent plugin selection', () => {
     const f = fixture(),
       workspace = randomUUID()
     install(f.store)
-    const before = f.store.emptyProjection(workspace, 'fictional-bakery')!
-    f.store.recordProjection(workspace, 'fictional-bakery', before)
+    const before = f.store.currentInstallation('fictional-bakery')!
+    f.store.setEnabled(workspace, 'fictional-bakery', false)
     const removal = request(f.store, 'uninstall')
     f.store.prepare(removal)
     f.store.complete(removal.operationId)
     install(f.store)
-    expect(f.store.matchesProjection(before, workspace)).toBe(false)
-    expect(f.store.reconcileProjection(before, workspace, 'fictional-bakery').selectionPolicy).toBe(
-      'off',
-    )
+    expect(f.store.currentInstallation('fictional-bakery')?.installId).not.toBe(before.installId)
+    expect(f.open().getEnabled(workspace, 'fictional-bakery').enabled).toBe(false)
   })
   it('updates preserve installation identity and workspace selection while refreshing run identity', () => {
     const f = fixture(),
       workspace = randomUUID()
     install(f.store)
-    const before = f.store.emptyProjection(workspace, 'fictional-bakery')!
-    f.store.recordProjection(workspace, 'fictional-bakery', before)
+    const before = f.store.currentInstallation('fictional-bakery')!
+    f.store.setEnabled(workspace, 'fictional-bakery', false)
     const update = request(f.store, 'update')
     update.consent.release = release('2.0.0')
     update.workspaces = [workspace]
     f.store.prepare(update)
     f.store.complete(update.operationId)
-    const after = f.open().projections(workspace)[0]!
+    const after = f.open().currentInstallation('fictional-bakery')!
     expect(after.installId).toBe(before.installId)
     expect(after.incarnation).not.toBe(before.incarnation)
     expect(after.releaseRevision).toBe(before.releaseRevision + 1)
-    expect(f.store.reconcileProjection(before, workspace, 'fictional-bakery').selectionPolicy).toBe(
-      'preserve-surviving',
-    )
+    expect(f.open().getEnabled(workspace, 'fictional-bakery').enabled).toBe(false)
   })
   it('aborted install is retryable and aborted update/uninstall restore the old selection', () => {
     const f = fixture(),

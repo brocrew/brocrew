@@ -347,8 +347,6 @@ describe.skipIf(process.platform === 'win32')(
       const f = await setup()
       const attached = vi.spyOn(f.controller, 'attach')
       const receiver = projection()
-      const applied = vi.spyOn(receiver.sink, 'applied')
-      const reconcile = vi.spyOn(receiver.sink, 'reconcile')
       const revoke = vi.spyOn(receiver.sink, 'revoke')
       const caller = await connectPluginSettings({
         ...f.clientOptions(f.one),
@@ -356,19 +354,9 @@ describe.skipIf(process.platform === 'win32')(
       })
       keepClient(caller)
       const sink = attached.mock.calls[0]![0]
-      applied.mockClear()
-      reconcile.mockClear()
       revoke.mockClear()
-      await sink.applied('fictional-maps', null)
-      await sink.reconcile({ pluginId: 'fictional-maps', before: null, receipt: null })
       const installId = randomUUID()
       expect(await sink.revoke('fictional-maps', installId)).toBe(true)
-      expect(applied.mock.calls.filter(([id]) => id === 'fictional-maps')).toEqual([
-        ['fictional-maps', null],
-      ])
-      expect(
-        reconcile.mock.calls.filter(([change]) => change.pluginId === 'fictional-maps'),
-      ).toEqual([[{ pluginId: 'fictional-maps', before: null, receipt: null }]])
       expect(revoke.mock.calls.filter(([id]) => id === 'fictional-maps')).toEqual([
         ['fictional-maps', installId],
       ])

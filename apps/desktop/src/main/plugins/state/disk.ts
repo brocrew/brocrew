@@ -26,7 +26,6 @@ import {
   Installation,
   JournalRecord,
   Operation,
-  ProjectionReceipt,
   refuseState,
 } from './format'
 import { foldRecord, type LifecycleState, newLifecycle } from './machine'
@@ -52,7 +51,6 @@ const Snapshot = z.object({
   operations: z.array(OperationRecord).optional(),
   recentOperations: z.array(OperationRecord).optional(),
   pending: Operation.nullable(),
-  projections: z.array(ProjectionReceipt),
   workspaceEnabled: z.array(WorkspacePluginChoice).optional(),
   workspaceTitlesEnabled: z.array(WorkspacePluginChoice).optional(),
 })
@@ -72,9 +70,6 @@ function decodeSnapshot(bytes: Buffer): LifecycleState {
     ]),
   )
   state.pending = value.pending
-  state.projections = new Map(
-    value.projections.map((entry) => [`${entry.workspaceId}/${entry.pluginId}`, entry]),
-  )
   for (const field of ['workspaceEnabled', 'workspaceTitlesEnabled'] as const)
     state[field] = new Map(
       (value[field] ?? []).map((entry) => [
@@ -286,7 +281,6 @@ export class PluginStateDisk {
       active: [...state.admitted.values()],
       recentOperations: [...state.operations.values()],
       pending: state.pending,
-      projections: [...state.projections.values()],
       workspaceEnabled: [...state.workspaceEnabled.values()],
       workspaceTitlesEnabled: [...state.workspaceTitlesEnabled.values()],
     })

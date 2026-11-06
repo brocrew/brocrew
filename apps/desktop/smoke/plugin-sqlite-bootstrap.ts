@@ -163,9 +163,7 @@ export async function sqliteBootstrapCases(options: {
             catalogue,
             projection: {
               workspaceId: pluginWorkspaceIdentity(workspace),
-              applied: async () => {},
               revoke: async () => true,
-              reconcile: async () => {},
             },
             download: async () => {
               throw new Error('Unexpected bootstrap download')

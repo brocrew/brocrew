@@ -39,7 +39,7 @@ afterEach(async () => {
 /** Plugin fixtures only: RuntimeHost, provider recording and reopen controls are the shared world. */
 async function connected(
   provider: Provider,
-  pendingPerson = false,
+  closedPerson = false,
   approvalMode: 'auto' | 'ask' = 'auto',
   options: {
     loginRenewal?: (provider: Provider) => LoginRenewalOperations | undefined
@@ -197,18 +197,17 @@ async function connected(
   }
   await install()
   await f.controller.setTitlesEnabled(f.handle, 'fictional-bakery', true)
-  const personGate = world.gate()
   let person = f.handle
-  if (pendingPerson) {
-    const other = projection().sink
-    person = await controller.attach({
-      ...other,
-      workspaceId: f.local.sink.workspaceId,
-      reconcile: async (change) => {
-        if (change.receipt) await personGate.promise
-      },
-    })
-  } else personGate.release()
+  let resumePerson = async () => {}
+  const personGate = { release: () => resumePerson() }
+  if (closedPerson) {
+    const sink = { ...projection().sink, workspaceId: f.local.sink.workspaceId }
+    person = await controller.attach(sink)
+    await controller.detach(person)
+    resumePerson = async () => {
+      person = await controller.attach(sink)
+    }
+  }
   const host = world.host({
     provider,
     ...(options.loginRenewal === undefined ? {} : { loginRenewal: options.loginRenewal }),
@@ -313,7 +312,9 @@ async function connected(
     reopens,
     approve,
     route,
-    person,
+    get person() {
+      return person
+    },
     personGate,
     omitTitles: () => {
       includeTitles = false
@@ -802,9 +803,9 @@ describe.each(['claude', 'codex'] as const)(
       expect(w.seen).toHaveLength(1)
     })
 
-    it('keeps a healthy SDK route while a second Person consumer is pending, then admits that consumer without restarting A', async () => {
+    it('keeps a healthy SDK route after a second Person consumer closes, then admits a reopened consumer without restarting A', async () => {
       const w = await connected(provider, true)
-      await w.host.send(w.id, 'Fictional words while Person settings are pending.', w.world.window)
+      await w.host.send(w.id, 'Fictional words while Person settings are closed.', w.world.window)
       expect(w.world.launches[0]!.options.managedPluginMcp).toContainEqual(
         expect.objectContaining({ pluginId: 'fictional-bakery' }),
       )
@@ -824,9 +825,9 @@ describe.each(['claude', 'codex'] as const)(
         pointers: [{ resourceId: w.resource.resource, version: 'd'.repeat(64) }],
       })
       const dispatched = w.seen.length
-      expect(await w.f.controller.hostBeforeTurn(w.person, input)).toEqual({ pointers: [] })
+      expect(() => w.f.controller.hostBeforeTurn(w.person, input)).toThrow()
       expect(w.seen).toHaveLength(dispatched)
-      w.personGate.release()
+      await w.personGate.release()
       await expect
         .poll(() =>
           w.f.controller.hostSnapshot(w.person).contributions.some((one) => one.state === 'active'),
