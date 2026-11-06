@@ -1,3 +1,4 @@
+import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -19,7 +20,6 @@ import type {
 } from '../src/main/plugins/lifecycle/types'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
 import { pluginProviderNamespace } from '../src/main/plugins/managed-transport'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import type { WorkspaceLease } from '../src/main/plugins/supervisor/owner'
 import { pluginProviderFixture } from './fixtures/plugin-provider-fixture'
 import {
@@ -29,7 +29,7 @@ import {
   projection,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { signed } from './plugin-package-fixtures'
 
 const A = 'fictional-garden'
 const B = 'fictional-moss'
@@ -84,74 +84,28 @@ afterEach(async () => {
 })
 
 function genericPackage(id: string) {
-  const target = {
-    os: process.platform as 'darwin' | 'linux' | 'win32',
-    cpu: process.arch as 'arm64' | 'x64',
-  }
-  const tools = [
-    {
-      name: id === A ? gather.tool : 'retire_moss',
-      inputSchema: { type: 'object' as const, properties: { basket: { type: 'string' } } },
-    },
-  ]
-  const files = new Map([
-    ['main.cjs', Buffer.from('// Inert fictional runtime; actual SDK fixture supplies MCP.')],
-    ['tools.json', Buffer.from(JSON.stringify({ tools }))],
-    ['configure.html', Buffer.from('<!doctype html><title>Fictional garden settings</title>')],
-  ])
-  const manifest = {
-    format: 3,
+  return fictionalMcpPackage({
     id,
-    name: id,
-    version: '1.0.0',
     description: 'Fictional independent garden work.',
-    authors: ['Fictional Gardeners'],
-    platforms: [target],
-    permissions: { description: 'Gather fictional petals.' },
-    files: [...files].map(([path, bytes]) => ({
-      path,
-      bytes: bytes.length,
-      sha256: pluginSha256(bytes),
-    })),
-    runtime: { kind: 'node', entry: 'main.cjs' },
-    mcp: { transport: 'stdio' },
-    tools: { source: 'mcp', inventory: 'tools.json' },
+    permissionDescription: 'Gather fictional petals.',
+    runtimeSource: '// Inert fictional runtime; actual SDK fixture supplies MCP.',
+    tools: [
+      {
+        name: id === A ? gather.tool : 'retire_moss',
+        inputSchema: { type: 'object' as const, properties: { basket: { type: 'string' } } },
+      },
+    ],
     settings: { page: { entry: 'configure.html', assets: ['configure.html'] } },
+    settingsHtml: '<!doctype html><title>Fictional garden settings</title>',
     ui:
       id === A
         ? [{ id: 'gather', slot: 'composer.accessory', view: { label: 'Gather' }, invoke: gather }]
         : [],
-    lifecycle: {
-      stop: { signal: 'SIGTERM' },
-      dataOnRemove: 'keep',
-      ...(id === B
-        ? { beforeRemove: { tool: 'retire_moss', arguments: { basket: 'cleanup' } } }
-        : {}),
-    },
-    data: { schema: 1 },
-  }
-  const bytes = Buffer.from(JSON.stringify(manifest))
-  const archive = tar([
-    { path: 'plugin.json', body: bytes },
-    ...[...files].map(([path, body]) => ({ path, body })),
-  ])
-  return {
-    tools,
-    archive,
-    release: {
-      id,
-      version: manifest.version,
-      sourceCommit: 'f'.repeat(40),
-      platforms: [target],
-      archive: {
-        url: `https://plugins.example.invalid/${id}.tar`,
-        size: archive.length,
-        sha256: pluginSha256(archive),
-        compression: 'tar',
-      },
-      manifestSha256: pluginSha256(bytes),
-    },
-  }
+    dataOnRemove: 'keep',
+    ...(id === B
+      ? { beforeRemove: { tool: 'retire_moss', arguments: { basket: 'cleanup' } } }
+      : {}),
+  })
 }
 
 async function setup(expectUnmarkedDrain = false) {
