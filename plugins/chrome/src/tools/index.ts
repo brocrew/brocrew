@@ -1,4 +1,4 @@
-import { fenceToolDefs, sharedAccess, checkToolAuthorization } from './authorization.js'
+import { fenceToolDefs, sharedAccess } from './authorization.js'
 import { PrivateDownloadFiles } from '../browser/privateDownloadFiles.js'
 import { privateFolder } from '../privatePaths.js'
 import { PublicToolError } from '../shared/toolServer.js'
@@ -1343,18 +1343,11 @@ async function fetchToDisk(
   let url = start
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const cookie = (await ctx.cookies(url)).map((c) => `${c.name}=${c.value}`).join('; ')
-    checkToolAuthorization(deps)
     const res = await fetch(url, {
       redirect: 'manual',
       signal,
       headers: cookie ? { cookie } : {},
     })
-    try {
-      checkToolAuthorization(deps)
-    } catch (error) {
-      await res.body?.cancel().catch(() => undefined)
-      throw error
-    }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       await res.body?.cancel().catch(() => undefined)
       url = checkDownloadUrl(new URL(res.headers.get('location') as string, url).href)
@@ -1385,12 +1378,6 @@ async function fetchToDisk(
       let bytes = 0
       const cap = new Transform({
         transform(chunk: Buffer, _enc, cb) {
-          try {
-            checkToolAuthorization(deps)
-          } catch (error) {
-            cb(error as Error)
-            return
-          }
           bytes += chunk.length
           if (bytes > MAX_DOWNLOAD_BYTES) cb(new DownloadTooLarge())
           else cb(null, chunk)
@@ -1402,7 +1389,6 @@ async function fetchToDisk(
           cap,
           fs.createWriteStream(target, { fd }),
         )
-        checkToolAuthorization(deps)
       } catch (e) {
         privateFiles.remove(target)
         if (e instanceof DownloadTooLarge)
@@ -1478,7 +1464,6 @@ async function saveDownload(
   let tmp: string | null
   try {
     tmp = await raceTimeout(download.path(), ms)
-    checkToolAuthorization(deps)
   } catch (e) {
     await deps.browser.cancelPrivateDownload?.(profile, download).catch(() => undefined)
     throw e
@@ -1492,7 +1477,6 @@ async function saveDownload(
   try {
     if (fs.statSync(tmp).size > MAX_DOWNLOAD_BYTES) throw tooLarge
     const source = await download.createReadStream()
-    checkToolAuthorization(deps)
     if (!source) throw new ToolError('the download failed')
     const dir = path.join(deps.downloadsRoot, dayFolder((deps.now ?? (() => new Date()))()))
     privateFolder(path.dirname(deps.downloadsRoot), deps.downloadsRoot, true)
@@ -1502,12 +1486,6 @@ async function saveDownload(
     let bytes = 0
     const cap = new Transform({
       transform(chunk: Buffer, _enc, cb) {
-        try {
-          checkToolAuthorization(deps)
-        } catch (error) {
-          cb(error as Error)
-          return
-        }
         bytes += chunk.length
         if (bytes > MAX_DOWNLOAD_BYTES) cb(new DownloadTooLarge())
         else cb(null, chunk)
@@ -1515,7 +1493,6 @@ async function saveDownload(
     })
     try {
       await pipeline(source, cap, fs.createWriteStream(target, { fd }))
-      checkToolAuthorization(deps)
     } catch (e) {
       privateFiles.remove(target)
       throw e instanceof DownloadTooLarge ? tooLarge : e
