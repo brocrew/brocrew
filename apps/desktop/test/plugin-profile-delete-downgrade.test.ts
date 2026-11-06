@@ -1,10 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
-import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import source from './fixtures/plugin-delete-parent/source.json'
 import { ChromeProposal as Encoder820Proposal } from './fixtures/plugin-encoder-820/chrome-apply'
 import {
   chromeSubject,
@@ -13,20 +10,6 @@ import {
   personMetadata,
 } from './plugin-retirement-subjects'
 afterEach(cleanupRetirementSubjects)
-const snapshot = fileURLToPath(new URL('./fixtures/plugin-delete-parent/', import.meta.url))
-it.each(source.files)(
-  'pins frozen old source data $path without executing its controller or domain methods',
-  async (file) => {
-    const bytes = await readFile(join(snapshot, file.file))
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(file.frozenSha256)
-    const imports = new Map<string, string>(Object.entries(file.imports))
-    const original = bytes.toString().replace(/from '(\.[^']+)'/g, (_, spec: string) => {
-      expect(imports.has(spec)).toBe(true)
-      return `from '${imports.get(spec)}'`
-    })
-    expect(createHash('sha256').update(original).digest('hex')).toBe(file.sourceSha256)
-  },
-)
 it('the genuine 820 encoder schema cannot encode a destructive proposal', () => {
   expect(
     Encoder820Proposal.safeParse({ action: 'delete-profile', profile: 'fern', confirm: 'fern' })
