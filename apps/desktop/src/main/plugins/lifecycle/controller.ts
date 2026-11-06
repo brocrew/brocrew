@@ -24,7 +24,6 @@ import type {
   LifecycleRun,
   LifecycleWorkspace,
   WorkspaceProjection,
-  ProjectionReceipt,
   Installation,
 } from './types'
 import type { PluginCard, PluginRemovalOutcome } from '../../../shared/plugin-settings'
@@ -63,11 +62,8 @@ type StateReadView = ReturnType<LifecycleOptions['state']['readView']>
 type RegisteredContribution = ReturnType<ReturnType<typeof createContributionRegistry>['register']>
 interface Workspace {
   sink: WorkspaceProjection
-  receipts: Map<string, ProjectionReceipt>
-  receiptPublishers: Map<string, WorkspaceProjection>
   // A consumer's failed-binding denies never own a process or durable effect.
   consumerBlocks: Set<string>
-  revocations: Map<string, Map<WorkspaceProjection, Set<string>>>
   views: Set<string>
   consumerRevisions: Map<string, number>
   bindings: Map<string, ConsumerBinding>
@@ -89,9 +85,7 @@ interface ConsumerBinding {
   block: symbol | undefined
   run: Running | undefined
   task: Promise<boolean>
-  bound: boolean
   generation: number
-  revoked: boolean
 }
 /** The journal's pending operation, which a list under the state lock sees only once it is stuck. */
 interface Unfinished {
@@ -103,6 +97,7 @@ interface Running {
   run: LifecycleRun
   package: VerifiedPluginPackage
   ended: boolean
+  ready: boolean
   exitProven?: boolean
   revocation?: Promise<void>
   priorityClamped?: boolean | null
@@ -350,7 +345,10 @@ export class PluginLifecycleController {
     const available = (id: string) => {
       return (
         !workspace.consumerBlocks.has(id) &&
-        read.matchesProjection(workspace.receipts.get(id), workspace.sink.workspaceId)
+        !this.blocks.has(id) &&
+        this.runs.get(id)?.installId === this.current(id, read)?.installId &&
+        this.runs.get(id)?.ready === true &&
+        !this.runs.get(id)?.ended
       )
     }
     return {
@@ -381,7 +379,7 @@ export class PluginLifecycleController {
         (binding.state === 'pending' || binding.state === 'failed') &&
         binding.revision !== value.revision
       )
-        this.startBinding(consumer, consumer.sink, id, consumer.receipts.get(id) ?? null)
+        this.startBinding(consumer, consumer.sink, id)
     }
     this.workspace(handle)
     this.syncHostWorkspace(workspace)
@@ -733,7 +731,6 @@ export class PluginLifecycleController {
       const workspace = this.workspace(handle)
       return (
         !workspace.consumerBlocks.has(id) &&
-        committed.matchesProjection(workspace.receipts.get(id), workspace.sink.workspaceId) &&
         this.admittedWorkspace(workspace.sink.workspaceId, id, installId, committed)
       )
     } catch {
@@ -755,15 +752,14 @@ export class PluginLifecycleController {
         (one) =>
           one.live &&
           one.sink.workspaceId === workspaceId &&
-          !one.consumerBlocks.has(id) &&
-          committed.matchesProjection(one.receipts.get(id), workspaceId),
+          !one.consumerBlocks.has(id),
       ) &&
       committed.getEnabled(workspaceId, id).enabled &&
       !this.blocks.has(id) &&
       active?.installId === installId &&
       run?.installId === installId &&
       !run.ended &&
-      committed.matchesProjection(committed.projection(workspaceId, id), workspaceId)
+      run.ready
     )
   }
   private removalKey(install: Installation): string {
@@ -881,7 +877,6 @@ export class PluginLifecycleController {
             ...[...this.workspaces.values()]
               .filter((one) => one.live)
               .flatMap((one) => [...one.consumerBlocks]),
-            ...[...this.workspaces.values()].flatMap((one) => [...one.revocations.keys()]),
           ]),
         ].sort(),
       }
@@ -922,76 +917,10 @@ export class PluginLifecycleController {
         this.agentScopeChanged()
       })
   }
-  private acceptReceipt(
-    workspace: Workspace,
-    id: string,
-    receipt: ProjectionReceipt,
-    binding?: ConsumerBinding,
-  ): void {
-    const publisher = binding?.sink ?? workspace.sink
-    workspace.receipts.set(id, receipt)
-    workspace.receiptPublishers.set(id, publisher)
-    if ((!binding || binding.revoked) && !workspace.revocations.get(id)?.get(publisher)?.size)
-      workspace.consumerBlocks.delete(id)
-    const prior = workspace.bindings.get(id)
-    if (prior && prior !== binding) {
-      if (prior.sink !== publisher) this.retainPublished(workspace, prior)
-      this.cancelBinding(workspace, id)
-      prior.bound = false
-      // The mutation published this receipt; the superseded job no longer owns readiness.
-      prior.state = 'ready'
-    }
-  }
-  private retainRevoke(
-    workspace: Workspace,
-    id: string,
-    publisher: WorkspaceProjection,
-    installId: string,
-  ): Set<string> {
-    const publishers = workspace.revocations.get(id) ?? new Map<WorkspaceProjection, Set<string>>()
-    const installs = publishers.get(publisher) ?? new Set<string>()
-    installs.add(installId)
-    publishers.set(publisher, installs)
-    workspace.revocations.set(id, publishers)
-    return installs
-  }
-  private confirmRevoke(
-    workspace: Workspace,
-    id: string,
-    publisher: WorkspaceProjection,
-    installId: string,
-    installs: Set<string>,
-  ): void {
-    const publishers = workspace.revocations.get(id)
-    if (publishers?.get(publisher) !== installs) return
-    installs.delete(installId)
-    if (!installs.size) publishers.delete(publisher)
-    if (!publishers.size) workspace.revocations.delete(id)
-  }
-  private retainPublished(workspace: Workspace, binding: ConsumerBinding): void {
-    if (!binding.bound || !binding.selected) return
-    const receipt = workspace.receipts.get(binding.pluginId)
-    if (
-      receipt?.installId === binding.selected.installId &&
-      workspace.receiptPublishers.get(binding.pluginId) === binding.sink
-    )
-      return
-    this.retainRevoke(workspace, binding.pluginId, binding.sink, binding.selected.installId)
-  }
-  private retainReceipt(workspace: Workspace, id: string): void {
-    const receipt = workspace.receipts.get(id)
-    if (!receipt) return
-    this.retainRevoke(
-      workspace,
-      id,
-      workspace.receiptPublishers.get(id) ?? workspace.sink,
-      receipt.installId,
-    )
-  }
   private cancelBinding(workspace: Workspace, id: string): void {
     workspace.bindingGenerations.set(id, (workspace.bindingGenerations.get(id) ?? 0) + 1)
     const binding = workspace.bindings.get(id)
-    if (binding && (binding.state === 'pending' || binding.state === 'failed')) {
+    if (binding) {
       binding.state = 'failed'
       binding.abort.abort()
     }
@@ -1046,16 +975,8 @@ export class PluginLifecycleController {
     workspace: Workspace,
     sink: WorkspaceProjection,
     id: string,
-    before: ProjectionReceipt | null,
   ): ConsumerBinding {
-    const previous = workspace.bindings.get(id)
-    // A different callback origin cannot acknowledge the publisher being replaced.
-    if (workspace.receiptPublishers.get(id) && workspace.receiptPublishers.get(id) !== sink)
-      this.retainReceipt(workspace, id)
-    if (previous && previous.sink !== sink) this.retainPublished(workspace, previous)
     this.cancelBinding(workspace, id)
-    workspace.receipts.delete(id)
-    workspace.receiptPublishers.delete(id)
     workspace.consumerRevisions.set(id, (workspace.consumerRevisions.get(id) ?? 0) + 1)
     const read = this.options.state.readView()
     const guard = read.guard(id)
@@ -1070,32 +991,11 @@ export class PluginLifecycleController {
       block: this.blocks.get(id),
       run: this.runs.get(id),
       task: Promise.resolve(false),
-      bound: false,
       generation: workspace.bindingGenerations.get(id) ?? 0,
-      revoked: false,
     }
     workspace.bindings.set(id, binding)
-    for (const installId of [before?.installId, guard?.installId])
-      if (installId) this.retainRevoke(workspace, id, sink, installId)
     binding.task = Promise.resolve()
       .then(async () => {
-        const own = workspace.revocations.get(id)?.get(sink) ?? new Set<string>()
-        for (const installId of [...own]) {
-          if (
-            (await this.bindingWait(workspace, binding, () =>
-              bounded(() => sink.revoke(id, installId)),
-            )) !== true
-          )
-            return pending()
-          this.confirmRevoke(workspace, id, sink, installId, own)
-        }
-        binding.revoked = true
-        await this.bindingWait(workspace, binding, () =>
-          sink.reconcile({ pluginId: id, before, receipt: null }),
-        )
-        await this.bindingWait(workspace, binding, () => sink.applied(id, null))
-        workspace.receipts.delete(id)
-        workspace.receiptPublishers.delete(id)
         const install = binding.selected
         if (!install) {
           binding.state = 'absent'
@@ -1120,18 +1020,7 @@ export class PluginLifecycleController {
         }
         this.assertBinding(workspace, binding)
         if (!binding.run || binding.run.ended) return pending()
-        const receipt = this.options.state.emptyProjection(sink.workspaceId, id)
-        if (!receipt) return pending()
-        binding.bound = true
-        await this.bindingWait(workspace, binding, () =>
-          sink.reconcile({ pluginId: id, before: null, receipt }),
-        )
-        await this.bindingWait(workspace, binding, () => sink.applied(id, receipt))
-        this.assertBinding(workspace, binding)
-        // A healthy peer may already have published this exact workspace installation.
-        if (!equalState(this.options.state.readView().projection(sink.workspaceId, id), receipt))
-          this.options.state.recordProjection(sink.workspaceId, id, receipt)
-        this.acceptReceipt(workspace, id, receipt, binding)
+        workspace.consumerBlocks.delete(id)
         const owner = this.hostOwners.get(id)
         if (owner) await this.declareHostScope(workspace, owner.owner, owner.package)
         this.assertBinding(workspace, binding)
@@ -1158,29 +1047,6 @@ export class PluginLifecycleController {
         } catch {
           /* Unknown global selection is never cached as available. */
         }
-        // Only a partially published live binding needs compensation.
-        if (!binding.bound) return false
-        for (const installId of [before?.installId, guard?.installId, binding.selected?.installId])
-          if (installId) this.retainRevoke(workspace, id, sink, installId)
-        const obligations = workspace.revocations.get(id)?.get(sink) ?? new Set<string>()
-        void (async () => {
-          try {
-            for (const installId of [...obligations]) {
-              const revoked = await this.bindingWait(workspace, binding, () =>
-                bounded(() => sink.revoke(id, installId)),
-              )
-              if (revoked !== true) return pending()
-              this.confirmRevoke(workspace, id, sink, installId, obligations)
-              if (installId === binding.selected?.installId) binding.bound = false
-            }
-            await this.bindingWait(workspace, binding, () =>
-              sink.reconcile({ pluginId: id, before, receipt: null }),
-            )
-            await this.bindingWait(workspace, binding, () => sink.applied(id, null))
-          } catch {
-            /* The failed binding remains unavailable until a new reconciliation. */
-          }
-        })()
         return false
       })
     return binding
@@ -1230,17 +1096,11 @@ export class PluginLifecycleController {
       return refuse()
     const state = this.options.state.inspect()
     if (state.pending?.request.consent.action === 'global-restore') return pending()
-    const before = new Map(
-      this.options.state.projections(sink.workspaceId).map((one) => [one.pluginId, one]),
-    )
-    const ids = new Set([...before.keys(), ...state.guards.map((one) => one.pluginId)])
+    const ids = new Set(state.guards.map((one) => one.pluginId))
     const handle = Object.freeze({}) as LifecycleWorkspace
     const workspace: Workspace = {
       sink,
-      receipts: new Map(),
-      receiptPublishers: new Map(),
       consumerBlocks: new Set(),
-      revocations: new Map(),
       views: new Set(),
       consumerRevisions: new Map(),
       bindings: new Map(),
@@ -1250,7 +1110,7 @@ export class PluginLifecycleController {
     }
     this.workspaces.set(handle, workspace)
     try {
-      for (const id of ids) this.startBinding(workspace, sink, id, before.get(id) ?? null)
+      for (const id of ids) this.startBinding(workspace, sink, id)
       if (!workspace.live || this.effectQueue.signal.aborted) return pending()
       this.syncHostWorkspace(workspace)
       return handle
@@ -1279,8 +1139,6 @@ export class PluginLifecycleController {
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspaces.get(handle)
     if (!workspace) return
-    for (const binding of workspace.bindings.values()) this.retainPublished(workspace, binding)
-    for (const id of workspace.receipts.keys()) this.retainReceipt(workspace, id)
     workspace.live = false
     for (const id of workspace.bindings.keys()) this.cancelBinding(workspace, id)
     for (const viewId of workspace.views)
@@ -1289,26 +1147,6 @@ export class PluginLifecycleController {
     workspace.contributionHandles.clear()
     this.detachWorkspaceIfUnused(workspace.sink.workspaceId)
     this.bindingChanged(workspace)
-    if (this.effectQueue.signal.aborted) return
-    workspace.receipts.clear()
-    workspace.receiptPublishers.clear()
-    const results = await Promise.allSettled(
-      [...workspace.revocations].flatMap(([id, publishers]) =>
-        [...publishers].flatMap(([publisher, obligations]) =>
-          [...obligations].map(async (installId) => {
-            const revoked = await bounded(() =>
-              this.effectQueue.consumer(() => publisher.revoke(id, installId)),
-            )
-            if (revoked !== true) return pending()
-            this.confirmRevoke(workspace, id, publisher, installId, obligations)
-            for (const binding of workspace.bindings.values())
-              if (binding.sink === publisher && binding.selected?.installId === installId)
-                binding.bound = false
-          }),
-        ),
-      ),
-    )
-    if (results.some((one) => one.status !== 'fulfilled')) return pending()
     this.workspaces.delete(handle)
   }
   private async ensureRunning(
@@ -1361,6 +1199,7 @@ export class PluginLifecycleController {
           installId: install.installId,
           package: checked,
           ended: false,
+          ready: false,
         }
         this.runs.set(install.pluginId, running)
         const ended = (proven: boolean) => {
@@ -1423,7 +1262,8 @@ export class PluginLifecycleController {
       process.platform === 'win32' ? 150_000 : 20000,
     )
     this.assertInstallation(install)
-    if (this.draining || this.runs.get(install.pluginId) !== running) return pending()
+    if (this.draining || this.runs.get(install.pluginId) !== running || running.ended) return pending()
+    running.ready = true
     if (connection.priorityClamped !== undefined)
       running.priorityClamped =
         typeof connection.priorityClamped === 'boolean' ? connection.priorityClamped : null
@@ -1578,10 +1418,8 @@ export class PluginLifecycleController {
         const checked = preflight?.checked ?? catalogue.verifyPackage(id, release.version, bytes!)
         const state = this.options.state.inspect(),
           before = state.guards.find((one) => one.pluginId === id)
-        if (!workspace.live || this.draining) return refuse()
-        const cohort = [...this.workspaces.values()].filter((one) => one.live)
+        if (this.draining) return refuse()
         const operation = this.prepareStateOperation({
-          workspaces: [...new Set(cohort.map((one) => one.sink.workspaceId))].sort(),
           operationId,
           snapshot: null,
           consent: {
@@ -1621,60 +1459,21 @@ export class PluginLifecycleController {
           this.options.fault?.('staged')
           const run = await this.ensureRunning(install, staged)
           this.options.fault?.('ready')
-          // Every required ack happens behind the pending barrier. The reserved completion
-          // publishes activation and these exact workspace receipts in one journal record.
-          const receipts = new Map<Workspace, ProjectionReceipt>()
-          const projections = await Promise.allSettled(
-            cohort.map(async (one) => {
-              if (!one.live || !workspace.live) return refuse()
-              const receipt = this.options.state.previewProjection(
-                operationId,
-                one.sink.workspaceId,
-              )
-              await this.effectQueue.consumer(() =>
-                one.sink.reconcile({
-                  pluginId: id,
-                  before: one.receipts.get(id) ?? null,
-                  receipt,
-                }),
-              )
-              this.assertOperation(effect, install)
-              await this.effectQueue.consumer(() => one.sink.applied(id, receipt))
-              if (!one.live || !workspace.live) return refuse()
-              receipts.set(one, receipt)
-            }),
-          )
-          if (projections.some((one) => one.status !== 'fulfilled')) return refuse()
-          this.options.fault?.('receipted')
           await this.writeEffect({ ...effect, phase: 'committed' })
-          if (!workspace.live || cohort.some((one) => !one.live)) return refuse()
           this.assertOperation(effect, install)
           if (this.runs.get(id)?.run !== run || this.runs.get(id)?.ended) return pending()
           this.effectQueue.commit(id, () => this.options.state.complete(operationId))
-          for (const [one, receipt] of receipts) this.acceptReceipt(one, id, receipt)
           this.options.fault?.('activated')
         } catch (error) {
           const committed = this.options.state.operation(operationId)
-          if (
-            committed?.status === 'completed' &&
-            committed.operation.request.workspaces !== undefined
-          ) {
-            for (const one of cohort)
-              if (one.live) {
-                const receipt = this.options.state
-                  .projections(one.sink.workspaceId)
-                  .find((value) => value.pluginId === id && value.installId === install.installId)
-                if (!receipt) return pending()
-                this.acceptReceipt(one, id, receipt)
-              }
-            return
-          }
+          if (committed?.status === 'completed') return
           await this.unwind(effect)
           if (selected) throw error
           return refuse()
         }
       })
       if (this.blocks.get(id) === token) this.blocks.delete(id)
+      this.refreshConsumers(id)
       this.agentScopeChanged()
     } catch (error) {
       if (
@@ -1798,7 +1597,7 @@ export class PluginLifecycleController {
             this.vault.stage(release, bytes, this.options.catalogue, []),
           )
         this.options.fault?.('staged')
-        if (!workspace.live || this.draining) return refuse()
+        if (this.draining) return refuse()
         this.options.state.requireUpdateReader()
         this.options.fault?.('update-fenced')
         this.assertInstallation(before)
@@ -1806,13 +1605,6 @@ export class PluginLifecycleController {
         const operation = this.prepareStateOperation({
           operationId,
           snapshot: null,
-          workspaces: [
-            ...new Set(
-              [...this.workspaces.values()]
-                .filter((one) => one.live)
-                .map((one) => one.sink.workspaceId),
-            ),
-          ].sort(),
           consent: {
             action: 'update',
             pluginId: id,
@@ -1845,6 +1637,7 @@ export class PluginLifecycleController {
         await this.finishUpdate(effect, operation.next!)
       })
       if (this.blocks.get(id) === token) this.blocks.delete(id)
+      this.refreshConsumers(id)
       this.agentScopeChanged()
     } catch (error) {
       if (
@@ -1874,66 +1667,21 @@ export class PluginLifecycleController {
     })
     this.options.fault?.('ready')
     this.assertOperation(effect, install)
-    const cohort = [...this.workspaces.values()].filter((one) => one.live)
-    const receipts = new Map<Workspace, ProjectionReceipt>()
-    const applied = await Promise.allSettled(
-      cohort.map(async (one) => {
-        const receipt = this.options.state.previewProjection(
-          effect.operationId,
-          one.sink.workspaceId,
-        )
-        await this.effectQueue.consumer(() =>
-          one.sink.reconcile({ pluginId: install.pluginId, before: null, receipt }),
-        )
-        this.assertOperation(effect, install)
-        await this.effectQueue.consumer(() => one.sink.applied(install.pluginId, receipt))
-        if (!one.live) return refuse()
-        receipts.set(one, receipt)
-      }),
-    )
-    if (applied.some((one) => one.status !== 'fulfilled')) return pending()
-    this.options.fault?.('receipted')
     await this.writeEffect({ ...effect, phase: 'committed' })
     this.assertOperation(effect, install)
     if (this.runs.get(install.pluginId)?.run !== run || this.runs.get(install.pluginId)?.ended)
       return pending()
     this.effectQueue.commit(effect.pluginId, () => this.options.state.complete(effect.operationId))
-    for (const [one, receipt] of receipts) this.acceptReceipt(one, install.pluginId, receipt)
     for (const one of this.workspaces.values()) if (one.live) this.syncHostWorkspace(one)
     this.clearCleanup(install.pluginId)
     this.options.fault?.('activated')
   }
+  private refreshConsumers(id: string): void {
+    for (const workspace of this.workspaces.values())
+      if (workspace.live) this.startBinding(workspace, workspace.sink, id)
+  }
   private async project(workspace: Workspace, install: Installation): Promise<void> {
-    if (!workspace.live) return refuse()
-    const running = this.runs.get(install.pluginId)
-    this.assertInstallation(install)
-    const before = workspace.receipts.get(install.pluginId) ?? null
-    const next = this.options.state.reconcileProjection(
-      before,
-      workspace.sink.workspaceId,
-      install.pluginId,
-    )
-    await this.effectQueue.consumer(() =>
-      workspace.sink.reconcile({
-        pluginId: install.pluginId,
-        before,
-        receipt: next.receipt,
-      }),
-    )
-    if (!workspace.live || this.runs.get(install.pluginId) !== running || running?.ended)
-      return pending()
-    this.assertInstallation(install)
-    await this.effectQueue.consumer(() => workspace.sink.applied(install.pluginId, next.receipt))
-    if (!workspace.live || this.runs.get(install.pluginId) !== running || running?.ended)
-      return pending()
-    this.assertInstallation(install)
-    this.options.state.recordProjection(workspace.sink.workspaceId, install.pluginId, next.receipt)
-    if (!workspace.live) return refuse()
-    if (!next.receipt) return refuse()
-    this.acceptReceipt(workspace, install.pluginId, next.receipt)
-    const owner = this.hostOwners.get(install.pluginId)
-    if (owner) await this.declareHostScope(workspace, owner.owner, owner.package)
-    this.syncHostWorkspace(workspace)
+    if (workspace.live) this.startBinding(workspace, workspace.sink, install.pluginId)
   }
   /** Restarts the selected package using its retained process and verified declaration. */
   restartPluginTools(id: string, runId: string | undefined, stopped: () => void): Promise<void> {
@@ -1999,8 +1747,8 @@ export class PluginLifecycleController {
         await exitProof
         if (this.draining || this.effectQueue.signal.aborted || !ownsRun()) return pending()
         stopped()
-        // Consumer cleanup is attempted, but an acknowledgement is not process admission.
-        await this.revoke(install, true).catch(() => undefined)
+        // Consumers refresh committed state independently of process admission.
+        await this.revoke(install)
         if (this.draining || this.effectQueue.signal.aborted || !ownsRun()) return pending()
         this.runs.delete(id)
         this.attempted.delete(id)
@@ -2041,80 +1789,20 @@ export class PluginLifecycleController {
     if (this.localOperations.has(operationId)) return
     if ((await this.options.runtime.previousOwnerClean()) !== true) return pending()
   }
-  private async revoke(install: Installation, waitForCurrentOnly = false): Promise<void> {
-    const results = await Promise.allSettled(
-      [...this.workspaces.values()]
-        .filter((one) => one.live)
-        .map(async (workspace) => {
-          const binding = workspace.bindings.get(install.pluginId)
-          if (binding) this.retainPublished(workspace, binding)
-          this.retainReceipt(workspace, install.pluginId)
-          const publisher = workspace.receiptPublishers.get(install.pluginId) ?? workspace.sink
-          this.retainRevoke(workspace, install.pluginId, publisher, install.installId)
-          // Capture every old origin before an awaited callback can replace the binding.
-          const targets = [...(workspace.revocations.get(install.pluginId) ?? [])].flatMap(
-            ([origin, obligations]) =>
-              [...obligations].map((installId) => ({ origin, obligations, installId })),
-          )
-          workspace.receipts.delete(install.pluginId)
-          workspace.receiptPublishers.delete(install.pluginId)
-          workspace.consumerRevisions.set(
-            install.pluginId,
-            (workspace.consumerRevisions.get(install.pluginId) ?? 0) + 1,
-          )
-          const generation = workspace.bindingGenerations.get(install.pluginId)
-          const revision = workspace.consumerRevisions.get(install.pluginId)
-          const ownsCallbacks = () =>
-            workspace.live &&
-            workspace.bindingGenerations.get(install.pluginId) === generation &&
-            workspace.consumerRevisions.get(install.pluginId) === revision &&
-            !workspace.receipts.has(install.pluginId)
-          const attempts = targets.map(({ origin, obligations, installId }) => ({
-            origin,
-            installId,
-            work: (async () => {
-              if (
-                (await bounded(() =>
-                  this.effectQueue.consumer(() => origin.revoke(install.pluginId, installId)),
-                )) !== true
-              )
-                return pending()
-              this.confirmRevoke(workspace, install.pluginId, origin, installId, obligations)
-              if (
-                workspace.bindings.get(install.pluginId) === binding &&
-                binding?.sink === origin &&
-                binding.selected?.installId === installId
-              )
-                binding.bound = false
-              await this.effectQueue.consumer(async () => {
-                if (!ownsCallbacks()) return
-                await origin.reconcile({
-                  pluginId: install.pluginId,
-                  before: null,
-                  receipt: null,
-                })
-              })
-              await this.effectQueue.consumer(async () => {
-                if (!ownsCallbacks()) return
-                await origin.applied(install.pluginId, null)
-              })
-            })(),
-          }))
-          // Restart waits for its current publisher; old origins remain independently retriable.
-          void Promise.allSettled(attempts.map((one) => one.work))
-          const revoked = await Promise.allSettled(
-            attempts
-              .filter(
-                (one) =>
-                  !waitForCurrentOnly ||
-                  (one.origin === publisher && one.installId === install.installId),
-              )
-              .map((one) => one.work),
-          )
-          if (revoked.some((one) => one.status !== 'fulfilled')) return pending()
-        }),
-    )
-    if (results.some((one) => one.status !== 'fulfilled')) return pending()
+  private async revoke(install: Installation): Promise<void> {
+    for (const workspace of this.workspaces.values()) {
+      if (!workspace.live) continue
+      this.cancelBinding(workspace, install.pluginId)
+      workspace.consumerRevisions.set(
+        install.pluginId,
+        (workspace.consumerRevisions.get(install.pluginId) ?? 0) + 1,
+      )
+      this.bindingChanged(workspace)
+      // Consumers observe committed state; a closed or failed window cannot hold publication.
+      void bounded(() => this.effectQueue.consumer(() =>
+        workspace.sink.revoke(install.pluginId, install.installId),
+      )).catch(() => undefined)
+    }
   }
   private assertInstallation(install: Installation): void {
     if (this.draining || this.effectQueue.signal.aborted) return pending()
@@ -2164,8 +1852,6 @@ export class PluginLifecycleController {
   }
   beginDrain(): void {
     this.draining = true
-    for (const workspace of this.workspaces.values())
-      for (const binding of workspace.bindings.values()) this.retainPublished(workspace, binding)
     this.effectQueue.beginClose()
     for (const workspace of this.workspaces.values())
       for (const id of workspace.bindings.keys()) this.cancelBinding(workspace, id)
@@ -2328,8 +2014,6 @@ export class PluginLifecycleController {
         if (completed?.status !== 'completed') return pending()
       }
     }
-    // Cohort receipts clear in the reserved completion. Any older/offline receipt is only a
-    // cleanup obligation: the tombstone already invalidates it, never authority to reactivate.
     this.clearCleanup(install.pluginId)
     this.agentScopeChanged()
     if (generic) return outcome!
@@ -2362,13 +2046,6 @@ export class PluginLifecycleController {
     const state = this.options.state.inspect()
     const operation = this.prepareStateOperation({
       operationId,
-      workspaces: [
-        ...new Set(
-          [...this.workspaces.values()]
-            .filter((one) => one.live)
-            .map((one) => one.sink.workspaceId),
-        ),
-      ].sort(),
       snapshot: null,
       consent: {
         action: 'uninstall',
@@ -2446,6 +2123,7 @@ export class PluginLifecycleController {
         outcome = await this.remove(id, operationId, null, workspace.sink.workspaceId)
       })
       if (this.blocks.get(id) === token) this.blocks.delete(id)
+      this.refreshConsumers(id)
       this.agentScopeChanged()
       return outcome
     } catch {
@@ -2550,11 +2228,7 @@ export class PluginLifecycleController {
       if (results.some((one) => one.status !== 'fulfilled')) return pending()
       if (this.consumerAuthorityEnded) {
         for (const workspace of this.workspaces.values()) {
-          workspace.revocations.clear()
           workspace.consumerBlocks.clear()
-          workspace.receipts.clear()
-          workspace.receiptPublishers.clear()
-          for (const binding of workspace.bindings.values()) binding.bound = false
         }
         for (const id of this.cleanup.keys()) this.clearCleanup(id, 'binding')
       }
@@ -2582,7 +2256,6 @@ export class PluginLifecycleController {
         ...[...this.workspaces.values()]
           .filter((one) => one.live)
           .flatMap((one) => [...one.consumerBlocks]),
-        ...[...this.workspaces.values()].flatMap((one) => [...one.revocations.keys()]),
       ].every((id) => id === leftover) &&
       (!this.draining || [...this.runs.values()].every((run) => run.ended))
     )
@@ -2594,20 +2267,14 @@ export class PluginLifecycleController {
     if (sink.workspaceId !== workspace.sink.workspaceId) return refuse()
     const state = this.options.state.inspect()
     if (state.pending?.request.consent.action === 'global-restore') return pending()
-    const ids = new Set([...state.guards.map((one) => one.pluginId), ...workspace.receipts.keys()])
-    for (const id of ids) this.startBinding(workspace, sink, id, workspace.receipts.get(id) ?? null)
+    const ids = new Set([...state.guards.map((one) => one.pluginId), ...workspace.bindings.keys()])
+    for (const id of ids) this.startBinding(workspace, sink, id)
   }
   /** Pending work belongs to the exact consumer; a late reply cannot revive a detached handle. */
   cancelConsumer(handle: LifecycleWorkspace, sink: WorkspaceProjection): void {
     const workspace = this.workspace(handle)
     for (const [id, binding] of workspace.bindings)
       if (binding.sink === sink) {
-        this.retainPublished(workspace, binding)
-        if (workspace.receiptPublishers.get(id) === sink) {
-          this.retainReceipt(workspace, id)
-          workspace.receipts.delete(id)
-          workspace.receiptPublishers.delete(id)
-        }
         this.cancelBinding(workspace, id)
       }
     this.syncHostWorkspace(workspace)
@@ -2617,14 +2284,6 @@ export class PluginLifecycleController {
     return [...this.workspace(handle).bindings.values()].map((binding) => ({
       pluginId: binding.pluginId,
       state: binding.state,
-    }))
-  }
-
-  /** Cleanup follows retained consumer bindings even after their exact plugin run has exited. */
-  consumerReceipts(handle: LifecycleWorkspace) {
-    return [...this.workspace(handle).receipts.values()].map(({ pluginId, installId }) => ({
-      pluginId,
-      installId,
     }))
   }
 
@@ -2644,7 +2303,7 @@ export class PluginLifecycleController {
       ...catalogueIds,
       ...read.inspect().guards.map((one) => one.pluginId),
       ...this.runs.keys(),
-      ...consumers.flatMap((one) => [...one.bindings.keys(), ...one.receipts.keys()]),
+      ...consumers.flatMap((one) => [...one.bindings.keys()]),
     ])
     const entries = [...ids].sort().map((pluginId): AgentScopeEntry => {
       const choice = read.getEnabled(workspaceId, pluginId)
@@ -2722,7 +2381,7 @@ export class PluginLifecycleController {
     return Object.freeze({ workspaceId, revision: read.sequence, entries: Object.freeze(entries) })
   }
 
-  /** Private supervisor view uses the canonical receipt published by any healthy consumer. */
+  /** Private supervisor view uses committed selection and the actual live run. */
   agentAttachments(workspaceId: string) {
     let read: StateReadView
     try {
