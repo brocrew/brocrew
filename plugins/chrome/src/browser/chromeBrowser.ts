@@ -23,13 +23,7 @@ import { settledWithin } from '../settled.js'
 import { launchArgs } from './launchArgs.js'
 import { PrivateDownloadFiles } from './privateDownloadFiles.js'
 import { DownloadRouter, UnclaimedDownloadQuota } from './downloadRouter.js'
-import {
-  BROWSER_MISSING,
-  BrowserNotFoundError,
-  ProfileInUseError,
-  fenceBrowserHandles,
-  unwrapBrowserHandle,
-} from './profileBrowser.js'
+import { BROWSER_MISSING, BrowserNotFoundError, ProfileInUseError } from './profileBrowser.js'
 import type { BrowserMode, ProfileBrowser } from './profileBrowser.js'
 import {
   browserPidsOf,
@@ -460,11 +454,7 @@ export class ChromeBrowser implements ProfileBrowser {
             logger: this.logger,
           })
         : null
-    const windowContext = this.opts.authorization
-      ? fenceBrowserHandles(ctx, () => {
-          if (e.ctx !== ctx || !this.authorized(e)) throw new Error('profile authorization changed')
-        })
-      : ctx
+    const windowContext = ctx
     e.windowContext = windowContext
     e.windows = new ChromiumWindows(windowContext, {
       onAdmit: (page) => {
@@ -628,7 +618,7 @@ export class ChromeBrowser implements ProfileBrowser {
     d.chain = d.chain
       .then(async () => {
         if (e.downloads !== d || e.ctx !== ctx) return
-        if (!this.authorized(e)) throw new Error('profile authorization changed')
+        if (!this.authorized(e)) return
         const policy = this.downloadBehavior(e.mode, d.dir, e.agentCalls > 0, d.captures)
         if (policy.behavior !== 'default') d.privateMode = true
         await d.session.send('Browser.setDownloadBehavior', policy)
@@ -656,7 +646,7 @@ export class ChromeBrowser implements ProfileBrowser {
     { downloads: NonNullable<Entry['downloads']>; result: Promise<boolean> }
   >()
   downloadIsPrivate(profile: string, handle: Download): Promise<boolean> {
-    const download = unwrapBrowserHandle(handle)
+    const download = handle
     const d = this.entries.get(profile)?.downloads
     if (!d) return Promise.resolve(false)
     const existing = this.downloadOwnership.get(download)
@@ -687,7 +677,7 @@ export class ChromeBrowser implements ProfileBrowser {
     return !!d && path.dirname(file) === d.dir && d.files.file(file)
   }
   private artifactPath(download: Download): string | undefined {
-    const raw = unwrapBrowserHandle(download)
+    const raw = download
     const artifact = Object.getOwnPropertyDescriptor(raw, '_artifact')?.value
     const initializer = artifact && Object.getOwnPropertyDescriptor(artifact, '_initializer')?.value
     const file = initializer && Object.getOwnPropertyDescriptor(initializer, 'absolutePath')?.value
@@ -710,7 +700,7 @@ export class ChromeBrowser implements ProfileBrowser {
         !this.downloadFileIsPrivate(profile, file + '.crdownload'))
     )
       return
-    await unwrapBrowserHandle(download).cancel()
+    await download.cancel()
   }
   async agentCall<T>(profiles: readonly string[], fn: () => Promise<T>): Promise<T> {
     const entries = [...new Set(profiles)].map((name) => this.entry(name))
@@ -748,7 +738,7 @@ export class ChromeBrowser implements ProfileBrowser {
       session?: Promise<CDPSession>
     } = {}
     const capture = d.router.capture(async () => {
-      held.session ??= ctx.newCDPSession(unwrapBrowserHandle(page))
+      held.session ??= ctx.newCDPSession(page)
       const session = await held.session
       check()
       const tree = (await session.send('Page.getFrameTree')) as {
@@ -763,7 +753,6 @@ export class ChromeBrowser implements ProfileBrowser {
       await apply()
       check()
       const result = await fn()
-      check()
       const saved = savedFile?.()
       if (saved !== undefined) {
         const relative = path.relative(d.dir, saved)
@@ -982,7 +971,6 @@ export class ChromeBrowser implements ProfileBrowser {
     return e.barrier.runOp(async () => {
       check()
       const result = await fn()
-      check()
       return result
     })
   }
