@@ -56,7 +56,6 @@ export async function installedDisclosure(root: string, id: string, vault: Plugi
         manifestSha256: p.manifestSha256,
         archive: { sha256: p.archiveSha256 },
       },
-      [],
     )
     return { identity, details: releaseDisclosure(pkg) }
   } catch {

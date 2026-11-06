@@ -75,7 +75,7 @@ export interface PluginSettingsController {
   refreshFailed?(): boolean
   refreshCatalogue?(
     digest: string,
-    source?: { bytes: Uint8Array; signature: Uint8Array },
+    source?: { bytes: Uint8Array },
   ): Promise<void>
   update?(id: string, consent?: PluginMutationConsent): Promise<void>
   /** Reattach person control only; no install or removal. */
