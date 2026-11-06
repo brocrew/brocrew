@@ -15,7 +15,6 @@ import { PluginPageTools } from '../src/main/plugins/ui/tool-rpc'
 import { PLUGIN_PAGE_CHANNEL } from '../src/shared/plugin-page'
 import type { LifecycleWorkspace, WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
 import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import type { ProjectionReceipt } from '../src/main/plugins/state/format'
 import { fictionalPublicKey, signed } from './plugin-package-fixtures'
 import {
   thirdPluginId,
@@ -165,19 +164,13 @@ afterEach(async () => {
 })
 
 function projection(workspaceId: string) {
-  const receipts = new Map<string, ProjectionReceipt>()
   const sink: WorkspaceProjection = {
     workspaceId,
-    async applied(id, receipt) {
-      if (receipt) receipts.set(id, receipt)
-      else receipts.delete(id)
-    },
     async revoke() {
       return true
     },
-    async reconcile() {},
   }
-  return { sink, receipts }
+  return { sink }
 }
 interface AcceptanceSession {
   owner: PluginSupervisor
@@ -276,9 +269,6 @@ async function acceptance(
         workspace,
         directBindings: trace.inspect(() =>
           session.service.controller.consumerBindings(session.handles[workspace]!),
-        ),
-        directReceipts: trace.inspect(() =>
-          session.service.controller.consumerReceipts(session.handles[workspace]!),
         ),
         canonical: trace.inspect(() =>
           session.service.controller.agentScope(workspaceId).entries.map((entry) => ({
