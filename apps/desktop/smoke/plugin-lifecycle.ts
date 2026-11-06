@@ -1,14 +1,14 @@
+import { chromeSmokeFiles, waitForProof } from './chrome-smoke-fixtures'
 // Offline scratch proof only: a signed fictional catalogue, actual Chrome package, inert browser.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { registerPluginSettings } from '../src/main/plugins/settings'
 import type { PluginSettingsReply } from '../src/shared/plugin-settings'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
+import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { createPluginSupervisorLauncher } from '../src/main/plugins/supervisor/launcher'
-import { preparePluginNodeRuntime, runtimeFiles } from '../src/main/plugins/node-runtime'
 import { privateChild } from '../src/main/plugins/node-host-files'
 import { liveGroupMembers } from '../resources/plugin-host/process-groups.mjs'
 import { verifyOrdinaryChromeArchive } from './ordinary-chrome-archive'
@@ -17,50 +17,8 @@ import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-cl
 import type { WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 
-async function wait<T>(read: () => Promise<T>): Promise<T> {
-  for (let i = 0; i < 300; i++) {
-    try {
-      return await read()
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-  }
-  throw new Error('fictional-proof-timeout')
-}
 export async function proof(config: { root: string; resources: string; archive: string }) {
-  await mkdir(config.root, { mode: 0o700 })
-  const root = await privateChild(config.root, 'g'),
-    workspace = await privateChild(config.root, 'workspace')
-  const runtime = await preparePluginNodeRuntime({
-    resourcesRoot: config.resources,
-    durableRoot: join(root, 'runtimes'),
-  })
-  const { node } = await runtimeFiles(runtime)
-  const browser = join(root, 'fake-browser')
-  await writeFile(
-    browser,
-    `#!${node}\nimport fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';\nconst child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});\nfs.writeFileSync(path.join(process.env.BROCREW_PLUGIN_DATA,'fake-browser.json'),JSON.stringify({pid:process.pid,child:child.pid,serverPid:process.ppid}));\nprocess.on('SIGTERM',()=>{});setInterval(()=>{},1000);\n`,
-    { mode: 0o700 },
-  )
-  const data = await privateChild(root, 'host/data/chrome')
-  await privateChild(data, 'profiles/fir')
-  const kept = join(data, 'profiles/fir/fictional-kept')
-  const download = join(await privateChild(data, 'downloads'), 'fictional-download')
-  await writeFile(download, 'fictional download stays', { mode: 0o600 })
-  await writeFile(kept, 'fictional profile and downloads stay', { mode: 0o600 })
-  await writeFile(
-    join(data, 'profiles.json'),
-    JSON.stringify({ profiles: [{ name: 'fir', enabled: true, temporary: false }] }),
-    { mode: 0o600 },
-  )
-  await writeFile(
-    join(data, 'restore.json'),
-    JSON.stringify({
-      savedAt: new Date().toISOString(),
-      profiles: [{ name: 'fir', urls: ['https://example.invalid/fictional'] }],
-    }),
-    { mode: 0o600 },
-  )
+  const { root, workspace, browser, data, kept, download } = await chromeSmokeFiles(config)
   const checked = verifyOrdinaryChromeArchive(await readFile(config.archive))
   assert.equal(checked.verified.manifest.format, 3)
   const catalogue = signed({ format: 1, entries: [checked.release] })
@@ -110,7 +68,7 @@ export async function proof(config: { root: string; resources: string; archive: 
       build: 'fictional',
       launch,
     })
-    const launchDirectory = await wait(async () => {
+    const launchDirectory = await waitForProof(async () => {
       for (const name of await readdir(join(root, 'supervisor-launches'))) {
         const path = join(root, 'supervisor-launches', name)
         try {
@@ -193,7 +151,7 @@ export async function proof(config: { root: string; resources: string; archive: 
       snapshot.profiles.some((one) => one.name === 'fir'),
       true,
     )
-    const ids = await wait(
+    const ids = await waitForProof(
       async () =>
         JSON.parse(await readFile(join(data, 'fake-browser.json'), 'utf8')) as {
           pid: number
@@ -232,7 +190,7 @@ export async function proof(config: { root: string; resources: string; archive: 
     client = undefined
     assert.equal(await lease.close(), true)
     lease = undefined
-    await wait(async () => {
+    await waitForProof(async () => {
       assert.throws(() => process.kill(servicePid, 0))
       return true
     })
