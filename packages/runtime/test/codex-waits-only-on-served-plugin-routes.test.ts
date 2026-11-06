@@ -1,17 +1,14 @@
+import { ReadinessWire as Wire } from './fixtures/readiness-wire'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CodexRuntime } from '../src/codex/codex-runtime'
-import type { CodexIncoming, CodexTransport } from '../src/codex/codex-transport'
-import { AsyncQueue } from '../src/internal/async-queue'
-import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import {
   withManagedPluginAttachments,
   type ManagedPluginAttachment,
 } from '../src/managed-plugin-session'
 import type { RuntimeEvent, SessionHandle } from '../src/index'
-import { threadStartResponse, turnStartResponse, completedTurn } from './fixtures/codex-protocol'
 
 const route = { name: 'plugin-fern', url: 'http://127.0.0.1:8123/mcp', capability: 'a'.repeat(64) }
 const folders: string[] = []
@@ -41,54 +38,9 @@ const ready = (name = route.name) => ({
 })
 const tick = () => vi.advanceTimersByTimeAsync(0)
 
-class Wire implements CodexTransport {
-  readonly queue = new AsyncQueue<CodexIncoming>()
-  readonly requests: { method: string; params: unknown }[] = []
-  readonly catalogsAtTurns: string[][] = []
-  catalog: string[] = []
-  discovery: (params: unknown) => Promise<unknown> = async () => ready()
-  constructor(readonly location: ReturnType<typeof home>) {}
-  async request(method: string, params: unknown): Promise<unknown> {
-    this.requests.push({ method, params })
-    if (method === 'initialize')
-      return {
-        userAgent: `fictional/${CODEX_PROTOCOL_VERSION}`,
-        codexHome: this.location.providerHome,
-      }
-    if (method === 'getAuthStatus') return { authMethod: 'apikey', requiresOpenaiAuth: true }
-    if (method === 'account/read') return { account: { type: 'apiKey' } }
-    if (method === 'thread/start' || method === 'thread/resume')
-      return threadStartResponse('fictional-thread', this.location.cwd)
-    if (method === 'mcpServerStatus/list') return this.discovery(params)
-    if (method === 'turn/start') {
-      this.catalogsAtTurns.push([...this.catalog])
-      return turnStartResponse(`fictional-turn-${this.catalogsAtTurns.length}`)
-    }
-    return {}
-  }
-  notify(): void {}
-  respond(): void {}
-  respondError(): void {}
-  incoming(): AsyncIterable<CodexIncoming> {
-    return this.queue
-  }
-  close(): void {
-    this.queue.close()
-  }
-  finish() {
-    this.queue.push({
-      kind: 'notification',
-      method: 'turn/completed',
-      params: {
-        threadId: 'fictional-thread',
-        turn: completedTurn(`fictional-turn-${this.catalogsAtTurns.length}`),
-      },
-    })
-  }
-}
 async function start(managedPluginMcp: readonly (typeof route & { retained?: true })[]) {
   const location = home(),
-    wire = new Wire(location)
+    wire = new Wire(location, ready)
   const runtime = new CodexRuntime(() => wire)
   const handle = await runtime.start({ ...location, managedPluginMcp })
   handles.push(handle)
@@ -138,7 +90,7 @@ it('a served route beside a kept one is the only one awaited, and the turn waits
 
 it('a route served at launch that turns pending on the same handle stays configured and is no longer awaited', async () => {
   const location = home()
-  const wire = new Wire(location)
+  const wire = new Wire(location, ready)
   const fern = { ...route, pluginId: 'fern' }
   let reply: ManagedPluginAttachment = {
     revision: 'served',

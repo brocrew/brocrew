@@ -1,3 +1,4 @@
+import { admissionWaiter } from './helpers/plugin-admission-waiter'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { observeInstalled } from './plugin-installed-observation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,6 +35,7 @@ beforeEach(() => {
   )
 })
 const receiptSubscriptions = new Set<() => void>()
+const accepted = admissionWaiter(receiptSubscriptions)
 afterEach(async () => {
   for (const stop of receiptSubscriptions) stop()
   receiptSubscriptions.clear()
@@ -41,37 +43,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-async function accepted(
-  controller: PluginLifecycleController,
-  handle: LifecycleWorkspace,
-  id: string,
-  installId: string,
-) {
-  const workspaceId = controller.hostWorkspace(handle)
-  let resolve!: () => void, reject!: (error: unknown) => void
-  const ready = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  const check = () => {
-    try {
-      if (controller.admitted(handle, id, installId)) resolve()
-    } catch (error) {
-      reject(error)
-    }
-  }
-  const stop = controller.onHostChanged((changed) => {
-    if (changed === workspaceId) check()
-  })
-  receiptSubscriptions.add(stop)
-  try {
-    check()
-    await ready
-  } finally {
-    receiptSubscriptions.delete(stop)
-    stop()
-  }
-}
 async function withDrain(controller: PluginLifecycleController, body: () => Promise<void>) {
   const failures: unknown[] = []
   try {

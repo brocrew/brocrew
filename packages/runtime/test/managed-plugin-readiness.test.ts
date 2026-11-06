@@ -1,3 +1,5 @@
+import { ReadinessWire as Wire } from './fixtures/readiness-wire'
+import { AsyncQueue } from '../src/internal/async-queue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -5,11 +7,7 @@ import { join } from 'node:path'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { CodexRuntime } from '../src/codex/codex-runtime'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude/claude-runtime'
-import type { CodexIncoming, CodexTransport } from '../src/codex/codex-transport'
-import { AsyncQueue } from '../src/internal/async-queue'
-import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import type { RuntimeEvent, SessionHandle } from '../src/index'
-import { threadStartResponse, turnStartResponse, completedTurn } from './fixtures/codex-protocol'
 import { withManagedPluginAttachments } from '../src/managed-plugin-session'
 import { MANAGED_PLUGIN_READY_WITHIN_MS } from '../src/codex/managed-plugin-readiness'
 
@@ -41,54 +39,9 @@ const ready = (name = route.name) => ({
 })
 const tick = () => vi.advanceTimersByTimeAsync(0)
 
-class Wire implements CodexTransport {
-  readonly queue = new AsyncQueue<CodexIncoming>()
-  readonly requests: { method: string; params: unknown }[] = []
-  readonly catalogsAtTurns: string[][] = []
-  catalog: string[] = []
-  discovery: (params: unknown) => Promise<unknown> = async () => ready()
-  constructor(readonly location: ReturnType<typeof home>) {}
-  async request(method: string, params: unknown): Promise<unknown> {
-    this.requests.push({ method, params })
-    if (method === 'initialize')
-      return {
-        userAgent: `fictional/${CODEX_PROTOCOL_VERSION}`,
-        codexHome: this.location.providerHome,
-      }
-    if (method === 'getAuthStatus') return { authMethod: 'apikey', requiresOpenaiAuth: true }
-    if (method === 'account/read') return { account: { type: 'apiKey' } }
-    if (method === 'thread/start' || method === 'thread/resume')
-      return threadStartResponse('fictional-thread', this.location.cwd)
-    if (method === 'mcpServerStatus/list') return this.discovery(params)
-    if (method === 'turn/start') {
-      this.catalogsAtTurns.push([...this.catalog])
-      return turnStartResponse(`fictional-turn-${this.catalogsAtTurns.length}`)
-    }
-    return {}
-  }
-  notify(): void {}
-  respond(): void {}
-  respondError(): void {}
-  incoming(): AsyncIterable<CodexIncoming> {
-    return this.queue
-  }
-  close(): void {
-    this.queue.close()
-  }
-  finish() {
-    this.queue.push({
-      kind: 'notification',
-      method: 'turn/completed',
-      params: {
-        threadId: 'fictional-thread',
-        turn: completedTurn(`fictional-turn-${this.catalogsAtTurns.length}`),
-      },
-    })
-  }
-}
 async function start(managed = true) {
   const location = home(),
-    wire = new Wire(location)
+    wire = new Wire(location, ready)
   const runtime = new CodexRuntime(() => wire)
   const handle = await runtime.start({
     ...location,
@@ -557,7 +510,7 @@ it.each([false, true])(
     let currentRoute = route
     const runtime = withManagedPluginAttachments(
       new CodexRuntime(() => {
-        const wire = new Wire(location)
+        const wire = new Wire(location, ready)
         // A fake process owns a real completion promise, settled only by close.
         let exit!: () => void
         Object.assign(wire, {

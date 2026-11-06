@@ -1,3 +1,5 @@
+import { withFixtureDeadline } from './helpers/fixture-deadline'
+import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -5,7 +7,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { PluginCard } from '../src/shared/plugin-settings'
 import type { LifecycleOptions } from '../src/main/plugins/lifecycle/types'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { cleanupLifecycleFixtures, deferred, fixture } from './plugin-lifecycle-fixtures'
 import { catalogueBytes, tar } from './plugin-package-fixtures'
 
@@ -20,17 +21,7 @@ type Descriptor = Parameters<Load>[0]
 
 // Deadlines detect an accidentally awaited metadata read; they never release its gate.
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), 3000)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(work, 3000, () => new Error(`Timed out: ${label}`))
 }
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -54,57 +45,16 @@ afterEach(async () => {
 })
 
 function genericPackage(id: string, dataOnRemove: 'keep' | 'remove', version = '1.0.0') {
-  const target = {
-    os: process.platform as 'darwin' | 'linux' | 'win32',
-    cpu: process.arch as 'arm64' | 'x64',
-  }
-  const files = new Map([
-    ['main.cjs', Buffer.from('// Inert fictional metadata fixture; never executed.')],
-    ['tools.json', Buffer.from('{"tools":[]}')],
-  ])
-  const manifest = {
-    format: 3,
+  return fictionalMcpPackage({
     id,
-    name: id,
     version,
-    description: 'Fictional garden metadata.',
-    authors: ['Fictional Gardeners'],
-    platforms: [target],
-    permissions: { description: 'Describe fictional garden removal.' },
-    files: [...files].map(([path, bytes]) => ({
-      path,
-      bytes: bytes.length,
-      sha256: pluginSha256(bytes),
-    })),
-    runtime: { kind: 'node', entry: 'main.cjs' },
-    mcp: { transport: 'stdio' },
-    tools: { source: 'mcp', inventory: 'tools.json' },
-    lifecycle: { stop: { signal: 'SIGTERM' }, dataOnRemove },
-    data: { schema: 1 },
-  }
-  const bytes = Buffer.from(JSON.stringify(manifest))
-  const archive = tar([
-    { path: 'plugin.json', body: bytes },
-    ...[...files].map(([path, body]) => ({ path, body })),
-  ])
-  return {
-    archive,
-    target,
     dataOnRemove,
-    release: {
-      id,
-      version,
-      sourceCommit: 'f'.repeat(40),
-      platforms: [target],
-      archive: {
-        url: `https://plugins.example.invalid/${id}-${version}.tar`,
-        size: archive.length,
-        sha256: pluginSha256(archive),
-        compression: 'tar' as const,
-      },
-      manifestSha256: pluginSha256(bytes),
-    },
-  }
+    description: 'Fictional garden metadata.',
+    permissionDescription: 'Describe fictional garden removal.',
+    runtimeSource: '// Inert fictional metadata fixture; never executed.',
+    tools: [],
+    archiveUrl: `https://plugins.example.invalid/${id}-${version}.tar`,
+  })
 }
 type Package = ReturnType<typeof genericPackage>
 
