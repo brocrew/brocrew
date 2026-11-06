@@ -1,9 +1,9 @@
+import { admissionWaiter } from './helpers/plugin-admission-waiter'
 import { observeInstalled } from './plugin-installed-observation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as nodeHost from '../src/main/plugins/node-host'
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import type { LifecycleWorkspace } from '../src/main/plugins/lifecycle/types'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
@@ -13,38 +13,8 @@ import { packageFixture, verified } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 
 const closers: Array<() => Promise<unknown>> = []
-async function accepted(
-  controller: PluginLifecycleController,
-  handle: LifecycleWorkspace,
-  id: string,
-  installId: string,
-) {
-  const workspaceId = controller.hostWorkspace(handle)
-  let resolve!: () => void, reject!: (error: unknown) => void
-  const ready = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  const check = () => {
-    try {
-      if (controller.admitted(handle, id, installId)) resolve()
-    } catch (error) {
-      reject(error)
-    }
-  }
-  const stop = controller.onHostChanged((changed) => {
-    if (changed === workspaceId) check()
-  })
-  receiptSubscriptions.add(stop)
-  try {
-    check()
-    await ready
-  } finally {
-    receiptSubscriptions.delete(stop)
-    stop()
-  }
-}
 const receiptSubscriptions = new Set<() => void>()
+const accepted = admissionWaiter(receiptSubscriptions)
 afterEach(async () => {
   for (const stop of receiptSubscriptions) stop()
   receiptSubscriptions.clear()
