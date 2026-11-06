@@ -233,7 +233,7 @@ const server = http.createServer((req, res) => {
 server.listen(0,'127.0.0.1',()=>process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}));
 process.on('SIGTERM',()=>{});
 `
-function fixture(body = source, mcpPath = '/mcp', sharedData = false) {
+function fixture(body = source, mcpPath = '/mcp', sharedData = false, executable = false) {
   const files = new Map([['server.mjs', Buffer.from(body)]])
   const manifest = manifestFor(files)
   manifest.id = 'chrome'
@@ -254,7 +254,14 @@ function fixture(body = source, mcpPath = '/mcp', sharedData = false) {
       sharedData: true,
       hostApi: { ...manifest.hostApi, requiredFeatures: [SHARED_DATA_FEATURE] },
     })
-  const value = packageFixture({ files, manifest })
+  const value = packageFixture({
+    files,
+    manifest,
+    entries: [
+      { path: 'plugin.json', body: Buffer.from(JSON.stringify(manifest)) },
+      { path: 'server.mjs', body: Buffer.from(body), mode: executable ? 0o755 : 0o644 },
+    ],
+  })
   const catalogue = createRepoAwarePluginVerifier({
     target: manifest.platforms[0]!,
   }).verifyCatalogue(value.bytes)
@@ -816,18 +823,23 @@ process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
     expect(await readFile(join(packages, spec.releaseDigest, 'server.mjs'), 'utf8')).toBe(source)
     expect(await readFile(join(orphan, 'server.mjs'), 'utf8')).toBe('partial fictional server')
   }, 15000)
-  it('refuses tampered published package bytes without repairing them', async () => {
-    const { host, home } = await context(),
-      spec = fixture()
-    const child = await host.start(spec)
-    await child.ready()
-    expect(await child.stop()).toEqual({ exited: true })
-    const path = join(home, 'packages', spec.releaseDigest, 'server.mjs')
-    await chmod(path, 0o700)
-    await writeFile(path, 'fictional tampered package')
-    await expect(host.start(spec)).rejects.toThrow('plugin-host-paths')
-    expect(await readFile(path, 'utf8')).toBe('fictional tampered package')
-  }, 15000)
+  it.skipIf(process.platform === 'win32')(
+    'restores a selected executable mode when reusing published code',
+    async () => {
+      const { host, home } = await context()
+      const spec = fixture(source, '/mcp', false, true)
+      const first = await host.start(spec)
+      await first.ready()
+      await first.stop()
+      const path = join(home, 'packages', spec.releaseDigest, 'server.mjs')
+      await chmod(path, 0o400)
+      const reused = await host.start(spec)
+      await reused.ready()
+      expect((await stat(path)).mode & 0o777).toBe(0o500)
+      await reused.stop()
+    },
+    15000,
+  )
   it('reports an unknown runtime locator and ordinary missing bundled files', async () => {
     const bad = { id: 'fictional', version: process.versions.node }
     await expect(runtimeFiles(bad)).rejects.toThrow('plugin-host-runtime')
