@@ -1,6 +1,9 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { registerPluginSettings } from '../src/main/plugins/settings'
 import type { PluginSettingsReply } from '../src/shared/plugin-settings'
+import type { PluginUiHostOptions } from '../src/main/plugins/ui/host'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preparePluginNodeRuntime, runtimeFiles } from '../src/main/plugins/node-runtime'
@@ -71,4 +74,33 @@ export function settingsHandlerFixture(client: Parameters<typeof registerPluginS
   )
   const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
   return { handler, event }
+}
+
+export function packagePageReader(screen: PluginUiHostOptions) {
+  const call = async (
+    tool: string,
+    args: import('../src/shared/plugin-contract').PluginJsonObject,
+  ) => {
+    const result = await screen.tools.callTool(
+      tool,
+      args,
+      randomUUID(),
+      new AbortController().signal,
+    )
+    assert.equal(result.status, 'result')
+    if (result.status !== 'result') throw new Error('Actual package transport failed')
+    return result.result
+  }
+  const read = async () => {
+    const result = await call('configuration_snapshot', {})
+    assert.notEqual(result.isError, true)
+    const text = result.content.find(
+      (value) =>
+        value && typeof value === 'object' && !Array.isArray(value) && value.type === 'text',
+    )
+    if (!text || typeof text !== 'object' || Array.isArray(text) || typeof text.text !== 'string')
+      throw new Error('Actual package snapshot missing')
+    return JSON.parse(text.text) as { profiles: Array<{ name: string; enabled: boolean }> }
+  }
+  return { call, read }
 }

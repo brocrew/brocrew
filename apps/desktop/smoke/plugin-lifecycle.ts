@@ -1,4 +1,9 @@
-import { chromeSmokeFiles, waitForProof, settingsHandlerFixture } from './chrome-smoke-fixtures'
+import {
+  chromeSmokeFiles,
+  waitForProof,
+  settingsHandlerFixture,
+  packagePageReader,
+} from './chrome-smoke-fixtures'
 // Offline scratch proof only: a signed fictional catalogue, actual Chrome package, inert browser.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -104,31 +109,7 @@ export async function proof(config: { root: string; resources: string; archive: 
     const screen = await client.screen('chrome')
     assert.equal(screen.verified.manifest.format, 3)
     assert.equal(screen.verified.manifest.id, 'chrome')
-    const call = async (
-      tool: string,
-      args: import('../src/shared/plugin-contract').PluginJsonObject,
-    ) => {
-      const result = await screen.tools.callTool(
-        tool,
-        args,
-        randomUUID(),
-        new AbortController().signal,
-      )
-      assert.equal(result.status, 'result')
-      if (result.status !== 'result') throw new Error('Actual package transport failed')
-      return result.result
-    }
-    const read = async () => {
-      const result = await call('configuration_snapshot', {})
-      assert.notEqual(result.isError, true)
-      const text = result.content.find(
-        (value) =>
-          value && typeof value === 'object' && !Array.isArray(value) && value.type === 'text',
-      )
-      if (!text || typeof text !== 'object' || Array.isArray(text) || typeof text.text !== 'string')
-        throw new Error('Actual package snapshot missing')
-      return JSON.parse(text.text) as { profiles: Array<{ name: string; enabled: boolean }> }
-    }
+    const { call, read } = packagePageReader(screen)
     const snapshot = await read()
     assert.equal(
       snapshot.profiles.some((one) => one.name === 'fir'),
