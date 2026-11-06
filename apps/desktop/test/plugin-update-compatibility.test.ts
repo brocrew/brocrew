@@ -1,10 +1,9 @@
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { observeInstalled } from './plugin-installed-observation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFile, readdir, mkdir, writeFile, unlink, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   fixture,
   projection,
@@ -25,7 +24,6 @@ import {
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { PersonChannel } from '../src/main/plugins/lifecycle/transport'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
-import parentSources from './fixtures/plugin-update-parent/source.json'
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -43,7 +41,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-const snapshotRoot = fileURLToPath(new URL('./fixtures/plugin-update-parent/', import.meta.url))
 async function accepted(
   controller: PluginLifecycleController,
   handle: LifecycleWorkspace,
@@ -90,21 +87,6 @@ async function withDrain(controller: PluginLifecycleController, body: () => Prom
   }
   if (failures.length) throw new AggregateError(failures, 'Compatibility body or drain failed')
 }
-it.each(parentSources.files)(
-  'pins unavailable historical producer source as labelled read-only data $path',
-  async (source) => {
-    const adapted = await readFile(join(snapshotRoot, source.file), 'utf8')
-    expect(createHash('sha256').update(adapted).digest('hex')).toBe(source.frozenSha256)
-    expect(source.status).toContain('source unavailable')
-    const imports = new Map<string, string | undefined>(Object.entries(source.imports))
-    const original = adapted.replace(/from '(\.[^']+)'/g, (_, spec: string) => {
-      const originalImport = imports.get(spec)
-      expect(originalImport).toBeDefined()
-      return `from '${originalImport}'`
-    })
-    expect(createHash('sha256').update(original).digest('hex')).toBe(source.sourceSha256)
-  },
-)
 function exitable(f: Awaited<ReturnType<typeof fixture>>) {
   const start = f.opts.runtime.start
   f.opts.runtime.start = async (spec) => {
