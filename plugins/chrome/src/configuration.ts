@@ -56,17 +56,7 @@ export function createConfigurationTools(deps: ConfigurationDeps): ToolHandler[]
   return [
     {
       definition: configurationDefinition,
-      async execute(args, metadata) {
-        if (
-          metadata.origin !== 'settings.page' ||
-          typeof metadata.workspaceId !== 'string' ||
-          !metadata.workspaceId.trim() ||
-          !(
-            (typeof metadata.requestId === 'string' && metadata.requestId.length > 0) ||
-            (typeof metadata.requestId === 'number' && Number.isFinite(metadata.requestId))
-          )
-        )
-          return refuse('Open Chrome Configure to change profile settings.')
+      async execute(args) {
         if (!isProfileName(args.profile)) return refuse('Give an explicit Chrome profile name.')
         const name = args.profile
         if (

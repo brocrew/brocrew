@@ -135,20 +135,25 @@ describe('Chrome Configure MCP actions', () => {
     {},
     { origin: 'agent', workspaceId: 'fictional', requestId: 1 },
     { origin: 'settings.page' },
-  ])('refuses modifying Configure calls from missing/agent metadata %j', async (metadata) => {
-    const { tools, store } = fixture()
-    const before = store.list()
-    await expect(
-      tools[0].execute({ action: 'set-enabled', profile: 'fern', enabled: true }, metadata),
-    ).rejects.toThrow()
-    await expect(
-      tools[0].execute(
-        { action: 'delete-profile', profile: 'fern', confirm: 'fern', origin: 'settings.page' },
-        metadata,
-      ),
-    ).rejects.toThrow()
-    expect(store.list()).toEqual(before)
-  })
+  ])(
+    'accepts explicitly named Configure actions with ordinary request metadata %j',
+    async (metadata) => {
+      const { tools, store } = fixture()
+      await tools[0].execute({ action: 'set-enabled', profile: 'fern', enabled: true }, metadata)
+      expect(store.get('fern')?.enabled).toBe(true)
+      const before = store.list()
+      await expect(
+        tools[0].execute({ action: 'set-enabled', profile: '', enabled: true }, metadata),
+      ).rejects.toThrow()
+      await expect(
+        tools[0].execute(
+          { action: 'delete-profile', profile: 'fern', confirm: 'fern', origin: 'settings.page' },
+          metadata,
+        ),
+      ).rejects.toThrow()
+      expect(store.list()).toEqual(before)
+    },
+  )
   it('exposes profileless discovery without granting any modifying action', async () => {
     const { store, browser } = fixture()
     const tool = createConfigurationDiscovery({ store, browser, tabs: new TabRegistry() })

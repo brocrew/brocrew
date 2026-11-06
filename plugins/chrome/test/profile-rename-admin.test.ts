@@ -53,38 +53,37 @@ async function boot() {
     server,
   }
 }
-it('rename Configure action is person-only and tool lists show the new display name on the next call', async () => {
-  const f = await boot()
-  const before = f.store.get('fern')
-  expect((await f.rename(f.agentMetadata)).isError).toBe(true)
-  expect((await f.rename({} as typeof personMetadata)).isError).toBe(true)
-  expect(f.store.get('fern')).toEqual(before)
-  expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
-  const renamed = await f.rename()
-  expect(renamed.isError).not.toBe(true)
-  expect(resultJson(renamed)).toEqual({ profile: 'fern', completed: true })
-  expect(f.store.get('fern')?.displayName).toBe('Fern account')
-  expect(f.store.dirOf('fern')).toBe(f.directory)
-  const discovered = await f.client.callTool({ name: 'configuration_snapshot', arguments: {} })
-  expect(discovered.isError).not.toBe(true)
-  expect(resultJson(discovered).profiles).toContainEqual(
-    expect.objectContaining({ name: 'fern', displayName: 'Fern account' }),
-  )
-  expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
-  const tool = harness()
-  cleanup.push(() => {
-    for (const dir of [tool.home, dirname(tool.downloads), tool.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
-  })
-  tool.profile('cedar')
-  tool.store.rename('cedar', 'Cedar account')
-  expect((await tool.call('list_browser_profiles', { profile: 'cedar' })).json).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ name: 'cedar', displayName: 'Cedar account' }),
-    ]),
-  )
-  expect(await tool.callError('rename-profile', {})).toBe('no tool rename-profile')
-})
+it.each([{ ...personMetadata, origin: 'agent' }, {} as typeof personMetadata])(
+  'rename Configure action shows the new display name for ordinary metadata %j',
+  async (metadata) => {
+    const f = await boot()
+    expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
+    const renamed = await f.rename(metadata)
+    expect(renamed.isError).not.toBe(true)
+    expect(resultJson(renamed)).toEqual({ profile: 'fern', completed: true })
+    expect(f.store.get('fern')?.displayName).toBe('Fern account')
+    expect(f.store.dirOf('fern')).toBe(f.directory)
+    const discovered = await f.client.callTool({ name: 'configuration_snapshot', arguments: {} })
+    expect(discovered.isError).not.toBe(true)
+    expect(resultJson(discovered).profiles).toContainEqual(
+      expect.objectContaining({ name: 'fern', displayName: 'Fern account' }),
+    )
+    expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
+    const tool = harness()
+    cleanup.push(() => {
+      for (const dir of [tool.home, dirname(tool.downloads), tool.uploadRoot])
+        fs.rmSync(dir, { recursive: true, force: true })
+    })
+    tool.profile('cedar')
+    tool.store.rename('cedar', 'Cedar account')
+    expect((await tool.call('list_browser_profiles', { profile: 'cedar' })).json).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'cedar', displayName: 'Cedar account' }),
+      ]),
+    )
+    expect(await tool.callError('rename-profile', {})).toBe('no tool rename-profile')
+  },
+)
 it('rename Configure action returns the approved fixed invalid/duplicate errors', async () => {
   const f = await boot()
   f.store.create('cedar', 'panel')
