@@ -11,6 +11,7 @@ import {
 } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import {
+  APP_HELD_CONNECTION,
   OWNER_LIMITS,
   OWNER_WIRE,
   pack,
@@ -292,14 +293,19 @@ describe('ordinary shared plugin supervisor', () => {
     expect(launch).toHaveBeenCalledOnce()
     expect(target.read()?.phase).toBe('stopped')
   })
-  it('expires a dead workspace without interrupting a renewed workspace', async () => {
+  it('an older app copy without a held connection still expires without interrupting a renewed one', async () => {
     let now = 0
     const target = await f.fixture(),
       owner = await target.start({ now: () => now })
-    const dead = await target.attach()
+    // Older copies of the app do not hold a connection; they keep the heartbeat and its expiry.
+    const legacy = {
+      ...OWNER_WIRE,
+      features: OWNER_WIRE.features.filter((one) => one !== APP_HELD_CONNECTION),
+    }
+    const dead = await target.attach({ wire: legacy })
     const workspaceRoot = join(target.folder, 'live')
     await mkdir(workspaceRoot)
-    const live = await target.attach({ workspaceRoot })
+    const live = await target.attach({ workspaceRoot, wire: legacy })
     now = OWNER_LIMITS.heartbeat
     await live.renew()
     now = OWNER_LIMITS.expires

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
-import { createConnection } from 'node:net'
+import { createConnection, type Socket } from 'node:net'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import { SupervisorStorage } from './storage'
@@ -18,6 +18,7 @@ import {
   refuse,
   RENEW_RETRY,
   AGENT_ROUTES_FORMAT_2,
+  APP_HELD_CONNECTION,
   secret,
   unpack,
   type Command,
@@ -61,6 +62,54 @@ function serializedLaunch(identity: string, launch: () => Promise<void>): Promis
     })
   launches.set(identity, work)
   return work
+}
+/**
+ * Open the app's held connection: one hold request whose reply arrives, after which the
+ * connection simply stays open until this app ends or the owner goes away.
+ */
+export function holdSupervisorConnection(
+  storage: SupervisorStorage,
+  record: OwnerRecord,
+  command: Extract<Command, { kind: 'hold' }>,
+): Promise<Socket> {
+  const nonce = secret()
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(storage.endpoint(record))
+    let bytes = Buffer.alloc(0),
+      done = false
+    const fail = (error: Error) => {
+      if (done) return
+      done = true
+      clearTimeout(deadline)
+      socket.destroy()
+      reject(new PluginSupervisorError('unavailable', { cause: error }))
+    }
+    const deadline = setTimeout(
+      () => fail(new Error(`no reply to hold within ${OWNER_LIMITS.request} ms`)),
+      OWNER_LIMITS.request,
+    )
+    socket.once('connect', () => {
+      socket.write(pack(record.key, 'request', { epoch: record.epoch, nonce, command }))
+    })
+    socket.on('error', fail)
+    socket.once('close', () => fail(new Error('the plugin service closed hold unanswered')))
+    socket.on('data', (chunk: Buffer) => {
+      if (done) return
+      bytes = Buffer.concat([bytes, chunk])
+      const end = bytes.indexOf(10)
+      if (end < 0) return
+      try {
+        const response = Reply.parse(unpack(record.key, 'response', bytes.toString('utf8', 0, end)))
+        if (response.nonce !== nonce || response.epoch !== record.epoch || !response.ok)
+          throw new Error('the plugin service refused the held connection')
+        done = true
+        clearTimeout(deadline)
+        resolve(socket)
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  })
 }
 /** One JSON request on the current instance's local endpoint, correlated by epoch and nonce. */
 export function supervisorRequest(
@@ -147,6 +196,8 @@ export class PluginWorkspaceLease {
   private retry: ReturnType<typeof setTimeout> | undefined
   private renewing: Promise<void> | undefined
   private ended = false
+  /** Open while this app's registration lasts; when held, no heartbeat is sent. */
+  private held: Socket | undefined
   readonly lease: string
   readonly minor: number
   readonly features: readonly string[]
@@ -163,9 +214,33 @@ export class PluginWorkspaceLease {
     this.features = hello.features
     this.epoch = record.epoch
     this.timer = setInterval(() => {
-      void this.renew().catch(() => undefined)
+      if (!this.held) void this.renew().catch(() => undefined)
     }, OWNER_LIMITS.heartbeat)
     this.timer.unref()
+  }
+  /** An owner that offers it gets one held connection; renewals then stop. */
+  private async hold(): Promise<void> {
+    if (!this.features.includes(APP_HELD_CONNECTION)) return
+    const socket = await holdSupervisorConnection(this.storage, this.record, {
+      kind: 'hold',
+      ...this.identity(),
+    })
+    this.held = socket
+    clearInterval(this.timer)
+    socket.on('error', () => socket.destroy())
+    socket.once('close', () => {
+      if (this.held !== socket || this.ended) return
+      this.held = undefined
+      this.ended = true
+      clearTimeout(this.retry)
+      this.storage.close()
+      console.warn('[plugins] supervisor-lease-ended owner-connection-closed')
+      try {
+        this.options.onLost?.()
+      } catch {
+        /* Always return the approved typed refusal. */
+      }
+    })
   }
   static async attach(options: SupervisorClientOptions): Promise<PluginWorkspaceLease> {
     let storage: SupervisorStorage | undefined
@@ -265,7 +340,12 @@ export class PluginWorkspaceLease {
         answer = await supervisorRequest(storage, record, helloCommand)
       }
       const hello = Hello.parse(answer)
-      return new PluginWorkspaceLease(storage, record, options, workspaceId, hello)
+      const lease = new PluginWorkspaceLease(storage, record, options, workspaceId, hello)
+      // Without the held connection the lease keeps its ordinary heartbeat, as with older owners.
+      await lease.hold().catch((error: unknown) => {
+        console.warn('[plugins] supervisor held connection unavailable; renewing instead', error)
+      })
+      return lease
     } catch (error) {
       storage?.close()
       if (error instanceof PluginSupervisorError) {
@@ -380,6 +460,7 @@ export class PluginWorkspaceLease {
   /** For an owner that has stopped: there is nobody left to send a release to. */
   abandon(): void {
     this.ended = true
+    this.held?.destroy()
     clearInterval(this.timer)
     clearTimeout(this.retry)
     this.storage.close()
@@ -398,6 +479,7 @@ export class PluginWorkspaceLease {
           ...this.identity(),
         }),
       )
+      this.held?.destroy()
       if (result.remaining) return true
       // Observe ordinary shutdown completion after releasing the last registration.
       const until = performance.now() + OWNER_LIMITS.drain + OWNER_LIMITS.request
@@ -412,6 +494,7 @@ export class PluginWorkspaceLease {
     } catch {
       return false
     } finally {
+      this.held?.destroy()
       this.storage.close()
     }
   }
