@@ -1,4 +1,4 @@
-import { browserIdentity, fenceToolDefs } from './authorization.js'
+import { fenceToolDefs } from './authorization.js'
 import { ToolError } from './schema.js'
 import { profileName, profileTab, tabId, titleOf, usableProfile } from './common.js'
 import type { ToolDef, ToolDeps } from './common.js'
@@ -56,7 +56,7 @@ export function watchWindow(deps: Pick<ToolDeps, 'browser' | 'logger'>, profile:
   const state = deps.browser.state(profile)
   if (!state || state.mode !== 'visible') return
   const key = `${profile}:${state.generation}`
-  const identity = browserIdentity(deps.browser)
+  const identity = deps.browser
   let set = watched.get(identity)
   if (!set) {
     set = new Set()
