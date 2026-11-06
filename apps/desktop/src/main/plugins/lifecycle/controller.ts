@@ -1,7 +1,7 @@
 import type { PackageRef } from '../../../shared/plugin-package'
 import { inspectPluginPackage } from '../package-source'
 import type { InstanceToolScope, PluginToolCall, PluginToolService } from '../tool-broker'
-import { createContributionRegistry, pluginContributions } from '../contributions'
+import { pluginContributions } from '../contributions'
 import { pluginNodePolicy } from '../node-policy'
 import { parseRepoPluginList } from '../catalogue/repo-list'
 import { pluginSha256 } from '../package-digests'
@@ -59,7 +59,6 @@ async function bounded<T>(work: () => Promise<T>, ms = 20000): Promise<T> {
 }
 const idSchema = z.string()
 type StateReadView = ReturnType<LifecycleOptions['state']['readView']>
-type RegisteredContribution = ReturnType<ReturnType<typeof createContributionRegistry>['register']>
 interface Workspace {
   sink: WorkspaceProjection
   // A consumer's failed-binding denies never own a process or durable effect.
@@ -68,10 +67,6 @@ interface Workspace {
   consumerRevisions: Map<string, number>
   bindings: Map<string, ConsumerBinding>
   bindingGenerations: Map<string, number>
-  contributionHandles: Map<
-    string,
-    { entry: RegisteredContribution; handle: RegisteredContribution }
-  >
   live: boolean
 }
 interface ConsumerBinding {
@@ -216,7 +211,6 @@ export class PluginLifecycleController {
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
-  private readonly registrations = createContributionRegistry()
   private readonly effectQueue: PluginEffectQueue
   private constructor(
     private readonly options: LifecycleOptions,
@@ -699,7 +693,6 @@ export class PluginLifecycleController {
   }
   private block(id: string): symbol {
     this.invalidateHost(id)
-    this.registrations.revoke(id)
     for (const workspace of this.workspaces.values()) this.cancelBinding(workspace, id)
     const token = Symbol()
     this.blocks.set(id, token)
@@ -1105,7 +1098,6 @@ export class PluginLifecycleController {
       consumerRevisions: new Map(),
       bindings: new Map(),
       bindingGenerations: new Map(),
-      contributionHandles: new Map(),
       live: true,
     }
     this.workspaces.set(handle, workspace)
@@ -1134,7 +1126,6 @@ export class PluginLifecycleController {
     this.hostRegistry.detachWorkspace(workspaceId)
     for (const key of this.hostScopes)
       if ((JSON.parse(key) as string[])[2] === workspaceId) this.hostScopes.delete(key)
-    this.registrations.detach(workspaceId)
   }
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspaces.get(handle)
@@ -1144,7 +1135,6 @@ export class PluginLifecycleController {
     for (const viewId of workspace.views)
       this.hostRegistry.closeSettings(workspace.sink.workspaceId, viewId)
     workspace.views.clear()
-    workspace.contributionHandles.clear()
     this.detachWorkspaceIfUnused(workspace.sink.workspaceId)
     this.bindingChanged(workspace)
     this.workspaces.delete(handle)
@@ -1858,7 +1848,6 @@ export class PluginLifecycleController {
     for (const workspace of this.workspaces.values()) {
       workspace.live = false
       workspace.views.clear()
-      workspace.contributionHandles.clear()
     }
     for (const id of this.hostOwners.keys()) this.invalidateHost(id)
     for (const workspace of this.workspaces.values())
@@ -2447,47 +2436,14 @@ export class PluginLifecycleController {
       }
     }
   }
-  /** Shared declarations retain workspace ownership; a handle narrows its own consumer only. */
-  contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    const read = this.options.state.readView()
-    const view = this.screen(handle, id, read)
-    const running = this.runs.get(id)!
-    const choice = read.getEnabled(view.workspaceId, id)
-    const consumerCurrent = this.captureConsumer(handle, id)
-    const identity = {
-      pluginId: id,
-      releaseDigest: view.installation.release.archiveSha256,
-      installId: view.installation.installId,
-      incarnation: view.installation.incarnation,
-      runId: running.run.runId,
-      workspaceId: view.workspaceId,
-      switchRevision,
+  /** Read the live consumer scope; PluginHost owns contribution registration. */
+  contributions(handle: LifecycleWorkspace, id: string) {
+    const view = this.screen(handle, id)
+    return {
+      identity: { pluginId: id, runId: this.runs.get(id)!.run.runId, workspaceId: view.workspaceId },
+      contributions: pluginContributions(view.package),
+      current: this.captureConsumer(handle, id),
     }
-    const entry = this.registrations.register(view.package, identity, () => {
-      const latest = this.options.state.readView()
-      return (
-        latest.getEnabled(view.workspaceId, id).revision === choice.revision &&
-        this.admittedWorkspace(view.workspaceId, id, identity.installId, latest) &&
-        this.runs.get(id) === running &&
-        this.current(id, latest)?.incarnation === identity.incarnation
-      )
-    })
-    const workspace = this.workspace(handle)
-    const cached = workspace.contributionHandles.get(id)
-    if (cached?.entry === entry && cached.handle.current()) return cached.handle
-    let live = true
-    const consumer = Object.freeze({
-      ...entry,
-      current() {
-        live = live && consumerCurrent() && entry.current()
-        return live
-      },
-      revoke() {
-        live = false
-      },
-    })
-    workspace.contributionHandles.set(id, { entry, handle: consumer })
-    return consumer
   }
   screen(handle: LifecycleWorkspace, id: string, view = this.options.state.readView()) {
     const workspace = this.workspace(handle),

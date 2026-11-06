@@ -113,7 +113,6 @@ describe.skipIf(process.platform === 'win32')('independent owned contributions',
     expect(typeof get).toBe('function')
     const entry = get.call(f.controller, f.handle, f.pkg.manifest.id)
     expect(entry.current()).toBe(true)
-    expect(get.call(f.controller, f.handle, f.pkg.manifest.id)).toBe(entry)
     expect(entry.contributions.tools).toBeNull()
     expect(entry.contributions.configuration).toBeNull()
     await f.controller.uninstall(f.handle, f.pkg.manifest.id)

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { randomUUID } from 'node:crypto'
 import * as schema from '../src/main/plugins/package-schema'
 import * as verifier from '../src/main/plugins/package-verifier'
-import { pluginContributions, createContributionRegistry } from '../src/main/plugins/contributions'
+import { pluginContributions } from '../src/main/plugins/contributions'
 import { pluginNodePolicy } from '../src/main/plugins/node-policy'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import {
@@ -88,31 +87,6 @@ describe('generic package declarations', () => {
     expect(contributions.runtime).toEqual(raw.runtime)
     expect(contributions.mcp).toEqual(raw.mcp)
     expect(contributions.settings).toEqual(raw.settings)
-    expect(contributions.declarations).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: 'choose-oven',
-          kind: 'ui.button',
-          definition: expect.objectContaining({ invoke: binding }),
-        }),
-        expect.objectContaining({ id: 'future-hook', kind: 'fictional.future', supported: false }),
-      ]),
-    )
-    const entry = createContributionRegistry().register(
-      checked,
-      {
-        pluginId: raw.id,
-        releaseDigest: verifier.verifiedPluginDigest(checked)!,
-        installId: randomUUID(),
-        incarnation: randomUUID(),
-        runId: randomUUID(),
-        workspaceId: randomUUID(),
-        switchRevision: 0,
-      },
-      () => true,
-    )
-    expect(entry.current()).toBe(true)
-    expect(entry.contributions.settings).toEqual(raw.settings)
   })
   it.each([
     { runtime: { kind: 'node', entry: 'main.cjs' }, mcp: { transport: 'stdio' } },
@@ -129,7 +103,7 @@ describe('generic package declarations', () => {
   })
   it('allows ordinary tools without a settings page, buttons or hooks', () => {
     const raw = { ...genericManifest(), settings: undefined, ui: undefined, hooks: undefined }
-    expect(pluginContributions(check(raw)).declarations).toEqual([])
+    expect(pluginContributions(check(raw)).settings).toBeNull()
   })
   it('treats packaged inventory as documentation rather than a tool allowlist', () => {
     // tools.json intentionally has no tools; runtime tools/list remains authoritative.

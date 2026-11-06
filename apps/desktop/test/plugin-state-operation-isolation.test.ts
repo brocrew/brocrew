@@ -195,9 +195,9 @@ it('keeps actual A provider tools and contribution callbacks current while B rem
   const originalContribution = controller.contributions(person, A)
   const otherContribution = controller.contributions(otherPerson, A)
   expect(originalContribution.current()).toBe(true)
-  expect(originalContribution.contributions.declarations).toContainEqual(
+  expect(controller.hostSnapshot(person).contributions).toContainEqual(
     expect.objectContaining({
-      id: 'gather',
+      contributionId: 'gather',
       kind: 'ui.button',
       definition: expect.objectContaining({ invoke: gather }),
     }),
