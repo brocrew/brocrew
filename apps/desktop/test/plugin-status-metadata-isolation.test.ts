@@ -1,3 +1,4 @@
+import { withFixtureDeadline } from './helpers/fixture-deadline'
 import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, writeFile } from 'node:fs/promises'
@@ -20,17 +21,7 @@ type Descriptor = Parameters<Load>[0]
 
 // Deadlines detect an accidentally awaited metadata read; they never release its gate.
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), 3000)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(work, 3000, () => new Error(`Timed out: ${label}`))
 }
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
 

@@ -1,3 +1,4 @@
+import { withFixtureDeadline } from '../test/helpers/fixture-deadline'
 // App-side SOURCE driver. The owner is only the separately spawned production entry.cjs.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -38,20 +39,11 @@ const runtimeReply = z.object({
 })
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function bounded<T>(work: Promise<T>, label: string, limit = 35_000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`frozen-witness-deadline: ${label}; captured processes retained`)),
-          limit,
-        )
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(
+    work,
+    limit,
+    () => new Error(`frozen-witness-deadline: ${label}; captured processes retained`),
+  )
 }
 async function wait<T>(read: () => Promise<T>, limit = 30_000): Promise<T> {
   const until = performance.now() + limit

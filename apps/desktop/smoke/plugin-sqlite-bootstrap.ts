@@ -1,3 +1,4 @@
+import { withFixtureDeadline } from '../test/helpers/fixture-deadline'
 import { snapshotPath } from '../test/helpers/plugin-state-snapshot'
 // Source-side fixture setup and observations; every owner is the separate frozen production entry.
 import assert from 'node:assert/strict'
@@ -74,20 +75,11 @@ export async function seedSqliteHistory(
 }
 
 async function bounded<T>(work: Promise<T>, label: string, limit = 35_000): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`sqlite-bootstrap-deadline: ${label}; root retained`)),
-          limit,
-        )
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(
+    work,
+    limit,
+    () => new Error(`sqlite-bootstrap-deadline: ${label}; root retained`),
+  )
 }
 async function wait<T>(work: () => Promise<T>): Promise<T> {
   const until = performance.now() + 30_000

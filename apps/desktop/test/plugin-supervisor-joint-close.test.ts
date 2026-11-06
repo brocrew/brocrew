@@ -1,3 +1,4 @@
+import { withFixtureDeadline } from './helpers/fixture-deadline'
 import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { randomUUID } from 'node:crypto'
@@ -61,17 +62,7 @@ const closers: Array<() => Promise<unknown>> = []
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
 // This bounds a hung test fixture; it does not set a product timeout.
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Joint close timed out: ${label}`)), 4000)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(work, 4000, () => new Error(`Joint close timed out: ${label}`))
 }
 
 afterEach(async () => {

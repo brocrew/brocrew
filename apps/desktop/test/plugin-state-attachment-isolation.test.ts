@@ -1,3 +1,4 @@
+import { withFixtureDeadline } from './helpers/fixture-deadline'
 import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -42,17 +43,7 @@ const closers: Array<() => Promise<unknown>> = []
 type Fixture = Awaited<ReturnType<typeof fixture>>
 
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), 3000)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(work, 3000, () => new Error(`Timed out: ${label}`))
 }
 
 afterEach(async () => {
