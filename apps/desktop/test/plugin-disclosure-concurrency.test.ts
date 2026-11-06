@@ -36,9 +36,9 @@ afterEach(async () => {
 const program = `
 const fs = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
-const { displayRead, keepPluginRootPrivate } = require(process.argv[1]);
+const { displayRead } = require(process.argv[1]);
 (async () => {
-  await keepPluginRootPrivate(require('node:path').dirname(process.argv[2]));
+  fs.mkdirSync(require('node:path').dirname(process.argv[2]), {recursive:true});
   const opened = new Map(), open = fs.openSync;
   fs.openSync = (path, ...args) => {
     const fd = open(path, ...args);

@@ -121,7 +121,6 @@ export async function sqliteBootstrapCases(options: {
     await writeFile(opaque, opaqueBytes, { flag: 'wx', mode: 0o600 })
     const catalogue = {
         bytes: Buffer.from('{"format":3,"entries":[]}'),
-        signature: Buffer.alloc(0),
       },
       cataloguePath = join(directory, 'catalogue.json'),
       personKey = 'a'.repeat(64)
@@ -156,7 +155,6 @@ export async function sqliteBootstrapCases(options: {
             path: join(root, 'person-control/person.sock'),
             personKey,
             root,
-            pinnedPublicKey: null,
             repoCatalogueSha256: sha(catalogue.bytes),
             target: { os: 'darwin', cpu: 'arm64' },
             appVersion: '1.0.0',

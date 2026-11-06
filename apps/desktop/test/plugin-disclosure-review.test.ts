@@ -53,7 +53,6 @@ it('changing the window list does not invalidate its explicitly selected archive
     shown = await c.inspectPackage!(s.ref)
   await c.refreshCatalogue!('f'.repeat(64), {
     bytes: Buffer.from('{"format":3,"entries":[]}'),
-    signature: Buffer.alloc(0),
   })
   await c.applyPackage!(shown.ref, 'install')
   expect((await c.catalogue())[0]).toMatchObject({ id: shown.id, installed: true })
@@ -72,7 +71,6 @@ it('an explicit local source is not interpreted as a catalogue ID with the same 
     bytes: Buffer.from(
       JSON.stringify({ format: 3, entries: [{ ...s.next.release, id: s.ref.source }] }),
     ),
-    signature: Buffer.alloc(0),
   })
   s.download.mockRejectedValueOnce(
     new Error('fictional catalogue lookup should not replace a source'),

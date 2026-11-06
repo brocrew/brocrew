@@ -6,8 +6,8 @@ import { GlobalPluginState } from '../src/main/plugins/state/store'
 import type { PluginDiskOptions } from '../src/main/plugins/state/disk'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import type { LifecycleOptions, WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
-import { packageFixture, manifestFor, fictionalPublicKey } from './plugin-package-fixtures'
-import { keepPluginRootPrivate, realPath } from '../src/main/plugins/private-files'
+import { packageFixture, manifestFor } from './plugin-package-fixtures'
+import { realPath } from '../src/main/plugins/private-files'
 import { keepToThisUser } from '../src/main/recovery/windows-privacy'
 const homes: string[] = [],
   stores: GlobalPluginState[] = []
@@ -51,7 +51,7 @@ export async function fixture(
     workspace = join(parent, 'workspace')
   await mkdir(root, { mode: 0o700 })
   await mkdir(workspace, { mode: 0o700 })
-  await keepPluginRootPrivate(root)
+  await mkdir(root, { recursive: true })
   const state = GlobalPluginState.create({
     root: join(root, 'state'),
     workspaceRoots: [workspace],
@@ -74,9 +74,8 @@ export async function fixture(
   const opts: LifecycleOptions = {
     root,
     state,
-    pinnedPublicKey: fictionalPublicKey,
     target: manifest.platforms[0]!,
-    catalogue: { bytes: pkg.bytes, signature: pkg.signature },
+    catalogue: { bytes: pkg.bytes },
     names: { chrome: 'Chrome', whatsapp: 'WhatsApp' },
     deny() {
       events.push('deny')

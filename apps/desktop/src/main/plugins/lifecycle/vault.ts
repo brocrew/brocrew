@@ -1,11 +1,6 @@
-import type { KeyObject } from 'node:crypto'
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
-import {
-  type PluginReleasePin,
-  type VerifiedPluginCatalogue,
-  verifyPluginPackage,
-} from '../package-verifier'
+import { verifyPluginPackage } from '../package-verifier'
 import { parsePluginCatalogue } from '../package-schema'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import { pluginSha256 } from '../package-digests'
@@ -25,9 +20,7 @@ type VaultRelease = Pick<PluginRelease, 'id' | 'version' | 'manifestSha256'> & {
 export class PluginPackageVault {
   constructor(
     private readonly root: string,
-    _key: KeyObject | null,
     private readonly target: PluginTarget,
-    _repoCatalogueSha256?: string,
     private readonly appVersion = '',
   ) {}
   private async checked(directory: string, release: Readonly<VaultRelease>) {
@@ -89,13 +82,7 @@ export class PluginPackageVault {
       throw new PluginSupervisorError('unavailable')
     return pkg
   }
-  async stage(
-    release: Readonly<PluginRelease>,
-    archive: Uint8Array,
-    _catalogue: { bytes: Uint8Array; signature: Uint8Array },
-    pins: readonly PluginReleasePin[],
-  ) {
-    void pins
+  async stage(release: Readonly<PluginRelease>, archive: Uint8Array) {
     // Inspect before publishing; source metadata is not retained as installation authority.
     const checked = verifyPluginPackage(
       archive,
@@ -151,23 +138,15 @@ export class PluginPackageVault {
     const archive = await sourceBytes(join(directory, 'archive'), Number.MAX_SAFE_INTEGER)
     return { release, package: pkg, archive }
   }
-  async load(
-    release: Readonly<VaultRelease>,
-    pins: readonly PluginReleasePin[],
-    admitted?: VerifiedPluginCatalogue,
-  ) {
-    void pins
-    void admitted
+  async load(release: Readonly<VaultRelease>) {
     const folder = await privateChild(this.root, 'package-vault', false)
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release)
   }
   async remove(
     release: Readonly<VaultRelease>,
-    pins: readonly PluginReleasePin[],
     ownership: { operationId: string; installId: string },
   ): Promise<void> {
-    void pins
     const folder = await privateChild(this.root, 'package-vault')
     await removePrivateCode(folder, release.archive.sha256, {
       retirementId: `${ownership.operationId}-${ownership.installId}`,

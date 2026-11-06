@@ -41,7 +41,6 @@ async function framework() {
       configuration: unknown
       hooks: readonly { kind: string; supported: boolean }[]
     }
-
   }
 }
 afterEach(async () => {

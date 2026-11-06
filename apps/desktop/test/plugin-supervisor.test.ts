@@ -101,16 +101,16 @@ describe('ordinary shared plugin supervisor', () => {
     }
     expect(await owner.shutdown()).toBe(true)
   })
-  it('uses ordinary JSON framing regardless of legacy key or direction arguments', () => {
+  it('uses ordinary correlated JSON framing', () => {
     const value = {
       epoch: randomUUID(),
       nonce: secret(),
       command: { kind: 'probe' },
       payload: 'x'.repeat(32_768),
     }
-    const packet = pack('legacy-unused-key', 'request', value)
+    const packet = pack(value)
     expect(JSON.parse(packet)).toEqual(value)
-    expect(unpack('different-unused-key', 'response', packet)).toEqual(value)
+    expect(unpack(packet)).toEqual(value)
   })
   it('routes a packet larger than the retired quota using current workspace and instance metadata', async () => {
     const target = await f.fixture(),

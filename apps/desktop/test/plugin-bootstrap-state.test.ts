@@ -6,7 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 import { bootstrapPluginLifecycle } from '../src/main/plugins/lifecycle/bootstrap'
 import type { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
-import { fictionalPublicKey, signed } from './plugin-package-fixtures'
+import { catalogueBytes } from './plugin-package-fixtures'
+import { pluginSha256 } from '../src/main/plugins/package-digests'
 const seam = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock('../src/main/plugins/lifecycle/supervisor', () => ({
   createSupervisorLifecycle: seam.start,
@@ -31,11 +32,9 @@ it.each(['absent', 'old', 'torn'] as const)(
     const opaque = join(root, 'data', 'fictional-kite', 'fictional-profile-and-consumed-command')
     const bytes = Buffer.from('fictional pairing/profile bytes\u0000consumed-command=17')
     writeFileSync(opaque, bytes)
-    const empty = signed({ format: 1, entries: [] })
-    const catalogue = join(root, 'fictional-catalogue.json'),
-      signature = join(root, 'fictional-signature')
+    const empty = catalogueBytes({ format: 1, entries: [] })
+    const catalogue = join(root, 'fictional-catalogue.json')
     writeFileSync(catalogue, empty.bytes)
-    writeFileSync(signature, empty.signature)
     let observed!: GlobalPluginState
     seam.start.mockImplementation(
       async (options: Parameters<typeof createSupervisorLifecycle>[0]) => {
@@ -54,10 +53,11 @@ it.each(['absent', 'old', 'torn'] as const)(
       owner: { closed } as Parameters<typeof bootstrapPluginLifecycle>[0]['owner'],
       host: {} as Parameters<typeof bootstrapPluginLifecycle>[0]['host'],
       plan: {
-        publicKey: fictionalPublicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+        source: 'repo-list',
         catalogue,
-        signature,
+        catalogueSha256: pluginSha256(empty.bytes),
         personKey: 'a'.repeat(64),
+        names: {},
       },
     }
     try {

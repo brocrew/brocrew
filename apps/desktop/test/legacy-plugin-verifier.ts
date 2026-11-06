@@ -11,7 +11,6 @@ import { PLUGIN_LIMITS } from '../src/main/plugins/package-digests'
 
 /** Historical controller fixtures consume their original format 1/2 contract. */
 export type VerifiedPluginPackage = CurrentPackage<PluginManifest>
-export type { PluginReleasePin } from '../src/main/plugins/package-verifier'
 export type VerifiedPluginCatalogue = Omit<CurrentCatalogue, 'verifyPackage'> & {
   verifyPackage(...args: Parameters<CurrentCatalogue['verifyPackage']>): VerifiedPluginPackage
 }
