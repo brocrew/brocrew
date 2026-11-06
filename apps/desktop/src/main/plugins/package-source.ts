@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { PackageRefSchema, type PackageRef } from '../../shared/plugin-package'
 import type { PluginRelease } from './package-schema'
 import { pluginSha256 } from './package-digests'
@@ -73,10 +73,9 @@ function inspectBytes(ref: PackageRef, archive: Buffer, options: Options) {
     authors: manifest.authors,
     description: pkg.contract.description,
     archive: {
-      url:
-        /^[a-z][a-z0-9+.-]*:/i.test(ref.source) && !/^[a-z]:[\\/]/i.test(ref.source)
-          ? ref.source
-          : pathToFileURL(ref.source).href,
+      // The source exactly as the person gave it: a URL, a file URL or a plain path all read
+      // the same way later, so every inspection of this plugin shows the same source.
+      url: ref.source,
       size: ref.bytes,
       sha256: ref.sha256,
       compression,

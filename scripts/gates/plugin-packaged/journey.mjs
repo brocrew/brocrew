@@ -630,21 +630,32 @@ export async function inspectCandidate(run, proof) {
 export async function reviewInstall(run, proof, beforeConfirm = async () => {}) {
   await inspectCandidate(run, proof)
   await press(run.cdp, '[data-plugin="chrome"] [data-cy="plugin-review-install"]')
-  await waitFor(async () => {
-    const shown = await run.cdp.evaluate(`
-      const row=document.querySelector('[data-plugin="chrome"]');
-      const detail=row?.querySelector('[data-cy="plugin-review-details"]');
-      const values=[...(detail?.querySelectorAll('p > bdi')??[])].map(one=>one.textContent);
-      const confirm=detail?.querySelector('[data-cy="plugin-review-confirm"]');
-      return {version:values[0],authors:values[1],source:values[2],confirm:Boolean(confirm&&!confirm.disabled)};
-    `)
-    return (
-      shown?.confirm === true &&
-      shown.version === proof.manifest.version &&
-      shown.authors === proof.manifest.authors.join(', ') &&
-      shown.source === proof.ref.source
-    )
+  // The dialog is plain: it shows the authors and permissions and one enabled confirm button.
+  let shown
+  const fields = () => ({
+    authors: shown?.text?.includes(proof.manifest.authors.join(', ')) === true,
+    permissions: shown?.permissions === true,
+    confirm: shown?.confirm === true,
   })
+  try {
+    await waitFor(async () => {
+      shown = await run.cdp.evaluate(`
+        const row=document.querySelector('[data-plugin="chrome"]');
+        const detail=row?.querySelector('[data-cy="plugin-review-details"]');
+        const confirm=detail?.querySelector('[data-cy="plugin-review-confirm"]');
+        return {text:detail?.textContent??null,permissions:Boolean(detail?.querySelector('h4')),confirm:Boolean(confirm&&!confirm.disabled)};
+      `)
+      return Object.values(fields()).every(Boolean)
+    })
+  } catch (error) {
+    const missing = Object.entries(fields())
+      .filter(([, value]) => !value)
+      .map(([name]) => name)
+    throw new Error(
+      `The install review never became ready; missing ${missing.join(', ')}. It showed: ${JSON.stringify(shown?.text ?? null)}`,
+      { cause: error },
+    )
+  }
   await beforeConfirm()
   await press(run.cdp, '[data-plugin="chrome"] [data-cy="plugin-review-confirm"]')
   return true

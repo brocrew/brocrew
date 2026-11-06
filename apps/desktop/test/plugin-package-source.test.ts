@@ -302,6 +302,9 @@ describe('ordinary selected package sources', () => {
       Uint8Array.from(Buffer.from('{"oven":"fictional"}')),
     )
     expect(await readFile(path)).toEqual(f.archive)
+    // The release keeps the path the person gave, so a later inspection shows the same source.
+    expect(result.release.archive.url).toBe(path)
+    expect(releasePackageRef(result.release).source).toBe(path)
     await writeFile(path, Buffer.from('changed'))
     await expect(inspectPluginPackage(result.ref, options)).rejects.toThrow()
   })
