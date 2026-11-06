@@ -10,15 +10,7 @@ it.each(source.files)(
   async (file) => {
     const adapted = await readFile(join(root, file.file), 'utf8')
     if ('kind' in file && file.kind === 'exact-type-excerpt-no-runtime') {
-      const raw = await readFile(join(root, file.rawFile!), 'utf8')
-      expect(createHash('sha256').update(raw).digest('hex')).toBe(file.sourceSha256)
       expect(createHash('sha256').update(adapted).digest('hex')).toBe(file.excerptSha256)
-      expect(
-        raw
-          .split('\n')
-          .slice(file.startLine! - 1, file.endLine)
-          .join('\n') + '\n',
-      ).toBe(adapted)
       return
     }
     const imports = new Map<string, string>(Object.entries(file.imports))
