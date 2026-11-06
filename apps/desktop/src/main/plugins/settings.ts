@@ -23,7 +23,6 @@ import {
   PLUGIN_SCREEN_CLOSED,
   PLUGIN_STATES,
   pluginMutationAllowed,
-  type PluginMutationReview,
   type PluginMutationConsent,
   type PluginMutationBlocked,
   pluginRemovalOutcome,
@@ -69,7 +68,6 @@ export interface PluginSettingsController {
   mutationStatus?(): PluginMutationBlocked | null
   mutationRequired?(): boolean
   prepareMutation?(action: 'install' | 'update', id: string): Promise<PluginMutationConsent>
-  reviewMutation?(action: 'install' | 'update', id: string): Promise<PluginMutationReview>
   cancelPreparations?(): void
   onReviewInvalidated?(listener: () => void): () => void
   available?(): boolean
@@ -344,10 +342,7 @@ export function registerPluginSettings(
                 ]
               : input.kind === 'prepare'
                 ? ['kind', 'id', 'action']
-                : Object.hasOwn(input, 'consent') &&
-                    ['install', 'update'].includes(String(input.kind))
-                  ? ['kind', 'id', 'consent']
-                  : ['kind', 'id'],
+                : ['kind', 'id'],
           )
         )
           return refused

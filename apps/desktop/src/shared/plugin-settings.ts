@@ -33,60 +33,6 @@ export interface PluginPackageInspection {
   manifest: unknown
 }
 
-export const PluginReviewConsentSchema = z.strictObject({
-  releaseDigest: disclosureDigest,
-  preparation: z.uuid(),
-  displayedDetailsHash: disclosureDigest,
-})
-export const PluginDisplayedConsentSchema = z.strictObject({
-  reviewId: z.uuid(),
-  displayedDetailsHash: disclosureDigest,
-})
-export type PluginDisplayedConsent = z.infer<typeof PluginDisplayedConsentSchema>
-const reviewDisplay = {
-  id: z.string(),
-  action: z.enum(['install', 'update']),
-  catalogueDigest: disclosureDigest,
-  details: PluginReleaseDetailsSchema.refine((d) => d.authors !== null),
-  installed: PluginReleaseDetailsSchema.nullable(),
-  changes: z.strictObject({ authors: z.boolean(), permissions: z.boolean() }),
-}
-/** Internal main-process review: the owner preparation never crosses renderer IPC. */
-export const PluginMutationReviewSchema = z
-  .strictObject({
-    ...reviewDisplay,
-    consent: PluginReviewConsentSchema,
-  })
-  .refine((r) => r.details.digest === r.consent.releaseDigest)
-export type PluginMutationReview = z.infer<typeof PluginMutationReviewSchema>
-export const PluginWindowReviewSchema = z.strictObject({
-  ...reviewDisplay,
-  consent: PluginDisplayedConsentSchema,
-})
-export type PluginWindowReview = z.infer<typeof PluginWindowReviewSchema>
-/** Read primitive fields out of Vue's reactive review; never send its consent Proxy over IPC. */
-export function pluginDisplayedConsent(
-  review: Pick<PluginWindowReview, 'consent'>,
-): PluginDisplayedConsent {
-  return {
-    reviewId: review.consent.reviewId,
-    displayedDetailsHash: review.consent.displayedDetailsHash,
-  }
-}
-/** Canonical JSON for the same bounded, validated display snapshot on both sides of IPC. */
-export function canonicalPluginDisclosure(value: unknown): string {
-  function sort(one: unknown): unknown {
-    if (Array.isArray(one)) return one.map(sort)
-    if (one !== null && typeof one === 'object')
-      return Object.fromEntries(
-        Object.keys(one)
-          .sort()
-          .map((key) => [key, sort((one as Record<string, unknown>)[key])]),
-      )
-    return one
-  }
-  return JSON.stringify(sort(value))
-}
 /** W4-approved static disclosure text. Package data is validated separately and escaped by Vue. */
 export const PLUGIN_DISCLOSURE_WORDS = Object.freeze({
   reviewInstall: 'Show details',
@@ -226,12 +172,7 @@ export interface PluginCard {
   mutationBlocked?: PluginMutationBlocked
 }
 /** Normal card actions follow the installed state and selected release. */
-export function pluginMutationAllowed(
-  card: PluginCard,
-  action: 'install' | 'update',
-  _review?: PluginMutationReview | PluginWindowReview,
-): boolean {
-  void _review
+export function pluginMutationAllowed(card: PluginCard, action: 'install' | 'update'): boolean {
   return action === 'install'
     ? card.installed === false && card.state === 'Available'
     : card.installed === true && !!card.updateVersion && card.state !== 'Unavailable'
@@ -318,7 +259,6 @@ export type PluginSettingsRequest =
   | {
       kind: 'install' | 'update'
       id: string
-      consent?: PluginDisplayedConsent
       package?: PackageRef
     }
   | { kind: 'inspect'; id: string }
@@ -337,7 +277,6 @@ export type PluginSettingsReply =
       ok: true
       inspection?: PluginPackageInspection
       viewId?: string
-      review?: PluginWindowReview
       cards?: PluginCard[]
       available?: boolean
       listState?: PluginListState

@@ -579,12 +579,7 @@ export function productionPluginController() {
       const inspected = await facade.inspectPackage!(ref)
       await updateSelected(inspected.id, ref)
     },
-    async reviewMutation(action, id) {
-      const connection = current()
-      if (catalogueEntries?.format !== 2 || !connection.reviewMutation)
-        throw new PluginSupervisorError('incompatible')
-      return connection.reviewMutation(action, id)
-    },
+
     available: () => started && !ended,
     ready: async () => {
       await ready

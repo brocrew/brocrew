@@ -20,11 +20,7 @@ import {
   SHARED_DATA_PERMISSION,
   sharedWorkspaceLabel,
 } from '../src/main/plugins/shared-data-contract'
-import {
-  releaseDisclosure,
-  disclosureChanges,
-  displayedDetailsHash,
-} from '../src/main/plugins/mutation-disclosure'
+import { releaseDisclosure } from '../src/main/plugins/mutation-disclosure'
 import { OWNER_WIRE } from '../src/main/plugins/supervisor/protocol'
 import { LaunchConfig } from '../src/main/plugins/supervisor/launch-format'
 
@@ -356,9 +352,10 @@ it('uses the selected shared namespace through an ordinary directory alias', asy
   expect(existsSync(join(outside, 'chrome'))).toBe(true)
 })
 
-it('adds host-owned shared access to visible consent and marks an update as changed', () => {
+it('shows host-owned shared access among the plugin permissions', () => {
   const current = releaseDisclosure(verified(fixturePackage()))
-  const installed = releaseDisclosure(verified(fixturePackage('chrome', false)))
+  const without = releaseDisclosure(verified(fixturePackage('chrome', false)))
+  expect(without.permissions.resources.some((one) => one.id === SHARED_DATA_PERMISSION)).toBe(false)
   expect(current.permissions.resources.at(-1)).toEqual({
     id: SHARED_DATA_PERMISSION,
     label:
@@ -366,21 +363,6 @@ it('adds host-owned shared access to visible consent and marks an update as chan
     read: true,
     write: true,
   })
-  expect(disclosureChanges(current, installed).permissions).toBe(true)
-  const display = {
-    id: 'chrome',
-    action: 'update' as const,
-    catalogueDigest: 'a'.repeat(64),
-    details: current,
-    installed,
-    changes: disclosureChanges(current, installed),
-  }
-  expect(displayedDetailsHash(display)).not.toBe(
-    displayedDetailsHash({
-      ...display,
-      details: { ...current, permissions: installed.permissions },
-    }),
-  )
 })
 
 it('creates the stable shared namespace without enrolling a private-root permission grant', async () => {

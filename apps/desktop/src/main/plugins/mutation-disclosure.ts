@@ -4,12 +4,7 @@ import type { PluginManifest } from './package-schema'
 import { verifiedPluginDigest } from './package-verifier'
 import { pluginSha256 } from './package-digests'
 import { GlobalPluginState } from './state/store'
-import {
-  PluginReleaseDetailsSchema,
-  canonicalPluginDisclosure,
-  type PluginReleaseDetails,
-  type PluginMutationReview,
-} from '../../shared/plugin-settings'
+import { PluginReleaseDetailsSchema, type PluginReleaseDetails } from '../../shared/plugin-settings'
 import type { PluginPackageVault } from './lifecycle/vault'
 import { SHARED_DATA_PERMISSION } from './shared-data-contract'
 /** Only a verified package can supply display metadata. This never executes or stages code. */
@@ -66,21 +61,4 @@ export async function installedDisclosure(root: string, id: string, vault: Plugi
   } catch {
     return { identity, details: null }
   }
-}
-export function disclosureChanges(
-  current: PluginReleaseDetails,
-  installed: PluginReleaseDetails | null,
-) {
-  return {
-    authors:
-      !installed?.authors ||
-      canonicalPluginDisclosure(current.authors) !== canonicalPluginDisclosure(installed.authors),
-    permissions:
-      !installed ||
-      canonicalPluginDisclosure(current.permissions) !==
-        canonicalPluginDisclosure(installed.permissions),
-  }
-}
-export function displayedDetailsHash(display: Omit<PluginMutationReview, 'consent'>): string {
-  return pluginSha256(Buffer.from(canonicalPluginDisclosure(display)))
 }
