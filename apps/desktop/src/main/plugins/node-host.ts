@@ -214,13 +214,14 @@ export function createPluginNodeHost(options: {
       },
       async (directory) => {
         for (const file of manifest.files) {
-          const bytes = spec.package.readFile(file.path)
-          if (!bytes) throw new PluginHostError('package')
-          const parent = dirname(file.path)
-          if (parent !== '.') await privateChild(directory, parent, false)
           const path = join(directory, file.path)
-          await verifyImmutableFile(path, bytes)
-          // Repair older cached modes only after the selected file bytes still match.
+          if (directory !== join(packages, spec.releaseDigest)) {
+            const bytes = spec.package.readFile(file.path)
+            if (!bytes) throw new PluginHostError('package')
+            const parent = dirname(file.path)
+            if (parent !== '.') await privateChild(directory, parent, false)
+            await verifyImmutableFile(path, bytes)
+          }
           if (!windows && executable(file.path)) await chmod(path, 0o500)
         }
       },
