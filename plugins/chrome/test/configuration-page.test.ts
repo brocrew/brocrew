@@ -1,80 +1,8 @@
-import fs from 'node:fs'
-import vm from 'node:vm'
+import { chromeSettingsScreen } from './helpers/settings-screen'
 import { expect, it } from 'vitest'
 function screen() {
-  class Element {
-    textContent = ''
-    dataset: Record<string, string> = {}
-    get childElementCount() {
-      return this.children.length
-    }
-    children: Element[] = []
-    listeners = new Map<string, (event: unknown) => void>()
-    value = 'fern'
-    append(...nodes: Element[]) {
-      this.children.push(...nodes)
-    }
-    prepend(...nodes: Element[]) {
-      this.children.unshift(...nodes)
-    }
-    replaceChildren(...nodes: Element[]) {
-      this.children = nodes
-    }
-    addEventListener(type: string, callback: (event: unknown) => void) {
-      this.listeners.set(type, callback)
-    }
-    checkValidity() {
-      return true
-    }
-    focus() {}
-    select() {}
-  }
-  const nodes = new Map(
-    ['#status', '#profiles', '#tabs', '#create', '#name'].map((id) => [id, new Element()]),
-  )
-  const events = new Map<string, (event: unknown) => void>()
-  const packets: Record<string, unknown>[] = []
-  const origin = 'brocrew-plugin://fictional-view'
-  let interval = () => {}
-  const window = {
-    addEventListener: (type: string, callback: (event: unknown) => void) =>
-      events.set(type, callback),
-    postMessage: (packet: Record<string, unknown>, target: string) => {
-      expect(target).toBe(origin)
-      packets.push(packet)
-    },
-  }
-  vm.runInNewContext(fs.readFileSync('plugins/chrome/ui/app.js', 'utf8'), {
-    window,
-    location: { origin },
-    document: { querySelector: (id: string) => nodes.get(id), createElement: () => new Element() },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    setInterval: (callback: () => void) => {
-      interval = callback
-      return 1
-    },
-    clearInterval() {},
-    CSS: { escape: (value: string) => value },
-  })
-  return {
-    nodes,
-    events,
-    packets,
-    tick: () => interval(),
-    reply(result: unknown, source: unknown = window, packet = packets[0], ok = true) {
-      events.get('message')!({
-        source,
-        origin,
-        data: {
-          channel: 'brocrew-plugin-tools:v1',
-          requestId: packet.requestId,
-          ok,
-          data: result,
-        },
-      })
-    },
-  }
+  const view = chromeSettingsScreen()
+  return { ...view, reply: view.rawReply }
 }
 
 const settle = async () => {
