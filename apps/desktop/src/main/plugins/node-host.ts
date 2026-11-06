@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { fork, type ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { join, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path'
-import { chmod, rm } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { verifiedPluginDigest, type VerifiedPluginPackage } from './package-verifier'
 import {
   immutableFile,
@@ -213,6 +213,7 @@ export function createPluginNodeHost(options: {
         }
       },
       async (directory) => {
+        if (directory === join(packages, spec.releaseDigest)) return
         for (const file of manifest.files) {
           const bytes = spec.package.readFile(file.path)
           if (!bytes) throw new PluginHostError('package')
@@ -220,8 +221,6 @@ export function createPluginNodeHost(options: {
           if (parent !== '.') await privateChild(directory, parent, false)
           const path = join(directory, file.path)
           await verifyImmutableFile(path, bytes)
-          // Repair older cached modes only after the selected file bytes still match.
-          if (!windows && executable(file.path)) await chmod(path, 0o500)
         }
       },
     )

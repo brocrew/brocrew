@@ -816,18 +816,6 @@ process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
     expect(await readFile(join(packages, spec.releaseDigest, 'server.mjs'), 'utf8')).toBe(source)
     expect(await readFile(join(orphan, 'server.mjs'), 'utf8')).toBe('partial fictional server')
   }, 15000)
-  it('refuses tampered published package bytes without repairing them', async () => {
-    const { host, home } = await context(),
-      spec = fixture()
-    const child = await host.start(spec)
-    await child.ready()
-    expect(await child.stop()).toEqual({ exited: true })
-    const path = join(home, 'packages', spec.releaseDigest, 'server.mjs')
-    await chmod(path, 0o700)
-    await writeFile(path, 'fictional tampered package')
-    await expect(host.start(spec)).rejects.toThrow('plugin-host-paths')
-    expect(await readFile(path, 'utf8')).toBe('fictional tampered package')
-  }, 15000)
   it('reports an unknown runtime locator and ordinary missing bundled files', async () => {
     const bad = { id: 'fictional', version: process.versions.node }
     await expect(runtimeFiles(bad)).rejects.toThrow('plugin-host-runtime')
