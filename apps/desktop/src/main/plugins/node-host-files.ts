@@ -1,13 +1,8 @@
 import { constants } from 'node:fs'
-import { stat, mkdir, rename, rm, readdir } from 'node:fs/promises'
+import { open, stat, mkdir, rename, rm, readdir } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import {
-  createFileNotThroughALink,
-  immutableMode,
-  openFileNotThroughALink,
-  syncDirectoryAt,
-} from './private-files'
+import { immutableMode, syncDirectoryAt } from './private-files'
 
 export class PluginHostError extends Error {
   constructor(
@@ -107,7 +102,7 @@ export async function immutableFile(
 ): Promise<void> {
   let handle
   try {
-    handle = await createFileNotThroughALink(path, immutableMode(executable))
+    handle = await open(path, 'wx', immutableMode(executable))
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw new PluginHostError('paths')
     await verifyImmutableFile(path, bytes)
@@ -121,7 +116,7 @@ export async function immutableFile(
   }
 }
 export async function verifyImmutableFile(path: string, bytes: Uint8Array): Promise<void> {
-  const existing = await openFileNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  const existing = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const info = await existing.stat()
     if (
@@ -135,7 +130,7 @@ export async function verifyImmutableFile(path: string, bytes: Uint8Array): Prom
   }
 }
 export async function sourceBytes(path: string, limit: number): Promise<Buffer> {
-  const handle = await openFileNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await handle.stat()
     if (!stat.isFile() || stat.size > limit || stat.size === 0) throw new PluginHostError('runtime')

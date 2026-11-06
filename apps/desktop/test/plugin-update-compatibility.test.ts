@@ -11,7 +11,7 @@ import {
   cleanupLifecycleFixtures,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { packageFixture, signed } from './plugin-package-fixtures'
+import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import type { LifecycleWorkspace } from '../src/main/plugins/lifecycle/types'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
@@ -130,7 +130,7 @@ async function prepared() {
   f.opts.download = async (release) =>
     release.version === next.release.version ? next.archive : f.pkg.archive
   f.opts.refreshCatalogue = async () => ({
-    catalogue: { bytes: next.bytes, signature: next.signature },
+    catalogue: { bytes: next.bytes },
     names: f.opts.names,
   })
   await f.controller.install(f.handle, 'fictional-bakery')
@@ -146,9 +146,8 @@ const clientOptions = (f: Awaited<ReturnType<typeof fixture>>, path: string) => 
   path,
   personKey: 'a'.repeat(64),
   root: f.root,
-  pinnedPublicKey: f.opts.pinnedPublicKey,
   target: f.opts.target,
-  catalogue: { bytes: f.pkg.bytes, signature: f.pkg.signature },
+  catalogue: { bytes: f.pkg.bytes },
   download: f.opts.download,
   projection: projection().sink,
 })
@@ -174,12 +173,16 @@ describe.skipIf(process.platform === 'win32')(
         if (action === 'update') await f.controller.install(f.handle, 'fictional-bakery')
         await f.controller.drain()
         const next = packageFixture({ manifest: { ...f.pkg.manifest, version: '1.0.3' } })
-        const historical = signed({ format: 2, entries: [{ ...next.release, legacy: true }] })
+        const historical = catalogueBytes({
+          format: 2,
+          entries: [{ ...next.release, legacy: true }],
+        })
         const kept = join(f.root, 'package-vault', next.release.archive.sha256)
         await mkdir(kept, { recursive: true })
         await writeFile(join(kept, 'archive'), next.archive)
         await writeFile(join(kept, 'catalogue.json'), historical.bytes)
-        await writeFile(join(kept, 'catalogue.sig'), historical.signature)
+        const historicalSignature = Buffer.from('fictional retired catalogue signature')
+        await writeFile(join(kept, 'catalogue.sig'), historicalSignature)
         const data = join(f.root, 'data', 'fictional-bakery', 'pairing.bin')
         await mkdir(join(f.root, 'data', 'fictional-bakery'), { recursive: true })
         const pairing = Buffer.from([0, 255, 17, 10])
@@ -213,7 +216,7 @@ describe.skipIf(process.platform === 'win32')(
           expect(await readFile(data)).toEqual(pairing)
           expect(await readFile(join(kept, 'archive'))).toEqual(next.archive)
           expect(await readFile(join(kept, 'catalogue.json'))).toEqual(historical.bytes)
-          expect(await readFile(join(kept, 'catalogue.sig'))).toEqual(historical.signature)
+          expect(await readFile(join(kept, 'catalogue.sig'))).toEqual(historicalSignature)
           expect(fetch).not.toHaveBeenCalled()
         } finally {
           await controller.drain()
@@ -279,7 +282,6 @@ describe.skipIf(process.platform === 'win32')(
       const client = await connectPluginSettings(clientOptions(f, bridge.path))
       try {
         expect(client.features!()).toEqual([])
-        expect(client.mutationRequired!()).toBe(false)
         await expect(client.screen('fictional-bakery')).rejects.toThrow()
         const before = f.state.currentInstallation('fictional-bakery')!
         const selected = await client.inspectPackage!({ source: path })
@@ -451,7 +453,7 @@ describe.skipIf(process.platform === 'win32')(
         const vault = join(f.root, 'package-vault', install.release.archiveSha256)
         await unlink(join(vault, 'release.json'))
         await writeFile(join(vault, 'catalogue.json'), f.pkg.bytes)
-        await writeFile(join(vault, 'catalogue.sig'), f.pkg.signature)
+        await writeFile(join(vault, 'catalogue.sig'), Buffer.from('fictional retired signature'))
         const oldVault = await diskBytes(vault)
         await rm(join(root, 'snapshots'), { recursive: true, force: true })
         expect(() =>
@@ -468,8 +470,6 @@ describe.skipIf(process.platform === 'win32')(
         expect(state.operation(operation.request.operationId)?.status).toBe('completed')
         expect(state.inspect().pending).toBeNull()
         const snapshot = await readFile(snapshotPath(root))
-        expect(() => state.requireUpdateReader()).not.toThrow()
-        state.requireUpdateReader()
         expect(await readFile(snapshotPath(root))).toEqual(snapshot)
         const download = vi.fn(async () => {
           throw new Error('fictional offline migration')
@@ -480,7 +480,7 @@ describe.skipIf(process.platform === 'win32')(
           state,
           download,
           fault: undefined,
-          catalogue: signed({ format: 1, entries: [] }),
+          catalogue: catalogueBytes({ format: 1, entries: [] }),
           runtime: { ...f.opts.runtime, removeData },
         })
         await withDrain(current, async () => {

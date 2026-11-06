@@ -15,7 +15,6 @@ import { packageFixture } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
 import { PLUGIN_LIST_URL, PLUGIN_LIST_V2_URL } from '../src/main/plugins/catalogue/download'
 import { readPluginInstructions } from '../src/main/plugins/instructions'
-import * as privateFiles from '../src/main/plugins/private-files'
 vi.mock('../src/main/plugins/ui/host', () => ({ openPluginConfigurationView: vi.fn() }))
 const seams = vi.hoisted(() => ({
   connect: vi.fn(),
@@ -597,9 +596,7 @@ describe.skipIf(process.platform === 'win32')(
     })
     it('does not label a structural root failure as a folder-permission problem', async () => {
       const f = await setup()
-      vi.spyOn(privateFiles, 'keepPluginRootPrivate').mockRejectedValue(
-        new Error('fictional private path and ACL detail'),
-      )
+      await writeFile(f.options.root, 'fictional file where the plugin directory belongs')
       f.controller.start(f.options)
       await f.controller.ready!()
       const owner = Object.assign(new EventEmitter(), {
@@ -643,7 +640,6 @@ describe.skipIf(process.platform === 'win32')(
         expect.stringMatching(/^[a-f0-9]{64}$/),
         expect.objectContaining({
           bytes: expect.any(Uint8Array),
-          signature: expect.any(Uint8Array),
         }),
       )
       expect(cards[0]?.updateVersion).toBe('1.0.3')
@@ -1904,7 +1900,7 @@ it('keeps the selected instance when a correlated Hello reports inconsistent dia
   const { createServer } = await import('node:net')
   const { pack, unpack, secret } = await import('../src/main/plugins/supervisor/protocol')
   const f = await setup()
-  await privateFiles.keepPluginRootPrivate(f.options.root)
+  await mkdir(f.options.root, { recursive: true })
   const storage = new SupervisorStorage(f.options.root, [f.options.workspaceRoot], true)
   const record: OwnerRecord = {
     version: 1,
@@ -1917,7 +1913,7 @@ it('keeps the selected instance when a correlated Hello reports inconsistent dia
   const authenticated = vi.fn()
   const server = createServer((socket) => {
     socket.once('data', (packet) => {
-      const request = unpack(record.key, 'request', packet.toString().trim()) as {
+      const request = unpack(packet.toString().trim()) as {
         epoch: string
         nonce: string
         command: { kind: string }
@@ -1927,7 +1923,7 @@ it('keeps the selected instance when a correlated Hello reports inconsistent dia
       expect(request.command.kind).toBe('hello')
       authenticated()
       socket.end(
-        pack(record.key, 'response', {
+        pack({
           ok: false,
           nonce: request.nonce,
           epoch: record.epoch,
@@ -1965,7 +1961,7 @@ it('keeps ordinary busy correlation when a selected root directory is replaced',
   const { rename } = await import('node:fs/promises')
   const { pack, unpack, secret } = await import('../src/main/plugins/supervisor/protocol')
   const f = await setup()
-  await privateFiles.keepPluginRootPrivate(f.options.root)
+  await mkdir(f.options.root, { recursive: true })
   const storage = new SupervisorStorage(f.options.root, [f.options.workspaceRoot], true)
   const record: OwnerRecord = {
     version: 1,
@@ -1977,9 +1973,9 @@ it('keeps ordinary busy correlation when a selected root directory is replaced',
   storage.write(record)
   const server = createServer((socket) => {
     socket.once('data', (packet) => {
-      const request = unpack(record.key, 'request', packet.toString().trim()) as { nonce: string }
+      const request = unpack(packet.toString().trim()) as { nonce: string }
       socket.end(
-        pack(record.key, 'response', {
+        pack({
           ok: false,
           nonce: request.nonce,
           epoch: record.epoch,
@@ -1998,7 +1994,7 @@ it('keeps ordinary busy correlation when a selected root directory is replaced',
     await rename(f.options.root, oldRoot)
     await mkdir(f.options.root, { mode: 0o700 })
     await rename(join(oldRoot, 'supervisor'), join(f.options.root, 'supervisor'))
-    await privateFiles.keepPluginRootPrivate(f.options.root)
+    await mkdir(f.options.root, { recursive: true })
     const second = await PluginWorkspaceLease.attach(options).catch((e) => e)
     expect(second.diagnostic).toMatchObject({ phase: 'accepting', probe: 'live' })
     expect(second.ownerIdentity).toBeTruthy()

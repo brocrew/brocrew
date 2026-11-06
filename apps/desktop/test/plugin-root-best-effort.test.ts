@@ -12,7 +12,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { keepPluginRootPrivate } from '../src/main/plugins/private-files'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 import { windowsAccessLists } from '../src/main/recovery/windows-privacy'
 
@@ -39,7 +38,7 @@ describe('plugin folders use ordinary filesystem access', () => {
     const user = vi
       .spyOn(windowsAccessLists, 'userSid')
       .mockRejectedValue(new Error('fictional SID failure'))
-    await keepPluginRootPrivate(f.root, { platform: 'win32', lists: windowsAccessLists })
+    mkdirSync(f.root, { recursive: true })
     const state = GlobalPluginState.create({ root: join(f.root, 'state'), workspaceRoots: [] })
     stores.push(state)
     expect(state.inspect().sequence).toBe(0)
@@ -54,7 +53,7 @@ describe('plugin folders use ordinary filesystem access', () => {
       chmodSync(f.root, 0o755)
       const before = statSync(f.root).mode
       writeFileSync(join(f.root, 'fictional-profile'), 'opaque preserved bytes')
-      await keepPluginRootPrivate(f.root)
+      mkdirSync(f.root, { recursive: true })
       expect(statSync(f.root).mode).toBe(before)
       expect(readFileSync(join(f.root, 'fictional-profile'), 'utf8')).toBe('opaque preserved bytes')
     },
@@ -64,7 +63,7 @@ describe('plugin folders use ordinary filesystem access', () => {
       target = join(f.parent, 'selected')
     mkdirSync(target)
     symlinkSync(target, f.root, process.platform === 'win32' ? 'junction' : 'dir')
-    await keepPluginRootPrivate(f.root)
+    mkdirSync(f.root, { recursive: true })
     const state = GlobalPluginState.create({ root: join(f.root, 'state'), workspaceRoots: [] })
     stores.push(state)
     expect(state.inspect().sequence).toBe(0)

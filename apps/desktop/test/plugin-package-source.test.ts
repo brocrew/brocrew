@@ -120,10 +120,10 @@ describe('ordinary selected package sources', () => {
     )
     const catalogue = Buffer.from(JSON.stringify({ format: 3, entries: [inspected.release] }))
     for (const appVersion of [undefined, 'fictional-invalid']) {
-      const verifier = createRepoAwarePluginVerifier({ pinnedPublicKey: null, target, appVersion })
+      const verifier = createRepoAwarePluginVerifier({ target, appVersion })
       expect(() =>
         verifier
-          .verifyCatalogue(catalogue, Buffer.alloc(0))
+          .verifyCatalogue(catalogue)
           .verifyPackage(inspected.release.id, inspected.release.version, f.archive),
       ).toThrow(expect.objectContaining({ code: 'target' }))
     }
@@ -153,8 +153,8 @@ describe('ordinary selected package sources', () => {
       options.appVersion,
     )
     expect(parsed.releases).toHaveLength(1)
-    const verifier = createRepoAwarePluginVerifier({ pinnedPublicKey: null, ...options })
-    const catalogue = verifier.verifyCatalogue(parsed.bytes, Buffer.alloc(0))
+    const verifier = createRepoAwarePluginVerifier(options)
+    const catalogue = verifier.verifyCatalogue(parsed.bytes)
     return { parsed, catalogue, row }
   }
   it('verifies and discloses a compatible manifest despite a stale high catalogue minimum', async () => {
@@ -222,11 +222,9 @@ describe('ordinary selected package sources', () => {
       target,
       options.appVersion,
     )
-    const verifier = createRepoAwarePluginVerifier({ pinnedPublicKey: null, ...options })
+    const verifier = createRepoAwarePluginVerifier(options)
     expect(() =>
-      verifier
-        .verifyCatalogue(changed.bytes, Buffer.alloc(0))
-        .verifyPackage(release.id, release.version, f.archive),
+      verifier.verifyCatalogue(changed.bytes).verifyPackage(release.id, release.version, f.archive),
     ).toThrow(expect.objectContaining({ code: 'digest' }))
     const fileTampered = {
       ...f,
@@ -256,10 +254,10 @@ describe('ordinary selected package sources', () => {
         target,
         options.appVersion,
       )
-      const verifier = createRepoAwarePluginVerifier({ pinnedPublicKey: null, ...options })
+      const verifier = createRepoAwarePluginVerifier(options)
       expect(() =>
         verifier
-          .verifyCatalogue(parsed.bytes, Buffer.alloc(0))
+          .verifyCatalogue(parsed.bytes)
           .verifyPackage(selected.id, selected.version, f.archive),
       ).toThrow(expect.objectContaining({ code: 'digest' }))
     },
@@ -317,18 +315,10 @@ describe('ordinary selected package sources', () => {
       { source: path, sha256: pluginSha256(f.archive), bytes: f.archive.length },
       options,
     )
-    const vault = new PluginPackageVault(root, null, target, undefined, '1.2.0')
-    await vault.stage(
-      inspected.release,
-      inspected.archive,
-      { bytes: Buffer.alloc(0), signature: Buffer.alloc(0) },
-      [],
-    )
+    const vault = new PluginPackageVault(root, target, '1.2.0')
+    await vault.stage(inspected.release, inspected.archive)
     await rm(path)
-    const loaded = await new PluginPackageVault(root, null, target, 'b'.repeat(64), '1.2.0').load(
-      inspected.release,
-      [],
-    )
+    const loaded = await new PluginPackageVault(root, target, '1.2.0').load(inspected.release)
     expect(loaded.manifest).toEqual(f.manifest)
     expect(releasePackageRef(inspected.release).sha256).toBe(inspected.ref.sha256)
   })
@@ -511,10 +501,9 @@ describe('ordinary selected package sources', () => {
       root: f.root,
       path: server.path,
       personKey,
-      pinnedPublicKey: null,
       target: f.opts.target,
       appVersion: '1.2.0',
-      catalogue: { bytes: Buffer.from('{"format":3,"entries":[]}'), signature: Buffer.alloc(0) },
+      catalogue: { bytes: Buffer.from('{"format":3,"entries":[]}') },
       projection: projection().sink,
     })
     try {
@@ -571,17 +560,14 @@ describe('ordinary selected package sources', () => {
           root: f.root,
           path: server.path,
           personKey,
-          pinnedPublicKey: null,
           target: f.opts.target,
           appVersion: '1.2.0',
           catalogue: {
             bytes: Buffer.from(JSON.stringify({ format: 3, entries: [inspected.release] })),
-            signature: Buffer.alloc(0),
           },
           projection: projection().sink,
         })
         clients.push(client)
-        expect(client.mutationStatus?.()).toBeNull()
         expect((await client.inspectPackage!(ref)).details.authors).toEqual(pkg.manifest.authors)
         await client.install(id)
       }

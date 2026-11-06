@@ -24,7 +24,7 @@ it('v2 HTTP404 leaves the real v1 Settings install/update and selected bytes unc
   f.opts.download = async (entry) =>
     entry.version === next.release.version ? next.archive : f.pkg.archive
   f.opts.refreshCatalogue = async () => ({
-    catalogue: { bytes: next.bytes, signature: next.signature },
+    catalogue: { bytes: next.bytes },
     names: f.opts.names,
   })
   const key = randomBytes(32).toString('hex'),
@@ -38,7 +38,6 @@ it('v2 HTTP404 leaves the real v1 Settings install/update and selected bytes unc
       root: f.root,
       path: bridge.path,
       personKey: key,
-      pinnedPublicKey: f.opts.pinnedPublicKey,
       target: f.opts.target,
       catalogue: f.opts.catalogue,
       projection: projection().sink,
@@ -95,7 +94,6 @@ it('v2 HTTP404 leaves the real v1 Settings install/update and selected bytes unc
     ).toEqual(Uint8Array.from(f.pkg.manifestBytes))
     await c.refreshCatalogue!(pluginSha256(next.bytes), {
       bytes: next.bytes,
-      signature: next.signature,
     })
     expect(await p.call({ kind: 'update', id: 'chrome' })).toMatchObject({
       ok: true,

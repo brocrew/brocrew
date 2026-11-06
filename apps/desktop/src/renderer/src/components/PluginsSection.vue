@@ -8,7 +8,6 @@ import {
   pluginRemovalNotice,
   pluginStartupDiagnosticNotice,
   pluginUnavailableRetryable,
-  pluginMutationNotice,
   pluginMutationFailureNotice,
   PLUGIN_DISCLOSURE_WORDS as words,
 } from '../../../shared/plugin-settings'
@@ -32,7 +31,6 @@ const cards = ref<PluginCard[]>([]),
   starting = ref<string | null>(null)
 const reviews = ref(new Map<string, PluginPackageInspection & { action: 'install' | 'update' }>())
 const packageLocation = ref('')
-let stopReviews = () => {}
 let stopHostSettings = () => {}
 let pendingHostView: { viewId: string; pluginId: string } | undefined
 let selectedHostViewId: string | undefined
@@ -382,10 +380,6 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
 }
 onMounted(async () => {
   stopHostSettings = listenForPluginSettings(window.api?.pluginHost, openHostView, statusChanged)
-  stopReviews =
-    client?.onReviewInvalidated?.(() => {
-      reviews.value.clear()
-    }) ?? (() => {})
   stop =
     client?.onClosed((closedScreen) => {
       if (selected.value && closedScreen === screenId) {
@@ -419,7 +413,6 @@ onUnmounted(() => {
   generation++
   configurationAbort?.abort()
   stop()
-  stopReviews()
   stopHostSettings()
   reviews.value.clear()
   observer?.disconnect()
@@ -709,9 +702,6 @@ onUnmounted(() => {
             </button></template
           >
         </div>
-        <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
-          {{ pluginMutationNotice(card.mutationBlocked) }}
-        </p>
         <div
           v-if="confirmation?.id === card.id"
           class="plugin-confirmation"

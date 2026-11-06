@@ -1,4 +1,4 @@
-import { randomUUID, type KeyObject } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { PackageRef, PluginPackageInput } from '../../../shared/plugin-package'
 import { PLUGIN_STATES, pluginRemovalOutcome } from '../../../shared/plugin-settings'
@@ -40,24 +40,17 @@ export async function connectPluginSettings(options: {
   path: string
   personKey: string
   root: string
-  pinnedPublicKey: KeyObject | null
   repoCatalogueSha256?: string
   target: PluginTarget
   appVersion?: string
-  catalogue: { bytes: Uint8Array; signature: Uint8Array }
+  catalogue: { bytes: Uint8Array }
   projection: WorkspaceProjection
   lost?(): void
   signal?: AbortSignal
   download?(release: Readonly<PluginRelease>, signal: AbortSignal): Promise<Uint8Array>
 }): Promise<PluginSettingsController & { close(): Promise<void> }> {
   let releases = parsePluginCatalogue(options.catalogue.bytes)
-  const vault = new PluginPackageVault(
-    options.root,
-    options.pinnedPublicKey,
-    options.target,
-    options.repoCatalogueSha256,
-    options.appVersion ?? '',
-  )
+  const vault = new PluginPackageVault(options.root, options.target, options.appVersion ?? '')
   const screens = new Map<
     string,
     { live: boolean; viewId?: string; revokers: Set<() => void | Promise<void>> }
@@ -183,12 +176,7 @@ export async function connectPluginSettings(options: {
         : typeof selection === 'string' && !releases.some((one) => one.id === selection)
           ? await selectPluginPackage(selection, inspectOptions)
           : await inspectPluginPackage(selectedRef(selection), inspectOptions)
-    await vault.stage(
-      inspected.release,
-      inspected.archive,
-      { bytes: Buffer.alloc(0), signature: Buffer.alloc(0) },
-      [],
-    )
+    await vault.stage(inspected.release, inspected.archive)
     return {
       id: inspected.package.manifest.id,
       name: inspected.package.contract.name,
@@ -217,8 +205,6 @@ export async function connectPluginSettings(options: {
         }
       : {}),
     features: () => features,
-    mutationStatus: () => null,
-    mutationRequired: () => false,
     inspectPackage,
     applyPackage,
     async catalogue() {
@@ -294,15 +280,12 @@ export async function connectPluginSettings(options: {
       const installed = Installation.parse(await channel.call({ kind: 'screen', pluginId }))
       if (installed.pluginId !== pluginId || installed.phase !== 'active')
         throw new PluginSupervisorError('unavailable')
-      const checked = await vault.load(
-        {
-          id: pluginId,
-          version: installed.release.version,
-          manifestSha256: installed.release.manifestSha256,
-          archive: { sha256: installed.release.archiveSha256 },
-        },
-        [],
-      )
+      const checked = await vault.load({
+        id: pluginId,
+        version: installed.release.version,
+        manifestSha256: installed.release.manifestSha256,
+        archive: { sha256: installed.release.archiveSha256 },
+      })
       if (checked.manifest.format !== 3) throw new PluginSupervisorError('unavailable')
       const generic = z
         .object({

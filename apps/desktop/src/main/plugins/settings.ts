@@ -23,8 +23,6 @@ import {
   PLUGIN_SCREEN_CLOSED,
   PLUGIN_STATES,
   pluginMutationAllowed,
-  type PluginMutationConsent,
-  type PluginMutationBlocked,
   pluginRemovalOutcome,
   type PluginRemovalOutcome,
   type PluginCard,
@@ -65,24 +63,16 @@ export interface PluginSettingsController {
   inspectPackage?(input: PluginPackageInput): Promise<PluginPackageInspection>
   applyPackage?(ref: PackageRef, action: 'install' | 'update'): Promise<void>
   features?(): readonly string[]
-  mutationStatus?(): PluginMutationBlocked | null
-  mutationRequired?(): boolean
-  prepareMutation?(action: 'install' | 'update', id: string): Promise<PluginMutationConsent>
-  cancelPreparations?(): void
-  onReviewInvalidated?(listener: () => void): () => void
   available?(): boolean
   ready?(): Promise<boolean>
   catalogue(refresh?: boolean): Promise<PluginCard[]>
   refreshFailed?(): boolean
-  refreshCatalogue?(
-    digest: string,
-    source?: { bytes: Uint8Array; signature: Uint8Array },
-  ): Promise<void>
-  update?(id: string, consent?: PluginMutationConsent): Promise<void>
+  refreshCatalogue?(digest: string, source?: { bytes: Uint8Array }): Promise<void>
+  update?(id: string): Promise<void>
   /** Reattach person control only; no install or removal. */
   retry?(id: string): Promise<PluginCard[]>
   restartPlugin?(pluginId: string): Promise<void>
-  install(id: string, consent?: PluginMutationConsent): Promise<void>
+  install(id: string): Promise<void>
   uninstall(id: string): Promise<PluginRemovalOutcome | void>
   screen(id: string, viewId?: string): Promise<PluginUiHostOptions>
 }
@@ -172,8 +162,6 @@ export function registerPluginSettings(
               'updateVersion',
               'updatesUnavailable',
               'uninstallDeletesData',
-              'preparationRequired',
-              'mutationBlocked',
               'unavailableReason',
               'startupDiagnostic',
             ].includes(key),
@@ -204,9 +192,6 @@ export function registerPluginSettings(
             (card.installed === true && card.installedVersion !== undefined)) &&
           (card.uninstallDeletesData === undefined ||
             typeof card.uninstallDeletesData === 'boolean') &&
-          (card.preparationRequired === undefined || card.preparationRequired === true) &&
-          (card.mutationBlocked === undefined ||
-            ['source-mismatch', 'owner-incompatible'].includes(card.mutationBlocked)) &&
           typeof card.id === 'string' &&
           typeof card.name === 'string' &&
           (typeof card.installed === 'boolean' || card.installed === null) &&
@@ -323,7 +308,7 @@ export function registerPluginSettings(
           return { ok: true, cards: await catalogue() }
         }
         if (
-          !['install', 'update', 'uninstall', 'configure', 'retry', 'restart', 'prepare'].includes(
+          !['install', 'update', 'uninstall', 'configure', 'retry', 'restart'].includes(
             String(input.kind),
           ) ||
           typeof input.id !== 'string'
@@ -340,9 +325,7 @@ export function registerPluginSettings(
                   'bounds',
                   ...(typeof input.viewId === 'string' ? ['viewId'] : []),
                 ]
-              : input.kind === 'prepare'
-                ? ['kind', 'id', 'action']
-                : ['kind', 'id'],
+              : ['kind', 'id'],
           )
         )
           return refused
@@ -388,10 +371,6 @@ export function registerPluginSettings(
         const admittedGeneration = state.generation
         const card = (await catalogue()).find((card) => card.id === input.id)
         if (!card) return refused
-        if (input.kind === 'prepare') {
-          if (!controller.inspectPackage) return refused
-          return { ok: true, inspection: await controller.inspectPackage(card.id) }
-        }
         if (
           input.kind === 'configure' &&
           (admittedGeneration !== state.generation || owner.isDestroyed())

@@ -565,7 +565,7 @@ it('passes bounded supervisor exit/stderr to the card and refuses multiline or e
   expect(f.controller.install).not.toHaveBeenCalled()
 })
 
-it('reads current tool health without refreshing the catalogue or cancelling a person review', async () => {
+it('reads current tool health without refreshing the catalogue', async () => {
   const f = setup()
   f.controller.catalogue = vi.fn(async (): Promise<PluginCard[]> => [
     {
@@ -576,13 +576,11 @@ it('reads current tool health without refreshing the catalogue or cancelling a p
       toolsUnavailable: true,
     },
   ])
-  f.controller.cancelPreparations = vi.fn()
   expect(await f.call({ kind: 'status' })).toMatchObject({
     ok: true,
     cards: [{ state: 'Running', toolsUnavailable: true }],
   })
   expect(f.controller.catalogue).toHaveBeenCalledWith(false)
-  expect(f.controller.cancelPreparations).not.toHaveBeenCalled()
 })
 
 it('routes generic plugin IDs from the owned Settings frame to process restart', async () => {

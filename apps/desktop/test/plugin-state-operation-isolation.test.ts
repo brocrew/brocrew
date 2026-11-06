@@ -17,7 +17,7 @@ import {
   fixture,
   projection,
 } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 
 const A = 'fictional-garden'
 const B = 'fictional-moss'
@@ -123,7 +123,10 @@ it('keeps actual A provider tools and contribution callbacks current while B rem
   closers.push(() => mcpB.close())
   mcpA.setTools(packages.get(A)!.tools)
   mcpB.setTools(packages.get(B)!.tools)
-  const catalogue = signed({ format: 1, entries: [...packages.values()].map((pkg) => pkg.release) })
+  const catalogue = catalogueBytes({
+    format: 1,
+    entries: [...packages.values()].map((pkg) => pkg.release),
+  })
   const removalId = randomUUID()
   const entered =
     deferred<ReturnType<Awaited<ReturnType<typeof fixture>>['state']['inspect']>['pending']>()

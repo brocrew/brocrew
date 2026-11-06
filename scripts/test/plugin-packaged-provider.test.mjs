@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -516,11 +516,9 @@ describe.skipIf(process.platform === 'win32')(
         const release = await buildChromePackage(built, commit)
         const catalogue = Buffer.from(JSON.stringify({ format: 3, entries: [release] }))
         const verified = createRepoAwarePluginVerifier({
-          pinnedPublicKey: null,
-          repoCatalogueSha256: createHash('sha256').update(catalogue).digest('hex'),
           target: { os: process.platform, cpu: process.arch },
         })
-          .verifyCatalogue(catalogue, new Uint8Array())
+          .verifyCatalogue(catalogue)
           .verifyPackage(
             release.id,
             release.version,

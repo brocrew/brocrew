@@ -83,7 +83,6 @@ async function setup() {
       path: service.path,
       personKey: 'c'.repeat(64),
       root: f.root,
-      pinnedPublicKey: f.opts.pinnedPublicKey,
       target: f.opts.target,
       appVersion: '1.0.0',
       catalogue: f.opts.catalogue,

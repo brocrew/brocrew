@@ -147,7 +147,6 @@ export function parseRepoPluginList(
     format: list.format,
     entries: list.entries,
     ...view,
-    legacyCatalogues: list.format === 1 ? [view] : [],
   }
 }
 /** Each app window can select its own list; default discovery is a convenience. */
@@ -168,7 +167,7 @@ export async function loadRepoPluginList(options: {
   let input = options.source
     ? await readPluginSource(options.source, { signal: options.signal })
     : options.devSource
-      ? await readLocalRelease(options.devSource, [name], PLUGIN_LIMITS.catalogueBytes, true)
+      ? await readLocalRelease(options.devSource, [name], PLUGIN_LIMITS.catalogueBytes)
       : options.fixtureSource
         ? await readLocalRelease(options.fixtureSource, [name], PLUGIN_LIMITS.catalogueBytes)
         : await downloadPluginBytes({

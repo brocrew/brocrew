@@ -30,20 +30,8 @@ async function pair(handle: (input: unknown) => Promise<unknown>) {
   const socket = createConnection(address.port, '127.0.0.1')
   await once(socket, 'connect')
   const incoming = await serverSocket
-  const left = new PersonChannel(
-    socket,
-    'left-instance',
-    'old-left-challenge',
-    'client',
-    async (value) => value,
-  )
-  const right = new PersonChannel(
-    incoming,
-    'right-instance',
-    'old-right-challenge',
-    'server',
-    handle,
-  )
+  const left = new PersonChannel(socket, 'client', async (value) => value)
+  const right = new PersonChannel(incoming, 'server', handle)
   cleanup.push(async () => {
     left.close()
     right.close()

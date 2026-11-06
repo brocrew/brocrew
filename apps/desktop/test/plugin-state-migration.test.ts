@@ -176,9 +176,7 @@ describe('ordinary plugin state and old location migration', () => {
     expect(next.prepare(input)).toEqual(operation)
     next.abort(input.operationId)
     expect(next.exportActivation().entries).toEqual([previous.install])
-    expect(next.currentInstallation('fictional-kite')?.installId).toBe(
-      previous.install.installId,
-    )
+    expect(next.currentInstallation('fictional-kite')?.installId).toBe(previous.install.installId)
   })
   it.each(['staged', 'published', 'durable'] as const)(
     'recovers legacy migration interrupted at %s without changing old bytes',
