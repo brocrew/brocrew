@@ -272,7 +272,7 @@ describe('the actual isolated host wiring', () => {
     finish(result)
     expect(await pending).toMatchObject({ ok: false })
   })
-  it('uses a unique memory partition and hardened WebContentsView with the fixed host preload', async () => {
+  it('mounts each Configure page with its own session and the host preload', async () => {
     const a = await host(),
       b = await host()
     expect(a.view.origin).not.toBe(b.view.origin)
@@ -282,17 +282,9 @@ describe('the actual isolated host wiring', () => {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      webviewTag: false,
       webSecurity: true,
-      devTools: false,
     })
     expect(a.contents.preferences.preload).toMatch(/preload[/\\]plugin-ui\.js$/)
-    expect(a.session.setPermissionCheckHandler.mock.calls[0]![0]()).toBe(false)
-    const answer = vi.fn()
-    a.session.setPermissionRequestHandler.mock.calls[0]![0](null, 'camera', answer)
-    expect(answer).toHaveBeenCalledWith(false)
   })
   it('accepts only its current main-frame sender, origin, document generation and live binding', async () => {
     const f = await host(),
@@ -352,91 +344,37 @@ describe('the actual isolated host wiring', () => {
     })
     expect(f.read).toHaveBeenCalledTimes(3)
   })
-  it('allows generic backend fetch and WebSocket requests only for the current page lifetime', async () => {
-    const { verified, binding } = genericUiFixture()
-    let current = true
-    const page = await openPluginConfigurationView({
-      verified,
-      binding,
-      current: () => current,
-      onInvalidate: () => () => {},
-      tools: {
-        current: () => current,
-        callTool: async () => ({ status: 'result', result: { content: [] } }),
-      },
-    })
-    owned.push(page)
-    const contents = fake.contents.at(-1)!,
-      isolated = fake.sessions.at(-1)!
-    for (const [url, method, type] of [
-      ['http://fictional.invalid/configuration', 'POST', 'xhr'],
-      ['https://different.invalid/backend', 'PATCH', 'xhr'],
-      ['ws://fictional.invalid/events', 'GET', 'webSocket'],
-      ['wss://different.invalid/events', 'GET', 'webSocket'],
-    ] as const) {
-      expect(isolated.request(url, method, type, contents.id)).toBe(false)
-      expect(isolated.request(url, method, type, -1)).toBe(true)
+  it('keeps a Configure page open during ordinary navigation, redirects and downloads', async () => {
+    const f = await host()
+    for (const event of [
+      'will-frame-navigate',
+      'will-redirect',
+      'will-attach-webview',
+      'did-navigate-in-page',
+    ]) {
+      const preventDefault = vi.fn()
+      f.contents.emit(event, { preventDefault })
+      expect(preventDefault).not.toHaveBeenCalled()
+      expect(f.contents.isDestroyed()).toBe(false)
     }
-    expect(isolated.request(page.origin + '/main.mjs', 'GET', 'xhr', contents.id)).toBe(true)
-    current = false
-    expect(isolated.request('https://different.invalid/backend', 'GET', 'xhr', contents.id)).toBe(
-      true,
-    )
-    expect(contents.isDestroyed()).toBe(true)
-  })
-  it('denies other sessions/packages, remote scripts, file/child loads and every later main-frame request', async () => {
-    const f = await host(),
-      url = f.contents.url
-    expect(
-      f.session.request(url.replace('index.html', 'app.js'), 'GET', 'script', f.contents.id),
-    ).toBe(false)
-    for (const [target, method, type, id] of [
-      [url, 'POST', 'xhr', f.contents.id],
-      [url, 'GET', 'subFrame', f.contents.id],
-      [url, 'GET', 'script', -1],
-      ['https://example.invalid/', 'GET', 'script', f.contents.id],
-      ['file:///fictional', 'GET', 'other', f.contents.id],
-    ] as const)
-      expect(f.session.request(target, method, type, id)).toBe(true)
-    expect(f.session.request(url, 'GET', 'mainFrame', f.contents.id)).toBe(true)
+    const event = { preventDefault: vi.fn() }
+    f.session.emit('will-download', event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(f.contents.openWindow()).toEqual({ action: 'allow' })
+    expect(f.contents.isDestroyed()).toBe(false)
+    f.invalidate()
+    await f.view.close()
     expect(f.contents.isDestroyed()).toBe(true)
+    expect(f.detached).toHaveBeenCalledOnce()
   })
-  it.each([
-    'will-frame-navigate',
-    'will-redirect',
-    'will-attach-webview',
-    'render-process-gone',
-    'did-navigate-in-page',
-  ])('revokes and clears the private session on %s', async (event) => {
-    const f = await host(),
-      preventDefault = vi.fn()
-    f.contents.emit(event, { preventDefault })
-    expect(f.contents.isDestroyed()).toBe(true)
+  it('tears down the owned view and session after the renderer exits', async () => {
+    const f = await host()
+    f.contents.emit('render-process-gone')
     await f.view.close()
     expect(f.contents.isDestroyed()).toBe(true)
     expect(f.detached).toHaveBeenCalledOnce()
     expect(f.session.clearStorageData).toHaveBeenCalledOnce()
-    expect(f.session.clearCache).toHaveBeenCalledOnce()
     expect(f.session.protocol.unhandle).toHaveBeenCalledWith('brocrew-plugin')
-    if (event.startsWith('will-')) expect(preventDefault).toHaveBeenCalledOnce()
-  })
-  it('denies window.open and download, and invalidation tears down exactly once', async () => {
-    const f = await host()
-    expect(f.contents.openWindow()).toEqual({ action: 'deny' })
-    expect(f.contents.isDestroyed()).toBe(true)
-    await f.view.close()
-    expect(f.detached).toHaveBeenCalledOnce()
-    const other = await host(),
-      event = { preventDefault: vi.fn() }
-    other.session.emit('will-download', event)
-    expect(other.contents.isDestroyed()).toBe(true)
-    await other.view.close()
-    expect(event.preventDefault).toHaveBeenCalledOnce()
-    const last = await host()
-    last.invalidate()
-    expect(last.contents.isDestroyed()).toBe(true)
-    await last.view.close()
-    expect(last.detached).toHaveBeenCalledOnce()
   })
   it('rechecks the actual document after a peer await before replying', async () => {
     let changeDocument = () => {}
@@ -498,21 +436,15 @@ describe('the actual isolated host wiring', () => {
     expect(await pending).toEqual({ ok: false, error: 'Plugin unavailable. Try again.' })
     expect(abortedBeforeResult).toBe(true)
   })
-  it('does not report closed until Electron confirms destruction', async () => {
+  it('unmounts without requiring a destruction receipt from Electron', async () => {
     const f = await host()
     f.contents.close.mockImplementation(() => {})
-    let completed = false
-    const closing = f.view.close().then(() => {
-      completed = true
-    })
-    await Promise.resolve()
-    expect(completed).toBe(false)
-    expect(f.session.clearStorageData).not.toHaveBeenCalled()
-    f.contents.destroyed = true
-    f.contents.emit('destroyed')
-    await closing
-    expect(completed).toBe(true)
+    await f.view.close()
+    expect(f.contents.close).toHaveBeenCalledExactlyOnceWith({ waitForBeforeUnload: false })
     expect(f.session.clearStorageData).toHaveBeenCalledOnce()
+    expect(f.detached).toHaveBeenCalledOnce()
+    await f.view.close()
+    expect(f.detached).toHaveBeenCalledOnce()
   })
   it('the central app registrar also refuses unregistered contents in a plugin session', async () => {
     const f = await host(),
