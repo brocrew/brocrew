@@ -5,11 +5,7 @@ import { readPluginArchive } from '../src/main/plugins/package-archive'
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import {
-  packageFixture,
-  catalogueBytes,
-  inventory,
-} from '../test/plugin-package-fixtures'
+import { packageFixture, catalogueBytes, inventory } from '../test/plugin-package-fixtures'
 export const ORIGINAL_CHROME_SHA =
   'b3abe51ddeef240895ca6d9147e607cc32637edfe22c87ebc53a9050e27a2076'
 export function verifyChromeUiArchive(archive: Buffer, compression: 'tar' | 'tar.gz' = 'tar') {

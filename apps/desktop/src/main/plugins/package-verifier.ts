@@ -1,8 +1,5 @@
 import { SkillRelease } from '../../shared/skills-catalogue'
-import {
-  PLUGIN_LIMITS,
-  verifyPluginDigest,
-} from './package-digests'
+import { PLUGIN_LIMITS, verifyPluginDigest } from './package-digests'
 import { readPluginArchive } from './package-archive'
 import {
   parsePluginCatalogue,

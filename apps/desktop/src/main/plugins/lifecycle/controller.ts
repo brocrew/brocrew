@@ -123,10 +123,7 @@ export class PluginLifecycleController {
       const controller = new PluginLifecycleController(
         options,
         await LifecycleEffects.open(options.root, state.guards.length === 0),
-        new PluginPackageVault(
-          options.root,
-          options.target,
-        ),
+        new PluginPackageVault(options.root, options.target),
       )
       const catalogue = controller.catalogue() // Complete verification before retaining provenance.
       controller.preparedMutationPolicy = Object.freeze({
@@ -158,11 +155,7 @@ export class PluginLifecycleController {
   }
   private retainRepoList(source: LifecycleOptions['repoList'], expected: string | undefined): void {
     if (!source) return
-    if (
-      !expected ||
-      pluginSha256(source.bytes) !== source.sha256
-    )
-      return refuse()
+    if (!expected || pluginSha256(source.bytes) !== source.sha256) return refuse()
     const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
     if (parsed.sha256 !== expected) return refuse()
     const fresh = parsed.legacyCatalogues.filter((one) => !this.admittedCatalogues.has(one.sha256))
@@ -176,8 +169,7 @@ export class PluginLifecycleController {
   }
   private retainLegacyRepoList(source: LifecycleOptions['legacyRepoList']): void {
     if (!source) return
-    if (pluginSha256(source.bytes) !== source.sha256)
-      return refuse()
+    if (pluginSha256(source.bytes) !== source.sha256) return refuse()
     const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
     if (parsed.format !== 1) return refuse()
     const fresh = parsed.legacyCatalogues.filter(
@@ -201,8 +193,11 @@ export class PluginLifecycleController {
     if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !this.options.refreshCatalogue) return refuse()
     await this.mutationFence(async () => {
       const next = await this.options.refreshCatalogue!()
-      if (next.repoCatalogueSha256 !== undefined &&
-          pluginSha256(next.catalogue.bytes) !== next.repoCatalogueSha256) return refuse()
+      if (
+        next.repoCatalogueSha256 !== undefined &&
+        pluginSha256(next.catalogue.bytes) !== next.repoCatalogueSha256
+      )
+        return refuse()
       const verified = createRepoAwarePluginVerifier({
         target: this.options.target,
       }).verifyCatalogue(next.catalogue.bytes)
@@ -232,7 +227,8 @@ export class PluginLifecycleController {
     if (
       this.options.repoCatalogueSha256 !== undefined &&
       pluginSha256(this.options.catalogue.bytes) !== this.options.repoCatalogueSha256
-    ) return refuse()
+    )
+      return refuse()
     return createRepoAwarePluginVerifier({
       target: this.options.target,
     }).verifyCatalogue(this.options.catalogue.bytes)

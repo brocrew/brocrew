@@ -481,11 +481,7 @@ it('rechecks retained archive bytes against the currently admitted release metad
   const f = await setup(),
     c = await f.wire()
   const vault = new PluginPackageVault(f.root, f.opts.target)
-  await vault.stage(
-    f.next.release,
-    f.next.archive,
-    { bytes: f.next.bytes },
-  )
+  await vault.stage(f.next.release, f.next.archive, { bytes: f.next.bytes })
   const release = { ...f.next.release, authors: ['fern-makers'], sourceCommit: 'b'.repeat(40) }
   const changed = { ...f.next, release, ...catalogueBytes({ format: 2, entries: [release] }) }
   await f.refresh(changed)

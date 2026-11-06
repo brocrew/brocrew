@@ -108,9 +108,7 @@ describe('unsigned catalogue and package integrity', () => {
   it('refuses a package without a selected release descriptor', () => {
     const fixture = packageFixture()
     expect(() =>
-      verifier()
-        .verifyCatalogue(fixture.bytes)
-        .verifyPackage('different', '1.0', fixture.archive),
+      verifier().verifyCatalogue(fixture.bytes).verifyPackage('different', '1.0', fixture.archive),
     ).toThrow(PluginVerificationError)
   })
   it('checks manifest identity against the selected descriptor', () => {
@@ -572,8 +570,6 @@ describe('one-line catalogue descriptions', () => {
   ])('refuses an invalid description %#', (description) => {
     const fixture = packageFixture()
     const catalogue = catalogueBytes({ format: 1, entries: [{ ...fixture.release, description }] })
-    expect(() => verifier().verifyCatalogue(catalogue.bytes)).toThrow(
-      PluginVerificationError,
-    )
+    expect(() => verifier().verifyCatalogue(catalogue.bytes)).toThrow(PluginVerificationError)
   })
 })

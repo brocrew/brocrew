@@ -1,9 +1,6 @@
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
-import {
-  createRepoAwarePluginVerifier,
-  type VerifiedPluginCatalogue,
-} from '../package-verifier'
+import { createRepoAwarePluginVerifier, type VerifiedPluginCatalogue } from '../package-verifier'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
 import {
@@ -85,10 +82,7 @@ export class PluginPackageVault {
     )
     return this.checked(kept, release)
   }
-  async load(
-    release: Readonly<VaultRelease>,
-    admitted?: VerifiedPluginCatalogue,
-  ) {
+  async load(release: Readonly<VaultRelease>, admitted?: VerifiedPluginCatalogue) {
     const folder = await privateChild(this.root, 'package-vault', false)
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release, admitted)

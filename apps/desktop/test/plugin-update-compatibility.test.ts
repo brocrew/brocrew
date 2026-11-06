@@ -49,7 +49,9 @@ it.each(parentSources.files)(
       expect(originalImport).toBeDefined()
       return `from '${originalImport}'`
     })
-    expect(createHash('sha256').update(original).digest('hex')).toBe('unsignedApiSha256' in source ? source.unsignedApiSha256 : source.sourceSha256)
+    expect(createHash('sha256').update(original).digest('hex')).toBe(
+      'unsignedApiSha256' in source ? source.unsignedApiSha256 : source.sourceSha256,
+    )
   },
 )
 function exitable(f: Awaited<ReturnType<typeof fixture>>) {

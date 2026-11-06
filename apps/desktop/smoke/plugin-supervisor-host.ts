@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { PluginFence } from '../src/main/plugins/state/fence'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
-import { PluginWorkspaceLease, pluginWorkspaceIdentity } from '../src/main/plugins/supervisor/client'
+import {
+  PluginWorkspaceLease,
+  pluginWorkspaceIdentity,
+} from '../src/main/plugins/supervisor/client'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { createPluginSupervisorLauncher } from '../src/main/plugins/supervisor/launcher'
 import {

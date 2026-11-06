@@ -34,9 +34,9 @@ describe.skipIf(process.platform === 'win32')(
   'person plugin lifecycle, inert process peers',
   () => {
     it('verifies the catalogue before exposing a controller', async () => {
-      await expect(
-        fixture({ catalogue: { bytes: Buffer.from('{}') } }),
-      ).rejects.toMatchObject({ code: 'unavailable' })
+      await expect(fixture({ catalogue: { bytes: Buffer.from('{}') } })).rejects.toMatchObject({
+        code: 'unavailable',
+      })
     })
     it('downloads, verifies, journals, stages and checks readiness before activation', async () => {
       const f = await fixture()

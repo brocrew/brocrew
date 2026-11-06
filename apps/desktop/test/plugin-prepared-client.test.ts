@@ -36,10 +36,7 @@ function modern(f: Awaited<ReturnType<typeof fixture>>, version = '1.0.2') {
   return { ...pkg, release, ...catalogueBytes({ format: 2, entries: [release] }) }
 }
 type Client = Awaited<ReturnType<typeof connectPluginSettings>> & {
-  refreshCatalogue(
-    digest: string,
-    source?: { bytes: Uint8Array },
-  ): Promise<void>
+  refreshCatalogue(digest: string, source?: { bytes: Uint8Array }): Promise<void>
   mutationStatus(): 'source-mismatch' | 'owner-incompatible' | null
   prepareMutation(
     action: 'install' | 'update',
@@ -274,7 +271,9 @@ describe('new client mutation admission', () => {
         /from '(\.[^']+)'/g,
         (_, path: string) => "from '" + (pin.imports as Record<string, string>)[path] + "'",
       )
-      expect(createHash('sha256').update(original).digest('hex')).toBe('unsignedApiSha256' in pin ? pin.unsignedApiSha256 : pin.sourceSha256)
+      expect(createHash('sha256').update(original).digest('hex')).toBe(
+        'unsignedApiSha256' in pin ? pin.unsignedApiSha256 : pin.sourceSha256,
+      )
     }
   })
 })
@@ -404,9 +403,7 @@ it.each(['digest', 'shape'] as const)(
     const c = await client(f, peer, f.pkg),
       source = kind === 'digest' ? modern(f) : catalogueBytes({ format: 2, entries: [{}] })
     const digest = kind === 'digest' ? '0'.repeat(64) : pluginSha256(source.bytes)
-    await expect(
-      c.refreshCatalogue(digest, { bytes: source.bytes }),
-    ).rejects.toThrow()
+    await expect(c.refreshCatalogue(digest, { bytes: source.bytes })).rejects.toThrow()
     await expect(mutate(c, 'install')).rejects.toThrow()
     await expect(mutate(c, 'update')).rejects.toThrow()
     expect(

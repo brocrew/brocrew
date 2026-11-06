@@ -168,8 +168,7 @@ export function packageFixture(
   const source = catalogueBytes(catalogue)
   return { files, manifest, manifestBytes, archive, release, catalogue, ...source }
 }
-export const verifier = () =>
-  createRepoAwarePluginVerifier({ target: { os: 'linux', cpu: 'x64' } })
+export const verifier = () => createRepoAwarePluginVerifier({ target: { os: 'linux', cpu: 'x64' } })
 export function verified(fixture = packageFixture()) {
   return verifier()
     .verifyCatalogue(fixture.bytes)

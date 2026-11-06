@@ -69,8 +69,10 @@ export async function connectPluginSettings(options: {
   /** Inert unit-test transport; production uses the bounded admitted archive transport. */
   download?(release: Readonly<PluginRelease>, signal: AbortSignal): Promise<Uint8Array>
 }): Promise<PluginSettingsController & { close(): Promise<void> }> {
-  if (options.repoCatalogueSha256 !== undefined &&
-      pluginSha256(options.catalogue.bytes) !== options.repoCatalogueSha256)
+  if (
+    options.repoCatalogueSha256 !== undefined &&
+    pluginSha256(options.catalogue.bytes) !== options.repoCatalogueSha256
+  )
     throw new PluginSupervisorError('unavailable')
   let catalogueProof = {
     bytes: Buffer.from(options.catalogue.bytes),
@@ -99,10 +101,7 @@ export async function connectPluginSettings(options: {
       .regex(/^[a-f0-9]{64}$/)
       .optional(),
   })
-  const vault = new PluginPackageVault(
-    options.root,
-    options.target,
-  )
+  const vault = new PluginPackageVault(options.root, options.target)
   const screens = new Map<
     string,
     { install: string; live: boolean; revokers: Set<() => void | Promise<void>> }
@@ -573,10 +572,7 @@ export async function connectPluginSettings(options: {
       : {}),
     ...(modern
       ? {
-          async refreshCatalogue(
-            catalogueDigest: string,
-            source?: { bytes: Uint8Array },
-          ) {
+          async refreshCatalogue(catalogueDigest: string, source?: { bytes: Uint8Array }) {
             if (source)
               source = {
                 bytes: Buffer.from(source.bytes),
@@ -675,14 +671,12 @@ export async function connectPluginSettings(options: {
       const installed = Installation.parse(await channel.call({ kind: 'screen', pluginId }))
       if (installed.pluginId !== pluginId || installed.phase !== 'active')
         throw new PluginSupervisorError('unavailable')
-      const checked = await vault.load(
-        {
-          id: pluginId,
-          version: installed.release.version,
-          manifestSha256: installed.release.manifestSha256,
-          archive: { sha256: installed.release.archiveSha256 },
-        },
-      )
+      const checked = await vault.load({
+        id: pluginId,
+        version: installed.release.version,
+        manifestSha256: installed.release.manifestSha256,
+        archive: { sha256: installed.release.archiveSha256 },
+      })
       if (!alive || (generations.get(pluginId) ?? 0) !== generation)
         throw new PluginSupervisorError('unavailable')
       const state = {

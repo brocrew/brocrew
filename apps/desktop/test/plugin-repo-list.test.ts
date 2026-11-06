@@ -103,20 +103,14 @@ describe.skipIf(process.platform === 'win32')(
       const { f, loaded } = await setup()
       const release = loaded.releases[0]!
       const vault = new PluginPackageVault(f.root, f.opts.target)
-      await vault.stage(
-        release,
-        f.pkg.archive,
-        { bytes: loaded.bytes },
-      )
+      await vault.stage(release, f.pkg.archive, { bytes: loaded.bytes })
       const changed = repoListFor(f.pkg.release, 'Chrome')
       changed.entries[0]!.description = 'Fictional revised description.'
       const next = parseRepoPluginList(Buffer.from(JSON.stringify(changed)), f.opts.target, '1.0.0')
       expect(next.sha256).not.toBe(loaded.sha256)
       const reopened = new PluginPackageVault(f.root, f.opts.target)
       expect((await reopened.load(release)).manifest.id).toBe('chrome')
-      await expect(
-        reopened.load({ ...release, manifestSha256: '0'.repeat(64) }),
-      ).rejects.toThrow()
+      await expect(reopened.load({ ...release, manifestSha256: '0'.repeat(64) })).rejects.toThrow()
     })
     it('a wrong archive hash never starts a run and leaves no active or half-finished install', async () => {
       const { f, controller, handle } = await setup(true)
