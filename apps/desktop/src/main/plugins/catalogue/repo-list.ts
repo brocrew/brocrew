@@ -147,7 +147,6 @@ export function parseRepoPluginList(
     format: list.format,
     entries: list.entries,
     ...view,
-    legacyCatalogues: list.format === 1 ? [view] : [],
   }
 }
 /** Each app window can select its own list; default discovery is a convenience. */

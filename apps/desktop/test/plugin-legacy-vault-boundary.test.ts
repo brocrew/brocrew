@@ -4,13 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PluginPackageVault } from './legacy-plugin-vault'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import {
-  fictionalPublicKey,
-  manifestFor,
-  packageFixture,
-  signed,
-  tar,
-} from './plugin-package-fixtures'
+import { manifestFor, packageFixture, tar } from './plugin-package-fixtures'
 
 const roots: string[] = []
 const target = { os: 'linux', cpu: 'x64' } as const
@@ -89,10 +83,9 @@ it('refuses format 3 before publishing any historical vault cache', async () => 
     },
     manifestSha256: pluginSha256(manifestBytes),
   }
-  const catalogue = signed({ format: 2, entries: [release] })
   const before = await snapshot(root)
-  const vault = new PluginPackageVault(root, fictionalPublicKey, target)
-  await expect(vault.stage(release, archive, catalogue, [])).rejects.toThrow(
+  const vault = new PluginPackageVault(root, target)
+  await expect(vault.stage(release, archive)).rejects.toThrow(
     'Historical fixture expects format 1 or 2',
   )
   expect(await snapshot(root)).toEqual(before)
@@ -112,9 +105,9 @@ it.each([1, 2])(
         hooks: [],
       })
     const f = packageFixture({ manifest })
-    const vault = new PluginPackageVault(root, fictionalPublicKey, target)
-    const staged = await vault.stage(f.release, f.archive, f, [])
-    const loaded = await vault.load(f.release, [])
+    const vault = new PluginPackageVault(root, target)
+    const staged = await vault.stage(f.release, f.archive)
+    const loaded = await vault.load(f.release)
     for (const pkg of [staged, loaded]) {
       expect(pkg.manifest).toEqual(f.manifest)
       expect(pkg.readFile('plugin.json')).toEqual(Uint8Array.from(f.manifestBytes))
@@ -133,7 +126,7 @@ it('preserves a legacy digest failure without publishing a cache', async () => {
   const corrupt = Buffer.from(f.archive)
   corrupt[512] = corrupt[512]! ^ 1
   const before = await snapshot(root)
-  const vault = new PluginPackageVault(root, fictionalPublicKey, target)
-  await expect(vault.stage(f.release, corrupt, f, [])).rejects.toMatchObject({ code: 'digest' })
+  const vault = new PluginPackageVault(root, target)
+  await expect(vault.stage(f.release, corrupt)).rejects.toMatchObject({ code: 'digest' })
   expect(await snapshot(root)).toEqual(before)
 })

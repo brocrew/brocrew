@@ -17,7 +17,7 @@ import {
   isPrivateEntry,
   openFileNotThroughALink,
   pinDirectory,
-} from '../../../src/main/plugins/private-files'
+} from './private-files'
 import { PluginSupervisorError } from '../../../src/main/plugins/supervisor/protocol'
 const Previous = z
   .string()

@@ -1,15 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseRepoPluginList, loadRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
-import {
-  createPluginVerifier,
-  createRepoAwarePluginVerifier,
-} from '../src/main/plugins/package-verifier'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
+import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { downloadPluginArchive } from '../src/main/plugins/lifecycle/download'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
-import { packageFixture, fictionalPublicKey } from './plugin-package-fixtures'
+import { packageFixture } from './plugin-package-fixtures'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import { repoListFor } from './plugin-repo-list-fixtures'
 const target = { os: 'linux', cpu: 'x64' } as const
@@ -50,11 +46,7 @@ describe('fixed repository plugin list, no signing key', () => {
       expect(next.bytes).toEqual(first.bytes)
       expect(next.sha256).toBe(first.sha256)
       expect(next.releases).toEqual(first.releases)
-      expect(next.legacyCatalogues).toEqual(first.legacyCatalogues)
     }
-    expect(first.legacyCatalogues).toEqual(
-      format === 1 ? [{ releases: first.releases, bytes: first.bytes, sha256: first.sha256 }] : [],
-    )
   })
   it.each([undefined, 'fictional-obsolete', { ignored: true }])(
     'treats obsolete row minimum metadata as non-authoritative: %j',
@@ -81,21 +73,13 @@ describe('fixed repository plugin list, no signing key', () => {
       parseRepoPluginList(Buffer.from(JSON.stringify(list)), target, '1.0.0'),
     ).not.toThrow()
   })
-  it('repo authority pins exact admitted bytes and never weakens the dormant signed verifier', () => {
+  it('verifies unsigned repository catalogue entries and refuses a malformed envelope', () => {
     const bytes = packageFixture().bytes
     const verifier = createRepoAwarePluginVerifier({
-      pinnedPublicKey: null,
       target,
-      repoCatalogueSha256: pluginSha256(bytes),
     })
-    expect(verifier.verifyCatalogue(bytes, Buffer.alloc(0)).entries).toHaveLength(1)
-    expect(() => verifier.verifyCatalogue(Buffer.from('{}'), Buffer.alloc(0))).toThrow()
-    expect(() =>
-      createPluginVerifier({ pinnedPublicKey: fictionalPublicKey, target }).verifyCatalogue(
-        bytes,
-        Buffer.alloc(0),
-      ),
-    ).toThrow()
+    expect(verifier.verifyCatalogue(bytes).entries).toHaveLength(1)
+    expect(() => verifier.verifyCatalogue(Buffer.from('{}'))).toThrow()
   })
 })
 describe.skipIf(process.platform === 'win32')(
@@ -119,9 +103,8 @@ describe.skipIf(process.platform === 'win32')(
       })
       const controller = await PluginLifecycleController.open({
         ...f.opts,
-        pinnedPublicKey: null,
         repoCatalogueSha256: loaded.sha256,
-        catalogue: { bytes: loaded.bytes, signature: Buffer.alloc(0) },
+        catalogue: { bytes: loaded.bytes },
         download: downloadPluginArchive,
       })
       const handle = await controller.attach(projection().sink)
@@ -144,22 +127,15 @@ describe.skipIf(process.platform === 'win32')(
     it('an installed archive remains bound to its installation pins when list metadata changes', async () => {
       const { f, loaded } = await setup()
       const release = loaded.releases[0]!
-      const vault = new PluginPackageVault(f.root, null, f.opts.target, loaded.sha256)
-      await vault.stage(
-        release,
-        f.pkg.archive,
-        { bytes: loaded.bytes, signature: Buffer.alloc(0) },
-        [],
-      )
+      const vault = new PluginPackageVault(f.root, f.opts.target)
+      await vault.stage(release, f.pkg.archive)
       const changed = repoListFor(f.pkg.release, 'Chrome')
       changed.entries[0]!.description = 'Fictional revised description.'
       const next = parseRepoPluginList(Buffer.from(JSON.stringify(changed)), f.opts.target, '1.0.0')
       expect(next.sha256).not.toBe(loaded.sha256)
-      const reopened = new PluginPackageVault(f.root, null, f.opts.target, next.sha256)
-      expect((await reopened.load(release, [])).manifest.id).toBe('chrome')
-      await expect(
-        reopened.load({ ...release, manifestSha256: '0'.repeat(64) }, []),
-      ).rejects.toThrow()
+      const reopened = new PluginPackageVault(f.root, f.opts.target)
+      expect((await reopened.load(release)).manifest.id).toBe('chrome')
+      await expect(reopened.load({ ...release, manifestSha256: '0'.repeat(64) })).rejects.toThrow()
     })
     it('a wrong archive hash never starts a run and leaves no active or half-finished install', async () => {
       const { f, controller, handle } = await setup(true)

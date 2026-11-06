@@ -255,7 +255,6 @@ describe('public bootstrap with the standalone SQLite contract substitution', ()
       const operations = kind === 'fresh' ? [] : await seedSqliteHistory(root, workspaceRoot, kind)
       const catalogue = {
         bytes: Buffer.from('{"format":3,"entries":[]}'),
-        signature: Buffer.alloc(0),
       }
       const cataloguePath = join(scratch, 'catalogue.json'),
         personKey = 'a'.repeat(64),
@@ -291,7 +290,6 @@ describe('public bootstrap with the standalone SQLite contract substitution', ()
           path: service.path,
           personKey,
           root,
-          pinnedPublicKey: null,
           repoCatalogueSha256: catalogueSha256,
           target: { os: 'darwin', cpu: 'arm64' },
           appVersion: '1.0.0',

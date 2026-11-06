@@ -1,6 +1,4 @@
-import type { KeyObject } from 'node:crypto'
 import type { PluginCard } from '../../../shared/plugin-settings'
-import type { PluginReleasePin } from '../package-verifier'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import type { GlobalPluginState } from '../state/store'
 import type { Installation } from '../state/format'
@@ -32,23 +30,19 @@ export interface LifecycleOptions {
   effectQueue?: PluginEffectQueue
   root: string
   state: GlobalPluginState
-  pinnedPublicKey: KeyObject | null
-  /** App-admitted repo-list digest authority only; exclusive with the dormant signing key. */
   repoCatalogueSha256?: string
   /** Raw list bound by trusted app launch input; package manifests determine compatibility. */
   repoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
-  legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
   target: PluginTarget
   appVersion?: string
-  catalogue: { bytes: Uint8Array; signature: Uint8Array }
+  catalogue: { bytes: Uint8Array }
   /** Reviewed host-owned display names, never remote unreviewed text. */
   names: Readonly<Record<string, string>>
   /** Re-read only the source fixed by trusted app launch code. */
   refreshCatalogue?: () => Promise<{
-    catalogue: { bytes: Uint8Array; signature: Uint8Array }
+    catalogue: { bytes: Uint8Array }
     repoCatalogueSha256?: string
     repoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
-    legacyRepoList?: { bytes: Uint8Array; sha256: string; appVersion: string }
     names: Readonly<Record<string, string>>
   }>
   runtime: LifecycleRuntime
@@ -61,9 +55,7 @@ export interface LifecycleOptions {
   /** Live host-broker reachability, separate from the plugin process lifecycle. */
   toolsUnavailable?: (pluginId: string) => boolean
   /** Inert fault controls only; never a production launch option. */
-  fault?: (
-    point: 'prepared' | 'staged' | 'ready' | 'activated' | 'update-fenced',
-  ) => void
+  fault?: (point: 'prepared' | 'staged' | 'ready' | 'activated' | 'update-fenced') => void
 }
 declare const workspaceBrand: unique symbol
 export interface LifecycleWorkspace {
@@ -73,4 +65,4 @@ export interface LifecycleStatus {
   readonly cards: readonly PluginCard[]
   readonly cleanupPending: readonly string[]
 }
-export type { Installation, PluginReleasePin, PluginRelease }
+export type { Installation, PluginRelease }

@@ -46,7 +46,7 @@ describe('legacy package discovery remains optional', () => {
     )
     f.opts.download = download
     f.opts.refreshCatalogue = async () => ({
-      catalogue: { bytes: next.bytes, signature: next.signature },
+      catalogue: { bytes: next.bytes },
       names: f.opts.names,
     })
     const key = randomBytes(32).toString('hex')
@@ -59,7 +59,6 @@ describe('legacy package discovery remains optional', () => {
       path: bridge.path,
       personKey: key,
       root: f.root,
-      pinnedPublicKey: f.opts.pinnedPublicKey,
       target: f.opts.target,
       catalogue: f.opts.catalogue,
       download,
@@ -117,7 +116,6 @@ describe('legacy package discovery remains optional', () => {
       })
       await client.refreshCatalogue!(pluginSha256(next.bytes), {
         bytes: next.bytes,
-        signature: next.signature,
       })
       const update = await client.inspectPackage!('fictional-bakery')
       expect(update.ref).toEqual({

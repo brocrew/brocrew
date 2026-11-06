@@ -89,7 +89,7 @@ export function holdSupervisorConnection(
       OWNER_LIMITS.request,
     )
     socket.once('connect', () => {
-      socket.write(pack(record.key, 'request', { epoch: record.epoch, nonce, command }))
+      socket.write(pack({ epoch: record.epoch, nonce, command }))
     })
     socket.on('error', fail)
     socket.once('close', () => fail(new Error('the plugin service closed hold unanswered')))
@@ -99,7 +99,7 @@ export function holdSupervisorConnection(
       const end = bytes.indexOf(10)
       if (end < 0) return
       try {
-        const response = Reply.parse(unpack(record.key, 'response', bytes.toString('utf8', 0, end)))
+        const response = Reply.parse(unpack(bytes.toString('utf8', 0, end)))
         if (response.nonce !== nonce || response.epoch !== record.epoch || !response.ok)
           throw new Error('the plugin service refused the held connection')
         done = true
@@ -139,7 +139,7 @@ export function supervisorRequest(
       OWNER_LIMITS.request,
     )
     socket.once('connect', () => {
-      socket.write(pack(record.key, 'request', { epoch: record.epoch, nonce, command }))
+      socket.write(pack({ epoch: record.epoch, nonce, command }))
     })
     socket.on('error', (error) => finish(new NoReply(error)))
     socket.on('close', () => {
@@ -154,7 +154,7 @@ export function supervisorRequest(
         if (end !== bytes.length - 1) refuse()
         const line = bytes.toString('utf8', 0, end)
         bytes = Buffer.alloc(0)
-        const response = Reply.parse(unpack(record.key, 'response', line))
+        const response = Reply.parse(unpack(line))
         if (response.nonce !== nonce || response.epoch !== record.epoch) refuse()
         if (!response.ok)
           throw new PluginSupervisorError(response.code, {

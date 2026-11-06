@@ -28,7 +28,7 @@ import {
   projection,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 
 const A = 'fictional-garden'
 const B = 'fictional-moss'
@@ -205,7 +205,10 @@ async function setup() {
   }
   const f = await fixture(
     {
-      catalogue: signed({ format: 1, entries: [...packages.values()].map((pkg) => pkg.release) }),
+      catalogue: catalogueBytes({
+        format: 1,
+        entries: [...packages.values()].map((pkg) => pkg.release),
+      }),
       download: async (selected) => packages.get(selected.id)!.archive,
       runtime,
     },
@@ -772,7 +775,7 @@ async function regressionController(models: ColdModel[], holdDownload = false) {
   }
   const f = await fixture(
     {
-      catalogue: signed({ format: 1, entries: [pkg.release] }),
+      catalogue: catalogueBytes({ format: 1, entries: [pkg.release] }),
       download: async () => pkg.archive,
       runtime: seedRuntime,
     },

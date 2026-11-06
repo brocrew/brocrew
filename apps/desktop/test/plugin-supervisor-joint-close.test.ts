@@ -32,7 +32,7 @@ import {
   fixture,
   projection,
 } from './plugin-lifecycle-fixtures'
-import { fictionalPublicKey, signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 
 const routeFactory = vi.hoisted(() => ({
   observe: undefined as
@@ -202,7 +202,7 @@ it.each(['service first', 'last lease first'] as const)(
     const control = await pluginProviderFixture()
     closers.push(() => control.close())
 
-    // Seeding uses inert runs and real signed packages, never an installed app or OS child.
+    // Seeding uses inert runs and real packages, never an installed app or OS child.
     const seedRuntime: LifecycleRuntime = {
       previousOwnerClean: async () => true,
       removeCode: async () => {},
@@ -224,7 +224,10 @@ it.each(['service first', 'last lease first'] as const)(
     const download = vi.fn(async (release: { id: string }) => packages.get(release.id)!.archive)
     const f = await fixture(
       {
-        catalogue: signed({ format: 1, entries: [...packages.values()].map((one) => one.release) }),
+        catalogue: catalogueBytes({
+          format: 1,
+          entries: [...packages.values()].map((one) => one.release),
+        }),
         download,
         runtime: seedRuntime,
       },
@@ -330,7 +333,6 @@ it.each(['service first', 'last lease first'] as const)(
         path: service.path,
         personKey: 'a'.repeat(64),
         root: f.root,
-        pinnedPublicKey: fictionalPublicKey,
         target: f.opts.target,
         catalogue: f.opts.catalogue,
         download: f.opts.download,

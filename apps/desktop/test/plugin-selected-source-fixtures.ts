@@ -34,12 +34,11 @@ export async function selectedSourceFixture(installed = false) {
   })
   const clients: Awaited<ReturnType<typeof connectPluginSettings>>[] = []
   const download = vi.fn(async () => next.archive)
-  async function connect(catalogue = { bytes: next.bytes, signature: next.signature }) {
+  async function connect(catalogue = { bytes: next.bytes }) {
     const client = await connectPluginSettings({
       path: bridge.path,
       personKey: key,
       root: f.root,
-      pinnedPublicKey: null,
       target: f.opts.target,
       catalogue,
       projection: projection().sink,

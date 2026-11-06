@@ -1,14 +1,10 @@
 import { constants } from 'node:fs'
-import { rename, unlink } from 'node:fs/promises'
+import { open, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { privateChild } from '../node-host-files'
-import {
-  createFileNotThroughALink,
-  openFileNotThroughALink,
-  syncDirectoryAt,
-} from '../private-files'
+import { syncDirectoryAt } from '../private-files'
 import { encodeState, decodeState } from '../state/format'
 import { PluginSupervisorError } from '../supervisor/protocol'
 
@@ -57,7 +53,7 @@ export class LifecycleEffects {
     if (!z.uuid().safeParse(id).success) return refuse()
     let handle
     try {
-      handle = await openFileNotThroughALink(
+      handle = await open(
         join(this.folder, id + '.json'),
         constants.O_RDONLY | constants.O_NONBLOCK,
       )
@@ -77,7 +73,7 @@ export class LifecycleEffects {
       path = join(this.folder, value.operationId + '.json')
     let handle
     try {
-      handle = await createFileNotThroughALink(temporary, 0o600)
+      handle = await open(temporary, 'wx', 0o600)
       await handle.writeFile(encodeState(value))
       await handle.sync()
       await handle.close()

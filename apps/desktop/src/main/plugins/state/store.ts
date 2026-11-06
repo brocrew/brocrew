@@ -156,8 +156,6 @@ export class GlobalPluginState {
     return frozen(this.disk.recoveryOperations())
   }
 
-  /** Kept for callers upgrading from the journal format; no reader floor is written. */
-  requireUpdateReader(): void {}
   /** Persist the operation and its allocation before installer effects. */
   prepare(input: unknown): Readonly<Operation> {
     const request = stateInput(input, OperationRequest)

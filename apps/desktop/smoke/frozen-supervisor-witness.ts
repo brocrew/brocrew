@@ -199,7 +199,7 @@ export async function witness(options: {
     workspace = join(options.root, 'w'),
     home = join(global, 'host/data', id)
   await mkdir(workspace, { mode: 0o700 })
-  const catalogue = { bytes: Buffer.from('{"format":3,"entries":[]}'), signature: Buffer.alloc(0) }
+  const catalogue = { bytes: Buffer.from('{"format":3,"entries":[]}') }
   const cataloguePath = join(options.root, 'catalogue.json')
   await writeFile(cataloguePath, catalogue.bytes, { flag: 'wx', mode: 0o600 })
   const personKey = 'a'.repeat(64)
@@ -235,7 +235,6 @@ export async function witness(options: {
         path: join(global, 'person-control/person.sock'),
         personKey,
         root: global,
-        pinnedPublicKey: null,
         repoCatalogueSha256: sha(catalogue.bytes),
         target,
         appVersion: '1.0.0',

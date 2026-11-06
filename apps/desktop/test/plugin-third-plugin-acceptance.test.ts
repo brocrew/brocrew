@@ -15,7 +15,7 @@ import { PluginPageTools } from '../src/main/plugins/ui/tool-rpc'
 import { PLUGIN_PAGE_CHANNEL } from '../src/shared/plugin-page'
 import type { LifecycleWorkspace, WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
 import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { fictionalPublicKey, signed } from './plugin-package-fixtures'
+import { catalogueBytes } from './plugin-package-fixtures'
 import {
   thirdPluginId,
   thirdPluginPackage,
@@ -324,13 +324,12 @@ async function acceptance(
         lifecycle: {
           root,
           state,
-          pinnedPublicKey: fictionalPublicKey,
           target: {
             os: process.platform as 'darwin' | 'linux' | 'win32',
             cpu: process.arch as 'arm64' | 'x64',
           },
           appVersion: '1.0.0',
-          catalogue: signed({ format: 1, entries: [] }),
+          catalogue: catalogueBytes({ format: 1, entries: [] }),
           names: {},
           deny() {},
         },
@@ -362,13 +361,12 @@ async function acceptance(
             path: service.path,
             personKey: '7'.repeat(64),
             root,
-            pinnedPublicKey: fictionalPublicKey,
             target: {
               os: process.platform as 'darwin' | 'linux' | 'win32',
               cpu: process.arch as 'arm64' | 'x64',
             },
             appVersion: '1.0.0',
-            catalogue: signed({ format: 1, entries: [] }),
+            catalogue: catalogueBytes({ format: 1, entries: [] }),
             projection: local.sink,
           }),
         ),
