@@ -324,7 +324,6 @@ describe.skipIf(process.platform === 'win32')(
       'prepared',
       'prepared-missing',
       'ready',
-      'receipted',
       'activated',
       'complete',
     ] as const)(

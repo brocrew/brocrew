@@ -3,7 +3,7 @@ import type { PluginCard } from '../../../shared/plugin-settings'
 import type { PluginReleasePin } from '../package-verifier'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import type { GlobalPluginState } from '../state/store'
-import type { ProjectionReceipt, Installation } from '../state/format'
+import type { Installation } from '../state/format'
 import type { PluginNodeReady, PluginNodeStart } from '../node-host'
 import type { PluginEffectQueue } from './effect-queue'
 
@@ -24,16 +24,8 @@ export interface LifecycleRuntime {
 }
 export interface WorkspaceProjection {
   readonly workspaceId: string
-  /** Acknowledges applying the projection; persistence belongs exclusively to GlobalPluginState. */
-  applied(pluginId: string, receipt: ProjectionReceipt | null): Promise<void>
-  /** Revoke running consumers/UI; false or rejection is not proof of quiescence. */
+  /** Notify consumers to release their old local handles. */
   revoke(pluginId: string, installId: string): Promise<boolean>
-  /** Clear stale tool/UI bindings before acknowledging fresh live-owner metadata. No skills. */
-  reconcile(change: {
-    pluginId: string
-    before: ProjectionReceipt | null
-    receipt: ProjectionReceipt | null
-  }): Promise<void>
 }
 export interface LifecycleOptions {
   /** Constructed after the supervisor acquires its actual lifetime lease. */
@@ -70,7 +62,7 @@ export interface LifecycleOptions {
   toolsUnavailable?: (pluginId: string) => boolean
   /** Inert fault controls only; never a production launch option. */
   fault?: (
-    point: 'prepared' | 'staged' | 'ready' | 'activated' | 'receipted' | 'update-fenced',
+    point: 'prepared' | 'staged' | 'ready' | 'activated' | 'update-fenced',
   ) => void
 }
 declare const workspaceBrand: unique symbol
@@ -81,4 +73,4 @@ export interface LifecycleStatus {
   readonly cards: readonly PluginCard[]
   readonly cleanupPending: readonly string[]
 }
-export type { ProjectionReceipt, Installation, PluginReleasePin, PluginRelease }
+export type { Installation, PluginReleasePin, PluginRelease }

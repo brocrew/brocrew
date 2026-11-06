@@ -160,10 +160,10 @@ async function setup() {
 }
 const entry = (scope: AgentScope, id: string) => scope.entries.find((one) => one.pluginId === id)!
 
-// A completion wake must itself observe the published receipt and an admitted view.
+// A completion wake must itself observe the current run and an admitted view.
 function completion(scopes: AgentScope[], id: string) {
   const scope = scopes.find((scope) => entry(scope, id)?.is === 'admitted')
-  if (!scope) throw new Error('No admitted receipt at completion wake')
+  if (!scope) throw new Error('No admitted run at completion wake')
   return scope
 }
 
@@ -192,7 +192,7 @@ it('captures sorted disjoint facts once without starting, waiting, writing or ea
   const a = entry(scope, A)
   expect(a.is).toBe('admitted')
   expect(a.enabled).toBe(true)
-  if (a.is !== 'admitted') throw new Error('A must have its canonical receipt')
+  if (a.is !== 'admitted') throw new Error('A must have its current run')
   expect(a.installId).toBe(a.view.installation.installId)
   expect(a.runId).toBe(a.view.runId)
   expect(a.switchRevision).toBe(f.state.getEnabled(f.workspaceId, A).revision)
@@ -310,83 +310,51 @@ it('keeps a pending selection and an ephemeral deny out of committed none', asyn
   await installing
 })
 
-it('publishes each independent receipt before its completion wake, with B still held', async () => {
+it('exposes a ready A at its completion wake while B download remains held', async () => {
   const f = await setup()
   await f.controller.install(f.handle, A)
-  await f.controller.install(f.handle, B)
   const fresh = projection(),
     held = deferred<void>(),
-    heldA = deferred<void>(),
-    enteredA = deferred<void>(),
     entered = deferred<void>(),
     done = deferred<void>()
   releases.push(() => held.resolve())
-  releases.push(() => heldA.resolve())
+  const download = f.opts.download!
+  f.opts.download = async (release, signal) => {
+    if (release.id === B) {
+      entered.resolve()
+      await held.promise
+    }
+    return download(release, signal)
+  }
+  const installing = f.controller.install(f.handle, B)
+  void installing.catch(() => undefined)
+  await entered.promise
   const scopes: AgentScope[] = []
-  const receiptsAtWake: boolean[] = []
   const unsubscribe = f.controller.onHostChanged((workspaceId) => {
     if (workspaceId !== fresh.sink.workspaceId) return
     const scope = f.controller.agentScope(workspaceId)
     scopes.push(scope)
-    if (entry(scope, A).is === 'admitted') {
-      receiptsAtWake.push(f.state.projections(workspaceId).some((one) => one.pluginId === A))
-      done.resolve()
-    }
+    if (entry(scope, A).is === 'admitted') done.resolve()
   })
   closers.push(async () => unsubscribe())
-  const handle = await f.controller.attach({
-    ...fresh.sink,
-    async applied(id, receipt) {
-      if (id === A && receipt) {
-        enteredA.resolve()
-        await heldA.promise
-      }
-      if (id === B && receipt) {
-        entered.resolve()
-        await held.promise
-      }
-      await fresh.sink.applied(id, receipt)
-    },
-  })
-  await Promise.all([entered.promise, enteredA.promise])
-  const before = f.controller.agentScope(fresh.sink.workspaceId)
-  expect(entry(before, A)).toMatchObject({ is: 'pending', why: 'not-projected' })
-  // A planted early wake cannot pass the same completion oracle.
-  expect(() => completion([before], A)).toThrow('No admitted receipt')
-  heldA.resolve()
+  const handle = await f.controller.attach(fresh.sink)
   await done.promise
   expect(completion(scopes, A)).toBeDefined()
-  expect(receiptsAtWake.length).toBeGreaterThan(0)
-  expect(receiptsAtWake.every(Boolean)).toBe(true)
   expect(entry(f.controller.agentScope(fresh.sink.workspaceId), B)).toMatchObject({
     is: 'pending',
-    why: 'not-projected',
+    why: 'starting',
   })
   expect(f.controller.admitted(handle, A, f.state.currentInstallation(A)!.installId)).toBe(true)
   held.resolve()
+  await installing
 })
 
-it('keeps a failed consumer pending while a healthy peer can publish the canonical receipt', async () => {
+it('keeps a healthy peer admitted after another consumer detaches', async () => {
   const f = await setup()
   await f.controller.install(f.handle, A)
-  const fresh = projection(),
-    failed = deferred<void>()
-  await f.controller.attach({
-    ...fresh.sink,
-    async reconcile(change) {
-      if (change.receipt) {
-        failed.resolve()
-        throw new Error('fictional binding failure')
-      }
-    },
-  })
-  await failed.promise
-  await turn()
-  expect(entry(f.controller.agentScope(fresh.sink.workspaceId), A)).toMatchObject({
-    is: 'pending',
-    why: 'bind-failed',
-    enabled: true,
-  })
+  const fresh = projection()
+  const detached = await f.controller.attach(fresh.sink)
+  await f.controller.detach(detached)
   const ready = deferred<void>()
   const unsubscribe = f.controller.onHostChanged((id) => {
     if (id === fresh.sink.workspaceId && entry(f.controller.agentScope(id), A).is === 'admitted')
@@ -396,6 +364,8 @@ it('keeps a failed consumer pending while a healthy peer can publish the canonic
   await f.controller.attach({ ...projection().sink, workspaceId: fresh.sink.workspaceId }, true)
   await ready.promise
   expect(entry(f.controller.agentScope(fresh.sink.workspaceId), A).is).toBe('admitted')
+  expect(entry(f.controller.agentScope(f.workspaceId), A).is).toBe('admitted')
+  expect(f.start).toHaveBeenCalledOnce()
 })
 
 it('uses one captured sequence even if a committed choice changes during capture', async () => {

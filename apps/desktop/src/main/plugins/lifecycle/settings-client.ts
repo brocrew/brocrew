@@ -101,11 +101,6 @@ export async function connectPluginSettings(options: {
         if (!screen || screen.install === request.installId) await invalidate(request.pluginId)
         return options.projection.revoke(request.pluginId, request.installId)
       }
-      if (request.kind === 'applied') {
-        await options.projection.applied(request.pluginId, request.receipt)
-        return true
-      }
-      await options.projection.reconcile(request.change)
       return true
     },
   })

@@ -365,8 +365,6 @@ export function createLifecycleAgentBridge(options: {
     if (!attached) {
       attached = options.controller.attach({
         workspaceId: request.workspaceId,
-        applied: async () => {},
-        reconcile: async () => {},
         revoke: async (id) => {
           await closeWorkspaceRoutes(lease.id, id)
           return true

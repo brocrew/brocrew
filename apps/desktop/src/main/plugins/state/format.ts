@@ -50,7 +50,7 @@ export const OperationRequest = z.strictObject({
   operationId: uuid,
   consent: Consent,
   snapshot: ActivationSnapshot.nullable(),
-  /** Optional format-1 extension: empty workspace receipts resolve atomically with this operation. */
+  /** Legacy operation metadata, read without consumer authority. */
   workspaces: z.array(uuid).optional(),
 })
 export type OperationRequest = z.infer<typeof OperationRequest>
@@ -90,29 +90,6 @@ export const ProjectionReceipt = z.strictObject({
   bindings: z.array(z.never()).max(0),
 })
 export type ProjectionReceipt = z.infer<typeof ProjectionReceipt>
-
-/** Receipt data only: pending preview never grants authority. */
-export function installationProjection(
-  rootId: string,
-  epoch: string,
-  workspaceId: string,
-  current: Installation,
-): ProjectionReceipt {
-  return {
-    format: 1,
-    rootId,
-    workspaceId,
-    epoch,
-    pluginId: current.pluginId,
-    installId: current.installId,
-    incarnation: current.incarnation,
-    lifecycleSequence: current.lifecycleSequence,
-    releaseRevision: current.releaseRevision,
-    configRevision: current.configRevision,
-    skills: [],
-    bindings: [],
-  }
-}
 
 export const Event = z.discriminatedUnion('kind', [
   z.strictObject({
