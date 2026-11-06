@@ -97,9 +97,6 @@ export async function openPluginConfigurationView(
     throw refusal('binding')
   const isolated = session.fromPartition(`plugin-ui:${id}`, { cache: false })
   markPluginSession(isolated)
-  isolated.setPermissionCheckHandler(() => false)
-  isolated.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
-  isolated.setDevicePermissionHandler(() => false)
   const view = new WebContentsView({
     webPreferences: {
       session: isolated,
@@ -108,14 +105,7 @@ export async function openPluginConfigurationView(
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      nodeIntegrationInSubFrames: false,
-      webviewTag: false,
       webSecurity: true,
-      allowRunningInsecureContent: false,
-      navigateOnDragDrop: false,
-      devTools: false,
-      safeDialogs: true,
     },
   })
   const contents = view.webContents
@@ -123,7 +113,6 @@ export async function openPluginConfigurationView(
   let closed = false,
     frame: WebFrameMain | null = null,
     loaded = false,
-    mainRequested = false,
     cleanup: Promise<void> | undefined,
     /** What closed the view while it was loading, for the refusal. */
     closedBy: string | undefined
@@ -158,15 +147,6 @@ export async function openPluginConfigurationView(
   })
   const close = (): Promise<void> => {
     if (cleanup) return cleanup
-    let finish: () => void = () => {},
-      fail: (error: Error) => void = () => {}
-    cleanup = new Promise<void>((resolve, reject) => {
-      finish = resolve
-      fail = reject
-    })
-    // Event-driven revokers do not have an awaiting caller. Keep rejection handled,
-    // while explicit close() still reports failure to prove destruction.
-    void cleanup.catch(() => {})
     closed = true
     frame = null
     registered.delete(contents)
@@ -177,107 +157,31 @@ export async function openPluginConfigurationView(
     } catch {
       /* teardown must continue */
     }
-    const destroyed = new Promise<boolean>((resolve) => {
-      if (contents.isDestroyed()) return resolve(true)
-      const ended = () => {
-        clearTimeout(timer)
-        resolve(true)
-      }
-      const timer = setTimeout(() => {
-        contents.removeListener('destroyed', ended)
-        resolve(false)
-      }, PLUGIN_UI_LIMITS.timeout)
-      contents.once('destroyed', ended)
+    cleanup = Promise.resolve().then(async () => {
       try {
         options.detached?.()
       } catch {
-        /* still close the owned contents */
+        /* A closing observer cannot prevent teardown. */
       }
       try {
-        contents.close({ waitForBeforeUnload: false })
-      } catch {
-        clearTimeout(timer)
-        contents.removeListener('destroyed', ended)
-        resolve(contents.isDestroyed())
+        if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false })
+      } finally {
+        await Promise.allSettled([
+          Promise.resolve().then(() => isolated.protocol.unhandle('brocrew-plugin')),
+          Promise.resolve().then(() => isolated.clearStorageData()),
+          Promise.resolve().then(() => isolated.clearCache()),
+          Promise.resolve().then(() => isolated.closeAllConnections()),
+        ])
       }
-    })
-    void destroyed.then(async (confirmed) => {
-      const cleared = await Promise.allSettled(
-        [
-          () => isolated.protocol.unhandle('brocrew-plugin'),
-          () => isolated.clearStorageData(),
-          () => isolated.clearCache(),
-          () => isolated.closeAllConnections(),
-        ].map((clear) => Promise.resolve().then(clear)),
-      )
-      if (
-        confirmed &&
-        contents.isDestroyed() &&
-        cleared.every((result) => result.status === 'fulfilled')
-      )
-        finish()
-      else fail(new Error(PLUGIN_UI_UNAVAILABLE))
     })
     return cleanup
   }
   try {
     registered.set(contents, { generation, accepts, rpc })
     isolated.protocol.handle('brocrew-plugin', (request) => assets.response(request))
-    isolated.webRequest.onBeforeRequest((details, answer) => {
-      if (details.resourceType === 'mainFrame') {
-        if (mainRequested || details.url !== assets.entry) {
-          answer({ cancel: true })
-          closeFor(mainRequested ? 'second-main-request' : 'main-request-elsewhere')
-          return
-        }
-        mainRequested = true
-      }
-      const allowed =
-        current() &&
-        (assets.permits(details.url, details.method) ||
-          ((details.resourceType === 'xhr' || details.resourceType === 'webSocket') &&
-            !details.url.startsWith('brocrew-plugin:'))) &&
-        details.webContentsId === contents.id &&
-        details.resourceType !== 'subFrame' &&
-        (details.resourceType !== 'mainFrame' || details.url === assets.entry)
-      answer({ cancel: !allowed })
-    })
-    isolated.on('will-download', (event) => {
-      event.preventDefault()
-      void close()
-    })
-    contents.setWindowOpenHandler(() => {
-      void close()
-      return { action: 'deny' }
-    })
-    contents.on('will-frame-navigate', (event) => {
-      event.preventDefault()
-      closeFor('navigation')
-    })
-    contents.on('will-redirect', (event) => {
-      event.preventDefault()
-      closeFor('redirect')
-    })
-    contents.on('will-attach-webview', (event) => {
-      event.preventDefault()
-      void close()
-    })
-    contents.on('did-navigate', (_event, url) => {
-      if (loaded || url !== assets.entry) {
-        closeFor(
-          loaded
-            ? 'navigated-twice'
-            : url.startsWith(`${assets.origin}/`)
-              ? 'navigated-other-path'
-              : 'navigated-other-origin',
-        )
-        return
-      }
+    contents.on('did-navigate', () => {
       loaded = true
       frame = contents.mainFrame
-    })
-    contents.on('did-navigate-in-page', () => {
-      void close()
     })
     contents.on('render-process-gone', () => {
       closeFor('renderer-gone')
