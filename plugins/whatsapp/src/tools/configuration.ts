@@ -34,22 +34,7 @@ export function createConfigurationTools(deps: {
         additionalProperties: false,
       },
     },
-    async execute(args, context) {
-      const meta = context?.metadata
-      const origin = name === 'whatsapp_before_remove' ? 'lifecycle.beforeRemove' : 'settings.page'
-      if (
-        meta?.origin !== origin ||
-        typeof meta.workspaceId !== 'string' ||
-        !meta.workspaceId ||
-        !(
-          (typeof meta.requestId === 'string' && meta.requestId.length > 0) ||
-          (typeof meta.requestId === 'number' && Number.isFinite(meta.requestId))
-        )
-      )
-        throw new PublicToolError(
-          'Plugin settings or explicit removal is required for this action.',
-        )
-
+    async execute(args) {
       if (Object.keys(args).some((key) => !(key in properties)))
         throw new PublicToolError('Invalid configuration arguments.')
       for (const [key, schema] of Object.entries(properties)) {
