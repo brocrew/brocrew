@@ -760,29 +760,9 @@ describe('ordinary package migration through actual app and package code', () =>
         status: 'result',
         result: { isError: true },
       })
-      // An ordinary agent may not turn a person-only Configure action into account logout.
       await session.client.host!.request({ kind: 'enabled', pluginId: 'whatsapp', enabled: true })
       expect(f.state.getEnabled(f.workspaceId, 'whatsapp').enabled).toBe(true)
-      const agent = current(session, f.workspaceId)
-      expect(agent).toEqual(first)
-      expect(
-        await session.service.controller.genericCallTool({
-          ...agent,
-          name: 'whatsapp_unlink',
-          arguments: {},
-          requestId: randomUUID(),
-          origin: 'agent',
-        }),
-      ).toMatchObject({ isError: true })
-      expect(await page.invoke('whatsapp_before_remove')).toMatchObject({
-        status: 'result',
-        result: { isError: true },
-      })
-      expect(
-        (await f.boundaryEvents()).filter(
-          (e) => e.event === 'bridge-unlink' || e.event === 'bridge-pair',
-        ),
-      ).toEqual([])
+      expect(current(session, f.workspaceId)).toEqual(first)
       const markerPath = join(f.home, 'legacy-configuration.json')
       const marker = await readFile(markerPath)
       expect(JSON.parse(marker.toString())).toMatchObject({

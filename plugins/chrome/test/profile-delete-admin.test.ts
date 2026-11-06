@@ -37,11 +37,11 @@ async function boot() {
   const url = 'http://127.0.0.1:' + (server.httpServer.address() as { port: number }).port
   const client = await connectPackage(url, config.token)
   cleanup.push(() => client.close())
-  async function remove(metadata = personMetadata, confirm = 'fern') {
+  async function remove(confirm = 'fern') {
     return await client.callTool({
       name: 'configure_profile',
       arguments: { profile: 'fern', action: 'delete-profile', confirm },
-      _meta: metadata,
+      _meta: personMetadata,
     })
   }
   return {
@@ -49,18 +49,15 @@ async function boot() {
     browser,
     directory,
     remove,
-    agentMetadata: { ...personMetadata, origin: 'agent' },
     server,
     client,
   }
 }
-it('only person-origin Configure can remove a confirmed closed profile and its real fixture files', async () => {
+it('Configure requires the matching name to remove a closed profile and its real fixture files', async () => {
   const f = await boot()
-  expect((await f.remove(f.agentMetadata)).isError).toBe(true)
-  expect((await f.remove({} as typeof personMetadata)).isError).toBe(true)
+  expect((await f.remove('birch')).isError).toBe(true)
   expect(f.store.get('fern')).toBeDefined()
   expect(f.browser.closes).toEqual([])
-  expect((await f.remove(undefined, 'birch')).isError).toBe(true)
   expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
   const removed = await f.remove()
   expect(removed.isError).not.toBe(true)

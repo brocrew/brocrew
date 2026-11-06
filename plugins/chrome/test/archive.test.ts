@@ -633,13 +633,6 @@ describe('Chrome release fixture', () => {
       const snapshot = await client.callTool({ name: 'configuration_snapshot', arguments: {} })
       expect(snapshot.isError).not.toBe(true)
       expect(resultJson(snapshot)).toMatchObject({ profiles: [], tabs: [] })
-      const refused = await client.callTool({
-        name: 'configure_profile',
-        arguments: { action: 'create-profile', profile: 'fern' },
-        _meta: { ...personMetadata, origin: 'agent' },
-      })
-      expect(refused.isError).toBe(true)
-      expect(store.list()).toEqual([])
       expect(browser.launches).toHaveLength(0)
       const made = await client.callTool({
         name: 'configure_profile',

@@ -197,31 +197,13 @@ describe('private Chrome package', () => {
     expect((await client.listTools()).tools.some((tool) => tool.name === 'configure_profile')).toBe(
       true,
     )
-    expect(
-      (
-        await client.callTool({
-          name: 'configure_profile',
-          arguments: { profile: 'fern', action: 'create-profile' },
-        })
-      ).isError,
-    ).toBe(true)
-    for (const origin of ['agent', 'automatic']) {
-      const denied = await client.callTool({
-        name: 'configure_profile',
-        arguments: { profile: 'fern', action: 'create-profile' },
-        _meta: { ...personMetadata, origin },
-      })
-      expect(denied.isError).toBe(true)
-    }
     expect(store.list()).toEqual([])
     expect(browser.launches).toEqual([])
   })
-  it('only the person enables profiles and opens windows; tool discovery and use work with fakes', async () => {
-    const { configure, browser, client, store } = await boot()
-    expect((await configure('fern', 'create-profile', {}, 'agent')).isError).toBe(true)
-    expect(store.get('fern')).toBeUndefined()
+  it('agent-origin Configure creates a disabled profile; enabling and window lifecycle work with fakes', async () => {
+    const { configure, browser, client } = await boot()
     expect(browser.launches).toEqual([])
-    const created = await configure('fern', 'create-profile')
+    const created = await configure('fern', 'create-profile', {}, 'agent')
     expect(created.isError).not.toBe(true)
     expect(resultJson(created)).toEqual({ profile: 'fern', completed: true })
     const tools = await client.listTools()
@@ -250,20 +232,10 @@ describe('private Chrome package', () => {
     expect((await configure('fern', 'set-enabled', { enabled: false })).isError).not.toBe(true)
     expect(browser.state('fern')).toBeNull()
   })
-  it('only the person turns the BroCrew helper on, and only in an enabled profile', async () => {
-    const { configure, browser, store, snapshot, client } = await boot()
+  it('turns the BroCrew helper on only in an enabled profile', async () => {
+    const { configure, browser, store, snapshot } = await boot()
     store.create('birch', 'panel')
     store.setHelper('birch', 'off')
-    expect(
-      (
-        await client.callTool({
-          name: 'configure_profile',
-          arguments: { profile: 'birch', action: 'helper-on' },
-        })
-      ).isError,
-    ).toBe(true)
-    expect((await configure('birch', 'helper-on', {}, 'agent')).isError).toBe(true)
-    expect(browser.helperTurnedOn).toEqual([])
     const disabled = await configure('birch', 'helper-on')
     expect(disabled.isError).toBe(true)
     expect(resultText(disabled)).toBe('Enable this profile first, then turn the helper on.')

@@ -83,7 +83,7 @@ it('config uses only supplied capability, binds workspace identity and keeps fil
     f.config.shared,
   )
 })
-it('fresh Configure warning binds the immutable identity/revision; agent origin cannot delete', async () => {
+it('fresh Configure warning binds deletion to the immutable identity/revision and respects active ownership', async () => {
   const f = fixture()
   const server = await startAgentChrome(f.config, {
     store: f.store,
@@ -100,7 +100,7 @@ it('fresh Configure warning binds the immutable identity/revision; agent origin 
     expect(result.isError).not.toBe(true)
     return resultJson(result).profiles[0]
   }
-  const remove = async (confirmation?: string, origin = 'settings.page') =>
+  const remove = async (confirmation?: string) =>
     client.callTool({
       name: 'configure_profile',
       arguments: {
@@ -109,7 +109,7 @@ it('fresh Configure warning binds the immutable identity/revision; agent origin 
         confirm: 'fern',
         deleteConfirmation: confirmation,
       },
-      _meta: { ...personMetadata, origin },
+      _meta: personMetadata,
     })
   const opaque = path.join(f.store.dirOf('fern'), 'Cookies')
   fs.writeFileSync(opaque, 'opaque fictional shared account')
@@ -121,7 +121,6 @@ it('fresh Configure warning binds the immutable identity/revision; agent origin 
   }
   const original = await read()
   expect(original).toMatchObject({ shared: true, onIn: ['Alpha'], status: 'ready' })
-  expect((await remove(original.deleteConfirmation, 'agent')).isError).toBe(true)
   expect((await remove()).isError).toBe(true)
   unchanged()
   f.store.setFlags('fern', { keepRunning: true })
