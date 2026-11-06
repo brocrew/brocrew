@@ -4,7 +4,6 @@ import {
   ActivationSnapshot,
   decodeState,
   equalState,
-  installationProjection,
   JournalRecord,
   refuseState,
   type Installation,
@@ -61,17 +60,6 @@ export function readLegacyPluginState(root: string): LifecycleState {
       }
     }
     state.admitted = new Map(entries.map((entry) => [entry.pluginId, entry]))
-    for (const workspaceId of pending.request.workspaces ?? []) {
-      const id = pending.request.consent.pluginId!,
-        key = `${workspaceId}/${id}`,
-        current = state.admitted.get(id)
-      if (completed && ['install', 'update'].includes(pending.request.consent.action) && current)
-        state.projections.set(
-          key,
-          installationProjection(state.rootId, state.epoch, workspaceId, current),
-        )
-      else state.projections.delete(key)
-    }
     state.operations.set(event.operationId, { operation: pending, status: event.kind })
     state.pending = null
     state.sequence = record.sequence

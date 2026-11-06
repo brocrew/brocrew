@@ -10,7 +10,7 @@ it.each(['install', 'update', 'uninstall'] as const)(
     await f.controller.install(f.handle, 'chrome')
     const workspaceId = f.local.sink.workspaceId
     const view = f.controller.agentAttachments(workspaceId)[0]!
-    const receipt = f.state.projections(workspaceId)[0]!
+    const installation = f.state.currentInstallation('chrome')!
     if (action !== 'install') {
       const seed = randomUUID()
       f.state.prepare({
@@ -58,10 +58,9 @@ it.each(['install', 'update', 'uninstall'] as const)(
     })
     expect(f.state.currentInstallation('fictional-orchard')).toBeNull()
     expect(f.state.currentInstallations().map((one) => one.pluginId)).toEqual(['chrome'])
-    expect(f.state.currentInstallation('chrome')?.installId).toBe(receipt.installId)
-    expect(f.state.matchesProjection(receipt, workspaceId)).toBe(true)
+    expect(f.state.currentInstallation('chrome')?.installId).toBe(installation.installId)
     expect(view.current()).toBe(true)
-    expect(f.controller.admitted(f.handle, 'chrome', receipt.installId)).toBe(true)
+    expect(f.controller.admitted(f.handle, 'chrome', installation.installId)).toBe(true)
     expect(f.controller.agentAttachments(workspaceId)[0]?.runId).toBe(view.runId)
     expect((await f.controller.status()).cards.find((card) => card.id === 'chrome')).toMatchObject({
       installed: true,
@@ -83,7 +82,6 @@ it.each(['install', 'update', 'uninstall'] as const)(
     })
     expect(f.state.currentInstallations()).toEqual([])
     expect(f.state.currentInstallation('chrome')).toBeNull()
-    expect(f.state.matchesProjection(receipt, workspaceId)).toBe(false)
     expect(view.current()).toBe(false)
     f.state.abort(restore)
     expect(view.current()).toBe(true)

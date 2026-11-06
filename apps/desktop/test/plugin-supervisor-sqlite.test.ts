@@ -298,9 +298,7 @@ describe('public bootstrap with the standalone SQLite contract substitution', ()
           catalogue,
           projection: {
             workspaceId: pluginWorkspaceIdentity(workspaceRoot),
-            applied: async () => {},
             revoke: async () => true,
-            reconcile: async () => {},
           },
           download: async () => {
             throw new Error('Unexpected download in fictional standalone bootstrap')

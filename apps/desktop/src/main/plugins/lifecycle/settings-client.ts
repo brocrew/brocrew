@@ -60,7 +60,7 @@ export async function connectPluginSettings(options: {
   )
   const screens = new Map<
     string,
-    { install: string; live: boolean; viewId?: string; revokers: Set<() => void | Promise<void>> }
+    { live: boolean; viewId?: string; revokers: Set<() => void | Promise<void>> }
   >()
   const generations = new Map<string, number>()
   let alive = true
@@ -80,13 +80,15 @@ export async function connectPluginSettings(options: {
       const request = ConsumerCommand.parse(input)
       if (request.kind === 'host-changed' || request.kind === 'host-settings-open') {
         for (const listener of hostListeners) listener()
-        if ([...screens.values()].some((screen) => screen.viewId))
+        const observed = [...screens].filter(([, screen]) => screen.live && screen.viewId)
+        if (observed.length)
           void channel
             .call({ kind: 'host-snapshot' })
             .then(async (value) => {
               const snapshot = value as PluginHostSnapshot
-              for (const [id, screen] of screens)
+              for (const [id, screen] of observed)
                 if (
+                  screens.get(id) === screen &&
                   screen.live &&
                   screen.viewId &&
                   !snapshot.settingsViews?.some((view) => view.viewId === screen.viewId)
@@ -97,15 +99,8 @@ export async function connectPluginSettings(options: {
         return true
       }
       if (request.kind === 'revoke') {
-        const screen = screens.get(request.pluginId)
-        if (!screen || screen.install === request.installId) await invalidate(request.pluginId)
         return options.projection.revoke(request.pluginId, request.installId)
       }
-      if (request.kind === 'applied') {
-        await options.projection.applied(request.pluginId, request.receipt)
-        return true
-      }
-      await options.projection.reconcile(request.change)
       return true
     },
   })
@@ -339,7 +334,6 @@ export async function connectPluginSettings(options: {
       if (!alive || (generations.get(pluginId) ?? 0) !== generation)
         throw new PluginSupervisorError('unavailable')
       const state = {
-        install: installed.installId,
         live: true,
         revokers: new Set<() => void | Promise<void>>(),
         ...(generic ? { viewId: generic.viewId } : {}),

@@ -44,7 +44,7 @@ function runtime() {
   return { exit, stop, run, host }
 }
 
-it('beginClose alone retains an unacknowledged revoke even after the exact run exited', async () => {
+it('a held consumer notification cannot retain a proven process exit', async () => {
   const r = runtime()
   const f = await fixture({ runtime: r.host })
   await f.controller.install(f.handle, 'chrome')
@@ -57,17 +57,17 @@ it('beginClose alone retains an unacknowledged revoke even after the exact run e
   })
   r.exit.resolve()
   await entered.promise
-  expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
-  expect(f.controller.cleanForShutdown()).toBe(false)
-  await expect(f.controller.drain()).rejects.toMatchObject({ code: 'cleanup-pending' })
-  expect(f.controller.cleanForShutdown()).toBe(false)
+  await turn()
+  expect((await f.controller.status()).cleanupPending).toEqual([])
+  await expect(f.controller.drain()).resolves.toBeUndefined()
+  expect(f.controller.cleanForShutdown()).toBe(true)
   ack.resolve(true)
   await turn()
   expect(revoke).toHaveBeenCalledOnce()
-  expect(f.controller.cleanForShutdown()).toBe(false)
+  expect(f.controller.cleanForShutdown()).toBe(true)
 })
 
-it('ended consumer authority retires its UI obligation only after physical exit settles', async () => {
+it('detached consumer authority still waits for physical exit to settle', async () => {
   const r = runtime()
   const stopped = deferred<void>()
   r.stop.mockImplementation(async () => {
@@ -82,10 +82,7 @@ it('ended consumer authority retires its UI obligation only after physical exit 
   await mkdir(join(data, '..'), { recursive: true })
   await writeFile(data, 'fictional retained login')
   const revoke = vi.spyOn(f.local.sink, 'revoke').mockResolvedValue(false)
-  await expect(f.controller.detach(f.handle)).rejects.toMatchObject({ code: 'cleanup-pending' })
-  expect(f.controller.cleanForShutdown()).toBe(false)
-  const applied = vi.spyOn(f.local.sink, 'applied')
-  const published = vi.spyOn(f.state, 'recordProjection')
+  await expect(f.controller.detach(f.handle)).resolves.toBeUndefined()
   f.controller.consumersEnded()
   const draining = f.controller.drain()
   let settled = false
@@ -104,9 +101,7 @@ it('ended consumer authority retires its UI obligation only after physical exit 
     expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(before)
     expect(await readFile(data, 'utf8')).toBe('fictional retained login')
     await turn()
-    expect(revoke).toHaveBeenCalledOnce()
-    expect(applied).not.toHaveBeenCalled()
-    expect(published).not.toHaveBeenCalled()
+    expect(revoke).not.toHaveBeenCalled()
     expect(r.host.removeCode).not.toHaveBeenCalled()
     expect(r.host.removeData).not.toHaveBeenCalled()
   } finally {
@@ -177,20 +172,14 @@ it('terminal drain includes a start allocation held before its run enters the co
   const current = await PluginLifecycleController.open({ ...f.opts, state, runtime: r.host })
   await current.attach(projection().sink)
   await entered.promise
-  const ack = deferred<boolean>()
-  const ackEntered = deferred<void>()
-  release.push(() => ack.resolve(true))
   const pendingConsumer = projection()
-  vi.spyOn(pendingConsumer.sink, 'revoke').mockImplementation(() => {
-    ackEntered.resolve()
-    return ack.promise
+  const handle = await current.attach(pendingConsumer.sink)
+  expect(current.consumerBindings(handle)).toContainEqual({
+    pluginId: 'chrome',
+    state: 'pending',
   })
-  const applied = vi.spyOn(pendingConsumer.sink, 'applied')
-  await current.attach(pendingConsumer.sink)
-  await ackEntered.promise
   const selected = snapshotPath(join(f.root, 'state'))
   const before = await readFile(selected)
-  const published = vi.spyOn(state, 'recordProjection')
   current.consumersEnded()
   const draining = current.drain()
   let settled = false
@@ -213,14 +202,9 @@ it('terminal drain includes a start allocation held before its run enters the co
     expect(r.host.start).toHaveBeenCalledOnce()
     expect(r.stop).toHaveBeenCalledOnce()
     expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(before)
-    ack.resolve(true)
-    await turn()
-    expect(applied).not.toHaveBeenCalled()
-    expect(published).not.toHaveBeenCalled()
   } finally {
     allocated.resolve()
     r.exit.resolve()
-    ack.resolve(true)
     await draining.catch(() => undefined)
   }
 })
@@ -282,11 +266,10 @@ it('terminal drain retires a proven restart exit while its old consumer revoke i
   const entered = deferred<void>()
   release.push(() => ack.resolve(true))
   const revoke = vi.spyOn(f.local.sink, 'revoke').mockImplementation(() => {
+    f.controller.consumersEnded()
     entered.resolve()
     return ack.promise
   })
-  const applied = vi.spyOn(f.local.sink, 'applied')
-  const published = vi.spyOn(f.state, 'recordProjection')
   const stopped = vi.fn()
   const restarting = f.controller.restartPluginTools('chrome', r.run.runId, stopped).then(
     () => true,
@@ -296,7 +279,6 @@ it('terminal drain retires a proven restart exit while its old consumer revoke i
     await entered.promise
     await r.run.exited
     expect(stopped).toHaveBeenCalledOnce()
-    expect((await f.controller.status()).cleanupPending).toEqual(['chrome'])
     expect(f.state.inspect().pending).toBeNull()
     f.controller.consumersEnded()
     await expect(f.controller.drain()).resolves.toBeUndefined()
@@ -308,8 +290,6 @@ it('terminal drain retires a proven restart exit while its old consumer revoke i
     ack.resolve(true)
     await turn()
     expect(revoke).toHaveBeenCalledOnce()
-    expect(applied).not.toHaveBeenCalled()
-    expect(published).not.toHaveBeenCalled()
     expect(stopped).toHaveBeenCalledOnce()
     expect(r.host.removeCode).not.toHaveBeenCalled()
     expect(r.host.removeData).not.toHaveBeenCalled()
@@ -331,7 +311,6 @@ it('restart and terminal drain keep the exact old process obligation until its a
   const before = await readFile(selected)
   const stopped = vi.fn()
   const revoke = vi.spyOn(f.local.sink, 'revoke')
-  const published = vi.spyOn(f.state, 'recordProjection')
   const restarting = f.controller.restartPluginTools('chrome', r.run.runId, stopped).then(
     () => true,
     () => false,
@@ -361,7 +340,6 @@ it('restart and terminal drain keep the exact old process obligation until its a
     expect(f.controller.cleanForShutdown()).toBe(true)
     expect(stopped).not.toHaveBeenCalled()
     expect(revoke).not.toHaveBeenCalled()
-    expect(published).not.toHaveBeenCalled()
     expect(r.host.start).toHaveBeenCalledOnce()
     expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(before)
   } finally {

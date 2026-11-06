@@ -83,8 +83,11 @@ describe('plugin lifecycle regressions', () => {
     expect(f.state.inspect().pending).not.toBeNull()
   })
   it('a failed stop keeps the pending operation recoverable until the owned runtime can stop', async () => {
-    const f = await fictionalFixture()
-    f.local.failWrite()
+    const f = await fictionalFixture({
+      fault(point) {
+        if (point === 'ready') throw new Error('fictional readiness interruption')
+      },
+    })
     f.failStop()
     await expect(f.controller.install(f.handle, 'fictional-bakery')).rejects.toThrow()
     expect(f.state.inspect().pending).not.toBeNull()
@@ -115,25 +118,14 @@ describe('plugin lifecycle regressions', () => {
     expect(state.exportActivation().entries).toEqual([])
     expect((await recovered.status()).cards[0]?.state).toBe('Available')
   })
-  it('a completed install selects every live workspace switch atomically', async () => {
+  it('a completed install exposes its current run to every live workspace', async () => {
     const f = await fictionalFixture()
     const second = projection()
     await f.controller.attach(second.sink)
     await expect(f.controller.install(f.handle, 'fictional-bakery')).resolves.toBeUndefined()
-    expect(f.state.projections(f.local.sink.workspaceId)).toHaveLength(1)
-    expect(f.state.projections(second.sink.workspaceId)).toHaveLength(1)
+    expect(f.controller.agentAttachments(f.local.sink.workspaceId)[0]?.current()).toBe(true)
+    expect(f.controller.agentAttachments(second.sink.workspaceId)[0]?.current()).toBe(true)
     expect(f.state.inspect().pending).toBeNull()
-  })
-  it('a failed workspace write aborts installation and remains recoverable', async () => {
-    const f = await fictionalFixture()
-    f.local.failWrite()
-    await expect(f.controller.install(f.handle, 'fictional-bakery')).rejects.toThrow()
-    expect(f.state.inspect().guards[0]?.phase).toBe('removed')
-    expect(f.state.exportActivation().entries).toEqual([])
-    const state = reopenLifecycleFixture(f)
-    const recovered = await PluginLifecycleController.open({ ...f.opts, state })
-    expect(state.inspect().pending).toBeNull()
-    expect((await recovered.status()).cards[0]?.state).toBe('Available')
   })
   it('leftover snapshot stages do not block installation or workspace selection', async () => {
     const f = await fictionalFixture()
@@ -144,7 +136,7 @@ describe('plugin lifecycle regressions', () => {
         mode: 0o600,
       })
     await expect(f.controller.install(f.handle, 'fictional-bakery')).resolves.toBeUndefined()
-    expect(f.state.projections(second.sink.workspaceId)).toHaveLength(1)
+    expect(f.controller.agentAttachments(second.sink.workspaceId)[0]?.current()).toBe(true)
   })
   it('repeated ordinary installs select one snapshot without exhausting historical operations', async () => {
     const f = await fictionalFixture()
@@ -154,7 +146,7 @@ describe('plugin lifecycle regressions', () => {
       expect(selected.format).toBe(2)
       expect(selected.pending).toBeNull()
       expect(selected.active[0].pluginId).toBe('fictional-bakery')
-      expect(f.state.projections(f.local.sink.workspaceId)).toHaveLength(1)
+      expect(f.controller.agentAttachments(f.local.sink.workspaceId)[0]?.current()).toBe(true)
       await f.controller.uninstall(f.handle, 'fictional-bakery')
       expect(f.state.inspect().pending).toBeNull()
     }

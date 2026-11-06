@@ -4,15 +4,12 @@ import {
   workspacePluginKey,
   ActivationSnapshot,
   Event,
-  installationProjection,
   OperationRequest,
-  ProjectionReceipt,
   equalState,
   frozen,
   refuseState,
   stateInput,
   Operation,
-  type ProjectionReceipt as Receipt,
 } from './format'
 import { PluginStateDisk, readInstalledPluginDescriptor, type PluginDiskOptions } from './disk'
 import { newLifecycle, planOperation, type LifecycleState } from './machine'
@@ -84,39 +81,17 @@ export class GlobalPluginState {
         )
       }
       const current = (id: string) => frozen(this.selected(state, id))
-      const projection = (workspace: string, id: string): Receipt | null => {
-        const install = current(id)
-        return install
-          ? frozen(
-              stateInput(
-                installationProjection(state.rootId, state.epoch, workspace, install),
-                ProjectionReceipt,
-              ),
-            )
-          : null
-      }
       return Object.freeze({
         sequence: state.sequence,
         inspect: () => this.inspectView(state),
         guard: (id: string) => frozen(state.guards.get(id) ?? null),
         pending: () => frozen(state.pending),
-        projection: (workspace: string, id: string) =>
-          frozen(state.projections.get(`${workspace}/${id}`) ?? null),
         currentInstallation: current,
         currentInstallations: () =>
           frozen([...state.admitted.values()].filter((entry) => current(entry.pluginId))),
         getEnabled: (workspace: string, id: string) => choice('workspaceEnabled', workspace, id),
         getTitlesEnabled: (workspace: string, id: string) =>
           choice('workspaceTitlesEnabled', workspace, id),
-        emptyProjection: projection,
-        matchesProjection(input: unknown, workspace: string) {
-          const parsed = ProjectionReceipt.safeParse(input)
-          return (
-            parsed.success &&
-            parsed.data.workspaceId === workspace &&
-            equalState(projection(workspace, parsed.data.pluginId), parsed.data)
-          )
-        },
       })
     })
   }
@@ -252,67 +227,5 @@ export class GlobalPluginState {
   exportActivation(): Readonly<ActivationSnapshot> {
     const state = this.disk.load()
     return frozen(this.active(state))
-  }
-  emptyProjection(workspaceId: string, pluginId: string): Receipt | null {
-    return this.readView().emptyProjection(workspaceId, pluginId)
-  }
-
-  /** Preview the workspace installation binding for a pending operation. */
-  previewProjection(operationId: string, workspaceId: string): Receipt {
-    const state = this.disk.load(),
-      operation = state.pending
-    if (
-      !operation ||
-      operation.request.operationId !== operationId ||
-      !['install', 'update'].includes(operation.request.consent.action) ||
-      !operation.request.workspaces?.includes(workspaceId) ||
-      !operation.next
-    )
-      refuseState('conflict')
-    return frozen(installationProjection(state.rootId, state.epoch, workspaceId, operation.next))
-  }
-
-  /** Transient workspace installation bindings are persisted for reconciliation. */
-  projections(workspaceId: string): readonly Receipt[] {
-    if (!ProjectionReceipt.shape.workspaceId.safeParse(workspaceId).success) refuseState('conflict')
-    return frozen(
-      [...this.disk.load().projections.values()].filter((one) => one.workspaceId === workspaceId),
-    )
-  }
-  recordProjection(workspaceId: string, pluginId: string, receipt: Receipt | null): void {
-    const state = this.disk.load()
-    if (
-      state.pending &&
-      (state.pending.request.consent.action === 'global-restore' ||
-        state.pending.request.consent.pluginId === pluginId)
-    )
-      refuseState('busy')
-    const event = stateInput({ kind: 'projected', workspaceId, pluginId, receipt }, Event)
-    if (event.kind !== 'projected') refuseState('conflict')
-    if (receipt && (receipt.pluginId !== pluginId || !this.matchesProjection(receipt, workspaceId)))
-      refuseState('conflict')
-    const key = `${workspaceId}/${pluginId}`
-    if (equalState(state.projections.get(key) ?? null, receipt)) return
-    this.disk.append(state, event)
-  }
-  /** Compare a workspace binding with the current installation. */
-  matchesProjection(input: unknown, workspaceId: string): boolean {
-    return this.readView().matchesProjection(input, workspaceId)
-  }
-
-  reconcileProjection(input: unknown, workspaceId: string, pluginId: string) {
-    const before = ProjectionReceipt.safeParse(input)
-    const receipt = this.emptyProjection(workspaceId, pluginId)
-    const sameInstallation =
-      before.success &&
-      before.data.workspaceId === workspaceId &&
-      before.data.rootId === receipt?.rootId &&
-      before.data.pluginId === pluginId &&
-      before.data.installId === receipt?.installId
-    return frozen({
-      receipt,
-      revoke: before.success && !equalState(before.data, receipt),
-      selectionPolicy: sameInstallation ? 'preserve-surviving' : 'off',
-    })
   }
 }
