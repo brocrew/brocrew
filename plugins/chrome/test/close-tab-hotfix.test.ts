@@ -167,15 +167,12 @@ for (const kind of ['local', 'shared'] as const) {
       expect(close).not.toHaveBeenCalled()
       expect(f.context.page.closed).toBe(false)
     })
-    it('refuses a held close after the supplied profile is disabled', async () => {
+    it('reports a completed close when its profile is disabled during the operation', async () => {
       const f = fixture(kind)
       const work = await heldClose(f)
       f.store.setFlags('fern', { enabled: false })
-      const refused = expect(work.pending).rejects.toThrow(
-        /profile is unavailable|browser action failed \(Error\)/,
-      )
       work.finish()
-      await refused
+      expect(await work.pending).toEqual({ content: [{ type: 'text', text: '{"ok":true}' }] })
       expect(work.close).toHaveBeenCalledOnce()
       expect(work.page.closed).toBe(true)
     })
@@ -191,16 +188,13 @@ for (const kind of ['local', 'shared'] as const) {
     })
   })
 }
-it('refuses a held local close after the supplied profile is removed', async () => {
+it('reports a completed local close when its profile is removed during the operation', async () => {
   const f = fixture('local')
   const work = await heldClose(f)
   f.store.remove('fern')
   expect(f.store.get('fern')).toBeUndefined()
-  const refused = expect(work.pending).rejects.toThrow(
-    /profile is unavailable|browser action failed \(Error\)/,
-  )
   work.finish()
-  await refused
+  expect(await work.pending).toEqual({ content: [{ type: 'text', text: '{"ok":true}' }] })
   expect(work.close).toHaveBeenCalledOnce()
   expect(work.page.closed).toBe(true)
 })
