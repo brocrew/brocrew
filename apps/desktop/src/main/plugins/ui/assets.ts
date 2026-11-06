@@ -8,15 +8,9 @@ export const PLUGIN_SCHEME: CustomScheme = {
   privileges: {
     standard: true,
     secure: true,
-    bypassCSP: false,
-    allowServiceWorkers: false,
     supportFetchAPI: true,
-    corsEnabled: false,
-    stream: false,
   },
 }
-export const PLUGIN_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src *; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 export class PluginUiAssets {
   readonly origin: string
   readonly entry: string
@@ -81,7 +75,6 @@ export class PluginUiAssets {
     return new Response(request.method === 'HEAD' ? null : Uint8Array.from(file.bytes), {
       headers: {
         'Content-Type': file.mime,
-        'Content-Security-Policy': PLUGIN_CSP,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
         'Cross-Origin-Resource-Policy': 'same-origin',
