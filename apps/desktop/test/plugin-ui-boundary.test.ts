@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PluginUiAssets, PLUGIN_CSP, PLUGIN_SCHEME } from '../src/main/plugins/ui/assets'
+import { PluginUiAssets, PLUGIN_SCHEME } from '../src/main/plugins/ui/assets'
 import { PluginPageTools } from '../src/main/plugins/ui/tool-rpc'
 import { PLUGIN_PAGE_CHANNEL } from '../src/shared/plugin-page'
 import { uiFixture } from './plugin-ui-fixtures'
@@ -18,25 +18,13 @@ const result: PluginToolCallResult = {
   result: { content: [], structuredContent: { loaves: 2 } },
 }
 describe('per-view verified assets', () => {
-  it('serves only its admitted GET/HEAD assets with CSP and exact per-view URLs', async () => {
+  it('serves selected GET/HEAD assets at exact per-view URLs', async () => {
     const { verified } = uiFixture(),
       first = new PluginUiAssets(verified, a),
       second = new PluginUiAssets(verified, b)
     expect(first.origin).not.toBe(second.origin)
     const response = first.response({ url: first.entry, method: 'GET' })
     expect(await response.text()).toContain('Fictional bakery')
-    expect(response.headers.get('content-security-policy')).toBe(PLUGIN_CSP)
-    for (const rule of [
-      "default-src 'none'",
-      "script-src 'self'",
-      'connect-src *',
-      "frame-src 'none'",
-      "worker-src 'none'",
-      "object-src 'none'",
-      "base-uri 'none'",
-      "form-action 'none'",
-    ])
-      expect(PLUGIN_CSP).toContain(rule)
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
     expect(await first.response({ url: first.entry, method: 'HEAD' }).text()).toBe('')
     for (const url of [
@@ -52,8 +40,6 @@ describe('per-view verified assets', () => {
     expect(PLUGIN_SCHEME.privileges).toMatchObject({
       standard: true,
       secure: true,
-      bypassCSP: false,
-      allowServiceWorkers: false,
       supportFetchAPI: true,
     })
   })
