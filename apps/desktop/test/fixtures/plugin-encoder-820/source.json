@@ -75,8 +75,7 @@
       "excerptSha256": "84ed68ef4d478822d20ee940bc68d79b920bc4d26cb778efb275e35f57167fd8",
       "startLine": 36,
       "endLine": 45,
-      "imports": {},
-      "rawFile": "node-host-source.ts.txt"
+      "imports": {}
     }
   ]
 }
