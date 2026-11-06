@@ -815,15 +815,17 @@ describe('packaged restart journey without a native launch', () => {
         cdp: {
           evaluate: async () => ({
             confirm: true,
-            version: '1.0.0',
-            authors: 'fictional',
-            source: mismatch ? 'https://example.invalid/other' : proof.ref.source,
+            permissions: true,
+            text: mismatch ? 'Version 1.0.0 Authors other' : 'Version 1.0.0 Authors fictional',
           }),
         },
       }
       const work = review(run, proof, async () => calls.push('baseline'))
       if (mismatch) {
-        await expect(work).rejects.toThrow('Review not ready')
+        // A dialog without the expected authors names what was missing and shows its text.
+        await expect(work).rejects.toThrow(
+          'The install review never became ready; missing authors. It showed: "Version 1.0.0 Authors other"',
+        )
         expect(calls).toHaveLength(2)
       } else {
         await work
