@@ -121,7 +121,7 @@ export async function prepareCandidateCache() {
   const archive=read(path.join(root,'a/repo-fixture/archives',target.sha256+'.tar.gz'),128*1024*1024);
   const original=read(path.join(root,'release/chrome-darwin-arm64.tar.gz'),128*1024*1024);
   const parsed=parseRepoPluginList(Buffer.from(JSON.stringify(staged)),{os:'darwin',cpu:'arm64'},'999.0.0');
-  const admitted=createRepoAwarePluginVerifier({pinnedPublicKey:null,repoCatalogueSha256:parsed.sha256,target:{os:'darwin',cpu:'arm64'},appVersion:'999.0.0'}).verifyCatalogue(parsed.bytes,Buffer.alloc(0));
+  const admitted=createRepoAwarePluginVerifier({target:{os:'darwin',cpu:'arm64'},appVersion:'999.0.0'}).verifyCatalogue(parsed.bytes);
   const release=parsed.releases.find(one=>one.id==='chrome');assert.ok(release);
   const verified=admitted.verifyPackage(release.id,release.version,archive);
   assert.ok(archive.equals(original));assert.equal(digest(archive),target.sha256);assert.equal(archive.length,target.bytes);
@@ -233,7 +233,7 @@ import fs from 'node:fs';
 import {parseRepoPluginList} from ${JSON.stringify(path.join(repository, 'apps/desktop/src/main/plugins/catalogue/repo-list.ts'))};
 import {createRepoAwarePluginVerifier} from ${JSON.stringify(path.join(repository, 'apps/desktop/src/main/plugins/package-verifier.ts'))};
 const parsed=parseRepoPluginList(fs.readFileSync(${JSON.stringify(path.join(artifact, 'catalogue.json'))}),{os:'darwin',cpu:'arm64'},'999.0.0');
-const trusted=createRepoAwarePluginVerifier({pinnedPublicKey:null,repoCatalogueSha256:parsed.sha256,target:{os:'darwin',cpu:'arm64'}}).verifyCatalogue(parsed.bytes,Buffer.alloc(0));
+const trusted=createRepoAwarePluginVerifier({target:{os:'darwin',cpu:'arm64'}}).verifyCatalogue(parsed.bytes);
 trusted.verifyPackage('chrome',${JSON.stringify(entry.version)},fs.readFileSync(${JSON.stringify(path.join(artifact, 'chrome-darwin-arm64.tar.gz'))}));
 `,
         resolveDir: repository,

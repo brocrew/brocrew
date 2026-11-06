@@ -80,7 +80,6 @@ it('different windows install selected archives without negotiating a common sou
     a = await s.connect(),
     b = await s.connect({
       bytes: Buffer.from('{"format":3,"entries":[]}'),
-      signature: Buffer.alloc(0),
     })
   const inspected = await a.inspectPackage!(s.ref)
   expect(inspected.details.authors).toEqual(['fictional-makers'])
@@ -90,7 +89,6 @@ it('different windows install selected archives without negotiating a common sou
     installed: true,
     installedVersion: '1.0.2',
   })
-  expect(b.mutationStatus?.()).toBeNull()
   expect(b.features?.()).not.toContain('prepared-mutations-v1')
 })
 

@@ -78,7 +78,6 @@ it('an absent state root is unknown and is never created by a display read', asy
 it('shows the prior selected release during a pending update with all state and bytes unchanged by the read', async () => {
   const f = await setup()
   await f.f.state.withExclusive(async () => {
-    f.f.state.requireUpdateReader()
     const state = f.f.state.inspect(),
       operationId = randomUUID()
     f.f.state.prepare({

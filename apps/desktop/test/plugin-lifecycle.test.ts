@@ -19,7 +19,7 @@ import { PluginLifecycleController } from '../src/main/plugins/lifecycle/control
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
 import { LifecycleEffects } from '../src/main/plugins/lifecycle/files'
 
-import { packageFixture, fictionalPublicKey, signed } from './plugin-package-fixtures'
+import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
 
 import {
   fixture,
@@ -60,9 +60,9 @@ describe.skipIf(process.platform === 'win32')(
   'person plugin lifecycle, inert process peers',
   () => {
     it('verifies the catalogue before exposing a controller', async () => {
-      await expect(
-        fixture({ catalogue: { bytes: Buffer.from('{}'), signature: Buffer.alloc(64) } }),
-      ).rejects.toMatchObject({ code: 'unavailable' })
+      await expect(fixture({ catalogue: { bytes: Buffer.from('{}') } })).rejects.toMatchObject({
+        code: 'unavailable',
+      })
     })
     it('downloads, verifies, journals, stages and checks readiness before activation', async () => {
       const f = await fixture()
@@ -564,7 +564,6 @@ describe.skipIf(process.platform === 'win32')(
           path: bridge.path,
           personKey: key,
           root: f.root,
-          pinnedPublicKey: fictionalPublicKey,
           target: f.opts.target,
           appVersion: '1.0.0',
           catalogue: f.opts.catalogue,
@@ -632,7 +631,6 @@ describe.skipIf(process.platform === 'win32')(
             path: bridge.path,
             personKey: key,
             root: f.root,
-            pinnedPublicKey: fictionalPublicKey,
             target: f.opts.target,
             catalogue: f.opts.catalogue,
             download: f.opts.download,
@@ -667,7 +665,6 @@ describe.skipIf(process.platform === 'win32')(
           path: bridge.path,
           personKey: key,
           root: f.root,
-          pinnedPublicKey: fictionalPublicKey,
           target: f.opts.target,
           catalogue: f.opts.catalogue,
           download: f.opts.download,
@@ -780,15 +777,14 @@ describe.skipIf(process.platform === 'win32')(
         await bridge.close()
       }
     })
-    it('a signed empty catalogue cannot expose the Settings controller', async () => {
+    it('an empty catalogue caller cannot connect to an absent Settings controller', async () => {
       const f = await fixture()
-      const empty = signed({ format: 1, entries: [] })
+      const empty = catalogueBytes({ format: 1, entries: [] })
       await expect(
         connectPluginSettings({
           path: join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-never-used.sock'),
           personKey: 'a'.repeat(64),
           root: f.root,
-          pinnedPublicKey: fictionalPublicKey,
           target: f.opts.target,
           catalogue: empty,
           projection: f.local.sink,
@@ -930,7 +926,6 @@ it.skipIf(process.platform === 'win32')(
       path: service.path,
       personKey: key,
       root: f.root,
-      pinnedPublicKey: f.opts.pinnedPublicKey,
       target: f.opts.target,
       catalogue: f.opts.catalogue,
       download: f.opts.download,

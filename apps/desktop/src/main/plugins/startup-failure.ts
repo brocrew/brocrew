@@ -49,30 +49,14 @@ export class PluginSupervisorLaunchFailure extends Error {
     super('Plugin service launch failed', { cause })
   }
 }
-function eligibleRebootAdvice(error: PluginSupervisorError): boolean {
-  return (
-    error.code === 'cleanup-pending' &&
-    !!error.ownerEpoch &&
-    error.diagnostic?.reason === 'restart-required' &&
-    error.diagnostic.stage === 'recovery' &&
-    error.diagnostic.probe === 'no-answer' &&
-    (error.diagnostic.phase === 'blocked' || error.diagnostic.phase === 'draining')
-  )
-}
 export function pluginStartupDiagnostic(error: unknown): PluginStartupDiagnostic | undefined {
   for (let depth = 0; depth < 6 && error && typeof error === 'object'; depth++) {
     if (error instanceof PluginSupervisorLaunchFailure) return error.diagnostic
     if (error instanceof PluginSupervisorError && error.diagnostic) {
-      const eligible = eligibleRebootAdvice(error)
       return {
         exitCode: null,
         signal: null,
-        stderr:
-          ownerDiagnosticLine(
-            error.diagnostic.reason === 'restart-required' && !eligible
-              ? { ...error.diagnostic, reason: 'proof-pending' }
-              : error.diagnostic,
-          ) + (eligible && process.platform === 'win32' ? '; Start > Power > Restart' : ''),
+        stderr: ownerDiagnosticLine(error.diagnostic),
       }
     }
     error = (error as { cause?: unknown }).cause
@@ -169,8 +153,6 @@ export function pluginStartupReason(
       (error.diagnostic.phase === 'draining' || error.diagnostic.phase === 'blocked')
     )
       return 'previous-service-stopping'
-    if (error instanceof PluginSupervisorError && eligibleRebootAdvice(error))
-      return 'restart-required'
     const one = error as { code?: unknown; cause?: unknown }
     if (one.code === 'runtime') return 'runtime'
     if (one.code === 'busy' || one.code === 'cleanup-pending') return 'cleanup-pending'

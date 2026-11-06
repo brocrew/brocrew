@@ -46,21 +46,14 @@ it.each(['install', 'update', 'uninstall'] as const)(
     )
     let offered = packageFixture({ manifest })
     const offer = () => {
-      f.opts.catalogue = { bytes: offered.bytes, signature: offered.signature }
+      f.opts.catalogue = { bytes: offered.bytes }
       f.opts.download = async () => offered.archive
     }
     offer()
     let controller = await PluginLifecycleController.open(f.opts)
     let handle = await controller.attach(f.local.sink)
     if (action !== 'install') {
-      const prepared = await controller.prepareMutation(
-        handle,
-        'install',
-        manifest.id,
-        offered.release.archive.sha256,
-        pluginSha256(offered.bytes),
-      )
-      await controller.installPrepared(handle, manifest.id, prepared)
+      await controller.install(handle, manifest.id)
       if (action === 'update')
         offered = packageFixture({ manifest: { ...manifest, version: '9.0.0' } })
       offer()
@@ -70,16 +63,9 @@ it.each(['install', 'update', 'uninstall'] as const)(
     const operationId = randomUUID()
     async function mutate(target: PluginLifecycleController, workspace: typeof handle) {
       if (action === 'uninstall') return target.uninstall(workspace, manifest.id, operationId)
-      const prepared = await target.prepareMutation(
-        workspace,
-        action,
-        manifest.id,
-        offered.release.archive.sha256,
-        pluginSha256(offered.bytes),
-      )
       return action === 'install'
-        ? target.installPrepared(workspace, manifest.id, prepared, operationId)
-        : target.updatePrepared(workspace, manifest.id, prepared, operationId)
+        ? target.install(workspace, manifest.id, operationId)
+        : target.update(workspace, manifest.id, operationId)
     }
     armed = true
     await expect(mutate(controller, handle)).rejects.toThrow()

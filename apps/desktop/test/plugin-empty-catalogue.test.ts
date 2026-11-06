@@ -86,9 +86,8 @@ async function setup(installed: boolean) {
       },
     }
   }
-  f.opts.pinnedPublicKey = null
   f.opts.repoCatalogueSha256 = pluginSha256(f.pkg.bytes)
-  f.opts.catalogue = { bytes: f.pkg.bytes, signature: Buffer.alloc(0) }
+  f.opts.catalogue = { bytes: f.pkg.bytes }
   const initial = await PluginLifecycleController.open(f.opts)
   closers.push(() => initial.drain())
   const handle = await initial.attach(projection(f.events).sink)
@@ -130,17 +129,12 @@ async function restarted(appVersion: string, empty: boolean) {
   recordGuards()
   const controller = await PluginLifecycleController.open({
     ...f.opts,
-    catalogue: { bytes: view.bytes, signature: Buffer.alloc(0) },
+    catalogue: { bytes: view.bytes },
     repoCatalogueSha256: view.sha256,
     names: {},
     repoList: { bytes: raw, sha256: pluginSha256(raw), appVersion },
-    legacyRepoList: {
-      bytes: Buffer.from(JSON.stringify(legacy)),
-      sha256: pluginSha256(Buffer.from(JSON.stringify(legacy))),
-      appVersion,
-    },
     refreshCatalogue: async () => ({
-      catalogue: { bytes: view.bytes, signature: Buffer.alloc(0) },
+      catalogue: { bytes: view.bytes },
       repoCatalogueSha256: view.sha256,
       repoList: { bytes: raw, sha256: pluginSha256(raw), appVersion },
       names: {},
@@ -172,10 +166,9 @@ async function restarted(appVersion: string, empty: boolean) {
       path: bridge.path,
       personKey: 'e'.repeat(64),
       root: f.root,
-      pinnedPublicKey: null,
       repoCatalogueSha256: view.sha256,
       target: f.opts.target,
-      catalogue: { bytes: view.bytes, signature: Buffer.alloc(0) },
+      catalogue: { bytes: view.bytes },
       download: f.opts.download,
       projection: local.sink,
     })
@@ -211,16 +204,13 @@ async function restarted(appVersion: string, empty: boolean) {
   // Format1/2 selected installations remain readable/manageable, but their decoded UI
   // declarations cannot reactivate the retired app domain protocol.
   await expect(client.screen('chrome')).rejects.toThrow()
-  const vault = new PluginPackageVault(f.root, null, f.opts.target)
-  const saved = await vault.load(
-    {
-      id: installedBefore.pluginId,
-      version: installedBefore.release.version,
-      manifestSha256: installedBefore.release.manifestSha256,
-      archive: { sha256: installedBefore.release.archiveSha256 },
-    },
-    [],
-  )
+  const vault = new PluginPackageVault(f.root, f.opts.target)
+  const saved = await vault.load({
+    id: installedBefore.pluginId,
+    version: installedBefore.release.version,
+    manifestSha256: installedBefore.release.manifestSha256,
+    archive: { sha256: installedBefore.release.archiveSha256 },
+  })
   expect(saved.manifest.id).toBe('chrome')
   expect(pluginSha256(saved.readFile('plugin.json')!)).toBe(installedBefore.release.manifestSha256)
   expect(
@@ -333,7 +323,6 @@ it.each([false, true])(
         catalogue,
         catalogueSha256: view.sha256,
         repoList: { path: repo, sha256: pluginSha256(raw) },
-        legacyRepoList: { path: previous, sha256: pluginSha256(old) },
         personKey: 'e'.repeat(64),
         names: {},
       },

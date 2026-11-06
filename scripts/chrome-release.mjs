@@ -176,20 +176,18 @@ export async function buildRelease({ commit, output, archiveUrl, node, repositor
     const tests = JSON.parse(fs.readFileSync(testReport, 'utf8'))
     if (!tests.success || tests.numFailedTests !== 0 || tests.numPassedTests === 0)
       throw new Error('The fake-browser checks did not pass')
-    // Exercise the candidate's pure verifier against the final catalogue bytes, with an ephemeral key.
+    // Exercise the candidate's pure verifier against the final catalogue and archive bytes.
     const { build } = createRequire(path.join(plugin, 'package.json'))('esbuild')
     const proof = path.join(scratch, 'verify.cjs')
     await build({
       stdin: {
         contents: `
-import {createPluginVerifier} from ${JSON.stringify(path.join(checkout, 'apps/desktop/src/main/plugins/package-verifier.ts'))};
-import {generateKeyPairSync, sign} from 'node:crypto';
+import {createRepoAwarePluginVerifier} from ${JSON.stringify(path.join(checkout, 'apps/desktop/src/main/plugins/package-verifier.ts'))};
 import {readFileSync} from 'node:fs';
-const {publicKey, privateKey} = generateKeyPairSync('ed25519');
 const bytes = readFileSync(${JSON.stringify(path.join(artifact, 'catalogue.json'))});
 const archive = readFileSync(${JSON.stringify(path.join(artifact, 'chrome.tar'))});
-const verifier = createPluginVerifier({pinnedPublicKey: publicKey, target:{os:'darwin',cpu:'arm64'}});
-const trusted = verifier.verifyCatalogue(bytes, sign(null, bytes, privateKey));
+const verifier = createRepoAwarePluginVerifier({target:{os:'darwin',cpu:'arm64'}});
+const trusted = verifier.verifyCatalogue(bytes);
 const entry = trusted.entries[0];
 trusted.verifyPackage(entry.id, entry.version, archive);
 `,

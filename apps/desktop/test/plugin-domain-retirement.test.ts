@@ -89,7 +89,6 @@ import {
   connectPersonPluginControl,
 } from '../src/main/plugins/lifecycle/person-control'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { fictionalPublicKey } from './plugin-package-fixtures'
 
 const close: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -176,16 +175,13 @@ it.each([1, 2] as const)(
     const before = f.state.exportActivation().entries[0]!
     await expect(readdir(join(f.root, 'profile-apply'))).rejects.toMatchObject({ code: 'ENOENT' })
     const opaque = await seedOpaque(f.root, before.installId)
-    const archive = new PluginPackageVault(f.root, fictionalPublicKey, f.opts.target)
-    const installed = await archive.load(
-      {
-        id: before.pluginId,
-        version: before.release.version,
-        manifestSha256: before.release.manifestSha256,
-        archive: { sha256: before.release.archiveSha256 },
-      },
-      [],
-    )
+    const archive = new PluginPackageVault(f.root, f.opts.target)
+    const installed = await archive.load({
+      id: before.pluginId,
+      version: before.release.version,
+      manifestSha256: before.release.manifestSha256,
+      archive: { sha256: before.release.archiveSha256 },
+    })
     expect(installed.manifest.format).toBe(format)
     expect(installed.manifest.id).toBe(before.pluginId)
     const state = reopenLifecycleFixture(f)
@@ -273,7 +269,6 @@ it('refuses retired person methods and old declarations without reading or chang
     path: bridge.path,
     personKey: key,
     root: f.root,
-    pinnedPublicKey: fictionalPublicKey,
     target: f.opts.target,
     catalogue: f.opts.catalogue,
     projection: projection().sink,

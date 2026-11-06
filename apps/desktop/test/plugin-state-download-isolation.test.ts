@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { cleanupLifecycleFixtures, deferred, fixture } from './plugin-lifecycle-fixtures'
-import { packageFixture, signed } from './plugin-package-fixtures'
+import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
 
 afterEach(cleanupLifecycleFixtures)
 it('computes B prepare after an unrelated choice commits during the actual controller download', async () => {
@@ -12,7 +12,7 @@ it('computes B prepare after an unrelated choice commits during the actual contr
   await f.controller.install(f.handle, 'fictional-fern')
   const initial = f.state.currentInstallation('fictional-fern')!
   const other = packageFixture({ manifest: { ...f.pkg.manifest, id: 'fictional-moss' } })
-  f.opts.catalogue = signed({ format: 1, entries: [f.pkg.release, other.release] })
+  f.opts.catalogue = catalogueBytes({ format: 1, entries: [f.pkg.release, other.release] })
   const entered = deferred<number>(),
     release = deferred<void>()
   let held = false

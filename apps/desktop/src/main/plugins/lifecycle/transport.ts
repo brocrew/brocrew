@@ -36,14 +36,10 @@ export class PersonChannel {
   private readonly lost = new Set<() => void>()
   constructor(
     private readonly socket: Socket,
-    _key: string,
-    _challenge: string,
     private readonly side: 'server' | 'client',
     private readonly handle: (input: unknown) => Promise<unknown>,
     private readonly reportRefusals: () => boolean = () => false,
   ) {
-    void _key
-    void _challenge
     socket.setEncoding('utf8')
     socket.on('data', (bytes) => this.read(String(bytes)))
     socket.on('error', (error) => this.close(error))

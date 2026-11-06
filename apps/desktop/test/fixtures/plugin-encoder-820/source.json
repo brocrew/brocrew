@@ -21,7 +21,7 @@
       "imports": {
         "./proposals": "./proposals",
         "../../../src/main/plugins/node-host-files": "../node-host-files",
-        "../../../src/main/plugins/private-files": "../private-files",
+        "./private-files": "../private-files",
         "../../../src/main/plugins/supervisor/protocol": "../supervisor/protocol"
       }
     },
