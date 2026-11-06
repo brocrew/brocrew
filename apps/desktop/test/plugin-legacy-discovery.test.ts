@@ -103,14 +103,13 @@ async function setup(fixedVersion = false, invalidSource?: 'view') {
   }
   const ownerOptions = {
     ...f.opts,
-    pinnedPublicKey: null,
     repoCatalogueSha256: initial.sha256,
-    catalogue: { bytes: initial.bytes, signature: Buffer.alloc(0) },
+    catalogue: { bytes: initial.bytes },
     repoList,
     appVersion: fixedVersion ? '99.0.0' : '1.0.0',
     names: { 'fictional-bakery': 'Fictional messages', 'fictional-pointers': 'Fictional browser' },
     refreshCatalogue: async () => ({
-      catalogue: { bytes: source.bytes, signature: Buffer.alloc(0) },
+      catalogue: { bytes: source.bytes },
       repoCatalogueSha256: source.sha256,
       repoList,
       names: {
@@ -143,10 +142,9 @@ async function setup(fixedVersion = false, invalidSource?: 'view') {
     path: bridge.path,
     personKey: key,
     root: f.root,
-    pinnedPublicKey: null,
     repoCatalogueSha256: catalogue.sha256,
     target: f.opts.target,
-    catalogue: { bytes: catalogue.bytes, signature: Buffer.alloc(0) },
+    catalogue: { bytes: catalogue.bytes },
     download: async (release: Readonly<typeof f.pkg.release>) =>
       release.id === f.pkg.release.id
         ? f.pkg.archive

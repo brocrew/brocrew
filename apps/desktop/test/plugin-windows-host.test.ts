@@ -18,11 +18,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   immutableMode,
   isImmutableFile,
-  isInsideCheckedRoot,
   isLocalDrivePath,
-  isPrivateEntry,
   isWithinOrSame,
-  keepPluginRootPrivate,
 } from '../src/main/plugins/private-files'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
 import { windowsSystemEnvironment } from '../src/main/plugins/system-environment'
@@ -42,11 +39,11 @@ import {
   type PluginNodeRuntime,
 } from '../src/main/plugins/node-runtime'
 import { thisMachine } from '../src/main/plugins/package-schema'
-import { createPluginVerifier } from '../src/main/plugins/package-verifier'
+import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { endProcessesByIdentity, endWindowsTree } from '../resources/plugin-host/process-groups.mjs'
 import { startJobKeeper } from '../resources/plugin-host/windows-job.mjs'
 import { writeReceipt } from '../resources/plugin-host/receipts.mjs'
-import { manifestFor, packageFixture, fictionalPublicKey } from './plugin-package-fixtures'
+import { manifestFor, packageFixture } from './plugin-package-fixtures'
 
 const optionalRecoveryReader = vi.hoisted(() => vi.fn(async () => null))
 vi.mock('../resources/plugin-host/boot-witness.mjs', async (original) => ({
@@ -82,13 +79,6 @@ describe('the plugin host on Windows, by its platform seams', () => {
     expect(isLocalDrivePath('/fictional', 'darwin')).toBe(true)
   })
   it('accepts ordinary local modes and owners while retaining file-kind checks', () => {
-    expect(isPrivateEntry(stat(0o40777, 0), 0o077, 'win32')).toBe(true)
-    if (process.getuid) {
-      expect(isPrivateEntry(stat(0o40700), 0o077, 'darwin')).toBe(true)
-      expect(isPrivateEntry(stat(0o40750), 0o077, 'darwin')).toBe(true)
-      expect(isPrivateEntry(stat(0o40755), 0o022, 'darwin')).toBe(true)
-      expect(isPrivateEntry(stat(0o40700, 404941), 0o077, 'darwin')).toBe(true)
-    }
     expect(isImmutableFile(stat(0o100666), 'win32')).toBe(true)
     expect(isImmutableFile(stat(0o100400), 'darwin')).toBe(true)
     expect(isImmutableFile(stat(0o100600), 'darwin')).toBe(true)
@@ -138,21 +128,6 @@ describe('the plugin host on Windows, by its platform seams', () => {
       executablePath: executable,
     })
     expect(() => browserChoice('unknown')).toThrow()
-  })
-  it('creates the selected real directory with ordinary filesystem semantics for either platform hint', async () => {
-    const parent = mkdtempSync(join(tmpdir(), 'fictional-root-hints-'))
-    roots.push(parent)
-    const root = join(parent, 'nested', 'plugins'),
-      kept = join(parent, 'kept.txt')
-    writeFileSync(kept, 'fictional opaque data')
-    await expect(keepPluginRootPrivate(root, { platform: 'win32' })).resolves.toBe(undefined)
-    expect(lstatSync(root).isDirectory()).toBe(true)
-    const before = readdirSync(parent)
-    await expect(keepPluginRootPrivate(root, { platform: 'darwin' })).resolves.toBe(undefined)
-    expect(readdirSync(parent)).toEqual(before)
-    expect(readFileSync(kept, 'utf8')).toBe('fictional opaque data')
-    expect(isInsideCheckedRoot(root, 'darwin')).toBe(true)
-    expect(isInsideCheckedRoot(root, 'win32')).toBe(true)
   })
 })
 
@@ -226,7 +201,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
       const user = await windowsAccessLists.userSid()
       const machine = await windowsAccessLists.machineSid()
       expect(othersLetIn(accessEntries(parentBefore, machine), user)).toContain(sandbox)
-      await keepPluginRootPrivate(root)
+      await mkdir(root, { recursive: true })
       expect(lstatSync(root).isDirectory()).toBe(true)
       expect(await windowsAccessLists.read(root)).toBe(rootBefore ?? ordinaryBefore)
       expect(
@@ -244,93 +219,15 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
       expect(await windowsAccessLists.read(root)).toBe(rootBefore ?? ordinaryBefore)
       expect(await windowsAccessLists.read(parent)).toBe(parentBefore)
       expect(await windowsAccessLists.read(workspace)).toBe(workspaceBefore)
-      expect(isInsideCheckedRoot(join(root, 'state'))).toBe(true)
     },
   )
-  it.each(['W', 'DC', 'WDAC', 'WO'])(
-    'admits a preexisting root under a parent with an untrusted %s grant without changing the parent',
-    async (rights) => {
-      const parent = await privateParent()
-      roots.push(parent)
-      const root = join(parent, 'plugins')
-      mkdirSync(root)
-      const sandbox = 'S-1-5-32-545'
-      execFileSync(
-        join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'icacls.exe'),
-        [parent, '/grant:r', `*${sandbox}:${rights === 'W' ? rights : `(${rights})`}`, '/Q'],
-        { windowsHide: true },
-      )
-      const before = await windowsAccessLists.read(parent)
-      await expect(keepPluginRootPrivate(root)).resolves.toBeUndefined()
-      expect(await windowsAccessLists.read(parent)).toBe(before)
-      expect(isInsideCheckedRoot(root)).toBe(true)
-    },
-  )
-  it('admits a foreign-owned existing root without changing its owner or parent ACL', async () => {
-    const parent = await privateParent()
-    roots.push(parent)
-    const root = join(parent, 'plugins')
-    mkdirSync(root)
-    const user = await windowsAccessLists.userSid()
-    await windowsAccessLists.restrict(root, user, [])
-    const foreign = 'S-1-5-32-545'
-    execFileSync(
-      join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'icacls.exe'),
-      [root, '/setowner', `*${foreign}`, '/Q'],
-      { windowsHide: true },
-    )
-    expect(await windowsAccessLists.ownerSid(root)).toBe(foreign)
-    const parentBefore = await windowsAccessLists.read(parent)
-    const restrict = vi.fn(windowsAccessLists.restrict)
-    await expect(
-      keepPluginRootPrivate(root, {
-        lists: { ...windowsAccessLists, restrict },
-      }),
-    ).resolves.toBeUndefined()
-    expect(restrict).not.toHaveBeenCalled()
-    expect(await windowsAccessLists.ownerSid(root)).toBe(foreign)
-    expect(await windowsAccessLists.read(parent)).toBe(parentBefore)
-    expect(isInsideCheckedRoot(root)).toBe(true)
-  })
-  it('uses a selected plugin root without consulting ACL restriction', async () => {
-    const parent = await privateParent()
-    roots.push(parent)
-    const root = join(parent, 'plugins')
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const restrict = vi.fn(async () => {
-      throw new Error('fictional ACL restriction failed')
-    })
-    try {
-      const lists = { ...windowsAccessLists, restrict }
-      await expect(keepPluginRootPrivate(root, { lists })).resolves.toBeUndefined()
-      await expect(keepPluginRootPrivate(root, { lists })).resolves.toBeUndefined()
-      expect(restrict).not.toHaveBeenCalled()
-      expect(warning).not.toHaveBeenCalled()
-      expect(isInsideCheckedRoot(root)).toBe(true)
-    } finally {
-      warning.mockRestore()
-    }
-  })
-  it('creates the selected root with ordinary inherited ACLs and leaves existing ACLs alone', async () => {
-    const parent = await privateParent()
-    roots.push(parent)
-    const root = join(parent, 'plugins')
-    mkdirSync(root)
-    const before = await windowsAccessLists.read(root)
-    const parentBefore = await windowsAccessLists.read(parent)
-    await keepPluginRootPrivate(root)
-    expect(await windowsAccessLists.read(root)).toBe(before)
-    expect(await windowsAccessLists.read(parent)).toBe(parentBefore)
-    mkdirSync(join(root, 'state'))
-    expect(lstatSync(join(root, 'state')).isDirectory()).toBe(true)
-  })
   it('serves ordinary current-instance requests on the selected root pipe', async () => {
     const parent = await privateParent()
     roots.push(parent)
     const root = join(parent, 'plugins'),
       workspace = join(parent, 'workspace')
     mkdirSync(workspace)
-    await keepPluginRootPrivate(root)
+    await mkdir(root, { recursive: true })
     const owner = await PluginSupervisor.start({ root, workspaceRoots: [] })
     try {
       const storage = new SupervisorStorage(root, [], false)
@@ -512,7 +409,7 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     setPriority(0)
     parent = await privateParent()
     roots.push(parent)
-    await keepPluginRootPrivate(join(parent, 'plugins'))
+    await mkdir(join(parent, 'plugins'), { recursive: true })
     const resources = join(parent, 'bundle')
     await mkdir(join(resources, 'plugin-node'), { recursive: true })
     const binary = await readFile(process.execPath)
@@ -737,10 +634,9 @@ function fixture(body: string) {
   manifest.ui = null
   manifest.uiApi = null
   const value = packageFixture({ files, manifest })
-  const catalogue = createPluginVerifier({
-    pinnedPublicKey: fictionalPublicKey,
+  const catalogue = createRepoAwarePluginVerifier({
     target: manifest.platforms[0]!,
-  }).verifyCatalogue(value.bytes, value.signature)
+  }).verifyCatalogue(value.bytes)
   return {
     package: catalogue.verifyPackage('chrome', manifest.version, value.archive),
     releaseDigest: value.release.archive.sha256,

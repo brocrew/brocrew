@@ -1,7 +1,6 @@
 import { loadRepoPluginList, parseRepoPluginList } from '../catalogue/repo-list'
 import { localPluginArchive } from '../catalogue/local'
 import { devPluginArchive } from '../catalogue/dev-source'
-import { createPublicKey } from 'node:crypto'
 import { join } from 'node:path'
 import { GlobalPluginState } from '../state/store'
 import { sourceBytes } from '../node-host-files'
@@ -13,7 +12,7 @@ import type { PluginSupervisor } from '../supervisor/owner'
 import type { createPluginNodeHost } from '../node-host'
 import type { PluginLifecyclePlan } from '../supervisor/launch-format'
 
-/** Trusted immutable app launch input. Repo-list production and legacy signed fixtures stay explicit. */
+/** Trusted app launch input for the repo list. */
 export async function bootstrapPluginLifecycle(options: {
   root: string
   workspaceRoots: readonly string[]
@@ -21,26 +20,18 @@ export async function bootstrapPluginLifecycle(options: {
   host: ReturnType<typeof createPluginNodeHost>
   plan: PluginLifecyclePlan
 }) {
-  const plan = options.plan
-  const repo = 'source' in plan ? plan : null
-  const legacy = 'publicKey' in plan ? plan : null
-  const pinnedPublicKey = legacy
-    ? createPublicKey({ key: Buffer.from(legacy.publicKey, 'base64'), format: 'der', type: 'spki' })
-    : null
+  const repo = options.plan
   const target = thisMachine()
   const catalogue = {
-    bytes: await sourceBytes(plan.catalogue, PLUGIN_LIMITS.catalogueBytes),
-    signature: legacy ? await sourceBytes(legacy.signature, 64) : Buffer.alloc(0),
+    bytes: await sourceBytes(repo.catalogue, PLUGIN_LIMITS.catalogueBytes),
   }
-  // Empty authenticated catalogues still leave installed packages under their saved pins.
+  // Empty catalogues still leave installed packages available.
   createRepoAwarePluginVerifier({
-    pinnedPublicKey,
-    repoCatalogueSha256: repo?.catalogueSha256,
     target,
-    appVersion: repo?.appVersion,
-  }).verifyCatalogue(catalogue.bytes, catalogue.signature)
+    appVersion: repo.appVersion,
+  }).verifyCatalogue(catalogue.bytes)
   let repoList: { bytes: Uint8Array; sha256: string; appVersion: string } | undefined
-  if (repo?.repoList) {
+  if (repo.repoList) {
     if (!repo.appVersion)
       throw new Error('The plugin launch plan has a repo list but no app version')
     const bytes = await sourceBytes(repo.repoList.path, PLUGIN_LIMITS.catalogueBytes)
@@ -54,25 +45,6 @@ export async function bootstrapPluginLifecycle(options: {
     parseRepoPluginList(bytes, target, repo.appVersion)
     repoList = { bytes, sha256: repo.repoList.sha256, appVersion: repo.appVersion }
   }
-  let legacyRepoList: typeof repoList
-  if (repo?.legacyRepoList) {
-    if (repo.sourceVersion !== 2)
-      throw new Error(
-        `The plugin launch plan has a legacy repo list with source version ${repo.sourceVersion ?? 'none'}, expected 2`,
-      )
-    if (!repo.appVersion)
-      throw new Error('The plugin launch plan has a legacy repo list but no app version')
-    const bytes = await sourceBytes(repo.legacyRepoList.path, PLUGIN_LIMITS.catalogueBytes)
-    const got = pluginSha256(bytes)
-    if (got !== repo.legacyRepoList.sha256)
-      throw new Error(
-        `The legacy plugin repo list at ${repo.legacyRepoList.path} changed: sha256 ${got}, expected ${repo.legacyRepoList.sha256}`,
-      )
-    const format = parseRepoPluginList(bytes, target, repo.appVersion).format
-    if (format !== 1)
-      throw new Error(`The legacy plugin repo list has format ${format}, expected 1`)
-    legacyRepoList = { bytes, sha256: repo.legacyRepoList.sha256, appVersion: repo.appVersion }
-  }
   const state = GlobalPluginState.open({
     root: join(options.root, 'state'),
     workspaceRoots: options.workspaceRoots,
@@ -81,19 +53,17 @@ export async function bootstrapPluginLifecycle(options: {
     const service = await createSupervisorLifecycle({
       owner: options.owner,
       host: options.host,
-      personKey: plan.personKey,
+      personKey: repo.personKey,
       lifecycle: {
         root: options.root,
         state,
-        pinnedPublicKey,
-        appVersion: repo?.appVersion,
-        repoCatalogueSha256: repo?.catalogueSha256,
+        appVersion: repo.appVersion,
+        repoCatalogueSha256: repo.catalogueSha256,
         repoList,
-        legacyRepoList,
         target,
         catalogue,
-        names: repo?.names ?? {},
-        refreshCatalogue: repo?.appVersion
+        names: repo.names,
+        refreshCatalogue: repo.appVersion
           ? async () => {
               const list = await loadRepoPluginList({
                 root: options.root,
@@ -103,26 +73,8 @@ export async function bootstrapPluginLifecycle(options: {
                 fixtureSource: repo.fixtureSource,
                 sourceVersion: repo.sourceVersion,
               })
-              const frozen =
-                repo.sourceVersion === 2
-                  ? await loadRepoPluginList({
-                      root: options.root,
-                      target,
-                      appVersion: repo.appVersion!,
-                      fixtureSource: repo.fixtureSource,
-                      devSource: repo.devSource,
-                      sourceVersion: 1,
-                    })
-                  : undefined
               return {
-                legacyRepoList: frozen
-                  ? {
-                      bytes: frozen.rawBytes,
-                      sha256: frozen.repoList.sha256,
-                      appVersion: repo.appVersion!,
-                    }
-                  : undefined,
-                catalogue: { bytes: list.bytes, signature: Buffer.alloc(0) },
+                catalogue: { bytes: list.bytes },
                 repoCatalogueSha256: list.sha256,
                 repoList: {
                   bytes: list.rawBytes,
@@ -135,23 +87,11 @@ export async function bootstrapPluginLifecycle(options: {
           : undefined,
         deny() {},
         // The trusted launch plan binds one source for the complete install; no local network fallback.
-        download: repo?.devSource
+        download: repo.devSource
           ? async (release) => devPluginArchive(repo.devSource!, release)
-          : repo?.fixtureSource || legacy?.localSource
-            ? async (release) =>
-                localPluginArchive((repo?.fixtureSource ?? legacy?.localSource)!, release)
-            : legacy?.downloads
-              ? async (release) => {
-                  const file = legacy.downloads!.find(
-                    (one) => one.id === release.id && one.version === release.version,
-                  )
-                  if (!file)
-                    throw new Error(
-                      `The plugin launch plan has no download for ${release.id} ${release.version}`,
-                    )
-                  return sourceBytes(file.archive, PLUGIN_LIMITS.archiveBytes)
-                }
-              : undefined,
+          : repo.fixtureSource
+            ? async (release) => localPluginArchive(repo.fixtureSource!, release)
+            : undefined,
       },
     })
     void options.owner.closed.finally(() => state.close())

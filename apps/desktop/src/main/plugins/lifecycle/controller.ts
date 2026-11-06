@@ -3,7 +3,6 @@ import { inspectPluginPackage } from '../package-source'
 import type { InstanceToolScope, PluginToolCall, PluginToolService } from '../tool-broker'
 import { pluginContributions } from '../contributions'
 import { pluginNodePolicy } from '../node-policy'
-import { parseRepoPluginList } from '../catalogue/repo-list'
 import { pluginSha256 } from '../package-digests'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -98,16 +97,6 @@ interface Running {
   priorityClamped?: boolean | null
 }
 
-export interface PreparedPluginMutation {
-  action: 'install' | 'update'
-  pluginId: string
-  releaseDigest: string
-  catalogueDigest: string
-  sequence: number
-  catalogueRevision: number
-  installId: string | null
-}
-
 export interface AgentAttachmentView {
   readonly package: VerifiedPluginPackage
   readonly connection: ReturnType<LifecycleRun['ready']>
@@ -197,13 +186,9 @@ export class PluginLifecycleController {
   private readonly removalPolicyReads = new Map<string, Promise<void>>()
   private readonly attempted = new Set<string>()
   private readonly localOperations = new Set<string>()
-  private readonly admittedCatalogues = new Map<string, readonly string[]>()
+  private catalogueIds: readonly string[] = []
   private readonly cleanup = new Map<string, Set<CleanupReason>>()
   private readonly starting = new Set<Promise<Running>>()
-  private preparedMutationPolicy?: Readonly<{ revision: number; required: boolean }>
-  private get catalogueRevision(): number {
-    return this.preparedMutationPolicy?.revision ?? 0
-  }
   private draining = false
   private consumerAuthorityEnded = false
   private drained = false
@@ -549,139 +534,38 @@ export class PluginLifecycleController {
         await LifecycleEffects.open(options.root, state.guards.length === 0),
         new PluginPackageVault(
           options.root,
-          options.pinnedPublicKey,
           options.target,
-          options.repoCatalogueSha256,
           options.appVersion ?? options.repoList?.appVersion ?? '',
         ),
       )
       const catalogue = controller.catalogue() // Complete verification before retaining provenance.
-      controller.preparedMutationPolicy = Object.freeze({
-        revision: 0,
-        required:
-          catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined),
-      })
-      controller.retainCatalogue(
-        options.catalogue.bytes,
-        catalogue.entries.map((one) => one.id),
-      )
-      controller.retainRepoList(options.repoList)
-      controller.retainLegacyRepoList(options.legacyRepoList)
+      controller.catalogueIds = catalogue.entries.map((one) => one.id)
       await controller.effectQueue.mutate('*', randomUUID(), 'recover', () => controller.recover())
       return controller
     } catch {
       return refuse()
     }
   }
-  catalogueIdentity(): string {
-    return pluginSha256(this.options.catalogue.bytes)
-  }
-  private retainCatalogue(bytes: Uint8Array, ids: readonly string[]): void {
-    const digest = pluginSha256(bytes)
-    if (this.admittedCatalogues.has(digest)) return
-    // Never evict a source underneath an attached or returning older app.
-    this.admittedCatalogues.set(digest, Object.freeze([...new Set(ids)].sort()))
-  }
-  private retainRepoList(source: LifecycleOptions['repoList']): void {
-    if (!source) return
-    if (pluginSha256(source.bytes) !== source.sha256) return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    const fresh = parsed.legacyCatalogues.filter((one) => !this.admittedCatalogues.has(one.sha256))
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((one) => one.id),
-      )
-  }
-  private retainLegacyRepoList(source: LifecycleOptions['legacyRepoList']): void {
-    if (!source) return
-    if (pluginSha256(source.bytes) !== source.sha256) return refuse()
-    const parsed = parseRepoPluginList(source.bytes, this.options.target, source.appVersion)
-    if (parsed.format !== 1) return refuse()
-    const fresh = parsed.legacyCatalogues.filter(
-      (view) => !this.admittedCatalogues.has(view.sha256),
-    )
-    for (const view of fresh)
-      this.retainCatalogue(
-        view.bytes,
-        view.releases.map((release) => release.id),
-      )
-  }
-  /** Only sources actually verified and admitted by this owner identify a legacy client's IDs. */
-  legacyCatalogueIds(digest: string): readonly string[] {
-    const ids = this.admittedCatalogues.get(digest)
-    return ids ?? this.catalogue().entries.map((entry) => entry.id)
-  }
   async refreshCatalogue(expectedDigest: string): Promise<void> {
     if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !this.options.refreshCatalogue) return refuse()
-    await this.mutationFence(async () => {
+    await Promise.resolve().then(async () => {
       const next = await this.options.refreshCatalogue!()
       const verified = createRepoAwarePluginVerifier({
-        pinnedPublicKey: this.options.pinnedPublicKey,
-        repoCatalogueSha256: next.repoCatalogueSha256,
         target: this.options.target,
         appVersion: this.options.appVersion ?? this.options.repoList?.appVersion,
-      }).verifyCatalogue(next.catalogue.bytes, next.catalogue.signature)
-      this.retainRepoList(next.repoList)
-      this.retainLegacyRepoList(next.legacyRepoList)
-      this.retainCatalogue(
-        next.catalogue.bytes,
-        verified.entries.map((one) => one.id),
-      )
-      this.preparedMutationPolicy = Object.freeze({
-        revision: this.catalogueRevision + 1,
-        required:
-          verified.format === 2 || verified.entries.some((entry) => entry.authors !== undefined),
-      })
+      }).verifyCatalogue(next.catalogue.bytes)
+      this.catalogueIds = verified.entries.map((one) => one.id)
       this.options.catalogue = next.catalogue
       this.options.repoCatalogueSha256 = next.repoCatalogueSha256
       this.options.repoList = next.repoList
-      this.options.legacyRepoList = next.legacyRepoList
       this.options.names = next.names
     })
   }
   private catalogue() {
     return createRepoAwarePluginVerifier({
-      pinnedPublicKey: this.options.pinnedPublicKey,
-      repoCatalogueSha256: this.options.repoCatalogueSha256,
       target: this.options.target,
       appVersion: this.options.appVersion ?? this.options.repoList?.appVersion,
-    }).verifyCatalogue(this.options.catalogue.bytes, this.options.catalogue.signature)
-  }
-  private async mutationFence<T>(work: () => Promise<T>): Promise<T> {
-    return work()
-  }
-  /** Read-only capability advertisement: never joins or reads the state fence. */
-  preparedMutationFeature(): boolean {
-    if (!this.preparedMutationPolicy) throw new PluginSupervisorError('incompatible')
-    return false
-  }
-  requiresPreparedMutations(): boolean {
-    return false
-  }
-  mutationCatalogueDigest(): string {
-    return pluginSha256(this.options.catalogue.bytes)
-  }
-  requireMutationSource(digest: string): void {
-    void digest
-  }
-  async prepareMutation(
-    handle: LifecycleWorkspace,
-    action: 'install' | 'update',
-    id: string,
-    releaseDigest: string,
-    catalogueDigest: string,
-  ): Promise<PreparedPluginMutation> {
-    this.workspace(handle)
-    return {
-      action,
-      pluginId: id,
-      releaseDigest,
-      catalogueDigest,
-      sequence: this.options.state.inspect().sequence,
-      catalogueRevision: this.catalogueRevision,
-      installId: this.current(id)?.installId ?? null,
-    }
+    }).verifyCatalogue(this.options.catalogue.bytes)
   }
   private descriptor(install: Installation) {
     return {
@@ -742,10 +626,7 @@ export class PluginLifecycleController {
       !this.draining &&
       !this.effectQueue.signal.aborted &&
       [...this.workspaces.values()].some(
-        (one) =>
-          one.live &&
-          one.sink.workspaceId === workspaceId &&
-          !one.consumerBlocks.has(id),
+        (one) => one.live && one.sink.workspaceId === workspaceId && !one.consumerBlocks.has(id),
       ) &&
       committed.getEnabled(workspaceId, id).enabled &&
       !this.blocks.has(id) &&
@@ -778,7 +659,7 @@ export class PluginLifecycleController {
     const work: Promise<void> = Promise.resolve()
       .then(async () => {
         if (this.effectQueue.signal.aborted) return
-        const checked = await this.vault.load(this.descriptor(install), [])
+        const checked = await this.vault.load(this.descriptor(install))
         if (this.effectQueue.signal.aborted) return
         const active = this.options.state.readView().currentInstallation(install.pluginId)
         if (
@@ -997,7 +878,7 @@ export class PluginLifecycleController {
         const checked =
           binding.run?.package ??
           (await this.bindingWait(workspace, binding, () =>
-            this.vault.load(this.descriptor(install), []),
+            this.vault.load(this.descriptor(install)),
           ))
         const acquiring = this.bindingAcquisitions.get(id)
         binding.run ??= this.runs.get(id)
@@ -1252,7 +1133,8 @@ export class PluginLifecycleController {
       process.platform === 'win32' ? 150_000 : 20000,
     )
     this.assertInstallation(install)
-    if (this.draining || this.runs.get(install.pluginId) !== running || running.ended) return pending()
+    if (this.draining || this.runs.get(install.pluginId) !== running || running.ended)
+      return pending()
     running.ready = true
     if (connection.priorityClamped !== undefined)
       running.priorityClamped =
@@ -1276,14 +1158,7 @@ export class PluginLifecycleController {
           appVersion: this.options.appVersion ?? this.options.repoList?.appVersion ?? '',
         })
     this.packageNames.set(selected.release.id, selected.package.contract.name)
-    await this.effectQueue.stage(() =>
-      this.vault.stage(
-        selected.release,
-        selected.archive,
-        { bytes: Buffer.alloc(0), signature: Buffer.alloc(0) },
-        [],
-      ),
-    )
+    await this.effectQueue.stage(() => this.vault.stage(selected.release, selected.archive))
     if (action === 'install')
       return this.installMutation(handle, selected.release.id, operationId, selected)
     return this.updateMutation(handle, selected.release.id, operationId, selected)
@@ -1293,15 +1168,6 @@ export class PluginLifecycleController {
     id: string,
     operationId: string = randomUUID(),
   ): Promise<void> {
-    return this.installMutation(handle, id, operationId)
-  }
-  async installPrepared(
-    handle: LifecycleWorkspace,
-    id: string,
-    prepared: PreparedPluginMutation,
-    operationId: string = randomUUID(),
-  ): Promise<void> {
-    void prepared
     return this.installMutation(handle, id, operationId)
   }
   private prepareStateOperation(request: OperationRequest) {
@@ -1343,7 +1209,7 @@ export class PluginLifecycleController {
       JSON.stringify(['install', digest]),
       () => this.performInstall(handle, id, operationId, token, selected),
       () => {
-        token = this.requiresPreparedMutations() ? undefined : this.block(id)
+        token = this.block(id)
       },
     )
   }
@@ -1357,14 +1223,10 @@ export class PluginLifecycleController {
     const workspace = this.workspace(handle)
     const expectedReleaseDigest = selected?.release.archive.sha256
     if (!idSchema.safeParse(id).success || !z.uuid().safeParse(operationId).success) return refuse()
-    const preflight = selected
-      ? { checked: selected.package, bytes: selected.archive, proof: this.options.catalogue }
-      : undefined
+    const preflight = selected ? { checked: selected.package, bytes: selected.archive } : undefined
     let token = enqueuedToken
     try {
-      await this.mutationFence(async () => {
-        if (!selected && preflight && this.options.catalogue !== preflight.proof) return refuse()
-        if (this.requiresPreparedMutations()) token = this.block(id)
+      await Promise.resolve().then(async () => {
         const prior = this.options.state.operation(operationId)
         if (prior && !(prior.status === 'prepared' && !this.options.state.inspect().pending)) {
           if (
@@ -1380,7 +1242,7 @@ export class PluginLifecycleController {
           )
             return refuse()
           if (!installed || installed.installId !== prior.operation.next?.installId) return refuse()
-          const checked = await this.vault.load(this.descriptor(installed), [])
+          const checked = await this.vault.load(this.descriptor(installed))
           await this.ensureRunning(installed, checked)
           await this.project(workspace, installed)
           const effect = await this.effects.read(operationId)
@@ -1442,9 +1304,7 @@ export class PluginLifecycleController {
           await this.writeEffect(effect)
           this.options.fault?.('prepared')
           const staged = bytes
-            ? await this.effectQueue.effect(id, () =>
-                this.vault.stage(release, bytes, this.options.catalogue, []),
-              )
+            ? await this.effectQueue.effect(id, () => this.vault.stage(release, bytes))
             : checked
           this.options.fault?.('staged')
           const run = await this.ensureRunning(install, staged)
@@ -1486,15 +1346,6 @@ export class PluginLifecycleController {
   ): Promise<void> {
     return this.updateMutation(handle, id, operationId)
   }
-  async updatePrepared(
-    handle: LifecycleWorkspace,
-    id: string,
-    prepared: PreparedPluginMutation,
-    operationId: string = randomUUID(),
-  ): Promise<void> {
-    void prepared
-    return this.updateMutation(handle, id, operationId)
-  }
   private updateMutation(
     handle: LifecycleWorkspace,
     id: string,
@@ -1513,7 +1364,7 @@ export class PluginLifecycleController {
       JSON.stringify(['update', digest]),
       () => this.performUpdate(handle, id, operationId, token, selected),
       () => {
-        token = this.requiresPreparedMutations() ? undefined : this.block(id)
+        token = this.block(id)
       },
     )
   }
@@ -1524,17 +1375,13 @@ export class PluginLifecycleController {
     enqueuedToken: symbol | undefined,
     selected?: Awaited<ReturnType<typeof inspectPluginPackage>>,
   ): Promise<void> {
-    const workspace = this.workspace(handle)
+    this.workspace(handle)
 
     if (!idSchema.safeParse(id).success || !z.uuid().safeParse(operationId).success) return refuse()
-    const preflight = selected
-      ? { checked: selected.package, bytes: selected.archive, proof: this.options.catalogue }
-      : undefined
+    const preflight = selected ? { checked: selected.package, bytes: selected.archive } : undefined
     let token = enqueuedToken
     try {
-      await this.mutationFence(async () => {
-        if (!selected && preflight && this.options.catalogue !== preflight.proof) return refuse()
-        if (this.requiresPreparedMutations()) token = this.block(id)
+      await Promise.resolve().then(async () => {
         const state = this.options.state.inspect()
         const prior = this.options.state.operation(operationId)
         if (prior && !(prior.status === 'prepared' && !state.pending)) {
@@ -1582,13 +1429,9 @@ export class PluginLifecycleController {
             )
         const checked = preflight?.checked ?? catalogue.verifyPackage(id, release.version, bytes!)
         // Cache the verified replacement durably before reserving an update. Recovery needs no download.
-        if (bytes)
-          await this.effectQueue.effect(id, () =>
-            this.vault.stage(release, bytes, this.options.catalogue, []),
-          )
+        if (bytes) await this.effectQueue.effect(id, () => this.vault.stage(release, bytes))
         this.options.fault?.('staged')
         if (this.draining) return refuse()
-        this.options.state.requireUpdateReader()
         this.options.fault?.('update-fenced')
         this.assertInstallation(before)
         const updateState = this.options.state.inspect()
@@ -1644,7 +1487,7 @@ export class PluginLifecycleController {
   }
   private async finishUpdate(effect: Effect, install: Installation): Promise<void> {
     this.assertOperation(effect, install)
-    const checked = await this.vault.load(this.descriptor(install), [])
+    const checked = await this.vault.load(this.descriptor(install))
     // Revoke consumers and prove the old run stopped before starting the replacement. No logout or data removal.
     const stopped = await Promise.allSettled([
       this.stop(install.pluginId, effect.operationId),
@@ -1789,9 +1632,9 @@ export class PluginLifecycleController {
       )
       this.bindingChanged(workspace)
       // Consumers observe committed state; a closed or failed window cannot hold publication.
-      void bounded(() => this.effectQueue.consumer(() =>
-        workspace.sink.revoke(install.pluginId, install.installId),
-      )).catch(() => undefined)
+      void bounded(() =>
+        this.effectQueue.consumer(() => workspace.sink.revoke(install.pluginId, install.installId)),
+      ).catch(() => undefined)
     }
   }
   private assertInstallation(install: Installation): void {
@@ -1873,7 +1716,7 @@ export class PluginLifecycleController {
     )
     this.assertOperation(effect, install)
     await this.effectQueue.effect(install.pluginId, () =>
-      this.vault.remove(this.descriptor(install), [], {
+      this.vault.remove(this.descriptor(install), {
         operationId,
         installId: install.installId,
       }),
@@ -1944,7 +1787,7 @@ export class PluginLifecycleController {
       effect.removalOutcome || legacyResolved
         ? undefined
         : (this.runs.get(install.pluginId)?.package ??
-          (await this.vault.load(this.descriptor(install), [])))
+          (await this.vault.load(this.descriptor(install))))
     const generic = effect.removalOutcome !== undefined || pkg?.manifest.format === 3
     let outcome = effect.removalOutcome
     if (generic && !outcome) {
@@ -2249,26 +2092,6 @@ export class PluginLifecycleController {
       (!this.draining || [...this.runs.values()].every((run) => run.ended))
     )
   }
-  /** A new consumer reconciles each plugin independently of unrelated stalled acknowledgements. */
-  async reconcileConsumer(handle: LifecycleWorkspace, sink: WorkspaceProjection): Promise<void> {
-    const workspace = this.workspace(handle)
-    if (this.effectQueue.signal.aborted) return pending()
-    if (sink.workspaceId !== workspace.sink.workspaceId) return refuse()
-    const state = this.options.state.inspect()
-    if (state.pending?.request.consent.action === 'global-restore') return pending()
-    const ids = new Set([...state.guards.map((one) => one.pluginId), ...workspace.bindings.keys()])
-    for (const id of ids) this.startBinding(workspace, sink, id)
-  }
-  /** Pending work belongs to the exact consumer; a late reply cannot revive a detached handle. */
-  cancelConsumer(handle: LifecycleWorkspace, sink: WorkspaceProjection): void {
-    const workspace = this.workspace(handle)
-    for (const [id, binding] of workspace.bindings)
-      if (binding.sink === sink) {
-        this.cancelBinding(workspace, id)
-      }
-    this.syncHostWorkspace(workspace)
-    this.bindingChanged(workspace)
-  }
   consumerBindings(handle: LifecycleWorkspace) {
     return [...this.workspace(handle).bindings.values()].map((binding) => ({
       pluginId: binding.pluginId,
@@ -2286,8 +2109,7 @@ export class PluginLifecycleController {
       (one) => one.live && one.sink.workspaceId === workspaceId,
     )
     if (!consumers.length) return refuse()
-    const catalogueIds = this.admittedCatalogues.get(this.catalogueIdentity())
-    if (!catalogueIds) return refuse()
+    const catalogueIds = this.catalogueIds
     const ids = new Set([
       ...catalogueIds,
       ...read.inspect().guards.map((one) => one.pluginId),
@@ -2446,7 +2268,11 @@ export class PluginLifecycleController {
   contributions(handle: LifecycleWorkspace, id: string) {
     const view = this.screen(handle, id)
     return {
-      identity: { pluginId: id, runId: this.runs.get(id)!.run.runId, workspaceId: view.workspaceId },
+      identity: {
+        pluginId: id,
+        runId: this.runs.get(id)!.run.runId,
+        workspaceId: view.workspaceId,
+      },
       contributions: pluginContributions(view.package),
       current: this.captureConsumer(handle, id),
     }

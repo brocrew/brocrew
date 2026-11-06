@@ -4,7 +4,7 @@ import { lstat, readFile, readdir, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, vi } from 'vitest'
 import { fixture, projection } from './plugin-lifecycle-fixtures'
-import { packageFixture, signed } from './plugin-package-fixtures'
+import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
@@ -12,11 +12,6 @@ import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-cl
 import { registerPluginSettings, type PluginSettingsController } from '../src/main/plugins/settings'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 
-export interface ReviewConsent {
-  releaseDigest: string
-  preparation: string
-  displayedDetailsHash?: string
-}
 export interface DisclosureDetails {
   version: string
   digest: string
@@ -27,45 +22,7 @@ export interface DisclosureDetails {
     resources: Array<{ id: string; label: string; read: boolean; write: boolean }>
   }
 }
-export interface DisclosureReview {
-  id: string
-  action: 'install' | 'update'
-  catalogueDigest: string
-  details: DisclosureDetails | null
-  installed: DisclosureDetails | null
-  changes: { authors: boolean; permissions: boolean } | null
-  consent: ReviewConsent
-}
 export type DisclosureClient = Awaited<ReturnType<typeof connectPluginSettings>>
-/** Old implementation still obtains a real proof: RED must be behaviour, not a missing method. */
-export async function review(
-  client: DisclosureClient,
-  action: 'install' | 'update',
-): Promise<DisclosureReview> {
-  const method = Reflect.get(client, 'reviewMutation') as
-    ((action: 'install' | 'update', id: string) => Promise<DisclosureReview>) | undefined
-  if (method) return method.call(client, action, 'chrome')
-  return {
-    id: 'chrome',
-    action,
-    catalogueDigest: '',
-    details: null,
-    installed: null,
-    changes: null,
-    consent: await client.prepareMutation!(action, 'chrome'),
-  } satisfies DisclosureReview
-}
-export async function commit(
-  client: DisclosureClient,
-  action: 'install' | 'update',
-  consent: ReviewConsent,
-) {
-  return client[action]!('chrome', consent)
-}
-export function cancelReviews(client: DisclosureClient) {
-  const method = Reflect.get(client, 'cancelPreparations') as (() => void) | undefined
-  method?.call(client)
-}
 export async function disclosureTree(
   root: string,
   relative = '',
@@ -124,34 +81,24 @@ export async function disclosureFixture(
       },
     })
     const release = { ...pkg.release, authors }
-    return { ...pkg, release, ...signed({ format: 2, entries: [release] }) }
+    return { ...pkg, release, ...catalogueBytes({ format: 2, entries: [release] }) }
   }
   const first = options.legacyInstalled ? f.pkg : modern('1.0.1')
   let next = modern('1.0.2', options.nextAuthors, options.changePermissions)
   let offered = first
   const ownerOptions = {
     ...f.opts,
-    catalogue: { bytes: first.bytes, signature: first.signature },
+    catalogue: { bytes: first.bytes },
     download: vi.fn(async () => offered.archive),
     refreshCatalogue: async () => ({
-      catalogue: { bytes: next.bytes, signature: next.signature },
+      catalogue: { bytes: next.bytes },
       names: f.opts.names,
     }),
   }
   if (options.installed) {
     const seed = await PluginLifecycleController.open(ownerOptions),
       handle = await seed.attach(projection().sink)
-    if (options.legacyInstalled) await seed.install(handle, 'chrome')
-    else {
-      const proof = await seed.prepareMutation(
-        handle,
-        'install',
-        'chrome',
-        first.release.archive.sha256,
-        pluginSha256(first.bytes),
-      )
-      await seed.installPrepared(handle, 'chrome', proof)
-    }
+    await seed.install(handle, 'chrome')
     const seeded = f.state.inspect()
     expect(seeded.pending).toBeNull()
     expect(seeded.guards).toHaveLength(1)
@@ -159,7 +106,7 @@ export async function disclosureFixture(
     expect(seeded.guards[0]?.release.version).toBe(first.release.version)
   }
   offered = next
-  ownerOptions.catalogue = { bytes: next.bytes, signature: next.signature }
+  ownerOptions.catalogue = { bytes: next.bytes }
   const controller = await PluginLifecycleController.open(ownerOptions),
     key = randomBytes(32).toString('hex')
   const bridge = await servePersonPluginControl({
@@ -174,7 +121,6 @@ export async function disclosureFixture(
       root: f.root,
       path: bridge.path,
       personKey: key,
-      pinnedPublicKey: f.opts.pinnedPublicKey,
       target: f.opts.target,
       catalogue: ownerOptions.catalogue,
       projection: projection().sink,

@@ -119,7 +119,6 @@ it('carries the actual package removal result over the real person Settings chan
     path: bridge.path,
     personKey: key,
     root: f.root,
-    pinnedPublicKey: f.opts.pinnedPublicKey,
     target: f.opts.target,
     appVersion: '1.0.0',
     catalogue: f.opts.catalogue,

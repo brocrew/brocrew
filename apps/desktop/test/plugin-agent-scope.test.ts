@@ -11,7 +11,7 @@ import {
   fixture,
   projection,
 } from './plugin-lifecycle-fixtures'
-import { manifestFor, packageFixture, signed, tar } from './plugin-package-fixtures'
+import { manifestFor, packageFixture, catalogueBytes, tar } from './plugin-package-fixtures'
 
 const A = 'fictional-garden',
   B = 'fictional-moss',
@@ -143,7 +143,10 @@ async function setup() {
   })
   const f = await fixture(
     {
-      catalogue: signed({ format: 3, entries: [...packages.values()].map((one) => one.release) }),
+      catalogue: catalogueBytes({
+        format: 3,
+        entries: [...packages.values()].map((one) => one.release),
+      }),
       download: async (release) => packages.get(release.id)!.archive,
       runtime: { start, previousOwnerClean: async () => true, removeCode: async () => {} },
     },

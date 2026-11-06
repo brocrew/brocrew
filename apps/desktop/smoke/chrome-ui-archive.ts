@@ -4,16 +4,11 @@ import { join } from 'node:path'
 import { readPluginArchive } from '../src/main/plugins/package-archive'
 import { parsePluginManifest, type PluginManifest } from '../src/main/plugins/package-schema'
 import {
-  createPluginVerifier,
+  createRepoAwarePluginVerifier,
   type VerifiedPluginPackage,
 } from '../src/main/plugins/package-verifier'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import {
-  fictionalPublicKey,
-  packageFixture,
-  signed,
-  inventory,
-} from '../test/plugin-package-fixtures'
+import { packageFixture, catalogueBytes, inventory } from '../test/plugin-package-fixtures'
 export const ORIGINAL_CHROME_SHA =
   'b3abe51ddeef240895ca6d9147e607cc32637edfe22c87ebc53a9050e27a2076'
 export function verifyChromeUiArchive(archive: Buffer, compression: 'tar' | 'tar.gz' = 'tar') {
@@ -33,12 +28,11 @@ export function verifyChromeUiArchive(archive: Buffer, compression: 'tar' | 'tar
     },
     manifestSha256: pluginSha256(files.get('plugin.json')!),
   }
-  const catalogue = signed({ format: 1, entries: [release] })
-  const checked = createPluginVerifier({
-    pinnedPublicKey: fictionalPublicKey,
+  const catalogue = catalogueBytes({ format: 1, entries: [release] })
+  const checked = createRepoAwarePluginVerifier({
     target: { os: 'darwin', cpu: 'arm64' },
   })
-    .verifyCatalogue(catalogue.bytes, catalogue.signature)
+    .verifyCatalogue(catalogue.bytes)
     .verifyPackage('chrome', manifest.version, archive)
   if (checked.manifest.format === 3) throw new Error('Expected a legacy UI archive')
   const verified = checked as VerifiedPluginPackage<PluginManifest>

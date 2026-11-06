@@ -2,7 +2,6 @@ import type { PluginInterface, PluginPackageCard } from '../../shared/plugin-con
 import type { PluginHostSnapshot } from '../../shared/plugin-host'
 import { PackageRefSchema, type PackageRef } from '../../shared/plugin-package'
 import type { AnyPluginManifest } from './package-schema'
-import type { PluginMutationConsent } from '../../shared/plugin-settings'
 import {
   PluginStartupError,
   pluginStartupReason,
@@ -20,7 +19,7 @@ import { pluginPersonCapability } from './catalogue/capability'
 import { connectPluginSettings } from './lifecycle/settings-client'
 import { createPluginSupervisorLauncher } from './supervisor/launcher'
 import { SupervisorStorage } from './supervisor/storage'
-import { keepPluginRootPrivate } from './private-files'
+import { mkdir } from 'node:fs/promises'
 import { pluginWorkspaceIdentity, type PluginSupervisorAttachment } from './supervisor/client'
 import { PluginSupervisorError } from './supervisor/protocol'
 import type {
@@ -386,7 +385,6 @@ export function productionPluginController() {
             if (next.discoveryError) throw next.discoveryError
             await connection.refreshCatalogue(next.sha256, {
               bytes: next.bytes,
-              signature: new Uint8Array(),
             })
             if (ended || connected !== connection) return fail()
             catalogueEntries = next
@@ -423,17 +421,15 @@ export function productionPluginController() {
   async function installSelected(
     ref: PackageRef,
   ): Promise<{ pluginId: string; version: string; state: string }>
-  async function installSelected(id: string, consent?: PluginMutationConsent): Promise<void>
+  async function installSelected(id: string): Promise<void>
   async function installSelected(
     input: PackageRef | string,
-    consent?: PluginMutationConsent,
   ): Promise<void | { pluginId: string; version: string; state: string }> {
     const connection = current()
     if (typeof input === 'string') {
       if (!catalogueEntries.releases.some((release) => release.id === input))
         throw new Error('No package is selected for this plugin.')
-      if (consent) await connection.install(input, consent)
-      else await connection.install(input)
+      await connection.install(input)
       await update()
       return
     }
@@ -451,10 +447,10 @@ export function productionPluginController() {
     id: string,
     ref: PackageRef,
   ): Promise<{ version: string; state: string }>
-  async function updateSelected(id: string, consent?: PluginMutationConsent): Promise<void>
+  async function updateSelected(id: string): Promise<void>
   async function updateSelected(
     id: string,
-    selection?: PackageRef | PluginMutationConsent,
+    selection?: PackageRef,
   ): Promise<void | { version: string; state: string }> {
     const connection = current()
     if (selection && typeof selection === 'object' && 'source' in selection)
@@ -464,8 +460,7 @@ export function productionPluginController() {
       if (!connection.update) return fail()
       if (!catalogueEntries.releases.some((release) => release.id === id))
         throw new Error('No update package is selected for this plugin.')
-      if (selection) await connection.update(id, selection as PluginMutationConsent)
-      else await connection.update(id)
+      await connection.update(id)
       await update()
       return
     }
@@ -554,7 +549,6 @@ export function productionPluginController() {
         const next = await loadCatalogue()
         await current().refreshCatalogue?.(next.sha256, {
           bytes: next.bytes,
-          signature: Buffer.alloc(0),
         })
         discoveryError = next.discoveryError
         refreshFailed = Boolean(discoveryError)
@@ -705,7 +699,7 @@ export function productionPluginController() {
         let attempt: Peer | undefined
         let storage: SupervisorStorage | undefined
         try {
-          await keepPluginRootPrivate(options.root)
+          await mkdir(options.root, { recursive: true })
           storage = new SupervisorStorage(options.root, [options.workspaceRoot], true)
           diagnosticRoot = options.root
           phase = 'catalogue'
@@ -860,12 +854,10 @@ export function productionPluginController() {
                 path: join(options.root, 'person-control/person.sock'),
                 personKey,
                 root: options.root,
-                pinnedPublicKey: null,
                 repoCatalogueSha256: catalogueEntries.sha256,
                 target: options.target ?? thisMachine(),
                 catalogue: {
                   bytes: catalogueEntries.bytes,
-                  signature: Buffer.alloc(0),
                 },
                 projection: {
                   workspaceId: pluginWorkspaceIdentity(options.workspaceRoot),

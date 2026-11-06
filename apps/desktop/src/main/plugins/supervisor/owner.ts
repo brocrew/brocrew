@@ -272,7 +272,7 @@ export class PluginSupervisor {
       let request: Request
       try {
         if (end !== bytes.length - 1) refuse()
-        request = Request.parse(unpack(this.record.key, 'request', bytes.toString('utf8', 0, end)))
+        request = Request.parse(unpack(bytes.toString('utf8', 0, end)))
         if (request.epoch !== this.record.epoch) refuse()
       } catch (error) {
         console.error('[plugins] owner refused an unreadable request', error)
@@ -291,7 +291,7 @@ export class PluginSupervisor {
         ) {
           console.error('[plugins] owner refused a held connection for an unknown registration')
           socket.end(
-            pack(this.record.key, 'response', {
+            pack({
               nonce: request.nonce,
               epoch: this.record.epoch,
               ok: false,
@@ -310,7 +310,7 @@ export class PluginSupervisor {
             this.remove(lease, 'released')
         })
         socket.write(
-          pack(this.record.key, 'response', {
+          pack({
             nonce: request.nonce,
             epoch: this.record.epoch,
             ok: true,
@@ -350,7 +350,7 @@ export class PluginSupervisor {
             .then((value) => {
               if (!this.valid(lease.id, lease.epoch)) refuse()
               socket.end(
-                pack(this.record.key, 'response', {
+                pack({
                   nonce: request.nonce,
                   epoch: this.record.epoch,
                   ok: true,
@@ -361,7 +361,7 @@ export class PluginSupervisor {
             .catch((error) => {
               console.error('[plugins] agent routes failed', error)
               socket.end(
-                pack(this.record.key, 'response', {
+                pack({
                   nonce: request.nonce,
                   epoch: this.record.epoch,
                   ok: false,
@@ -386,7 +386,7 @@ export class PluginSupervisor {
         }
       }
       socket.end(
-        pack(this.record.key, 'response', {
+        pack({
           nonce: request.nonce,
           epoch: this.record.epoch,
           ...(result as object),

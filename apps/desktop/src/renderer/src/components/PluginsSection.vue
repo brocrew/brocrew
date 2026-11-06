@@ -8,7 +8,6 @@ import {
   pluginRemovalNotice,
   pluginStartupDiagnosticNotice,
   pluginUnavailableRetryable,
-  pluginMutationNotice,
   pluginMutationFailureNotice,
   PLUGIN_DISCLOSURE_WORDS as words,
 } from '../../../shared/plugin-settings'
@@ -709,9 +708,6 @@ onUnmounted(() => {
             </button></template
           >
         </div>
-        <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
-          {{ pluginMutationNotice(card.mutationBlocked) }}
-        </p>
         <div
           v-if="confirmation?.id === card.id"
           class="plugin-confirmation"

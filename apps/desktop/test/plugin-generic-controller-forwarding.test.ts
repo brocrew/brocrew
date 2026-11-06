@@ -10,7 +10,7 @@ import {
   reopenLifecycleFixture,
   deferred,
 } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 import { pluginProviderFixture } from './fixtures/plugin-provider-fixture'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
@@ -59,7 +59,7 @@ it('projects an installed generic package into the same provider and callback MC
     { path: 'plugin.json', body: bytes },
     ...[...files].map(([path, body]) => ({ path, body })),
   ])
-  const catalogue = signed({
+  const catalogue = catalogueBytes({
     format: 1,
     entries: [
       {

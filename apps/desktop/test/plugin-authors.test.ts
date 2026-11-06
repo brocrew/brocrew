@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePluginManifest, parsePluginCatalogue } from '../src/main/plugins/package-schema'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { repoListFor } from './plugin-repo-list-fixtures'
-import { manifestFor, packageFixture, signed, verifier } from './plugin-package-fixtures'
+import { manifestFor, packageFixture, catalogueBytes, verifier } from './plugin-package-fixtures'
 
 function modern() {
   const legacy = manifestFor()
@@ -16,10 +16,10 @@ function modern() {
 }
 function check(authors = ['brocrew']) {
   const pkg = packageFixture({ manifest: modern() })
-  const catalogue = signed({ format: 2, entries: [{ ...pkg.release, authors }] })
+  const catalogue = catalogueBytes({ format: 2, entries: [{ ...pkg.release, authors }] })
   return () =>
     verifier()
-      .verifyCatalogue(catalogue.bytes, catalogue.signature)
+      .verifyCatalogue(catalogue.bytes)
       .verifyPackage(pkg.release.id, pkg.release.version, pkg.archive)
 }
 describe('declared package authors', () => {
@@ -43,8 +43,8 @@ describe('declared package authors', () => {
       parsePluginManifest(Buffer.from(JSON.stringify({ ...modern(), authors }))),
     ).toThrow()
   })
-  it('matches the exact declared authors before admitting archive bytes', () => {
-    expect(check(['fictional-publisher'])).toThrow()
+  it('reads authors from the verified manifest when catalogue display authors differ', () => {
+    expect(check(['fictional-publisher'])().manifest.authors).toEqual(['brocrew'])
     expect(check()().manifest.authors).toEqual(['brocrew'])
   })
   it('rejects authorless v2 rows even with a stale high row minimum', () => {

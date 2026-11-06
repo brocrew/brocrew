@@ -18,7 +18,7 @@ import { PLUGIN_PAGE_CHANNEL } from '../src/shared/plugin-page'
 import type { PluginJsonObject, PluginToolCallResult } from '../src/shared/plugin-contract'
 import type { LifecycleWorkspace, WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import { fictionalPublicKey, signed } from './plugin-package-fixtures'
+import { catalogueBytes } from './plugin-package-fixtures'
 import {
   historicalPackage,
   migrationPackages,
@@ -261,10 +261,9 @@ async function fixture(
       lifecycle: {
         root,
         state,
-        pinnedPublicKey: fictionalPublicKey,
         target,
         appVersion: '1.0.0',
-        catalogue: signed({ format: 1, entries: [] }),
+        catalogue: catalogueBytes({ format: 1, entries: [] }),
         names: {},
         deny() {},
         fault: seedLegacy,
@@ -300,10 +299,9 @@ async function fixture(
         path: service.path,
         personKey: '7'.repeat(64),
         projection,
-        pinnedPublicKey: fictionalPublicKey,
         target,
         appVersion: '1.0.0',
-        catalogue: signed({ format: 1, entries: [] }),
+        catalogue: catalogueBytes({ format: 1, entries: [] }),
       })
     } finally {
       observing.mockRestore()
@@ -454,13 +452,7 @@ async function migrateSelected(f: Awaited<ReturnType<typeof fixture>>, format: 1
     archiveSha256: oldPackage.release.archive.sha256,
     manifestSha256: oldPackage.release.manifestSha256,
   })
-  const persisted = await new PluginPackageVault(
-    f.root,
-    fictionalPublicKey,
-    target,
-    undefined,
-    '1.0.0',
-  ).load(oldPackage.release, [])
+  const persisted = await new PluginPackageVault(f.root, target, '1.0.0').load(oldPackage.release)
   expect(persisted.manifest.format).toBe(format)
   expect(persisted.manifest.id).toBe(f.id)
   expect(
