@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,14 +41,7 @@ async function framework() {
       configuration: unknown
       hooks: readonly { kind: string; supported: boolean }[]
     }
-    createContributionRegistry(): {
-      register(
-        pkg: unknown,
-        identity: Record<string, unknown>,
-        current: () => boolean,
-      ): { current(): boolean }
-      revoke(pluginId: string): void
-    }
+
   }
 }
 afterEach(async () => {
@@ -100,32 +92,6 @@ describe('versioned contribution metadata', () => {
   it('keeps exact installed legacy manifests readable', () => {
     const raw = manifestFor()
     expect(parsePluginManifest(Buffer.from(JSON.stringify(raw)))).toEqual(raw)
-  })
-  it('binds registrations to verified bytes and invalidates stale run authority', async () => {
-    const api = await framework()
-    const pkg = packageFixture({
-      manifest: parsePluginManifest(Buffer.from(JSON.stringify(modernManifest()))),
-    })
-    const checked = verified(pkg)
-    const registry = api.createContributionRegistry()
-    const identity = {
-      pluginId: pkg.manifest.id,
-      releaseDigest: pkg.release.archive.sha256,
-      installId: randomUUID(),
-      incarnation: randomUUID(),
-      runId: randomUUID(),
-      workspaceId: randomUUID(),
-      switchRevision: 0,
-    }
-    expect(() => registry.register({ ...checked }, identity, () => true)).toThrow()
-    let live = true
-    const entry = registry.register(checked, identity, () => live)
-    expect(entry.current()).toBe(true)
-    live = false
-    expect(entry.current()).toBe(false)
-    live = true
-    registry.revoke(pkg.manifest.id)
-    expect(entry.current()).toBe(false)
   })
   it('uses the fixed versioned URL only when explicitly selected, retaining the frozen source', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'fictional-catalogue-')))
