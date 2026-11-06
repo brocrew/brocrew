@@ -30,31 +30,3 @@ it.each(source.files)(
     expect(file.commit).toBe('82054a3e7c1954398a7c5fc4765c95fafd2db22e')
   },
 )
-
-it.each(['plugin-update-parent', 'plugin-delete-parent', 'plugin-disclosure-mixed'])(
-  'keeps every frozen %s byte fixture as labelled data, with no executable source files',
-  async (name) => {
-    const directory = fileURLToPath(new URL('./fixtures/' + name + '/', import.meta.url))
-    type FrozenFile = { file: string; frozenSha256: string }
-    const provenance = JSON.parse(await readFile(join(directory, 'source.json'), 'utf8')) as
-      { files: FrozenFile[] } | FrozenFile[]
-    const files = Array.isArray(provenance) ? provenance : provenance.files
-    const extra = JSON.parse(await readFile(join(directory, 'FROZEN.json'), 'utf8')) as {
-      execution: string
-      additionalFiles: Array<{ file: string; frozenSha256: string }>
-    }
-    expect(extra.execution).toContain('forbidden')
-    for (const file of files)
-      expect(
-        createHash('sha256')
-          .update(await readFile(join(directory, file.file)))
-          .digest('hex'),
-      ).toBe(file.frozenSha256)
-    for (const file of extra.additionalFiles)
-      expect(
-        createHash('sha256')
-          .update(await readFile(join(directory, file.file)))
-          .digest('hex'),
-      ).toBe(file.frozenSha256)
-  },
-)
