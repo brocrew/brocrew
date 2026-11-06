@@ -1,3 +1,6 @@
+import { EventEmitter } from 'node:events'
+import { registerPluginSettings } from '../src/main/plugins/settings'
+import type { PluginSettingsReply } from '../src/shared/plugin-settings'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preparePluginNodeRuntime, runtimeFiles } from '../src/main/plugins/node-runtime'
@@ -49,4 +52,23 @@ export async function chromeSmokeFiles(config: { root: string; resources: string
     { mode: 0o600 },
   )
   return { root, workspace, browser, data, kept, download }
+}
+
+export function settingsHandlerFixture(client: Parameters<typeof registerPluginSettings>[2]) {
+  const window = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    webContents: Object.assign(new EventEmitter(), { mainFrame: {}, send() {} }),
+  })
+  let handler!: (event: unknown, input: unknown) => Promise<PluginSettingsReply>
+  registerPluginSettings(
+    {
+      handle(_channel: string, callback: typeof handler) {
+        handler = callback
+      },
+    } as never,
+    () => window as never,
+    client,
+  )
+  const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+  return { handler, event }
 }

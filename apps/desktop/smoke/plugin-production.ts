@@ -1,10 +1,7 @@
-import { chromeSmokeFiles, waitForProof } from './chrome-smoke-fixtures'
+import { chromeSmokeFiles, waitForProof, settingsHandlerFixture } from './chrome-smoke-fixtures'
 // Offline scratch proof only: an unsigned fictional repo list, actual Chrome package, inert browser.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { EventEmitter } from 'node:events'
-import { registerPluginSettings } from '../src/main/plugins/settings'
-import type { PluginSettingsReply } from '../src/shared/plugin-settings'
 import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -78,21 +75,7 @@ export async function proof(config: {
     assert.notEqual(servicePid, process.pid)
     // The actual Settings handler, with an explicitly inert main-window identity. No Electron
     // window is opened; the verified page uses the real package MCP tools below.
-    const window = Object.assign(new EventEmitter(), {
-      isDestroyed: () => false,
-      webContents: Object.assign(new EventEmitter(), { mainFrame: {}, send() {} }),
-    })
-    let handler!: (event: unknown, input: unknown) => Promise<PluginSettingsReply>
-    registerPluginSettings(
-      {
-        handle(_channel: string, callback: typeof handler) {
-          handler = callback
-        },
-      } as never,
-      () => window as never,
-      client,
-    )
-    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const { handler, event } = settingsHandlerFixture(client)
     assert.equal((await client.catalogue())[0]?.state, 'Available')
     const inspection = await handler(event, { kind: 'inspect', source: config.archive })
     if (!inspection.ok || !('inspection' in inspection) || !inspection.inspection)
