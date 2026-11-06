@@ -1,3 +1,5 @@
+import { withFixtureDeadline } from './helpers/fixture-deadline'
+import { fictionalMcpPackage } from './helpers/fictional-mcp-package'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
@@ -19,7 +21,6 @@ import type {
   openManagedPluginRoute,
 } from '../src/main/plugins/managed-transport'
 import type { createPluginNodeHost, PluginNodeProcess } from '../src/main/plugins/node-host'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import {
   pluginWorkspaceIdentity,
   PluginWorkspaceLease,
@@ -32,7 +33,7 @@ import {
   fixture,
   projection,
 } from './plugin-lifecycle-fixtures'
-import { catalogueBytes, tar } from './plugin-package-fixtures'
+import { catalogueBytes } from './plugin-package-fixtures'
 
 const routeFactory = vi.hoisted(() => ({
   observe: undefined as
@@ -61,17 +62,7 @@ const closers: Array<() => Promise<unknown>> = []
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
 // This bounds a hung test fixture; it does not set a product timeout.
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Joint close timed out: ${label}`)), 4000)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return withFixtureDeadline(work, 4000, () => new Error(`Joint close timed out: ${label}`))
 }
 
 afterEach(async () => {
@@ -101,56 +92,14 @@ afterEach(async () => {
 })
 
 function genericPackage(id: string) {
-  const target = {
-    os: process.platform as 'darwin' | 'linux' | 'win32',
-    cpu: process.arch as 'arm64' | 'x64',
-  }
-  const tools = [{ name: tool, inputSchema: { type: 'object' as const } }]
-  const files = new Map([
-    ['main.cjs', Buffer.from('// Fictional controlled child; SDK peer supplies MCP.')],
-    ['tools.json', Buffer.from(JSON.stringify({ tools }))],
-  ])
-  const manifest = {
-    format: 3,
+  return fictionalMcpPackage({
     id,
-    name: id,
-    version: '1.0.0',
     description: 'Gather fictional petals.',
-    authors: ['Fictional Gardeners'],
-    platforms: [target],
-    permissions: { description: 'Gather fictional petals.' },
-    files: [...files].map(([path, bytes]) => ({
-      path,
-      bytes: bytes.length,
-      sha256: pluginSha256(bytes),
-    })),
-    runtime: { kind: 'node', entry: 'main.cjs' },
-    mcp: { transport: 'stdio' },
-    tools: { source: 'mcp', inventory: 'tools.json' },
-    lifecycle: { stop: { signal: 'SIGTERM' }, dataOnRemove: 'keep' },
-    data: { schema: 1 },
-  }
-  const archive = tar([
-    { path: 'plugin.json', body: Buffer.from(JSON.stringify(manifest)) },
-    ...[...files].map(([path, body]) => ({ path, body })),
-  ])
-  return {
-    archive,
-    tools,
-    release: {
-      id,
-      version: '1.0.0',
-      sourceCommit: 'f'.repeat(40),
-      platforms: [target],
-      archive: {
-        url: `https://plugins.example.invalid/${id}.tar`,
-        size: archive.length,
-        sha256: pluginSha256(archive),
-        compression: 'tar',
-      },
-      manifestSha256: pluginSha256(Buffer.from(JSON.stringify(manifest))),
-    },
-  }
+    permissionDescription: 'Gather fictional petals.',
+    runtimeSource: '// Fictional controlled child; SDK peer supplies MCP.',
+    tools: [{ name: tool, inputSchema: { type: 'object' } }],
+    dataOnRemove: 'keep',
+  })
 }
 
 async function accepted(

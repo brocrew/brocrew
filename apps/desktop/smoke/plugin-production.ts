@@ -1,10 +1,12 @@
+import {
+  chromeSmokeFiles,
+  waitForProof,
+  settingsHandlerFixture,
+  packagePageReader,
+} from './chrome-smoke-fixtures'
 // Offline scratch proof only: an unsigned fictional repo list, actual Chrome package, inert browser.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
-import { EventEmitter } from 'node:events'
-import { registerPluginSettings } from '../src/main/plugins/settings'
-import type { PluginSettingsReply } from '../src/shared/plugin-settings'
-import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
+import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   PluginSupervisorAttachment,
@@ -12,62 +14,19 @@ import {
 } from '../src/main/plugins/supervisor/client'
 import { productionPluginController } from '../src/main/plugins/production'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
-import { preparePluginNodeRuntime, runtimeFiles } from '../src/main/plugins/node-runtime'
 import { privateChild } from '../src/main/plugins/node-host-files'
 import { liveGroupMembers } from '../resources/plugin-host/process-groups.mjs'
 import { verifyOrdinaryChromeArchive } from './ordinary-chrome-archive'
 import { repoListFor } from '../test/plugin-repo-list-fixtures'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 
-async function wait<T>(read: () => Promise<T>): Promise<T> {
-  for (let i = 0; i < 300; i++) {
-    try {
-      return await read()
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-  }
-  throw new Error('fictional-proof-timeout')
-}
 export async function proof(config: {
   root: string
   resources: string
   archive: string
   list?: string
 }) {
-  await mkdir(config.root, { mode: 0o700 })
-  const root = await privateChild(config.root, 'g'),
-    workspace = await privateChild(config.root, 'workspace')
-  const runtime = await preparePluginNodeRuntime({
-    resourcesRoot: config.resources,
-    durableRoot: join(root, 'runtimes'),
-  })
-  const { node } = await runtimeFiles(runtime)
-  const browser = join(root, 'fake-browser')
-  await writeFile(
-    browser,
-    `#!${node}\nimport fs from 'node:fs';import path from 'node:path';import {spawn} from 'node:child_process';\nconst child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});\nfs.writeFileSync(path.join(process.env.BROCREW_PLUGIN_DATA,'fake-browser.json'),JSON.stringify({pid:process.pid,child:child.pid,serverPid:process.ppid}));\nprocess.on('SIGTERM',()=>{});setInterval(()=>{},1000);\n`,
-    { mode: 0o700 },
-  )
-  const data = await privateChild(root, 'host/data/chrome')
-  await privateChild(data, 'profiles/fir')
-  const kept = join(data, 'profiles/fir/fictional-kept')
-  const download = join(await privateChild(data, 'downloads'), 'fictional-download')
-  await writeFile(download, 'fictional download stays', { mode: 0o600 })
-  await writeFile(kept, 'fictional profile and downloads stay', { mode: 0o600 })
-  await writeFile(
-    join(data, 'profiles.json'),
-    JSON.stringify({ profiles: [{ name: 'fir', enabled: true, temporary: false }] }),
-    { mode: 0o600 },
-  )
-  await writeFile(
-    join(data, 'restore.json'),
-    JSON.stringify({
-      savedAt: new Date().toISOString(),
-      profiles: [{ name: 'fir', urls: ['https://example.invalid/fictional'] }],
-    }),
-    { mode: 0o600 },
-  )
+  const { root, workspace, browser, data, kept, download } = await chromeSmokeFiles(config)
   const compression = config.archive.endsWith('.gz') ? 'tar.gz' : 'tar'
   const checked = verifyOrdinaryChromeArchive(await readFile(config.archive), compression)
   assert.equal(checked.verified.manifest.format, 3)
@@ -104,7 +63,7 @@ export async function proof(config: {
     })
     assert.equal(await client.ready!(), true)
     assert.equal(client.available!(), true)
-    const launchDirectory = await wait(async () => {
+    const launchDirectory = await waitForProof(async () => {
       for (const name of await readdir(join(root, 'supervisor-launches'))) {
         const path = join(root, 'supervisor-launches', name)
         try {
@@ -120,21 +79,7 @@ export async function proof(config: {
     assert.notEqual(servicePid, process.pid)
     // The actual Settings handler, with an explicitly inert main-window identity. No Electron
     // window is opened; the verified page uses the real package MCP tools below.
-    const window = Object.assign(new EventEmitter(), {
-      isDestroyed: () => false,
-      webContents: Object.assign(new EventEmitter(), { mainFrame: {}, send() {} }),
-    })
-    let handler!: (event: unknown, input: unknown) => Promise<PluginSettingsReply>
-    registerPluginSettings(
-      {
-        handle(_channel: string, callback: typeof handler) {
-          handler = callback
-        },
-      } as never,
-      () => window as never,
-      client,
-    )
-    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const { handler, event } = settingsHandlerFixture(client)
     assert.equal((await client.catalogue())[0]?.state, 'Available')
     const inspection = await handler(event, { kind: 'inspect', source: config.archive })
     if (!inspection.ok || !('inspection' in inspection) || !inspection.inspection)
@@ -148,31 +93,7 @@ export async function proof(config: {
     const screen = await client.screen('chrome')
     assert.equal(screen.verified.manifest.format, 3)
     assert.equal(screen.verified.manifest.id, 'chrome')
-    const call = async (
-      tool: string,
-      args: import('../src/shared/plugin-contract').PluginJsonObject,
-    ) => {
-      const result = await screen.tools.callTool(
-        tool,
-        args,
-        randomUUID(),
-        new AbortController().signal,
-      )
-      assert.equal(result.status, 'result')
-      if (result.status !== 'result') throw new Error('Actual package transport failed')
-      return result.result
-    }
-    const read = async () => {
-      const result = await call('configuration_snapshot', {})
-      assert.notEqual(result.isError, true)
-      const text = result.content.find(
-        (value) =>
-          value && typeof value === 'object' && !Array.isArray(value) && value.type === 'text',
-      )
-      if (!text || typeof text !== 'object' || Array.isArray(text) || typeof text.text !== 'string')
-        throw new Error('Actual package snapshot missing')
-      return JSON.parse(text.text) as { profiles: Array<{ name: string; enabled: boolean }> }
-    }
+    const { call, read } = packagePageReader(screen)
     const snapshot = await read()
     assert.equal(
       snapshot.profiles.some((one) => one.name === 'fir'),
@@ -196,7 +117,7 @@ export async function proof(config: {
       true,
     )
 
-    const ids = await wait(
+    const ids = await waitForProof(
       async () =>
         JSON.parse(await readFile(join(data, 'fake-browser.json'), 'utf8')) as {
           pid: number
@@ -239,7 +160,7 @@ export async function proof(config: {
     } finally {
       ownerStorage.close()
     }
-    await wait(async () => {
+    await waitForProof(async () => {
       assert.throws(() => process.kill(servicePid, 0))
       return true
     })
