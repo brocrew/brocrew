@@ -306,11 +306,12 @@ it('returns committed cards and independent A metadata while B actual vault read
 
 it('uses already-running verified package facts immediately without a second metadata load', async () => {
   const h = await setup()
-  await h.f.controller.reconcileConsumer(h.f.handle, h.f.local.sink)
+  await h.f.controller.detach(h.f.handle)
+  const handle = await h.f.controller.attach(h.f.local.sink)
   await bounded(
     vi.waitFor(() => {
-      expect(h.f.controller.contributions(h.f.handle, A).current()).toBe(true)
-      expect(h.f.controller.contributions(h.f.handle, B).current()).toBe(true)
+      expect(h.f.controller.contributions(handle, A).current()).toBe(true)
+      expect(h.f.controller.contributions(handle, B).current()).toBe(true)
     }),
     'running public contribution readiness',
   )

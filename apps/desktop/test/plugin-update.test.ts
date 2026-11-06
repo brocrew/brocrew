@@ -20,10 +20,10 @@ import { observeInstalled } from './plugin-installed-observation'
 import { LifecycleEffects } from '../src/main/plugins/lifecycle/files'
 import { PluginProfileLedger as HistoricalLedger } from './fixtures/plugin-encoder-820/profile-ledger'
 
-const receiptSubscriptions = new Set<() => void>()
+const bindingSubscriptions = new Set<() => void>()
 afterEach(async () => {
-  for (const stop of receiptSubscriptions) stop()
-  receiptSubscriptions.clear()
+  for (const stop of bindingSubscriptions) stop()
+  bindingSubscriptions.clear()
   await cleanupLifecycleFixtures()
   vi.unstubAllGlobals()
 })
@@ -49,12 +49,12 @@ async function accepted(
   const stop = controller.onHostChanged((changed) => {
     if (changed === workspaceId) check()
   })
-  receiptSubscriptions.add(stop)
+  bindingSubscriptions.add(stop)
   try {
     check()
     await ready
   } finally {
-    receiptSubscriptions.delete(stop)
+    bindingSubscriptions.delete(stop)
     stop()
   }
 }
@@ -122,7 +122,10 @@ describe.skipIf(process.platform === 'win32')(
         enabled: true,
       })
       const other = projection(f.events)
-      await f.controller.attach(other.sink)
+      const otherHandle = await f.controller.attach(other.sink)
+      await accepted(f.controller, otherHandle, 'whatsapp', before.installId)
+      const oldAttachment = f.controller.agentAttachments(other.sink.workspaceId)[0]!
+      expect(oldAttachment.current()).toBe(true)
       await f.offer()
       expect((await f.controller.status()).cards[0]).toMatchObject({
         installedVersion: '0.1.0',
@@ -149,9 +152,12 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.events).not.toContain('remove-code')
       expect(fetch).not.toHaveBeenCalled()
       expect(f.controller.admitted(f.handle, 'whatsapp', before.installId)).toBe(true)
-      expect(f.state.projections(other.sink.workspaceId)[0]).toMatchObject({
-        incarnation: after.incarnation,
-      })
+      await accepted(f.controller, otherHandle, 'whatsapp', after.installId)
+      const attachment = f.controller.agentAttachments(other.sink.workspaceId)[0]!
+      expect(attachment.installation.incarnation).toBe(after.incarnation)
+      expect(attachment.current()).toBe(true)
+      expect(attachment.runId).not.toBe(oldAttachment.runId)
+      expect(oldAttachment.current()).toBe(false)
       expect((await f.controller.status()).cards[0]?.updateVersion).toBeUndefined()
       const starts = f.starts()
       await f.controller.update(f.handle, 'whatsapp', operationId)
@@ -171,7 +177,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
       expect(fetch).not.toHaveBeenCalled()
     })
-    it.each(['staged', 'prepared', 'ready', 'receipted', 'activated'] as const)(
+    it.each(['staged', 'prepared', 'ready', 'activated'] as const)(
       'recovers after %s to one complete version without touching login or settings',
       async (point) => {
         const f = await setup()
@@ -206,9 +212,6 @@ describe.skipIf(process.platform === 'win32')(
           configRevision: before.configRevision,
           release: { version: point === 'staged' ? '0.1.0' : '0.1.3' },
         })
-        expect(state.matchesProjection(local.rows.get('whatsapp'), local.sink.workspaceId)).toBe(
-          true,
-        )
         expect(recovered.admitted(handle, 'whatsapp', before.installId)).toBe(true)
         expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
         expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')

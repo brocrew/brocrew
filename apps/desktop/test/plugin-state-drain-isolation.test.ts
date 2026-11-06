@@ -295,48 +295,6 @@ it('drain waits for removeData already in flight but refuses the subsequent comm
   expect(removeData).toHaveBeenCalledOnce()
   expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(selected)
 })
-it('a held consumer acknowledgement cannot retain drain or start deletion after closing', async () => {
-  const { f, owner, removeCode, removeData } = await removalFixture()
-  const entered = deferred<void>(),
-    ack = deferred<void>()
-  releases.push(() => ack.resolve())
-  f.local.sink.revoke = vi.fn(async () => {
-    entered.resolve()
-    await ack.promise
-    return true
-  })
-  const write = vi.spyOn(LifecycleEffects.prototype, 'write')
-  const operation = randomUUID()
-  const removal = f.controller.uninstall(f.handle, B, operation).then(
-    () => true,
-    () => false,
-  )
-  await within(
-    Promise.race([
-      entered.promise,
-      removal.then(() => {
-        throw new Error('The removal did not reach consumer revoke')
-      }),
-    ]),
-  )
-  const writes = write.mock.calls.length
-  const selected = await readFile(snapshotPath(join(f.root, 'state')))
-  await within(f.controller.drain())
-  expect(await removal).toBe(false)
-  expect(write).toHaveBeenCalledTimes(writes)
-  expect(removeCode).not.toHaveBeenCalled()
-  expect(removeData).not.toHaveBeenCalled()
-  ack.resolve()
-  await Promise.resolve()
-  expect(write).toHaveBeenCalledTimes(writes)
-  expect(await readFile(snapshotPath(join(f.root, 'state')))).toEqual(selected)
-  expect(await within(owner.shutdown())).toBe(true)
-  await within(owner.closed)
-  const { state } = await recoverController(f)
-  expect(state.operation(operation)?.status).toBe('completed')
-  expect(removeCode).toHaveBeenCalledOnce()
-  expect(removeData).toHaveBeenCalledOnce()
-})
 it('drain retains an already started effect file write and prevents the cleanup call after it', async () => {
   const { f, mcp, owner, removeCode, removeData } = await removalFixture()
   const entered = deferred<void>(),

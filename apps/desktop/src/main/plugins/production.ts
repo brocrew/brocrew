@@ -869,8 +869,6 @@ export function productionPluginController() {
                 },
                 projection: {
                   workspaceId: pluginWorkspaceIdentity(options.workspaceRoot),
-                  async applied() {},
-                  async reconcile() {},
                   async revoke() {
                     return true
                   },

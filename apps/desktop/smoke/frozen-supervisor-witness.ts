@@ -220,9 +220,7 @@ export async function witness(options: {
   let settings: Awaited<ReturnType<typeof connectPluginSettings>> | undefined
   const projection = {
     workspaceId: pluginWorkspaceIdentity(workspace),
-    applied: async () => {},
     revoke: async () => true,
-    reconcile: async () => {},
   }
   const attach = async () => {
     lease = await PluginWorkspaceLease.attach({

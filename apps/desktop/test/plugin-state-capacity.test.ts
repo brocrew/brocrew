@@ -180,7 +180,7 @@ describe('plugin state has no permanent history budget', () => {
     install(f.store)
     expect(f.reopen().exportActivation().entries).toHaveLength(1)
   })
-  it('keeps more than the old plugin and workspace projection capacities', () => {
+  it('keeps more than the old plugin and workspace choice capacities', () => {
     const f = fixture()
     install(f.store)
     const file = snapshotPath(f.root),
@@ -190,11 +190,11 @@ describe('plugin state has no permanent history budget', () => {
       pluginId: 'fictional-bakery-' + index,
     }))
     value.active = value.installations
-    const original = f.store.emptyProjection(randomUUID(), 'fictional-bakery')!
-    value.projections = Array.from({ length: 4100 }, () => ({
-      ...original,
+    value.workspaceEnabled = Array.from({ length: 4100 }, () => ({
       workspaceId: randomUUID(),
       pluginId: 'fictional-bakery-0',
+      enabled: false,
+      revision: 1,
     }))
     writeFileSync(file, JSON.stringify(value))
     const next = f.reopen(),
@@ -202,10 +202,12 @@ describe('plugin state has no permanent history budget', () => {
     next.prepare(input)
     next.complete(input.operationId)
     expect(next.exportActivation().entries).toHaveLength(202)
-    const workspace = randomUUID(),
-      receipt = next.emptyProjection(workspace, 'fictional-bakery')!
-    next.recordProjection(workspace, 'fictional-bakery', receipt)
-    expect(f.reopen().projections(workspace)).toEqual([receipt])
+    const workspace = randomUUID()
+    next.setEnabled(workspace, 'fictional-bakery', false)
+    expect(f.reopen().getEnabled(workspace, 'fictional-bakery')).toEqual({
+      enabled: false,
+      revision: 1,
+    })
   })
   it('does not allocate resolution reservations and leaves an interrupted atomic selection recoverable', () => {
     let armed = false

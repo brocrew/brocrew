@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { packageFixture } from './plugin-package-fixtures'
 import {
   fixture,
@@ -99,12 +98,17 @@ it.each(['install', 'update', 'uninstall'] as const)(
     })
     if (action === 'uninstall') {
       expect(state.exportActivation().entries).toEqual([])
-      expect(f.local.rows.has(manifest.id)).toBe(false)
+      expect(recovered.agentAttachments(f.local.sink.workspaceId)).toEqual([])
     } else {
       expect(state.exportActivation().entries[0]?.incarnation).toBe(
         archived.operation.next?.incarnation,
       )
-      expect(f.local.rows.get(manifest.id)?.installId).toBe(archived.operation.next?.installId)
+      const installId = archived.operation.next!.installId
+      expect(state.currentInstallation(manifest.id)?.installId).toBe(installId)
+      await vi.waitFor(() => {
+        expect(recovered.admitted(nextHandle, manifest.id, installId)).toBe(true)
+        expect(recovered.contributions(nextHandle, manifest.id).current()).toBe(true)
+      })
     }
   },
 )

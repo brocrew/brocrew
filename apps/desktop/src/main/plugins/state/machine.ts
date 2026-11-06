@@ -7,8 +7,6 @@ import {
   type Operation,
   type OperationRequest,
   type ResolutionReservation,
-  type ProjectionReceipt,
-  installationProjection,
   refuseState,
 } from './format'
 
@@ -23,7 +21,6 @@ export interface LifecycleState {
   pending: Operation | null
   reservation: ResolutionReservation | null
   activation: ActivationRef | null
-  projections: Map<string, ProjectionReceipt>
   workspaceEnabled: Map<string, WorkspacePluginChoice>
   workspaceTitlesEnabled: Map<string, WorkspacePluginChoice>
   updateReader: boolean
@@ -41,7 +38,6 @@ export function newLifecycle(): LifecycleState {
     pending: null,
     reservation: null,
     activation: null,
-    projections: new Map(),
     workspaceEnabled: new Map(),
     workspaceTitlesEnabled: new Map(),
     updateReader: false,
@@ -153,9 +149,7 @@ export function foldRecord(state: LifecycleState, record: JournalRecord, _checks
   } else if (event.kind === 'reader-floor') {
     // Reader floors from the old journal carry no policy into the selected format.
   } else if (event.kind === 'projected') {
-    const key = `${event.workspaceId}/${event.pluginId}`
-    if (event.receipt) state.projections.set(key, event.receipt)
-    else state.projections.delete(key)
+    // Historical consumer receipts are ignored.
   } else if (event.kind === 'prepared') {
     const operation = event.operation
     state.pending = operation
@@ -172,17 +166,6 @@ export function foldRecord(state: LifecycleState, record: JournalRecord, _checks
     if (pending.next) {
       const id = pending.next.pluginId
       state.guards.set(id, state.admitted.get(id) ?? { ...pending.next, phase: 'removed' })
-    }
-    for (const workspaceId of pending.request.workspaces ?? []) {
-      const id = pending.request.consent.pluginId!
-      const key = `${workspaceId}/${id}`,
-        current = state.admitted.get(id)
-      if (current)
-        state.projections.set(
-          key,
-          installationProjection(state.rootId, state.epoch, workspaceId, current),
-        )
-      else state.projections.delete(key)
     }
     state.pending = null
     state.reservation = null

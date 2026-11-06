@@ -5,11 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
 import type { PluginDiskOptions } from '../src/main/plugins/state/disk'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import type {
-  LifecycleOptions,
-  WorkspaceProjection,
-  ProjectionReceipt,
-} from '../src/main/plugins/lifecycle/types'
+import type { LifecycleOptions, WorkspaceProjection } from '../src/main/plugins/lifecycle/types'
 import { packageFixture, manifestFor, fictionalPublicKey } from './plugin-package-fixtures'
 import { keepPluginRootPrivate, realPath } from '../src/main/plugins/private-files'
 import { keepToThisUser } from '../src/main/recovery/windows-privacy'
@@ -24,34 +20,16 @@ export function deferred<T>() {
   return { promise, resolve }
 }
 export function projection(events: string[] = []) {
-  const rows = new Map<string, ProjectionReceipt>()
-  let writeFails = false,
-    revokeFails = false
+  let revokeFails = false
   const sink: WorkspaceProjection = {
     workspaceId: randomUUID(),
-    async applied(id, receipt) {
-      events.push('receipt')
-      if (writeFails) {
-        writeFails = false
-        throw new Error('fictional write')
-      }
-      if (receipt) rows.set(id, receipt)
-      else rows.delete(id)
-    },
     async revoke() {
       events.push('revoke')
       return !revokeFails
     },
-    async reconcile(change) {
-      events.push(change.receipt ? 'bind' : 'clear')
-    },
   }
   return {
     sink,
-    rows,
-    failWrite: () => {
-      writeFails = true
-    },
     failRevoke: () => {
       revokeFails = true
     },

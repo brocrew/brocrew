@@ -191,11 +191,12 @@ async function restarted(appVersion: string, empty: boolean) {
     observing.mockRestore()
   }
   recordGuards()
-  // Every attach clears stale workspace consumers, including with admitted releases.
-  // It then rebinds the same authenticated installation; absence must add no revocation.
+  // Catalogue absence does not interrupt the selected running installation.
   const startup = f.events.slice(cutoff)
-  expect(startup.filter((event) => event === 'revoke')).toEqual(['revoke'])
-  expect(startup.slice(startup.indexOf('revoke') + 1)).toContain('bind')
+  const attachment = controller.agentAttachments(local.sink.workspaceId)[0]!
+  expect(attachment.installation.installId).toBe(installedBefore.installId)
+  expect(attachment.current()).toBe(true)
+  expect(startup).not.toContain('revoke')
   expect(
     startup.filter((event) => event === 'deny' || event === 'stop' || event.startsWith('remove')),
   ).toEqual([])
