@@ -1,3 +1,4 @@
+import { admissionWaiter } from './helpers/plugin-admission-waiter'
 import { snapshotPath } from './helpers/plugin-state-snapshot'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -5,44 +6,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { GlobalPluginState } from '../src/main/plugins/state/store'
-import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import type { LifecycleWorkspace } from '../src/main/plugins/lifecycle/types'
 import { cleanupLifecycleFixtures, fixture, projection } from './plugin-lifecycle-fixtures'
 
 const roots: string[] = [],
   stores: GlobalPluginState[] = []
-async function accepted(
-  controller: PluginLifecycleController,
-  handle: LifecycleWorkspace,
-  id: string,
-  installId: string,
-) {
-  const workspaceId = controller.hostWorkspace(handle)
-  let resolve!: () => void, reject!: (error: unknown) => void
-  const ready = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  const check = () => {
-    try {
-      if (controller.admitted(handle, id, installId)) resolve()
-    } catch (error) {
-      reject(error)
-    }
-  }
-  const stop = controller.onHostChanged((changed) => {
-    if (changed === workspaceId) check()
-  })
-  receiptSubscriptions.add(stop)
-  try {
-    check()
-    await ready
-  } finally {
-    receiptSubscriptions.delete(stop)
-    stop()
-  }
-}
 const receiptSubscriptions = new Set<() => void>()
+const accepted = admissionWaiter(receiptSubscriptions)
 afterEach(async () => {
   for (const stop of receiptSubscriptions) stop()
   receiptSubscriptions.clear()

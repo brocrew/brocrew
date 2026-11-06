@@ -1,3 +1,4 @@
+import { admissionWaiter } from './helpers/plugin-admission-waiter'
 import { afterEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -18,38 +19,8 @@ vi.mock('../src/main/plugins/lifecycle/supervisor', () => ({
   createSupervisorLifecycle: seam.start,
 }))
 const closers: Array<() => unknown | Promise<unknown>> = []
-async function accepted(
-  controller: PluginLifecycleController,
-  handle: LifecycleWorkspace,
-  id: string,
-  installId: string,
-) {
-  const workspaceId = controller.hostWorkspace(handle)
-  let resolve!: () => void, reject!: (error: unknown) => void
-  const ready = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  const check = () => {
-    try {
-      if (controller.admitted(handle, id, installId)) resolve()
-    } catch (error) {
-      reject(error)
-    }
-  }
-  const stop = controller.onHostChanged((changed) => {
-    if (changed === workspaceId) check()
-  })
-  receiptSubscriptions.add(stop)
-  try {
-    check()
-    await ready
-  } finally {
-    receiptSubscriptions.delete(stop)
-    stop()
-  }
-}
 const receiptSubscriptions = new Set<() => void>()
+const accepted = admissionWaiter(receiptSubscriptions)
 afterEach(async () => {
   for (const stop of receiptSubscriptions) stop()
   receiptSubscriptions.clear()

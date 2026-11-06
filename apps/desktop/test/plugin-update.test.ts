@@ -1,3 +1,4 @@
+import { admissionWaiter } from './helpers/plugin-admission-waiter'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -21,43 +22,13 @@ import { LifecycleEffects } from '../src/main/plugins/lifecycle/files'
 import { PluginProfileLedger as HistoricalLedger } from './fixtures/plugin-encoder-820/profile-ledger'
 
 const receiptSubscriptions = new Set<() => void>()
+const accepted = admissionWaiter(receiptSubscriptions)
 afterEach(async () => {
   for (const stop of receiptSubscriptions) stop()
   receiptSubscriptions.clear()
   await cleanupLifecycleFixtures()
   vi.unstubAllGlobals()
 })
-async function accepted(
-  controller: PluginLifecycleController,
-  handle: LifecycleWorkspace,
-  id: string,
-  installId: string,
-) {
-  const workspaceId = controller.hostWorkspace(handle)
-  let resolve!: () => void, reject!: (error: unknown) => void
-  const ready = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  const check = () => {
-    try {
-      if (controller.admitted(handle, id, installId)) resolve()
-    } catch (error) {
-      reject(error)
-    }
-  }
-  const stop = controller.onHostChanged((changed) => {
-    if (changed === workspaceId) check()
-  })
-  receiptSubscriptions.add(stop)
-  try {
-    check()
-    await ready
-  } finally {
-    receiptSubscriptions.delete(stop)
-    stop()
-  }
-}
 async function setup(repo = false) {
   const f = await fixture({}, false, 'whatsapp')
   const old = packageFixture({ manifest: { ...f.pkg.manifest, version: '0.1.0' } })
