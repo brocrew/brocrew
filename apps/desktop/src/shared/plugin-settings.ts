@@ -1,10 +1,6 @@
 import type { PackageRef } from './plugin-package'
 import { z } from 'zod'
-export {
-  PLUGIN_SETTINGS_CHANNEL,
-  PLUGIN_SCREEN_CLOSED,
-  PLUGIN_REVIEW_INVALIDATED,
-} from './plugin-settings-channels'
+export { PLUGIN_SETTINGS_CHANNEL, PLUGIN_SCREEN_CLOSED } from './plugin-settings-channels'
 const disclosureDigest = z.string().regex(/^[a-f0-9]{64}$/)
 export const PluginReleaseDetailsSchema = z.strictObject({
   version: z.string(),
@@ -70,11 +66,6 @@ export const PLUGIN_STATES = [
 ] as const
 export type PluginState = (typeof PLUGIN_STATES)[number]
 export type PluginMutationBlocked = 'owner-incompatible' | 'source-mismatch'
-export interface PluginMutationConsent {
-  releaseDigest: string
-  preparation: string
-  displayedDetailsHash?: string
-}
 export const PLUGIN_UNAVAILABLE_REASONS = [
   'storage',
   'catalogue',
@@ -168,8 +159,6 @@ export interface PluginCard {
   /** Installed package is manageable but has no release admitted for this app. */
   updatesUnavailable?: true
   uninstallDeletesData?: boolean
-  preparationRequired?: true
-  mutationBlocked?: PluginMutationBlocked
 }
 /** Normal card actions follow the installed state and selected release. */
 export function pluginMutationAllowed(card: PluginCard, action: 'install' | 'update'): boolean {
@@ -266,7 +255,6 @@ export type PluginSettingsRequest =
   | { kind: 'inspect'; source: string }
   | { kind: 'source'; source: string }
   | { kind: 'uninstall' | 'retry' | 'restart'; id: string }
-  | { kind: 'prepare'; action: 'install' | 'update'; id: string }
   | { kind: 'configure'; id: string; screenId: string; bounds: PluginScreenBounds; viewId?: string }
   | { kind: 'bounds'; bounds: PluginScreenBounds }
   | { kind: 'close' }
@@ -299,6 +287,5 @@ export type PluginSettingsReply =
     }
 export interface PluginsClient {
   request(input: PluginSettingsRequest): Promise<PluginSettingsReply>
-  onReviewInvalidated?(listener: () => void): () => void
   onClosed(listener: (screenId: string) => void): () => void
 }

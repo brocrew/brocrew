@@ -106,8 +106,6 @@ export async function servePersonPluginControl(options: {
     let negotiatedRefusals = false
     const channel = new PersonChannel(
       socket,
-      options.key,
-      '',
       'server',
       async (input) => {
         const request = Request.parse(input)
@@ -349,7 +347,7 @@ export async function connectPersonPluginControl(options: {
     socket.once('connect', () => {
       socket.off('error', failed)
       clearTimeout(timer)
-      resolve(new PersonChannel(socket, options.key, '', 'client', options.handle))
+      resolve(new PersonChannel(socket, 'client', options.handle))
     })
   })
 }

@@ -3,9 +3,6 @@ import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 
 export const OWNER_LIMITS = {
-  /** Legacy lifecycle transport compatibility. The supervisor imposes no packet quota. */
-  packet: Infinity,
-  leases: Infinity,
   heartbeat: 15_000,
   expires: 60_000,
   request: 2_000,
@@ -173,11 +170,11 @@ export class PluginSupervisorError extends Error {
 export function refuse(code: Refusal = 'unavailable', diagnostic?: OwnerDiagnostic): never {
   throw new PluginSupervisorError(code, { diagnostic })
 }
-/** Legacy call shape retained for lifecycle callers; transport is ordinary JSON lines. */
-export function pack(_key: string, _direction: 'request' | 'response', value: unknown): string {
+/** Ordinary correlated JSON lines. */
+export function pack(value: unknown): string {
   return JSON.stringify(value) + '\n'
 }
-export function unpack(_key: string, _direction: 'request' | 'response', bytes: string): unknown {
+export function unpack(bytes: string): unknown {
   return JSON.parse(bytes)
 }
 export function compatible(

@@ -17,7 +17,7 @@ import {
   fixture,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 const A = 'fictional-garden',
   B = 'fictional-moss'
 const gather = { tool: 'gather_petals', arguments: { basket: 'contribution' } }
@@ -88,7 +88,7 @@ async function removalFixture() {
     {
       runtime,
       effectQueue: queue,
-      catalogue: signed({ format: 1, entries: [pkg.release] }),
+      catalogue: catalogueBytes({ format: 1, entries: [pkg.release] }),
       download: async () => pkg.archive,
     },
     false,

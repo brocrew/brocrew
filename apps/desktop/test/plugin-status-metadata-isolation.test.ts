@@ -7,7 +7,7 @@ import type { LifecycleOptions } from '../src/main/plugins/lifecycle/types'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { cleanupLifecycleFixtures, deferred, fixture } from './plugin-lifecycle-fixtures'
-import { signed, tar } from './plugin-package-fixtures'
+import { catalogueBytes, tar } from './plugin-package-fixtures'
 
 const A = 'fictional-garden'
 const B = 'fictional-moss'
@@ -111,7 +111,7 @@ type Package = ReturnType<typeof genericPackage>
 async function setup() {
   const a = genericPackage(A, 'keep')
   const b = genericPackage(B, 'remove')
-  const catalogue = signed({ format: 1, entries: [a.release, b.release] })
+  const catalogue = catalogueBytes({ format: 1, entries: [a.release, b.release] })
   const start = vi.fn<LifecycleOptions['runtime']['start']>(async () => {
     const exited = deferred<void>()
     return {
@@ -133,9 +133,9 @@ async function setup() {
     runtime: { start, removeCode: async () => {}, previousOwnerClean: async () => true },
   })
   closers.push(() => f.controller.drain())
-  const vault = new PluginPackageVault(f.root, f.opts.pinnedPublicKey, a.target)
+  const vault = new PluginPackageVault(f.root, a.target)
   async function stage(pkg: Package) {
-    const checked = await vault.stage(pkg.release, pkg.archive, catalogue, [])
+    const checked = await vault.stage(pkg.release, pkg.archive)
     expect(checked.manifest.format).toBe(3)
     expect(checked.contract.lifecycle.dataOnRemove).toBe(pkg.dataOnRemove)
   }

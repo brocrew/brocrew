@@ -5,10 +5,9 @@ import { pluginContributions } from '../src/main/plugins/contributions'
 import { pluginNodePolicy } from '../src/main/plugins/node-policy'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import {
-  fictionalPublicKey,
   manifestFor,
   packageFixture,
-  signed,
+  catalogueBytes,
   tar,
   verified,
 } from './plugin-package-fixtures'
@@ -134,7 +133,7 @@ describe('generic package declarations', () => {
   it('checks the same minimum application version through direct and catalogue routes', () => {
     const raw = { ...genericManifest(), minAppVersion: '99.0.0' }
     const f = fixture(raw)
-    const catalogue = signed({
+    const catalogue = catalogueBytes({
       format: 2,
       entries: [
         {
@@ -155,12 +154,11 @@ describe('generic package declarations', () => {
     })
     const fromCatalogue = (appVersion?: string) =>
       verifier
-        .createPluginVerifier({
-          pinnedPublicKey: fictionalPublicKey,
+        .createRepoAwarePluginVerifier({
           target,
           appVersion,
         })
-        .verifyCatalogue(catalogue.bytes, catalogue.signature)
+        .verifyCatalogue(catalogue.bytes)
         .verifyPackage(raw.id, raw.version, f.archive)
     for (const appVersion of ['98.9.9', undefined, 'unknown']) {
       expect(() =>

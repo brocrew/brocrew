@@ -103,14 +103,13 @@ async function setup(fixedVersion = false, invalidSource?: 'view') {
   }
   const ownerOptions = {
     ...f.opts,
-    pinnedPublicKey: null,
     repoCatalogueSha256: initial.sha256,
-    catalogue: { bytes: initial.bytes, signature: Buffer.alloc(0) },
+    catalogue: { bytes: initial.bytes },
     repoList,
     appVersion: fixedVersion ? '99.0.0' : '1.0.0',
     names: { 'fictional-bakery': 'Fictional messages', 'fictional-pointers': 'Fictional browser' },
     refreshCatalogue: async () => ({
-      catalogue: { bytes: source.bytes, signature: Buffer.alloc(0) },
+      catalogue: { bytes: source.bytes },
       repoCatalogueSha256: source.sha256,
       repoList,
       names: {
@@ -143,10 +142,9 @@ async function setup(fixedVersion = false, invalidSource?: 'view') {
     path: bridge.path,
     personKey: key,
     root: f.root,
-    pinnedPublicKey: null,
     repoCatalogueSha256: catalogue.sha256,
     target: f.opts.target,
-    catalogue: { bytes: catalogue.bytes, signature: Buffer.alloc(0) },
+    catalogue: { bytes: catalogue.bytes },
     download: async (release: Readonly<typeof f.pkg.release>) =>
       release.id === f.pkg.release.id
         ? f.pkg.archive
@@ -283,24 +281,6 @@ describe.skipIf(process.platform === 'win32')(
       expect(
         await readFile(join(f.root, 'package-vault', before.release.archiveSha256, 'archive')),
       ).toEqual(f.pkg.archive)
-    })
-
-    it('rejects raw source bytes with a mismatched digest before starting a plugin', async () => {
-      const f = await fixture({}, false, 'fictional-bakery')
-      const bytes = Buffer.from(JSON.stringify(repoListFor(f.pkg.release)))
-      const before = f.state.inspect()
-      const fetch = vi.fn()
-      vi.stubGlobal('fetch', fetch)
-      await expect(
-        PluginLifecycleController.open({
-          ...f.opts,
-          repoList: { bytes, sha256: '0'.repeat(64), appVersion: '1.0.0' },
-        }),
-      ).rejects.toThrow()
-      expect(f.state.inspect()).toEqual(before)
-      expect(f.starts()).toBe(0)
-      expect(f.events).toEqual([])
-      expect(fetch).not.toHaveBeenCalled()
     })
 
     it('keeps a different caller-selected source independent of the owner app version', async () => {

@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import PluginsSection from '../../src/renderer/src/components/PluginsSection.vue'
 import { everythingOverTheWire } from '../lib/the-wire'
 import { mount, unmountAll } from './harness'
@@ -42,7 +41,6 @@ function setup(update = false) {
       },
     },
   }
-  const invalidations = new Set<() => void>()
   let fail: 'policy-refused' | 'source-mismatch' | 'network' | undefined
   const request = vi.fn(async (input: PluginSettingsRequest): Promise<PluginSettingsReply> => {
     const value = input
@@ -69,18 +67,11 @@ function setup(update = false) {
   const client: PluginsClient = {
     request,
     onClosed: () => () => {},
-    onReviewInvalidated(listener: () => void) {
-      invalidations.add(listener)
-      return () => invalidations.delete(listener)
-    },
   }
   return {
     client: everythingOverTheWire(client, 'plugins'),
     request,
     ref: inspection.ref,
-    invalidate: () => {
-      for (const f of invalidations) f()
-    },
     fail: (code: NonNullable<typeof fail>) => {
       fail = code
     },
@@ -134,20 +125,6 @@ it.each([false, true])(
     expect(calls.slice(inspectIndex + 1, commitIndex).some((x) => x.kind === 'close')).toBe(false)
   },
 )
-it('removes displayed package details on invalidation and never auto-inspects again', async () => {
-  const f = setup(),
-    m = mount(PluginsSection, { client: f.client })
-  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
-  m.q('plugin-review-install').click()
-  await vi.waitFor(() => expect(m.all('plugin-review-details')).toHaveLength(1))
-  f.invalidate()
-  await nextTick()
-  expect(m.all('plugin-review-details')).toHaveLength(0)
-  expect(
-    f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'inspect'),
-  ).toHaveLength(1)
-  expect(f.request.mock.calls.some(([x]) => (x as { kind: string }).kind === 'install')).toBe(false)
-})
 it.each(['policy-refused', 'source-mismatch', 'network'] as const)(
   'shows honest %s words and refreshes without resending',
   async (cause) => {
