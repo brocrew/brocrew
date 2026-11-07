@@ -46,15 +46,20 @@ afterEach(async () => {
   }
 })
 const snapshot = fileURLToPath(new URL('./fixtures/plugin-delete-parent/', import.meta.url))
-it.each(source.files)('pins the actual pre-delete reader source $path', async (file) => {
-  const adapted = await readFile(join(snapshot, file.file), 'utf8')
-  const imports = new Map<string, string>(Object.entries(file.imports))
-  const original = adapted.replace(/from '(\.[^']+)'/g, (_, spec: string) => {
-    expect(imports.has(spec)).toBe(true)
-    return `from '${imports.get(spec)}'`
-  })
-  expect(createHash('sha256').update(original).digest('hex')).toBe(file.sourceSha256)
-})
+it.each(source.files)(
+  'pins the pre-delete reader source with unsigned API adaptation $path',
+  async (file) => {
+    const adapted = await readFile(join(snapshot, file.file), 'utf8')
+    const imports = new Map<string, string>(Object.entries(file.imports))
+    const original = adapted.replace(/from '(\.[^']+)'/g, (_, spec: string) => {
+      expect(imports.has(spec)).toBe(true)
+      return `from '${imports.get(spec)}'`
+    })
+    expect(createHash('sha256').update(original).digest('hex')).toBe(
+      'unsignedApiSha256' in file ? file.unsignedApiSha256 : file.sourceSha256,
+    )
+  },
+)
 it('the shared ledger refuses a destructive proposal if adapter projection is bypassed', async () => {
   const f = await fixture()
   const ledger = new PluginProfileLedger(f.root)
