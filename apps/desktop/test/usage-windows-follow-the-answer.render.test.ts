@@ -12,8 +12,10 @@ vi.mock('../src/renderer/src/composables/useMinuteClock', () => ({
 }))
 vi.mock('../src/renderer/src/composables/useWhoCalledWhom', () => ({
   useWhoCalledWhom: () => ({
-    forest: { value: null }, runningConversations: { value: null },
-    processMemory: { value: new Map() }, memoryUnmeasured: { value: null },
+    forest: { value: null },
+    runningConversations: { value: null },
+    processMemory: { value: new Map() },
+    memoryUnmeasured: { value: null },
   }),
 }))
 
@@ -30,7 +32,10 @@ it('distinguishes no answer, an omitted window, and reported unknown or zero amo
   expect(out.cells.value.find((cell) => cell.key === 'claude-5h')?.value).toBeNull()
 
   const reading = (word: string, usedPercent: number | null) => ({
-    window: 'fictional native window', usedPercent, at: 0, resetsAt: null,
+    window: 'fictional native window',
+    usedPercent,
+    at: 0,
+    resetsAt: null,
     period: { word, durationMs: null, bucket: false, bucketName: null },
   })
   usage.value = { claude: [reading('weekly', 61)], codex: [] }

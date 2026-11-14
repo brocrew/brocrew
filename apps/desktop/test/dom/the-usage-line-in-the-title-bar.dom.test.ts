@@ -113,9 +113,7 @@ describe('the usage line', () => {
 
   it('an answered empty window list does not manufacture usage placeholders', async () => {
     const m = await bar({ claude: [], codex: [] })
-    expect((m.q('app-usage').textContent ?? '').trim()).toBe(
-      '? agents · ?',
-    )
+    expect((m.q('app-usage').textContent ?? '').trim()).toBe('? agents · ?')
   })
 
   it.each(['omitted', 'unknown', 'populated'] as const)(
@@ -123,13 +121,16 @@ describe('the usage line', () => {
     async (state) => {
       const usage: Usage = {
         ...READ,
-        claude: state === 'omitted'
-          ? READ.claude.slice(1)
-          : READ.claude.map((reading) => ({
-              ...reading,
-              usedPercent: state === 'unknown' && reading.period?.word === '5-hour'
-                ? null : reading.usedPercent,
-            })),
+        claude:
+          state === 'omitted'
+            ? READ.claude.slice(1)
+            : READ.claude.map((reading) => ({
+                ...reading,
+                usedPercent:
+                  state === 'unknown' && reading.period?.word === '5-hour'
+                    ? null
+                    : reading.usedPercent,
+              })),
       }
       const m = await bar(usage)
       const line = m.q('app-usage')

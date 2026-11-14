@@ -6,7 +6,9 @@ import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 scene('usage-omission', async (stage) => {
   const now = Date.now()
   const reading = (word: string, usedPercent: number | null) => ({
-    window: word, usedPercent, at: now,
+    window: word,
+    usedPercent,
+    at: now,
     resetsAt: now + (word === '5-hour' ? 3 : 48) * 3_600_000,
     period: { word, durationMs: null, bucket: false, bucketName: null },
   })
@@ -25,7 +27,11 @@ scene('usage-omission', async (stage) => {
         onProvidersChanged: () => () => {},
       },
     }
-    const mounted = stage.mount(AppTitleBar, { info: null, error: null, style: { width: '100%' } }, { height: 32 })
+    const mounted = stage.mount(
+      AppTitleBar,
+      { info: null, error: null, style: { width: '100%' } },
+      { height: 32 },
+    )
     await settle()
     mounted.q('app-usage').click()
     await settle()
