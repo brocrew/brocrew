@@ -75,7 +75,7 @@ scene('usage-button', async (stage) => {
       if (after) {
         // Proposed label and affordance only, on the real native-popover trigger.
         trigger.textContent = 'Usage ▾'
-        trigger.style.cssText = 'height:24px;padding:0 9px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel-2);font-weight:600;cursor:pointer;flex:none'
+        Object.assign(trigger.style, { height: '24px', padding: '0 9px', border: '1px solid var(--line-strong)', borderRadius: '6px', background: 'var(--panel-2)', fontWeight: '600', cursor: 'pointer', flex: 'none' })
       }
       trigger.click()
       await settle()
