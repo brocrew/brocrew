@@ -327,14 +327,16 @@ describe('the shelf says each provider’s usage', () => {
     expect(text(cell)).not.toContain(exact)
   })
 
-  it('🔴 every value line is one weight, read or not', async () => {
+  it('read value lines keep one weight when another provider reports no windows', async () => {
     const now = Date.now()
     const m = await shelf({ claude: [], codex: both(now).codex.slice(0, 2) })
     const values = cells(m).map((cell) => cell.querySelector('.fact-value') as HTMLElement)
-    expect(values).toHaveLength(4)
-    // Codex's 5-hour cell is drawn here because a reading for it arrived.
-    // The mix: Claude's two cells unread, Codex's read.
-    expect(values.filter((el) => el.dataset['cy'] === 'shelf-missing')).toHaveLength(2)
+    expect(values).toHaveLength(2)
+    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual([
+      'shelf-usage-codex-5h',
+      'shelf-usage-codex-week',
+    ])
+    expect(m.all('shelf-missing')).toHaveLength(0)
     const weights = values.map((el) => getComputedStyle(el).fontWeight)
     expect(new Set(weights).size, `weights ${weights.join(', ')}`).toBe(1)
     // ⚑ The control: the reading can tell weights apart — the line that opens the cards is heavier.
@@ -344,13 +346,17 @@ describe('the shelf says each provider’s usage', () => {
   it('⚑ a usage notice reads the readings again; nothing polls', async () => {
     const now = Date.now()
     const m = await shelf({ claude: [], codex: [] })
-    expect(m.all('shelf-missing')).toHaveLength(3)
+    expect(cells(m)).toHaveLength(0)
     current = both(now)
     // ⛔ The control: nothing moves without a notice.
     await new Promise((done) => setTimeout(done, 50))
-    expect(m.all('shelf-missing')).toHaveLength(3)
+    expect(cells(m)).toHaveLength(0)
     told!({ what: 'usage', provider: 'claude' })
     await settled()
+    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual(
+      CELLS.map((key) => `shelf-usage-${key}`),
+    )
+    expect(text(m.q('shelf-usage-claude-5h'))).toContain('28%')
     expect(m.all('shelf-missing')).toHaveLength(0)
   })
 })
