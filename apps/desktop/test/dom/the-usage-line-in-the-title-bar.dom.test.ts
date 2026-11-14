@@ -111,12 +111,45 @@ describe('the usage line', () => {
     expect(line.title).toContain('Codex weekly usage: 35% used')
   })
 
-  it('⚑ before anything is read it says so with a question mark, and keeps every window', async () => {
+  it('an answered empty window list does not manufacture usage placeholders', async () => {
     const m = await bar({ claude: [], codex: [] })
     expect((m.q('app-usage').textContent ?? '').trim()).toBe(
-      'Claude 5h ? · week ? · Codex week ? · ? agents · ?',
+      '? agents · ?',
     )
   })
+
+  it.each(['omitted', 'unknown', 'populated'] as const)(
+    'the title and its popover preserve the provider’s %s 5-hour window',
+    async (state) => {
+      const usage: Usage = {
+        ...READ,
+        claude: state === 'omitted'
+          ? READ.claude.slice(1)
+          : READ.claude.map((reading) => ({
+              ...reading,
+              usedPercent: state === 'unknown' && reading.period?.word === '5-hour'
+                ? null : reading.usedPercent,
+            })),
+      }
+      const m = await bar(usage)
+      const line = m.q('app-usage')
+      line.click()
+      await nextTick()
+      expect(m.q('app-usage-cards').matches(':popover-open')).toBe(true)
+      expect(line.textContent).toContain('week 61%')
+      expect(line.textContent).toContain('Codex week 35%')
+      if (state === 'omitted') {
+        expect(line.textContent).not.toContain('5h')
+        expect(line.title).not.toContain('5-hour')
+        expect(m.all('shelf-usage-claude-5h')).toHaveLength(0)
+      } else {
+        expect(line.textContent).toContain(state === 'unknown' ? '5h ?' : '5h 28%')
+        expect(m.q('shelf-usage-claude-5h').textContent).toContain(
+          state === 'unknown' ? 'Amount not said' : '28%',
+        )
+      }
+    },
+  )
 
   it('⛔ it can be pressed inside the bar the window is moved by', async () => {
     const m = await bar(READ)

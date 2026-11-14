@@ -34,9 +34,8 @@ const WINDOWS = [
 const PROVIDERS = SUPPORTED_PROVIDERS
 
 /**
- * The windows each provider's cells wait for before any reading has arrived. A window left out is
- * one that provider no longer reports: it gets no "Not read yet" cell, and is drawn only if a
- * reading for it does arrive.
+ * The windows the cells wait for before the first answer. Once an answer arrives, only
+ * windows present in that answer are drawn, including readings whose amount is not yet said.
  */
 const AWAITED = providerRecord<readonly string[]>(
   (provider) => providerDescriptor(provider).usageWindows,
@@ -121,7 +120,8 @@ export function useUsageCells(
         provider,
         windows: WINDOWS.flatMap(({ word, short }) => {
           const reading = readingIn(readings, word)
-          if (reading === null && !AWAITED[provider].includes(word)) return []
+          if (reading === null && (usage.value !== null || !AWAITED[provider].includes(word)))
+            return []
           return [{ word, short, reading }]
         }),
       }

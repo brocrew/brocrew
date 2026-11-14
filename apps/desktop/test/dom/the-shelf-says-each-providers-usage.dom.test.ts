@@ -210,20 +210,14 @@ describe('the shelf says each provider’s usage', () => {
     expect(await steadyHeight(b.q('shelf-settings'))).toBeCloseTo(height, 1)
   })
 
-  it('🔴 an unread window stays unread, with no age and no title — and a read one beside it does not', async () => {
-    const now = Date.now()
-    const m = await shelf({ claude: both(now).claude, codex: [] })
-    for (const [key, label] of [['codex-week', 'Codex · week']] as const) {
-      const cell = m.q(`shelf-usage-${key}`)
-      expect(text(cell.querySelector('.usage-label')!)).toBe(label)
-      expect(text(cell.querySelector('[data-cy="shelf-missing"]')!)).toBe('Not read yet')
-      expect(cell.querySelector('[data-cy="shelf-usage-age"]')).toBeNull()
-      expect(cell.hasAttribute('title')).toBe(false)
-      expect(cell.getAttribute('aria-label')).toMatch(/not read yet$/)
-    }
-    // ⚑ The control, in the same mount: Claude's cells are read.
-    expect(m.q('shelf-usage-claude-5h').querySelector('[data-cy="shelf-missing"]')).toBeNull()
-    expect(m.all('shelf-missing')).toHaveLength(1)
+  it('an answered provider with no windows contributes no unread placeholder', async () => {
+    const m = await shelf({ claude: both(Date.now()).claude, codex: [] })
+    expect(m.all('shelf-usage-codex-5h')).toHaveLength(0)
+    expect(m.all('shelf-usage-codex-week')).toHaveLength(0)
+    expect(m.all('shelf-missing')).toHaveLength(0)
+    // Read windows beside the omission retain their actual values.
+    expect(text(m.q('shelf-usage-claude-5h'))).toContain('28%')
+    expect(text(m.q('shelf-usage-claude-week'))).toContain('61%')
   })
 
   it('🔴 a provider that reported only its weekly window draws that one cell, and no 5-hour one', async () => {
@@ -247,20 +241,12 @@ describe('the shelf says each provider’s usage', () => {
     ).not.toContain('Not read yet')
   })
 
-  it('🔴 Codex draws no 5-hour cell before a reading; Claude, with no reading yet, still says both are not read yet', async () => {
+  it('an answered empty list leaves the two totals without invented usage cells', async () => {
     const m = await shelf({ claude: [], codex: [] })
-    expect(m.all('shelf-usage-codex-5h')).toHaveLength(0)
-    expect(cells(m).map((cell) => cell.dataset['cy'])).toEqual([
-      'shelf-usage-claude-5h',
-      'shelf-usage-claude-week',
-      'shelf-usage-codex-week',
-    ])
-    for (const key of ['claude-5h', 'claude-week', 'codex-week']) {
-      expect(text(m.q(`shelf-usage-${key}`).querySelector('[data-cy="shelf-missing"]')!)).toBe(
-        'Not read yet',
-      )
-    }
-    expect(m.all('shelf-missing')).toHaveLength(3)
+    expect(cells(m)).toHaveLength(0)
+    expect(m.all('shelf-missing')).toHaveLength(0)
+    expect(m.all('shelf-usage-agents')).toHaveLength(1)
+    expect(m.all('shelf-usage-memory')).toHaveLength(1)
   })
 
   it('⚑ the control: a 5-hour reading from Codex is drawn, so a real reading is never lost', async () => {
