@@ -9,7 +9,7 @@ import { Worker } from 'node:worker_threads'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { inspectCompaction } from '../src/main/db/workspace-compaction'
+import { inspectCompaction } from '../src/main/database'
 import { eventTrimWriter, type EventTrimResult } from '../src/main/db/event-retention'
 import { committedChangesOf, type Committed } from '../src/main/db/committed-changes'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
@@ -613,11 +613,11 @@ describe('the recovery copy is checked off the main thread', () => {
       Number(db.pragma('page_count', { simple: true })) *
       Number(db.pragma('page_size', { simple: true }))
 
-    it('inspects a large loose file without rewriting it', () => {
+    it('inspects a large loose file without rewriting it', async () => {
       const { file, db } = aLooseDatabase()
       try {
         const before = fileBytes(db)
-        const facts = inspectCompaction(file)!
+        const facts = (await inspectCompaction(file))!
         expect(facts.eligible).toBe(true)
         expect(facts.bytes).toBe(before)
         expect(facts.keptBytes).toBeLessThan(before / 2)
