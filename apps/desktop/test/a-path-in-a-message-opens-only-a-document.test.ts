@@ -27,7 +27,7 @@ import {
 } from '../src/main/message-paths'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import type { ClosableHistoryReader } from '../src/main/recovery/history-reader'
+import type { RecoveryHistory } from '../src/main/database'
 import { createRecoveryCalls } from '../src/main/recovery/window-calls'
 import {
   RECOVERY_CHANNELS,
@@ -445,11 +445,11 @@ describe('the recovery window: a restored copy’s paths are read and shown, nev
     return createRecoveryCalls({
       service: createFakeRecoveryService({ inspect: verdict }),
       verdict,
-      openReader: (): ClosableHistoryReader => ({
+      openReader: (): RecoveryHistory => ({
         conversations: () => Promise.resolve([]),
         transcript: () => Promise.resolve([]),
         workingFolder: (id) => Promise.resolve(id === 'conversation-1' ? work : null),
-        close: () => {},
+        close: async () => {},
       }),
       zone: () => null,
       sendVerdict: () => {},

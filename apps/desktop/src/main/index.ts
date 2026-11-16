@@ -190,7 +190,7 @@ import {
   type WorkingOn,
 } from './recovery/coordinator'
 import { buildLineage, type BuildMigration } from './recovery/database-facts'
-import { createHistoryReader } from './recovery/history-reader'
+import { createHistoryReader } from './database'
 import {
   CLOSED_WHILE_CHECKING,
   FAIL_LINE,
@@ -414,12 +414,17 @@ function withRecoveryWork<T>(work: () => Promise<T>): Promise<T> {
 function stopRecoveryWork(): Promise<void> {
   stoppingRecoveryWork ??= (async () => {
     recoveryCaptureAbort.abort()
-    await Promise.all([
-      launchCompaction.stop(),
-      recoveryCopyHasher.stop(),
-      recoveryCopyVerifier.stop(),
-    ])
-    await Promise.allSettled([...recoveryWork])
+    const workStopped = (async () => {
+      await Promise.all([
+        launchCompaction.stop(),
+        recoveryCopyHasher.stop(),
+        recoveryCopyVerifier.stop(),
+      ])
+      await Promise.allSettled([...recoveryWork])
+    })()
+    const [work, history] = await Promise.allSettled([workStopped, recoveryCalls?.close()])
+    if (work.status === 'rejected') throw work.reason
+    if (history.status === 'rejected') throw history.reason
   })()
   return stoppingRecoveryWork
 }
@@ -1779,7 +1784,9 @@ function openTheRecoveryWindow(): void {
   const opened = openRecoveryWindow({
     hidden: presentation.hidden,
     openExternal: (url) => void shell.openExternal(url),
-    release: () => recoveryCalls?.close(),
+    release: () => {
+      void recoveryCalls?.close()
+    },
     onClosed: () => {
       if (recoveryWindow !== opened) return
       recoveryWindow = null
@@ -1791,21 +1798,21 @@ function openTheRecoveryWindow(): void {
 
 function quitFromRecovery(): void {
   if (checkingTheData) sayClosedWhileChecking()
-  recoveryCalls?.close()
+  void recoveryCalls?.close()
   endTheProcess(1)
 }
 
 function relaunchIntoANormalStart(): void {
-  recoveryCalls?.close()
+  void recoveryCalls?.close()
   app.relaunch()
   endTheProcess(0)
 }
 
-function handOverToTheAppWindow(): void {
+async function handOverToTheAppWindow(): Promise<void> {
   const handed = recoveryWindow
   if (handed === null) return
   recoveryWindow = null
-  recoveryCalls?.close()
+  await recoveryCalls?.close()
   handed.close()
 }
 
@@ -2176,7 +2183,7 @@ function start(ownership: HostGateVerdict): void {
         console.warn('[plugins] plugin-initialization-failed')
       }
       createWindow()
-      handOverToTheAppWindow()
+      await handOverToTheAppWindow()
 
       startRederive(host)
       startTitlingTheOlderFiles(host)

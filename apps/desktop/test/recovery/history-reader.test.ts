@@ -21,7 +21,9 @@ import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { nodeFs, type RecoveryFs } from '../../src/main/recovery/files'
 import { errorFactsForEvent } from '../../src/main/providers/error-diagnostic'
-import { createHistoryReader } from '../../src/main/recovery/history-reader'
+import {
+  createSqliteRecoveryHistory as createHistoryReader,
+} from '../../src/main/database/sqlite/evidence/history-reader'
 import { theWorkThatNamesItSaid } from '../../src/shared/piece-called'
 import type { HistoryConversation, HistoryEvent } from '../../src/shared/recovery'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
@@ -325,7 +327,7 @@ describe('the history reader', () => {
     const { copy, expected } = await aRestoredCopy()
     const reader = createHistoryReader(copy)
     const listed = await reader.conversations()
-    reader.close()
+    await reader.close()
 
     expect(listed).toEqual(expected.conversations)
     expect(listed).toHaveLength(6)
@@ -382,7 +384,7 @@ describe('the history reader', () => {
       expect.objectContaining({ event: expect.objectContaining({ title: 'The new title' }) }),
     ])
     expect(await reader.transcript('sess_nobody')).toEqual([])
-    reader.close()
+    await reader.close()
   })
 
   it('supplies recorded nested ancestry before the recovery window folds each row', async () => {
@@ -423,7 +425,7 @@ describe('the history reader', () => {
         complete: true,
       })
     } finally {
-      reader.close()
+      await reader.close()
     }
   })
 
@@ -496,7 +498,7 @@ describe('the history reader', () => {
         expect(rows[1]?.event).toEqual(error)
         expect(rows[1]?.errorFacts).toEqual(errorFactsForEvent(error))
       } finally {
-        reader.close()
+        await reader.close()
       }
       expect(readFileSync(copy)).toEqual(bytes)
     },
@@ -513,7 +515,7 @@ describe('the history reader', () => {
     expect(readdirSync(folder), 'nothing appears while it is open').toEqual(['brobot2.sqlite'])
     for (const id of expected.transcripts.keys()) await reader.transcript(id)
     await reader.conversations()
-    reader.close()
+    await reader.close()
 
     expect(readdirSync(folder)).toEqual(['brobot2.sqlite'])
     expect(fingerprint(copy)).toEqual(before)
@@ -531,7 +533,7 @@ describe('the history reader', () => {
     const reader = createHistoryReader(file)
     await expect(reader.conversations()).rejects.toThrow('not in rollback-journal mode')
     await expect(reader.transcript('sess_person')).rejects.toThrow('not in rollback-journal mode')
-    reader.close()
+    await reader.close()
 
     expect(readdirSync(folder)).toEqual(['brobot2.sqlite'])
     expect(fingerprint(file)).toEqual(before)
@@ -554,7 +556,7 @@ describe('the history reader', () => {
     }
 
     expect(await reader.conversations()).toHaveLength(6)
-    reader.close()
+    await reader.close()
     expect(readdirSync(folder)).toEqual(['brobot2.sqlite'])
     expect(fingerprint(copy)).toEqual(before)
   })
@@ -592,14 +594,14 @@ describe('the history reader', () => {
     }
 
     const unread = createHistoryReader(copy, { fs: watching })
-    unread.close()
+    await unread.close()
     await expect(unread.conversations()).rejects.toThrow('the history reader is closed')
     expect(opened, 'a reader closed before it read never looks at the file').toEqual([])
 
     const reader = createHistoryReader(copy, { fs: watching })
     expect(await reader.conversations()).toHaveLength(6)
-    reader.close()
-    reader.close()
+    await reader.close()
+    await reader.close()
     await expect(reader.conversations()).rejects.toThrow('the history reader is closed')
     await expect(reader.transcript('sess_person')).rejects.toThrow('the history reader is closed')
     expect(opened).toEqual([copy])
@@ -618,7 +620,7 @@ describe('the history reader', () => {
       reader.transcript('sess_helper'),
       reader.conversations(),
     ])
-    reader.close()
+    await reader.close()
 
     expect(listed).toEqual(expected.conversations)
     expect(transcript).toEqual(expected.transcripts.get('sess_helper'))

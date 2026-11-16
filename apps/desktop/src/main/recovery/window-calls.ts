@@ -13,7 +13,7 @@ import {
   type StartupVerdict,
 } from '../../shared/recovery'
 import type { WorkingOn } from './coordinator'
-import type { ClosableHistoryReader } from './history-reader'
+import type { RecoveryHistory } from '../database'
 import { isUuid } from './layout'
 
 export interface RecoveryCallsDeps {
@@ -21,7 +21,7 @@ export interface RecoveryCallsDeps {
   /** The verdict the start ended on. */
   readonly verdict: StartupVerdict
   /** A reader over a restored copy. */
-  readonly openReader: (database: string) => ClosableHistoryReader
+  readonly openReader: (database: string) => RecoveryHistory
   readonly zone: () => LocalZone | null
   /** Sends the window a verdict main settled. */
   readonly sendVerdict: (verdict: StartupVerdict) => void
@@ -46,7 +46,7 @@ export interface RecoveryCalls {
   /** Answers one call from the window. A refusal rejects, with a sentence. */
   answer(channel: string, args: readonly unknown[]): Promise<unknown>
   /** Closes the history reader. */
-  close(): void
+  close(): Promise<void>
 }
 
 /** The channels the window invokes. */
@@ -96,11 +96,19 @@ function pathTextOf(value: unknown, mayBeEmpty = false): string {
 export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
   let current = deps.verdict
   let running = false
-  let reader: ClosableHistoryReader | null = null
+  let reader: RecoveryHistory | null = null
 
-  const close = (): void => {
-    reader?.close()
-    reader = null
+  let closing: Promise<void> | null = null
+  const close = (): Promise<void> => {
+    if (closing !== null) return closing
+    if (reader === null) return Promise.resolve()
+    closing = reader.close().then(() => {
+      reader = null
+      closing = null
+    })
+    // Page release is synchronous; keep rejection on the promise joined by run/quit/drain.
+    void closing.catch(() => undefined)
+    return closing
   }
   // A window that is gone or reloading must not stop the work it is told about.
   const send = (verdict: StartupVerdict): void => {
@@ -119,7 +127,7 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
   }
   const settle = (verdict: StartupVerdict): void => {
     current = verdict
-    if (verdict.kind !== 'history-only') close()
+    if (verdict.kind !== 'history-only') void close()
     send(verdict)
   }
 
@@ -130,9 +138,10 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
     if (running) refuse('BroCrew is still working on the last step.')
     running = true
     const before = current
-    close()
-    if (working !== null) current = { kind: 'working', what: working }
     try {
+      const released = close()
+      if (working !== null) current = { kind: 'working', what: working }
+      await released
       const next = await step(progress)
       settle(next)
       if (next.kind === 'open') deps.relaunch()
@@ -145,7 +154,7 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
     }
   }
 
-  const history = (): ClosableHistoryReader => {
+  const history = (): RecoveryHistory => {
     if (running || current.kind !== 'history-only') {
       refuse('There is no restored copy to read now.')
     }
@@ -165,7 +174,7 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
         case RECOVERY_CHANNELS.zone:
           return deps.zone()
         case RECOVERY_CHANNELS.quit:
-          close()
+          await close()
           deps.quit()
           return undefined
         case RECOVERY_CHANNELS.restore: {
@@ -187,7 +196,7 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
           }
           if (current.reason === 'migration-failed') {
             if (running) refuse('BroCrew is still working on the last step.')
-            close()
+            await close()
             deps.relaunch()
             return current
           }
