@@ -1,6 +1,10 @@
 import type { AppDatabase } from '../../db/connection'
 import type { SessionStore } from '../../db/session-store'
 import type { HostDatabase } from '../host'
+import {
+  createDatabaseCompletionOrder,
+  type DatabaseCompletionOrder,
+} from '../frontend/completion-order'
 import { createSqliteAgentKnowledge } from './agents/knowledge'
 import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
@@ -18,9 +22,11 @@ export async function composeSqliteHostDatabase(
   store: SessionStore,
   userData: string,
   now: () => number,
-): Promise<HostDatabase> {
+): Promise<HostDatabase & { readonly completions: DatabaseCompletionOrder }> {
+  const completions = createDatabaseCompletionOrder()
   const workspace = await createSqliteWorkspaceBooks(database, userData)
   return {
+    completions,
     workspace,
     work: {
       ...createSqliteMoveCommands(store),
