@@ -9,11 +9,9 @@ import type { SavedPersonalSkill } from '../skills/shared-library'
 
 export type { ConversationAttempts, KeptAttempts, ToldNotice } from '../schedule-attempts-file'
 
-/** The archived set, with mutations acknowledged only after their transaction commits. */
-export interface ArchivedConversations {
-  has(id: string): Promise<boolean>
-  ids(): Promise<ReadonlySet<string>>
-  archivedAt(id: string): Promise<number | null>
+/** Persistence for the one archived cache owned by the host. */
+export interface ArchivedStorage {
+  read(): Promise<ReadonlyMap<string, number>>
   add(ids: readonly string[], at: number): Promise<void>
   remove(ids: readonly string[]): Promise<void>
 }
@@ -89,7 +87,7 @@ export interface LegacyPersonalSkillsPage {
 }
 
 export interface WorkspaceBooks {
-  readonly archived: ArchivedConversations
+  readonly archived: ArchivedStorage
   readonly signInChanges: SignInChanges
   readonly usageKept: UsageKept
   readonly profileExecution: ProfileExecutionKept
