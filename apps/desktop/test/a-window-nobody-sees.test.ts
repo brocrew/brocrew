@@ -155,7 +155,7 @@ ready()`
   })
 
   it('the bar is told which name to draw — and, on a person’s launch, which data folder', () => {
-    const read = bodyAfter('function readAppInfo(): AppInfo')
+    const read = bodyAfter('async function readAppInfo(): Promise<AppInfo>')
     expect(read).toContain('windowTitle: windowTitleFor(presentation, dataFolder)')
     expect(read).toContain("app.getPath('userData')")
     expect(read).toContain("defaultDataFolder(app.getPath('appData'))")
