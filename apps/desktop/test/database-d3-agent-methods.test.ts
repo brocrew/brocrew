@@ -24,7 +24,8 @@ describe('saved-method changes through the async database interface', () => {
   beforeEach(() => {
     database = openDatabase(':memory:')
     applyMigrations(database, migrations)
-    store = createSessionStore(database, () => 100)
+    let clock = 100
+    store = createSessionStore(database, () => clock)
     store.create({
       id: 'methods-session',
       profileId: 'methods-agent',
@@ -32,7 +33,8 @@ describe('saved-method changes through the async database interface', () => {
       cwd: '/fictional/methods',
       approvalMode: 'ask',
     })
-    methods = createSqliteAgentMethods(database, () => 200)
+    clock = 200
+    methods = createSqliteAgentMethods(store)
   })
 
   afterEach(() => {
@@ -40,7 +42,7 @@ describe('saved-method changes through the async database interface', () => {
   })
 
   it('acknowledges one pending intent on the shared writer and refuses another until settlement', async () => {
-    const other = createSqliteAgentMethods(database, () => 201)
+    const other = createSqliteAgentMethods(store)
     const [first, duplicate] = await Promise.all([
       methods.beginMethodChange('METHODS-AGENT', intent, person, 100),
       other.beginMethodChange('methods-agent', intent, person, 101),

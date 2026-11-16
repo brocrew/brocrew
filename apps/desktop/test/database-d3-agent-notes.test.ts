@@ -5,7 +5,7 @@ import type { AgentNotes } from '../src/main/database'
 import { createSqliteAgentNotes } from '../src/main/database/sqlite/agents/own-notes'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const agent = { who: 'an-agent', agent: 'notes-session' } as const
@@ -14,18 +14,20 @@ const person = { who: 'a-person' } as const
 describe('agent notes through the async database interface', () => {
   let database: AppDatabase
   let notes: AgentNotes
+  let store: SessionStore
 
   beforeEach(() => {
     database = openDatabase(':memory:')
     applyMigrations(database, migrations)
-    createSessionStore(database).create({
+    store = createSessionStore(database)
+    store.create({
       id: agent.agent,
       profileId: 'notes-agent',
       provider: 'codex',
       cwd: '/fictional/notes',
       approvalMode: 'ask',
     })
-    notes = createSqliteAgentNotes(database)
+    notes = createSqliteAgentNotes(store)
   })
 
   afterEach(() => {
@@ -33,7 +35,7 @@ describe('agent notes through the async database interface', () => {
   })
 
   it('acknowledges one matching-baseline write and preserves exact text and author', async () => {
-    const other = createSqliteAgentNotes(database)
+    const other = createSqliteAgentNotes(store)
     const [first, stale] = await Promise.all([
       notes.writeOwnNotes(
         'NOTES-AGENT',
