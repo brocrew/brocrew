@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from '../../../db/connection'
-import type { SessionStore } from '../../../db/session-store'
+import type { ProviderSettingsStore } from './store-operations'
 import type { ModelAndEffort } from '../../../../shared/model-choice-contracts'
 import { sameModel } from '../../../../shared/model-choice'
 
@@ -19,16 +19,7 @@ function parseStrings(stored: string | null): readonly string[] {
 export function createSqliteProviderSettings(
   db: AppDatabase,
   blankToNull: (value: string | null | undefined) => string | null,
-): Pick<
-  SessionStore,
-  | 'handAddedModels'
-  | 'addHandAddedModel'
-  | 'deleteHandAddedModel'
-  | 'lastPicked'
-  | 'hasSealedApiKey'
-  | 'forgetSealedApiKey'
-  | 'aPersonPicked'
-> {
+): ProviderSettingsStore {
   let modelListStatements: { read: AppStatement; write: AppStatement } | null = null
   const modelListSql = (): NonNullable<typeof modelListStatements> =>
     (modelListStatements ??= {
