@@ -5,8 +5,8 @@ import type { WorkspaceCounts, WorkspaceFactsReader } from '../contracts'
 export function createSqliteWorkspaceFacts(database: AppDatabase): WorkspaceFactsReader {
   function migrationCount(): number | null {
     try {
-      const row = database.prepare('SELECT count(*) AS c FROM __drizzle_migrations').get() as
-        { c: number } | undefined
+      const statement = database.prepare('SELECT count(*) AS c FROM __drizzle_migrations')
+      const row = statement.get() as { c: number } | undefined
       return row?.c ?? null
     } catch {
       return null

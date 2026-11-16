@@ -153,6 +153,7 @@ import {
   totalBytes,
 } from './process-tree'
 import { openDatabase, type AppDatabase } from './db/connection'
+import { createSqliteWorkspaceFacts } from './database/sqlite/workspace-facts'
 import { listProviderConnections, resolveProviderConnection } from './connections/records'
 import { newProviderSessionId } from './db/ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
@@ -576,10 +577,9 @@ function migrationsAppliedOrNull(): number | null {
   }
 }
 
-function readAppInfo(): AppInfo {
+async function readAppInfo(): Promise<AppInfo> {
   if (!db) throw new Error('Database not initialised')
-  const migrationsApplied = migrationsAppliedOrNull() ?? 0
-  const sessions = db.prepare('SELECT count(*) AS c FROM provider_session').get() as { c: number }
+  const facts = await createSqliteWorkspaceFacts(db).counts()
   const dataFolder = otherDataFolder(
     app.getPath('userData'),
     defaultDataFolder(app.getPath('appData')),
@@ -591,7 +591,10 @@ function readAppInfo(): AppInfo {
     version: shownVersion(app.getVersion(), app.isPackaged),
     step: 'Step 0',
     build: { ...buildIdentity(), branches: buildBranches() },
-    db: { migrationsApplied, providerSessionCount: sessions.c },
+    db: {
+      migrationsApplied: facts.migrationsApplied ?? 0,
+      providerSessionCount: facts.providerSessionCount,
+    },
   })
 }
 
