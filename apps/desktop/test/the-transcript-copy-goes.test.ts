@@ -13,11 +13,11 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { writeCompactedWorkspace } from '../src/main/db/workspace-compaction'
+import { writeCompactedWorkspace } from '../src/main/database'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
-it('upgrades a large fictional transcript copy, preserves the ledger and returns its space', () => {
+it('upgrades a large fictional transcript copy, preserves the ledger and returns its space', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'brocrew-transcript-copy-'))
   const file = join(folder, 'fictional.sqlite')
   const before = join(folder, 'before')
@@ -65,7 +65,7 @@ it('upgrades a large fictional transcript copy, preserves the ledger and returns
       db.prepare('SELECT count(*) AS rows, sum(length(payload)) AS bytes FROM events').get(),
     ).toEqual(kept)
     db.close()
-    writeCompactedWorkspace(file, file + '.compact')
+    await writeCompactedWorkspace(file, file + '.compact')
     renameSync(file + '.compact', file)
     db = openDatabase(file)
     const bytesAfter = statSync(file).size
