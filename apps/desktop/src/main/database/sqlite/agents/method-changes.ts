@@ -1,49 +1,21 @@
 import { actedByFrom, isWhoDidIt, type ActedBy } from '../../../../shared/who-did-it'
 import type { AppDatabase } from '../../../db/connection'
 
-export interface MethodFileImage {
-  readonly base64: string
-  readonly mode: number
-}
-
-export interface MethodFileChange {
-  readonly name: string
-  readonly before: MethodFileImage | null
-  readonly afterBase64?: string | null
-  /** Absent on legacy records whose planned permissions were not kept. */
-  readonly afterMode?: number | null
-}
-
-export interface MethodFileState {
-  readonly name: string
-  readonly base64?: string | null
-  readonly unreadable?: true
-  readonly cause?: string
-  /** Null means absent or unreadable; omitted means permissions were not recorded. */
-  readonly mode?: number | null
-}
-
-export interface MethodChangeIntent {
-  readonly operation: 'delete' | 'undo'
-  readonly sourceId: string | null
-  readonly target: string
-  readonly files: readonly MethodFileChange[]
-}
-
-export interface MethodSettlement {
-  readonly by: ActedBy
-  readonly at: number
-}
-
-export interface MethodChangeRecord extends MethodChangeIntent {
-  readonly id: string
-  readonly sequence: number
-  readonly by: ActedBy
-  readonly outcome: 'pending' | 'done' | 'partial'
-  readonly actual: readonly MethodFileState[] | null
-  readonly createdAt: number
-  readonly settlement: MethodSettlement | null
-}
+import type {
+  MethodChangeIntent,
+  MethodChangeRecord,
+  MethodFileChange,
+  MethodFileState,
+  MethodSettlement,
+} from '../../methods'
+export type {
+  MethodChangeIntent,
+  MethodChangeRecord,
+  MethodFileChange,
+  MethodFileImage,
+  MethodFileState,
+  MethodSettlement,
+} from '../../methods'
 
 export interface MethodChangeStore {
   hasPending(identityId: string): boolean
