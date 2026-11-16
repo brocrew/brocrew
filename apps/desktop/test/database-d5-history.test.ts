@@ -86,7 +86,9 @@ it('retains the existing history results, event order and missing-conversation m
 it('keeps the copy bytes, time and sidecars unchanged through reads and acknowledged close', async () => {
   const { file, root } = fixture()
   const before = {
-    bytes: readFileSync(file), time: statSync(file).mtimeMs, names: readdirSync(root),
+    bytes: readFileSync(file),
+    time: statSync(file).mtimeMs,
+    names: readdirSync(root),
   }
   const reader = history(file)
   await reader.conversations()
@@ -111,7 +113,9 @@ it('shares one opening check when history requests arrive together', async () =>
   }
   const reader = history(file, fs)
   const [conversations, transcript, folder] = await Promise.all([
-    reader.conversations(), reader.transcript('conversation'), reader.workingFolder('conversation'),
+    reader.conversations(),
+    reader.transcript('conversation'),
+    reader.workingFolder('conversation'),
   ])
   expect(conversations.map(({ id }) => id)).toEqual(['conversation'])
   expect(transcript).toHaveLength(2)
@@ -122,9 +126,13 @@ it('shares one opening check when history requests arrive together', async () =>
 it('acknowledges close only after a pending opening check ends, without admitting another read', async () => {
   const { file } = fixture()
   let release!: () => void
-  const held = new Promise<void>((resolve) => { release = resolve })
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let entered!: () => void
-  const started = new Promise<void>((resolve) => { entered = resolve })
+  const started = new Promise<void>((resolve) => {
+    entered = resolve
+  })
   const fs: RecoveryFs = {
     ...nodeFs,
     async stat(path) {
@@ -137,7 +145,9 @@ it('acknowledges close only after a pending opening check ends, without admittin
   const read = expect(reader.conversations()).rejects.toThrow('the history reader is closed')
   await started
   let acknowledged = false
-  const closing = reader.close().then(() => { acknowledged = true })
+  const closing = reader.close().then(() => {
+    acknowledged = true
+  })
   try {
     await Promise.resolve()
     expect(acknowledged).toBe(false)

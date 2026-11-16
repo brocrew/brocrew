@@ -21,9 +21,7 @@ import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { nodeFs, type RecoveryFs } from '../../src/main/recovery/files'
 import { errorFactsForEvent } from '../../src/main/providers/error-diagnostic'
-import {
-  createSqliteRecoveryHistory as createHistoryReader,
-} from '../../src/main/database/sqlite/evidence/history-reader'
+import { createSqliteRecoveryHistory as createHistoryReader } from '../../src/main/database/sqlite/evidence/history-reader'
 import { theWorkThatNamesItSaid } from '../../src/shared/piece-called'
 import type { HistoryConversation, HistoryEvent } from '../../src/shared/recovery'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
