@@ -1,4 +1,4 @@
-import type { RecoveryHistory } from '../../evidence'
+import type { RecoveryHistory } from '../../contracts'
 import { headerOf } from '../../../recovery/sqlite-header'
 import { providerSchema } from '@brobot2/shared'
 import Database from 'better-sqlite3'
