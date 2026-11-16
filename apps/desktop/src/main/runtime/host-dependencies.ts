@@ -41,6 +41,7 @@ import type { SessionInstructions } from '../../shared/instruction-contracts'
 import type { Discovery, ProviderDescription } from '../adopt/discover-sessions'
 import type { UserHomeDiscovery } from '../adopt/user-homes'
 import type { SessionStore } from '../db/session-store'
+import type { DatabaseCompletionOrder } from '../database/frontend/completion-order'
 import type { LimitsReaderLifetime } from '../db/limits-reader-lifetime'
 import type { WorkSearchReader } from '../db/work-search-reader'
 import type { LimitsWriterStamp } from '../db/fresh-limits-snapshot'
@@ -363,6 +364,8 @@ export interface RuntimeHostDeps {
    * {@link NULL_SESSION_STORE}.
    */
   store: SessionStore
+  /** The admitted module's private frontend join; backend facets do not receive this hook. */
+  databaseCompletions: DatabaseCompletionOrder
   /** The window's display reads use their own read-only connection. */
   limitsReader?: LimitsReaderLifetime
   afterFirstWindowLoad?: Promise<void>
