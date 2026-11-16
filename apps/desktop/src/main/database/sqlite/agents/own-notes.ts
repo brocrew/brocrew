@@ -1,9 +1,7 @@
 import type { AgentNotes } from '../../agents'
-import type { AppDatabase } from '../../../db/connection'
-import { createOwnNotesStore } from './own-notes-store'
+import type { OwnNotesStore } from './own-notes-store'
 
-export function createSqliteAgentNotes(database: AppDatabase): AgentNotes {
-  const notes = createOwnNotesStore(database)
+export function createSqliteAgentNotes(notes: OwnNotesStore): AgentNotes {
   return {
     async currentOwnNotesOf(profile) {
       return notes.currentOwnNotesOf(profile)
