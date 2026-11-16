@@ -60,7 +60,7 @@ const CUT_STATES = ['pending', 'starting', 'queued', 'sent']
  * which authorizes nothing; a life on a legacy identity is skipped and a cut's legacy `expected`
  * becomes `null`, so neither can prove the account now launching.
  */
-export async function importTurnsTheAppCutFile(database: AppDatabase, userData: string): Promise<void> {
+export function importTurnsTheAppCutFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, TURNS_THE_APP_CUT_FILE), (said) => {
     const whole = objectIn(said)
     const number = (value: unknown): value is number =>
