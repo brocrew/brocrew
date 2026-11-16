@@ -50,24 +50,24 @@ describe('async workspace books', () => {
     await archived.add(['a'], 9)
     await archived.remove(['b'])
     const again = await createSqliteArchivedConversations(database)
-    expect(await again.ids()).toEqual(new Set(['a']))
-    expect(await again.archivedAt('a')).toBe(5)
-    expect(await again.archivedAt('b')).toBeNull()
+    expect(await again.read()).toEqual(new Map([['a', 5]]))
+    expect((await again.read()).get('a')).toBe(5)
+    expect((await again.read()).get('b')).toBeUndefined()
   })
 
-  it('rolls back a partially inserted batch and leaves the archived cache unchanged', async () => {
+  it('rolls back a partially inserted or deleted archived batch', async () => {
     const { database } = setup()
     const archived = await createSqliteArchivedConversations(database)
     await archived.add(['kept'], 1)
     database.exec(`CREATE TRIGGER reject_archive BEFORE INSERT ON archived_conversation
       WHEN NEW.conversation_id = 'bad' BEGIN SELECT RAISE(ABORT, 'archive failed'); END`)
     await expect(archived.add(['first', 'bad'], 2)).rejects.toThrow('archive failed')
-    expect(await archived.ids()).toEqual(new Set(['kept']))
-    expect(await (await createSqliteArchivedConversations(database)).ids()).toEqual(new Set(['kept']))
+    expect(await archived.read()).toEqual(new Map([['kept', 1]]))
+    expect(await createSqliteArchivedConversations(database).read()).toEqual(new Map([['kept', 1]]))
     database.exec(`CREATE TRIGGER reject_unarchive BEFORE DELETE ON archived_conversation
       WHEN OLD.conversation_id = 'kept' BEGIN SELECT RAISE(ABORT, 'remove failed'); END`)
     await expect(archived.remove(['kept'])).rejects.toThrow('remove failed')
-    expect(await archived.has('kept')).toBe(true)
+    expect((await archived.read()).has('kept')).toBe(true)
   })
 
   it('replaces the entire sign-in map atomically, without losing old rows on rejection', async () => {
@@ -118,12 +118,12 @@ describe('legacy imports through the async workspace seam', () => {
     await importArchivedFile(database, root)
     expect(existsSync(file)).toBe(false)
     const archived = await createSqliteArchivedConversations(database)
-    expect(await archived.archivedAt('a')).toBe(5)
+    expect((await archived.read()).get('a')).toBe(5)
     await archived.remove(['a'])
     writeFileSync(file, repaired)
     await importArchivedFile(database, root)
     expect(existsSync(file)).toBe(false)
-    expect(await (await createSqliteArchivedConversations(database)).ids()).toEqual(new Set())
+    expect(await createSqliteArchivedConversations(database).read()).toEqual(new Map())
   })
 
   it('rolls imported rows back when the marker fails and retries the retained input', async () => {
