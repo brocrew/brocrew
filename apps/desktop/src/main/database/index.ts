@@ -10,3 +10,4 @@ export type {
   MethodFileState,
   MethodSettlement,
 } from './methods'
+export type { AgentKnowledge } from './knowledge'

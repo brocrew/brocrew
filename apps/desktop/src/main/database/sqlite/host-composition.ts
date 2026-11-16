@@ -1,6 +1,7 @@
 import type { AppDatabase } from '../../db/connection'
 import type { SessionStore } from '../../db/session-store'
 import type { HostDatabase } from '../host'
+import { createSqliteAgentKnowledge } from './agents/knowledge'
 import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
 import { createSqliteCatalogue } from './ledger/catalogue'
@@ -28,6 +29,7 @@ export async function composeSqliteHostDatabase(
       ...createSqliteMcpDecisionCommands(store, now),
     },
     catalogue: createSqliteCatalogue(database),
+    knowledge: createSqliteAgentKnowledge(store),
     methods: createSqliteAgentMethods(database, now),
     notes: createSqliteAgentNotes(database),
     facts: createSqliteWorkspaceFacts(database),
