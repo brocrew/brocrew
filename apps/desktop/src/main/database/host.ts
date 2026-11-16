@@ -1,6 +1,7 @@
 import type { AgentNotes } from './agents'
 import type { WorkspaceFactsReader } from './contracts'
 import type { SessionCatalogue } from './ledger'
+import type { AgentMethods } from './methods'
 import type { WorkCommands } from './work'
 import type { WorkspaceBooks } from './workspace'
 
@@ -8,6 +9,7 @@ export interface HostDatabase {
   readonly workspace: WorkspaceBooks
   readonly work: WorkCommands
   readonly catalogue: SessionCatalogue
+  readonly methods: AgentMethods
   readonly notes: AgentNotes
   readonly facts: WorkspaceFactsReader
 }
