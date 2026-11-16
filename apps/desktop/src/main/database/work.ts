@@ -4,7 +4,20 @@ import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
 import type { ActedBy } from '../../shared/who-did-it'
+import type { QuestionEndedWithItsPieceEvent } from '../../shared/question-contracts'
+import type {
+  WorkClosedEvent,
+  WorkRepliedEvent,
+  WorkTakenBackEvent,
+} from '../../shared/task-contracts'
 import type { PersistedEvent } from '../db/ledger-row-types'
+import type { GivenInput, ResourceRow } from '../db/session-store'
+import type { ExternalMcpServerRow } from '../../shared/external-mcp'
+import type {
+  McpServerRequestEnding,
+  McpServerRequestSettledEvent,
+  McpServerRequestWaiting,
+} from '../../shared/mcp-server-requests'
 
 export interface OriginalMoveRequestInput {
   readonly sessionId: string
@@ -38,10 +51,130 @@ export interface RecordMoveHandoverInput {
   readonly at: number
 }
 
+export type NewWorkResource = Omit<ResourceRow, 'resource' | 'createdAt' | 'title'> & {
+  readonly title: string
+}
+
+export interface LedgerAppendTarget {
+  readonly conversation: string
+  readonly minimumOrdinal: number
+  readonly at: number
+}
+
+export interface PassedUpQuestionEnding {
+  readonly target: LedgerAppendTarget
+  readonly requestId: string
+}
+
+export interface KeepWorkResourcesInput {
+  readonly resources: readonly NewWorkResource[]
+  readonly at: number
+}
+
+export interface RecordWorkReplyInput {
+  readonly conversation: string
+  readonly ordinal: number
+  readonly at: number
+  readonly resources: readonly NewWorkResource[]
+  readonly reply: Omit<WorkRepliedEvent, 'resources' | 'resultDocument'>
+  readonly resultIndex: number
+  readonly copies: readonly PassedUpQuestionEnding[]
+}
+
+export interface RecordedWorkReply {
+  readonly resources: readonly ResourceRow[]
+  readonly entry: RuntimeEventMessage
+  readonly passedUp: readonly RuntimeEventMessage[]
+}
+
+export interface RecordPieceEndingInput {
+  readonly owner: LedgerAppendTarget
+  readonly event: WorkTakenBackEvent | WorkClosedEvent
+  readonly ending: QuestionEndedWithItsPieceEvent['ending']
+  readonly copies: readonly PassedUpQuestionEnding[]
+}
+
+export interface TakenPersonalWork {
+  readonly piece: string
+  readonly parent: string
+  readonly number: number
+  readonly label: string
+  readonly giver: null
+  readonly title: string
+  readonly brief: string
+  readonly definitionOfDone: string
+  readonly folder: null
+  readonly givenFolder: null
+  readonly inputs: readonly GivenInput[]
+}
+
+export interface RecordPersonalWorkInput {
+  readonly conversation: string
+  readonly parent: { readonly piece: string; readonly label: string } | null
+  readonly work: Pick<TakenPersonalWork, 'piece' | 'title' | 'brief' | 'definitionOfDone' | 'inputs'>
+  readonly messageId: string | null
+  readonly minimumOrdinal: number
+  readonly rootAt: number
+  readonly at: number
+}
+
+export interface RecordedPersonalWork {
+  readonly taking: TakenPersonalWork
+  readonly parent: { readonly piece: string; readonly label: string }
+  readonly entry: RuntimeEventMessage
+}
+
+export type McpAskerRecording =
+  | { readonly is: 'starting' }
+  | { readonly is: 'unrecorded'; readonly failure: string }
+  | { readonly is: 'ready'; readonly minimumOrdinal: number }
+
+export interface RecordMcpApprovalInput {
+  readonly waiting: McpServerRequestWaiting
+  readonly offered: readonly string[]
+  readonly by: ActedBy
+  readonly asker: McpAskerRecording
+}
+
+export type RecordedMcpApproval =
+  | { readonly is: 'gone' | 'starting' | 'superseded' }
+  | { readonly is: 'taken'; readonly why: string }
+  | {
+      readonly is: 'approved'
+      readonly row: ExternalMcpServerRow
+      readonly granted: readonly string[] | null
+      readonly notGiven: readonly string[]
+      readonly entry: RuntimeEventMessage
+    }
+
+export interface RecordMcpSettlementInput {
+  readonly waiting: McpServerRequestWaiting
+  readonly ending: Exclude<McpServerRequestEnding, 'approved'>
+  readonly by: ActedBy
+  readonly said: Pick<McpServerRequestSettledEvent, 'why'>
+  readonly asker: McpAskerRecording
+}
+
+export type RecordedMcpSettlement =
+  | { readonly is: 'gone' | 'starting' }
+  | {
+      readonly is: 'settled'
+      readonly as: Exclude<McpServerRequestEnding, 'approved'>
+      readonly entry: RuntimeEventMessage
+    }
+
+export class WorkRecordIsNotWritten extends Error {}
+
 export interface WorkCommands {
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
   /** Resolves after the moved queue is durably ended, before provider handover. */
   recordMoveHandover(input: RecordMoveHandoverInput): Promise<RuntimeEventMessage>
+  keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
+  recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
+  recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly RuntimeEventMessage[]>
+  recordPersonalWork(input: RecordPersonalWorkInput): Promise<RecordedPersonalWork>
+  recordMcpApproval(input: RecordMcpApprovalInput): Promise<RecordedMcpApproval>
+  recordMcpSettlement(input: RecordMcpSettlementInput): Promise<RecordedMcpSettlement>
 }

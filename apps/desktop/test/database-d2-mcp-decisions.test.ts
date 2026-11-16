@@ -1,0 +1,175 @@
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { applyMigrations } from '../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { McpAskerRecording } from '../src/main/database/work'
+import { WorkRecordIsNotWritten } from '../src/main/database/work'
+import { createSqliteMcpDecisionCommands } from '../src/main/database/sqlite/work/mcp-decisions'
+import type { McpServerRequestWaiting } from '../src/shared/mcp-server-requests'
+
+const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+const PERSON = { who: 'a-person' as const }
+const READY = { is: 'ready' as const, minimumOrdinal: 8 }
+
+describe('MCP decisions through whole async database commands', () => {
+  let database: AppDatabase
+  let store: SessionStore
+  let commands: ReturnType<typeof createSqliteMcpDecisionCommands>
+  let waiting: McpServerRequestWaiting
+
+  function approve(asker: McpAskerRecording = READY) {
+    return commands.recordMcpApproval({ waiting, offered: ['read_notes'], by: PERSON, asker })
+  }
+
+  function settle(asker: McpAskerRecording = READY) {
+    return commands.recordMcpSettlement({
+      waiting, ending: 'refused', by: PERSON, said: {}, asker,
+    })
+  }
+
+  beforeEach(() => {
+    database = openDatabase(':memory:')
+    applyMigrations(database, migrations)
+    store = createSessionStore(database, () => 1)
+    store.create({ id: 'owner', provider: 'claude', profileId: 'owner', cwd: '/fictional', approvalMode: 'ask' })
+    store.append('owner', 0, {
+      type: 'mcp_server_requested', requestId: 'msreq_notes', name: 'fictional-notes',
+      url: 'http://localhost:80/mcp#fragment', reaches: 'Read fictional notes.',
+      whoGetsIt: 'only-these-agents', agents: ['owner', 'missing'], requestedBy: 'owner',
+    }, 10)
+    waiting = store.mcpServerRequestsWaiting()[0]!
+    commands = createSqliteMcpDecisionCommands(store, () => 20)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    if (database.open) database.close()
+  })
+
+  it('acknowledges registration, grants and settlement in one commit with plain publication facts', async () => {
+    const commits = vi.fn()
+    const stop = store.onCommitted(commits)
+    try {
+      const recorded = await approve()
+      expect(recorded.is).toBe('approved')
+      if (recorded.is !== 'approved') throw new Error('approval did not commit')
+      expect(recorded.granted).toEqual(['owner'])
+      expect(recorded.notGiven).toEqual(['missing'])
+      expect(recorded.entry).toMatchObject({ sessionId: 'owner', ordinal: 8, at: 20 })
+      expect(recorded.entry.event).toMatchObject({ ending: 'approved', offered: ['read_notes'], notGiven: ['missing'] })
+      expect(store.externalMcpServersFor('owner')).toEqual([recorded.row])
+      expect(store.mcpServerRequestsWaiting()).toEqual([])
+      expect(commits).toHaveBeenCalledTimes(1)
+      expect(structuredClone(recorded)).toEqual(recorded)
+    } finally {
+      stop()
+    }
+  })
+
+  it('rolls back registration and grants when the asker is starting', async () => {
+    const committed = vi.fn()
+    const stop = store.onCommitted(committed)
+    try {
+      expect(await approve({ is: 'starting' })).toEqual({ is: 'starting' })
+      expect(store.externalMcpServers()).toEqual([])
+      expect(store.externalMcpServersFor('owner')).toEqual([])
+      expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+      expect(committed).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
+  })
+
+  it('retains the distinct unrecorded-asker error and rolls back registry writes', async () => {
+    await expect(approve({ is: 'unrecorded', failure: 'fictional disk failure' }))
+      .rejects.toBeInstanceOf(WorkRecordIsNotWritten)
+    expect(store.externalMcpServers()).toEqual([])
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+  })
+
+  it('rolls back actual registration and grants if the settlement insert fails', async () => {
+    database.exec(`CREATE TRIGGER fictional_mcp_failure BEFORE INSERT ON events
+      WHEN NEW.type = 'mcp_server_request_settled'
+      BEGIN SELECT RAISE(ABORT, 'fictional MCP settlement failure'); END`)
+    await expect(approve()).rejects.toThrow('fictional MCP settlement failure')
+    expect(store.externalMcpServers()).toEqual([])
+    expect(store.externalMcpServersFor('owner')).toEqual([])
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+    database.exec('DROP TRIGGER fictional_mcp_failure')
+    expect(await approve()).toMatchObject({ is: 'approved' })
+    expect(store.mcpServerRequestsWaiting()).toEqual([])
+  })
+
+  it('does not register or settle an already decided request again', async () => {
+    const [first, second] = await Promise.all([approve(), approve()])
+    expect(first.is).toBe('approved')
+    expect(second).toEqual({ is: 'gone' })
+    expect(await settle()).toEqual({ is: 'gone' })
+    expect(store.externalMcpServers()).toHaveLength(1)
+    expect(store.events('owner').filter((row) => row.event.type === 'mcp_server_request_settled')).toHaveLength(1)
+  })
+
+  it('preserves equivalent loopback/default-port/fragment address collision semantics', async () => {
+    store.registerExternalMcpServer({ name: 'other-notes', url: 'http://127.0.0.9/mcp', reach: 'everyone' })
+    expect(await approve()).toMatchObject({ is: 'taken' })
+    expect(store.externalMcpServers().map((row) => row.name)).toEqual(['other-notes'])
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+  })
+
+  it('reports a previously registered name as superseded without appending a settlement', async () => {
+    store.registerExternalMcpServer({ name: 'fictional-notes', url: 'http://localhost:81/other', reach: 'everyone' })
+    expect(await approve()).toEqual({ is: 'superseded' })
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+    expect(store.events('owner')).toHaveLength(1)
+  })
+
+  it('settles as superseded by the person when its name was registered meanwhile', async () => {
+    store.registerExternalMcpServer({ name: 'fictional-notes', url: 'http://localhost:81/other', reach: 'everyone' })
+    const recorded = await commands.recordMcpSettlement({
+      waiting, ending: 'could-not-register', by: { who: 'the-app-itself' },
+      said: { why: 'An earlier reason.' }, asker: READY,
+    })
+    expect(recorded).toMatchObject({
+      is: 'settled', as: 'superseded',
+      entry: { event: { ending: 'superseded', by: PERSON } },
+    })
+    if (recorded.is !== 'settled') throw new Error('settlement did not commit')
+    expect(recorded.entry.event).not.toHaveProperty('why')
+    expect(store.mcpServerRequestsWaiting()).toEqual([])
+  })
+
+  it('writes nothing when a non-approval finds its asker starting', async () => {
+    expect(await settle({ is: 'starting' })).toEqual({ is: 'starting' })
+    expect(store.events('owner')).toHaveLength(1)
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+  })
+
+  it('keeps an everyone approval distinct from per-agent grants', async () => {
+    store.append('owner', 1, {
+      type: 'mcp_server_requested',
+      requestId: 'msreq_everyone',
+      name: 'everyone-notes',
+      url: 'http://localhost:82/mcp',
+      reaches: 'Read fictional notes.',
+      whoGetsIt: 'everyone',
+      requestedBy: 'owner',
+    }, 11)
+    waiting = store.mcpServerRequestsWaiting().find((one) => one.requested.requestId === 'msreq_everyone')!
+    const grants = vi.spyOn(store, 'grantExternalMcpServer')
+    const recorded = await approve()
+    expect(recorded).toMatchObject({ is: 'approved', granted: null, notGiven: [] })
+    expect(grants).not.toHaveBeenCalled()
+    expect(store.mcpServerRequestsWaiting().map((one) => one.requested.requestId)).toEqual(['msreq_notes'])
+  })
+
+  it('keeps a request open when a refusal append fails', async () => {
+    database.exec(`CREATE TRIGGER fictional_refusal_failure BEFORE INSERT ON events
+      WHEN NEW.type = 'mcp_server_request_settled'
+      BEGIN SELECT RAISE(ABORT, 'fictional refusal failure'); END`)
+    await expect(settle()).rejects.toThrow('fictional refusal failure')
+    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+    expect(store.externalMcpServers()).toEqual([])
+  })
+})
