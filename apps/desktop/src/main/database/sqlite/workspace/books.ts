@@ -1,29 +1,22 @@
 import type { AppDatabase } from '../../../db/connection'
 import type { WorkspaceBooks } from '../../workspace'
-import { createSqliteArchivedConversations, importArchivedFile } from './archived'
+import { createSqliteArchivedConversations } from './archived'
 import { createSqliteProviderConnections } from './connections'
-import { createSqliteDraftWriter, importDraftsFile, readSavedDraftsBook } from './drafts'
+import { createSqliteDraftWriter, readSavedDraftsBook } from './drafts'
 import { readLegacyPersonalSkillsPage } from './legacy-skills'
-import { createSqliteProfileExecution, importProfileExecutionFile } from './profile-execution'
-import { createSqliteUsageKept, importProviderUsageFile } from './provider-usage'
-import { createSqliteScheduleAttempts, importScheduleAttemptsFile } from './schedule-attempts'
-import { createSqliteSignInChanges, importSignInChangesFile } from './sign-in-changes'
-import { createSqliteTurnsTheAppCut, importTurnsTheAppCutFile } from './turns-the-app-cut'
+import { createSqliteProfileExecution } from './profile-execution'
+import { createSqliteUsageKept } from './provider-usage'
+import { createSqliteScheduleAttempts } from './schedule-attempts'
+import { createSqliteSignInChanges } from './sign-in-changes'
+import { createSqliteTurnsTheAppCut } from './turns-the-app-cut'
 
-/** Borrows the one workspace connection after migration; its lifecycle owner closes it. */
+/** Binds facets after startup imports; the one workspace lifecycle owner closes the connection. */
 export async function createSqliteWorkspaceBooks(
   database: AppDatabase,
   userData: string,
 ): Promise<WorkspaceBooks> {
-  await importArchivedFile(database, userData)
-  await importSignInChangesFile(database, userData)
-  await importProviderUsageFile(database, userData)
-  await importScheduleAttemptsFile(database, userData)
-  await importTurnsTheAppCutFile(database, userData)
-  await importDraftsFile(database, userData)
-  await importProfileExecutionFile(database, userData)
   return {
-    archived: await createSqliteArchivedConversations(database),
+    archived: createSqliteArchivedConversations(database),
     signInChanges: createSqliteSignInChanges(database),
     usageKept: createSqliteUsageKept(database),
     profileExecution: createSqliteProfileExecution(database, userData),
