@@ -6,7 +6,10 @@ import type {
   IdentityPreferencesStore,
 } from '../database/sqlite/agents/store-operations'
 import { createSqliteProviderSettings } from '../database/sqlite/agents/provider-settings'
-import { createSqliteIdentityStatements, type IdentityRow } from '../database/sqlite/agents/identity-statements'
+import {
+  createSqliteIdentityStatements,
+  type IdentityRow,
+} from '../database/sqlite/agents/identity-statements'
 import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createSqliteCatalogueRead } from '../database/sqlite/ledger/catalogue'
