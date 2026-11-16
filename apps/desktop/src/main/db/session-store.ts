@@ -1,3 +1,8 @@
+import type {
+  ProviderSettingsStore,
+  SessionModelsStore,
+  ExternalMcpStore,
+} from '../database/sqlite/agents/store-operations'
 import { createSqliteProviderSettings } from '../database/sqlite/agents/provider-settings'
 import { createSqliteIdentityStatements } from '../database/sqlite/agents/identity-statements'
 import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
@@ -60,7 +65,7 @@ import type {
   WorkerRegisteredEvent,
 } from '../../shared/conversation-events'
 import type { MoveReceipt } from '../../shared/move-contracts'
-import type { AgentModelChoice, ModelAndEffort } from '../../shared/model-choice-contracts'
+import type { AgentModelChoice } from '../../shared/model-choice-contracts'
 import {
   parseProvider,
   parseModelChoice,
@@ -129,7 +134,6 @@ import {
   type ProfileCapabilities,
 } from '../../shared/capabilities'
 import { AN_ANSWER_HELD_THEN_LOST, theAnswerItCarries } from '../../shared/tasks'
-import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../shared/external-mcp'
 import { workEdge, type SpawnEdge, type WorkEdge } from '../../shared/who-called-whom'
 import type { ForestParent } from '../../shared/the-whole-forest'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../shared/provider-limit'
@@ -637,7 +641,13 @@ export interface ScheduleEvidenceRow {
   readonly payload: unknown
 }
 
-export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore {
+export interface SessionStore
+  extends OwnNotesStore,
+    WorkLedgerRead,
+    ForestStore,
+    ProviderSettingsStore,
+    SessionModelsStore,
+    ExternalMcpStore {
   /** Indexed candidate pages; the caller folds owners within its turn-block budget. */
   turnBlockCandidates(
     giver: string,
@@ -730,29 +740,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
   /** Whether a request by this id was ever made, waiting or settled. */
   mcpServerRequestWasMade(requestId: string): boolean
-  grantExternalMcpServer(
-    serverName: string,
-    profileSlugs: readonly string[],
-  ): { readonly granted: readonly string[]; readonly missing: readonly string[] } | null
-  externalMcpServers(): readonly ExternalMcpServerRow[]
-  registerExternalMcpServer(said: {
-    name: string
-    url: string
-    reach: ExternalMcpServerReach
-  }): ExternalMcpServerRow | null
-  removeExternalMcpServer(serverId: string): boolean
-  externalMcpServersFor(profileSlug: string): readonly ExternalMcpServerRow[]
   setAgentProvider(profileSlug: string, provider: Provider | null): boolean
   setAgentDisplayName(profileSlug: string, displayName: string | null): boolean
   modelChoiceOf(profileSlug: string): AgentModelChoice | null
   setModelChoice(profileSlug: string, choice: AgentModelChoice | null): boolean
-  handAddedModels(provider: Provider): readonly string[]
-  addHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
-  deleteHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
-  lastPicked(provider: Provider): ModelAndEffort | null
-  hasSealedApiKey(provider: Provider): boolean
-  forgetSealedApiKey(provider: Provider): void
-  aPersonPicked(provider: Provider, pair: ModelAndEffort, at: number): void
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean
   spawnPolicy(): { spawningEnabled: boolean }
@@ -766,18 +757,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   refreshAdopted(sessionId: string, updatedAt: number, child?: ChildDescent): boolean
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
-  setModel(sessionId: string, model: string | null): void
-  setReasoningEffort(sessionId: string, effort: string | null): void
-  aPersonSetItsModelOrEffort(sessionId: string, at: number): void
-  setReportedModel(sessionId: string, model: string | null, effort: string | null): void
-  whatItRunsOn(sessionId: string): {
-    readonly model: string | null
-    readonly reasoningEffort: string | null
-    /** When a person last changed its model or effort, or null — `R31c`'s stamp. */
-    readonly aPersonChoseItAt: number | null
-    readonly reportedModel: string | null
-    readonly reportedEffort: string | null
-  } | null
   endPlanMode(sessionId: string, at: number): void
   startPlanMode(sessionId: string, at: number): void
   findByProviderRef(provider: Provider, sessionId: string): string | null
