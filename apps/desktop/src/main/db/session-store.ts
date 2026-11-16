@@ -1,5 +1,5 @@
 import { createSqliteIdentityStatements } from '../database/sqlite/agents/identity-statements'
-import { createSqliteMcpStatements } from '../database/sqlite/agents/mcp-statements'
+import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createSqliteCatalogueRead } from '../database/sqlite/ledger/catalogue'
 import { readInstructionAskers } from './instruction-askers-read'
@@ -128,13 +128,7 @@ import {
   type ProfileCapabilities,
 } from '../../shared/capabilities'
 import { AN_ANSWER_HELD_THEN_LOST, theAnswerItCarries } from '../../shared/tasks'
-import {
-  externalMcpGrantRowId,
-  externalMcpServerRowId,
-  foldExternalMcpReach,
-  type ExternalMcpServerReach,
-  type ExternalMcpServerRow,
-} from '../../shared/external-mcp'
+import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../shared/external-mcp'
 import { workEdge, type SpawnEdge, type WorkEdge } from '../../shared/who-called-whom'
 import type { ForestParent } from '../../shared/the-whole-forest'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../shared/provider-limit'
@@ -1607,7 +1601,7 @@ export function createSessionStore(
   )
   const spawnSql = createSqliteIdentityStatements(db)
 
-  const externalMcpSql = createSqliteMcpStatements(db)
+  const externalMcpStore = createSqliteMcpServers(db, spawnSql, now)
 
   const knowledgeHistory = createAgentKnowledgeHistory(
     db,
@@ -1615,29 +1609,6 @@ export function createSessionStore(
     () => spawnSql().identityBySlug,
     () => spawnSql().identityNameById,
   )
-
-  /** One `external_mcp_server` row as `better-sqlite3` hands it back. */
-  type ExternalMcpRow = {
-    id: string
-    name: string
-    url: string
-    registered_at: number
-    reach: unknown
-  }
-
-  const externalMcpFrom = (row: ExternalMcpRow): ExternalMcpServerRow => ({
-    id: row.id,
-    name: row.name,
-    url: row.url,
-    registeredAt: row.registered_at,
-    reach: foldExternalMcpReach(row.reach),
-  })
-
-  /** The server ids one identity holds, by row id — used by the reader and by the save. */
-  const grantedServerIds = (identityRowId: string): string[] =>
-    (externalMcpSql().grantsOf.all(identityRowId) as { server_id: string }[]).map(
-      (row) => row.server_id,
-    )
 
   const readCapabilities = (rowId: string): ProfileCapabilities | null => {
     const row = spawnSql().readCapabilities.get(rowId) as CapabilityRow | undefined
@@ -1678,7 +1649,7 @@ export function createSessionStore(
       capabilities,
       chosen,
       provider: parseProvider(row.provider),
-      externalMcpServerIds: grantedServerIds(row.id),
+      externalMcpServerIds: externalMcpStore.grantedServerIds(row.id),
     }
   }
 
@@ -4940,60 +4911,7 @@ export function createSessionStore(
       })()
     },
 
-    externalMcpServers() {
-      return (externalMcpSql().listServers.all() as ExternalMcpRow[]).map(externalMcpFrom)
-    },
-
-    registerExternalMcpServer(said) {
-      const name = foldProfileName(said.name)
-      const id = externalMcpServerRowId(name)
-      const wrote =
-        externalMcpSql().insertServer.run(
-          id,
-          name,
-          said.url,
-          now(),
-          foldExternalMcpReach(said.reach),
-        ).changes > 0
-      if (!wrote) return null
-      const row = externalMcpSql().serverByName.get(name) as ExternalMcpRow | undefined
-      return row === undefined ? null : externalMcpFrom(row)
-    },
-
-    removeExternalMcpServer(serverId) {
-      return externalMcpSql().deleteServer.run(serverId).changes > 0
-    },
-
-    externalMcpServersFor(profileSlug) {
-      return (
-        externalMcpSql().serversUsableBy.all(agentIdentityRowId(profileSlug)) as ExternalMcpRow[]
-      ).map(externalMcpFrom)
-    },
-
-    grantExternalMcpServer(serverName, profileSlugs) {
-      return db.transaction(() => {
-        const server = externalMcpSql().serverByName.get(foldProfileName(serverName)) as
-          ExternalMcpRow | undefined
-        if (server === undefined) return null
-        const granted: string[] = []
-        const missing: string[] = []
-        const at = now()
-        for (const slug of new Set(profileSlugs.map((one) => foldProfileName(one)))) {
-          if (spawnSql().identityBySlug.get(slug) === undefined) {
-            missing.push(slug)
-            continue
-          }
-          externalMcpSql().insertGrant.run(
-            externalMcpGrantRowId(slug, server.name),
-            agentIdentityRowId(slug),
-            server.id,
-            at,
-          )
-          granted.push(slug)
-        }
-        return { granted, missing }
-      })()
-    },
+    ...externalMcpStore.operations,
 
     setCapabilities(profileSlug, edit, externalMcpServerIds) {
       const rowId = agentIdentityRowId(profileSlug)
@@ -5013,18 +4931,7 @@ export function createSessionStore(
           rowId,
         )
         if (externalMcpServerIds === undefined) return
-        externalMcpSql().clearGrantsOf.run(rowId)
-        const at = now()
-        for (const serverId of new Set(externalMcpServerIds)) {
-          const row = externalMcpSql().serverById.get(serverId) as ExternalMcpRow | undefined
-          if (row === undefined) continue
-          externalMcpSql().insertGrant.run(
-            externalMcpGrantRowId(profileSlug, row.name),
-            rowId,
-            row.id,
-            at,
-          )
-        }
+        externalMcpStore.replaceGrants(profileSlug, externalMcpServerIds)
       })()
       return true
     },
