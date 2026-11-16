@@ -1,5 +1,6 @@
+import type { StartedOn } from '../../../../shared/agent-roster'
 import type { Provider } from '@brobot2/shared'
-import type { ModelAndEffort } from '../../../../shared/model-choice-contracts'
+import type { AgentModelChoice, ModelAndEffort } from '../../../../shared/model-choice-contracts'
 import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../../../shared/external-mcp'
 
 export interface ProviderSettingsStore {
@@ -40,4 +41,14 @@ export interface ExternalMcpStore {
   }): ExternalMcpServerRow | null
   removeExternalMcpServer(serverId: string): boolean
   externalMcpServersFor(profileSlug: string): readonly ExternalMcpServerRow[]
+}
+
+export interface IdentityPreferencesStore {
+  providerOf(profileSlug: string): Provider | null
+  startedOnOf(profileSlug: string): StartedOn
+  saveProviderIfNoneIsSaved(profileSlug: string, provider: Provider): boolean
+  setAgentProvider(profileSlug: string, provider: Provider | null): boolean
+  setAgentDisplayName(profileSlug: string, displayName: string | null): boolean
+  modelChoiceOf(profileSlug: string): AgentModelChoice | null
+  setModelChoice(profileSlug: string, choice: AgentModelChoice | null): boolean
 }

@@ -1,10 +1,12 @@
+import { createSqliteIdentityPreferences } from '../database/sqlite/agents/identity-preferences'
 import type {
   ProviderSettingsStore,
   SessionModelsStore,
   ExternalMcpStore,
+  IdentityPreferencesStore,
 } from '../database/sqlite/agents/store-operations'
 import { createSqliteProviderSettings } from '../database/sqlite/agents/provider-settings'
-import { createSqliteIdentityStatements } from '../database/sqlite/agents/identity-statements'
+import { createSqliteIdentityStatements, type IdentityRow } from '../database/sqlite/agents/identity-statements'
 import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createSqliteCatalogueRead } from '../database/sqlite/ledger/catalogue'
@@ -65,12 +67,7 @@ import type {
   WorkerRegisteredEvent,
 } from '../../shared/conversation-events'
 import type { MoveReceipt } from '../../shared/move-contracts'
-import type { AgentModelChoice } from '../../shared/model-choice-contracts'
-import {
-  parseProvider,
-  parseModelChoice,
-  modelChoiceWritten,
-} from './session-store-parts/model-choice-storage'
+import { parseProvider } from './session-store-parts/model-choice-storage'
 export { parseModelChoice, modelChoiceWritten } from './session-store-parts/model-choice-storage'
 import { createHumanAnswerReader } from './human-answer-reader'
 import { createThreadLeadReader, type ThreadLeadRow } from './thread-lead-reader'
@@ -647,7 +644,8 @@ export interface SessionStore
     ForestStore,
     ProviderSettingsStore,
     SessionModelsStore,
-    ExternalMcpStore {
+    ExternalMcpStore,
+    IdentityPreferencesStore {
   /** Indexed candidate pages; the caller folds owners within its turn-block budget. */
   turnBlockCandidates(
     giver: string,
@@ -687,9 +685,6 @@ export interface SessionStore
     said: NewAgent,
     broughtIntoBeingBy: IdentityCreator | null,
   ): AgentIdentity | null
-  providerOf(profileSlug: string): Provider | null
-  startedOnOf(profileSlug: string): StartedOn
-  saveProviderIfNoneIsSaved(profileSlug: string, provider: Provider): boolean
   setCapabilities(
     profileSlug: string,
     edit: CapabilityEdit,
@@ -740,10 +735,6 @@ export interface SessionStore
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
   /** Whether a request by this id was ever made, waiting or settled. */
   mcpServerRequestWasMade(requestId: string): boolean
-  setAgentProvider(profileSlug: string, provider: Provider | null): boolean
-  setAgentDisplayName(profileSlug: string, displayName: string | null): boolean
-  modelChoiceOf(profileSlug: string): AgentModelChoice | null
-  setModelChoice(profileSlug: string, choice: AgentModelChoice | null): boolean
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean
   spawnPolicy(): { spawningEnabled: boolean }
@@ -1538,16 +1529,6 @@ export function createSessionStore(
     }
   }
 
-  type IdentityRow = {
-    id: string
-    slug: string
-    display_name: string | null
-    provider: string | null
-    created_at: number
-    created_by: string | null
-    [column: string]: string | number | null
-  }
-
   const identityFrom = (row: IdentityRow): AgentIdentity => {
     const capabilities = readCapabilities(row.id) ?? DEFAULT_CAPABILITIES
     const chosen = Object.fromEntries(
@@ -1603,29 +1584,7 @@ export function createSessionStore(
     )
   }
 
-  const setAgentProviderTx = db.transaction(
-    (profileSlug: string, provider: Provider | null): boolean => {
-      const rowId = agentIdentityRowId(profileSlug)
-      if (spawnSql().writeProvider.run(provider, rowId).changes === 0) return false
-      if (provider === null) return true
-      const held = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null } | undefined
-      const choice = held === undefined ? null : parseModelChoice(held.model_choice)
-      if (choice !== null && choice.provider !== provider) {
-        spawnSql().writeModelChoice.run(null, rowId)
-      }
-      return true
-    },
-  )
-
-  const saveProviderIfNoneIsSavedTx = db.transaction(
-    (profileSlug: string, provider: Provider): boolean => {
-      const row = spawnSql().identityBySlug.get(foldProfileName(profileSlug)) as
-        IdentityRow | undefined
-      if (row === undefined || parseProvider(row.provider) !== null) return false
-      return spawnSql().writeProvider.run(provider, row.id).changes > 0
-    },
-  )
+  const identityPreferences = createSqliteIdentityPreferences(db, spawnSql, blankToNull)
 
   const createAgentIdentityTx = db.transaction(
     (
@@ -4743,50 +4702,7 @@ export function createSessionStore(
     createAgentIdentity(said, broughtIntoBeingBy) {
       return createAgentIdentityTx(said, now(), broughtIntoBeingBy)
     },
-    providerOf(profileSlug) {
-      const row = spawnSql().identityBySlug.get(foldProfileName(profileSlug)) as
-        IdentityRow | undefined
-      return row === undefined ? null : parseProvider(row.provider)
-    },
-
-    startedOnOf(profileSlug) {
-      const rows = spawnSql().startedOnOf.all(agentIdentityRowId(profileSlug)) as {
-        provider: string
-        started: number
-      }[]
-      return rows.reduce<StartedOn>((on, row) => {
-        const provider = parseProvider(row.provider)
-        return provider === null ? on : { ...on, [provider]: on[provider] + row.started }
-      }, NONE_STARTED)
-    },
-
-    saveProviderIfNoneIsSaved(profileSlug, provider) {
-      return saveProviderIfNoneIsSavedTx(profileSlug, provider)
-    },
-
-    setAgentProvider(profileSlug, provider) {
-      return setAgentProviderTx(profileSlug, provider)
-    },
-
-    setAgentDisplayName(profileSlug, displayName) {
-      return (
-        spawnSql().writeDisplayName.run(blankToNull(displayName), agentIdentityRowId(profileSlug))
-          .changes > 0
-      )
-    },
-
-    modelChoiceOf(profileSlug) {
-      const row = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null } | undefined
-      return row === undefined ? null : parseModelChoice(row.model_choice)
-    },
-
-    setModelChoice(profileSlug, choice) {
-      return (
-        spawnSql().writeModelChoice.run(modelChoiceWritten(choice), agentIdentityRowId(profileSlug))
-          .changes > 0
-      )
-    },
+    ...identityPreferences,
 
     ...providerSettings,
 
