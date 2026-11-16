@@ -85,7 +85,7 @@ function replaceUsage(database: AppDatabase, usage: KeptUsage): void {
 }
 
 /** Imports `provider-usage.json` from `userData` once, skipping each row it cannot use. */
-export async function importProviderUsageFile(database: AppDatabase, userData: string): Promise<void> {
+export function importProviderUsageFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, PROVIDER_USAGE_FILE), (said) => {
     const whole = objectIn(said)
     const rows = (kind: string, provider: Provider): Record<string, unknown>[] => {

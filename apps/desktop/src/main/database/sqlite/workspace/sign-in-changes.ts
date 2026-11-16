@@ -27,7 +27,7 @@ export function createSqliteSignInChanges(database: AppDatabase): SignInChanges 
 }
 
 /** Imports `sign-in-changes.json` (`{version, changed: {provider: at}}`) from `userData`, once. */
-export async function importSignInChangesFile(database: AppDatabase, userData: string): Promise<void> {
+export function importSignInChangesFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, SIGN_IN_CHANGES_FILE), (said) => {
     const insert = database.prepare(INSERT)
     const changed = objectIn(objectIn(said)['changed'])

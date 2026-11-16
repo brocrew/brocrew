@@ -63,7 +63,7 @@ function replaceProfileExecution(database: AppDatabase, kept: KeptProfileExecuti
 }
 
 /** Imports `profile-execution.json` (v1 or v2) from `userData` once, each entry as written. */
-export async function importProfileExecutionFile(database: AppDatabase, userData: string): Promise<void> {
+export function importProfileExecutionFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, PROFILE_EXECUTION_FILE), (said) => {
     const whole = objectIn(said)
     if (!PROFILE_EXECUTION_VERSIONS.includes(whole['version'] as number))

@@ -25,6 +25,9 @@ import type { KeptCuts } from '../src/main/database/workspace'
 
 import { readLegacyPersonalSkillsPage } from '../src/main/database/sqlite/workspace/legacy-skills'
 
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
+import { importWorkspaceBooks } from '../src/main/database/sqlite/workspace/legacy-import'
+
 const roots: string[] = []
 const databases: AppDatabase[] = []
 afterEach(() => {
@@ -292,4 +295,19 @@ it('reads legacy personal skills in bounded pages and keeps malformed metadata d
   version.run('person/zzz@v1', 'person/zzz', JSON.stringify({ name: 'different', origin: { kind: 'person' } }))
   current.run('person/zzz', 'zzz', 'person/zzz@v1')
   await expect(readLegacyPersonalSkillsPage(database, 17)).rejects.toThrow('Skills could not be read.')
+})
+
+it('keeps startup import order separate from binding and never imports again during binding', async () => {
+  const { root, database } = setup()
+  const files = [
+    'archived.json', 'sign-in-changes.json', 'provider-usage.json', 'schedule-attempts.json',
+    'turns-the-app-cut.json', 'drafts.json', 'profile-execution.json',
+  ]
+  for (const file of files) writeFileSync(join(root, file), JSON.stringify({ version: 2, profiles: {} }))
+  importWorkspaceBooks(database, root)
+  expect(database.prepare('SELECT name FROM imported_side_file ORDER BY rowid').all()).toEqual(files.map((name) => ({ name })))
+  writeFileSync(join(root, 'archived.json'), JSON.stringify({ archived: { recreated: { at: 5 } } }))
+  const books = await createSqliteWorkspaceBooks(database, root)
+  expect(existsSync(join(root, 'archived.json'))).toBe(true)
+  expect(await books.archived.read()).toEqual(new Map())
 })
