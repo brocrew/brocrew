@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { trimOldEvents, type EventTrimWrite } from './db/event-retention'
-import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
+import { inspectCompaction, writeCompactedWorkspace } from './database'
 import {
   StorageEngine,
   storageReason,
@@ -15,11 +15,11 @@ if (port) {
       if ('maintenance' in workerData) {
         const request = workerData.maintenance
         if (request.kind === 'inspect') {
-          port.postMessage({ ok: true, value: inspectCompaction(request.file) })
+          port.postMessage({ ok: true, value: await inspectCompaction(request.file) })
           return
         }
         if (request.kind === 'compact') {
-          writeCompactedWorkspace(request.file, request.output)
+          await writeCompactedWorkspace(request.file, request.output)
           port.postMessage({ ok: true, value: null })
           return
         }

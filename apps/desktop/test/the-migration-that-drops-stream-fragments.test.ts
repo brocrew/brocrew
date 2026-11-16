@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { inspectCompaction, writeCompactedWorkspace } from '../src/main/db/workspace-compaction'
+import { inspectCompaction, writeCompactedWorkspace } from '../src/main/database'
 import { incrementallyCompact } from '../src/main/db/compact'
 
 /**
@@ -295,17 +295,17 @@ describe('offline launch compaction', () => {
     Number(db.pragma('freelist_count', { simple: true })) *
     Number(db.pragma('page_size', { simple: true }))
 
-  it('leaves a database with less than half its pages free alone', () => {
+  it('leaves a database with less than half its pages free alone', async () => {
     fillAndEmpty(8, 2)
-    const facts = inspectCompaction(join(dir, 'test.sqlite'))
+    const facts = await inspectCompaction(join(dir, 'test.sqlite'))
     expect(facts?.eligible).toBe(false)
     expect(freeBytes()).toBeGreaterThan(0)
   })
 
-  it('estimates output and one margin without writing a second file', () => {
+  it('estimates output and one margin without writing a second file', async () => {
     fillAndEmpty(8, 70)
     const before = freeBytes()
-    const facts = inspectCompaction(join(dir, 'test.sqlite'))!
+    const facts = (await inspectCompaction(join(dir, 'test.sqlite')))!
     expect(facts.eligible).toBe(true)
     expect(facts.neededBytes).toBe(Math.ceil(facts.keptBytes * 1.1) + 64 * MB)
     expect(facts.bytes).toBeGreaterThan(facts.keptBytes * 2)
@@ -313,20 +313,20 @@ describe('offline launch compaction', () => {
     expect(existsSync(join(dir, 'test.sqlite.compact'))).toBe(false)
   })
 
-  it('compacts a closed database, preserves its rows and enables incremental mode', () => {
+  it('compacts a closed database, preserves its rows and enables incremental mode', async () => {
     fillAndEmpty(8, 70)
     const file = join(dir, 'test.sqlite')
     db.close()
-    writeCompactedWorkspace(file, file + '.compact')
+    await writeCompactedWorkspace(file, file + '.compact')
     renameSync(file + '.compact', file)
     db = openDatabase(file)
     expect(freeBytes()).toBe(0)
     expect(db.pragma('auto_vacuum', { simple: true })).toBe(2)
     expect(db.prepare('SELECT count(*) AS n FROM filler').get()).toEqual({ n: 8 })
-    expect(inspectCompaction(file)?.eligible).toBe(false)
+    expect((await inspectCompaction(file))?.eligible).toBe(false)
   })
 
-  it('keeps the original when another connection holds uncheckpointed work', () => {
+  it('keeps the original when another connection holds uncheckpointed work', async () => {
     fillAndEmpty(8, 70)
     const file = join(dir, 'test.sqlite')
     const reader = openDatabase(file)
@@ -334,7 +334,7 @@ describe('offline launch compaction', () => {
       reader.exec('BEGIN')
       reader.prepare('SELECT count(*) FROM filler').get()
       db.prepare('INSERT INTO filler VALUES (1000, zeroblob(100))').run()
-      expect(() => writeCompactedWorkspace(file, file + '.compact')).toThrow()
+      await expect(writeCompactedWorkspace(file, file + '.compact')).rejects.toThrow()
       expect(db.prepare('SELECT count(*) AS n FROM filler').get()).toEqual({ n: 9 })
       expect(existsSync(file + '.compact')).toBe(false)
     } finally {
@@ -357,7 +357,7 @@ describe('offline launch compaction', () => {
       const compacted = await incrementallyCompact(db, () => false)
       expect(compacted.reclaimedPages).toBeGreaterThan(0)
       expect(freeBytes()).toBe(0)
-      expect(inspectCompaction(join(dir, 'test.sqlite'))?.eligible).toBe(false)
+      expect((await inspectCompaction(join(dir, 'test.sqlite')))?.eligible).toBe(false)
       expect(db.prepare('SELECT count(*) AS n FROM filler').get()).toEqual({ n: 8 })
     }
   })
