@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../../../db/connection'
-import type { SessionStore } from '../../../db/session-store'
+import type { ExternalMcpStore } from './store-operations'
 import {
   externalMcpGrantRowId,
   externalMcpServerRowId,
@@ -39,14 +39,7 @@ export function createSqliteMcpServers(
       (row) => row.server_id,
     )
 
-  const operations: Pick<
-    SessionStore,
-    | 'externalMcpServers'
-    | 'registerExternalMcpServer'
-    | 'removeExternalMcpServer'
-    | 'externalMcpServersFor'
-    | 'grantExternalMcpServer'
-  > = {
+  const operations: ExternalMcpStore = {
     externalMcpServers() {
       return (externalMcpSql().listServers.all() as ExternalMcpRow[]).map(externalMcpFrom)
     },
