@@ -35,7 +35,12 @@ export function createSqliteCatalogueRead(db: AppDatabase) {
 }
 
 export function createSqliteCatalogue(db: AppDatabase): SessionCatalogue {
-  const read = createSqliteCatalogueRead(db)
+  return asyncCatalogue(createSqliteCatalogueRead(db))
+}
+
+export function asyncCatalogue(
+  read: ReturnType<typeof createSessionCatalogueRead>,
+): SessionCatalogue {
   return {
     async find(sessionId) {
       return read.find(sessionId)
