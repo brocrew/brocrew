@@ -1,4 +1,4 @@
-import type { AppDatabase, AppStatement } from './connection'
+import type { AppDatabase } from './connection'
 import type { EventRow, PersistedEvent } from './ledger-row-types'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { WorkerBorn } from '../profile-execution-file'
@@ -8,7 +8,7 @@ import { aStoredObject, isAStoredId, boundStoredEvent } from './stored-event-cod
 
 export function createWorkerRecordsRead(
   db: AppDatabase,
-  selectOne: AppStatement,
+  hasSession: (sessionId: string) => boolean,
   activeGeneration: (sessionId: string) => number,
 ) {
   // Worker birth is always the first row of the first life, so this is a constant index probe.
@@ -34,7 +34,7 @@ export function createWorkerRecordsRead(
        ORDER BY generation DESC, ordinal DESC LIMIT 2`,
   )
   function workerReplacementChain(first: string): readonly string[] {
-    if (selectOne.get(first) === undefined) throw new Error('worker replacement record is missing')
+    if (!hasSession(first)) throw new Error('worker replacement record is missing')
     const seen = new Set<string>()
     const chain: string[] = []
     let current = first
@@ -54,8 +54,7 @@ export function createWorkerRecordsRead(
       })
       if (next.length !== 1) throw new Error('worker replacement is ambiguous')
       current = next[0]!
-      if (selectOne.get(current) === undefined)
-        throw new Error('worker replacement target is missing')
+      if (!hasSession(current)) throw new Error('worker replacement target is missing')
     }
     throw new Error('worker replacement lineage is too deep')
   }
@@ -79,7 +78,7 @@ export function createWorkerRecordsRead(
     left?: { rowsLeft: number; bytesLeft: number },
   ): readonly PersistedEvent[] | null {
     if (left !== undefined && (left.rowsLeft <= 0 || left.bytesLeft <= 0)) return null
-    if (selectOne.get(conversation) === undefined) return null
+    if (!hasSession(conversation)) return null
     const generation = activeGeneration(conversation)
     const budget = workerLedgerBudget.get(conversation, generation) as {
       rows: number
