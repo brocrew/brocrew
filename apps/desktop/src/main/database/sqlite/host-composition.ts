@@ -4,7 +4,7 @@ import type { HostDatabase } from '../host'
 import { createSqliteAgentKnowledge } from './agents/knowledge'
 import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
-import { createSqliteCatalogue } from './ledger/catalogue'
+import { asyncCatalogue } from './ledger/catalogue'
 import { createSqliteMcpDecisionCommands } from './work/mcp-decisions'
 import { createSqliteMoveCommands } from './work/move-request'
 import { createSqlitePersonalWorkCommands } from './work/personal-work'
@@ -28,7 +28,7 @@ export async function composeSqliteHostDatabase(
       ...createSqlitePersonalWorkCommands(store),
       ...createSqliteMcpDecisionCommands(store, now),
     },
-    catalogue: createSqliteCatalogue(database),
+    catalogue: asyncCatalogue(store),
     knowledge: createSqliteAgentKnowledge(store),
     methods: createSqliteAgentMethods(database, now),
     notes: createSqliteAgentNotes(database),
