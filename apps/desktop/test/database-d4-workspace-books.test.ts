@@ -23,6 +23,8 @@ import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
 import { PROFILE_EXECUTION_FILE } from '../src/main/profile-execution-file'
 import type { KeptCuts } from '../src/main/database/workspace'
 
+import { readLegacyPersonalSkillsPage } from '../src/main/database/sqlite/workspace/legacy-skills'
+
 const roots: string[] = []
 const databases: AppDatabase[] = []
 afterEach(() => {
@@ -266,4 +268,28 @@ describe('the remaining workspace books', () => {
     await expect(connections.resolve({ provider: 'claude', connectionId: 'claude:api-key', keySaved: false })).rejects.toThrow('unavailable')
     await expect(connections.resolve({ provider: 'claude', connectionId: 'codex:sign-in', keySaved: false })).rejects.toThrow('unavailable')
   })
+})
+
+it('reads legacy personal skills in bounded pages and keeps malformed metadata distinct from absence', async () => {
+  const { database } = setup()
+  const version = database.prepare(`INSERT INTO skill_version
+    (id, skill_id, version_key, metadata, body, sha256, bytes, created_at)
+    VALUES (?, ?, 'v1', ?, 'x', 'fictional-digest', 1, 1)`)
+  const current = database.prepare('INSERT INTO skill_current (id, alias, current_version, active) VALUES (?, ?, ?, 1)')
+  for (let number = 0; number < 17; number++) {
+    const name = `recipe-${String(number).padStart(2, '0')}`
+    const id = `person/${name}`
+    version.run(`${id}@v1`, id, JSON.stringify({ name, origin: { kind: 'person' } }))
+    current.run(id, name, `${id}@v1`)
+  }
+  const first = await readLegacyPersonalSkillsPage(database, 0)
+  expect(first.skills).toHaveLength(16)
+  expect(first.more).toBe(true)
+  expect(first.skills[0]).toEqual({ id: 'person/recipe-00', name: 'recipe-00', body: 'x' })
+  expect(await readLegacyPersonalSkillsPage(database, 16)).toEqual({
+    skills: [{ id: 'person/recipe-16', name: 'recipe-16', body: 'x' }], more: false,
+  })
+  version.run('person/zzz@v1', 'person/zzz', JSON.stringify({ name: 'different', origin: { kind: 'person' } }))
+  current.run('person/zzz', 'zzz', 'person/zzz@v1')
+  await expect(readLegacyPersonalSkillsPage(database, 17)).rejects.toThrow('Skills could not be read.')
 })
