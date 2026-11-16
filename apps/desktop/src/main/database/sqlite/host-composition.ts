@@ -30,8 +30,8 @@ export async function composeSqliteHostDatabase(
     },
     catalogue: asyncCatalogue(store),
     knowledge: createSqliteAgentKnowledge(store),
-    methods: createSqliteAgentMethods(database, now),
-    notes: createSqliteAgentNotes(database),
+    methods: createSqliteAgentMethods(store),
+    notes: createSqliteAgentNotes(store),
     facts: createSqliteWorkspaceFacts(database),
   }
 }
