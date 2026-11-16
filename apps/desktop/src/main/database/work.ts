@@ -19,6 +19,13 @@ import type {
   McpServerRequestWaiting,
 } from '../../shared/mcp-server-requests'
 
+export type {
+  ProviderSessionOf,
+  TiedOutside,
+  TreeDeleted,
+} from './sqlite/work/conversation-tree'
+export type { QuestionCopySlice } from './sqlite/work/question-copies'
+
 export interface OriginalMoveRequestInput {
   readonly sessionId: string
   readonly turn?: string | number
