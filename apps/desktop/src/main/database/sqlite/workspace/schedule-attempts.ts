@@ -47,7 +47,7 @@ function replaceAttempts(database: AppDatabase, kept: KeptAttempts): void {
 }
 
 /** Imports `schedule-attempts.json` from `userData` once, skipping each record it cannot use. */
-export async function importScheduleAttemptsFile(database: AppDatabase, userData: string): Promise<void> {
+export function importScheduleAttemptsFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, SCHEDULE_ATTEMPTS_FILE), (said) => {
     const conversations: Record<string, ConversationAttempts> = {}
     for (const [id, row] of Object.entries(objectIn(objectIn(said)['conversations']))) {
