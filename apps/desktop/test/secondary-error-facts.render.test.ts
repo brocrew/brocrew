@@ -6,7 +6,7 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { F093World } from './lib/f093-host'
 import { legacyConversation } from './fixtures/legacy-migration-data'
-import { createHistoryReader } from '../src/main/recovery/history-reader'
+import { createHistoryReader } from '../src/main/database'
 import {
   childWorkRoot,
   readChild as readClaudeChild,
@@ -63,7 +63,7 @@ it('projects real recovery-copy errors without changing the database or fallback
         legacy.items.filter((item) => item.kind === 'notice').map((item) => item.text),
       ).toEqual(errors)
     } finally {
-      reader.close()
+      await reader.close()
     }
     expect(readFileSync(copy)).toEqual(before)
   } finally {

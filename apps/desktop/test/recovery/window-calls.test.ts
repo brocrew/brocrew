@@ -4,7 +4,7 @@ import {
   type HistoryOnlyGate,
   type StartupVerdict,
 } from '../../src/shared/recovery'
-import type { ClosableHistoryReader } from '../../src/main/recovery/history-reader'
+import type { RecoveryHistory } from '../../src/main/database'
 import {
   INVOKED_CHANNELS,
   createRecoveryCalls,
@@ -73,14 +73,14 @@ function harness(verdict: StartupVerdict, script: Omit<FakeVerdicts, 'inspect'> 
   const calls = createRecoveryCalls({
     service,
     verdict,
-    openReader: (file): ClosableHistoryReader => {
+    openReader: (file): RecoveryHistory => {
       const reader = { file, closed: false }
       readers.push(reader)
       return {
         conversations: () => Promise.resolve([]),
         transcript: () => Promise.resolve([]),
         workingFolder: () => Promise.resolve(null),
-        close: () => {
+        close: async () => {
           reader.closed = true
         },
       }
