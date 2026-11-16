@@ -1,0 +1,57 @@
+import type { SessionStore } from '../../../db/session-store'
+import type { TranscriptEvent } from '../../../../shared/conversation-events'
+import type { QuestionEndedWithItsPieceEvent } from '../../../../shared/question-contracts'
+import type { WorkRepliedEvent } from '../../../../shared/task-contracts'
+import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
+import type { LedgerAppendTarget, PassedUpQuestionEnding, WorkCommands } from '../../work'
+
+type ResourceCommands = Pick<
+  WorkCommands,
+  'keepWorkResources' | 'recordWorkReply' | 'recordPieceEnding'
+>
+
+function append(
+  store: SessionStore,
+  target: LedgerAppendTarget,
+  event: TranscriptEvent,
+): RuntimeEventMessage {
+  const ordinal = Math.max(target.minimumOrdinal, store.nextOrdinal(target.conversation))
+  store.append(target.conversation, ordinal, event, target.at)
+  return { sessionId: target.conversation, ordinal, at: target.at, event }
+}
+
+function endCopies(
+  store: SessionStore,
+  copies: readonly PassedUpQuestionEnding[],
+  ending: QuestionEndedWithItsPieceEvent['ending'],
+): RuntimeEventMessage[] {
+  return copies.map(({ target, requestId }) =>
+    append(store, target, { type: 'question_ended_with_its_piece', requestId, ending }),
+  )
+}
+
+export function createSqliteWorkResourceCommands(store: SessionStore): ResourceCommands {
+  return {
+    async keepWorkResources({ resources, at }) {
+      return store.atomically(() => resources.map((resource) => store.addResource(resource, at)))
+    },
+
+    async recordWorkReply({ conversation, ordinal, at, resources, reply, resultIndex, copies }) {
+      return store.atomically(() => {
+        const rows = resources.map((resource) => store.addResource(resource, at))
+        const event: WorkRepliedEvent = {
+          ...reply,
+          resources: rows.map((row) => row.resource),
+          ...(rows[resultIndex] === undefined ? {} : { resultDocument: rows[resultIndex]!.resource }),
+        }
+        store.append(conversation, ordinal, event, at)
+        const passedUp = endCopies(store, copies, 'work-replied')
+        return { resources: rows, entry: { sessionId: conversation, ordinal, at, event }, passedUp }
+      })
+    },
+
+    async recordPieceEnding({ owner, event, ending, copies }) {
+      return store.atomically(() => [append(store, owner, event), ...endCopies(store, copies, ending)])
+    },
+  }
+}
