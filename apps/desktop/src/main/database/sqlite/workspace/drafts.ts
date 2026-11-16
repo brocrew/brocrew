@@ -16,7 +16,7 @@ function savedDraftsBook(database: AppDatabase): unknown {
 }
 
 /** Imports `drafts.json` from `userData` once, each entry with a slot kept as it was written. */
-export async function importDraftsFile(database: AppDatabase, userData: string): Promise<void> {
+export function importDraftsFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, SAVED_DRAFTS_FILE), (said) => {
     const insert = database.prepare('INSERT OR IGNORE INTO draft (slot, entry) VALUES (?, ?)')
     const listed = objectIn(said)['drafts']

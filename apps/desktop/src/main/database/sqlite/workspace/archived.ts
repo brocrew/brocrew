@@ -36,7 +36,7 @@ export function createSqliteArchivedConversations(database: AppDatabase): Archiv
 }
 
 /** Imports `archived.json` (`{version, archived: {id: {at}}}`) from `userData`, once. */
-export async function importArchivedFile(database: AppDatabase, userData: string): Promise<void> {
+export function importArchivedFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, ARCHIVED_FILE), (said) => {
     const insert = database.prepare(INSERT)
     for (const [id, entry] of Object.entries(objectIn(objectIn(said)['archived']))) {
