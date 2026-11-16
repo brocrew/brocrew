@@ -1,6 +1,17 @@
 import type { AppDatabase, AppStatement } from '../../../db/connection'
 import { CAPABILITY_COLUMNS } from '../../../../shared/capabilities'
 
+
+export type IdentityRow = {
+  id: string
+  slug: string
+  display_name: string | null
+  provider: string | null
+  created_at: number
+  created_by: string | null
+  [column: string]: string | number | null
+}
+
 export function createSqliteIdentityStatements(db: AppDatabase) {
   const IDENTITY_COLUMNS = `id, slug, display_name, provider, created_at, created_by, ${CAPABILITY_COLUMNS.join(', ')}`
   let spawnStatements: {
