@@ -1,16 +1,7 @@
 import type { AppDatabase } from '../../../db/connection'
-import type { SessionStore } from '../../../db/session-store'
+import type { SessionModelsStore } from './store-operations'
 
-type SessionModels = Pick<
-  SessionStore,
-  | 'setModel'
-  | 'setReasoningEffort'
-  | 'aPersonSetItsModelOrEffort'
-  | 'setReportedModel'
-  | 'whatItRunsOn'
->
-
-export function createSqliteSessionModels(db: AppDatabase, now: () => number): SessionModels {
+export function createSqliteSessionModels(db: AppDatabase, now: () => number): SessionModelsStore {
   const writeModel = db.prepare(
     `UPDATE provider_session SET model = ?, updated_at = ? WHERE id = ?`,
   )
