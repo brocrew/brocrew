@@ -1,7 +1,6 @@
 import type { AppDatabase, AppStatement } from '../../../db/connection'
 import { CAPABILITY_COLUMNS } from '../../../../shared/capabilities'
 
-
 export type IdentityRow = {
   id: string
   slug: string

@@ -1,7 +1,11 @@
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../../../db/connection'
 import { agentIdentityRowId, foldProfileName } from './identity'
-import { parseProvider, parseModelChoice, modelChoiceWritten } from '../../../db/session-store-parts/model-choice-storage'
+import {
+  parseProvider,
+  parseModelChoice,
+  modelChoiceWritten,
+} from '../../../db/session-store-parts/model-choice-storage'
 import { NONE_STARTED, type StartedOn } from '../../../../shared/agent-roster'
 import type { createSqliteIdentityStatements, IdentityRow } from './identity-statements'
 import type { IdentityPreferencesStore } from './store-operations'
@@ -80,6 +84,5 @@ export function createSqliteIdentityPreferences(
           .changes > 0
       )
     },
-
   }
 }
