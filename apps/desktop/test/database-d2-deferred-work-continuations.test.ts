@@ -122,18 +122,19 @@ describe('deferred work rows bind the writer that actually arrives', () => {
       settleBeforeUse(conversation: string): Promise<void>
     }
     repairing.startupRepairs.add(owner)
-    const repairCallers: string[] = []
-    const settle = vi.spyOn(repairing, 'settleBeforeUse').mockImplementation(() => {
-      repairCallers.push(new Error('repair caller').stack ?? '')
-      return repairCallers.length === 1 ? first.promise : second.promise
-    })
+    vi.spyOn(repairing, 'settleBeforeUse')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValue(second.promise)
+    const deferred = vi.spyOn(host as unknown as {
+      deferWorkChange(...args: unknown[]): Promise<void>
+    }, 'deferWorkChange')
     let landed = false
     let closed = false
     let quitting: Promise<void> | undefined
     try {
       await cancelInItsPrefix(() => { landed = true })
       first.release()
-      await vi.waitFor(() => expect(settle, repairCallers.join("\n")).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(deferred).toHaveBeenCalledTimes(2))
       quitting = host.closeAll().then(async () => {
         await world.closeDatabase()
         closed = true

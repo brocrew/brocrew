@@ -34762,7 +34762,7 @@ export class RuntimeHost implements LiveHost {
    */
   async turnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent> {
     try {
-      return await this.ownReadCommand(() => this.readTurnAsSent(sessionId, ordinal))
+      return await this.ownWorkCommand(() => this.readTurnAsSent(sessionId, ordinal))
     } catch (error) {
       return { found: false, why: `The provider’s record could not be read: ${String(error)}` }
     }
@@ -38032,7 +38032,7 @@ export class RuntimeHost implements LiveHost {
    * exactly as the sweep has since 046.
    */
   exportSession(said: ExportAsked): Promise<ExportedSession> {
-    return this.ownReadCommand(() => this.exportSessionOwned(said))
+    return this.ownWorkCommand(() => this.exportSessionOwned(said))
   }
 
   private async exportSessionOwned(said: ExportAsked): Promise<ExportedSession> {
@@ -40881,20 +40881,6 @@ export class RuntimeHost implements LiveHost {
   private quitRecorded = false
 
   private closingAll: Promise<void> | undefined
-
-  private ownReadCommand<T>(read: () => Promise<T>): Promise<T> {
-    let outcome!: PromiseSettledResult<T>
-    return this.ownWorkCommand(async () => {
-      try {
-        outcome = { status: 'fulfilled', value: await read() }
-      } catch (reason) {
-        outcome = { status: 'rejected', reason }
-      }
-    }).then(() => {
-      if (outcome.status === 'rejected') throw outcome.reason
-      return outcome.value
-    })
-  }
 
   private ownWorkCommand<T>(run: () => Promise<T>): Promise<T> {
     if (this.launches.closed)
