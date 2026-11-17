@@ -36,3 +36,19 @@ export interface InstalledPluginDescriptor {
   readonly archiveSha256: string
   readonly manifestSha256: string
 }
+
+export interface EventTrimResult {
+  readonly removed: number
+  readonly batches: number
+  readonly longestBatchMs: number
+  readonly longestSelectionMs: number
+  readonly largestCandidateListRows: number
+  readonly peakHeapBytes: number
+  readonly longestCheckpointMs: number
+  readonly incrementalSteps: number
+  readonly reclaimedPages: number
+  readonly longestIncrementalLockMs: number
+  readonly budgetReached: boolean
+  readonly interrupted: boolean
+  readonly deferredConversations: number
+}
