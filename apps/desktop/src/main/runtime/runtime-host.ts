@@ -23566,45 +23566,50 @@ export class RuntimeHost implements LiveHost {
      */
     says: AgentMessageKind = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
   ): Promise<QueueOutcome> {
-    // ⚠️ **Not `async`, and that is a timing fact rather than style** (657). An `async` method that
-    // returns another's promise resolves several microtasks later than that promise does, and a
-    // caller that looks at the conversation the moment this answers — `648`'s own tests do — would
-    // find a fast turn already over. ⚑ Every throw is still a rejection: {@link queueAs} is async.
-    //
-    // ⚑ **D-017 · R1 — a conversation that cannot take it this instant is STARTED**, behind what
-    // arrived before it ({@link deliverWhenItRuns}), and only on that branch is anything awaited
-    // first: the timing fact above is about a conversation that is already running.
-    // ⚠️ The question is asked inside a `try`, so a store that fails to answer it is a REJECTION
-    // like every other refusal here, and never a throw out of this non-`async` method.
-    let now: boolean
-    let heldForServices: boolean
-    try {
-      now = this.takesADeliveryNow(sessionId)
-      heldForServices = !now && this.servicesHoldItBack(sessionId, by)
-    } catch (error) {
-      return Promise.reject(error)
+    const admitted = this.slots.get(sessionId)?.session?.workRecordings
+    const receipts = admitted === undefined ? [] : [...admitted]
+    const run = (): Promise<QueueOutcome> => {
+      // ⚠️ **Not `async`, and that is a timing fact rather than style** (657). An `async` method that
+      // returns another's promise resolves several microtasks later than that promise does, and a
+      // caller that looks at the conversation the moment this answers — `648`'s own tests do — would
+      // find a fast turn already over. ⚑ Every throw is still a rejection: {@link queueAs} is async.
+      //
+      // ⚑ **D-017 · R1 — a conversation that cannot take it this instant is STARTED**, behind what
+      // arrived before it ({@link deliverWhenItRuns}), and only on that branch is anything awaited
+      // first: the timing fact above is about a conversation that is already running.
+      // ⚠️ The question is asked inside a `try`, so a store that fails to answer it is a REJECTION
+      // like every other refusal here, and never a throw out of this non-`async` method.
+      let now: boolean
+      let heldForServices: boolean
+      try {
+        now = this.takesADeliveryNow(sessionId)
+        heldForServices = !now && this.servicesHoldItBack(sessionId, by)
+      } catch (error) {
+        return Promise.reject(error)
+      }
+      const deliver = (to: string): Promise<QueueOutcome> =>
+        this.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it')
+      // ⛔ While services are off, an agent's words start no service: they wait for its next start.
+      if (heldForServices) {
+        return this.leaveForTheServicesStart(sessionId, text, by, attachments, kind, facts, says)
+      }
+      if (now) {
+        // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
+        return this.queueAs(
+          sessionId,
+          text,
+          by,
+          attachments,
+          kind,
+          facts,
+          says,
+          'as-it-finds-it',
+          deliver,
+        )
+      }
+      return this.deliverWhenItRuns(sessionId, text, by, attachments, says, deliver)
     }
-    const deliver = (to: string): Promise<QueueOutcome> =>
-      this.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it')
-    // ⛔ While services are off, an agent's words start no service: they wait for its next start.
-    if (heldForServices) {
-      return this.leaveForTheServicesStart(sessionId, text, by, attachments, kind, facts, says)
-    }
-    if (now) {
-      // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
-      return this.queueAs(
-        sessionId,
-        text,
-        by,
-        attachments,
-        kind,
-        facts,
-        says,
-        'as-it-finds-it',
-        deliver,
-      )
-    }
-    return this.deliverWhenItRuns(sessionId, text, by, attachments, says, deliver)
+    return receipts.length === 0 ? run() : Promise.allSettled(receipts).then(run)
   }
 
   /**
