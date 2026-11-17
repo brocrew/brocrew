@@ -64,7 +64,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
       world.clock++,
     )
     const survivor = world.kept(identity)?.workerPools?.find((one) => one.giver === other)
-    expect(host.deleteVerdict(worker)).toMatchObject({ ok: false })
+    expect(await host.deleteVerdict(worker)).toMatchObject({ ok: false })
     expect(await host.deleteConversation(giver, ['records'])).toMatchObject({
       done: true,
       removed: ['records'],
@@ -155,7 +155,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const stops = world.stopsAsked.slice()
     const deleting = vi.spyOn(world.store, 'deleteTheTree')
     for (const root of [giver, successor]) {
-      expect(host.deleteVerdict(root)).toMatchObject({ ok: true })
+      expect(await host.deleteVerdict(root)).toMatchObject({ ok: true })
       expect(await host.deleteConversation(root, ['records'])).toEqual({
         done: false,
         refusal: 'This conversation shares workers with another conversation. Archive it instead.',
@@ -192,7 +192,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
       world.clock++,
     )
     const before = world.kept(identity)
-    const verdict = host.deleteVerdict(giver)
+    const verdict = await host.deleteVerdict(giver)
     expect(verdict.ok).toBe(true)
     if (!verdict.ok) throw new Error(verdict.refusal)
     expect(verdict.parts.find((one) => one.id === `files:${giver}`)?.paths).toContain(transcript)
