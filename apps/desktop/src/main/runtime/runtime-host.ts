@@ -5,6 +5,7 @@ import type {
   RecordedMcpApproval,
   RecordedWorkReply,
   RecordedPersonalWork,
+  RecordedMovedRequest,
   LedgerAppendTarget,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
@@ -290,7 +291,7 @@ import type {
   WorkerBorn,
 } from '../profile-execution-file'
 import { RUNTIME_CHANGE_SUBJECTS, TURN_ATTRIBUTION_KEYS } from '../../shared/runtime-ipc'
-import { originalMoveRequest, recordMovedRequest } from './move-request'
+import { originalMoveRequest } from './move-request'
 import { DO_IT_HERE, MOVE_IT, MOVE_WORDS, movedHereLine } from '../../shared/move-request'
 import type {
   MoveOffer,
@@ -2482,8 +2483,8 @@ interface HostedSession {
    * {@link mailbox} and both send its head.
    */
   flushing: Promise<void> | null
-  /** The native receipt alone; finalization never waits for the provider handover here. */
-  moveHandoverRecording: Promise<WorkPublicationEntry | null> | null
+  /** Accepted native receipts and immediate effects; provider handovers are not joined here. */
+  readonly workRecordings: Set<Promise<unknown>>
   /**
    * How many interrupt-and-send presses are driving a turn that the queue must not jump ahead of
    * (077) — held while it is above zero.
@@ -13317,8 +13318,11 @@ export class RuntimeHost implements LiveHost {
     message: RuntimeEventMessage,
     provider: Provider | undefined,
     looking: Map<string, OneLook>,
+    owners: ReadonlyMap<string, OneLook> = looking,
   ): void {
-    for (const [owner, { sink }] of looking) {
+    for (const [owner, look] of looking) {
+      if (owners.get(owner) !== look) continue
+      const { sink } = look
       if (!sink.alive) {
         looking.delete(owner)
         continue
@@ -28593,12 +28597,12 @@ export class RuntimeHost implements LiveHost {
               return undefined
             },
           )
-          session.moveHandoverRecording = recording
+          session.workRecordings.add(recording)
           let entry: WorkPublicationEntry | null
           try {
             entry = await recording
           } finally {
-            if (session.moveHandoverRecording === recording) session.moveHandoverRecording = null
+            session.workRecordings.delete(recording)
           }
           if (entry === null) return false
           if (
@@ -29404,84 +29408,136 @@ export class RuntimeHost implements LiveHost {
     ))!
     const handed = await recheckHandedPaths(original.event.attachments ?? [], target.cwd)
     if ('refusal' in handed) return { outcome: 'refused', reason: handed.refusal }
-    if (
-      !this.moveDestinationAvailable(offer.destination) ||
-      !this.withinMessagingReach(
-        offer.destination,
-        { ownerId: agentCallerId(input.sessionId) },
-        input.sessionId,
-      )
-    )
-      return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
-    if (this.runsNow(offer.destination)) {
-      try {
-        this.requireToMessage(offer.destination, by)
-      } catch (error) {
-        return { outcome: 'refused', reason: errorMessage(error) }
-      }
-    }
-    let recorded: ReturnType<typeof recordMovedRequest>
-    try {
-      const unread = rowsUnreadOnce()
-      const named = this.workThatNames(offer.destination, unread)
-      if (unread.count !== 0 || unread.ledgersSkipped !== 0) throw new Error(MOVE_WORDS.notRecorded)
-      recorded = recordMovedRequest(
-        this.deps.store,
-        input.sessionId,
-        input.requestId,
-        offer,
-        this.nameByItsWork(input.sessionId),
-        handed.paths,
-        whoDidIt(by),
-        this.now(),
-        !this.runsNow(offer.destination),
-        named?.title ?? this.whatToCallTheConversation(offer.destination),
-      )
-    } catch {
-      return { outcome: 'refused', reason: MOVE_WORDS.notRecorded }
-    }
-    for (const entry of recorded.entries) {
-      const session = this.slots.get(entry.sessionId)?.session
-      if (session != null) session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
-      // A stopped source or destination is drawn from these rows too.
-      if (session != null) this.emitOurs(session, entry)
-      else this.showTheWindowsLookingAt(entry.sessionId, entry)
-    }
-    if (recorded.queued !== null) {
-      const queued = recorded.queued
-      const session = this.slots.get(offer.destination)?.session
-      if (session != null) {
-        if (!session.mailbox.some((one) => one.id === queued.messageId))
-          session.mailbox.push({
-            id: queued.messageId!,
-            kind: 'work',
-            text: queued.text,
-            attachments: queued.attachments ?? [],
-            since: this.now(),
-            authorship: { movedFrom: queued.movedFrom },
-            origin: THE_PERSON_AT_A_WINDOW,
-          })
-        this.publishStateIfChanged(session)
-        this.flushQueued(session)
-      } else {
-        void this.deliverWhenItRuns(
-          offer.destination,
-          original.event.text,
-          by,
-          handed.paths,
-          null,
-          async (to) => {
-            if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
-            const running = this.slots.get(to)?.session
-            if (running != null) this.flushQueued(running)
-          },
-        ).catch((error: unknown) =>
-          console.warn(`A moved request is waiting to send: ${errorMessage(error)}`),
+    const participants = new Set<HostedSession>()
+    const recording: Promise<MoveRequestAck> = this.deps.databaseCompletions.accept(
+      async (): Promise<MoveRequestAck> => {
+        if (
+          !this.moveDestinationAvailable(offer.destination) ||
+          !this.withinMessagingReach(
+            offer.destination,
+            { ownerId: agentCallerId(input.sessionId) },
+            input.sessionId,
+          )
         )
+          return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
+        if (this.runsNow(offer.destination)) {
+          try {
+            this.requireToMessage(offer.destination, by)
+          } catch (error) {
+            return { outcome: 'refused', reason: errorMessage(error) }
+          }
+        }
+        const sourceSession = this.slots.get(input.sessionId)?.session ?? null
+        const targetSession = this.slots.get(offer.destination)?.session ?? null
+        for (const session of [sourceSession, targetSession]) {
+          if (session !== null && !this.itStoppedUnder(session)) {
+            participants.add(session)
+            session.workRecordings.add(recording)
+          }
+        }
+        let recorded: RecordedMovedRequest
+        try {
+          const unread = rowsUnreadOnce()
+          const named = this.workThatNames(offer.destination, unread)
+          if (unread.count !== 0 || unread.ledgersSkipped !== 0) throw new Error(MOVE_WORDS.notRecorded)
+          recorded = await this.deps.work.recordMovedRequest({
+            source: input.sessionId,
+            requestId: input.requestId,
+            offer,
+            sourceName: this.nameByItsWork(input.sessionId),
+            attachments: handed.paths,
+            by: whoDidIt(by),
+            at: this.now(),
+            forNextStart: !this.runsNow(offer.destination),
+            destinationTitle: named?.title ?? this.whatToCallTheConversation(offer.destination),
+          })
+        } catch {
+          return { outcome: 'refused', reason: MOVE_WORDS.notRecorded }
+        }
+        // Publish each prefix before asking for the next stopped provider's facts.
+        for (const entry of recorded.entries) {
+          const session = entry.sessionId === input.sessionId ? sourceSession : targetSession
+          const showing = this.publishMoveDecisionEntry(entry, session)
+          if (showing !== undefined) await showing
+        }
+        if (recorded.queued !== null) {
+          const queued = recorded.queued
+          const session = targetSession
+          if (
+            session !== null &&
+            participants.has(session) &&
+            this.slots.get(offer.destination)?.session === session
+          ) {
+            if (!session.mailbox.some((one) => one.id === queued.messageId))
+              session.mailbox.push({
+                id: queued.messageId!,
+                kind: 'work',
+                text: queued.text,
+                attachments: queued.attachments ?? [],
+                since: this.now(),
+                authorship: { movedFrom: queued.movedFrom },
+                origin: THE_PERSON_AT_A_WINDOW,
+              })
+            if (!this.launches.closed && !this.itStoppedUnder(session)) {
+              this.publishStateIfChanged(session)
+              this.flushQueued(session)
+            }
+          } else if (!this.launches.closed) {
+            void this.deliverWhenItRuns(
+              offer.destination,
+              original.event.text,
+              by,
+              handed.paths,
+              null,
+              async (to) => {
+                if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
+                const running = this.slots.get(to)?.session
+                if (running != null) this.flushQueued(running)
+              },
+            ).catch((error: unknown) =>
+              console.warn(`A moved request is waiting to send: ${errorMessage(error)}`),
+            )
+          }
+        }
+        this.theWorldMoved('work')
+        return { outcome: 'moved', ...recorded.receipt }
+      },
+      () => undefined,
+    )
+    for (const id of [input.sessionId, offer.destination]) {
+      const session = this.slots.get(id)?.session ?? null
+      if (session !== null && !this.itStoppedUnder(session)) {
+        participants.add(session)
+        session.workRecordings.add(recording)
       }
     }
-    this.theWorldMoved('work')
-    return { outcome: 'moved', ...recorded.receipt }
+    try {
+      return await recording
+    } finally {
+      for (const session of participants) session.workRecordings.delete(recording)
+    }
+  }
+
+  private publishMoveDecisionEntry(
+    entry: RuntimeEventMessage,
+    session: HostedSession | null,
+  ): Promise<void> | undefined {
+    if (session !== null && !this.launches.closed && !this.itStoppedUnder(session)) {
+      this.rememberLedgerOrdinal(session, entry.ordinal)
+      this.publishCommittedWorkEntry(entry, session)
+      return
+    }
+    const looking = this.lookingAtItsRecord.get(entry.sessionId)
+    if (looking === undefined) return
+    const owners = new Map(looking)
+    if (session !== null) {
+      this.sendToRecordedWindows(entry.sessionId, entry, session.provider, looking, owners)
+      return
+    }
+    return this.deps.catalogue.recordedOne(entry.sessionId).then((recorded) => {
+      if (this.lookingAtItsRecord.get(entry.sessionId) !== looking) return
+      this.sendToRecordedWindows(entry.sessionId, entry, recorded?.provider, looking, owners)
+    })
   }
 
   async respondUserInput(
@@ -32262,8 +32318,8 @@ export class RuntimeHost implements LiveHost {
     // and an event arriving then would be describing a conversation that had already ended. Every
     // ending reaches here (closed, stream-ended, stream-failed), so there is no path on which a
     // queued message quietly ceases to exist.
-    const recording = session.moveHandoverRecording
-    if (recording !== null) await Promise.allSettled([recording])
+    if (session.workRecordings.size > 0)
+      await Promise.allSettled([...session.workRecordings])
     try {
       this.handOnWhatItHeld(session)
     } catch (error) {
@@ -40093,7 +40149,7 @@ export class RuntimeHost implements LiveHost {
       // {@link HostedSession.telling}.
       telling: Promise.resolve(),
       flushing: null,
-      moveHandoverRecording: null,
+      workRecordings: new Set(),
       holdingQueue: 0,
       // ⚑ **723** — see {@link HostedSession.cancelsThatStopNothing} and {@link HostedSession.stopStillAsked}.
       cancelsThatStopNothing: new Set(),
