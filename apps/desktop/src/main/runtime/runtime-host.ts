@@ -41557,19 +41557,27 @@ export class RuntimeHost implements LiveHost {
           break
         }
         try {
-          this.deliver(session, event)
+          await this.deps.databaseCompletions.accept(
+            async () => this.deliver(session, event),
+            () => undefined,
+          )
         } catch (error) {
           if (!(error instanceof RecordWriteFailed)) throw error
         }
       }
     } catch (error) {
       ending = 'stream-failed'
-      this.itsStreamBroke.add(session)
-      this.deliver(session, {
-        type: 'error',
-        message: `event stream failed: ${errorMessage(error)}`,
-        fatal: true,
-      })
+      await this.deps.databaseCompletions.accept(
+        async () => {
+          this.itsStreamBroke.add(session)
+          return this.deliver(session, {
+            type: 'error',
+            message: `event stream failed: ${errorMessage(error)}`,
+            fatal: true,
+          })
+        },
+        () => undefined,
+      )
     } finally {
       // NOT awaited, and the reason is a deadlock that would only appear in production: `close()`
       // waits on THIS promise to learn the stream has drained, while the finalizer's first act is to
