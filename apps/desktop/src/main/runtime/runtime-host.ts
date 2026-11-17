@@ -34882,7 +34882,7 @@ export class RuntimeHost implements LiveHost {
     const ref = of.life === null ? row.ref : { ...row.ref, sessionId: of.life }
     let path: string | null
     try {
-      const found = this.deps.nativeTranscriptPath(row.provider, home, ref)
+      const found = await this.deps.nativeTranscriptPath(row.provider, home, ref)
       path = found !== null && isTheProvidersRecord(row.provider, home, found) ? found : null
     } catch {
       path = null
