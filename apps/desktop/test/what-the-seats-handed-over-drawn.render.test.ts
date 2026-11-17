@@ -32,7 +32,7 @@ import {
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -84,7 +84,7 @@ function catalogueHost(
   store: SessionStore,
   listProfiles: () => string[],
 ): RuntimeHost {
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new CatalogueOnly(provider),
@@ -98,7 +98,7 @@ function catalogueHost(
     listProfiles,
     newSessionId: () => `sess_${Math.random().toString(36).slice(2)}`,
     readProviderConfig: fixtureProviderConfig,
-  })
+  }))
 }
 
 /** The preload's spellings: each call goes through the real IPC command path. */

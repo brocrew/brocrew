@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -32,7 +33,7 @@ export function aLibraryHost(
   directory: string,
   deps: Pick<HostDeps, 'store'> & Partial<HostDeps>,
 ): RuntimeHost {
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => new FakeRuntime('codex'),
     resolveCwd: () => directory,
@@ -49,7 +50,7 @@ export function aLibraryHost(
       files: [],
     }),
     ...deps,
-  })
+  }))
 }
 
 export function filesLibraryFixture(now?: () => number) {

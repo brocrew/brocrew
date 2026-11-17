@@ -19,6 +19,8 @@ export type {
   SessionCatalogue,
   RecordedSession,
   ResumableSession,
+  LiveSessionRow,
+  UnresumableSession,
   LedgerPages,
   LedgerDigest,
   LedgerHistoryPages,

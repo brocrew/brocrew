@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { aServiceWorld } from './helpers/a-service-world'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadQuery, WindowReadResult } from '../src/main/db/window-read-protocol'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 

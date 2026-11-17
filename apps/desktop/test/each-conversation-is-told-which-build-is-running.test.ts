@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -94,7 +94,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
   const tick = (): number => clock++
 
   const buildHost = (wired: { whichBuild: boolean } = { whichBuild: true }): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LaunchWatchingRuntime(provider, launches, issued),
@@ -135,7 +135,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
           memoryLoaded: null,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

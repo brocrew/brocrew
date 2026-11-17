@@ -34299,53 +34299,65 @@ export class RuntimeHost implements LiveHost {
     provider: Provider,
     providerSessionId: string,
   ): Promise<ImportedFromHome> {
-    const found = (this.deps.userHomeSessions?.().found ?? []).find(
-      (entry) => entry.provider === provider && entry.sessionId === providerSessionId,
-    )
+    return this.ownWorkCommand(async () => {
+      const found = ((await this.deps.userHomeSessions?.())?.found ?? []).find(
+        (entry) => entry.provider === provider && entry.sessionId === providerSessionId,
+      )
 
-    if (!found) {
-      // Not a failure of the import: the conversation is simply not in the home any more. Saying
-      // "import failed" for a file the provider has deleted would send someone looking for a bug.
-      return {
-        outcome: 'missing',
-        sessionId: this.deps.store.findByProviderRef(provider, providerSessionId),
-        readable: false,
-        note: `It is no longer in ${providerName(provider)}'s own folder, so there is nothing left to import.`,
-      }
-    }
-    const source = toHomeConversation(found)
-
-    const outcome = this.archives.backgroundClosed
-      ? 'stopped'
-      : await this.archives.background((cancelled) =>
-          importFromHome(
-            {
-              store: this.deps.store,
-              newSessionId: () => this.deps.newSessionId(),
-              lines: (path) => (from, maxLines) => readLines(path, from, maxLines),
-              // A `saved_path` may only be believed against the home this conversation ran in.
-              resolveImage: this.imageResolver(source.provider, source.sessionId, source.profileId),
-            },
-            source,
-            cancelled,
-          ).catch((error: unknown) => {
-            console.warn(
-              `runtime ${provider} conversation ${providerSessionId} could not be imported: ${errorMessage(error)}`,
-            )
-            return 'unreadable' as const
-          }),
+      if (!found) {
+        // Not a failure of the import: the conversation is simply not in the home any more. Saying
+        // "import failed" for a file the provider has deleted would send someone looking for a bug.
+        return this.deps.databaseCompletions.accept(
+          async (): Promise<ImportedFromHome> => {
+            return {
+              outcome: 'missing',
+              sessionId: this.deps.store.findByProviderRef(provider, providerSessionId),
+              readable: false,
+              note: `It is no longer in ${providerName(provider)}'s own folder, so there is nothing left to import.`,
+            }
+          },
+          () => undefined,
         )
+      }
+      const source = toHomeConversation(found)
 
-    // Read back rather than assumed: the row and its ledger are the only proof the import landed,
-    // and an outcome word is not one.
-    const sessionId = this.deps.store.findByProviderRef(provider, providerSessionId)
-    if (sessionId !== null) this.theWorldMoved('conversations')
-    return {
-      outcome,
-      sessionId,
-      readable: sessionId !== null && this.deps.store.ledgerStatus(sessionId).present,
-      note: describeOutcome(outcome),
-    }
+      const outcome = this.launches.closed || this.archives.backgroundClosed
+        ? 'stopped'
+        : await this.archives.background((cancelled) =>
+            importFromHome(
+              {
+                store: this.deps.store,
+                newSessionId: () => this.deps.newSessionId(),
+                lines: (path) => (from, maxLines) => readLines(path, from, maxLines),
+                // A `saved_path` may only be believed against the home this conversation ran in.
+                resolveImage: this.imageResolver(source.provider, source.sessionId, source.profileId),
+              },
+              source,
+              cancelled,
+            ).catch((error: unknown) => {
+              console.warn(
+                `runtime ${provider} conversation ${providerSessionId} could not be imported: ${errorMessage(error)}`,
+              )
+              return 'unreadable' as const
+            }),
+          )
+
+      // Read back rather than assumed: the row and its ledger are the only proof the import landed,
+      // and an outcome word is not one.
+      return this.deps.databaseCompletions.accept(
+        async (): Promise<ImportedFromHome> => {
+          const sessionId = this.deps.store.findByProviderRef(provider, providerSessionId)
+          if (sessionId !== null) this.theWorldMoved('conversations')
+          return {
+            outcome,
+            sessionId,
+            readable: sessionId !== null && this.deps.store.ledgerStatus(sessionId).present,
+            note: describeOutcome(outcome),
+          }
+        },
+        () => undefined,
+      )
+    })
   }
 
   /**
@@ -37602,7 +37614,7 @@ export class RuntimeHost implements LiveHost {
     return this.instructionDecisions.instructAgent(profileSlug, text, broughtBack, by, baseline)
   }
 
-  private readonly instructionDecisions = new InstructionDecisions({
+  private readonly instructionDecisions: InstructionDecisions = new InstructionDecisions({
     store: () => this.deps.store,
     rulesAuthor: (me, by) => this.rulesAuthor(me, by),
     hasUnspawnedSlot: (conversation) => {

@@ -5,6 +5,7 @@ import type {
   MethodChangeIntent,
   MethodChangeRecord,
   MethodFileChange,
+  MethodFileImage,
   MethodFileState,
   MethodSettlement,
 } from '../../methods'

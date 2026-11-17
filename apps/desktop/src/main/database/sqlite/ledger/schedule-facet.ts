@@ -1,9 +1,9 @@
-import type { LedgerScheduleReading } from '../../ledger-schedule'
-import type { createScheduleLedgerRead } from './schedule-reading'
+import type { LedgerScheduleReading, ScheduleEvidenceRead } from '../../ledger-schedule'
 
-export function asyncLedgerScheduleReading(
-  read: ReturnType<typeof createScheduleLedgerRead>,
-): LedgerScheduleReading {
+export function asyncLedgerScheduleReading(read: {
+  scheduleEvidenceRows(sessionId: string): ScheduleEvidenceRead
+  lastStatusAt(sessionId: string): number | null
+}): LedgerScheduleReading {
   return {
     async scheduleEvidenceRows(sessionId) {
       return read.scheduleEvidenceRows(sessionId)

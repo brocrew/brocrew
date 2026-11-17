@@ -55,7 +55,7 @@ import {
   THE_GO_AHEAD_WAS_NOT_SENT,
   TYPE_TO_CARRY_ON,
 } from '../src/shared/the-go-ahead'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import { latch } from './helpers/held-operation'
 // ⚑ 700 · `688` H2 — main's sentence and the row's are one value now, in `shared/`.
@@ -245,7 +245,7 @@ describe('688 · draw who wrote it, and which task', () => {
     parkedPlans = []
     failTheGoAhead = false
     created = new Map()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),
@@ -261,7 +261,7 @@ describe('688 · draw who wrote it, and which task', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     answered = new Set<string>()

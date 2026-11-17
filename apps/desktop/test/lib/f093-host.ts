@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './host-fixture'
 import type { LaunchedEvent, TranscriptEvent } from '../../src/shared/conversation-events'
 import type { UserTurnEvent } from '../../src/shared/human-answer-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -163,7 +163,7 @@ export class F093World {
 
   buildHost(withInstructions = true, extra: Partial<RuntimeHostDeps> = {}): RuntimeHost {
     const userData = this.userData
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: this.store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -215,7 +215,7 @@ export class F093World {
           }
         : {}),
       ...extra,
-    })
+    }))
     this.hosts.push(built)
     return built
   }

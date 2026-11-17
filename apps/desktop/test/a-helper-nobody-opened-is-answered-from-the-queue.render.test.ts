@@ -31,7 +31,7 @@ import {
 } from '../src/renderer/src/lib/persons-queue'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A helper an agent started in Ask mode, parked on a permission, that no window has opened: its row
@@ -105,7 +105,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     counter = 0
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -122,7 +122,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new Window('webContents:1')
   })
 

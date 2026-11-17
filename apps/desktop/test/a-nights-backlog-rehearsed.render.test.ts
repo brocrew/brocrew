@@ -65,8 +65,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **463 · a night's backlog, rehearsed from the readers** (HO-024's second exit half).
@@ -252,7 +251,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     ordinals = new Map()
     store = createSessionStore(db, tick)
     // ⛔ Construct before planting open work: the host's launch repair is itself an ending writer.
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -263,7 +262,7 @@ describe("463 · a night's backlog, rehearsed", () => {
       newSessionId: () => `sess_live_${String(++sessionCounter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:463')
   })
 

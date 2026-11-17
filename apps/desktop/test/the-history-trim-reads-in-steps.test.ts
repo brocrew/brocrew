@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
-import { conversationHeadSQL, historyStepsSQL } from '../src/main/db/event-retention-policy'
+import { eventTrimWriter, trimOldEvents } from '../src/main/database/sqlite/lifecycle/event-retention'
+import { conversationHeadSQL, historyStepsSQL } from '../src/main/database/sqlite/lifecycle/event-retention-policy'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const folder = mkdtempSync(join(tmpdir(), 'fictional-history-trim-'))

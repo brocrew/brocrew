@@ -3,6 +3,9 @@ import { createSqliteAgentNotes } from '../../src/main/database/sqlite/agents/ow
 import { createSqliteWorkCommands } from '../../src/main/database/sqlite/work'
 import { asyncCatalogue } from '../../src/main/database/sqlite/ledger/catalogue'
 import { createSqliteLedgerPages } from '../../src/main/database/sqlite/ledger/pages'
+import { asyncLedgerScheduleReading } from '../../src/main/database/sqlite/ledger/schedule-facet'
+import { createSqliteWorkerTerminalReader } from '../../src/main/database/sqlite/ledger/worker-terminals'
+import { createSqliteProviderCards } from '../../src/main/database/sqlite/ledger/provider-cards'
 import { createSqliteHistoryPages } from '../../src/main/database/sqlite/ledger/history-pages'
 import { createSqliteDigestReader } from '../../src/main/database/sqlite/ledger/digest-reading'
 import { expect, vi } from 'vitest'
@@ -210,6 +213,12 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
   let databaseModule: ReturnType<typeof composeSqliteHostDatabase>
   const issued = new FakeProviderSessions()
   let keptLost = false
+  const tick = (): number => {
+    const read = world.clock
+    world.clock += world.clockStep
+    return read
+  }
+  const newSessionId = () => `sess_${String(tick())}`
   const world: AServiceWorld = {
     folder,
     db,
@@ -252,11 +261,6 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
     clock: NOW,
     clockStep: 1,
     aHost(opts = {}) {
-      const tick = (): number => {
-        const read = world.clock
-        world.clock += world.clockStep
-        return read
-      }
       const profileOf = (home: string): string => basename(dirname(home))
       const itsTurnsKept = (
         handle: Awaited<ReturnType<FakeRuntime['start']>>,
@@ -367,7 +371,12 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         notes: createSqliteAgentNotes(readingStore),
         work: createSqliteWorkCommands(readingStore, tick),
         catalogue: asyncCatalogue(readingStore),
-        ledger: createSqliteLedgerPages(readingStore),
+        ledger: {
+          ...createSqliteLedgerPages(readingStore),
+          ...asyncLedgerScheduleReading(readingStore),
+          ...createSqliteWorkerTerminalReader(readingStore),
+          ...createSqliteProviderCards(readingStore),
+        },
         historyPages: createSqliteHistoryPages(readingStore),
         digest: createSqliteDigestReader(readingStore),
         deferStartupUntilListPaint: opts.deferStartupUntilListPaint ?? false,
@@ -386,7 +395,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         ...(opts.readInstructions === undefined ? {} : { readInstructions: opts.readInstructions }),
         resolveCwd: (sessionId, requested) => resolveSessionCwd(folder, sessionId, requested),
         makeWorkerPieceFolder: (piece) => makeWorkerPieceFolder(folder, piece),
-        newSessionId: () => `sess_${String(tick())}`,
+        newSessionId,
         ...(opts.windowWriterStamp === undefined
           ? {}
           : { windowWriterStamp: opts.windowWriterStamp }),
@@ -489,14 +498,21 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
     world.clock += world.clockStep
     return read
   })
-  databaseModule = composeSqliteHostDatabase(db, world.store, folder, () => world.clock, {
-    startEventRetention() {
-      throw new Error('this service fixture does not start retention')
+  databaseModule = composeSqliteHostDatabase(
+    db,
+    world.store,
+    folder,
+    () => world.clock,
+    {
+      startEventRetention() {
+        throw new Error('this service fixture does not start retention')
+      },
+      async drainReaders() {
+        await Promise.all(hosts.map((host) => host.closeAll()))
+      },
     },
-    async drainReaders() {
-      await Promise.all(hosts.map((host) => host.closeAll()))
-    },
-  })
+    newSessionId,
+  )
   return world
 }
 

@@ -43,7 +43,7 @@ import { isRefusal } from '../src/renderer/src/lib/user-input-offer'
 import { WORK_REPORT_MARK } from '../src/renderer/src/lib/work-report'
 import { THE_APP_IS_THE_AUTHOR } from '../src/shared/app-notice'
 import { decisionReading, readingSentence } from '../src/shared/questions'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * Facts main hands the renderer that a person must see: a retracted notice's reason in the export,
@@ -152,7 +152,7 @@ class HostWorld {
 
   private buildHost(): RuntimeHost {
     const userData = this.userData
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: this.store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -164,7 +164,7 @@ class HostWorld {
       now: this.tick,
       announce: () => {},
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     this.hosts.push(built)
     return built
   }

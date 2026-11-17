@@ -59,7 +59,7 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { howYouWork } from './lib/the-core'
-import { fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # what an agent was given — recorded with each launch and each turn, read in one go
@@ -120,7 +120,7 @@ describe('what an agent was given', () => {
     // One fake per provider, so a conversation closed here can be resumed by the runtime that
     // issued it.
     const byProvider = new Map<Provider, CapturingRuntime>()
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => nativeFile,
@@ -173,7 +173,7 @@ describe('what an agent was given', () => {
             },
           }
         : {}),
-    })
+    }))
     hosts.push(built)
     return built
   }

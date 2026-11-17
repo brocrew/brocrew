@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './host-fixture'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -301,7 +301,7 @@ export function aHostOverScriptedCodex(
       return server
     })
   }
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime,
@@ -321,6 +321,6 @@ export function aHostOverScriptedCodex(
       authNote: null,
       files: [],
     }),
-  })
+  }))
   return { host, db, store, servers }
 }

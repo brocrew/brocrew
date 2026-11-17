@@ -41,7 +41,7 @@ import { providerTakesEffectNextTime } from '../src/renderer/src/lib/front-door-
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { everythingOverTheWire } from './lib/the-wire'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 696 · the model control reads R31 — `688` §1b, `688` L1's neighbour F-b, over the real doors
@@ -160,7 +160,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     applyMigrations(db, migrationsFolder)
     sessions = createSessionStore(db)
     folders = new Set(['brobot'])
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new CatalogueDouble(provider),
@@ -174,7 +174,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
       listProfiles: () => [...folders],
       newSessionId: () => `sess_${Math.random().toString(36).slice(2)}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     const run = async <T>(kind: string, input: Record<string, unknown> = {}): Promise<T> =>
       (await executeRuntimeCommand(host, window, { kind, ...input } as Parameters<
         typeof executeRuntimeCommand
@@ -481,7 +481,7 @@ describe('696 §6 · D-042 — a default a stand-in’s list admitted is what it
     const gate = anOpenGate()
     // ⚑ BroBot's home offers `wide`; every other home only `narrow`.
     const lists = { 'brobot/codex': [WIDE, NARROW], 'brobot/claude': [WIDE, NARROW], '*': [NARROW] }
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -499,7 +499,7 @@ describe('696 §6 · D-042 — a default a stand-in’s list admitted is what it
       ],
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

@@ -31,7 +31,7 @@ import { AN_UNNAMED_RELAYER, relayedSender } from '../src/renderer/src/lib/relay
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 545 · a relayed row names the conversation that relayed it
@@ -299,7 +299,7 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
     clock = 9_000_000
     counter = 0
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -310,7 +310,7 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new Sink(sinkOwnerId({ id: 1 }))
   })
 

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import {
   appendFileSync,
   existsSync,
@@ -42,6 +43,7 @@ describe('importing one conversation from a provider home', () => {
   let db: AppDatabase
   let store: SessionStore
   let discovery: UserHomeDiscovery
+  let discoverHome: () => Promise<UserHomeDiscovery>
   let host: RuntimeHost
 
   beforeEach(() => {
@@ -51,9 +53,10 @@ describe('importing one conversation from a provider home', () => {
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     discovery = { found: [], skipped: [] }
+    discoverHome = async () => discovery
 
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // The person's own file, wherever discovery found it — what a rebuild reads again.
@@ -74,8 +77,8 @@ describe('importing one conversation from a provider home', () => {
         files: [],
       }),
       // The one seam both the import and the library read the homes through.
-      userHomeSessions: () => discovery,
-    })
+      userHomeSessions: () => discoverHome(),
+    }))
   })
 
   afterEach(() => {
@@ -98,6 +101,83 @@ describe('importing one conversation from a provider home', () => {
       profileId: null,
     }
   }
+
+
+  it('awaits the home discovery and honors a background stop received before its acknowledgement', async () => {
+    discovery = { found: [plant()], skipped: [] }
+    let acknowledge!: (result: UserHomeDiscovery) => void
+    const pending = new Promise<UserHomeDiscovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    discoverHome = async () => { reached(); return pending }
+    const answer = host.importUserHomeSession('claude', 'thread-1')
+    try {
+      await entered
+      host.stopSweeping()
+      acknowledge(discovery)
+      expect(await answer).toMatchObject({ outcome: 'stopped', sessionId: null, readable: false })
+      expect(store.recorded()).toEqual([])
+    } finally {
+      acknowledge(discovery)
+      await Promise.allSettled([answer])
+    }
+  })
+
+  it('reads the current provider ref after an awaited missing home result', async () => {
+    let acknowledge!: (result: UserHomeDiscovery) => void
+    const pending = new Promise<UserHomeDiscovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    discoverHome = async () => { reached(); return pending }
+    const answer = host.importUserHomeSession('claude', 'thread-1')
+    try {
+      await entered
+      const session = plant()
+      store.adopt({
+        id: 'known-after-discovery-start', provider: session.provider, sessionId: session.sessionId,
+        cwd: session.cwd, profileId: session.profileId, updatedAt: session.updatedAt,
+        createdAt: session.createdAt,
+      })
+      acknowledge({ found: [], skipped: [] })
+      expect(await answer).toMatchObject({ outcome: 'missing', sessionId: 'known-after-discovery-start', readable: false })
+      expect(store.recorded()).toHaveLength(1)
+    } finally {
+      acknowledge({ found: [], skipped: [] })
+      await Promise.allSettled([answer])
+    }
+  })
+
+  it('imports into the current provider-ref row created while home discovery was outstanding', async () => {
+    discovery = { found: [plant()], skipped: [] }
+    let acknowledge!: (result: UserHomeDiscovery) => void
+    const pending = new Promise<UserHomeDiscovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    discoverHome = async () => { reached(); return pending }
+    const answer = host.importUserHomeSession('claude', 'thread-1')
+    try {
+      await entered
+      const session = discovery.found[0]!
+      store.adopt({
+        id: 'known-during-home-discovery', provider: session.provider, sessionId: session.sessionId,
+        cwd: session.cwd, profileId: session.profileId, updatedAt: session.updatedAt,
+        createdAt: session.createdAt,
+      })
+      acknowledge(discovery)
+      expect(await answer).toMatchObject({ outcome: 'imported', sessionId: 'known-during-home-discovery', readable: true })
+      expect(store.recorded()).toHaveLength(1)
+    } finally {
+      acknowledge(discovery)
+      await Promise.allSettled([answer])
+    }
+  })
+
+  it('preserves a rejected home discovery as a failure rather than missing or unreadable', async () => {
+    const failure = new Error('fictional home discovery failed')
+    discoverHome = async () => { throw failure }
+    await expect(host.importUserHomeSession('claude', 'thread-1')).rejects.toBe(failure)
+    expect(store.recorded()).toEqual([])
+  })
 
   it('imports a conversation and makes it readable', async () => {
     discovery = { found: [plant()], skipped: [] }
@@ -306,7 +386,7 @@ describe('one row, without reading a provider home (119)', () => {
     readFails = undefined
 
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // ⚠️ The REAL one here, unlike the suite above: an import that cannot find the provider's
@@ -330,7 +410,7 @@ describe('one row, without reading a provider home (119)', () => {
         files: [],
       }),
       userHomeSessions: () => discovery,
-    })
+    }))
   })
 
   afterEach(() => {

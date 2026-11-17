@@ -65,8 +65,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-036 · a giver says who holds the work it gave out
@@ -641,7 +640,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -658,7 +657,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
       statesMoved: (message) => {
         pushed.push(message)
       },
-    })
+    }))
     hosts.push(built)
     return built
   }
@@ -1257,7 +1256,7 @@ describe('D-018 · D-036 · a giver waiting on its helpers is counted and stoppe
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -1273,7 +1272,7 @@ describe('D-018 · D-036 · a giver waiting on its helpers is counted and stoppe
         pushed.push(message)
       },
       idleStopAfterMs: IDLE,
-    })
+    }))
     hosts.push(host)
     window = new RecordingSink('webContents:1')
   })

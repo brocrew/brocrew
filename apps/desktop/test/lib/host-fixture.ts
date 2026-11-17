@@ -20,6 +20,59 @@ import type { Provider } from '@brobot2/shared'
 import { NO_DISCOVERY } from '../../src/main/adopt/discover-sessions'
 import type { RuntimeEventSink, RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
 import type { ProviderConfigInfo, RuntimeEventMessage } from '../../src/shared/runtime-ipc'
+import { createDatabaseCompletionOrder } from '../../src/main/database/frontend/completion-order'
+import { createSqliteWorkCommands } from '../../src/main/database/sqlite/work'
+import { createSqliteAgentNotes } from '../../src/main/database/sqlite/agents/own-notes'
+import { asyncCatalogue } from '../../src/main/database/sqlite/ledger/catalogue'
+import { asyncSessionModels } from '../../src/main/database/sqlite/agents/model-facet'
+import { createSqliteSessionAdoption } from '../../src/main/database/sqlite/agents/session-adoption'
+import { createSqliteLedgerPages } from '../../src/main/database/sqlite/ledger/pages'
+import { createSqliteWorkerTerminalReader } from '../../src/main/database/sqlite/ledger/worker-terminals'
+import { createSqliteProviderCards } from '../../src/main/database/sqlite/ledger/provider-cards'
+import { createSqliteHistoryPages } from '../../src/main/database/sqlite/ledger/history-pages'
+import { createSqliteDigestReader } from '../../src/main/database/sqlite/ledger/digest-reading'
+import { createSqliteAttachments } from '../../src/main/database/sqlite/ledger/attachments'
+
+type FixtureDatabaseDeps = Pick<RuntimeHostDeps,
+  | 'attachments' | 'digest' | 'catalogue' | 'sessionModels' | 'sessionAdoption'
+  | 'ledger' | 'historyPages' | 'work' | 'notes' | 'databaseCompletions'
+>
+type FixtureHostInput = Omit<RuntimeHostDeps, keyof FixtureDatabaseDeps> & Partial<FixtureDatabaseDeps>
+
+const fixtureCompletionOrders = new WeakMap<
+  RuntimeHostDeps['store'], RuntimeHostDeps['databaseCompletions']
+>()
+
+/** Bind real facets to a fixture's writer without replacing its supplied module or legacy seams. */
+export function fixtureHostDeps(input: FixtureHostInput): RuntimeHostDeps {
+  const { store } = input
+  let databaseCompletions = fixtureCompletionOrders.get(store)
+  if (databaseCompletions === undefined) {
+    databaseCompletions = input.databaseCompletions ?? createDatabaseCompletionOrder()
+    fixtureCompletionOrders.set(store, databaseCompletions)
+  } else if (input.databaseCompletions !== undefined && input.databaseCompletions !== databaseCompletions) {
+    throw new Error('fixture hosts using the same store must share the database completion order')
+  }
+  return {
+    ...input,
+    attachments: input.attachments ?? createSqliteAttachments(store),
+    digest: input.digest ?? createSqliteDigestReader(store),
+    catalogue: input.catalogue ?? asyncCatalogue(store),
+    sessionModels: input.sessionModels ?? asyncSessionModels(store),
+    sessionAdoption: input.sessionAdoption ?? createSqliteSessionAdoption(store, input.newSessionId),
+    ledger: input.ledger ?? {
+      ...createSqliteLedgerPages(store),
+      async scheduleEvidenceRows(sessionId) { return store.scheduleEvidenceRows(sessionId) },
+      async lastStatusAt(sessionId) { return store.lastStatusAt(sessionId) },
+      ...createSqliteWorkerTerminalReader(store),
+      ...createSqliteProviderCards(store),
+    },
+    historyPages: input.historyPages ?? createSqliteHistoryPages(store),
+    work: input.work ?? createSqliteWorkCommands(store, input.now),
+    notes: input.notes ?? createSqliteAgentNotes(store),
+    databaseCompletions,
+  }
+}
 
 export class RecordingSink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true
