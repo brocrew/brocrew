@@ -40907,17 +40907,13 @@ export class RuntimeHost implements LiveHost {
       resolve = yes
       reject = no
     })
-    this.workCommandsInFlight.add(accepted)
-    void run().then(
-      (value) => {
-        this.workCommandsInFlight.delete(accepted)
-        resolve(value)
-      },
-      (error: unknown) => {
-        this.workCommandsInFlight.delete(accepted)
-        reject(error)
-      },
+    const settled = accepted.then(
+      () => undefined,
+      () => undefined,
     )
+    this.workCommandsInFlight.add(settled)
+    void settled.then(() => this.workCommandsInFlight.delete(settled))
+    void run().then(resolve, reject)
     return accepted
   }
 
