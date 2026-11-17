@@ -1,6 +1,9 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { trimOldEvents, type EventTrimWrite } from './database/sqlite/lifecycle/event-retention'
-import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
+import { trimWorkspaceHistory } from './database/sqlite/lifecycle/history-retention'
+import {
+  inspectCompaction,
+  writeCompactedWorkspace,
+} from './database/sqlite/lifecycle/workspace-compaction'
 import {
   StorageEngine,
   storageReason,
@@ -15,39 +18,15 @@ if (port) {
       if ('maintenance' in workerData) {
         const request = workerData.maintenance
         if (request.kind === 'inspect') {
-          port.postMessage({ ok: true, value: inspectCompaction(request.file) })
+          port.postMessage({ ok: true, value: await inspectCompaction(request.file) })
           return
         }
         if (request.kind === 'compact') {
-          writeCompactedWorkspace(request.file, request.output)
+          await writeCompactedWorkspace(request.file, request.output)
           port.postMessage({ ok: true, value: null })
           return
         }
-        let stopped = false
-        port.on('message', (message) => {
-          if (message.kind === 'stop') stopped = true
-        })
-        const value = await trimOldEvents(
-          request.file,
-          () => stopped,
-          (batch) =>
-            new Promise<EventTrimWrite>((resolve, reject) => {
-              const answered = (reply: {
-                kind?: string
-                value?: EventTrimWrite
-                error?: string
-                code?: string
-              }) => {
-                if (reply.kind === 'stop') return
-                port.off('message', answered)
-                if (reply.error !== undefined)
-                  reject(Object.assign(new Error(reply.error), { code: reply.code }))
-                else resolve(reply.value!)
-              }
-              port.on('message', answered)
-              port.postMessage({ kind: 'trim-batch', batch })
-            }),
-        )
+        const value = await trimWorkspaceHistory(request.file)
         port.postMessage({ ok: true, value })
         return
       }
