@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { createDatabaseCompletionOrder } from '../src/main/database/frontend/completion-order'
 
-it.each(['success', 'sign-in failure', 'session failure'])(
+it.each(['success', 'sign-in failure', 'session failure', 'reader failure'])(
   'joins every admitted reader on %s and repeats the same shutdown',
   async (mode) => {
     const finished: string[] = []
@@ -29,10 +30,12 @@ it.each(['success', 'sign-in failure', 'session failure'])(
         name,
         {
           close: () =>
-            new Promise<void>((resolve) =>
+            new Promise<void>((resolve, reject) =>
               release.push(() => {
                 finished.push(name)
-                resolve()
+                if (mode === 'reader failure' && name === 'windowReader')
+                  reject(new Error('fictional reader failed to exit'))
+                else resolve()
               }),
             ),
         },
@@ -40,7 +43,9 @@ it.each(['success', 'sign-in failure', 'session failure'])(
     )
     // Only the surrounding host effects are fictional; closeAll and its join are the product methods.
     const host = Object.assign(Object.create(RuntimeHost.prototype), {
-      deps: { ...deps, store: {} },
+      deps: { ...deps, store: {}, databaseCompletions: createDatabaseCompletionOrder() },
+      workCommandsInFlight: new Set<Promise<unknown>>(),
+      mcpServerRequestsBeingDecided: new Map<string, Promise<unknown>>(),
       startupRepairs: new Set<string>(),
       recordOpenForQuit() {},
       stopHearingCommits() {},
@@ -104,7 +109,11 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(AggregateError)
         expect((result.error as AggregateError).errors[0].message).toContain(
-          mode === 'sign-in failure' ? 'sign-in failed' : 'session failed',
+          mode === 'sign-in failure'
+            ? 'sign-in failed'
+            : mode === 'session failure'
+              ? 'session failed'
+              : 'reader failed to exit',
         )
       }
     }
