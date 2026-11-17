@@ -26,7 +26,7 @@ import {
   type WindowStoreReader,
 } from '../src/main/db/window-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost } from './helpers/files-library-fixture'

@@ -2,7 +2,7 @@ import type { AppDatabase } from './connection'
 import type { SkipNote } from './rows-unread'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { FOLD_EVENT_TYPES, FOLD_TERM } from './fold-index'
-import { foldWatchTriggers, watchFoldWrites } from './fold-write-watch'
+import { foldWatchTriggers, watchFoldWrites } from '../database/sqlite/lifecycle/fold-write-watch'
 
 /** One ledger's kept fold: the generation and newest fold row it was read at, and its answer. */
 interface KeptFold<T> {

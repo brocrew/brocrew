@@ -9,7 +9,7 @@ import {
   deleteTheTree,
   providerSessionsOf,
   whatTiesTheTreeOutside,
-} from '../src/main/db/conversation-tree'
+} from '../src/main/database/sqlite/work/conversation-tree'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 
