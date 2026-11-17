@@ -6,7 +6,6 @@ import { writeFileSync, unlinkSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { originalMoveRequest } from '../src/main/runtime/move-request'
 import { createSqliteMoveCommands } from '../src/main/database/sqlite/work/move-request'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import {
@@ -224,13 +223,13 @@ describe('a person moves the stored request', () => {
 
   it.each(['app_authored', 'provider_transcript'] as const)(
     'does not bind %s words as a person request',
-    (attribution) => {
-      const stored = originalMoveRequest(world.store, source)!
+    async (attribution) => {
+      const stored = (await createSqliteMoveCommands(world.store).originalMoveRequest({ sessionId: source }))!
       const port: SessionStore = {
         ...world.store,
         newestOfType: () => ({ ...stored, event: { ...stored.event, attribution } }),
       }
-      expect(originalMoveRequest(port, source)).toBeNull()
+      expect(await createSqliteMoveCommands(port).originalMoveRequest({ sessionId: source })).toBeNull()
       expect(targetWords()).toHaveLength(0)
     },
   )
