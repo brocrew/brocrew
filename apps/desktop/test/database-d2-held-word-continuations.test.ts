@@ -215,7 +215,7 @@ describe('held-word cancellation owns its native receipt and original stop targe
       await lost
       await closing
       expect(interrupt).not.toHaveBeenCalled()
-      await host.resume(owner, world.window)
+      await vi.waitFor(() => expect(world.handles.get('writer')).not.toBe(handle))
       const replacement = world.handles.get('writer')!
       expect(replacement).not.toBe(handle)
       expect(endings().filter((row) => row.type === 'message_unqueued' && row.messageId === first)).toHaveLength(1)
