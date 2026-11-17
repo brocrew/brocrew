@@ -1,4 +1,5 @@
 import type { Provider } from '@brobot2/shared'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UnqueuedMessageEvent } from '../../shared/conversation-events'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
@@ -262,6 +263,23 @@ export type RecordedQuestionRow =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
+export type AppScheduledWorkEvent = Extract<RuntimeEvent, { type: 'scheduled_work' }> & {
+  readonly source: 'app/receipts'
+}
+
+export interface RecordScheduledWorkInput {
+  readonly owner: RecordOrdinaryWorkChangeInput['owner']
+  readonly event: AppScheduledWorkEvent
+}
+
+export type RecordedScheduledWork =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: AppScheduledWorkEvent }
+      readonly nextOrdinal: number
+    }
+  | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
+
 export type UpdateWorkEvent = OrdinaryWorkChangeEvent | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
@@ -320,6 +338,7 @@ export interface WorkCommands {
   recordOrdinaryWorkChange(input: RecordOrdinaryWorkChangeInput): Promise<RecordedOrdinaryWorkChange>
   recordHeldWordEnding(input: RecordHeldWordEndingInput): Promise<RecordedHeldWordEnding>
   recordQuestionRow(input: RecordQuestionRowInput): Promise<RecordedQuestionRow>
+  recordScheduledWork(input: RecordScheduledWorkInput): Promise<RecordedScheduledWork>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
