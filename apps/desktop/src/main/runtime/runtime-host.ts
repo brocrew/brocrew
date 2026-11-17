@@ -24245,6 +24245,11 @@ export class RuntimeHost implements LiveHost {
         const owner = this.deps.store.workById(giving.piece)?.owner ?? reached ?? goes.conversation
         const judged = this.theProviderOfConversation(goes.conversation) ?? giver.provider
         this.noteWhatItGave(giving.giver, { ...giving, as: 'given', to: owner })
+        const ownerLife = this.slots.get(owner)?.session
+        if (ownerLife != null) {
+          const completed = this.joinWorkRecordings(ownerLife)
+          if (completed !== undefined) await completed
+        }
         // ⚑ **Read when the answer is formed**, against the conversation the brief reached: a
         // follow-up, a take-back or a wait set while the give was on its way is said as it stands now,
         // and the piece just given is never one of them.
@@ -24323,6 +24328,11 @@ export class RuntimeHost implements LiveHost {
       }
       const owner = this.deps.store.workById(giving.piece)?.owner ?? reached ?? sessionId
       this.noteWhatItGave(giving.giver, { ...giving, as: 'given', to: owner })
+      const ownerLife = this.slots.get(owner)?.session
+      if (ownerLife != null) {
+        const completed = this.joinWorkRecordings(ownerLife)
+        if (completed !== undefined) await completed
+      }
       return {
         ok: true,
         piece: giving.piece,
