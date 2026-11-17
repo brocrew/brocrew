@@ -554,23 +554,28 @@ function migrationsAppliedOrNull(): number | null {
   }
 }
 
-function readAppInfo(): AppInfo {
-  if (!db) throw new Error('Database not initialised')
-  const migrationsApplied = migrationsAppliedOrNull() ?? 0
-  const sessions = db.prepare('SELECT count(*) AS c FROM provider_session').get() as { c: number }
-  const dataFolder = otherDataFolder(
-    app.getPath('userData'),
-    defaultDataFolder(app.getPath('appData')),
-  )
-  return appInfoSchema.parse({
-    name: 'BroCrew',
-    windowTitle: windowTitleFor(presentation, dataFolder),
-    workspace: workspaceOf(app.getPath('userData'), dataFolder === null),
-    version: shownVersion(app.getVersion(), app.isPackaged),
-    step: 'Step 0',
-    build: { ...buildIdentity(), branches: buildBranches() },
-    db: { migrationsApplied, providerSessionCount: sessions.c },
-  })
+async function readAppInfo(): Promise<AppInfo> {
+  const opened = workspaceDatabase
+  if (opened === undefined) throw new Error('Database not initialised')
+  return opened.completions.accept(async () => {
+    const counts = await opened.facts.counts()
+    const dataFolder = otherDataFolder(
+      app.getPath('userData'),
+      defaultDataFolder(app.getPath('appData')),
+    )
+    return appInfoSchema.parse({
+      name: 'BroCrew',
+      windowTitle: windowTitleFor(presentation, dataFolder),
+      workspace: workspaceOf(app.getPath('userData'), dataFolder === null),
+      version: shownVersion(app.getVersion(), app.isPackaged),
+      step: 'Step 0',
+      build: { ...buildIdentity(), branches: buildBranches() },
+      db: {
+        migrationsApplied: counts.migrationsApplied ?? 0,
+        providerSessionCount: counts.providerSessionCount,
+      },
+    })
+  }, () => undefined)
 }
 
 function builtInSkillsResources(): string {
