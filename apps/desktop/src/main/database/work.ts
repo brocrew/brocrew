@@ -73,7 +73,6 @@ export interface RecordMoveHandoverInput {
   readonly sessionId: string
   readonly minimumOrdinal: number
   readonly event: UnqueuedMessageEvent
-  readonly at: number
 }
 
 export type NewWorkResource = Omit<ResourceRow, 'resource' | 'createdAt' | 'title'> & {
