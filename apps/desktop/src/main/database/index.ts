@@ -1,3 +1,4 @@
+export type { RecordProviderEventInput, RecordedProviderEvent } from './work-recording'
 export type { BeginWorkRecordingInput, WorkRecording, LiveOrdinaryWorkChangeInput, LiveHeldWordEndingInput, LiveHeldWordsInput, LiveQuestionRowInput, LiveScheduledWorkInput, LiveWorkUpdateInput } from './work-recording'
 export type { WorkspaceFactsReader } from './contracts'
 export type { AgentNotes } from './agents'

@@ -1,3 +1,4 @@
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { SessionStore } from '../../../db/session-store'
 import type { QueuedMessageEvent, ReplacedByEvent } from '../../../../shared/conversation-events'
 import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
@@ -17,6 +18,7 @@ import { WorkUpdateFailed } from '../../work'
 import { createRecordedWorkProjection } from './recorded-window'
 
 type OrdinaryChangeEvent =
+  | RuntimeEvent
   | OrdinaryWorkChangeEvent
   | HeldWordEndingEvent
   | QuestionRowEvent
@@ -32,11 +34,63 @@ type OrdinaryChangeResult<Event extends OrdinaryChangeEvent> =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
-interface LiveWorkOrdinalOwner {
+export interface LiveWorkOrdinalOwner {
   take(minimumOrdinal: number):
     | { readonly is: 'allocated'; readonly ordinal: number }
     | { readonly is: 'failed'; readonly cause: unknown }
   remember(ordinal: number): void
+}
+
+interface WorkEventWriteResult<Event extends OrdinaryChangeEvent> {
+  readonly result: OrdinaryChangeResult<Event>
+  readonly allocatedOrdinal: number | null
+}
+
+export function createSqliteWorkEventWriter(
+  store: SessionStore,
+  now: () => number = Date.now,
+  liveRecording?: LiveWorkOrdinalOwner,
+) {
+  return function write<Event extends OrdinaryChangeEvent>(
+    { owner, event }: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
+    stamped?: { readonly at: number },
+  ): WorkEventWriteResult<Event> {
+    let nextOrdinal = owner.minimumOrdinal
+    let allocatedOrdinal: number | null = null
+    let boundary: 'record' | 'operation' = 'record'
+    try {
+      if (owner.state === 'live') {
+        let ordinal: number
+        if (liveRecording === undefined) {
+          ordinal = store.atomically(() => Math.max(nextOrdinal, store.nextOrdinal(owner.conversation)))
+        } else {
+          boundary = 'operation'
+          const allocated = liveRecording.take(nextOrdinal)
+          if (allocated.is === 'failed')
+            return { result: { is: 'failed', cause: allocated.cause, boundary: 'record', nextOrdinal }, allocatedOrdinal }
+          ordinal = allocated.ordinal
+        }
+        allocatedOrdinal = ordinal
+        nextOrdinal = ordinal + 1
+        boundary = 'operation'
+        const at = stamped === undefined ? now() : stamped.at
+        boundary = 'record'
+        store.atomically(() => store.append(owner.conversation, ordinal, event, at))
+        boundary = 'operation'
+        liveRecording?.remember(ordinal)
+        return { result: { is: 'written', entry: { sessionId: owner.conversation, ordinal, at, event }, nextOrdinal }, allocatedOrdinal }
+      }
+      const entry = store.atomically(() => {
+        const ordinal = store.nextOrdinal(owner.conversation)
+        const at = now()
+        store.append(owner.conversation, ordinal, event, at)
+        return { sessionId: owner.conversation, ordinal, at, event }
+      })
+      return { result: { is: 'written', entry, nextOrdinal }, allocatedOrdinal }
+    } catch (cause) {
+      return { result: { is: 'failed', cause, boundary, nextOrdinal }, allocatedOrdinal }
+    }
+  }
 }
 
 export function createSqliteWorkUpdateCommand(
@@ -53,42 +107,11 @@ export function createSqliteWorkUpdateCommand(
   | 'recordScheduledWork'
   | 'recordConversationReplacement'
 > {
+  const write = createSqliteWorkEventWriter(store, now, liveRecording)
   function ordinaryChange<Event extends OrdinaryChangeEvent>(
-    { owner, event }: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
+    input: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
   ): OrdinaryChangeResult<Event> {
-    let nextOrdinal = owner.minimumOrdinal
-    let boundary: 'record' | 'operation' = 'record'
-    try {
-      if (owner.state === 'live') {
-        let ordinal: number
-        if (liveRecording === undefined) {
-          ordinal = store.atomically(() => Math.max(nextOrdinal, store.nextOrdinal(owner.conversation)))
-        } else {
-          boundary = 'operation'
-          const allocated = liveRecording.take(nextOrdinal)
-          if (allocated.is === 'failed')
-            return { is: 'failed', cause: allocated.cause, boundary: 'record', nextOrdinal }
-          ordinal = allocated.ordinal
-        }
-        nextOrdinal = ordinal + 1
-        boundary = 'operation'
-        const at = now()
-        boundary = 'record'
-        store.atomically(() => store.append(owner.conversation, ordinal, event, at))
-        boundary = 'operation'
-        liveRecording?.remember(ordinal)
-        return { is: 'written', entry: { sessionId: owner.conversation, ordinal, at, event }, nextOrdinal }
-      }
-      const entry = store.atomically(() => {
-        const ordinal = store.nextOrdinal(owner.conversation)
-        const at = now()
-        store.append(owner.conversation, ordinal, event, at)
-        return { sessionId: owner.conversation, ordinal, at, event }
-      })
-      return { is: 'written', entry, nextOrdinal }
-    } catch (cause) {
-      return { is: 'failed', cause, boundary, nextOrdinal }
-    }
+    return write(input).result
   }
 
   return {
