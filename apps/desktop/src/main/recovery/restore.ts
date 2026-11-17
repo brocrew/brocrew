@@ -1,3 +1,4 @@
+import type { RecoveryDatabaseEvidence } from '../database'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { HistoryOnlyGate, InstalledFile, ProgressListener } from '../../shared/recovery'
@@ -22,7 +23,6 @@ import {
   type RestoreKind,
   type Step,
 } from './contract'
-import { inRollbackMode, migrationsOf } from './database-facts'
 import {
   OwnedPathIsALink,
   assertOwnedPathsAreReal,
@@ -96,6 +96,7 @@ export interface RestoreEngineOptions extends StepHooks {
 }
 
 export interface RestoreOptions extends RestoreEngineOptions {
+  readonly database: RecoveryDatabaseEvidence
   readonly checkpointId: string
   /** Available disk bytes, or null when they cannot be read. */
   readonly freeBytes?: (path: string) => number | null
@@ -213,7 +214,7 @@ export async function restore(options: RestoreOptions): Promise<Restored> {
   }
 
   try {
-    await stepOf(run, 'staged', () => stage(run, manifest))
+    await stepOf(run, 'staged', () => stage(run, manifest, options.database))
   } catch (error) {
     if (error instanceof Refusal || error instanceof OwnedPathIsALink) await abandon(run)
     throw stopped('restore', error, await journalIsThere(userData, fs))
@@ -744,7 +745,11 @@ function participantNamed(run: Run, live: string): Participant {
   return found
 }
 
-async function stage(run: Run, manifest: CheckpointManifest): Promise<void> {
+async function stage(
+  run: Run,
+  manifest: CheckpointManifest,
+  database: RecoveryDatabaseEvidence,
+): Promise<void> {
   const { userData, fs } = run
   await ownedFolder(userData, stagedRoot(userData), fs)
   await ownedFolder(userData, stagedDir(userData, run.journal.id), fs)
@@ -769,8 +774,8 @@ async function stage(run: Run, manifest: CheckpointManifest): Promise<void> {
 
   // A copy in rollback mode is one file: reading it read-only creates nothing beside it.
   const copy = pathOf(userData, participantNamed(run, DATABASE_FILE), 'incoming')
-  if (!(await inRollbackMode(copy, fs))) refuse(FAILED_CHECK)
-  const recorded = await migrationsOf(copy, { fs })
+  if (!(await database.inRollbackMode(copy))) refuse(FAILED_CHECK)
+  const recorded = await database.migrationsOf(copy)
   const listed = manifest.database.migrations
   if (
     recorded.kind !== 'recorded' ||

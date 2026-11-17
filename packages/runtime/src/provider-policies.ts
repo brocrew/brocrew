@@ -76,7 +76,7 @@ export interface ProviderChildWorkRequest<H extends ProviderHostValues> {
   readonly agents: readonly string[]
   readonly taskId: string | null
   home(): string
-  pathForChild(home: string, ref: SessionRef): string | null
+  pathForChild(home: string, ref: SessionRef): string | null | Promise<string | null>
 }
 
 export interface TranscriptPolicy<H extends ProviderHostValues> {
@@ -95,16 +95,16 @@ export interface TranscriptPolicy<H extends ProviderHostValues> {
     path: string
     candidate: H['retentionCandidate'] | null
   }>
-  filesOf(home: string, sessions: readonly H['session'][]): H['file'][]
+  filesOf(home: string, sessions: readonly H['session'][]): H['file'][] | Promise<H['file'][]>
   memoryNotesOf(home: string, sessions: readonly H['session'][]): H['memoryNote'][]
-  readChild(request: ProviderChildWorkRequest<H>): H['childResult']
+  readChild(request: ProviderChildWorkRequest<H>): H['childResult'] | Promise<H['childResult']>
   readTurn(asked: H['turnAsked'], options: TurnReadingOptions): TurnReading<H>
   parse(
     frames: string[],
     fallbackAt: number,
     options?: { edits?: object | undefined; resolveImage?: ResolveImagePath | undefined },
   ): ImportedTranscript<H>
-  nativePath(home: string, ref: SessionRef): string | null
+  nativePath(home: string, ref: SessionRef): string | null | Promise<string | null>
   ownsRecord(home: string, file: string): boolean
   exportPath(home: string, ref: SessionRef, startedAt: number, recordedAt: string): string
   exportSupport(): { format: string; resumable: boolean; note: string }
@@ -115,7 +115,7 @@ export interface ProviderDescription {
   preview: string
 }
 export interface DiscoveryPolicy<H extends ProviderHostValues> {
-  discover(home: string, profileId: string): H['discovery']
+  discover(home: string, profileId: string): H['discovery'] | Promise<H['discovery']>
   userHome(env: NodeJS.ProcessEnv, defaultHome: () => string): string
   configHomes(home: string, env: NodeJS.ProcessEnv): readonly string[]
   readonly protectedPlaceKind: H['protectedPlaceKind']

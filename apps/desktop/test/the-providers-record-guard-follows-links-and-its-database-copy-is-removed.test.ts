@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { isTheProvidersRecord, readProviderDatabase } from '../src/main/archive/native-file'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isTheProvidersRecord } from '../src/main/archive/native-file'
+import { codexRolloutPath } from '../src/main/database'
 
 /**
  * # b9607dc1 · 5dbf25b2 · F093 R1 — the provider's record guard, and the database copy it reads through
@@ -17,7 +18,7 @@ import { isTheProvidersRecord, readProviderDatabase } from '../src/main/archive/
  *    every link followed: a link named like a record that leads elsewhere is not one; a home reached
  *    through a link is still the home.
  *  - §2 · ⛔ Codex: only a `rollout-….jsonl`, only under `sessions/` or `archived_sessions/`.
- *  - §3 · ⛔ `readProviderDatabase` leaves no copy behind, read or failed — ⚑ beside the copy seen
+ *  - §3 · ⛔ `codexRolloutPath` leaves no copy behind, read or failed — ⚑ beside the copy seen
  *    while it is read, so the folder watched is the one it writes to.
  *
  * ⛔ Every folder is a `mkdtemp` one, removed after; §3 points `TMPDIR` at its own and restores it.
@@ -107,7 +108,7 @@ describe('§2 · ⛔ Codex: a rollout, under sessions/ or archived_sessions/', (
 describe.sequential(
   '§3 · ⛔ the provider database is read through a copy, and the copy removed',
   () => {
-    it('⛔ no brobot2-provider-db- folder is left, after a read or a failed one — ⚑ one is there while it reads', () => {
+    it('⛔ no brobot2-provider-db- folder is left, after a read or a failed one — ⚑ one is there while it reads', async () => {
       const scratchTmp = join(root, 'tmp')
       mkdirSync(scratchTmp)
       const state = join(root, 'state_5.sqlite')
@@ -125,19 +126,27 @@ describe.sequential(
       try {
         expect(tmpdir()).toBe(scratchTmp)
         let during: string[] = []
-        const got = readProviderDatabase(state, (db) => {
+        const prepare = Database.prototype.prepare
+        const query = vi.spyOn(Database.prototype, 'prepare').mockImplementation(function (
+          this: Database.Database,
+          sql,
+        ) {
           during = readdirSync(scratchTmp)
-          const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get('t1') as
-            { rollout_path: unknown } | undefined
-          return row?.rollout_path ?? null
+          return prepare.call(this, sql)
         })
+        let got: string | null
+        try {
+          got = await codexRolloutPath(state, 't1')
+        } finally {
+          query.mockRestore()
+        }
         expect(got).toBe('r.jsonl')
         // ⚑ The control: while it read, its copy was there.
         expect(during.filter((name) => name.startsWith('brobot2-provider-db-'))).toHaveLength(1)
         // ⛔ …and is gone.
         expect(readdirSync(scratchTmp)).toEqual([])
         // ⛔ A database that cannot be copied: nothing read, and the folder made for it gone too.
-        expect(readProviderDatabase(join(root, 'missing.sqlite'), () => 1)).toBeNull()
+        expect(await codexRolloutPath(join(root, 'missing.sqlite'), 't1')).toBeNull()
         expect(readdirSync(scratchTmp)).toEqual([])
       } finally {
         if (savedTemp === undefined) delete process.env['TEMP']

@@ -1,4 +1,4 @@
-import type { BuildMigration } from '../../../recovery/database-facts'
+import type { BuildMigration } from '../../contracts'
 import { WorkspaceUnavailable, type ExistingWorkspace } from '../../../workspace-startup'
 import { openDatabase, type AppDatabase } from './connection'
 import { openOrRefuse } from '../../../db/newer-database'

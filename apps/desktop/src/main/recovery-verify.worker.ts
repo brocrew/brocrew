@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { checkTheCopy, type CopyCheckRequest } from './recovery/copy-check'
+import { checkTheCopy, type CopyCheckRequest } from './database/sqlite/evidence/copy-check'
 import { sha256Of } from './recovery/files'
 
 /** Checks one recovery copy off the main thread, closes it, answers, and ends. */

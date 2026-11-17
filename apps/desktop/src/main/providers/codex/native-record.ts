@@ -1,17 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import { readProviderDatabase } from '../../archive/native-io'
+import { codexRolloutPath } from '../../database'
 import type { SessionRef } from '@brobot2/runtime'
-
-function codexRolloutPath(providerHome: string, threadId: string): string | null {
-  const state = newestStateDatabase(providerHome)
-  if (state === null) return null
-  return readProviderDatabase(state, (db) => {
-    const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(threadId) as
-      { rollout_path: unknown } | undefined
-    return typeof row?.rollout_path === 'string' ? row.rollout_path : null
-  })
-}
 
 /** Select the highest schema version; older databases can name threads Codex has moved past. */
 export function newestStateDatabase(home: string): string | null {
@@ -23,8 +13,10 @@ export function newestStateDatabase(home: string): string | null {
   return versions[0] ? join(home, versions[0].name) : null
 }
 
-export function nativePath(home: string, ref: SessionRef): string | null {
-  const found = codexRolloutPath(home, ref.sessionId)
+export async function nativePath(home: string, ref: SessionRef): Promise<string | null> {
+  const state = newestStateDatabase(home)
+  if (state === null) return null
+  const found = await codexRolloutPath(state, ref.sessionId)
   return found !== null && existsSync(found) ? found : null
 }
 export function ownsRecord(home: string, file: string): boolean {

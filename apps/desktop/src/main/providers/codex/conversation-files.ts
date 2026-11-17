@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ownsRecord, newestStateDatabase } from './native-record'
-import { readProviderDatabase } from '../../archive/native-io'
+import { codexRolloutsOf } from '../../database'
 import type { ProviderSessionOf } from '../../database/sqlite/work/conversation-tree'
 import {
   entryAt,
@@ -11,22 +11,15 @@ import {
   type MemoryNote,
 } from '../../conversation-file-io'
 /** The rollout Codex's thread index names for each of `ids`, read from one copy of the index. */
-function codexRolloutsOf(home: string, ids: readonly string[]): Map<string, string> {
+async function rolloutsOf(home: string, ids: readonly string[]): Promise<Map<string, string>> {
   const state = ids.length === 0 ? null : newestStateDatabase(home)
   if (state === null) return new Map()
-  return (
-    readProviderDatabase(state, (db) => {
-      const select = db.prepare('SELECT rollout_path FROM threads WHERE id = ?')
-      const found = new Map<string, string>()
-      for (const id of ids) {
-        const row = select.get(id) as { rollout_path: unknown } | undefined
-        if (typeof row?.rollout_path === 'string') found.set(id, row.rollout_path)
-      }
-      return found
-    }) ?? new Map()
-  )
+  return (await codexRolloutsOf(state, ids)) ?? new Map()
 }
-export function filesOf(home: string, sessions: readonly ProviderSessionOf[]): ProviderFile[] {
+export async function filesOf(
+  home: string,
+  sessions: readonly ProviderSessionOf[],
+): Promise<ProviderFile[]> {
   const files = new Map<string, ProviderFile>()
   const add = (path: string | null): void => {
     if (path === null || files.has(path)) return
@@ -34,7 +27,7 @@ export function filesOf(home: string, sessions: readonly ProviderSessionOf[]): P
     if (found !== null) files.set(path, found)
   }
   const ids = sessions.map(({ sessionId }) => sessionId).filter(isOneSegment)
-  const rollouts = codexRolloutsOf(home, ids)
+  const rollouts = await rolloutsOf(home, ids)
   for (const { sessionId } of sessions) {
     if (!isOneSegment(sessionId)) continue
     const rollout = rollouts.get(sessionId) ?? null

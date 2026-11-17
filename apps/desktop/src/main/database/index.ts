@@ -64,3 +64,23 @@ export type {
   ScheduleEvidenceRow,
 } from './ledger-schedule'
 export type { LedgerWorkerReading, WorkerTerminalFact } from './ledger-workers'
+export type {
+  RecoveryHistory,
+  RecoveryDatabaseEvidence,
+  VerifyCopy,
+  BuildMigration,
+  MigrationsRead,
+  CodexThreadRow,
+} from './contracts'
+export {
+  createHistoryReader,
+  readCodexDiscovery,
+  codexRolloutPath,
+  codexRolloutsOf,
+  buildLineage,
+  hasPendingMigrations,
+  isTheBuildsMigration,
+  isLineagePrefix,
+  lineageFit,
+  sameMigrations,
+} from './evidence'
