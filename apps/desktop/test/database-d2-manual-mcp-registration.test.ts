@@ -162,4 +162,45 @@ describe('manual MCP registration keeps its original registration and request-re
     expect(clock).toHaveBeenCalledTimes(1)
     expect(store.mcpServerRequestsWaiting()).toEqual([])
   })
+
+  it('reads only the folded registered-name fact without a waiting read, transaction or clock', async () => {
+    store.registerExternalMcpServer(input)
+    const waiting = vi.spyOn(store, 'mcpServerRequestsWaiting').mockImplementation(() => {
+      throw new Error('name lookup must not read waiting requests')
+    })
+    const transaction = vi.spyOn(store, 'atomically')
+    clock.mockClear()
+    expect(await commands.mcpServerNameIsRegistered('FICTIONAL-NOTES')).toBe(true)
+    expect(await commands.mcpServerNameIsRegistered('absent-name')).toBe(false)
+    expect(waiting).not.toHaveBeenCalled()
+    expect(transaction).not.toHaveBeenCalled()
+    expect(clock).not.toHaveBeenCalled()
+  })
+
+  it('rejects the identical registry-read cause and gives the next name lookup its own attempt', async () => {
+    store.registerExternalMcpServer(input)
+    const cause = new Error('fictional registry read failure')
+    vi.spyOn(store, 'externalMcpServers').mockImplementationOnce(() => { throw cause })
+    const waiting = vi.spyOn(store, 'mcpServerRequestsWaiting')
+    await expect(commands.mcpServerNameIsRegistered(input.name)).rejects.toBe(cause)
+    expect(waiting).not.toHaveBeenCalled()
+    expect(await commands.mcpServerNameIsRegistered(input.name)).toBe(true)
+  })
+
+  it('uses the original superseded settlement without another registry or gone-attribution read', async () => {
+    const waiting = store.mcpServerRequestsWaiting()[0]!
+    await commands.registerManualMcpServer(input)
+    const registry = vi.spyOn(store, 'externalMcpServers').mockImplementation(() => {
+      throw new Error('immediate manual settlement must not re-read registry')
+    })
+    const wasMade = vi.spyOn(store, 'mcpServerRequestWasMade')
+    const said = { waiting, ending: 'superseded' as const, by: { who: 'a-person' as const },
+      said: {}, asker: { is: 'ready' as const, minimumOrdinal: 7 } }
+    expect(await commands.recordMcpSettlement(said))
+      .toMatchObject({ is: 'settled', entry: { ordinal: 7, at: 20, event: { ending: 'superseded' } } })
+    expect(await commands.recordMcpSettlement(said)).toEqual({ is: 'gone' })
+    expect(registry).not.toHaveBeenCalled()
+    expect(wasMade).not.toHaveBeenCalled()
+    expect(store.events('owner')).toHaveLength(2)
+  })
 })

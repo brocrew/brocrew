@@ -22746,8 +22746,7 @@ export class RuntimeHost implements LiveHost {
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent
-      // An agent's request to register an MCP server, in its own ledger. Its ending is written in
-      // the transaction that decides it (`RuntimeHost.appendTheSettledRow`).
+      // An agent's request to register an MCP server; its decision command records the ending.
       | McpServerRequestedEvent
       | WorkInterruptedEvent
       // ⚑ **723's** — a person's Stop the provider has not answered; see {@link StopUnansweredEvent}.
@@ -36070,44 +36069,46 @@ export class RuntimeHost implements LiveHost {
     url: string
     reach: ExternalMcpServerReach
   }): Promise<ExternalMcpServerRow> {
-    const name = said.name.trim()
-    const url = said.url.trim()
-    await this.whatAServerOffers(name, url)
-    // ⛔ **`reach` passes through this door UNJUDGED, and that is the difference between it and the
-    // three refusals above** (524, `HO-048` §1). Those answer *may this be registered at all*; this
-    // answers *who is it for*, which is a person's choice and has no wrong value — the PO's whole
-    // point is that the app stopped asking it once per identity and started asking it once.
-    const row = this.deps.store.registerExternalMcpServer({ name, url, reach: said.reach })
-    // ⛔ **The store's null is *that name is taken*, and it is the only reason it answers one** — the
-    // creation door's rule one table over (`419`). A sentence naming the folded name is what a
-    // person can act on.
-    if (row === null) {
-      throw new Error(
-        `There is already a server called ${foldProfileName(name)}. ` +
-          `Remove it first, or register this one under another name.`,
+    return this.ownWorkCommand(async () => {
+      const name = said.name.trim()
+      const url = said.url.trim()
+      await this.whatAServerOffers(name, url)
+      const participants = new Set<HostedSession>()
+      const recording: Promise<ExternalMcpServerRow> = this.deps.databaseCompletions.accept(
+        async () => {
+          const registered = await this.deps.work.registerManualMcpServer({ name, url, reach: said.reach })
+          if (registered.row === null) {
+            throw new Error(
+              `There is already a server called ${foldProfileName(name)}. ` +
+                `Remove it first, or register this one under another name.`,
+            )
+          }
+          const row = registered.row
+          if (registered.waiting.is === 'failed') {
+            console.warn(
+              `runtime host registered ${row.name} but could not read the requests it takes down: ${errorMessage(registered.waiting.cause)}`,
+            )
+          } else {
+            await this.takeDownTheRequestsFor(row.name, registered.waiting.requests, recording, participants)
+          }
+          return row
+        },
+        () => undefined,
       )
-    }
-    this.takeDownTheRequestsFor(row.name)
-    return row
+      try {
+        return await recording
+      } finally {
+        for (const life of participants) life.workRecordings.delete(recording)
+      }
+    })
   }
 
-  /**
-   * The person registered this name themselves: an agent's request for it still waiting is taken
-   * down. The server is registered whatever becomes of that, so this never throws. A request whose
-   * asker is starting is taken down once that start has arrived, if the name is still registered,
-   * without holding up the registration; any press on its card meanwhile takes it down as well
-   * ({@link settleNow}).
-   */
-  private takeDownTheRequestsFor(name: string): void {
-    let waiting: readonly McpServerRequestWaiting[]
-    try {
-      waiting = this.deps.store.mcpServerRequestsWaiting()
-    } catch (error) {
-      console.warn(
-        `runtime host registered ${name} but could not read the requests it takes down: ${errorMessage(error)}`,
-      )
-      return
-    }
+  private async takeDownTheRequestsFor(
+    name: string,
+    waiting: readonly McpServerRequestWaiting[],
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+  ): Promise<void> {
     for (const one of waiting) {
       if (foldProfileName(one.requested.name) !== foldProfileName(name)) continue
       const { requestId } = one.requested
@@ -36117,24 +36118,54 @@ export class RuntimeHost implements LiveHost {
           `runtime host registered ${name} but could not take down request ${requestId}: ${errorMessage(error)}`,
         )
       }
+      const settle = async (receipt: Promise<unknown>, lives: Set<HostedSession>) => {
+        const place = this.mcpAskerForCommand(one.conversation)
+        const life = place.session
+        if (life !== null && !this.itStoppedUnder(life)) {
+          lives.add(life)
+          life.workRecordings.add(receipt)
+        }
+        const done = await this.deps.work.recordMcpSettlement({
+          waiting: one,
+          ending: 'superseded',
+          by: A_PERSON_DID_IT,
+          said: {},
+          asker: place.asker,
+          recordedWindows: this.recordedWorkWindows(),
+        })
+        if (done.is === 'settled') {
+          this.onceItIsSettled(requestId, () => {
+            this.publishCommittedWorkEntry(done.entry, life)
+            if (life === null || this.itStoppedUnder(life)) this.stateMayHaveMoved(one.conversation)
+          })
+          this.tellTheAsker(one.conversation, told)
+        }
+        return done
+      }
       try {
-        if (this.settleManualMcpRegistrationNow(one, 'superseded', A_PERSON_DID_IT, {}, told).is !== 'starting') continue
+        if ((await settle(recording, participants)).is !== 'starting') continue
       } catch (error) {
         couldNot(error)
         continue
       }
-      // Once its start has arrived, and only while the name is still registered: the person may
-      // have removed it meanwhile.
-      void this.untilItsAskerHasArrived(one.conversation)
-        .then((arrived) => {
-          if (!arrived) {
-            couldNot('the conversation that asked is still starting')
-            return
-          }
-          if (this.itsNameIsRegistered(name))
-            this.settleManualMcpRegistrationNow(one, 'superseded', A_PERSON_DID_IT, {}, told)
-        })
-        .catch(couldNot)
+      void this.ownWorkCommand(async () => {
+        if (!(await this.untilItsAskerHasArrived(one.conversation))) {
+          couldNot('the conversation that asked is still starting')
+          return
+        }
+        const lives = new Set<HostedSession>()
+        const receipt: Promise<void> = this.deps.databaseCompletions.accept(
+          async () => {
+            if (await this.deps.work.mcpServerNameIsRegistered(name)) await settle(receipt, lives)
+          },
+          () => undefined,
+        )
+        try {
+          await receipt
+        } finally {
+          for (const life of lives) life.workRecordings.delete(receipt)
+        }
+      }).catch(couldNot)
     }
   }
 
@@ -36465,13 +36496,6 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  /** Whether the store still reads this request as waiting. */
-  private stillWaiting(requestId: string): boolean {
-    return this.deps.store
-      .mcpServerRequestsWaiting()
-      .some((one) => one.requested.requestId === requestId)
-  }
-
   /** One MCP server request still waiting, by its id, or `null`. */
   private mcpServerRequestWaiting(requestId: string): McpServerRequestWaiting | null {
     return (
@@ -36555,40 +36579,6 @@ export class RuntimeHost implements LiveHost {
     return { is: 'settled', as: settled.as, told: wasTold }
   }
 
-  /** The Add form's existing whole walk remains synchronous until its shared conversion. */
-  private settleManualMcpRegistrationNow(
-    waiting: McpServerRequestWaiting,
-    ending: Exclude<McpServerRequestEnding, 'approved'>,
-    by: ActedBy,
-    said: Pick<McpServerRequestSettledEvent, 'why'>,
-    told: string,
-  ): RequestSettled {
-    const { requestId, name } = waiting.requested
-    let after: (() => void) | null = null
-    const written = { as: ending }
-    const settled = this.deps.store.atomically((): 'settled' | 'gone' | 'starting' => {
-      if (!this.stillWaiting(requestId)) return 'gone'
-      const takenDown = ending !== 'superseded' && this.itsNameIsRegistered(name)
-      written.as = takenDown ? 'superseded' : ending
-      const appended = takenDown
-        ? this.appendTheSettledRow(
-            waiting.conversation,
-            requestId,
-            'superseded',
-            A_PERSON_DID_IT,
-            {},
-          )
-        : this.appendTheSettledRow(waiting.conversation, requestId, ending, by, said)
-      if (appended === 'starting') return 'starting'
-      after = appended
-      return 'settled'
-    })
-    if (settled !== 'settled') return { is: settled }
-    this.onceItIsSettled(requestId, after)
-    const words = written.as === ending ? told : MCP_SERVER_REQUEST_TOLD.superseded(requestId, name)
-    return { is: 'settled', as: written.as, told: this.tellTheAsker(waiting.conversation, words) }
-  }
-
   /** Whether a server by this name is registered. */
   private itsNameIsRegistered(name: string): boolean {
     const folded = foldProfileName(name)
@@ -36606,46 +36596,6 @@ export class RuntimeHost implements LiveHost {
       console.warn(
         `runtime host settled MCP server request ${requestId} but could not show it: ${errorMessage(error)}`,
       )
-    }
-  }
-
-  /**
-   * Inside a store transaction, append a request's settled row to the asking conversation's ledger
-   * at its next ordinal. Answers what to do once the transaction commits: tell the running
-   * conversation's session, or the windows looking at one nothing runs. `starting` when a start
-   * under way holds its first ordinal: nothing is appended. A running conversation no longer being
-   * recorded throws {@link ItsRecordIsNotWritten}.
-   */
-  private appendTheSettledRow(
-    conversation: string,
-    requestId: string,
-    ending: McpServerRequestEnding,
-    by: ActedBy,
-    said: Pick<McpServerRequestSettledEvent, 'offered' | 'notGiven' | 'why'>,
-  ): (() => void) | 'starting' {
-    const slot = this.slots.get(conversation)
-    const session = slot?.session ?? null
-    if (slot !== undefined && session === null) return 'starting'
-    const event: McpServerRequestSettledEvent = {
-      type: 'mcp_server_request_settled',
-      requestId,
-      ending,
-      by,
-      ...said,
-    }
-    const next = this.deps.store.nextOrdinal(conversation)
-    const ordinal = session === null ? next : Math.max(session.ordinal, next)
-    const at = this.now()
-    this.deps.store.append(conversation, ordinal, event, at)
-    const message: RuntimeEventMessage = { sessionId: conversation, ordinal, at, event }
-    return () => {
-      if (session === null) {
-        this.showTheWindowsLookingAt(conversation, message)
-        this.stateMayHaveMoved(conversation)
-        return
-      }
-      session.ordinal = Math.max(session.ordinal, ordinal + 1)
-      this.emitOurs(session, message)
     }
   }
 
