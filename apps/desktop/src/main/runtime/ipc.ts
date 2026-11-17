@@ -2614,12 +2614,12 @@ export async function executeRuntimeCommand(
       // Same shape as `readWorkflowOutput` (112): a file read scoped to one recorded run. ⚑ **No
       // longer "read-only by construction"** — see the two cases above, which 296 added; this verb
       // is still a pure read, and that is now a property of the verb rather than of the union.
-      return host.readChildWork(
+      return (await host.readChildWork(
         command.sessionId,
         command.part === 'transcript'
           ? { part: 'transcript', agentId: command.agentId }
           : { part: command.part, taskId: command.taskId },
-      ) satisfies Answer<'readChildWork'>
+      )) satisfies Answer<'readChildWork'>
     case 'earlierHistory':
       // No sink either, and for a stronger reason: this is a query about the LEDGER. It is the same
       // call whether the session is live or a recording, which is what stops scrolling back from

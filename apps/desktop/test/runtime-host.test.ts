@@ -2399,7 +2399,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     seams: {
       onPrepare?: () => void
       onPath?: () => void
-      rollout?: (provider: Provider, home: string, ref: SessionRef) => string | null
+      rollout?: (provider: Provider, home: string, ref: SessionRef) => string | null | Promise<string | null>
     } = {},
   ): RuntimeHost {
     return new RuntimeHost({
@@ -2464,18 +2464,18 @@ describe('RuntimeHost.readChildWork (112)', () => {
       ...over,
     })
 
-  it('⛔ an agent this session never reported is refused, and no directory is looked at', () => {
+  it('⛔ an agent this session never reported is refused, and no directory is looked at', async () => {
     let asked = 0
     const host = hostFor(
       { find: () => claudeRow(), workflowAgentTask: () => null },
       { onPath: () => (asked += 1) },
     )
     expect(
-      host.readChildWork(SESSION, { part: 'transcript', agentId: 'a0000000000000000' }),
+      await host.readChildWork(SESSION, { part: 'transcript', agentId: 'a0000000000000000' }),
     ).toEqual({ ok: false, reason: 'unknown-agent', rowsUnread: 0 })
     // …and the paired positive: an agent the ledger DOES know gets as far as the filesystem.
     const known = hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
-    expect(known.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).toEqual({
+    expect(await known.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).toEqual({
       ok: false,
       reason: 'gone',
       rowsUnread: 0,
@@ -2483,7 +2483,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     expect(asked, 'a home was resolved for an agent that is not ours').toBe(0)
   })
 
-  it('⛔ a READ never calls the provisioning path — it would write, and it can throw', () => {
+  it('⛔ a READ never calls the provisioning path — it would write, and it can throw', async () => {
     // 112 review, HIGH. `prepareProviderHome` mkdirs the home and, for Claude, probes the machine
     // Keychain and throws `AuthUnavailableError` when the login is unhealthy. Opening a finished
     // child's transcript must do neither. The double above throws if it is reached at all.
@@ -2492,7 +2492,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       { find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' },
       { onPath: () => (paths += 1) },
     )
-    expect(() => host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).not.toThrow()
+    await expect(host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).resolves.toBeDefined()
     expect(paths, 'the pure path seam was not the one used').toBe(1)
   })
 
@@ -2506,7 +2506,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
   describe('the children that are in no run (115)', () => {
     const THREAD = '019fdc5f-4aa4-7af0-9ce0-00a9f1541da1'
 
-    it('a plain Task child the ledger announced opens, and belongs to no run', () => {
+    it('a plain Task child the ledger announced opens, and belongs to no run', async () => {
       // ⛔ **`workflowAgentTask` says null and that is correct** — this child is in no workflow. The
       // door opens on the `sub_agent` event instead, which is the whole of 115's first half.
       const host = hostFor({
@@ -2514,7 +2514,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         workflowAgentTask: () => null,
         reportedSubAgent: () => true,
       })
-      const read = host.readChildWork(SESSION, { part: 'transcript', agentId: PLAIN })
+      const read = await host.readChildWork(SESSION, { part: 'transcript', agentId: PLAIN })
       expect(read.ok, `refused: ${read.ok ? '' : read.reason}`).toBe(true)
       if (!read.ok) return
       expect(read.name).toBe(`agent-${PLAIN}.jsonl`)
@@ -2534,7 +2534,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       expect(read.thinkingBlocks).toBe(1)
     })
 
-    it('⚠️ a workflow child gets no invented description — the sidecars are NOT the same shape', () => {
+    it('⚠️ a workflow child gets no invented description — the sidecars are NOT the same shape', async () => {
       // The paired negative for the two fields above, and the reason they are optional at all.
       // Measured: a workflow agent's sidecar is `{"agentType":"workflow-subagent","spawnDepth":1}`.
       const runDir = join(
@@ -2557,7 +2557,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         JSON.stringify({ agentType: 'workflow-subagent', spawnDepth: 1 }),
       )
       const host = hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
-      const read = host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })
+      const read = await host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })
       expect(read.ok, `refused: ${read.ok ? '' : read.reason}`).toBe(true)
       if (!read.ok) return
       expect(read.title).toBeUndefined()
@@ -2568,7 +2568,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       expect(read.taskId).toBe('waw6gpzzj')
     })
 
-    it('a Codex child opens its own rollout, parsed as a rollout', () => {
+    it('a Codex child opens its own rollout, parsed as a rollout', async () => {
       const asked: { provider: Provider; home: string; ref: SessionRef }[] = []
       const host = hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
@@ -2579,7 +2579,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
           },
         },
       )
-      const read = host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })
+      const read = await host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })
       expect(read.ok, `refused: ${read.ok ? '' : read.reason}`).toBe(true)
       if (!read.ok) return
       // ⚠️ **Parsed by `importCodexRollout`, and the assertion is a fact only that parser produces.**
@@ -2611,7 +2611,76 @@ describe('RuntimeHost.readChildWork (112)', () => {
       ])
     })
 
-    it('⛔ a Codex child this session never announced is refused before the state DB is opened', () => {
+    it('waits for the native child path before returning the parsed answer and unread count', async () => {
+      let release!: (path: string | null) => void
+      const path = new Promise<string | null>((resolve) => {
+        release = resolve
+      })
+      let lookups = 0
+      const host = hostFor(
+        { find: () => codexRow(), reportedSubAgent: () => true },
+        {
+          rollout: () => {
+            lookups += 1
+            return path
+          },
+        },
+      )
+      const reading = host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })
+      let settled = false
+      void reading.then(
+        () => {
+          settled = true
+        },
+        () => {
+          settled = true
+        },
+      )
+      try {
+        expect(lookups).toBe(1)
+        await Promise.resolve()
+        expect(settled).toBe(false)
+      } finally {
+        release(rolloutPath)
+        await reading
+      }
+      const result = await reading
+      expect(result).toMatchObject({ ok: true, rowsUnread: 0 })
+      if (!result.ok) return
+      expect(result.entries?.map((event) => event.type)).toEqual([
+        'user_turn',
+        'thinking',
+        'assistant_message',
+      ])
+    })
+
+    it('rejects the original native child path failure and permits the next independent read', async () => {
+      const failure = new Error('fictional native child path failure')
+      let lookups = 0
+      const host = hostFor(
+        { find: () => codexRow(), reportedSubAgent: () => true },
+        {
+          rollout: () => {
+            lookups += 1
+            return lookups === 1 ? Promise.reject(failure) : Promise.resolve(rolloutPath)
+          },
+        },
+      )
+      await expect(
+        host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD }),
+      ).rejects.toBe(failure)
+      const next = await host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })
+      expect(next).toMatchObject({ ok: true, rowsUnread: 0 })
+      if (!next.ok) return
+      expect(next.entries?.map((event) => event.type)).toEqual([
+        'user_turn',
+        'thinking',
+        'assistant_message',
+      ])
+      expect(lookups).toBe(2)
+    })
+
+    it('⛔ a Codex child this session never announced is refused before the state DB is opened', async () => {
       let lookups = 0
       const host = hostFor(
         { find: () => codexRow(), reportedSubAgent: () => false },
@@ -2622,7 +2691,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
           },
         },
       )
-      expect(host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
+      expect(await host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
         ok: false,
         reason: 'unknown-agent',
         rowsUnread: 0,
@@ -2630,19 +2699,19 @@ describe('RuntimeHost.readChildWork (112)', () => {
       expect(lookups, "another thread's rollout was looked up").toBe(0)
     })
 
-    it('a rollout the index names that is not on disk is gone', () => {
+    it('a rollout the index names that is not on disk is gone', async () => {
       const missing = hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => join(codexHome, 'sessions', 'never-written.jsonl') },
       )
-      expect(missing.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
+      expect(await missing.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
         ok: false,
         reason: 'gone',
         rowsUnread: 0,
       })
     })
 
-    it('⚠️ a SYMLINKED child is named by where it lands, and described by the sidecar there', () => {
+    it('⚠️ a SYMLINKED child is named by where it lands, and described by the sidecar there', async () => {
       // The other half of the sidecar fix. `readChildWork` names a followed link by its TARGET —
       // `child-work.test.ts` pins that — so a sidecar looked up beside the LINK would make the
       // header name one file and describe another, and silently lose the description of every
@@ -2662,7 +2731,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         workflowAgentTask: () => null,
         reportedSubAgent: () => true,
       })
-      const read = host.readChildWork(SESSION, { part: 'transcript', agentId: link })
+      const read = await host.readChildWork(SESSION, { part: 'transcript', agentId: link })
       expect(read.ok, `refused: ${read.ok ? '' : read.reason}`).toBe(true)
       if (!read.ok) return
       // Named by the landing…
@@ -2671,7 +2740,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       expect(read.title).toBe('Summarize workspace contents')
     })
 
-    it('🔴 731 · a BINARY the index names is refused, `.jsonl` or not — it cannot be drawn as text', () => {
+    it('🔴 731 · a BINARY the index names is refused, `.jsonl` or not — it cannot be drawn as text', async () => {
       // ⛔ On `main` a binary named `.jsonl` passed the allow-list and was read as a rollout.
       const binary = join(codexHome, 'sessions', 'rollout-binary.jsonl')
       writeFileSync(binary, Buffer.from([0x7b, 0x00, 0x7d, 0x0a]))
@@ -2679,14 +2748,14 @@ describe('RuntimeHost.readChildWork (112)', () => {
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => binary },
       )
-      expect(refused.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
+      expect(await refused.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toEqual({
         ok: false,
         reason: 'not-readable',
         rowsUnread: 0,
       })
     })
 
-    it('🔴 731 · a `.toml` the index names is read as text too — no extension is asked', () => {
+    it('🔴 731 · a `.toml` the index names is read as text too — no extension is asked', async () => {
       // ⛔ On `main` this was refused `not-readable`: the extension allowlist `workflow-output.ts`
       // had, which `731` removed from both doors.
       const planted = join(codexHome, 'sessions', 'config.toml')
@@ -2695,14 +2764,14 @@ describe('RuntimeHost.readChildWork (112)', () => {
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => planted },
       )
-      expect(host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toMatchObject({
+      expect(await host.readChildWork(SESSION, { part: 'transcript', agentId: THREAD })).toMatchObject({
         ok: true,
         name: 'config.toml',
         text: 'model_reasoning_effort = "low"\n',
       })
     })
 
-    it('a Codex child has no journal and no SCRIPT, and says which of those it is', () => {
+    it('a Codex child has no journal and no SCRIPT, and says which of those it is', async () => {
       // ⚠️ `unsupported` is not `unknown-agent`: the run is perfectly well known — a thread simply
       // is not one, so these two artefacts do not exist rather than being unread.
       //
@@ -2716,7 +2785,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         workflowAgentIds: () => [AGENT],
       })
       for (const part of ['journal', 'script'] as const) {
-        expect(host.readChildWork(SESSION, { part, taskId: 'waw6gpzzj' }), part).toEqual({
+        expect(await host.readChildWork(SESSION, { part, taskId: 'waw6gpzzj' }), part).toEqual({
           ok: false,
           reason: 'unsupported',
           rowsUnread: 0,
@@ -2724,7 +2793,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       }
     })
 
-    it('⛔ …but a run this session never recorded is `unknown-agent`, not a claim about threads', () => {
+    it('⛔ …but a run this session never recorded is `unknown-agent`, not a claim about threads', async () => {
       // ⚠️ **The ledger answers first, and review found this the wrong way round.** With the shape
       // check above the allowlist, the door said "a thread has no journal" about a task id it had
       // never heard of — a confident statement concerning a run we do not know.
@@ -2733,7 +2802,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         reportedSubAgent: () => true,
         workflowAgentIds: () => [],
       })
-      expect(host.readChildWork(SESSION, { part: 'journal', taskId: 'never-seen' })).toEqual({
+      expect(await host.readChildWork(SESSION, { part: 'journal', taskId: 'never-seen' })).toEqual({
         ok: false,
         reason: 'unknown-agent',
         rowsUnread: 0,
@@ -2741,7 +2810,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     })
   })
 
-  it("a row from BEFORE profiles existed reads our own home, not the user's", () => {
+  it("a row from BEFORE profiles existed reads our own home, not the user's", async () => {
     // ⚠️ Review, MEDIUM. "Found in the user's own home" is `adoptedAt !== null && profileId ===
     // null`; `profileId === null` alone is a row that predates profiles and really ran in `default`.
     // Reading the second as the first sent every one of those to `~/.claude`, where the child is
@@ -2755,18 +2824,18 @@ describe('RuntimeHost.readChildWork (112)', () => {
       { find: () => claudeRow({ profileId: null }), workflowAgentTask: () => 't' },
       { onPath: () => asked.push('ours') },
     )
-    expect(host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).toEqual({
+    expect(await host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).toEqual({
       ok: false,
       reason: 'gone',
       rowsUnread: 0,
     })
-    spy.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })
+    await spy.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })
     expect(asked, 'an un-adopted row was sent to the user’s own home').toEqual(['ours'])
   })
 
-  it('a journal is addressed by the RUN, and an unknown run is refused', () => {
+  it('a journal is addressed by the RUN, and an unknown run is refused', async () => {
     const host = hostFor({ find: () => claudeRow(), workflowAgentIds: () => [] })
-    expect(host.readChildWork(SESSION, { part: 'journal', taskId: 'nope' })).toEqual({
+    expect(await host.readChildWork(SESSION, { part: 'journal', taskId: 'nope' })).toEqual({
       ok: false,
       reason: 'unknown-agent',
       rowsUnread: 0,
@@ -2774,7 +2843,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     // …and the paired positive: a run whose agents the ledger knows gets to the filesystem, where
     // `gone` is the honest answer for a directory that is not there.
     const known = hostFor({ find: () => claudeRow(), workflowAgentIds: () => [AGENT] })
-    expect(known.readChildWork(SESSION, { part: 'journal', taskId: 'waw6gpzzj' })).toEqual({
+    expect(await known.readChildWork(SESSION, { part: 'journal', taskId: 'waw6gpzzj' })).toEqual({
       ok: false,
       reason: 'gone',
       rowsUnread: 0,

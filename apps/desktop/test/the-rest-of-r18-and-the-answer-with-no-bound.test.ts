@@ -834,17 +834,17 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     it('🔴 C · a workflow agent’s transcript and its run’s journal answer over a torn run row', async () => {
       const s = await personOpens('reviewer')
       aRun(s, 80_000)
-      const transcript = host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' })
-      const journal = host.readChildWork(s, { part: 'journal', taskId: 'wf1' })
+      const transcript = await host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' })
+      const journal = await host.readChildWork(s, { part: 'journal', taskId: 'wf1' })
       expect(transcript.rowsUnread).toBe(0)
       expect(journal.rowsUnread).toBe(0)
       plantTorn(s, 'workflow_run', 90_000)
       // ⛔ **Until `697` both RAISED**; ⚑ the same answers now, one row counted each.
-      expect(host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' })).toEqual({
+      expect(await host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' })).toEqual({
         ...transcript,
         rowsUnread: 1,
       })
-      expect(host.readChildWork(s, { part: 'journal', taskId: 'wf1' })).toEqual({
+      expect(await host.readChildWork(s, { part: 'journal', taskId: 'wf1' })).toEqual({
         ...journal,
         rowsUnread: 1,
       })
@@ -852,24 +852,24 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       // stops at its answer, so it never meets that row — still 1; the roster read meets every
       // run row, so it counts both — 2. One fact apart, two answers.
       plantTorn(s, 'workflow_run', 70_000)
-      expect(host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' }).rowsUnread).toBe(1)
-      expect(host.readChildWork(s, { part: 'journal', taskId: 'wf1' }).rowsUnread).toBe(2)
+      expect((await host.readChildWork(s, { part: 'transcript', agentId: 'agent_a' })).rowsUnread).toBe(1)
+      expect((await host.readChildWork(s, { part: 'journal', taskId: 'wf1' })).rowsUnread).toBe(2)
     })
 
     it('🔴 D · a plain sub-agent: a torn sub_agent row does not unmake a readable report, and is counted only beside a no', async () => {
       const s = await personOpens('reviewer')
       plantRow(s, 'sub_agent', 90_000, { agentId: 'sub_b', status: 'started' })
-      const clean = host.readChildWork(s, { part: 'transcript', agentId: 'sub_b' })
+      const clean = await host.readChildWork(s, { part: 'transcript', agentId: 'sub_b' })
       expect(clean.rowsUnread).toBe(0)
       expect(clean).not.toMatchObject({ reason: 'unknown-agent' }) // the ledger reported it
       // ⛔ **Until `697` this RAISED**: the LIMIT 1 read with no ORDER met the older torn row first.
       plantTorn(s, 'sub_agent', 80_000)
-      expect(host.readChildWork(s, { part: 'transcript', agentId: 'sub_b' })).toEqual({
+      expect(await host.readChildWork(s, { part: 'transcript', agentId: 'sub_b' })).toEqual({
         ...clean,
         rowsUnread: 0, // ⚑ a yes proven by a readable row — no torn row can take it back
       })
       // ⚑ …and an agent NO readable row reports: `unknown-agent`, with the torn row counted.
-      expect(host.readChildWork(s, { part: 'transcript', agentId: 'sub_nobody' })).toEqual({
+      expect(await host.readChildWork(s, { part: 'transcript', agentId: 'sub_nobody' })).toEqual({
         ok: false,
         reason: 'unknown-agent',
         rowsUnread: 1,
