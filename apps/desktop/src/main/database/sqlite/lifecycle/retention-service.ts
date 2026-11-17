@@ -1,8 +1,8 @@
 import type { Worker } from 'node:worker_threads'
-import { eventTrimWriter, type EventTrimBatch } from '../database/sqlite/lifecycle/event-retention'
-import type { EventTrimResult } from '../database'
-import type { AppDatabase } from '../db/connection'
-import { incrementallyCompact } from '../database/sqlite/lifecycle/compact'
+import type { EventRetention } from '../../lifecycle'
+import { eventTrimWriter, type EventTrimBatch, type EventTrimResult } from './event-retention'
+import type { AppDatabase } from './connection'
+import { incrementallyCompact } from './compact'
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000
 const FIRST_SWEEP_DELAY_MS = 10 * 60 * 1000
@@ -14,7 +14,7 @@ export function startEventRetention(
   start: () => Worker,
   trimmed: (result: EventTrimResult) => Promise<void>,
   warn: (error: unknown) => void,
-): { firstListAccepted(at: number): void; stop(): Promise<void> } {
+): EventRetention {
   const write = eventTrimWriter(db)
   let closed = false
   let busy = false
@@ -101,7 +101,7 @@ export function startEventRetention(
   const timer = setInterval(run, SWEEP_EVERY_MS)
   timer.unref()
   return {
-    firstListAccepted(at) {
+    async firstListAccepted(at) {
       if (closed || ready || first !== undefined) return
       first = setTimeout(begin, Math.max(0, at + FIRST_SWEEP_DELAY_MS - performance.now()))
       first.unref()

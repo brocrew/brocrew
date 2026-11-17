@@ -23,8 +23,8 @@ import startStorageWorker from './storage.worker?nodeWorker'
 import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
 import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
-import { startEventRetention } from './storage/event-retention'
-import { workspaceCompaction } from './storage/workspace-compaction'
+import { startEventRetention } from './database/sqlite/lifecycle/retention-service'
+import { workspaceCompaction } from './database/sqlite/lifecycle/compaction-service'
 import { clearHttpCache, httpCacheFolder } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { StorageFailure } from './storage/engine'
@@ -720,7 +720,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   const providerAuth = providerAuthFromModules(providerModules)
   const databaseModule = composeSqliteHostDatabase(database, store, userData, Date.now, {
     startEventRetention: () => {
-      const retention = startEventRetention(
+      return startEventRetention(
         database,
         () =>
           startStorageWorker({
@@ -734,12 +734,6 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
         },
         (error) => console.warn('BroCrew could not trim old event history:', error),
       )
-      return {
-        async firstListAccepted(at) {
-          retention.firstListAccepted(at)
-        },
-        stop: () => retention.stop(),
-      }
     },
     drainReaders: () => runtimeHost.closeAll(),
   })
