@@ -35086,18 +35086,18 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  readChildWork(sessionId: string, input: ChildWorkInput): ChildWorkResult {
+  async readChildWork(sessionId: string, input: ChildWorkInput): Promise<ChildWorkResult> {
     // ⚑ 697 · `676` §5: one count per answer, on every arm — the ledger's reads happen in the
     // candidate lookup, and whatever the file read then says, the count says what they passed over.
     const unread = rowsUnreadOnce()
-    return { ...this.childWorkRead(sessionId, input, unread), rowsUnread: unread.count }
+    return { ...(await this.childWorkRead(sessionId, input, unread)), rowsUnread: unread.count }
   }
 
-  private childWorkRead(
+  private async childWorkRead(
     sessionId: string,
     input: ChildWorkInput,
     unread: RowsUnread,
-  ): ChildWorkResult {
+  ): Promise<ChildWorkResult> {
     const session = this.deps.store.find(sessionId)
     if (session === null || session.ref === null) return { ok: false, reason: 'unknown-agent' }
     // THE LEDGER FIRST, and nothing about a filesystem — or about what exists — until it has
