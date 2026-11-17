@@ -72,12 +72,17 @@ describe('background passes await the catalogue within their existing admission'
       throw new Error('legacy resumable list bypassed the module')
     })
     const answer = host.adoptSessions()
-    expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
-    expect(lookup).not.toHaveBeenCalled()
-    release(rows)
-    expect(await answer).toMatchObject({ imported: 0 })
-    expect(lookup).toHaveBeenCalledOnce()
-    expect(legacy).not.toHaveBeenCalled()
+    try {
+      expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
+      expect(lookup).not.toHaveBeenCalled()
+      release(rows)
+      expect(await answer).toMatchObject({ imported: 0 })
+      expect(lookup).toHaveBeenCalledOnce()
+      expect(legacy).not.toHaveBeenCalled()
+    } finally {
+      release(rows)
+      await Promise.allSettled([answer])
+    }
   })
 
   it('retains admitted background ownership until the list settles and then honors cancellation', async () => {
@@ -89,16 +94,21 @@ describe('background passes await the catalogue within their existing admission'
     const entered = new Promise<void>((resolve) => { reached = resolve })
     vi.spyOn(catalogue, 'resumable').mockImplementation(() => { reached(); return pending })
     const answer = host.adoptSessions()
-    expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
-    host.stopSweeping()
-    let drained = false
-    const drain = host.drainArchiveWork().then(() => { drained = true })
-    await Promise.resolve()
-    expect(drained).toBe(false)
-    release(rows)
-    expect(await answer).toMatchObject({ imported: 0 })
-    await drain
-    expect(lookup).not.toHaveBeenCalled()
+    try {
+      expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
+      host.stopSweeping()
+      let drained = false
+      const drain = host.drainArchiveWork().then(() => { drained = true })
+      await Promise.resolve()
+      expect(drained).toBe(false)
+      release(rows)
+      expect(await answer).toMatchObject({ imported: 0 })
+      await drain
+      expect(lookup).not.toHaveBeenCalled()
+    } finally {
+      release(rows)
+      await Promise.allSettled([answer])
+    }
   })
 
   it('preserves a list-read failure instead of answering a successful empty import pass', async () => {
@@ -122,14 +132,19 @@ describe('background passes await the catalogue within their existing admission'
     })
     const write = vi.spyOn(store, 'setReportedModel')
     const answer = host.recordWhatTheOlderOnesRan()
-    expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
-    const close = host.closeAll()
-    release(rows)
-    expect(await answer).toEqual({ recorded: 0, noRecordLeft: 0 })
-    await close
-    expect(lookup).not.toHaveBeenCalled()
-    expect(write).not.toHaveBeenCalled()
-    expect(legacy).not.toHaveBeenCalled()
+    try {
+      expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
+      const close = host.closeAll()
+      release(rows)
+      expect(await answer).toEqual({ recorded: 0, noRecordLeft: 0 })
+      await close
+      expect(lookup).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+      expect(legacy).not.toHaveBeenCalled()
+    } finally {
+      release(rows)
+      await Promise.allSettled([answer])
+    }
   })
 
   it('rechecks the closed import gate after awaiting one recorded conversation', async () => {
@@ -144,12 +159,17 @@ describe('background passes await the catalogue within their existing admission'
       throw new Error('legacy single-row read bypassed the module')
     })
     const answer = host.importRecordedSession('background')
-    expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
-    host.stopSweeping()
-    release(row)
-    expect(await answer).toMatchObject({ outcome: 'refused', readable: false })
-    expect(lookup).not.toHaveBeenCalled()
-    expect(legacy).not.toHaveBeenCalled()
+    try {
+      expect(await Promise.race([entered.then(() => 'entered'), answer.then(() => 'returned')])).toBe('entered')
+      host.stopSweeping()
+      release(row)
+      expect(await answer).toMatchObject({ outcome: 'refused', readable: false })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(legacy).not.toHaveBeenCalled()
+    } finally {
+      release(row)
+      await Promise.allSettled([answer])
+    }
   })
 
   it('keeps a failed single-row read distinct from an unknown conversation', async () => {

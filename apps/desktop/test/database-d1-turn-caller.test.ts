@@ -89,15 +89,20 @@ describe('turn-as-sent consumes admitted asynchronous ledger pages', () => {
       throw new Error('a synchronous page bypassed the module')
     })
     const result = host.turnAsSent('turn-pages', 7)
-    const first = await Promise.race([
-      entered.then(() => 'page-entered'),
-      result.then(() => 'returned'),
-    ])
-    release([])
-    expect(first).toBe('page-entered')
-    expect(await result).toEqual({ found: false, why: 'There is no message at that place.' })
-    expect(page).toHaveBeenCalledOnce()
-    expect(legacy).not.toHaveBeenCalled()
+    try {
+      const first = await Promise.race([
+        entered.then(() => 'page-entered'),
+        result.then(() => 'returned'),
+      ])
+      release([])
+      expect(first).toBe('page-entered')
+      expect(await result).toEqual({ found: false, why: 'There is no message at that place.' })
+      expect(page).toHaveBeenCalledOnce()
+      expect(legacy).not.toHaveBeenCalled()
+    } finally {
+      release([])
+      await Promise.allSettled([result])
+    }
   })
 
   it('preserves the existing failure answer and real module error text', async () => {
