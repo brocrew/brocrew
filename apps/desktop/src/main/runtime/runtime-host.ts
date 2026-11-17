@@ -16985,37 +16985,55 @@ export class RuntimeHost implements LiveHost {
     } catch {
       /* An observed start failure ends this attempt. */
     }
-    if (!accepted) {
-      const progress = this.deps.store.reconciliationDelivery(target, receipt.messageId)
-      if (progress === 'running' || progress === 'turn-ended') return true
-      this.retractReconciliationNotice(target, receipt.messageId)
-    }
+    if (!accepted) return this.retractReconciliationNotice(target, receipt.messageId)
     return accepted
   }
 
-  private retractReconciliationNotice(target: string, messageId: string): void {
-    const session = this.slots.get(target)?.session ?? null
-    const queued = session?.mailbox.find((one) => one.id === messageId)
-    const detail = NOTICE_MEANS['a-work-wait-needs-attention']
-    if (session !== null && queued !== undefined) {
-      this.takeQueuedBack(session, queued, { reason: 'retracted', detail })
-      return
+  private async retractReconciliationNotice(target: string, messageId: string): Promise<boolean> {
+    const participants = new Set<HostedSession>()
+    const recording: Promise<boolean> = this.deps.databaseCompletions.accept(
+      async () => {
+        const progress = this.deps.store.reconciliationDelivery(target, messageId)
+        if (progress === 'running' || progress === 'turn-ended') return true
+        const session = this.slots.get(target)?.session ?? null
+        const queued = session?.mailbox.find((one) => one.id === messageId)
+        const detail = NOTICE_MEANS['a-work-wait-needs-attention']
+        if (session !== null && queued !== undefined) {
+          const takingBack = this.takeQueuedBackInPrefix(
+            session, queued, recording, participants, { reason: 'retracted', detail },
+          )
+          if (takingBack !== undefined) await takingBack
+          return false
+        }
+        const waiting = this.deps.store
+          .messagesWaitingIn(target)
+          .find((one) => one.messageId === messageId)
+        if (waiting === undefined) return false
+        const event: HeldWordEndingEvent = {
+          type: 'message_unqueued',
+          messageId,
+          reason: 'retracted',
+          text: waiting.text,
+          detail,
+          ...waiting.authorship,
+        }
+        const writing = this.recordHeldWordInPrefix(
+          target, event, session, recording, participants,
+          session === null ? undefined : () => this.afterHeldWordsEndedUnsent(session, event),
+        )
+        if (writing !== undefined) await writing
+        const left = (this.heldAtAStop.get(target) ?? []).filter((one) => one.id !== messageId)
+        if (left.length === 0) this.heldAtAStop.delete(target)
+        else this.heldAtAStop.set(target, left)
+        return false
+      },
+      () => undefined,
+    )
+    try {
+      return await recording
+    } finally {
+      for (const life of participants) life.workRecordings.delete(recording)
     }
-    const waiting = this.deps.store
-      .messagesWaitingIn(target)
-      .find((one) => one.messageId === messageId)
-    if (waiting === undefined) return
-    this.writeIntoItsLedger(target, {
-      type: 'message_unqueued',
-      messageId,
-      reason: 'retracted',
-      text: waiting.text,
-      detail,
-      ...waiting.authorship,
-    })
-    const left = (this.heldAtAStop.get(target) ?? []).filter((one) => one.id !== messageId)
-    if (left.length === 0) this.heldAtAStop.delete(target)
-    else this.heldAtAStop.set(target, left)
   }
 
   private reconciliationNoticeStillGoes(
