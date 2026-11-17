@@ -76,6 +76,7 @@ describe('an action waits for its resource receipt before asking the person', ()
     })
     try {
       expect(host.closing).toBe(true)
+      await expect(ask()).rejects.toMatchObject({ unavailable: 'shutting-down' })
       await new Promise<void>((resolve) => setImmediate(resolve))
       expect(closed).toBe(false)
       expect(world.db.open).toBe(true)
