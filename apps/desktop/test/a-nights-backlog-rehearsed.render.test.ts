@@ -333,8 +333,8 @@ describe("463 · a night's backlog, rehearsed", () => {
   const renderQueue = (): Promise<string> =>
     renderToString(createSSRApp({ render: () => h(PersonsQueue as never, { floating: true }) }))
 
-  const recordFromHistory = (sessionId: string): SessionRecord => {
-    const history = host.latestHistory(sessionId)
+  const recordFromHistory = async (sessionId: string): Promise<SessionRecord> => {
+    const history = await host.latestHistory(sessionId)
     const record = createSessionRecord(sessionId)
     record.meta = {
       sessionId,
@@ -352,7 +352,7 @@ describe("463 · a night's backlog, rehearsed", () => {
   const readTranscript = async (
     sessionId: string,
   ): Promise<{
-    readonly history: ReturnType<RuntimeHost['latestHistory']>
+    readonly history: Awaited<ReturnType<RuntimeHost['latestHistory']>>
     readonly html: string
     /**
      * ⚑ **`587` · the folded items, because the HTML stopped being the whole of the transcript.**
@@ -363,7 +363,7 @@ describe("463 · a night's backlog, rehearsed", () => {
      */
     readonly items: readonly TranscriptItem[]
   }> => {
-    const history = host.latestHistory(sessionId)
+    const history = await host.latestHistory(sessionId)
     const transcript = createTranscript()
     for (const entry of history.entries) {
       applyEvent(transcript, entry.event, entry.at, entry.ordinal)
@@ -693,7 +693,7 @@ describe("463 · a night's backlog, rehearsed", () => {
 
     // ── First read: digest ──────────────────────────────────────────────────────────────────
     readingOrder.push('digest')
-    const reading = host.digest(FROM, TO)
+    const reading = await host.digest(FROM, TO)
     const digest = reading.digest
     // 🔴 **483 · the verdicts, re-run on current main after HO-030 §1.** Every part meets the ruled
     // ceiling; Operations still carries the named gap asserted later in this same fixture.
@@ -1022,7 +1022,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     })
     // ⚑ **The paired positive**: a window that really did record nothing reads whole and empty —
     // the same host and the same readers, over a stretch this night put nothing in.
-    const silent = host.digest(TO, TO + 60_000).digest
+    const silent = (await host.digest(TO, TO + 60_000)).digest
     expect(silent).toMatchObject({ sessions: 0, lines: [] })
     expect(silent.read.rowsUnread).toBe(0)
 
@@ -1159,8 +1159,8 @@ describe("463 · a night's backlog, rehearsed", () => {
     // Second act: after takeover, the live cards are the sole source of the answers on the rows.
     const live = attentionQueue(
       [
-        recordFromHistory('sess_waiting_provider_question'),
-        recordFromHistory('sess_waiting_decisions'),
+        await recordFromHistory('sess_waiting_provider_question'),
+        await recordFromHistory('sess_waiting_decisions'),
       ],
       () => 'waiting on you',
     )
@@ -1439,8 +1439,8 @@ describe("463 · a night's backlog, rehearsed", () => {
     expect(sourceAfterPress?.rows.some((row) => closedKeys.has(row.key))).toBe(false)
     const liveAfterPress = attentionQueue(
       [
-        recordFromHistory('sess_waiting_provider_question'),
-        recordFromHistory('sess_waiting_decisions'),
+        await recordFromHistory('sess_waiting_provider_question'),
+        await recordFromHistory('sess_waiting_decisions'),
       ],
       () => 'waiting on you',
     )

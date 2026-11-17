@@ -2421,9 +2421,8 @@ export async function executeRuntimeCommand(
       // ⛔ **A read, and it takes no sink and no owner** (438) — `questionsForAPerson`'s note, a
       // third time. ⚠️ **No request text, no prompt and no assignment text crosses here**: the
       // payload is composed sentences about counts, an agent's own report of how its work went,
-      // and a list of what could not be answered. ⚑ Synchronous, like its neighbours, so there is
-      // no `await`: the host folds rows it has already read.
-      return host.digest(command.from, command.to) satisfies Answer<'digest'>
+      // and a list of what could not be answered. Await the module's completed reading.
+      return (await host.digest(command.from, command.to)) satisfies Answer<'digest'>
     case 'workGivenBy':
       // ⛔ **A read, and it takes no sink and no owner** (508) — `digest`'s note, one verb over.
       // ⚠️ **No `requireAPerson`**: the answer is what THIS window's conversation
@@ -2625,14 +2624,14 @@ export async function executeRuntimeCommand(
       // No sink either, and for a stronger reason: this is a query about the LEDGER. It is the same
       // call whether the session is live or a recording, which is what stops scrolling back from
       // being two features that could disagree.
-      return host.earlierHistory(
+      return (await host.earlierHistory(
         command.sessionId,
         command.before,
         command.turns,
-      ) satisfies Answer<'earlierHistory'>
+      )) satisfies Answer<'earlierHistory'>
     case 'latestHistory':
       // The way back after scrolling far enough to release the tail (054).
-      return host.latestHistory(command.sessionId) satisfies Answer<'latestHistory'>
+      return (await host.latestHistory(command.sessionId)) satisfies Answer<'latestHistory'>
     case 'capabilities':
       return host.capabilities() satisfies Answer<'capabilities'>
     case 'providerCatalogue':

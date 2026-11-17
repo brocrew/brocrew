@@ -119,7 +119,7 @@ describe('empty authoritative assistant messages', () => {
     expect(state.items.some((item) => item.kind === 'memoryRecall')).toBe(true)
   })
 
-  it('projects legacy diagnostics in bounded history windows without rewriting stored events', () => {
+  it('projects legacy diagnostics in bounded history windows without rewriting stored events', async () => {
     const db = openDatabase(':memory:')
     try {
       applyMigrations(db, fileURLToPath(new URL('../src/main/db/migrations', import.meta.url)))
@@ -160,8 +160,8 @@ describe('empty authoritative assistant messages', () => {
         }),
       })
       for (const page of [
-        host.latestHistory('fictional-history'),
-        host.earlierHistory('fictional-history', 3),
+        await host.latestHistory('fictional-history'),
+        await host.earlierHistory('fictional-history', 3),
       ]) {
         expect(page.entries.find((entry) => entry.event.type === 'unknown')?.event).toEqual({
           ...legacy,

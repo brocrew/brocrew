@@ -746,8 +746,8 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     })
   }
 
-  it('🔴 the window is echoed back EXACTLY as it was asked for, and the standing limit is on it', () => {
-    const reading = aHost().digest(FROM, TO)
+  it('🔴 the window is echoed back EXACTLY as it was asked for, and the standing limit is on it', async () => {
+    const reading = await aHost().digest(FROM, TO)
     // ⛔ Criterion 16 is *covers a window AND names the window it covers*. A reading that
     // silently widened or moved the span would make the card's own sentence false about it.
     expect(reading.window).toEqual({ from: FROM, to: TO })
@@ -758,22 +758,24 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     expect(reading.limit.says).toContain('chosen here')
   })
 
-  it('⛔ a window wider than the read will scan is REFUSED, not answered', () => {
+  it('⛔ a window wider than the read will scan is REFUSED, not answered', async () => {
     // ⛔ **The statement carries no `LIMIT` and `events.created_at` has no index**, so a span IS
     // the scan bound. `digest(0, Date.now())` validates cleanly at the wire — `z.number().int()`
     // has no maximum and a `.refine` cannot live in a discriminated union — and would walk every
     // digest-eligible row of every conversation into main-process memory.
-    expect(() => aHost().digest(0, TO)).toThrow(/span at most/)
+    await expect(aHost().digest(0, TO)).rejects.toThrow(/span at most/)
     // ⚑ …and a reversed window is refused too, rather than answered with a confident emptiness.
-    expect(() => aHost().digest(TO, FROM)).toThrow(/must end after it starts/)
+    await expect(aHost().digest(TO, FROM)).rejects.toThrow(/must end after it starts/)
     // ⚠️ **The paired positive**: the widest span the surface offers is seven days and it passes.
-    expect(() => aHost().digest(TO - 7 * 24 * HOUR, TO)).not.toThrow()
+    await expect(aHost().digest(TO - 7 * 24 * HOUR, TO)).resolves.toMatchObject({
+      window: { from: TO - 7 * 24 * HOUR, to: TO },
+    })
   })
 
-  it('⚑ the cost is measured with a clock that can SEE a sub-millisecond read', () => {
+  it('⚑ the cost is measured with a clock that can SEE a sub-millisecond read', async () => {
     conversation('sess_a')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
-    const reading = aHost().digest(FROM, TO)
+    const reading = await aHost().digest(FROM, TO)
     // ⛔ **`Date.now()` reported `0 ms` on every database this app will ever hold** — a probe
     // measured 0.12 ms per read on a 20 MiB ledger — so the one number the card offers as
     // criterion 19's evidence could not move. A figure that cannot move is not evidence.
@@ -781,20 +783,20 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     expect(reading.cost.totalMs).toBeGreaterThan(0)
   })
 
-  it('⛔ `sessions` counts the conversations the READ covered, not the ones there are', () => {
+  it('⛔ `sessions` counts the conversations the READ covered, not the ones there are', async () => {
     conversation('sess_quiet')
     conversation('sess_busy')
     // Only one of the two produced anything the digest reads, inside the window.
     at('sess_busy', INSIDE, { type: 'turn', state: 'completed' })
     at('sess_quiet', FROM - HOUR, { type: 'turn', state: 'completed' })
 
-    const { digest } = aHost().digest(FROM, TO)
+    const { digest } = await aHost().digest(FROM, TO)
     // ⚠️ **One, not two** — and the surface says *in this window* beside it, because on its own
     // the number reads as a fact about every conversation.
     expect(digest.sessions).toBe(1)
   })
 
-  it('⚠️ a conversation no agent holds is counted on the reading, because no digest covers it', () => {
+  it('⚠️ a conversation no agent holds is counted on the reading, because no digest covers it', async () => {
     store.adopt({
       id: 'sess_adopted',
       provider: 'claude',
@@ -804,15 +806,15 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
       updatedAt: INSIDE,
       createdAt: INSIDE,
     })
-    expect(aHost().digest(FROM, TO).heldByNoAgent).toBe(1)
+    expect((await aHost().digest(FROM, TO)).heldByNoAgent).toBe(1)
   })
 
-  it('🔴 the whole reading regenerates identically — cost excluded, because cost is a clock', () => {
+  it('🔴 the whole reading regenerates identically — cost excluded, because cost is a clock', async () => {
     conversation('sess_a')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
     const host = aHost()
-    const first = host.digest(FROM, TO)
-    const second = host.digest(FROM, TO)
+    const first = await host.digest(FROM, TO)
+    const second = await host.digest(FROM, TO)
     // ⛔ **`digest` is the derived part and `cost` is not**, which is why they are separate
     // fields: comparing the whole object would be comparing a stopwatch.
     expect(second.digest).toEqual(first.digest)
