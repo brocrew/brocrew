@@ -40,6 +40,37 @@ describe('an MCP decision reports only its durable ending', () => {
       .ledger(asker)
       .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === id)
 
+  it('joins an accepted discovery and decision before closing the admitted writer', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    const discovery = world.gate()
+    server.holdUntil(discovery.promise, 1)
+    const approval = decide(id)
+    await expect.poll(() => server.requests).toBe(1)
+    let closed = false
+    const quitting = host.closeAll().then(async () => {
+      await world.closeDatabase()
+      closed = true
+    })
+    try {
+      expect(host.closing).toBe(true)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(world.db.open).toBe(true)
+      discovery.release()
+      expect(await approval).toMatchObject({ outcome: 'taken' })
+      await quitting
+      expect(closed).toBe(true)
+      expect(world.db.open).toBe(false)
+      host = await world.restart()
+      expect(world.store.externalMcpServers()).toMatchObject([{ name: 'fictional-notes' }])
+      expect(endings(id)).toMatchObject([{ ending: 'approved' }])
+    } finally {
+      discovery.release()
+      await Promise.allSettled([approval, quitting])
+    }
+  })
+
   it('a refusal winning on another host during discovery prevents the fresh insert and grants', async () => {
     const server = await world.server()
     const id = await ask(server.url)
