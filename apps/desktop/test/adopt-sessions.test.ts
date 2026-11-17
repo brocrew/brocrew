@@ -221,6 +221,101 @@ describe('adopting existing sessions', () => {
     return path
   }
 
+
+  it('awaits discovery before selecting current registered rows, retaining original naming and import counts', async () => {
+    writeClaudeTranscript('default', 'awaited-thread', '/tmp/awaited-thread')
+    const discovered = await discoverEverything()
+    let acknowledge!: (result: Discovery) => void
+    const pending = new Promise<Discovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    const find = vi.spyOn(store, 'findByProviderRef')
+    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    host.stopSweeping()
+    find.mockClear()
+    const answer = host.adoptSessions()
+    try {
+      await entered
+      expect(find).not.toHaveBeenCalled()
+      const session = discovered.found[0]!
+      store.adopt({
+        id: 'arrived-during-discovery', provider: session.provider, sessionId: session.sessionId,
+        cwd: session.cwd, profileId: session.profileId, updatedAt: session.updatedAt,
+        createdAt: session.createdAt, ...(session.child ? { child: session.child } : {}),
+      })
+      acknowledge(discovered)
+      expect(await answer).toMatchObject({ found: 1, adopted: 0, alreadyKnown: 1, imported: 0 })
+      expect(store.findByProviderRef(session.provider, session.sessionId)).toBe('arrived-during-discovery')
+    } finally {
+      acknowledge(discovered)
+      await Promise.allSettled([answer])
+      await host.closeAll()
+      find.mockRestore()
+    }
+  })
+
+  it('uses live conversations registered while discovery was outstanding', async () => {
+    writeClaudeTranscript('default', 'live-thread', '/tmp/live-during-discovery')
+    const discovered = await discoverEverything()
+    let acknowledge!: (result: Discovery) => void
+    const pending = new Promise<Discovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    host.stopSweeping()
+    const answer = host.adoptSessions()
+    try {
+      await entered
+      const live = await host.createSession({ provider: 'claude', cwd: '/tmp/live-during-discovery' }, new NullSink())
+      acknowledge(discovered)
+      expect(await answer).toMatchObject({ found: 1, adopted: 0, alreadyKnown: 1, imported: 0 })
+      expect(store.recorded().map((row) => row.sessionId)).toEqual([live.sessionId])
+    } finally {
+      acknowledge(discovered)
+      await Promise.allSettled([answer])
+      await host.closeAll()
+    }
+  })
+
+  it('owns discovery through quit and adopts no pointer after admission closes', async () => {
+    writeClaudeTranscript('default', 'quit-thread', '/tmp/quit-thread')
+    const discovered = await discoverEverything()
+    let acknowledge!: (result: Discovery) => void
+    const pending = new Promise<Discovery>((resolve) => { acknowledge = resolve })
+    let reached!: () => void
+    const entered = new Promise<void>((resolve) => { reached = resolve })
+    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    const answer = host.adoptSessions()
+    let close: Promise<void> | undefined
+    try {
+      await entered
+      host.stopSweeping()
+      let closed = false
+      close = host.closeAll().then(() => { closed = true })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      acknowledge(discovered)
+      expect(await answer).toMatchObject({ found: 1, adopted: 0, alreadyKnown: 0, imported: 0 })
+      await close
+      expect(store.recorded()).toEqual([])
+    } finally {
+      acknowledge(discovered)
+      await Promise.allSettled([answer, ...(close ? [close] : [])])
+      await host.closeAll()
+    }
+  })
+
+  it('preserves discovery rejection without recording a successful empty scan', async () => {
+    const failure = new Error('fictional discovery failed')
+    const host = buildHost({ discoverSessions: async () => { throw failure } })
+    try {
+      await expect(host.adoptSessions()).rejects.toBe(failure)
+      expect(store.recorded()).toEqual([])
+    } finally {
+      await host.closeAll()
+    }
+  })
+
   it('adopts a Claude conversation nobody recorded, reading its cwd from the file', async () => {
     // The cwd cannot come from the directory name: that encoding is lossy (086). It comes from
     // the records, and it is not in the first one.

@@ -1,5 +1,5 @@
 import type { LedgerAttachments, LedgerScheduleReading, LedgerWorkerReading } from '../database'
-import type { AgentNotes, SessionModels } from '../database'
+import type { AgentNotes, SessionModels, SessionAdoption } from '../database'
 import type {
   WorkCommands,
   LedgerDigest,
@@ -73,6 +73,7 @@ export interface RuntimeHostDeps {
   readonly digest: LedgerDigest
   readonly catalogue: SessionCatalogue
   readonly sessionModels: SessionModels
+  readonly sessionAdoption: SessionAdoption
   readonly ledger: LedgerPages & LedgerScheduleReading & LedgerWorkerReading
   readonly historyPages: LedgerHistoryPages
   prepareSharedSkills?: () => Promise<void>

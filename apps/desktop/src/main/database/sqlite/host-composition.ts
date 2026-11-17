@@ -14,6 +14,7 @@ import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
 import { asyncCatalogue } from './ledger/catalogue'
 import { asyncSessionModels } from './agents/model-facet'
+import { createSqliteSessionAdoption } from './agents/session-adoption'
 import { createSqliteLedgerPages } from './ledger/pages'
 import { asyncLedgerScheduleReading } from './ledger/schedule-facet'
 import { createSqliteWorkerTerminalReader } from './ledger/worker-terminals'
@@ -32,6 +33,7 @@ export function composeSqliteHostDatabase(
   userData: string,
   now: () => number,
   resources: SqliteWorkspaceResources,
+  newSessionId: () => string,
 ): HostDatabase & { readonly completions: DatabaseCompletionOrder } {
   const completions = createDatabaseCompletionOrder()
   const workspace = createSqliteWorkspaceBooks(database, userData, store, now)
@@ -42,6 +44,7 @@ export function composeSqliteHostDatabase(
     work: createSqliteWorkCommands(store, now),
     catalogue: asyncCatalogue(store),
     sessionModels: asyncSessionModels(store),
+    sessionAdoption: createSqliteSessionAdoption(store, newSessionId),
     ledger: {
       ...createSqliteLedgerPages(store),
       ...asyncLedgerScheduleReading(store),
