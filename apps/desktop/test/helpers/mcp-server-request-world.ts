@@ -22,7 +22,11 @@ import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { archivedConversationsIn } from '../../src/main/archived-file'
-import { RuntimeHost, type RuntimeEventSink } from '../../src/main/runtime/runtime-host'
+import {
+  RuntimeHost,
+  type RuntimeEventSink,
+  type RuntimeHostDeps,
+} from '../../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 
@@ -178,7 +182,10 @@ export function mcpRequestWorld() {
       servers.push(s)
       return s
     },
-    host(closeDrainTimeoutMs?: number): RuntimeHost {
+    host(
+      closeDrainTimeoutMs?: number,
+      statesMoved?: RuntimeHostDeps['statesMoved'],
+    ): RuntimeHost {
       class RecordingRuntime extends FakeRuntime {
         private async note(
           kind: 'start' | 'resume',
@@ -231,6 +238,7 @@ export function mcpRequestWorld() {
         archived: archivedConversationsIn(db),
         ...neutralHostDeps(() => folder),
         ...(closeDrainTimeoutMs === undefined ? {} : { closeDrainTimeoutMs }),
+        ...(statesMoved === undefined ? {} : { statesMoved }),
         createRuntime: (provider: Provider) => new RecordingRuntime(provider, { sessions: issued }),
         prepareProviderHome: (provider, profile = 'default') => {
           const home = join(folder, 'provider-homes', profile, provider)
