@@ -25634,7 +25634,14 @@ export class RuntimeHost implements LiveHost {
           const starting = ownerSlot !== undefined && ownerLife === null
           const repairing = !this.repairingStartup && this.startupRepairs.has(row.owner)
           if (starting || repairing) {
-            this.writeIntoItsLedger(row.owner, event)
+            const arrived = repairing ? this.settleBeforeUse(row.owner) : ownerSlot!.arrived
+            void arrived.then(() => this.deps.databaseCompletions.accept(
+              async () => this.writeIntoItsLedger(row.owner, event),
+              () => undefined,
+            )).catch((error: unknown) => {
+              if (!(error instanceof RecordWriteFailed))
+                console.warn(`runtime host could not write into ${row.owner}: ${errorMessage(error)}`)
+            })
             return
           }
           return this.deps.work.recordOrdinaryWorkChange({
@@ -25699,6 +25706,8 @@ export class RuntimeHost implements LiveHost {
           let entries: readonly WorkPublicationEntry[]
           let endingLives: readonly (HostedSession | null)[] = []
           try {
+            if (ownerSlot !== undefined && ownerLife === null)
+              throw new Error(`${row.owner} is starting, so work_closed cannot be written into it now`)
             const owner = this.workRowTarget(row.owner, 'work_closed')
             const places = copies.copies.map(({ passer, requestId }) => ({
               ...this.workRowTarget(passer, 'question_ended_with_its_piece'),
