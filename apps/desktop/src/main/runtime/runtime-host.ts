@@ -22336,37 +22336,43 @@ export class RuntimeHost implements LiveHost {
      */
     facts: FactsAQueueCarries = {},
   ): Promise<void> {
-    // ⚠️ **Not `async`**, for {@link queueMessage}'s timing reason: an `async` wrapper would resolve
-    // a few microtasks after the body does, and callers look at the conversation the moment it does.
-    // ⚑ **D-017 · R1 — one that cannot take it this instant is started first**, as a queued
-    // message's is ({@link deliverWhenItRuns}); a person's start belongs to their window (R5).
-    let now: boolean
-    let taking: Promise<ResumedSession | null> | null = null
-    try {
-      now = this.takesADeliveryNow(sessionId)
-      if (now) taking = this.aPersonsWindowTakesIt(sessionId, theSurfaceAsking(by))
-    } catch (error) {
-      return Promise.reject(error)
+    const admitted = this.slots.get(sessionId)?.session?.workRecordings
+    // Only this call's admitted receipts; later provider frames cannot extend the wait.
+    const receipts = admitted === undefined ? [] : [...admitted]
+    const run = (): Promise<void> => {
+      // ⚠️ **Not `async`**, for {@link queueMessage}'s timing reason: an `async` wrapper would resolve
+      // a few microtasks after the body does, and callers look at the conversation the moment it does.
+      // ⚑ **D-017 · R1 — one that cannot take it this instant is started first**, as a queued
+      // message's is ({@link deliverWhenItRuns}); a person's start belongs to their window (R5).
+      let now: boolean
+      let taking: Promise<ResumedSession | null> | null = null
+      try {
+        now = this.takesADeliveryNow(sessionId)
+        if (now) taking = this.aPersonsWindowTakesIt(sessionId, theSurfaceAsking(by))
+      } catch (error) {
+        return Promise.reject(error)
+      }
+      const send = (to: string): Promise<void> =>
+        this.sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' })
+      // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
+      if (now) {
+        const deliver = (): Promise<void> => this.sendAs(sessionId, text, by, attachments, {
+          facts,
+          ifItLosesTheRace: 'hold-it',
+          onAStop: 'start-it-again',
+        })
+        return taking === null ? deliver() : taking.then(deliver)
+      }
+      return this.deliverWhenItRuns(
+        sessionId,
+        text,
+        by,
+        attachments,
+        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+        send,
+      )
     }
-    const send = (to: string): Promise<void> =>
-      this.sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' })
-    // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
-    if (now) {
-      const deliver = (): Promise<void> => this.sendAs(sessionId, text, by, attachments, {
-        facts,
-        ifItLosesTheRace: 'hold-it',
-        onAStop: 'start-it-again',
-      })
-      return taking === null ? deliver() : taking.then(deliver)
-    }
-    return this.deliverWhenItRuns(
-      sessionId,
-      text,
-      by,
-      attachments,
-      WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-      send,
-    )
+    return receipts.length === 0 ? run() : Promise.allSettled(receipts).then(run)
   }
 
   /**
