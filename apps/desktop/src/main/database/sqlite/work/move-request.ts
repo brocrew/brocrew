@@ -124,7 +124,14 @@ export function createSqliteMoveCommands(
         for (const entry of entries) store.append(entry.sessionId, entry.ordinal, entry.event, at)
         return { receipt, entries, queued }
       })
-      return { ...done, entries: done.entries.map(project) }
+      let projectionFailed = false
+      const entries = done.entries.map((entry) => {
+        if (projectionFailed) return entry
+        const projected = project(entry)
+        projectionFailed = projected.recordedWindow?.is === 'failed'
+        return projected
+      })
+      return { ...done, entries }
     },
 
     async recordMoveHandover({ sessionId, minimumOrdinal, event, recordedWindows }) {
