@@ -64,8 +64,10 @@ describe.skipIf(process.platform === 'win32')(
                 resolve: (args: { importer: string }) => { path: string } | undefined,
               ): void
             }) {
-              builder.onResolve({ filter: /^\.\.\/node-host$/ }, (args) =>
-                args.importer.replaceAll('\\', '/').endsWith('/supervisor/entry.ts')
+              builder.onResolve({ filter: /\/plugins\/node-host$/ }, (args) =>
+                args.importer.replaceAll('\\', '/').endsWith(
+                  '/database/sqlite/lifecycle/plugin-state/supervisor/runner.ts',
+                )
                   ? {
                       path: fileURLToPath(
                         new URL('./fixtures/plugin-supervisor-held-host.ts', import.meta.url),
