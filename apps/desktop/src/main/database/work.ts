@@ -224,6 +224,23 @@ export type RecordedOrdinaryWorkChange =
       readonly nextOrdinal: number
     }
 
+export type HeldWordEndingEvent = UnqueuedMessageEvent & {
+  readonly reason: 'cancelled' | 'retracted'
+}
+
+export interface RecordHeldWordEndingInput {
+  readonly owner: RecordOrdinaryWorkChangeInput['owner']
+  readonly event: HeldWordEndingEvent
+}
+
+export type RecordedHeldWordEnding =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: HeldWordEndingEvent }
+      readonly nextOrdinal: number
+    }
+  | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
+
 export type UpdateWorkEvent = OrdinaryWorkChangeEvent | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
@@ -280,6 +297,7 @@ export interface WorkCommands {
   recordMoveHandover(input: RecordMoveHandoverInput): Promise<WorkPublicationEntry>
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
   recordOrdinaryWorkChange(input: RecordOrdinaryWorkChangeInput): Promise<RecordedOrdinaryWorkChange>
+  recordHeldWordEnding(input: RecordHeldWordEndingInput): Promise<RecordedHeldWordEnding>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
