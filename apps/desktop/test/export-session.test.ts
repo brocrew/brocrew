@@ -127,6 +127,84 @@ describe('exporting a session', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it.each([
+    ['native', 'file'], ['bundle', 'file'], ['bundle', 'missing'],
+    ['bundle', 'failed'], ['bundle', 'changed-ref'], ['bundle', 'quitting'],
+  ] as const)('owns export through its path acknowledgement (%s, %s)', async (exportKind, ending) => {
+    const sessionId = await archivedSession()
+    const path = plantFixture()
+    const source = store.find(sessionId)!
+    const ledger = store.events(sessionId)
+    const cause = new Error('fictional export lookup failed')
+    let acknowledge!: (path: string | null) => void
+    let reject!: (cause: unknown) => void
+    let heldLookup = true
+    const pendingPath = new Promise<string | null>((yes, no) => {
+      acknowledge = yes
+      reject = no
+    })
+    const host = buildHost({ nativeTranscriptPath: () => heldLookup ? pendingPath : path })
+    const exporting = host.exportSession({ sessionId, exportKind })
+    let settled = false
+    void exporting.then(
+      () => { settled = true },
+      () => { settled = true },
+    )
+    let closing: Promise<void> | undefined
+    let closed = false
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(settled).toBe(false)
+      expect(existsSync(join(dir, 'exports'))).toBe(false)
+      if (ending === 'quitting') {
+        closing = host.closeAll()
+        void closing.then(
+          () => { closed = true },
+          () => { closed = true },
+        )
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(closed).toBe(false)
+        expect(db.open).toBe(true)
+      }
+      if (ending === 'changed-ref') {
+        db.prepare('UPDATE provider_session SET external_ref = ? WHERE id = ?').run(
+          JSON.stringify({ ...source.ref, sessionId: 'fictional-new-export-thread' }), sessionId,
+        )
+      }
+      if (ending === 'failed') reject(cause)
+      else acknowledge(ending === 'missing' ? null : path)
+      if (ending === 'failed') await expect(exporting).rejects.toBe(cause)
+      else if (ending === 'missing') await expect(exporting).rejects.toThrow('file for this conversation is gone')
+      else if (ending === 'changed-ref') await expect(exporting).rejects.toThrow('changed while its file was being located')
+      else {
+        const exported = await exporting
+        if (exportKind === 'native') expect(readFileSync(exported.path, 'utf8')).toBe(fixture.text)
+        else {
+          const bundle = JSON.parse(readFileSync(exported.path, 'utf8')) as SessionBundle
+          expect(bundle.meta.ref).toEqual(source.ref)
+          expect(bundle.raw.frames).toEqual(fixture.text.split('\n').filter(Boolean))
+          expect(bundle.ledger).toEqual(ledger)
+          expect(exported.ledgerEntries).toBe(ledger.length)
+        }
+      }
+      if (ending === 'missing' || ending === 'failed' || ending === 'changed-ref')
+        expect(existsSync(join(dir, 'exports'))).toBe(false)
+      if (ending === 'missing' || ending === 'failed') {
+        heldLookup = false
+        expect((await host.exportSession({ sessionId, exportKind })).frames).toBeGreaterThan(20)
+      }
+      if (closing !== undefined) {
+        await closing
+        expect(closed).toBe(true)
+        expect(db.open).toBe(true)
+        await expect(host.exportSession({ sessionId, exportKind })).rejects.toMatchObject({ unavailable: 'shutting-down' })
+      }
+    } finally {
+      acknowledge(path)
+      await Promise.allSettled([exporting, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
   it('writes back the very bytes the provider wrote', async () => {
     // The round trip: the provider's file → an export, unchanged. Not "equivalent JSON" — the same
     // bytes, key order and whitespace included.

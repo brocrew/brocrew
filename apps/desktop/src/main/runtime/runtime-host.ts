@@ -38077,7 +38077,11 @@ export class RuntimeHost implements LiveHost {
    * scale is what made blocking at that scale possible too. It yields between window pulls now,
    * exactly as the sweep has since 046.
    */
-  async exportSession(said: ExportAsked): Promise<ExportedSession> {
+  exportSession(said: ExportAsked): Promise<ExportedSession> {
+    return this.ownWorkCommand(() => this.exportSessionOwned(said))
+  }
+
+  private async exportSessionOwned(said: ExportAsked): Promise<ExportedSession> {
     const { sessionId } = said
     const kind = said.exportKind
     const targetDir = this.deps.exportDirectory()
@@ -38134,11 +38138,27 @@ export class RuntimeHost implements LiveHost {
 
     // ⚑ The provider's own file, wherever this row's home is — the person's own for a conversation
     // imported from it. Read a window at a time, never held whole.
-    const path = this.deps.nativeTranscriptPath(row.provider, this.providerHomeFor(row), row.ref)
+    const home = this.providerHomeFor(row)
+    const path = await this.deps.nativeTranscriptPath(row.provider, home, row.ref)
     if (path === null) {
       throw new Error(
         `${providerName(row.provider)}'s file for this conversation is gone, so there is nothing to export.`,
       )
+    }
+    const current = this.deps.store.find(sessionId)
+    if (
+      current === null ||
+      current.provider !== row.provider ||
+      current.profileId !== row.profileId ||
+      current.adoptedAt !== row.adoptedAt ||
+      current.createdAt !== row.createdAt ||
+      current.ref.provider !== row.ref.provider ||
+      current.ref.sessionId !== row.ref.sessionId ||
+      current.ref.cwd !== row.ref.cwd ||
+      current.ref.rotation !== row.ref.rotation ||
+      this.providerHomeFor(current) !== home
+    ) {
+      throw new Error('This conversation changed while its file was being located; export it again.')
     }
     const support = nativeExportSupport(row.provider)
     const meta = {
