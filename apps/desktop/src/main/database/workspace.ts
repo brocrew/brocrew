@@ -85,7 +85,7 @@ export interface CutTurnInput {
   readonly at: number
 }
 
-export type QuitSessionInput = Omit<CutTurnInput, 'turn' | 'generation' | 'aContinuation'>
+export type QuitSessionInput = Omit<CutTurnInput, 'turn' | 'generation' | 'aContinuation' | 'noticeId'>
 
 export interface StoppedTurnInput extends CutTurnInput {
   readonly blocked: boolean

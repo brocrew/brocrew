@@ -7,7 +7,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { createCutsOwner, type CutOwnerStore } from '../src/main/database/sqlite/workspace/cuts-owner'
-import type { CutTurnInput, KeptCuts, StoppedTurnInput } from '../src/main/database/workspace'
+import type { QuitSessionInput, KeptCuts, StoppedTurnInput } from '../src/main/database/workspace'
 
 const roots: string[] = []
 const databases: AppDatabase[] = []
@@ -111,8 +111,8 @@ describe('the one cut and life book owner', () => {
     const save = vi.fn((next: KeptCuts) => { disk = next })
     const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null })
     await owner.hydrate(1)
-    const sessions = ['first', 'blocked', 'second'].map((conversation): Omit<CutTurnInput, 'turn' | 'generation' | 'aContinuation'> => {
-      const { turn: _turn, generation: _generation, aContinuation: _continuation, ...session } = input(conversation)
+    const sessions = ['first', 'blocked', 'second'].map((conversation): QuitSessionInput => {
+      const { turn: _turn, generation: _generation, aContinuation: _continuation, noticeId: _notice, ...session } = input(conversation)
       return session
     })
     const accepted = owner.recordQuit(sessions)
