@@ -227,6 +227,7 @@ export function createCutsOwner(
           cuts[input.conversation] = record({ ...input,
             turn: turn.id, generation: turn.generation,
             aContinuation: asItStands?.aContinuation === true,
+            noticeId: newNoticeId(),
           }, 'quit')
           found = true
         }
