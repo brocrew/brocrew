@@ -1,6 +1,7 @@
+import { createProfileExecutionOwner, type ProfileOwnerStore } from './profile-execution-owner'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { NO_PROFILE_EXECUTION, PROFILE_EXECUTION_FILE } from '../../../profile-execution-file'
 import type { KeptProfileExecution, ProfileExecution, ProfileExecutionRead, ProfileExecutionKept } from '../../workspace'
 import { importSideFile, objectIn } from './side-file-import'
@@ -75,13 +76,22 @@ export function importProfileExecutionFile(database: AppDatabase, userData: stri
   })
 }
 
-export function createSqliteProfileExecution(database: AppDatabase, userData: string): ProfileExecutionKept {
-  return {
-    async read() {
-      return readProfileExecutionIn(database, userData)
-    },
-    async write(kept) {
-      writeProfileExecution(database, kept)
-    },
-  }
+export function createSqliteProfileExecutionOwner(
+  database: AppDatabase,
+  userData: string,
+  store: ProfileOwnerStore,
+): ReturnType<typeof createProfileExecutionOwner> {
+  return createProfileExecutionOwner(
+    () => readProfileExecutionIn(database, userData),
+    (kept) => writeProfileExecution(database, kept),
+    store,
+  )
+}
+
+export function createSqliteProfileExecution(
+  database: AppDatabase,
+  userData: string,
+  store: ProfileOwnerStore,
+): ProfileExecutionKept {
+  return createSqliteProfileExecutionOwner(database, userData, store).profile
 }
