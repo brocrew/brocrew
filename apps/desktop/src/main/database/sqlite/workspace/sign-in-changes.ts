@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { SignInChanges } from '../../workspace'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { importSideFile, objectIn } from './side-file-import'
 
 /** The file older builds kept these moments in, imported once into `sign_in_change`. */

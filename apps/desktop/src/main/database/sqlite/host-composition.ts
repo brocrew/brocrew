@@ -1,4 +1,8 @@
-import type { AppDatabase } from '../../db/connection'
+import {
+  createSqliteWorkspaceLifecycle,
+  type SqliteWorkspaceResources,
+} from './lifecycle/workspace-lifecycle'
+import type { AppDatabase } from './lifecycle/connection'
 import type { SessionStore } from '../../db/session-store'
 import type { HostDatabase } from '../host'
 import {
@@ -16,17 +20,19 @@ import { createSqliteWorkResourceCommands } from './work/resources'
 import { createSqliteWorkspaceBooks } from './workspace/books'
 import { createSqliteWorkspaceFacts } from './workspace-facts'
 
-/** Composition borrows the admitted writer; its lifecycle owner still closes it. */
+/** Bind facets, private completions and required lifecycle resources to the admitted writer. */
 export async function composeSqliteHostDatabase(
   database: AppDatabase,
   store: SessionStore,
   userData: string,
   now: () => number,
+  resources: SqliteWorkspaceResources,
 ): Promise<HostDatabase & { readonly completions: DatabaseCompletionOrder }> {
   const completions = createDatabaseCompletionOrder()
-  const workspace = await createSqliteWorkspaceBooks(database, userData)
+  const workspace = await createSqliteWorkspaceBooks(database, userData, store)
   return {
     completions,
+    lifecycle: createSqliteWorkspaceLifecycle(database, resources),
     workspace,
     work: {
       ...createSqliteMoveCommands(store),

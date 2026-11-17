@@ -1,4 +1,4 @@
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import type { SavedPersonalSkill } from '../../../skills/shared-library'
 import type { LegacyPersonalSkillsPage } from '../../workspace'
 

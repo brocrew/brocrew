@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { conversationOfSlot, type SavedDrafts } from '../../../../shared/saved-drafts'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { savedDraftsFrom } from '../../../saved-drafts'
 import type { DraftWriter } from '../../workspace'
 import { importSideFile, objectIn } from './side-file-import'

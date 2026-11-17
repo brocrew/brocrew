@@ -1,7 +1,7 @@
-import type Database from 'better-sqlite3'
+import type { AppDatabase } from './connection'
 
 /** The final writer stays open until its WAL has been checkpointed. */
-export function closeDatabase(db: Database.Database): void {
+export function closeDatabase(db: AppDatabase): void {
   const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as Array<{
     busy: number
     log: number

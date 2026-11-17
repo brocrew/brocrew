@@ -1,3 +1,4 @@
+import type { WorkspaceLifecycle } from './lifecycle'
 import type { AgentNotes } from './agents'
 import type { WorkspaceFactsReader } from './contracts'
 import type { AgentKnowledge } from './knowledge'
@@ -7,6 +8,7 @@ import type { WorkCommands } from './work'
 import type { WorkspaceBooks } from './workspace'
 
 export interface HostDatabase {
+  readonly lifecycle: WorkspaceLifecycle
   readonly workspace: WorkspaceBooks
   readonly work: WorkCommands
   readonly catalogue: SessionCatalogue
