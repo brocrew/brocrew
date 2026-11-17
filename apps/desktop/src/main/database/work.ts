@@ -7,7 +7,10 @@ import type { ActedBy } from '../../shared/who-did-it'
 import type { QuestionEndedWithItsPieceEvent } from '../../shared/question-contracts'
 import type {
   WorkClosedEvent,
+  WorkRebriefedEvent,
   WorkRepliedEvent,
+  WorkRetitledEvent,
+  WorkStatusSetEvent,
   WorkTakenBackEvent,
 } from '../../shared/task-contracts'
 import type { PersistedEvent } from '../db/ledger-row-types'
@@ -133,7 +136,6 @@ export interface RecordedPersonalWork {
 
 export type McpAskerRecording =
   | { readonly is: 'starting' }
-  | { readonly is: 'unrecorded'; readonly failure: string }
   | { readonly is: 'ready'; readonly minimumOrdinal: number }
 
 export interface RecordMcpApprovalInput {
@@ -170,7 +172,56 @@ export type RecordedMcpSettlement =
       readonly entry: RuntimeEventMessage
     }
 
-export class WorkRecordIsNotWritten extends Error {}
+export type UpdateWorkEvent =
+  | WorkRetitledEvent
+  | WorkStatusSetEvent
+  | WorkRebriefedEvent
+  | WorkClosedEvent
+
+export interface RecordWorkUpdateInput {
+  readonly owner: {
+    readonly conversation: string
+    readonly minimumOrdinal: number
+    readonly deferOrdinary: boolean
+    readonly state: 'live' | 'stopped' | 'starting'
+  }
+  readonly title: WorkRetitledEvent | null
+  readonly status: WorkStatusSetEvent | null
+  readonly resources: readonly NewWorkResource[]
+  readonly rebrief: WorkRebriefedEvent | null
+  readonly close: {
+    readonly event: WorkClosedEvent
+    readonly copies: readonly {
+      readonly conversation: string
+      readonly minimumOrdinal: number
+      readonly requestId: string
+    }[]
+  } | null
+}
+
+export type WorkUpdatePublication =
+  | { readonly is: 'written'; readonly entry: RuntimeEventMessage }
+  | { readonly is: 'deferred'; readonly event: UpdateWorkEvent }
+  | { readonly is: 'write-failed'; readonly cause: unknown }
+
+export interface RecordedWorkUpdate {
+  readonly publications: readonly WorkUpdatePublication[]
+  readonly resources: readonly ResourceRow[]
+  readonly resourcesAt: number | null
+  readonly ownerNextOrdinal: number
+  readonly closed: { readonly endedQuestions: number } | null
+}
+
+export class WorkUpdateFailed extends Error {
+  constructor(
+    cause: unknown,
+    readonly progress: RecordedWorkUpdate,
+    readonly boundary: 'record' | 'operation',
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'WorkUpdateFailed'
+  }
+}
 
 export interface WorkCommands {
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
@@ -179,6 +230,7 @@ export interface WorkCommands {
   /** Resolves after the moved queue is durably ended, before provider handover. */
   recordMoveHandover(input: RecordMoveHandoverInput): Promise<RuntimeEventMessage>
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
+  recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly RuntimeEventMessage[]>
   recordPersonalWork(input: RecordPersonalWorkInput): Promise<RecordedPersonalWork>
