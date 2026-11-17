@@ -1,3 +1,5 @@
+import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
+import { deferred } from './helpers/mcp-server-request-world'
 import { waitFor } from './lib/f093-host'
 import type { ConversationWaiting, PieceRow } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -114,6 +116,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let databaseModule: ReturnType<typeof composeSqliteHostDatabase>
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let turnEnds: TurnEnds
@@ -133,7 +136,17 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     handles = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
+    databaseModule = composeSqliteHostDatabase(db, store, userData, tick, {
+      startEventRetention() {
+        throw new Error('this stopped-helper fixture does not start retention')
+      },
+      async drainReaders() {
+        await host.closeAll()
+      },
+    })
     host = new RuntimeHost({
+      ...databaseModule,
+      databaseCompletions: databaseModule.completions,
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -154,7 +167,8 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
   afterEach(async () => {
     turnEnds.release()
     await host.closeAll()
-    db.close()
+    await databaseModule.completions.seal()
+    await databaseModule.lifecycle.close()
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
@@ -699,5 +713,113 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
       rail: 'not-a-stopped-piece',
     })
     expect(ledger(ada).some((event) => event.type === 'work_closed')).toBe(false)
+  })
+
+  it.each(['close', 'take-back'] as const)('publishes an accepted %s only after its ending ACK', async (kind) => {
+    const { brobot, ada, piece } = await aHelperThatStopped()
+    const entered = deferred()
+    const ack = deferred()
+    const record = databaseModule.work.recordPieceEnding.bind(databaseModule.work)
+    vi.spyOn(databaseModule.work, 'recordPieceEnding').mockImplementationOnce(async (input) => {
+      const result = await record(input)
+      entered.release()
+      await ack.promise
+      return result
+    })
+    const event = kind === 'close' ? 'work_closed' : 'work_taken_back'
+    const words = kind === 'close' ? 'A person closed W1.1' : 'A person took back W1.1'
+    const shown = () => window.messages.filter((row) => row.sessionId === ada && row.event.type === event)
+    const ending = kind === 'close'
+      ? host.closeForAPerson(piece, window)
+      : host.takeBackForAPerson(piece, window)
+    try {
+      await entered.promise
+      expect(ledger(ada).filter((one) => one.type === event)).toHaveLength(1)
+      expect(shown()).toEqual([])
+      expect(told(ada, words)).toBe(false)
+      expect(told(brobot, words)).toBe(false)
+      ack.release()
+      expect(await ending).toMatchObject({ ok: true, piece })
+      expect(shown()).toHaveLength(1)
+      await waitFor(() => told(brobot, words), 'the acknowledged ending to reach its giver')
+    } finally {
+      ack.release()
+      await Promise.allSettled([ending])
+    }
+  })
+
+  it('rechecks a person close at its queued turn and never writes a duplicate ending', async () => {
+    const { ada, piece } = await aHelperThatStopped()
+    const barrier = deferred()
+    const first = databaseModule.completions.accept(async () => {
+      await barrier.promise
+      store.append(ada, store.nextOrdinal(ada), { type: 'work_closed', piece, by: null }, tick())
+    }, () => undefined)
+    const record = vi.spyOn(databaseModule.work, 'recordPieceEnding')
+    const closing = host.closeForAPerson(piece, window)
+    try {
+      barrier.release()
+      expect(await closing).toEqual({ ok: false, rail: 'not-a-stopped-piece' })
+      expect(record).not.toHaveBeenCalled()
+      expect(ledger(ada).filter((one) => one.type === 'work_closed')).toHaveLength(1)
+    } finally {
+      barrier.release()
+      await Promise.allSettled([first, closing])
+    }
+  })
+
+  it('joins an accepted ending before the holder finalizes its mailbox', async () => {
+    const { ada, piece } = await aHelperThatStopped()
+    const entered = deferred()
+    const ack = deferred()
+    const record = databaseModule.work.recordPieceEnding.bind(databaseModule.work)
+    vi.spyOn(databaseModule.work, 'recordPieceEnding').mockImplementationOnce(async (input) => {
+      const result = await record(input)
+      entered.release()
+      await ack.promise
+      return result
+    })
+    const ending = host.closeForAPerson(piece, window)
+    let closed = false
+    let closing: Promise<void> | undefined
+    try {
+      await entered.promise
+      closing = host.close(ada, THE_APP_ITSELF).then(() => { closed = true })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      ack.release()
+      expect(await ending).toMatchObject({ ok: true, piece })
+      await closing
+      expect(closed).toBe(true)
+      expect(pieceOf(ada, piece)?.state).toBe('closed')
+    } finally {
+      ack.release()
+      await Promise.allSettled([ending, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
+  it('keeps a postcommit close publication failure warning-only and still tells its giver', async () => {
+    const { brobot, ada, piece } = await aHelperThatStopped()
+    const cause = new Error('fictional closed-row window failure')
+    const send = window.send.bind(window)
+    vi.spyOn(window, 'send').mockImplementation((message) => {
+      if (message.sessionId === ada && message.event.type === 'work_closed') throw cause
+      send(message)
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await host.closeForAPerson(piece, window)).toMatchObject({ ok: true, piece })
+    expect(pieceOf(ada, piece)?.state).toBe('closed')
+    expect(warn.mock.calls.some(([message]) => String(message).includes('work_closed') &&
+      String(message).includes(cause.message))).toBe(true)
+    await waitFor(() => told(brobot, 'A person closed W1.1'), 'the close notice after a window failure')
+  })
+
+  it('admits no fresh standalone ending after quit starts', async () => {
+    const { piece } = await aHelperThatStopped()
+    await host.closeAll()
+    const append = vi.spyOn(store, 'append')
+    await expect(host.closeForAPerson(piece, window)).rejects.toThrow('BroCrew is shutting down')
+    await expect(host.takeBackForAPerson(piece, window)).rejects.toThrow('BroCrew is shutting down')
+    expect(append).not.toHaveBeenCalled()
   })
 })
