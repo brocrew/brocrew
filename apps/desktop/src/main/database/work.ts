@@ -157,6 +157,10 @@ export type McpAskerRecording =
   | { readonly is: 'starting' }
   | { readonly is: 'ready'; readonly minimumOrdinal: number }
 
+export type McpServerRequestReading =
+  | { readonly is: 'waiting'; readonly waiting: McpServerRequestWaiting }
+  | { readonly is: 'gone'; readonly wasMade: boolean }
+
 export interface RecordMcpApprovalInput {
   readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly waiting: McpServerRequestWaiting
@@ -358,6 +362,7 @@ export class WorkUpdateFailed extends Error {
 export interface WorkCommands {
   registerManualMcpServer(input: RegisterManualMcpServerInput): Promise<RegisteredManualMcpServer>
   mcpServerNameIsRegistered(name: string): Promise<boolean>
+  mcpServerRequest(requestId: string): Promise<McpServerRequestReading>
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
