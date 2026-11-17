@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { HAND_WRITTEN_OBJECTS, QUESTION_COPY_TRIGGERS } from '../src/main/db/question-copies'
+import {
+  HAND_WRITTEN_OBJECTS,
+  QUESTION_COPY_TRIGGERS,
+} from '../src/main/database/sqlite/work/question-copies'
 
 const db_ = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db')
 const migrations = join(db_, 'migrations')

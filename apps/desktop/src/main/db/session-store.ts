@@ -16,7 +16,7 @@ import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createSqliteCatalogueRead } from '../database/sqlite/ledger/catalogue'
 import { readInstructionAskers } from './instruction-askers-read'
-import { retryBusyWrite } from './retry-busy-write'
+import { retryBusyWrite } from '../database/sqlite/lifecycle/retry-busy-write'
 import {
   derivedStateOf,
   resolveEndReason,
@@ -104,7 +104,11 @@ import {
   type MethodFileState,
 } from './method-changes'
 import { withOptionalIndexes } from './optional-indexes'
-import { committedChangesOf, committedRowOf, type Committed } from './committed-changes'
+import {
+  committedChangesOf,
+  committedRowOf,
+  type Committed,
+} from '../database/sqlite/lifecycle/committed-changes'
 import { currentWorkTitle } from './current-work-title'
 import { searchPastWork, closePastWorkSearch, pastWorkSource } from './past-work-search'
 import type { PastWorkSearchResult, PastWorkSource } from '../../shared/past-work-search'
@@ -162,7 +166,7 @@ import {
   type ProviderSessionOf,
   type TiedOutside,
   type TreeDeleted,
-} from './conversation-tree'
+} from '../database/sqlite/work/conversation-tree'
 import { forestListing } from './forest-listing'
 import { EMPTY_FOREST_STORE, type ForestStore } from './forest-store'
 import { FOLD_EVENT_TYPES, FOLD_TERM } from './fold-index'
@@ -171,8 +175,8 @@ import {
   fillQuestionCopies,
   questionCopiesReady,
   type QuestionCopySlice,
-} from './question-copies'
-import { withWindowWriteFence } from './window-write-fence'
+} from '../database/sqlite/work/question-copies'
+import { withWindowWriteFence } from '../database/sqlite/lifecycle/window-write-fence'
 import { ledgerWritesFor, type LedgerWriteStamp } from './ledger-write-stamp'
 import { createLedgerFoldState, type SnapshotFoldAnswers } from './ledger-fold-state'
 import { createDigestWindowRead } from './digest-window-read'

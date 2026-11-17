@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { FOLD_TYPE_LIST } from './fold-index'
+import { FOLD_TYPE_LIST } from '../../../db/fold-index'
 
 let watches = 0
 const names = new WeakMap<object, string>()

@@ -378,7 +378,7 @@ import {
   providerFilesOf,
   removeFromHome,
 } from '../conversation-files'
-import type { TiedOutside, TreeDeleted } from '../db/conversation-tree'
+import type { TiedOutside, TreeDeleted } from '../database/sqlite/work/conversation-tree'
 import type {
   ArchiveOutcome,
   DeleteOutcome,
@@ -868,7 +868,11 @@ import {
   skipTheLedger,
 } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
-import { type Committed, type CommittedRow, type WholeChange } from '../db/committed-changes'
+import {
+  type Committed,
+  type CommittedRow,
+  type WholeChange,
+} from '../database/sqlite/lifecycle/committed-changes'
 import type {
   KeptFileRow,
   LeftRunning,
@@ -1058,7 +1062,7 @@ import {
 import { PersonsQuestions } from './persons-questions'
 import { sameWindowWriter, WindowRoutingReads } from '../db/window-routing-reads'
 import { WindowIncidentReads } from '../db/window-incident-reads'
-import type { WindowWriterStamp } from '../db/window-writer-stamp'
+import type { WindowWriterStamp } from '../database/sqlite/lifecycle/window-writer-stamp'
 import type { StateWork } from '../db/window-work-reading'
 import {
   WINDOW_READ_BOUNDS,

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { ownsRecord, newestStateDatabase } from './native-record'
 import { readProviderDatabase } from '../../archive/native-io'
-import type { ProviderSessionOf } from '../../db/conversation-tree'
+import type { ProviderSessionOf } from '../../database/sqlite/work/conversation-tree'
 import {
   entryAt,
   isOneSegment,
