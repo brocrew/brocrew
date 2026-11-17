@@ -1,3 +1,4 @@
+import type { AgentNotes } from '../database'
 import type {
   WorkCommands,
   LedgerDigest,
@@ -376,6 +377,7 @@ export interface RuntimeHostDeps {
    */
   store: SessionStore
   work: WorkCommands
+  notes: AgentNotes
   /** The admitted module's private frontend join; backend facets do not receive this hook. */
   databaseCompletions: DatabaseCompletionOrder
   /** The window's display reads use their own read-only connection. */

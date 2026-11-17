@@ -159,10 +159,6 @@ export class InstructionDecisions {
     return this.ops.store().ownNotesOf(foldProfileName(profile))
   }
 
-  agentOwnNotesUnread(profile: string) {
-    return this.ops.store().ownNotesUnread(foldProfileName(profile))
-  }
-
   saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): OwnNotesReading | null {
     const actor = whoDidIt(by)
     if (!ownNotesWriteFits(said)) return null

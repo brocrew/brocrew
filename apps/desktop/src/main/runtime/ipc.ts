@@ -2873,10 +2873,10 @@ export async function executeRuntimeCommand(
       ) satisfies Answer<'checkInterruptedAgentMethods'>
     case 'agentOwnNotes':
       requireAPerson(sink, command.kind)
-      return host.agentOwnNotes(command.profileId) satisfies Answer<'agentOwnNotes'>
+      return (await host.agentOwnNotes(command.profileId)) satisfies Answer<'agentOwnNotes'>
     case 'agentOwnNotesUnread':
       requireAPerson(sink, command.kind)
-      return host.agentOwnNotesUnread(command.profileId) satisfies Answer<'agentOwnNotesUnread'>
+      return (await host.agentOwnNotesUnread(command.profileId)) satisfies Answer<'agentOwnNotesUnread'>
     case 'saveOwnNotes':
       return host.saveOwnNotes(command.profileId, command, sink) satisfies Answer<'saveOwnNotes'>
     case 'undoOwnNotes':
