@@ -4,6 +4,7 @@ import type {
   WorkPublicationEntry,
   RecordedMcpApproval,
   RecordedWorkReply,
+  RecordedPersonalWork,
   LedgerAppendTarget,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
@@ -24370,9 +24371,13 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** Take personal work under an owned anchor after its request was recorded. */
-  async takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome> {
+  takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome> {
+    return this.ownWorkCommand(() => this.takeOnWorkOwned(input, by))
+  }
+
+  private async takeOnWorkOwned(input: unknown, by: Caller): Promise<TakeOnWorkOutcome> {
     const parsed = takeOnWorkRequestSchema.safeParse(input)
-    const malformed = (problems: readonly string[]): TakeOnWorkOutcome => ({
+    const malformed = (problems: readonly string[]): Extract<TakeOnWorkOutcome, { ok: false }> => ({
       ok: false,
       rail: 'malformed-request',
       detail: { problems },
@@ -24397,130 +24402,123 @@ export class RuntimeHost implements LiveHost {
       (session.handle.status() !== 'working' && session.handle.status() !== 'waiting_permission')
     )
       return { ok: false, rail: 'no-work-of-your-own', detail: {} }
-    let parent: WorkRow | null
-    let giver: string | null
-    try {
-      const opening = this.deps.store.recordedTurnOpening(session.id, session.personalWorkTurn)
-      if (
-        opening === null ||
-        !theMessagesOf(opening).some((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
-      )
-        return { ok: false, rail: 'no-work-of-your-own', detail: {} }
-      const unread = rowsUnreadOnce()
-      const owned = this.deps.store.piecesOwnedBy(session.id, unread)
-      if (unread.count > 0 || unread.ledgersSkipped > 0) throw new Error('unread work')
-      const root = this.deps.store.rootOf(session.id)
-      if (asked.piece !== undefined) {
-        if (this.startupRepairs.size > 0) await this.settlePieceBeforeUse(asked.piece)
-        parent = this.pieceNamed(asked.piece)
-        if (parent === null || parent.owner !== session.id)
-          return malformed(['That parent is not work you hold.'])
-      } else if (this.itIsAService(session.id)) {
-        const active = owned.filter(
-          (piece) => TASK_IS_OPEN[piece.state] && !this.queuedAtAService(piece),
-        )
-        if (active.length > 1)
-          return malformed(['Your current work is unclear. Name the parent in piece.'])
-        parent = active.length === 1 ? this.deps.store.workById(active[0]!.piece) : root
-      } else if (root !== null && this.theParentInItsPlace(session.id) === null) parent = root
-      else {
-        // A helper's request from a person hangs under the work it was given, while it holds some;
-        // its own root takes only what it is asked while it holds none.
-        const personParts = theMessagesOf(opening).filter((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
-        const driven = new Set(personParts.flatMap((part) => part.drives ?? part.piece ?? []))
-        const explicit =
-          driven.size === 1
-            ? owned.find((piece) => driven.has(piece.piece) && piece.briefHandedOver === true)
-            : undefined
-        const open = owned.filter(
-          (piece) => TASK_IS_OPEN[piece.state] && piece.briefHandedOver === true,
-        )
-        const given = open.filter((piece) => piece.giver !== null)
-        if (explicit !== undefined) parent = this.deps.store.workById(explicit.piece)
-        else if (given.length > 1)
-          return malformed([
-            `Say which of your pieces this is for (${labelsSaid(given.map((piece) => piece.label))}): name it in piece.`,
-          ])
-        else if (given.length === 1) parent = this.deps.store.workById(given[0]!.piece)
-        else if (root !== null) parent = root
-        else if (open.length > 1)
-          return malformed(['Your current work is unclear. Name the parent in piece.'])
-        else parent = open.length === 1 ? this.deps.store.workById(open[0]!.piece) : null
+    const personalWorkTurn = session.personalWorkTurn
+    if (asked.piece !== undefined && this.startupRepairs.size > 0) {
+      try {
+        await this.settlePieceBeforeUse(asked.piece)
+      } catch {
+        return { ok: false, rail: 'work-record-unavailable', detail: {} }
       }
-      giver =
-        parent !== null && parent.parent !== null
-          ? parent.givenBy
-          : this.itIsAService(session.id)
-            ? null
-            : this.theParentInItsPlace(session.id)
-    } catch {
-      return { ok: false, rail: 'work-record-unavailable', detail: {} }
     }
-    const kept = this.keptFor(session.id, asked.inputs ?? [])
-    if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
-    const queued = this.itIsAService(session.id)
-    const recorded = this.deps.store.atomically(() => {
-      parent ??= this.deps.store.ensurePersonalRoot(session.id, this.now())
-      const number = this.deps.store.numberUnder(parent.piece)
-      const taking: ThePieceWrittenDown = {
-        piece: newWorkId(),
-        parent: parent.piece,
-        number,
-        label: `${parent.label}.${String(number)}`,
-        giver: null,
-        title: asked.title,
-        brief: asked.brief,
-        definitionOfDone: asked.definition_of_done,
-        folder: null,
-        givenFolder: null,
-        inputs: kept.files.map((file) => ({
-          resource: newResourceId(),
-          title: file.title,
-          name: file.name,
-          sha256: file.sha256,
-          bytes: file.bytes.length,
-        })),
-      }
-      const messageId = queued ? newQueuedMessageId() : null
-      const event: WorkGivenEvent = {
-        type: 'work_given',
-        piece: taking.piece,
-        label: taking.label,
-        parent: taking.parent,
-        givenBy: taking.giver,
-        title: taking.title,
-        brief: taking.brief,
-        definitionOfDone: taking.definitionOfDone,
-        ...(messageId === null ? {} : { messageId }),
-      }
-      const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
-      const at = this.now()
-      this.deps.store.recordGive(
-        {
-          piece: taking.piece,
-          parent: taking.parent,
-          number: taking.number,
-          owner: session.id,
-          givenBy: taking.giver,
-          title: taking.title,
-          brief: taking.brief,
-          folder: null,
-          inputs: taking.inputs,
-        },
-        ordinal,
-        event,
-        at,
-      )
-      return { taking, entry: { sessionId: session.id, ordinal, at, event } }
-    })
-    const { taking, entry } = recorded
-    session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
-    this.emitOurs(session, entry)
-    this.theWorldMoved('work')
+    let giver: string | null = null
+    let queued = false
+    let recorded!: RecordedPersonalWork
+    const refused = await this.deps.databaseCompletions.accept(
+      async (): Promise<Extract<TakeOnWorkOutcome, { ok: false }> | null> => {
+        if (
+          this.itStoppedUnder(session) ||
+          session.personalWorkTurn !== personalWorkTurn ||
+          (session.handle.status() !== 'working' && session.handle.status() !== 'waiting_permission')
+        )
+          return { ok: false, rail: 'no-work-of-your-own', detail: {} }
+        let parent: WorkRow | null
+        try {
+          const opening = this.deps.store.recordedTurnOpening(session.id, personalWorkTurn)
+          if (
+            opening === null ||
+            !theMessagesOf(opening).some((part) =>
+              TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
+            )
+          )
+            return { ok: false, rail: 'no-work-of-your-own', detail: {} }
+          const unread = rowsUnreadOnce()
+          const owned = this.deps.store.piecesOwnedBy(session.id, unread)
+          if (unread.count > 0 || unread.ledgersSkipped > 0) throw new Error('unread work')
+          const root = this.deps.store.rootOf(session.id)
+          if (asked.piece !== undefined) {
+            parent = this.pieceNamed(asked.piece)
+            if (parent === null || parent.owner !== session.id)
+              return malformed(['That parent is not work you hold.'])
+          } else if (this.itIsAService(session.id)) {
+            const active = owned.filter(
+              (piece) => TASK_IS_OPEN[piece.state] && !this.queuedAtAService(piece),
+            )
+            if (active.length > 1)
+              return malformed(['Your current work is unclear. Name the parent in piece.'])
+            parent = active.length === 1 ? this.deps.store.workById(active[0]!.piece) : root
+          } else if (root !== null && this.theParentInItsPlace(session.id) === null) parent = root
+          else {
+            // A helper's request from a person hangs under the work it was given, while it holds some;
+            // its own root takes only what it is asked while it holds none.
+            const personParts = theMessagesOf(opening).filter((part) =>
+              TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
+            )
+            const driven = new Set(personParts.flatMap((part) => part.drives ?? part.piece ?? []))
+            const explicit =
+              driven.size === 1
+                ? owned.find((piece) => driven.has(piece.piece) && piece.briefHandedOver === true)
+                : undefined
+            const open = owned.filter(
+              (piece) => TASK_IS_OPEN[piece.state] && piece.briefHandedOver === true,
+            )
+            const given = open.filter((piece) => piece.giver !== null)
+            if (explicit !== undefined) parent = this.deps.store.workById(explicit.piece)
+            else if (given.length > 1)
+              return malformed([
+                `Say which of your pieces this is for (${labelsSaid(given.map((piece) => piece.label))}): name it in piece.`,
+              ])
+            else if (given.length === 1) parent = this.deps.store.workById(given[0]!.piece)
+            else if (root !== null) parent = root
+            else if (open.length > 1)
+              return malformed(['Your current work is unclear. Name the parent in piece.'])
+            else parent = open.length === 1 ? this.deps.store.workById(open[0]!.piece) : null
+          }
+          giver =
+            parent !== null && parent.parent !== null
+              ? parent.givenBy
+              : this.itIsAService(session.id)
+                ? null
+                : this.theParentInItsPlace(session.id)
+        } catch {
+          return { ok: false, rail: 'work-record-unavailable', detail: {} }
+        }
+        const kept = this.keptFor(session.id, asked.inputs ?? [])
+        if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
+        queued = this.itIsAService(session.id)
+        recorded = await this.deps.work.recordPersonalWork({
+          conversation: session.id,
+          parent: parent === null ? null : { piece: parent.piece, label: parent.label },
+          work: {
+            piece: newWorkId(),
+            title: asked.title,
+            brief: asked.brief,
+            definitionOfDone: asked.definition_of_done,
+            inputs: kept.files.map((file) => ({
+              resource: newResourceId(),
+              title: file.title,
+              name: file.name,
+              sha256: file.sha256,
+              bytes: file.bytes.length,
+            })),
+          },
+          messageId: queued ? newQueuedMessageId() : null,
+          minimumOrdinal: session.ordinal,
+          recordedWindows: this.recordedWorkWindows(),
+        })
+        return null
+      },
+      (outcome) => {
+        if (outcome.status === 'fulfilled' && outcome.value === null) {
+          if (!this.launches.closed && !this.itStoppedUnder(session))
+            this.rememberLedgerOrdinal(session, recorded.entry.ordinal)
+          this.publishCommittedWorkEntry(recorded.entry, session)
+          this.theWorldMoved('work')
+        }
+        return undefined
+      },
+    )
+    if (refused !== null) return refused
+    const { taking, parent } = recorded
     let notice: 'sent' | 'held' | 'not-delivered' | null = null
     if (giver !== null) {
       try {
@@ -24544,7 +24542,7 @@ export class RuntimeHost implements LiveHost {
       piece: taking.piece,
       label: taking.label,
       title: taking.title,
-      root: parent!.label,
+      root: parent.label,
       notice,
       queued,
     }
