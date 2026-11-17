@@ -202,11 +202,29 @@ export type RecordedMcpTakeDown =
   | { readonly is: 'gone'; readonly wasMade: boolean }
   | { readonly is: 'settled'; readonly as: 'superseded'; readonly entry: WorkPublicationEntry }
 
-export type UpdateWorkEvent =
-  | WorkRetitledEvent
-  | WorkStatusSetEvent
-  | WorkRebriefedEvent
-  | WorkClosedEvent
+export type OrdinaryWorkChangeEvent = WorkRetitledEvent | WorkStatusSetEvent | WorkRebriefedEvent
+
+export interface RecordOrdinaryWorkChangeInput {
+  readonly owner: Pick<RecordWorkUpdateInput['owner'], 'conversation' | 'minimumOrdinal'> & {
+    readonly state: 'live' | 'stopped'
+  }
+  readonly event: OrdinaryWorkChangeEvent
+}
+
+export type RecordedOrdinaryWorkChange =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: OrdinaryWorkChangeEvent }
+      readonly nextOrdinal: number
+    }
+  | {
+      readonly is: 'failed'
+      readonly cause: unknown
+      readonly boundary: 'record' | 'operation'
+      readonly nextOrdinal: number
+    }
+
+export type UpdateWorkEvent = OrdinaryWorkChangeEvent | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
   readonly recordedWindows?: readonly RecordedWorkObservation[]
@@ -261,6 +279,7 @@ export interface WorkCommands {
   /** Resolves after the moved queue is durably ended, before provider handover. */
   recordMoveHandover(input: RecordMoveHandoverInput): Promise<WorkPublicationEntry>
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
+  recordOrdinaryWorkChange(input: RecordOrdinaryWorkChangeInput): Promise<RecordedOrdinaryWorkChange>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
