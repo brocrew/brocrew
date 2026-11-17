@@ -27,6 +27,7 @@ export type {
   WorkPublicationEntry,
   RecordedWorkReply,
   RecordedPersonalWork,
+  RecordedMovedRequest,
   LedgerAppendTarget,
 } from './work'
 export type { RecordedMcpApproval, RecordMcpTakeDownInput, RecordedMcpTakeDown } from './work'
