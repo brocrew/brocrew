@@ -84,3 +84,4 @@ export {
   lineageFit,
   sameMigrations,
 } from './evidence'
+export type { LedgerAttachments, LedgerAttachmentOutcome } from './ledger'

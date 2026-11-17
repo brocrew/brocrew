@@ -430,8 +430,7 @@ it('seeds a background resume once before live adoption without delivering histo
       complete: true,
     })
     expect(world.ancestryContext).toHaveBeenCalledTimes(1)
-    const attached = world.host
-      .attachOpenSessions(world.sink)
+    const attached = (await world.host.attachOpenSessions(world.sink))
       .find((session) => session.sessionId === 's')!
     expect(
       attached.history.workAncestry?.agents.find((agent) => agent.agentId === 'grandchild'),
@@ -441,7 +440,7 @@ it('seeds a background resume once before live adoption without delivering histo
     ).toMatchObject({ dispatch: 'outer', complete: true })
     // The live tail changed: attach reads its new page/context once, then reuses that exact range.
     expect(world.ancestryContext).toHaveBeenCalledTimes(2)
-    world.host.attachOpenSessions(world.sink)
+    await world.host.attachOpenSessions(world.sink)
     expect(world.ancestryContext).toHaveBeenCalledTimes(2)
   } finally {
     await world.close()
@@ -457,7 +456,7 @@ it('does not retain a background seed in a failed or cancelled registration', as
     ).rejects.toThrow('fictional resume rejection')
     expect(failed.ancestryContext).toHaveBeenCalledTimes(1)
     expect(failed.host.sessionIds).toEqual([])
-    expect(failed.host.attachOpenSessions(failed.sink)).toEqual([])
+    expect(await failed.host.attachOpenSessions(failed.sink)).toEqual([])
     expect(failed.messages.some((message) => message.workAncestry !== undefined)).toBe(false)
   } finally {
     await failed.close()
@@ -479,7 +478,7 @@ it('does not retain a background seed in a failed or cancelled registration', as
     expect(await settled).toBeInstanceOf(Error)
     expect(gate.held).toBe(0)
     expect(cancelled.host.sessionIds).toEqual([])
-    expect(cancelled.host.attachOpenSessions(cancelled.sink)).toEqual([])
+    expect(await cancelled.host.attachOpenSessions(cancelled.sink)).toEqual([])
     expect(cancelled.messages.some((message) => message.workAncestry !== undefined)).toBe(false)
   } finally {
     gate.release()
@@ -885,8 +884,7 @@ it('restores a quiet off-page child for a fresh attach and keeps its original ob
         name: 'Read',
         summary: 'elsewhere',
       })
-    const attached = host
-      .attachOpenSessions(sink)
+    const attached = (await host.attachOpenSessions(sink))
       .find((session) => session.sessionId === 'quiet-fictional')!
     const page = attached.history
     expect(page.entries).toHaveLength(3)
@@ -963,8 +961,7 @@ it('restores a quiet off-page child for a fresh attach and keeps its original ob
         name: 'Read',
         summary: 'elsewhere',
       })
-    const terminalPage = host
-      .attachOpenSessions(sink)
+    const terminalPage = (await host.attachOpenSessions(sink))
       .find((session) => session.sessionId === 'quiet-fictional')!.history
     fresh = createSessionRecord('quiet-fictional')
     openWindow(fresh, terminalPage)

@@ -126,7 +126,7 @@ describe('person-window commands preserve stream ownership', () => {
           decision: { outcome: 'allow' },
         }),
       ).toMatchObject({ outcome: 'refused' })
-      expect(host.attachOpenSessions(stranger)).toEqual([])
+      expect(await host.attachOpenSessions(stranger)).toEqual([])
       expect(stranger.messages).toHaveLength(0)
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual(initial)
       await host.closeSessionsForOwner(stranger.ownerId)
@@ -169,12 +169,12 @@ describe('person-window commands preserve stream ownership', () => {
               entry.event.type === 'user_turn' && entry.event.text === 'from the recorded view',
           ),
       ).toHaveLength(1)
-      expect(host.attachOpenSessions(stranger)).toEqual([])
+      expect(await host.attachOpenSessions(stranger)).toEqual([])
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual(initial)
       await host.closeSessionsForOwner(stranger.ownerId)
       expect(host.sessionIds).toContain(sessionId)
       if (receiver)
-        expect(host.attachOpenSessions(receiver).map((entry) => entry.sessionId)).toContain(
+        expect((await host.attachOpenSessions(receiver)).map((entry) => entry.sessionId)).toContain(
           sessionId,
         )
     },
@@ -185,8 +185,8 @@ describe('person-window commands preserve stream ownership', () => {
     expect(
       db.prepare('SELECT approval_mode AS mode FROM provider_session WHERE id = ?').get(sessionId),
     ).toMatchObject({ mode: 'auto' })
-    expect(host.attachOpenSessions(owner).map((entry) => entry.sessionId)).toContain(sessionId)
-    expect(host.attachOpenSessions(stranger)).toEqual([])
+    expect((await host.attachOpenSessions(owner)).map((entry) => entry.sessionId)).toContain(sessionId)
+    expect(await host.attachOpenSessions(stranger)).toEqual([])
   })
 
   it('close of an absent conversation remains a no-op', async () => {
@@ -196,14 +196,14 @@ describe('person-window commands preserve stream ownership', () => {
   })
 
   it('resume and claim still respect the current stream owner', async () => {
-    expect(host.attachOpenSessions(stranger)).toEqual([])
+    expect(await host.attachOpenSessions(stranger)).toEqual([])
     await expect(host.resumeSession(sessionId, stranger)).rejects.toThrow(
       describeUnavailable('already-open-elsewhere'),
     )
     await expect(ask(stranger, { kind: 'claim', sessionId })).rejects.toThrow(
       describeUnavailable('already-open-elsewhere'),
     )
-    expect(host.attachOpenSessions(owner)).toHaveLength(1)
+    expect(await host.attachOpenSessions(owner)).toHaveLength(1)
     const spawned = await host.createSession({ provider: 'codex', cwd: dir }, null)
     expect(
       (
