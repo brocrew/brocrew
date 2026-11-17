@@ -503,7 +503,7 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let nativeFile: string | null
+  let nativeFile: string | null | Promise<string | null>
   /** Whose file `nativeFile` is — a provider conversation — or null for every one. */
   let fileLife: string | null
   let clock = 1_000
@@ -631,6 +631,51 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
     const two = await host.turnAsSent(sessionId, places[1] ?? -1)
     expect(two.found && two.message).toBe(note)
   })
+
+  it.each(['file', 'missing', 'failed'] as const)(
+    'waits for the native path acknowledgement before the historical turn answer (%s)',
+    async (ending) => {
+      const { sessionId, places, life } = await conversation('claude', [FIRST])
+      const sent = handedOver(sessionId, places[0])
+      const path = join(userData, 'provider-homes', 'claude', 'projects', 'p', 'transcript.jsonl')
+      mkdirSync(dirname(path), { recursive: true })
+      const file = rewritten('claude', asThisLife('claude-transcript.jsonl', life), FIRST, () => sent)
+      writeFileSync(path, `${file.join('\n')}\n`)
+      let release!: (path: string | null) => void
+      let fail!: (reason: unknown) => void
+      nativeFile = new Promise<string | null>((resolve, reject) => {
+        release = resolve
+        fail = reject
+      })
+      const reading = host.turnAsSent(sessionId, places[0] ?? -1)
+      let settled = false
+      void reading.then(
+        () => { settled = true },
+        () => { settled = true },
+      )
+      try {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(settled).toBe(false)
+      } finally {
+        if (ending === 'failed') fail(new Error('fictional native path failure'))
+        else release(ending === 'file' ? path : null)
+        await Promise.allSettled([reading])
+      }
+      const answer = await reading
+      if (ending === 'file') expect(answer.found && answer.message).toBe(sent)
+      else {
+        expect(answer).toEqual({
+          found: false,
+          why: 'The provider’s own record of this message is gone, and the app kept no copy of it.',
+        })
+      }
+      if (ending === 'failed') {
+        nativeFile = path
+        const next = await host.turnAsSent(sessionId, places[0] ?? -1)
+        expect(next.found && next.message).toBe(sent)
+      }
+    },
+  )
 
   it('⚑ the same text twice: the second message is the file’s second', async () => {
     const { sessionId, places, life } = await conversation('claude', [FIRST, FIRST])
