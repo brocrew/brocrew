@@ -15,23 +15,29 @@ function append(
   store: SessionStore,
   target: LedgerAppendTarget,
   event: TranscriptEvent,
+  now: () => number,
 ): RuntimeEventMessage {
   const ordinal = Math.max(target.minimumOrdinal, store.nextOrdinal(target.conversation))
-  store.append(target.conversation, ordinal, event, target.at)
-  return { sessionId: target.conversation, ordinal, at: target.at, event }
+  const at = now()
+  store.append(target.conversation, ordinal, event, at)
+  return { sessionId: target.conversation, ordinal, at, event }
 }
 
 function endCopies(
   store: SessionStore,
   copies: readonly PassedUpQuestionEnding[],
   ending: QuestionEndedWithItsPieceEvent['ending'],
+  now: () => number,
 ): RuntimeEventMessage[] {
   return copies.map(({ target, requestId }) =>
-    append(store, target, { type: 'question_ended_with_its_piece', requestId, ending }),
+    append(store, target, { type: 'question_ended_with_its_piece', requestId, ending }, now),
   )
 }
 
-export function createSqliteWorkResourceCommands(store: SessionStore): ResourceCommands {
+export function createSqliteWorkResourceCommands(
+  store: SessionStore,
+  now: () => number = Date.now,
+): ResourceCommands {
   return {
     async keepWorkResources({ resources, at }) {
       return store.atomically(() => resources.map((resource) => store.addResource(resource, at)))
@@ -48,7 +54,7 @@ export function createSqliteWorkResourceCommands(store: SessionStore): ResourceC
           ...(rows[resultIndex] === undefined ? {} : { resultDocument: rows[resultIndex]!.resource }),
         }
         store.append(conversation, ordinal, event, at)
-        const passedUp = endCopies(store, copies, 'work-replied')
+        const passedUp = endCopies(store, copies, 'work-replied', now)
         return { resources: rows, entry: { sessionId: conversation, ordinal, at, event }, passedUp }
       })
       return { ...done,
@@ -59,7 +65,7 @@ export function createSqliteWorkResourceCommands(store: SessionStore): ResourceC
 
     async recordPieceEnding({ owner, event, ending, copies, recordedWindows }) {
       const project = createRecordedWorkProjection(store, recordedWindows)
-      const entries = store.atomically(() => [append(store, owner, event), ...endCopies(store, copies, ending)])
+      const entries = store.atomically(() => [append(store, owner, event, now), ...endCopies(store, copies, ending, now)])
       return entries.map(project)
     },
   }
