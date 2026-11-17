@@ -6,6 +6,7 @@ import type {
   OrdinaryWorkChangeEvent,
   HeldWordEndingEvent,
   QuestionRowEvent,
+  AppScheduledWorkEvent,
   RecordOrdinaryWorkChangeInput,
   RecordedOrdinaryWorkChange,
   WorkCommands,
@@ -14,7 +15,13 @@ import type {
 import { WorkUpdateFailed } from '../../work'
 import { createRecordedWorkProjection } from './recorded-window'
 
-type OrdinaryChangeResult<Event extends OrdinaryWorkChangeEvent | HeldWordEndingEvent | QuestionRowEvent> =
+type OrdinaryChangeEvent =
+  | OrdinaryWorkChangeEvent
+  | HeldWordEndingEvent
+  | QuestionRowEvent
+  | AppScheduledWorkEvent
+
+type OrdinaryChangeResult<Event extends OrdinaryChangeEvent> =
   | {
       readonly is: 'written'
       readonly entry: RuntimeEventMessage & { readonly event: Event }
@@ -27,9 +34,13 @@ export function createSqliteWorkUpdateCommand(
   now: () => number = Date.now,
 ): Pick<
   WorkCommands,
-  'recordWorkUpdate' | 'recordOrdinaryWorkChange' | 'recordHeldWordEnding' | 'recordQuestionRow'
+  | 'recordWorkUpdate'
+  | 'recordOrdinaryWorkChange'
+  | 'recordHeldWordEnding'
+  | 'recordQuestionRow'
+  | 'recordScheduledWork'
 > {
-  function ordinaryChange<Event extends OrdinaryWorkChangeEvent | HeldWordEndingEvent | QuestionRowEvent>(
+  function ordinaryChange<Event extends OrdinaryChangeEvent>(
     { owner, event }: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
   ): OrdinaryChangeResult<Event> {
     let nextOrdinal = owner.minimumOrdinal
@@ -64,6 +75,9 @@ export function createSqliteWorkUpdateCommand(
       return ordinaryChange(input)
     },
     async recordQuestionRow(input) {
+      return ordinaryChange(input)
+    },
+    async recordScheduledWork(input) {
       return ordinaryChange(input)
     },
     async recordWorkUpdate(input) {

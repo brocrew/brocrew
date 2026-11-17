@@ -1,7 +1,7 @@
 import { recordedScheduleReceiptProvider } from '../providers/index'
 import { createHash } from 'node:crypto'
 import type { ScheduleReceipt } from '@brobot2/runtime'
-import type { ScheduleEvidenceRow } from '../db/session-store'
+import type { ScheduleEvidenceRow } from '../database'
 import { localFields, type LocalZone } from '../../shared/local-time'
 import { clockTime } from '../../shared/clock'
 import {

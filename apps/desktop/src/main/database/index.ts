@@ -31,6 +31,9 @@ export type {
   QuestionRowEvent,
   RecordQuestionRowInput,
   RecordedQuestionRow,
+  AppScheduledWorkEvent,
+  RecordScheduledWorkInput,
+  RecordedScheduledWork,
   McpAskerRecording,
   RecordedWorkObservation,
   WorkPublicationEntry,
@@ -51,3 +54,8 @@ export {
   observeInstallations,
   readInstalledPluginDescriptor,
 } from './sqlite/lifecycle/plugin-operations'
+export type {
+  LedgerScheduleReading,
+  ScheduleEvidenceRead,
+  ScheduleEvidenceRow,
+} from './ledger-schedule'
