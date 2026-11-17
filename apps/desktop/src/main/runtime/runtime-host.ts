@@ -36224,174 +36224,189 @@ export class RuntimeHost implements LiveHost {
     approve: boolean,
     by: Caller,
   ): Promise<AnswerAck> {
-    const waiting = this.mcpServerRequestWaiting(requestId)
-    if (waiting === null) return this.noLongerWaiting(requestId)
-    if (this.mcpServerRequestsBeingDecided.has(requestId)) {
-      return {
-        outcome: 'refused',
-        reason: 'that request is being decided right now, so this press did nothing',
-        stillOpen: true,
-      }
+    const selected = await this.deps.databaseCompletions.accept(
+      async () => {
+        const reading = await this.deps.work.mcpServerRequest(requestId)
+        if (reading.is === 'gone') {
+          const answer: AnswerAck = reading.wasMade ? ANSWERED_FIRST : {
+            outcome: 'refused',
+            reason: 'there is no request waiting by that name, so nothing was registered',
+            stillOpen: false,
+          }
+          return { is: 'answered' as const, answer }
+        }
+        const waiting = reading.waiting
+        if (this.mcpServerRequestsBeingDecided.has(requestId)) {
+          const answer: AnswerAck = {
+            outcome: 'refused',
+            reason: 'that request is being decided right now, so this press did nothing',
+            stillOpen: true,
+          }
+          return { is: 'answered' as const, answer }
+        }
+        const actor = whoDidIt(by)
+        let resolve!: (answer: AnswerAck) => void
+        let reject!: (error: unknown) => void
+        const decided = new Promise<AnswerAck>((yes, no) => {
+          resolve = yes
+          reject = no
+        })
+        this.mcpServerRequestsBeingDecided.set(requestId, decided)
+        try {
+          const nameTaken = approve && await this.itsNameIsRegistered(waiting.requested.name)
+          return { is: 'admitted' as const, waiting, actor, nameTaken, decided, resolve, reject }
+        } catch (error) {
+          const answer = this.mcpDecisionFailure(error, approve)
+          this.mcpServerRequestsBeingDecided.delete(requestId)
+          resolve(answer)
+          return { is: 'answered' as const, answer }
+        }
+      },
+      () => undefined,
+    )
+    if (selected.is === 'answered') return selected.answer
+    void this.decideMcpServerRequestOwned(selected.waiting, approve, selected.actor, selected.nameTaken)
+      .then(selected.resolve, selected.reject)
+    return selected.decided
+  }
+
+  private mcpDecisionFailure(error: unknown, approve: boolean): AnswerAck {
+    return {
+      outcome: 'refused',
+      reason: `BroCrew could not record that decision, so nothing changed: ${errorMessage(error)}. ${approve ? 'Press it again, or refuse it.' : 'Press it again.'}`,
+      stillOpen: true,
     }
-    const actor = whoDidIt(by)
-    let resolve!: (answer: AnswerAck) => void
-    let reject!: (error: unknown) => void
-    const decided = new Promise<AnswerAck>((yes, no) => {
-      resolve = yes
-      reject = no
-    })
-    this.mcpServerRequestsBeingDecided.set(requestId, decided)
-    void this.decideMcpServerRequestOwned(waiting, approve, actor).then(resolve, reject)
-    return decided
   }
 
   private async decideMcpServerRequestOwned(
     waiting: McpServerRequestWaiting,
     approve: boolean,
     actor: ActedBy,
+    nameWasTaken: boolean,
   ): Promise<AnswerAck> {
     const asked = waiting.requested
     const requestId = asked.requestId
+    const decideInOrder = <T extends AnswerAck | null>(
+      run: (receipt: Promise<unknown>, lives: Set<HostedSession>) => Promise<T>,
+    ): Promise<T | AnswerAck> => {
+      const participants = new Set<HostedSession>()
+      const recording: Promise<T | AnswerAck> = this.deps.databaseCompletions.accept(
+        async () => {
+          let answer: T | AnswerAck
+          try {
+            answer = await run(recording, participants)
+          } catch (error) {
+            answer = this.mcpDecisionFailure(error, approve)
+          }
+          if (answer !== null) this.mcpServerRequestsBeingDecided.delete(requestId)
+          return answer
+        },
+        () => undefined,
+      )
+      return recording.finally(() => {
+        for (const life of participants) life.workRecordings.delete(recording)
+      })
+    }
+    const end = async (
+      ending: Exclude<McpServerRequestEnding, 'approved'>,
+      said: Pick<McpServerRequestSettledEvent, 'why'>,
+      told: string,
+      says: AnswerAck,
+    ): Promise<AnswerAck> => {
+      const arrived = await this.untilItsAskerHasArrived(waiting.conversation)
+      return decideInOrder(async (receipt, lives) => this.answerAnEnding(
+        arrived ? await this.settleNow(waiting, ending, actor, said, told, receipt, lives) : { is: 'starting' },
+        says,
+        asked.name,
+      ))
+    }
     try {
       if (!approve) {
-        return await this.endARequest(
-          waiting,
-          'refused',
-          actor,
-          {},
-          MCP_SERVER_REQUEST_TOLD.refused(requestId, asked.name, asked.url),
+        return await end(
+          'refused', {}, MCP_SERVER_REQUEST_TOLD.refused(requestId, asked.name, asked.url),
           { outcome: 'taken', reason: 'Refused. Nothing was registered.' },
         )
       }
-      const couldNotRegister = (why: string): Promise<AnswerAck> =>
-        this.endARequest(
-          waiting,
-          'could-not-register',
-          actor,
-          { why },
-          MCP_SERVER_REQUEST_TOLD.couldNotRegister(requestId, asked.name, why),
-          { outcome: 'refused', reason: `Could not register: ${why}`, stillOpen: false },
-        )
-      // A name the person registered meanwhile ends it before anything is asked of the address.
-      const takenFirst = await this.ifItsNameIsTaken(waiting)
-      if (takenFirst !== null) return takenFirst
+      const couldNotRegister = (why: string): Promise<AnswerAck> => end(
+        'could-not-register', { why }, MCP_SERVER_REQUEST_TOLD.couldNotRegister(requestId, asked.name, why),
+        { outcome: 'refused', reason: `Could not register: ${why}`, stillOpen: false },
+      )
+      if (nameWasTaken) {
+        const arrived = await this.untilItsAskerHasArrived(waiting.conversation)
+        const takenFirst = await decideInOrder(async (receipt, lives) => arrived
+          ? this.endedOrTakenDownNow(waiting, receipt, lives)
+          : ITS_ASKER_IS_STARTING)
+        if (takenFirst !== null) return takenFirst
+      }
       let offered: readonly string[]
       try {
         offered = await this.whatAServerOffers(asked.name, asked.url)
       } catch (error) {
         if (error instanceof ServerNotReached) {
-          // Read again, with nothing awaited before the answer: while the address was asked, the
-          // request may have ended, or the person registered its name. Only one still waiting with
-          // its name free gets the approve-again answer.
-          const endedMeanwhile = await this.endedOrTakenDownNow(waiting)
-          if (endedMeanwhile !== null) return endedMeanwhile
-          return {
-            outcome: 'refused',
-            reason: error.message,
-            stillOpen: true,
-          }
+          return await decideInOrder(async (receipt, lives): Promise<AnswerAck> => {
+            const endedMeanwhile = await this.endedOrTakenDownNow(waiting, receipt, lives)
+            if (endedMeanwhile !== null) return endedMeanwhile
+            return { outcome: 'refused', reason: error.message, stillOpen: true }
+          })
         }
         return await couldNotRegister(errorMessage(error))
       }
-      if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return ITS_ASKER_IS_STARTING
-      const done = await this.commitAnApproval(waiting, offered, actor)
-      if (done.is === 'gone') return ANSWERED_FIRST
-      if (done.is === 'starting') return ITS_ASKER_IS_STARTING
-      if (done.is === 'settled') {
-        const words =
-          done.as === 'superseded'
+      const arrived = await this.untilItsAskerHasArrived(waiting.conversation)
+      return await decideInOrder(async (receipt, lives): Promise<AnswerAck> => {
+        if (!arrived) return ITS_ASKER_IS_STARTING
+        const done = await this.commitAnApproval(waiting, offered, actor, receipt, lives)
+        if (done.is === 'gone') return ANSWERED_FIRST
+        if (done.is === 'starting') return ITS_ASKER_IS_STARTING
+        if (done.is === 'settled') {
+          const words = done.as === 'superseded'
             ? MCP_SERVER_REQUEST_TOLD.superseded(requestId, asked.name)
             : MCP_SERVER_REQUEST_TOLD.couldNotRegister(requestId, asked.name, done.why)
-        const told = await this.tellTheAskerAfterMcpDecision(waiting.conversation, words)
-        return this.answerAnEnding(
-          { is: 'settled', as: done.as, told },
-          done.as === 'superseded'
-            ? takenDownSays(asked.name)
-            : {
-                outcome: 'refused',
-                reason: `Could not register: ${done.why}`,
-                stillOpen: false,
-              },
-          asked.name,
-        )
-      }
-      return await this.answerAnApproval(waiting, done, offered)
+          const told = this.tellTheAsker(waiting.conversation, words)
+          return this.answerAnEnding(
+            { is: 'settled', as: done.as, told },
+            done.as === 'superseded' ? takenDownSays(asked.name) : {
+              outcome: 'refused', reason: `Could not register: ${done.why}`, stillOpen: false,
+            },
+            asked.name,
+          )
+        }
+        return this.answerAnApproval(waiting, done, offered)
+      })
     } catch (error) {
-      return {
-        outcome: 'refused',
-        reason: `BroCrew could not record that decision, so nothing changed: ${errorMessage(error)}. ${approve ? 'Press it again, or refuse it.' : 'Press it again.'}`,
-        stillOpen: true,
-      }
-    } finally {
-      this.mcpServerRequestsBeingDecided.delete(requestId)
+      return decideInOrder(async () => { throw error })
     }
   }
 
-  /**
-   * A press on a request that no longer waits: one that was made and has ended was answered first;
-   * one never made, or whose conversation is gone, is not there.
-   */
-  private noLongerWaiting(requestId: string): AnswerAck {
-    return this.deps.store.mcpServerRequestWasMade(requestId)
-      ? ANSWERED_FIRST
-      : {
-          outcome: 'refused',
-          reason: 'there is no request waiting by that name, so nothing was registered',
-          stillOpen: false,
-        }
-  }
-
-  private async endedOrTakenDownNow(waiting: McpServerRequestWaiting): Promise<AnswerAck | null> {
-    let captured: HostedSession | null = null
-    const done = await this.deps.databaseCompletions.accept(
-      () => {
-        const place = this.mcpAskerForCommand(waiting.conversation)
-        captured = place.session
-        return this.deps.work.takeDownMcpRequest({
-          requestId: waiting.requested.requestId,
-          asker: place.asker,
-          recordedWindows: this.recordedWorkWindows(),
-        })
-      },
-      (outcome) => {
-        if (outcome.status === 'fulfilled' && outcome.value.is === 'settled') {
-          const entry = outcome.value.entry
-          this.onceItIsSettled(waiting.requested.requestId, () => {
-            this.publishCommittedWorkEntry(entry, captured)
-            if (captured === null || this.itStoppedUnder(captured))
-              this.stateMayHaveMoved(waiting.conversation)
-          })
-        }
-        return undefined
-      },
-    )
+  private async endedOrTakenDownNow(
+    waiting: McpServerRequestWaiting,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+  ): Promise<AnswerAck | null> {
+    const place = this.mcpAskerForCommand(waiting.conversation)
+    const captured = place.session
+    if (captured !== null && !this.itStoppedUnder(captured)) {
+      participants.add(captured)
+      captured.workRecordings.add(recording)
+    }
+    const done = await this.deps.work.takeDownMcpRequest({
+      requestId: waiting.requested.requestId,
+      asker: place.asker,
+      recordedWindows: this.recordedWorkWindows(),
+    })
+    if (done.is === 'settled') {
+      this.onceItIsSettled(waiting.requested.requestId, () => {
+        this.publishCommittedWorkEntry(done.entry, captured)
+        if (captured === null || this.itStoppedUnder(captured)) this.stateMayHaveMoved(waiting.conversation)
+      })
+    }
     if (done.is === 'free') return null
-    if (done.is === 'gone')
-      return done.wasMade
-        ? ANSWERED_FIRST
-        : {
-            outcome: 'refused',
-            reason: 'there is no request waiting by that name, so nothing was registered',
-            stillOpen: false,
-          }
+    if (done.is === 'gone') return done.wasMade ? ANSWERED_FIRST : {
+      outcome: 'refused', reason: 'there is no request waiting by that name, so nothing was registered', stillOpen: false,
+    }
     if (done.is === 'starting') return ITS_ASKER_IS_STARTING
     const { requestId, name } = waiting.requested
-    const told = await this.tellTheAskerAfterMcpDecision(
-      waiting.conversation,
-      MCP_SERVER_REQUEST_TOLD.superseded(requestId, name),
-    )
+    const told = this.tellTheAsker(waiting.conversation, MCP_SERVER_REQUEST_TOLD.superseded(requestId, name))
     return this.answerAnEnding({ is: 'settled', as: 'superseded', told }, takenDownSays(name), name)
-  }
-
-  /**
-   * Before the address is asked: when the person has registered the request's name, which only
-   * their own Add form can do, wait out a start of its asker under way, then
-   * {@link endedOrTakenDownNow}. `null` while the name is free.
-   */
-  private async ifItsNameIsTaken(waiting: McpServerRequestWaiting): Promise<AnswerAck | null> {
-    if (!this.itsNameIsRegistered(waiting.requested.name)) return null
-    if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return ITS_ASKER_IS_STARTING
-    return this.endedOrTakenDownNow(waiting)
   }
 
   /**
@@ -36405,17 +36420,12 @@ export class RuntimeHost implements LiveHost {
   ): Promise<AnswerAck> {
     let told = false
     try {
-      told = await this.deps.databaseCompletions.accept(
-        async () => {
-          try {
-            this.theWorldMoved('agents')
-          } catch (error) {
-            console.warn(`runtime host could not announce ${done.row.name}: ${errorMessage(error)}`)
-          }
-          return this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
-        },
-        () => undefined,
-      )
+      try {
+        this.theWorldMoved('agents')
+      } catch (error) {
+        console.warn(`runtime host could not announce ${done.row.name}: ${errorMessage(error)}`)
+      }
+      told = this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
     } catch (error) {
       console.warn(
         `runtime host registered ${done.row.name} but could not tell the conversation that asked: ${errorMessage(error)}`,
@@ -36430,25 +36440,6 @@ export class RuntimeHost implements LiveHost {
       outcome: 'taken',
       reason: `${registered}${notGiven}${told ? '' : ` ${THE_ASKER_WAS_NOT_TOLD}`}`,
     }
-  }
-
-  /**
-   * End a request without registering it ({@link settleARequest}), and answer the press with
-   * `says` once it has ended.
-   */
-  private async endARequest(
-    waiting: McpServerRequestWaiting,
-    ending: Exclude<McpServerRequestEnding, 'approved'>,
-    by: ActedBy,
-    said: Pick<McpServerRequestSettledEvent, 'why'>,
-    told: string,
-    says: AnswerAck,
-  ): Promise<AnswerAck> {
-    return this.answerAnEnding(
-      await this.settleARequest(waiting, ending, by, said, told),
-      says,
-      waiting.requested.name,
-    )
   }
 
   /**
@@ -36468,44 +36459,25 @@ export class RuntimeHost implements LiveHost {
     waiting: McpServerRequestWaiting,
     offered: readonly string[],
     by: ActedBy,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
   ): Promise<ApprovalCommitted> {
-    let captured: HostedSession | null = null
-    return this.deps.databaseCompletions.accept(
-      () => {
-        const place = this.mcpAskerForCommand(waiting.conversation)
-        captured = place.session
-        return this.deps.work.recordMcpApproval({
-          waiting,
-          offered,
-          by,
-          asker: place.asker,
-          recordedWindows: this.recordedWorkWindows(),
-        })
-      },
-      (outcome) => {
-        if (
-          outcome.status === 'fulfilled' &&
-          (outcome.value.is === 'approved' || outcome.value.is === 'settled')
-        ) {
-          const entry = outcome.value.entry
-          this.onceItIsSettled(waiting.requested.requestId, () => {
-            this.publishCommittedWorkEntry(entry, captured)
-            if (captured === null || this.itStoppedUnder(captured))
-              this.stateMayHaveMoved(waiting.conversation)
-          })
-        }
-        return undefined
-      },
-    )
-  }
-
-  /** One MCP server request still waiting, by its id, or `null`. */
-  private mcpServerRequestWaiting(requestId: string): McpServerRequestWaiting | null {
-    return (
-      this.deps.store
-        .mcpServerRequestsWaiting()
-        .find((one) => one.requested.requestId === requestId) ?? null
-    )
+    const place = this.mcpAskerForCommand(waiting.conversation)
+    const captured = place.session
+    if (captured !== null && !this.itStoppedUnder(captured)) {
+      participants.add(captured)
+      captured.workRecordings.add(recording)
+    }
+    const done = await this.deps.work.recordMcpApproval({
+      waiting, offered, by, asker: place.asker, recordedWindows: this.recordedWorkWindows(),
+    })
+    if (done.is === 'approved' || done.is === 'settled') {
+      this.onceItIsSettled(waiting.requested.requestId, () => {
+        this.publishCommittedWorkEntry(done.entry, captured)
+        if (captured === null || this.itStoppedUnder(captured)) this.stateMayHaveMoved(waiting.conversation)
+      })
+    }
+    return done
   }
 
   /**
@@ -36522,18 +36494,6 @@ export class RuntimeHost implements LiveHost {
     return slot === undefined || slot.session !== null
   }
 
-  /** {@link settleNow}, once a start of the asking conversation under way has arrived. */
-  private async settleARequest(
-    waiting: McpServerRequestWaiting,
-    ending: Exclude<McpServerRequestEnding, 'approved'>,
-    by: ActedBy,
-    said: Pick<McpServerRequestSettledEvent, 'why'>,
-    told: string,
-  ): Promise<RequestSettled> {
-    if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return { is: 'starting' }
-    return this.settleNow(waiting, ending, by, said, told)
-  }
-
   /**
    * End one MCP server request other than by registering it, in the asking conversation's ledger:
    * one transaction reads it as still waiting first, and the conversation is told `told` as it
@@ -36548,44 +36508,31 @@ export class RuntimeHost implements LiveHost {
     by: ActedBy,
     said: Pick<McpServerRequestSettledEvent, 'why'>,
     told: string,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
   ): Promise<RequestSettled> {
-    let captured: HostedSession | null = null
-    const settled = await this.deps.databaseCompletions.accept(
-      () => {
-        const place = this.mcpAskerForCommand(waiting.conversation)
-        captured = place.session
-        return this.deps.work.recordMcpSettlement({
-          waiting,
-          ending,
-          by,
-          said,
-          asker: place.asker,
-          recordedWindows: this.recordedWorkWindows(),
-        })
-      },
-      (outcome) => {
-        if (outcome.status === 'fulfilled' && outcome.value.is === 'settled') {
-          const entry = outcome.value.entry
-          this.onceItIsSettled(waiting.requested.requestId, () => {
-            this.publishCommittedWorkEntry(entry, captured)
-            if (captured === null || this.itStoppedUnder(captured))
-              this.stateMayHaveMoved(waiting.conversation)
-          })
-        }
-        return undefined
-      },
-    )
+    const place = this.mcpAskerForCommand(waiting.conversation)
+    const captured = place.session
+    if (captured !== null && !this.itStoppedUnder(captured)) {
+      participants.add(captured)
+      captured.workRecordings.add(recording)
+    }
+    const settled = await this.deps.work.recordMcpSettlement({
+      waiting, ending, by, said, asker: place.asker, recordedWindows: this.recordedWorkWindows(),
+    })
     if (settled.is !== 'settled') return { is: settled.is }
+    this.onceItIsSettled(waiting.requested.requestId, () => {
+      this.publishCommittedWorkEntry(settled.entry, captured)
+      if (captured === null || this.itStoppedUnder(captured)) this.stateMayHaveMoved(waiting.conversation)
+    })
     const { requestId, name } = waiting.requested
     const words = settled.as === ending ? told : MCP_SERVER_REQUEST_TOLD.superseded(requestId, name)
-    const wasTold = await this.tellTheAskerAfterMcpDecision(waiting.conversation, words)
-    return { is: 'settled', as: settled.as, told: wasTold }
+    return { is: 'settled', as: settled.as, told: this.tellTheAsker(waiting.conversation, words) }
   }
 
   /** Whether a server by this name is registered. */
-  private itsNameIsRegistered(name: string): boolean {
-    const folded = foldProfileName(name)
-    return this.deps.store.externalMcpServers().some((one) => foldProfileName(one.name) === folded)
+  private itsNameIsRegistered(name: string): Promise<boolean> {
+    return this.deps.work.mcpServerNameIsRegistered(name)
   }
 
   /**
@@ -36619,20 +36566,6 @@ export class RuntimeHost implements LiveHost {
    * for its next start, and deciding a request does not bring it back. Answers false when the words
    * could not be kept. ⛔ Never throws.
    */
-  private async tellTheAskerAfterMcpDecision(conversation: string, text: string): Promise<boolean> {
-    try {
-      return await this.deps.databaseCompletions.accept(
-        async () => this.tellTheAsker(conversation, text),
-        () => undefined,
-      )
-    } catch (error) {
-      console.warn(
-        `runtime host could not tell ${conversation} how its MCP server request ended: ${errorMessage(error)}`,
-      )
-      return false
-    }
-  }
-
   private tellTheAsker(conversation: string, text: string): boolean {
     let asker = conversation
     try {

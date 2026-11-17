@@ -39,6 +39,7 @@ export type {
   RecordConversationReplacementInput,
   RecordedConversationReplacement,
   McpAskerRecording,
+  McpServerRequestReading,
   RecordedWorkObservation,
   WorkPublicationEntry,
   RecordedWorkReply,

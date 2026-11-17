@@ -147,7 +147,6 @@ describe('a late discovery failure describes the request’s current ending', ()
     // Hold only the return of a real HTTP discovery, so Add is ready to commit in one continuation.
     const seam = host as unknown as {
       whatAServerOffers(name: string, url: string): Promise<readonly string[]>
-      itsNameIsRegistered(name: string): boolean
       mcpServerRequestsBeingDecided: Set<string>
       slots: Map<string, { phase: string }>
     }
@@ -240,15 +239,15 @@ describe('a late discovery failure describes the request’s current ending', ()
       }
       return unmark(requestId)
     })
-    const nameIsRegistered = seam.itsNameIsRegistered.bind(host)
-    vi.spyOn(seam, 'itsNameIsRegistered').mockImplementation((name) => {
-      const registered = nameIsRegistered(name)
-      if (armed && !registered && freeNameCuts === 0) {
+    const takeDown = world.database.work.takeDownMcpRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'takeDownMcpRequest').mockImplementation(async (input) => {
+      const done = await takeDown(input)
+      if (armed && done.is === 'free' && freeNameCuts === 0) {
         freeNameCuts++
         order.push('name read free')
         releaseAdd!()
       }
-      return registered
+      return done
     })
     armed = true
     releaseFailure!()
