@@ -50,10 +50,12 @@ describe('the derived-generation contract (065)', () => {
   let db: AppDatabase
   let store: SessionStore
   let issued: number
+  let hosts: RuntimeHost[]
   /** The provider's lines a derive reads, as the test has planted and grown them. */
   let held: string[]
 
   beforeEach(() => {
+    hosts = []
     held = []
     dir = mkdtempSync(join(tmpdir(), 'brobot2-derived-'))
     db = openDatabase(join(dir, 'db.sqlite'))
@@ -62,7 +64,8 @@ describe('the derived-generation contract (065)', () => {
     issued = 0
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const host of hosts) await host.closeAll()
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -841,8 +844,8 @@ describe('the derived-generation contract (065)', () => {
       lookUp: () => string | null | Promise<string | null> = () =>
         (held.length === 0 ? null : providerFile()),
       runtime?: FakeRuntime,
-    ): RuntimeHost =>
-      new RuntimeHost(fixtureHostDeps({
+    ): RuntimeHost => {
+      const host = new RuntimeHost(fixtureHostDeps({
         store,
         ...(announced === undefined ? {} : { announce: ({ what }) => void announced.push(what) }),
         discoverSessions: NO_DISCOVERY,
@@ -861,6 +864,9 @@ describe('the derived-generation contract (065)', () => {
           files: [],
         }),
       }))
+      hosts.push(host)
+      return host
+    }
 
     it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
       'owns the rebuild lookup and rechecks its source before promotion (%s)',

@@ -75,7 +75,7 @@ import type {
 import type { MoveReceipt } from '../../shared/move-contracts'
 export { parseModelChoice, modelChoiceWritten } from './session-store-parts/model-choice-storage'
 import { createHumanAnswerReader } from './human-answer-reader'
-import { createThreadLeadReader, type ThreadLeadRow } from './thread-lead-reader'
+import type { ThreadLeadRow } from './thread-lead-reader'
 export { THREAD_LEAD_EVENT_TYPES, type ThreadLeadRow } from './thread-lead-reader'
 import type {
   HumanAnswers,
@@ -2285,11 +2285,7 @@ export function createSessionStore(
     return undefined
   }
   const historyRead = createLedgerHistoryRead(db, activeGeneration)
-  const { threadLeadRows } = createThreadLeadReader(db, activeGeneration)
-  const selectAnyEvent = db.prepare(
-    `SELECT EXISTS (SELECT 1 FROM events WHERE session_id = ? AND generation = ?) AS present`,
-  )
-  const selectMaxOrdinal = historyRead.selectMaxOrdinal
+  const { threadLeadRows, selectAnyEvent, selectMaxOrdinal } = historyRead
 
   const selectGeneration = db.prepare(
     `SELECT active, normalizer_version, derived_through, building, highest, failure

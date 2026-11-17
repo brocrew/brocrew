@@ -1,11 +1,29 @@
+import { withOptionalIndexes } from '../../../db/optional-indexes'
+import type { LedgerHistory } from '../../ledger'
 import type { AppDatabase } from '../../../db/connection'
-import type { EventRow } from '../../../db/ledger-row-types'
+import type { EventRow, PersistedEvent } from '../../../db/ledger-row-types'
 import { toPersistedEvents } from '../../../db/stored-event-codec'
 import { FOLD_TERM } from '../../../db/fold-index'
-import { withOptionalIndexes } from '../../../db/optional-indexes'
-import type { LedgerHistory, LedgerWindowQuery } from '../../ledger'
-import { readAncestryContext } from './ancestry-read'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
+import { readAncestryContext, type AncestryContext } from './ancestry-read'
+import { createThreadLeadReader } from './thread-lead-reader'
+
+export interface LedgerWindowQuery {
+  /** How many turns to take, counting back. At least one is always taken when one exists. */
+  turns: number
+  maxEvents: number
+  before?: number
+}
+
+/** One page of a session's ledger, and enough to ask for the page before it. */
+export interface LedgerWindow {
+  entries: PersistedEvent[]
+  from: number
+  /** Whether any event exists below `from`. The cursor's "there is more", read rather than guessed. */
+  hasOlder: boolean
+  turnAligned: boolean
+  toolsInForce?: PersistedEvent
+}
 
 export function createLedgerHistoryRead(
   db: AppDatabase,
@@ -21,6 +39,7 @@ export function createLedgerHistoryRead(
         AND ordinal < ?
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  const { threadLeadRows } = createThreadLeadReader(db, activeGeneration)
   const selectNewestOfType = db.prepare(
     `SELECT ordinal, payload, created_at FROM events
       WHERE session_id = ? AND generation = ? AND type = ? AND ordinal >= ? AND ordinal < ?
@@ -49,17 +68,23 @@ export function createLedgerHistoryRead(
       WHERE type = 'tool_inventory' AND session_id = ? AND generation = ? AND ordinal < ?
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  const selectAnyEvent = db.prepare(
+    `SELECT EXISTS (SELECT 1 FROM events WHERE session_id = ? AND generation = ?) AS present`,
+  )
   const selectMaxOrdinal = db.prepare(
     `SELECT max(ordinal) AS max_ordinal FROM events WHERE session_id = ? AND generation = ?`,
   )
+
   return {
+    selectAnyEvent,
     selectMaxOrdinal,
+    threadLeadRows,
     newestOfType(
       sessionId: string,
       type: TranscriptEvent['type'],
       before = Number.MAX_SAFE_INTEGER,
       from = 0,
-    ) {
+    ): PersistedEvent | null {
       const generation = activeGeneration(sessionId)
       for (let below = before; ;) {
         const rows = (
@@ -77,7 +102,7 @@ export function createLedgerHistoryRead(
       }
     },
 
-    eventsFrom(sessionId: string, fromOrdinal: number, limit: number) {
+    eventsFrom(sessionId: string, fromOrdinal: number, limit: number): PersistedEvent[] {
       const generation = activeGeneration(sessionId)
       for (let from = fromOrdinal; ;) {
         const rows = selectEventWindow.all(sessionId, generation, from, limit) as EventRow[]
@@ -91,10 +116,10 @@ export function createLedgerHistoryRead(
 
     ancestryContext(
       sessionId: string,
-      page: Parameters<LedgerHistory['ancestryContext']>[1],
+      page: readonly PersistedEvent[],
       through: number,
       budget: number,
-    ) {
+    ): AncestryContext {
       return readAncestryContext(
         db,
         sessionId,
@@ -106,7 +131,7 @@ export function createLedgerHistoryRead(
       )
     },
 
-    turnWindow(sessionId: string, options: LedgerWindowQuery) {
+    turnWindow(sessionId: string, options: LedgerWindowQuery): LedgerWindow {
       const generation = activeGeneration(sessionId)
       const turns = Math.max(1, Math.floor(options.turns))
       const maxEvents = Math.max(1, Math.floor(options.maxEvents))

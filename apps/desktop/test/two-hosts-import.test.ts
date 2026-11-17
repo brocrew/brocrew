@@ -84,7 +84,9 @@ describe('one ledger, two hosts, one import', () => {
     )
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await hostA.closeAll()
+    await hostB.closeAll()
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -135,6 +137,7 @@ describe('one ledger, two hosts, one import', () => {
         writeFileSync(
           join(projectDir, `${started.ref.sessionId}.jsonl`), readFileSync(CLAUDE_FIXTURE, 'utf8'),
         )
+        await hostA.closeAll()
         hostA = new RuntimeHost({
           ...deps((provider, home, ref) => {
             if (pressedByB === null) pressedByB = hostB.importRecordedSession(ID)
