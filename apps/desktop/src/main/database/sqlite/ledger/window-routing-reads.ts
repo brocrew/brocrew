@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { WindowWriterStamp } from '../../../db/window-writer-stamp'
+import type { WindowWriterStamp } from '../lifecycle/window-writer-stamp'
 import type { LimitsWriterStamp } from './fresh-limits-snapshot'
 import type { SessionStore } from '../../../db/session-store'
 import type { RowsUnread } from '../../../db/rows-unread'

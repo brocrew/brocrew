@@ -3,7 +3,7 @@ import { serialize } from 'node:v8'
 import type { SessionStore } from '../../../db/session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../../db/rows-unread'
 import type { LimitsWriterStamp } from './fresh-limits-snapshot'
-import type { WindowWriterStamp } from '../../../db/window-writer-stamp'
+import type { WindowWriterStamp } from '../lifecycle/window-writer-stamp'
 import { sameWindowContent, type WindowContentStamp } from './window-routing-reads'
 import {
   WindowReadUnavailable,

@@ -16,7 +16,7 @@ import {
   WINDOW_READ_BOUNDS,
 } from '../src/main/db/window-read-protocol'
 import { WindowWorkerReader, WindowReaderLifetime } from '../src/main/db/window-worker-reader'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
