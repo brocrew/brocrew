@@ -122,16 +122,23 @@ describe('MCP decisions through whole async database commands', () => {
 
   it('preserves equivalent loopback/default-port/fragment address collision semantics', async () => {
     store.registerExternalMcpServer({ name: 'other-notes', url: 'http://127.0.0.9/mcp', reach: 'everyone' })
-    expect(await approve()).toMatchObject({ is: 'taken' })
+    expect(await approve()).toMatchObject({
+      is: 'settled', as: 'could-not-register',
+      entry: { event: { ending: 'could-not-register', by: PERSON } },
+    })
     expect(store.externalMcpServers().map((row) => row.name)).toEqual(['other-notes'])
-    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+    expect(store.mcpServerRequestsWaiting()).toEqual([])
   })
 
-  it('reports a previously registered name as superseded without appending a settlement', async () => {
+  it('finishes a previously registered name as superseded in the separate original ending cut', async () => {
     store.registerExternalMcpServer({ name: 'fictional-notes', url: 'http://localhost:81/other', reach: 'everyone' })
-    expect(await approve()).toEqual({ is: 'superseded' })
-    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
-    expect(store.events('owner')).toHaveLength(1)
+    const cuts = vi.spyOn(store, 'atomically')
+    expect(await approve()).toMatchObject({
+      is: 'settled', as: 'superseded', entry: { event: { ending: 'superseded', by: PERSON } },
+    })
+    expect(cuts).toHaveBeenCalledTimes(2)
+    expect(store.mcpServerRequestsWaiting()).toEqual([])
+    expect(store.events('owner')).toHaveLength(2)
   })
 
   it('settles as superseded by the person when its name was registered meanwhile', async () => {

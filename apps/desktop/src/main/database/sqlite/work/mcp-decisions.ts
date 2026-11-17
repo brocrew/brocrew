@@ -6,7 +6,7 @@ import type {
   McpServerRequestSettledEvent,
 } from '../../../../shared/mcp-server-requests'
 import type { ActedBy } from '../../../../shared/who-did-it'
-import type { McpAskerRecording, WorkCommands } from '../../work'
+import type { McpAskerRecording, RecordMcpSettlementInput, RecordedMcpSettlement, WorkCommands } from '../../work'
 import { mcpAddressKey } from './mcp-address'
 import { createRecordedWorkProjection } from './recorded-window'
 
@@ -39,9 +39,31 @@ function appendSettlement(
 export function createSqliteMcpDecisionCommands(
   store: SessionStore,
   now: () => number = Date.now,
-): Pick<WorkCommands, 'recordMcpApproval' | 'recordMcpSettlement'> {
+): Pick<WorkCommands, 'recordMcpApproval' | 'recordMcpSettlement' | 'takeDownMcpRequest'> {
   const stillWaiting = (requestId: string): boolean =>
     store.mcpServerRequestsWaiting().some((one) => one.requested.requestId === requestId)
+
+  function settleNative({ waiting, ending, by, said, asker }: RecordMcpSettlementInput): RecordedMcpSettlement {
+    const { requestId, name } = waiting.requested
+    return store.atomically(() => {
+      if (!stillWaiting(requestId)) return { is: 'gone' as const }
+      const takenDown =
+        ending !== 'superseded' &&
+        store.externalMcpServers().some((one) => foldProfileName(one.name) === foldProfileName(name))
+      const as = takenDown ? 'superseded' : ending
+      const entry = appendSettlement(
+        store,
+        waiting.conversation,
+        requestId,
+        as,
+        takenDown ? { who: 'a-person' } : by,
+        takenDown ? {} : said,
+        asker,
+        now,
+      )
+      return entry === null ? { is: 'starting' as const } : { is: 'settled' as const, as, entry }
+    })
+  }
 
   return {
     async recordMcpApproval({ waiting, offered, by, asker, recordedWindows }) {
@@ -82,39 +104,45 @@ export function createSqliteMcpDecisionCommands(
           if (entry === null) throw new AskerIsStarting()
           return { is: 'approved' as const, row, granted: grants?.granted ?? null, notGiven, entry }
         })
-        return done.is === 'approved' ? { ...done,
-          entry: project(done.entry),
-        } : done
+        if (done.is === 'approved') return { ...done, entry: project(done.entry) }
+        if (done.is === 'gone') return done
+        // The original negative ending is a separate transaction in this same unsuspended invocation.
+        const ended = settleNative({ waiting,
+          ending: done.is === 'taken' ? 'could-not-register' : 'superseded',
+          by: done.is === 'taken' ? by : { who: 'a-person' },
+          said: done.is === 'taken' ? { why: done.why } : {}, asker,
+        })
+        if (ended.is !== 'settled') return ended
+        const entry = project(ended.entry)
+        return done.is === 'taken' && ended.as !== 'superseded'
+          ? { is: 'settled', as: 'could-not-register', why: done.why, entry }
+          : { is: 'settled', as: 'superseded', entry }
       } catch (error) {
         if (error instanceof AskerIsStarting) return { is: 'starting' }
         throw error
       }
     },
 
-    async recordMcpSettlement({ waiting, ending, by, said, asker, recordedWindows }) {
+    async recordMcpSettlement(input) {
+      const project = createRecordedWorkProjection(store, input.recordedWindows)
+      const done = settleNative(input)
+      return done.is === 'settled' ? { ...done, entry: project(done.entry) } : done
+    },
+
+    async takeDownMcpRequest({ requestId, asker, recordedWindows }) {
       const project = createRecordedWorkProjection(store, recordedWindows)
-      const { requestId, name } = waiting.requested
       const done = store.atomically(() => {
-        if (!stillWaiting(requestId)) return { is: 'gone' as const }
-        const takenDown =
-          ending !== 'superseded' &&
-          store.externalMcpServers().some((one) => foldProfileName(one.name) === foldProfileName(name))
-        const as = takenDown ? 'superseded' : ending
-        const entry = appendSettlement(
-          store,
-          waiting.conversation,
-          requestId,
-          as,
-          takenDown ? { who: 'a-person' } : by,
-          takenDown ? {} : said,
-          asker,
-          now,
-        )
-        return entry === null ? { is: 'starting' as const } : { is: 'settled' as const, as, entry }
+        const waiting = store.mcpServerRequestsWaiting().find((one) => one.requested.requestId === requestId)
+        if (waiting === undefined) return { is: 'gone' as const, wasMade: store.mcpServerRequestWasMade(requestId) }
+        const name = waiting.requested.name
+        if (!store.externalMcpServers().some((one) => foldProfileName(one.name) === foldProfileName(name)))
+          return { is: 'free' as const }
+        const entry = appendSettlement(store, waiting.conversation, requestId, 'superseded',
+          { who: 'a-person' }, {}, asker, now)
+        return entry === null ? { is: 'starting' as const }
+          : { is: 'settled' as const, as: 'superseded' as const, entry }
       })
-      return done.is === 'settled' ? { ...done,
-        entry: project(done.entry),
-      } : done
+      return done.is === 'settled' ? { ...done, entry: project(done.entry) } : done
     },
   }
 }
