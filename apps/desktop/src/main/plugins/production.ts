@@ -10,7 +10,7 @@ import { ManagedPluginFailure } from '@brobot2/runtime/plugin-failure'
 import { join } from 'node:path'
 import { lstat } from 'node:fs/promises'
 import { PluginListError } from './catalogue/list-error'
-import { GlobalPluginState } from './state/store'
+import { observeInstallations as readInstallations, type PluginInstallationSnapshot } from '../database'
 import type { PluginSettingsController } from './settings'
 import type { PluginInstructionSource, PluginInstructionEntry } from './instructions'
 import { loadRepoPluginList } from './catalogue/repo-list'
@@ -92,13 +92,12 @@ export function productionPluginController() {
   let recovery: ReturnType<typeof setTimeout> | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   let refresh: Promise<void> | undefined
-  let observeInstallations: () => ReturnType<
-    typeof GlobalPluginState.observeInstallations
-  > | null = () => null
-  const unavailableCards = (
+  let observeInstallations: () => Promise<PluginInstallationSnapshot | null> = async () => null
+  const unavailableCards = async (
     listed: readonly { id: string; name?: string }[] = entries ?? [],
-  ): PluginCard[] => {
-    const evidence = observeInstallations()
+  ): Promise<PluginCard[]> => {
+    const evidence = await observeInstallations()
+    if (ended) return fail()
     const conditionalWindowAdvice =
       acceptingBusy &&
       acceptingBusy.automaticFailures >= 6 &&
@@ -250,7 +249,6 @@ export function productionPluginController() {
         if (releases.some((release) => !admittedCards.some((card) => card.id === release.id)))
           throw new ManagedPluginFailure('catalogue-composition', 'invalid-reply')
       }
-      let hints: PluginCard[] | undefined
       const offered =
         !connection.refreshCatalogue || refreshFailed
           ? admittedCards
@@ -262,7 +260,14 @@ export function productionPluginController() {
                 (card) => card.installed && !releases.some((release) => release.id === card.id),
               ),
             ]
-      const pendingPlugin = observeInstallations()?.pending
+      const pendingPlugin = (await observeInstallations())?.pending
+      if (ended || connected !== connection) return fail()
+      const needsHints = offered.some((entry) => {
+        const card = admittedCards.find((one) => one.id === entry.id)
+        return !card || (card.state === 'Unavailable' && card.installed !== true)
+      })
+      const hints = needsHints ? await unavailableCards(offered) : undefined
+      if (ended || connected !== connection) return fail()
       const cards: PluginCard[] = offered.map((entry) => {
         const card = admittedCards.find((one) => one.id === entry.id)
         if (card && (card.state !== 'Unavailable' || card.installed === true)) {
@@ -281,8 +286,7 @@ export function productionPluginController() {
             ...(updateVersion && release?.version === updateVersion ? { updateVersion } : {}),
           }
         }
-        hints ??= unavailableCards(offered)
-        const hint = hints.find((one) => one.id === entry.id)!
+        const hint = hints!.find((one) => one.id === entry.id)!
         return {
           ...hint,
           unavailableReason:
@@ -512,9 +516,9 @@ export function productionPluginController() {
       if (ended || started) return
       started = true
       supervisor = options.supervisor
-      observeInstallations = () => {
+      observeInstallations = async () => {
         try {
-          return GlobalPluginState.observeInstallations({
+          return await readInstallations({
             root: join(options.root, 'state'),
             workspaceRoots: [options.workspaceRoot],
           })
@@ -582,7 +586,8 @@ export function productionPluginController() {
               },
             )
             if (!existing) return false
-            const saved = observeInstallations()
+            const saved = await observeInstallations()
+            if (ended) return false
             if (saved && saved.installed.length === 0 && saved.pending === null) return false
           }
           phase = 'storage'

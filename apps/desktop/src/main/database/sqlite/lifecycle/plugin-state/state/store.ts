@@ -7,9 +7,9 @@ import {
   stateInput,
   type ActivationSnapshot,
   type Operation,
-} from './format'
+} from '../../../../../plugins/state/format'
 import { PluginStateDisk, readInstalledPluginDescriptor, type PluginDiskOptions } from './disk'
-import { newLifecycle, planOperation, type LifecycleState } from './machine'
+import { newLifecycle, planOperation, type LifecycleState } from '../../../../../plugins/state/machine'
 
 /** Storage only. The later person-command controller owns authentication and consent collection. */
 export class GlobalPluginState {

@@ -19,7 +19,7 @@ import { createRequire } from 'node:module'
 const req = createRequire(import.meta.url)
 const { build } = req(req.resolve('esbuild', { paths: [req.resolve('vite')] }))
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'

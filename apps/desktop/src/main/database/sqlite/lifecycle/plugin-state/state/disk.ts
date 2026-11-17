@@ -24,8 +24,8 @@ import {
   openDirectoryNotThroughALink,
   realPath,
   syncDirectory,
-} from '../private-files'
-import { pluginSha256 } from '../package-digests'
+} from '../../../../../plugins/private-files'
+import { pluginSha256 } from '../../../../../plugins/package-digests'
 import {
   decodeState,
   encodeState,
@@ -38,14 +38,14 @@ import {
   type ActivationRef,
   type Operation,
   type ResolutionReservation,
-} from './format'
+} from '../../../../../plugins/state/format'
 import {
   foldRecord,
   newLifecycle,
   resolvedSnapshot,
   snapshotReference,
   type LifecycleState,
-} from './machine'
+} from '../../../../../plugins/state/machine'
 
 export interface PluginDiskOptions {
   /** Explicit global plugin root. There is deliberately no workspace/live-root fallback. */

@@ -16,7 +16,7 @@ import {
   type RuntimeEvent,
 } from '@brobot2/runtime'
 import { PLUGIN_ATTACHMENT_WAIT_MS } from '../../../packages/runtime/src/managed-plugin-session'
-import type { PluginStateDisk } from '../src/main/plugins/state/disk'
+import type { PluginStateDisk } from '../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
 import {
   appendProjectionHistory,
   fixture,

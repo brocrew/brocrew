@@ -8,7 +8,7 @@ import { readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises'
 import { digest } from '../src/main/plugins/node-host-files'
 import { PluginProfileLedger } from '../src/main/plugins/lifecycle/profile-ledger'
 import { PluginProfileLedger as PreviousLedger } from './fixtures/plugin-configuration-parent/profile-ledger'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import {
   applyPluginConfiguration,
   readPluginConfiguration,

@@ -6,10 +6,8 @@ import { PluginProfileLedger as OldLedger } from './fixtures/plugin-update-paren
 import { PersonChannel } from '../src/main/plugins/lifecycle/transport'
 import { digest } from '../src/main/plugins/node-host-files'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import {
-  connectPersonPluginControl,
-  servePersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { cleanupLifecycleFixtures, fixture, projection } from './plugin-lifecycle-fixtures'
 
 const closers: Array<() => Promise<unknown>> = []

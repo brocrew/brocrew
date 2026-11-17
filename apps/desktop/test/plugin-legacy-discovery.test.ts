@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import {
-  connectPersonPluginControl,
-  servePersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { pluginPersonCapability } from '../src/main/plugins/catalogue/capability'

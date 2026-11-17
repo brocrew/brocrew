@@ -3,8 +3,8 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import * as format from '../src/main/plugins/state/format'
 import * as machine from '../src/main/plugins/state/machine'
-import type { GlobalPluginState } from '../src/main/plugins/state/store'
-import type { PluginStateDisk } from '../src/main/plugins/state/disk'
+import type { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
+import type { PluginStateDisk } from '../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
 import { fixture, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 
 // The plugin service is the journal's only writer while it holds its owner lock, so it reads the

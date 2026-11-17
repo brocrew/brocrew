@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 import {
   cleanupLifecycleFixtures,
   deferred,

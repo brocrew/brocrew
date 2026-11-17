@@ -1,10 +1,10 @@
-import { createRouteAdmissionTrace, type RouteAdmissionSink } from '../route-admission-trace'
+import { createRouteAdmissionTrace, type RouteAdmissionSink } from '../../../../../plugins/route-admission-trace'
 import {
   reportPluginToolFailure,
   type PluginToolDiagnostic,
   type PluginToolFailureDetail,
   type PluginDiagnosticDetail,
-} from '../tool-diagnostics'
+} from '../../../../../plugins/tool-diagnostics'
 import { randomUUID } from 'node:crypto'
 import type { ManagedPluginMcpServer } from '@brobot2/runtime/managed-plugin-mcp'
 import {
@@ -17,10 +17,10 @@ import {
   type BrokerOptions,
   type PluginToolBroker,
   type BrokerWorkspace,
-} from '../tool-broker'
-import { openManagedPluginRoute, type ManagedPluginRoute } from '../managed-transport'
+} from '../../../../../plugins/tool-broker'
+import { openManagedPluginRoute, type ManagedPluginRoute } from '../../../../../plugins/managed-transport'
 import type { PluginSupervisor, WorkspaceLease } from '../supervisor/owner'
-import type { Command } from '../supervisor/protocol'
+import type { Command } from '../../../../../plugins/supervisor/protocol'
 import type { PluginLifecycleController, AgentScopeEntry } from './controller'
 import type { LifecycleWorkspace } from './types'
 

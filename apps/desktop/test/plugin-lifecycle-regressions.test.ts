@@ -8,7 +8,7 @@ import {
   cleanupLifecycleFixtures,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { LifecycleEffects } from '../src/main/plugins/lifecycle/files'
 import { STATE_LIMITS } from '../src/main/plugins/state/format'
 const deletion = vi.hoisted(() => ({ interrupt: false }))

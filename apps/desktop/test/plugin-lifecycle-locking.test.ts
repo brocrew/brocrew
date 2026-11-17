@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import type { LifecycleRuntime } from '../src/main/plugins/lifecycle/types'
 import { catalogueBytes, packageFixture } from './plugin-package-fixtures'
 import {
