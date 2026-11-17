@@ -1,3 +1,4 @@
+import { MigrationFailed, prepareSqliteWorkspace } from './database/sqlite/lifecycle/workspace-startup'
 import { composeSqliteHostDatabase } from './database/sqlite/host-composition'
 import type { EventRetention } from './database/lifecycle'
 import { closeDatabase } from './db/close-database'
@@ -154,7 +155,7 @@ import {
   residentSizesIn,
   totalBytes,
 } from './process-tree'
-import { openDatabase, type AppDatabase } from './db/connection'
+import type { AppDatabase } from './db/connection'
 import { listProviderConnections, resolveProviderConnection } from './connections/records'
 import { newProviderSessionId } from './db/ids'
 import { discoverSessionsIn } from './adopt/discover-sessions'
@@ -176,8 +177,7 @@ import { DOCK_LABEL_CHANNELS, isDockLabelChange } from '../shared/dock-label'
 import { nativeTranscriptPath } from './archive/native-file'
 import { createMemoryAmendmentObserver, createSessionStore } from './db/session-store'
 import { committedChangesOf } from './database/sqlite/lifecycle/committed-changes'
-import { applyMigrations } from './db/migrate'
-import { NewerDatabaseError, openOrRefuse, UnreadableDatabaseError } from './db/newer-database'
+import { NewerDatabaseError, UnreadableDatabaseError } from './db/newer-database'
 import type { RecoveryService, StartupVerdict } from '../shared/recovery'
 import {
   createRecoveryService,
@@ -230,14 +230,10 @@ import {
 } from './runtime/agent-memory'
 import { ApiKeys, askTheProvider } from './runtime/api-keys'
 import { listProcesses, memoryOf } from './runtime/process-listing'
-import { importProviderUsageFile, usageKeptIn } from './provider-usage-file'
-import { importScheduleAttemptsFile, scheduleAttemptsIn } from './schedule-attempts-file'
-import {
-  importProfileExecutionFile,
-  readProfileExecutionIn,
-  writeProfileExecution,
-} from './profile-execution-file'
-import { importTurnsTheAppCutFile, turnsTheAppCutIn } from './turns-the-app-cut-file'
+import { usageKeptIn } from './provider-usage-file'
+import { scheduleAttemptsIn } from './schedule-attempts-file'
+import { readProfileExecutionIn, writeProfileExecution } from './profile-execution-file'
+import { turnsTheAppCutIn } from './turns-the-app-cut-file'
 import { providerAccountsFile, readKeptAccounts, writeKeptAccounts } from './provider-accounts-file'
 import { readKeptRules, removeKeptRule, type WhereRulesAreKept } from './kept-rules'
 import { startSettingsLocator } from './providers'
@@ -271,7 +267,6 @@ import {
 } from './runtime/pasted-image'
 import {
   createDraftWriter,
-  importDraftsFile,
   keepDraftedPastes,
   savedDraftsBook,
   type DraftWriter,
@@ -295,8 +290,8 @@ import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
 import { takeUpdateWorkspaces, updateSettingsOf, updateWorkspacesToReopen } from './update-settings'
 import { startProviderSnapshots } from './provider-snapshots'
-import { importSignInChangesFile, signInChangesIn } from './sign-in-changes'
-import { archivedConversationsIn, importArchivedFile } from './archived-file'
+import { signInChangesIn } from './sign-in-changes'
+import { archivedConversationsIn } from './archived-file'
 import {
   defaultDataFolder,
   nameTheAppToWindows,
@@ -503,50 +498,24 @@ function resolveMigrationsFolder(): string {
   throw new Error(`Could not locate Drizzle migrations. Looked in:\n  ${candidates.join('\n  ')}`)
 }
 
-class MigrationFailed extends Error {}
-
 function initDatabase(): AppDatabase {
   const existing = workspaceStartup(app)
   existing?.assertDatabase()
   const dbPath = join(app.getPath('userData'), 'brobot2.sqlite')
   const migrationsFolder = resolveMigrationsFolder()
-  const database = (() => {
-    try {
-      return openDatabase(dbPath, existing ? { fileMustExist: true } : undefined)
-    } catch (error) {
-      existing?.assertDatabase()
-      if (existing) throw new WorkspaceUnavailable(dbPath, error)
-      throw error
-    }
-  })()
-  openOrRefuse(database, theBuildsMigrations(), {
-    folder: app.getPath('userData'),
-  })
-  const finishMigration = pluginStartupTrace.begin('database-migration', 'startup')
-  try {
-    mainThreadWork.timed('database migrations before the window', () =>
-      applyMigrations(database, migrationsFolder),
-    )
-    finishMigration()
-  } catch (error) {
-    finishMigration(error)
-    try {
-      database.close()
-    } catch {
-      // Closed as the process ends.
-    }
-    throw new MigrationFailed(
-      `BroCrew could not update this workspace's data: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    )
-  }
-  importArchivedFile(database, app.getPath('userData'))
-  importSignInChangesFile(database, app.getPath('userData'))
-  importProviderUsageFile(database, app.getPath('userData'))
-  importScheduleAttemptsFile(database, app.getPath('userData'))
-  importTurnsTheAppCutFile(database, app.getPath('userData'))
-  importDraftsFile(database, app.getPath('userData'))
-  importProfileExecutionFile(database, app.getPath('userData'))
+  const database = prepareSqliteWorkspace(
+    {
+      file: dbPath,
+      folder: app.getPath('userData'),
+      migrationsFolder,
+      build: theBuildsMigrations(),
+      existing,
+    },
+    {
+      beginMigration: () => pluginStartupTrace.begin('database-migration', 'startup'),
+      timeMigration: (run) => mainThreadWork.timed('database migrations before the window', run),
+    },
+  )
   db = database
   recoveryStartRecorded = withRecoveryCopies(() =>
     recordSuccessfulStart(app.getPath('userData'), theBuildsMigrations(), {
