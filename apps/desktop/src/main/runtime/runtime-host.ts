@@ -1224,8 +1224,7 @@ import {
   type QuestionRefusal,
 } from './question-rails'
 import { admitInterrupt, refuseInterrupt } from './interrupt-rails'
-import { distilSkipping } from './digest'
-import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../shared/digest'
+import type { DigestReading } from '../../shared/digest'
 import { newQueuedMessageId, queuedDisclosure } from './queued-message'
 import { newAskedQuestionId, newMcpServerRequestId, newResourceId, newWorkId } from '../db/ids'
 import {
@@ -17398,7 +17397,11 @@ export class RuntimeHost implements LiveHost {
     let recorded = 0
     let noRecordLeft = 0
     await handBackTheMainProcess()
-    for (const one of this.deps.store.recorded()) {
+    const recordedRows = await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.recorded(),
+      () => undefined,
+    )
+    for (const one of recordedRows) {
       if (this.launches.closed) break
       const readEarlierModel = providerDefinitions[one.provider].transcripts.readEarlierModel
       if (readEarlierModel === undefined || one.adoptedAt !== null) continue
@@ -18126,55 +18129,11 @@ export class RuntimeHost implements LiveHost {
    * what it cannot answer. Every act it might invite — answering, clearing, interrupting — is
    * somewhere else and is unchanged by this dispatch.
    */
-  digest(from: number, to: number): DigestReading {
-    // ⛔ **A window that is not a window is REFUSED, not answered empty.** `[from, to)` with
-    // `to <= from` contains nothing, and a digest returning *"nothing this digest reads was
-    // recorded"* for it would be a false statement about the ledger made out of a bad argument.
-    // ⚠️ No surface can produce one — the card always derives `from` from `to` — so this is a
-    // rail on the WIRE, where a hand-built payload arrives. The renderer turns the rejection
-    // into `null`, which is *the read did not answer*, and that is the true picture.
-    if (!(to > from) || to - from > MAX_DIGEST_SPAN_MS) {
-      throw new Error(
-        `a digest window must end after it starts and span at most ` +
-          `${String(MAX_DIGEST_SPAN_MS)} ms: ${String(from)}..${String(to)}`,
-      )
-    }
-    const identities = this.deps.store.agentIdentities()
-    // ⚑ **One naming for the WHOLE reading**, which is `oneNamingPerAnswer`'s own rule: a
-    // conversation appearing in many rows is read once, and a name cannot move between two lines of
-    // one digest. 🔴 **734 · over the SAME roster read.**
-    const name = this.oneNamingPerAnswer(() => identities)
-    // ⛔ **`performance.now()`, not `Date.now()`.** The figure the card offers as criterion 19's
-    // evidence is a sub-millisecond read, so a 1 ms clock reports `0 ms` on an empty database and
-    // `0 ms` on a large one, and a number that cannot move is not evidence of anything.
-    const started = performance.now()
-    // 🔴 **D-017 · R8** — a conversation whose rows the fold cannot take is skipped, and said.
-    const { read, distilled } = distilSkipping(this.deps.store.digestWindow(from, to), name)
-    return {
-      window: { from, to },
-      limit: { says: WINDOW_WAS_CHOSEN },
-      digest: {
-        // ⛔ **Conversations the read actually COVERED**, counted off the rows rather than off a
-        // session query — so a window in which they produced nothing reads zero here, which is
-        // *"this window saw none of them"* and not *"there are none"*.
-        sessions: new Set(read.rows.map((row) => row.sessionId)).size,
-        // 🔴 **466 · the walk, minus its rows** — see `DigestRead`. ⛔ The three facts are taken
-        // from the store's own walk and never recomputed here: `453`'s rule is that *"the party
-        // that WALKED is the only one that can say what it walked"*, and a `ledgers` derived up
-        // here off `read.rows` would be the same number as `sessions` wearing another name.
-        read: {
-          walk: read.walk,
-          ledgers: read.ledgers,
-          rowsUnread: read.rowsUnread,
-          ...ledgersSkippedOf(read.ledgersSkipped),
-        },
-        lines: distilled.lines,
-        gaps: distilled.gaps,
-        fanOut: distilled.fanOut,
-      },
-      heldByNoAgent: this.deps.store.conversationsHeldByNoAgent(),
-      cost: { totalMs: +(performance.now() - started).toFixed(2) },
-    }
+  digest(from: number, to: number): Promise<DigestReading> {
+    return this.deps.databaseCompletions.accept(
+      () => this.deps.digest.read(from, to),
+      () => undefined,
+    )
   }
 
   /**
@@ -33467,7 +33426,11 @@ export class RuntimeHost implements LiveHost {
   ): Promise<number> {
     let imported = 0
 
-    for (const session of this.deps.store.resumable()) {
+    const resumableRows = await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.resumable(),
+      () => undefined,
+    )
+    for (const session of resumableRows) {
       // Between sessions as well as between batches: the shutdown is about to close the database.
       if (cancelled()) break
       // A session that is open right now is still being written to, and its ledger is the
@@ -33569,7 +33532,10 @@ export class RuntimeHost implements LiveHost {
    */
   async importRecordedSession(sessionId: string): Promise<ImportedRecording> {
     if (this.startupRepairs.has(sessionId)) await this.settleBeforeUse(sessionId)
-    const session = this.deps.store.find(sessionId)
+    const session = await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.find(sessionId),
+      () => undefined,
+    )
     if (session === null)
       return { outcome: 'unknown-session', readable: false, note: 'There is no such conversation.' }
     // ⚠️ **Asked, never inferred, on every ending — and asked through ONE call site.** Whether
@@ -33766,7 +33732,10 @@ export class RuntimeHost implements LiveHost {
   async listLibrary(query: LibraryQuery = {}): Promise<LibraryPage> {
     return readLibrary(
       {
-        recorded: () => this.deps.store.recorded(),
+        recorded: () => this.deps.databaseCompletions.accept(
+          () => this.deps.catalogue.recorded(),
+          () => undefined,
+        ),
         userHomeSessions: this.deps.userHomeSessions ?? (() => ({ found: [], skipped: [] })),
         indexedDescriptions: this.deps.indexedDescriptions ?? (() => Promise.resolve(new Map())),
         // All conversations lists the archived ones too, each with when, so a person can restore it.
@@ -34244,7 +34213,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async readTurnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent> {
-    const row = this.deps.store.find(sessionId)
+    const row = await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.find(sessionId),
+      () => undefined,
+    )
     if (row === null) {
       return {
         found: false,
@@ -34290,7 +34262,10 @@ export class RuntimeHost implements LiveHost {
       }
     }
     walk: for (let from = 0; ;) {
-      const page = this.deps.store.eventsFrom(sessionId, from, TURN_AS_SENT_PAGE)
+      const page = await this.deps.databaseCompletions.accept(
+        () => this.deps.ledger.eventsFrom(sessionId, from, TURN_AS_SENT_PAGE),
+        () => undefined,
+      )
       if (page.length === 0) break
       for (const entry of page) {
         const event = entry.event
@@ -34654,16 +34629,70 @@ export class RuntimeHost implements LiveHost {
    * page IS. Splitting them is how a running conversation's view and a recorded one's would come to
    * disagree about where a page ends.
    */
-  earlierHistory(sessionId: string, before: number, turns?: number): HistoryWindow {
-    return this.historyWindow(sessionId, { before, ...(turns === undefined ? {} : { turns }) })
+  earlierHistory(sessionId: string, before: number, turns?: number): Promise<HistoryWindow> {
+    return this.readHistoryPage(sessionId, { before, ...(turns === undefined ? {} : { turns }) })
   }
 
   /**
    * The newest page of a session's ledger (054) — what "jump to latest" reads: the same query as
    * the page every hand-over carries, whether or not anything runs the conversation.
    */
-  latestHistory(sessionId: string): HistoryWindow {
-    return this.historyWindow(sessionId, {})
+  latestHistory(sessionId: string): Promise<HistoryWindow> {
+    return this.readHistoryPage(sessionId, {})
+  }
+
+  private readHistoryPage(
+    sessionId: string,
+    options: { before?: number; turns?: number },
+  ): Promise<HistoryWindow> {
+    let admitted: {
+      slot: SessionSlot | undefined
+      live: HostedSession | undefined
+      ordinal: number | undefined
+      result: Awaited<ReturnType<RuntimeHostDeps['historyPages']['read']>>
+    } | undefined
+    return this.deps.databaseCompletions.accept(
+      async () => {
+        const slot = options.before === undefined ? this.slots.get(sessionId) : undefined
+        const live = slot?.session ?? undefined
+        const ordinal = live?.ordinal
+        const result = await this.deps.historyPages.read(
+          sessionId,
+          {
+            turns: options.turns ?? HISTORY_WINDOW_TURNS,
+            maxEvents: HISTORY_WINDOW_MAX_EVENTS,
+            ...(options.before === undefined ? {} : { before: options.before }),
+          },
+          live?.ancestrySeed,
+        )
+        admitted = { slot, live, ordinal, result }
+        if (!result.ok) throw result.error
+        return result.page
+      },
+      () => {
+        if (admitted === undefined) return undefined
+        const { slot, live, ordinal, result } = admitted
+        const current = this.slots.get(sessionId)
+        if (
+          live !== undefined &&
+          current !== undefined &&
+          current === slot &&
+          current.session === live &&
+          live.ordinal === ordinal &&
+          !onItsWayOut(current) &&
+          !this.launches.closed &&
+          result.ancestry !== undefined
+        ) {
+          const effect = result.ancestry
+          if (live.workAncestryAfter !== effect.epoch.after) live.workAncestry.clear()
+          live.workAncestry.seedRows(effect.rows, effect.epoch)
+          live.workAncestry.beginDelivery()
+          live.workAncestryAfter = effect.epoch.after
+          live.ancestrySeed = effect.seed
+        }
+        return undefined
+      },
+    )
   }
 
   private historyWindow(

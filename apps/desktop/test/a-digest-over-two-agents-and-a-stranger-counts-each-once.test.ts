@@ -161,11 +161,11 @@ describe('§1 · the host reads every agent’s conversations as one list', () =
     expect(digest.lines.map((line) => line.kind)).toEqual(['turn-ended'])
   }
 
-  it('🔴 one digest reads every agent’s conversations as ONE list, counts each covered conversation once, and counts a conversation no agent holds only as held by no agent', () => {
+  it('🔴 one digest reads every agent’s conversations as ONE list, counts each covered conversation once, and counts a conversation no agent holds only as held by no agent', async () => {
     seedTwoAgents()
     const host = aHost()
 
-    const before = host.digest(FROM, TO)
+    const before = await host.digest(FROM, TO)
     pinsOneList(before)
     // ⚑ **The paired positive, taken BEFORE the stranger exists**: the same three numbers and the
     // same line with nothing held by no agent, so the change below is the adopted row's alone.
@@ -185,7 +185,7 @@ describe('§1 · the host reads every agent’s conversations as one list', () =
     // would read "5 turns ended — 4 completed, 1 failed", and the equality above could not hold.
     at('sess_stranger', INSIDE, { type: 'turn', state: 'failed' })
 
-    const after = host.digest(FROM, TO)
+    const after = await host.digest(FROM, TO)
     pinsOneList(after)
     expect(after.heldByNoAgent).toBe(1)
     const text = after.digest.lines.map((line) => line.text).join(' ')
@@ -199,7 +199,7 @@ describe('§1 · the host reads every agent’s conversations as one list', () =
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§2 · a row the digest could not read', () => {
-  it('⚠️ a torn row in one agent’s conversation says, in the D-016 words, that part of what happened is missing from every line above', () => {
+  it('⚠️ a torn row in one agent’s conversation says, in the D-016 words, that part of what happened is missing from every line above', async () => {
     // ⚑ **The row is unreadable on purpose and `console.warn` is not the subject.**
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     conversation('sess_a', 'agent-a')
@@ -208,12 +208,12 @@ describe('§2 · a row the digest could not read', () => {
 
     // ⚑ **The paired positive, BEFORE the row is planted**: a whole record draws no such gap and
     // the card says what happened, so the words below are the tear's and no default's.
-    const whole = host.digest(FROM, TO)
+    const whole = await host.digest(FROM, TO)
     expect(whole.digest.read.rowsUnread).toBe(0)
     expect(whole.digest.gaps.map((gap) => gap.kind)).not.toContain('source-unreadable')
 
     tornRow('torn_1', 'sess_a', INSIDE + 1)
-    const torn = host.digest(FROM, TO)
+    const torn = await host.digest(FROM, TO)
     expect(torn.digest.read.rowsUnread).toBe(1)
     expect(torn.digest.read.ledgers).toBe(1)
     const holes = torn.digest.gaps.filter((gap) => gap.kind === 'source-unreadable')
