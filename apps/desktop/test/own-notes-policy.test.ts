@@ -129,12 +129,20 @@ describe('own notes tools bind to their caller and person controls stay in the w
     providerSessions = new FakeProviderSessions()
     tools = new Map()
     store = createSessionStore(db, tick)
-    databaseModule = composeSqliteHostDatabase(db, store, root, tick, {
-      startEventRetention() {
-        throw new Error('this notes fixture does not start retention')
+    const newSessionId = () => `session-${++sequence}`
+    databaseModule = composeSqliteHostDatabase(
+      db,
+      store,
+      root,
+      tick,
+      {
+        startEventRetention() {
+          throw new Error('this notes fixture does not start retention')
+        },
+        drainReaders: () => host.closeAll(),
       },
-      drainReaders: () => host.closeAll(),
-    })
+      newSessionId,
+    )
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'default', provider)
     host = new RuntimeHost({
@@ -151,7 +159,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       },
       providerHomePath: home,
       resolveCwd: (id, requested) => resolveSessionCwd(root, id, requested),
-      newSessionId: () => `session-${++sequence}`,
+      newSessionId,
       now: tick,
       readProviderConfig: (_provider, path) => ({
         home: path,

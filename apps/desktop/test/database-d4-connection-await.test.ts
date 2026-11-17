@@ -33,7 +33,20 @@ async function fixture() {
   database = openDatabase(':memory:')
   applyMigrations(database, join(__dirname, '../src/main/db/migrations'))
   const store = createSessionStore(database)
-  const hostDatabase = await composeSqliteHostDatabase(database, store, root, Date.now)
+  const newSessionId = () => 'fictional-session'
+  const hostDatabase = await composeSqliteHostDatabase(
+    database,
+    store,
+    root,
+    Date.now,
+    {
+      startEventRetention() {
+        throw new Error('this database-d4-connection-await fixture does not start retention')
+      },
+      drainReaders: () => host.closeAll(),
+    },
+    newSessionId,
+  )
   const sessions = new FakeProviderSessions()
   const prepare = vi.fn(async () => root)
   const create = vi.fn((provider: Provider) => new FakeRuntime(provider, { sessions }))
@@ -42,7 +55,7 @@ async function fixture() {
     ...neutralHostDeps(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
     prepareProviderHome: prepare, createRuntime: create,
     providerHomePath: () => root, resolveCwd: () => root,
-    newSessionId: () => 'fictional-session', readProviderConfig: fixtureProviderConfig,
+    newSessionId, readProviderConfig: fixtureProviderConfig,
   }
   Reflect.set(deps, 'connectionFor', connectionFor)
   host = await RuntimeHost.create(deps)

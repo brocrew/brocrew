@@ -234,8 +234,9 @@ describe('update-work publishes its committed prefix after acknowledgment, even 
     await host.send(owner, 'A fictional turn already under way.', world.window)
     await vi.waitFor(() => expect(world.handles.get('writer')?.status()).toBe('working'))
     const queuedWords = 'Fictional queued words after the accepted update.'
-    await host.send(owner, queuedWords, world.window)
+    await host.queueMessage(owner, queuedWords, world.window)
     const sent = () => world.sent.filter((one) => one.text.includes(queuedWords))
+    expect(world.store.messagesWaitingIn(owner).map((row) => row.text)).toContain(queuedWords)
     expect(sent()).toEqual([])
     const entered = deferred()
     const ack = deferred()

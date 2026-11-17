@@ -28,15 +28,18 @@ describe('the host consumes only the promised semantic digest reading', () => {
     db = openDatabase(':memory:')
     applyMigrations(db, migrations)
     store = createSessionStore(db)
+    let sequence = 0
+    const newSessionId = () => 'fictional-digest-' + ++sequence
     database = await composeSqliteHostDatabase(db, store, directory, Date.now, {
       startEventRetention() { throw new Error('this read fixture does not start retention') },
       drainReaders: () => host.closeAll(),
-    })
+    }, newSessionId)
     digest = database.digest
     host = await RuntimeHost.create({
       ...database,
       databaseCompletions: database.completions,
       store,
+      newSessionId,
       createRuntime: () => new FakeRuntime('codex'),
       ...ancestryHostDeps(directory),
     })

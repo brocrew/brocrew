@@ -19,7 +19,20 @@ it('reports a separate failed command immediately while a committed usage acknow
   root = fixtureFolder('brocrew-d4-usage-frame-')
   database = fixtureDatabase(root)
   const store = createSessionStore(database)
-  const hostDatabase = await composeSqliteHostDatabase(database, store, root, Date.now)
+  const newSessionId = () => 'fictional-session'
+  const hostDatabase = await composeSqliteHostDatabase(
+    database,
+    store,
+    root,
+    Date.now,
+    {
+      startEventRetention() {
+        throw new Error('this database-d4-usage-failure-frame fixture does not start retention')
+      },
+      drainReaders: () => host.closeAll(),
+    },
+    newSessionId,
+  )
   const handles: FakeSessionHandle[] = []
   const sessions = new FakeProviderSessions()
   let entered!: () => void
@@ -30,7 +43,7 @@ it('reports a separate failed command immediately while a committed usage acknow
   host = await RuntimeHost.create({
     ...fixtureHostPaths(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
     createRuntime: (provider) => new ProviderDouble(provider, handles, sessions),
-    newSessionId: () => 'fictional-session', readProviderConfig: fixtureProviderConfig,
+    newSessionId, readProviderConfig: fixtureProviderConfig,
     usageKept: {
       read: () => hostDatabase.workspace.usageKept.read(),
       async write(packet) {

@@ -36,16 +36,19 @@ describe('background passes await the catalogue within their existing admission'
       JSON.stringify({ provider: 'claude', sessionId: 'fictional-provider', cwd: directory, rotation: 0 }),
       'background',
     )
+    let sequence = 0
+    const newSessionId = () => 'fictional-background-' + ++sequence
     database = await composeSqliteHostDatabase(db, store, directory, Date.now, {
       startEventRetention() { throw new Error('this read fixture does not start retention') },
       drainReaders: () => host.closeAll(),
-    })
+    }, newSessionId)
     catalogue = database.catalogue
     lookup = vi.fn(() => null)
     host = await RuntimeHost.create({
       ...database,
       databaseCompletions: database.completions,
       store,
+      newSessionId,
       createRuntime: () => new FakeRuntime('claude'),
       ...ancestryHostDeps(directory),
       nativeTranscriptPath: lookup,

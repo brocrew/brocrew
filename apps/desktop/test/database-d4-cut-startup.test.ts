@@ -39,7 +39,7 @@ async function setup() {
       ...(service ? { service: true as const } : {}),
     })
     if (service) await books.profileExecution.finishServiceReservation(identity.id, id, true)
-    store.append(id, store.nextOrdinal(id), { type: 'session', ref: {
+    store.append(id, store.nextOrdinal(id), { type: 'session', state: 'started', ref: {
       provider: 'claude', sessionId: 'native-' + id, cwd: root, rotation: 0,
     } }, 100)
     const launched = store.nextOrdinal(id)

@@ -39,15 +39,18 @@ describe('turn-as-sent consumes admitted asynchronous ledger pages', () => {
       JSON.stringify({ provider: 'claude', sessionId: 'fictional-provider', cwd: directory, rotation: 0 }),
       'turn-pages',
     )
+    let sequence = 0
+    const newSessionId = () => 'fictional-turn-' + ++sequence
     database = await composeSqliteHostDatabase(db, store, directory, Date.now, {
       startEventRetention() { throw new Error('this read fixture does not start retention') },
       drainReaders: () => host.closeAll(),
-    })
+    }, newSessionId)
     ledger = database.ledger
     host = await RuntimeHost.create({
       ...database,
       databaseCompletions: database.completions,
       store,
+      newSessionId,
       work: database.work,
       catalogue: database.catalogue,
       ledger,

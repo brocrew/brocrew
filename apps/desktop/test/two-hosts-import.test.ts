@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -36,7 +37,7 @@ describe('one ledger, two hosts, one import', () => {
   /** Everything a host needs, minus the one seam each test wants to reach into. */
   const deps = (
     lookUp: typeof nativeTranscriptPath,
-  ): ConstructorParameters<typeof RuntimeHost>[0] => ({
+  ): ConstructorParameters<typeof RuntimeHost>[0] => fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: (provider, home, ref) => heldPath ?? lookUp(provider, home, ref),
@@ -119,7 +120,7 @@ describe('one ledger, two hosts, one import', () => {
       adoptChild()
       plantOwnTranscript()
       const source = store.find(ID)!
-      const path = nativeTranscriptPath('claude', homeOf('claude', 'default'), source.ref)
+      const path = await nativeTranscriptPath('claude', homeOf('claude', 'default'), source.ref)
       expect(path).not.toBeNull()
       let acknowledge!: (path: string | null) => void
       let reject!: (cause: unknown) => void
@@ -161,7 +162,7 @@ describe('one ledger, two hosts, one import', () => {
           )
         }
         if (ending === 'now-live') {
-          await hostA.resume(ID, sink)
+          await hostA.resumeSession(ID, sink)
           resumed = true
         }
         if (ending === 'failed') reject(new Error('fictional native import lookup failed'))

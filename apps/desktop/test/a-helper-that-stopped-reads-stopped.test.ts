@@ -136,14 +136,22 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     handles = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
-    databaseModule = composeSqliteHostDatabase(db, store, userData, tick, {
-      startEventRetention() {
-        throw new Error('this stopped-helper fixture does not start retention')
+    const newSessionId = () => `sess_${++counter}`
+    databaseModule = composeSqliteHostDatabase(
+      db,
+      store,
+      userData,
+      tick,
+      {
+        startEventRetention() {
+          throw new Error('this stopped-helper fixture does not start retention')
+        },
+        async drainReaders() {
+          await host.closeAll()
+        },
       },
-      async drainReaders() {
-        await host.closeAll()
-      },
-    })
+      newSessionId,
+    )
     host = new RuntimeHost({
       ...databaseModule,
       databaseCompletions: databaseModule.completions,
@@ -155,7 +163,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
+      newSessionId,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,

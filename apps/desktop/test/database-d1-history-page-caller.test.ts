@@ -58,10 +58,18 @@ describe('an async history page updates only the admitted live ancestry', () => 
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     runtime = new Runtime('codex')
-    database = await composeSqliteHostDatabase(db, store, directory, Date.now, {
-      startEventRetention() { throw new Error('this read fixture does not start retention') },
-      drainReaders: () => host.closeAll(),
-    })
+    const newSessionId = () => id
+    database = await composeSqliteHostDatabase(
+      db,
+      store,
+      directory,
+      Date.now,
+      {
+        startEventRetention() { throw new Error('this read fixture does not start retention') },
+        drainReaders: () => host.closeAll(),
+      },
+      newSessionId,
+    )
     pages = database.historyPages
     host = await RuntimeHost.create({
       ...database,
@@ -69,7 +77,7 @@ describe('an async history page updates only the admitted live ancestry', () => 
       store,
       createRuntime: () => runtime,
       ...ancestryHostDeps(directory),
-      newSessionId: () => id,
+      newSessionId,
     })
     await host.createSession({ provider: 'codex' }, {
       ownerId: 'fictional-page-owner',

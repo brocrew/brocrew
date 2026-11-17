@@ -35,15 +35,18 @@ describe('the library consumes the async catalogue facet', () => {
       approvalMode: 'ask',
       profileId: 'fictional',
     })
+    let sequence = 0
+    const newSessionId = () => 'fictional-library-' + ++sequence
     database = await composeSqliteHostDatabase(db, store, directory, Date.now, {
       startEventRetention() { throw new Error('this read fixture does not start retention') },
       drainReaders: () => host.closeAll(),
-    })
+    }, newSessionId)
     catalogue = database.catalogue
     host = await RuntimeHost.create({
       ...database,
       databaseCompletions: database.completions,
       store,
+      newSessionId,
       work: database.work,
       catalogue,
       createRuntime: () => new FakeRuntime('codex'),

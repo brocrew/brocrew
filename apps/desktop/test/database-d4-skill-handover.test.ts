@@ -34,7 +34,20 @@ async function fixture() {
   database = openDatabase(':memory:')
   applyMigrations(database, join(__dirname, '../src/main/db/migrations'))
   const store = createSessionStore(database)
-  const hostDatabase = await composeSqliteHostDatabase(database, store, root, Date.now)
+  const newSessionId = () => 'fictional-session'
+  const hostDatabase = await composeSqliteHostDatabase(
+    database,
+    store,
+    root,
+    Date.now,
+    {
+      startEventRetention() {
+        throw new Error('this database-d4-skill-handover fixture does not start retention')
+      },
+      drainReaders: () => host.closeAll(),
+    },
+    newSessionId,
+  )
   const sessions = new FakeProviderSessions()
   const gate = deferred<boolean>()
   const checking = deferred<void>()
@@ -60,7 +73,7 @@ async function fixture() {
   host = await RuntimeHost.create({
     ...neutralHostDeps(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
     createRuntime: (provider) => new ObservedRuntime(provider, { sessions }),
-    newSessionId: () => 'fictional-session', readProviderConfig: fixtureProviderConfig,
+    newSessionId, readProviderConfig: fixtureProviderConfig,
     prepareBuiltInSkills: async () => ({
       context: { root: join(root, 'skills'), skills: [] }, reminder: '', version: 'v23',
       isCurrent: () => {

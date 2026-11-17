@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime'
 import { claudeProjectDirName } from '@brobot2/runtime/claude'
 import type { Discovery } from '../src/main/adopt/discover-sessions'
@@ -178,7 +178,7 @@ describe('a whole session is never held in memory (053)', () => {
   let store: SessionStore
   let transcript: string
 
-  const discoverEverything = (): Discovery => discoverEveryHomeIn(userData)
+  const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
   function buildHost(ownStore: SessionStore = store): RuntimeHost {
     let counter = 0
@@ -659,6 +659,8 @@ describe('a whole session is never held in memory (053)', () => {
       // Fake refuses a ref it never handed out, exactly as the real adapters do. The ledger is then
       // fattened directly, which is the cheapest way to get a long history behind a real ref.
       const created = await resumableHost().createSession({ provider: 'claude' }, SINK)
+      await vi.waitFor(() => expect(store.newestOfType(created.sessionId, 'status')?.event)
+        .toEqual({ type: 'status', state: 'idle' }))
       const from = store.nextOrdinal(created.sessionId)
       store.appendMany(
         created.sessionId,

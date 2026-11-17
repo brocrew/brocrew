@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HeldWordEndingEvent } from '../src/main/database'
+import type { HeldWordEndingEvent, RecordHeldWordsInput } from '../src/main/database'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
 import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
 
@@ -19,9 +19,10 @@ describe('deferred work rows bind the writer that actually arrives', () => {
     host = world.host()
     owner = await world.open(host)
     await host.close(owner, THE_APP_ITSELF)
-    world.store.append(owner, world.store.nextOrdinal(owner), {
+    const queued: RecordHeldWordsInput['event'] = {
       type: 'message_queued', messageId, kind: 'work', text: words, humanInitiated: true,
-    }, 1)
+    }
+    world.store.append(owner, world.store.nextOrdinal(owner), queued, 1)
   })
 
   afterEach(async () => {

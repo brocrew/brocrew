@@ -124,11 +124,14 @@ describe('the one cut and life book owner', () => {
     const { store: backingStore } = await setup()
     const store: CutOwnerStore = {
       ...backingStore,
-      theOpenTurn: vi.fn((conversation) => {
+      theOpenTurn: vi.fn<CutOwnerStore['theOpenTurn']>((conversation) => {
         queried.push(conversation)
-        return { id: 'turn-' + conversation, generation: 0, blocked: conversation === 'blocked' }
-      }) as CutOwnerStore['theOpenTurn'],
-      howATurnEnded: vi.fn(() => ({ aContinuation: false })) as CutOwnerStore['howATurnEnded'],
+        return { id: 'turn-' + conversation, generation: 0, blocked: conversation === 'blocked', openedAt: 1 }
+      }),
+      howATurnEnded: vi.fn<CutOwnerStore['howATurnEnded']>(() => ({
+        ending: null, generation: 0, theAppsWord: false, stopAsked: false, aContinuation: false,
+        aPersonStartedIt: false, endedOnALimit: false, refused: false, piecesItNamed: [],
+      })),
     }
     const save = vi.fn((next: KeptCuts) => { disk = next })
     const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null }, () => 1)

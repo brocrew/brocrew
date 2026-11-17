@@ -1,3 +1,4 @@
+import { resourcesRoot } from '../../src/main/resources/resources'
 import { composeSqliteHostDatabase } from '../../src/main/database/sqlite/host-composition'
 import { neutralHostDeps } from '../lib/host-fixture'
 import { createServer } from 'node:http'
@@ -115,6 +116,7 @@ export function mcpRequestWorld() {
   const migrations = join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations')
   const issued = new FakeProviderSessions()
   let counter = 0
+  const newSessionId = () => `fictional-session-${++counter}`
   let clock = 6_000_000
   let db = openDatabase(join(folder, 'fixture.sqlite'))
   applyMigrations(db, migrations)
@@ -128,14 +130,21 @@ export function mcpRequestWorld() {
     let entry = modules.get(db)
     if (entry !== undefined) return entry
     const boundHosts: RuntimeHost[] = []
-    const database = composeSqliteHostDatabase(db, store, folder, () => clock++, {
-      startEventRetention() {
-        throw new Error('this MCP fixture does not start retention')
+    const database = composeSqliteHostDatabase(
+      db,
+      store,
+      folder,
+      () => clock++,
+      {
+        startEventRetention() {
+          throw new Error('this MCP fixture does not start retention')
+        },
+        async drainReaders() {
+          await Promise.all(boundHosts.map((host) => host.closeAll()))
+        },
       },
-      async drainReaders() {
-        await Promise.all(boundHosts.map((host) => host.closeAll()))
-      },
-    })
+      newSessionId,
+    )
     entry = { database, hosts: boundHosts }
     modules.set(db, entry)
     return entry
@@ -236,6 +245,7 @@ export function mcpRequestWorld() {
         databaseCompletions: module.database.completions,
         store,
         archived: archivedConversationsIn(db),
+        resourcesRoot: () => resourcesRoot(folder),
         ...neutralHostDeps(() => folder),
         ...(closeDrainTimeoutMs === undefined ? {} : { closeDrainTimeoutMs }),
         ...(statesMoved === undefined ? {} : { statesMoved }),
@@ -247,7 +257,7 @@ export function mcpRequestWorld() {
         },
         providerHomePath: (provider) => join(folder, 'provider-homes', provider),
         resolveCwd: (session, asked) => resolveSessionCwd(folder, session, asked),
-        newSessionId: () => `fictional-session-${++counter}`,
+        newSessionId,
         now: () => clock++,
         readProviderConfig: (_provider, home) => ({
           home,

@@ -64,10 +64,18 @@ describe('the Host attachment consumes the canonical completion order', () => {
     db = openDatabase(':memory:')
     applyMigrations(db, migrations)
     store = createSessionStore(db)
-    database = composeSqliteHostDatabase(db, store, directory, Date.now, {
-      startEventRetention() { throw new Error('attachment fixture does not start retention') },
-      drainReaders: () => host.closeAll(),
-    })
+    const newSessionId = () => created++ === 0 ? id : `${id}-${created}`
+    database = composeSqliteHostDatabase(
+      db,
+      store,
+      directory,
+      Date.now,
+      {
+        startEventRetention() { throw new Error('attachment fixture does not start retention') },
+        drainReaders: () => host.closeAll(),
+      },
+      newSessionId,
+    )
     created = 0
     attachments = database.attachments
     completions = database.completions
@@ -80,7 +88,7 @@ describe('the Host attachment consumes the canonical completion order', () => {
       createRuntime: () => new FakeRuntime('codex'),
       ...providerDeps,
       readProviderConfig,
-      newSessionId: () => created++ === 0 ? id : `${id}-${created}`,
+      newSessionId,
     })
     await host.createSession({ provider: 'codex' }, null)
     await new Promise<void>((resolve) => setImmediate(resolve))

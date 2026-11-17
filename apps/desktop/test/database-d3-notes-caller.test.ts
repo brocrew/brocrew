@@ -38,16 +38,19 @@ beforeEach(() => {
     cwd: folder,
     approvalMode: 'ask',
   })
+  let sequence = 0
+  const newSessionId = () => 'fictional-notes-' + ++sequence
   database = composeSqliteHostDatabase(db, store, folder, Date.now, {
     startEventRetention() {
       throw new Error('this notes fixture does not start retention')
     },
     drainReaders: () => host.closeAll(),
-  })
+  }, newSessionId)
   host = new RuntimeHost(fixtureHostDeps({
     ...database,
     databaseCompletions: database.completions,
     store,
+    newSessionId,
     createRuntime: () => new FakeRuntime('codex'),
     ...ancestryHostDeps(folder),
   }))
