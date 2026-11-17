@@ -80,7 +80,7 @@ export interface KeepWorkResourcesInput {
 
 export interface RecordWorkReplyInput {
   readonly conversation: string
-  readonly ordinal: number
+  readonly minimumOrdinal: number
   readonly at: number
   readonly resources: readonly NewWorkResource[]
   readonly reply: Omit<WorkRepliedEvent, 'resources' | 'resultDocument'>
