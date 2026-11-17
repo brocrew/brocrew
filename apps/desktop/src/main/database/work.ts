@@ -165,8 +165,10 @@ export interface RecordMcpApprovalInput {
 }
 
 export type RecordedMcpApproval =
-  | { readonly is: 'gone' | 'starting' | 'superseded' }
-  | { readonly is: 'taken'; readonly why: string }
+  | { readonly is: 'gone' }
+  | { readonly is: 'starting' }
+  | { readonly is: 'settled'; readonly as: 'could-not-register'; readonly why: string; readonly entry: WorkPublicationEntry }
+  | { readonly is: 'settled'; readonly as: 'superseded'; readonly entry: WorkPublicationEntry }
   | {
       readonly is: 'approved'
       readonly row: ExternalMcpServerRow
@@ -191,6 +193,18 @@ export type RecordedMcpSettlement =
       readonly as: Exclude<McpServerRequestEnding, 'approved'>
       readonly entry: WorkPublicationEntry
     }
+
+export interface RecordMcpTakeDownInput {
+  readonly requestId: string
+  readonly asker: McpAskerRecording
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
+}
+
+export type RecordedMcpTakeDown =
+  | { readonly is: 'free' }
+  | { readonly is: 'starting' }
+  | { readonly is: 'gone'; readonly wasMade: boolean }
+  | { readonly is: 'settled'; readonly as: 'superseded'; readonly entry: WorkPublicationEntry }
 
 export type UpdateWorkEvent =
   | WorkRetitledEvent
@@ -257,4 +271,5 @@ export interface WorkCommands {
   recordPersonalWork(input: RecordPersonalWorkInput): Promise<RecordedPersonalWork>
   recordMcpApproval(input: RecordMcpApprovalInput): Promise<RecordedMcpApproval>
   recordMcpSettlement(input: RecordMcpSettlementInput): Promise<RecordedMcpSettlement>
+  takeDownMcpRequest(input: RecordMcpTakeDownInput): Promise<RecordedMcpTakeDown>
 }
