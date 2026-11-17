@@ -25,7 +25,7 @@ describe('recorded-window provider projection stays at each original postcommit 
     database = openDatabase(':memory:')
     applyMigrations(database, migrations)
     store = createSessionStore(database, () => 1)
-    for (const id of ['owner', 'passer'])
+    for (const id of ['owner', 'passer', 'giver'])
       store.create({ id, provider: 'claude', cwd: '/fictional', approvalMode: 'ask', profileId: id })
     piece = store.rootOf('owner')!.piece
     commands = createSqliteWorkCommands(store, () => 20)
@@ -134,7 +134,7 @@ describe('recorded-window provider projection stays at each original postcommit 
 
   it('retains the whole close/copy commit and prepares later projections after an earlier projection fails', async () => {
     store.append('passer', 0, { type: 'question_asked', requestId: 'copy', prompt: 'Fictional copy?',
-      questions: [{ id: 'answer', prompt: 'Fictional copy?' }],
+      questions: [{ id: 'answer', prompt: 'Fictional copy?', options: [] }],
     }, 1)
     store.append('passer', 1, { type: 'request_routed', requestId: 'copy', to: 'a-person' }, 2)
     const realRead = store.recordedOne.bind(store)
@@ -160,7 +160,7 @@ describe('recorded-window provider projection stays at each original postcommit 
   it('keeps a failed dead-map lookup eligible, then retires only after a later successful copy projection', async () => {
     const copies = ['first', 'second', 'third'].map((requestId, index) => {
       store.append('passer', index * 2, { type: 'question_asked', requestId, prompt: requestId,
-        questions: [{ id: 'answer', prompt: requestId }],
+        questions: [{ id: 'answer', prompt: requestId, options: [] }],
       }, 1)
       store.append('passer', index * 2 + 1, { type: 'request_routed', requestId, to: 'a-person' }, 2)
       return { requestId, target: { conversation: 'passer', minimumOrdinal: 6 } }

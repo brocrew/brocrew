@@ -20,7 +20,7 @@ describe('one update-work invocation preserves its separate commits and failed p
     database = openDatabase(':memory:')
     applyMigrations(database, migrations)
     store = createSessionStore(database, () => 1)
-    for (const id of ['owner', 'passer'])
+    for (const id of ['owner', 'passer', 'giver'])
       store.create({ id, provider: 'claude', cwd: '/fictional', approvalMode: 'ask', profileId: id })
     const piece = store.rootOf('owner')!.piece
     let clock = 10
@@ -201,11 +201,11 @@ describe('one update-work invocation preserves its separate commits and failed p
   it('rolls back the whole close/copy group while preserving the earlier update commits', async () => {
     const piece = input.title!.piece
     store.append('owner', 0, { type: 'question_asked', requestId: 'owner_question', piece, prompt: 'Help?',
-      questions: [{ id: 'answer', prompt: 'Help?' }],
+      questions: [{ id: 'answer', prompt: 'Help?', options: [] }],
     }, 2)
     store.append('owner', 1, { type: 'request_routed', requestId: 'owner_question', to: 'a-person' }, 3)
     store.append('passer', 0, { type: 'question_asked', requestId: 'copy', prompt: 'Help?',
-      questions: [{ id: 'answer', prompt: 'Help?' }],
+      questions: [{ id: 'answer', prompt: 'Help?', options: [] }],
     }, 2)
     store.append('passer', 1, { type: 'request_routed', requestId: 'copy', to: 'a-person' }, 3)
     failEvent('question_ended_with_its_piece')
