@@ -25408,7 +25408,7 @@ export class RuntimeHost implements LiveHost {
    * a status line landing on the wrong one of several known pieces is worse than a refusal that
    * names them.
    */
-  async updateWork(
+  updateWork(
     input: {
       /**
        * A label or an id — `null`: the one piece the caller holds that has reached it, when exactly
@@ -25429,6 +25429,13 @@ export class RuntimeHost implements LiveHost {
       /** Files to keep, as spelled — relative to the caller's own folder. `[]`: none. */
       readonly resources: readonly string[]
     },
+    by: Caller,
+  ): Promise<UpdateWorkOutcome> {
+    return this.ownWorkCommand(() => this.updateWorkOwned(input, by))
+  }
+
+  private async updateWorkOwned(
+    input: Parameters<RuntimeHost['updateWork']>[0],
     by: Caller,
   ): Promise<UpdateWorkOutcome> {
     const invalid = (problems: readonly string[]): UpdateWorkOutcome => ({
