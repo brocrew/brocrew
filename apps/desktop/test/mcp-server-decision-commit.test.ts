@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
 
 describe('an MCP decision reports only its durable ending', () => {
@@ -39,6 +40,35 @@ describe('an MCP decision reports only its durable ending', () => {
     world
       .ledger(asker)
       .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === id)
+
+  it('still attempts the approval notice when its separate roster announcement fails', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    const followups = host as unknown as {
+      theWorldMoved(what: RuntimeChangeMessage['what']): void
+      tellTheAskerItWasApproved(...args: unknown[]): boolean
+    }
+    const announce = followups.theWorldMoved.bind(followups)
+    const notice = vi.spyOn(followups, 'tellTheAskerItWasApproved')
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    let failed = false
+    vi.spyOn(followups, 'theWorldMoved').mockImplementation((what) => {
+      if (what === 'agents' && !failed) {
+        failed = true
+        throw new Error('fictional roster announcement failure')
+      }
+      announce(what)
+    })
+
+    expect(await decide(id)).toMatchObject({ outcome: 'taken' })
+    expect(endings(id)).toMatchObject([{ ending: 'approved' }])
+    expect(world.store.externalMcpServers()).toMatchObject([{ name: 'fictional-notes' }])
+    expect(notice).toHaveBeenCalledTimes(1)
+    expect(warning).toHaveBeenCalledWith(
+      'runtime host could not announce fictional-notes: fictional roster announcement failure',
+    )
+    expect(warning.mock.calls.some(([text]) => String(text).includes('could not tell'))).toBe(false)
+  })
 
   it('joins an accepted discovery and decision before closing the admitted writer', async () => {
     const server = await world.server()
