@@ -8,6 +8,7 @@ import type {
   WorkUpdatePublication,
 } from '../../work'
 import { WorkUpdateFailed } from '../../work'
+import { createRecordedWorkProjection } from './recorded-window'
 
 export function createSqliteWorkUpdateCommand(
   store: SessionStore,
@@ -16,6 +17,7 @@ export function createSqliteWorkUpdateCommand(
   return {
     async recordWorkUpdate(input) {
       const { owner } = input
+      const project = createRecordedWorkProjection(store, input.recordedWindows)
       const publications: WorkUpdatePublication[] = []
       let minimumOrdinal = owner.minimumOrdinal
       let resources: RecordedWorkUpdate['resources'] = []
@@ -58,7 +60,10 @@ export function createSqliteWorkUpdateCommand(
             return
           }
         }
-        publications.push({ is: 'written', entry })
+        const projected = project(entry)
+        publications.push({ is: 'written', entry: projected })
+        if (projected.recordedWindow?.is === 'failed')
+          throw new WorkUpdateFailed(projected.recordedWindow.cause, progress(), 'projection')
       }
 
       try {
@@ -92,7 +97,9 @@ export function createSqliteWorkUpdateCommand(
               }),
             ]
           })
-          for (const entry of entries) publications.push({ is: 'written', entry })
+          for (const entry of entries) publications.push({
+            is: 'written', entry: project(entry),
+          })
           minimumOrdinal = Math.max(minimumOrdinal, entries[0]!.ordinal + 1)
           closed = { endedQuestions }
         }
