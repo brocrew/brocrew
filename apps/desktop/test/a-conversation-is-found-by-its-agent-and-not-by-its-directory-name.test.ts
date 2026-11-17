@@ -202,7 +202,7 @@ describe('a conversation is found by its agent and not by its directory name', (
     expect((counted?.all ?? 0) + store.conversationsHeldByNoAgent()).toBe(rowCount('1 = 1'))
   })
 
-  it('the digest window reads placed conversations by identity, so a pre-profile row is in it and a conversation no agent holds is not', () => {
+  it('the digest window reads placed conversations by identity, so a pre-profile row is in it and a conversation no agent holds is not', async () => {
     const window = store.digestWindow(FROM, TO)
 
     const inTheWindow = [...new Set(window.rows.map((row) => row.sessionId))].sort()
@@ -215,7 +215,7 @@ describe('a conversation is found by its agent and not by its directory name', (
     // The ledgers are the placed conversations, whether or not they produced an event.
     expect(window.ledgers).toBe(4)
 
-    expect(host.digest(FROM, TO).heldByNoAgent).toBe(1)
+    expect((await host.digest(FROM, TO)).heldByNoAgent).toBe(1)
   })
 
   it("every reader answers the identity's folded slug and never the directory's spelling", async () => {

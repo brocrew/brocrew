@@ -232,7 +232,7 @@ describe('293 §3 · a pump that outlived its life writes into nothing', () => {
     // standing between the two lives, and a collision is not a caught error — it is `record`
     // deciding this conversation is no longer durable.
     expect(
-      host.latestHistory(sessionId).entries.map((entry) => JSON.stringify(entry.event)),
+      (await host.latestHistory(sessionId)).entries.map((entry) => JSON.stringify(entry.event)),
       'the stale event was written into the reopened conversation’s ledger',
     ).not.toContainEqual(expect.stringContaining(STALE_EVENT.text))
     expect(
