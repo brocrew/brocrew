@@ -7,6 +7,7 @@ import type {
   RecordedPersonalWork,
   RecordedMovedRequest,
   LedgerAppendTarget,
+  OrdinaryWorkChangeEvent,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -25471,221 +25472,292 @@ export class RuntimeHost implements LiveHost {
       ...(input.piece === null ? {} : { piece: input.piece }),
     })
     if (caller === null) return notFound
-    let row: WorkRow | null
-    if (input.piece !== null) {
-      if (this.startupRepairs.size > 0) await this.settlePieceBeforeUse(input.piece)
-      row = this.pieceNamed(input.piece)
-    } else {
-      const held = this.heldBy(caller).filter((one) => one.received)
-      if (held.length !== 1 || held[0] === undefined) {
-        return refused('malformed-request', {
-          problems: [
-            held.length === 0
-              ? 'piece is required: you hold no piece it could mean'
-              : `piece is required: you hold more than one (${held.map((one) => one.label).join(', ')})`,
-          ],
+    if (input.piece !== null && this.startupRepairs.size > 0)
+      await this.settlePieceBeforeUse(input.piece)
+    let prepared!: {
+      row: WorkRow
+      condition: string | null
+      folded: PieceRow | undefined
+      role: ResourceRole
+      rows: readonly ResourceRow[]
+      queued: boolean
+      withItsGive: boolean
+      itsTurn: TheTurnOnAPiece | null
+      closed: { readonly tookBackTheMessage: boolean; readonly endedQuestions: number } | null
+    }
+    const participants = new Set<HostedSession>()
+    const recording: Promise<UpdateWorkOutcome | null> = this.deps.databaseCompletions.accept(
+      async (): Promise<UpdateWorkOutcome | null> => {
+        let selected: WorkRow | null
+        if (input.piece !== null) {
+          selected = this.pieceNamed(input.piece)
+        } else {
+          const held = this.heldBy(caller).filter((one) => one.received)
+          if (held.length !== 1 || held[0] === undefined) {
+            return refused('malformed-request', {
+              problems: [
+                held.length === 0
+                  ? 'piece is required: you hold no piece it could mean'
+                  : `piece is required: you hold more than one (${held.map((one) => one.label).join(', ')})`,
+              ],
+            })
+          }
+          selected = this.deps.store.workById(held[0].piece)
+        }
+        const row = selected
+        if (row === null) return notFound
+        const itsGiver = row.givenBy !== null && this.theIdsItStandsFor(caller).includes(row.givenBy)
+        const itsOwner = row.owner === caller
+        const root = row.parent === null
+        // ⛔ **One answer for a piece that does not exist and one the caller may not touch.**
+        if (root ? !itsOwner : !itsGiver && !itsOwner) return notFound
+        const named = { piece: row.piece, label: row.label }
+        const condition = input.definitionOfDone ?? null
+        const revises = input.brief !== null || condition !== null
+        const rebriefs = input.brief !== null
+        const keeps = input.resources.length > 0
+        // ⚑ **D-023 · R2 — a new brief and a close are about a piece one conversation gives another**:
+        // a root's owner keeps what it made on it, as any owner does (R1).
+        if (root && (rebriefs || input.close)) return refused('that-is-your-own-work', named)
+        // ⚑ **D-016 · commit 6 · R5 — a piece a person gave (a root, or work its owner took on) is named
+        // by its owner**; any other by the one that gave it.
+        const aTitleOnlyItsGiverGives = input.title !== null && !itsGiver && row.givenBy !== null
+        // ⚑ **Read once**, and only when an act on a given piece turns on where it stands — 🔴 **F090 ·
+        // a title only its giver gives among them**: refused either way, and on a piece that has ended
+        // the refusal says how it ended.
+        const aRootOrNothingButATitle =
+          root || (input.status === null && !revises && !input.close && !keeps)
+        const folded =
+          aRootOrNothingButATitle && !aTitleOnlyItsGiverGives
+            ? undefined
+            : this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
+        // 🔴 **F090 · a piece that has ended answers with how it ended, FIRST, whatever was asked** —
+        // before whose act it would be. ⛔ Asked after the giver's acts, the owner of an answered piece
+        // was told it may ask about it, set its status line, keep files for it or hand it back: each
+        // refused on a piece that has ended. ⚑ A title its namer gives is the one change an ended piece
+        // takes, and reads nothing here.
+        if (folded !== undefined && !TASK_IS_OPEN[folded.state]) {
+          // ⚑ **F059 — how it ended, when and by whom**, as `reply_to_parent`'s refusal says it.
+          const endedBy = folded.endedBy
+          return {
+            ok: false,
+            rail: 'that-piece-has-ended',
+            detail: {
+              ...named,
+              state: folded.state,
+              ...(folded.endedAt === null ? {} : { at: folded.endedAt }),
+              ...(endedBy === null
+                ? {}
+                : this.theIdsItStandsFor(caller).includes(endedBy)
+                  ? { endedByYou: true as const }
+                  : { called: this.whatToCallTheConversation(endedBy) }),
+              // ⚑ The title's rule above (D-016 · commit 6 · R5): its giver, or a person's piece's owner.
+              yoursToRetitle: itsGiver || row.givenBy === null,
+            },
+            readAt: this.now(),
+          }
+        }
+        // ⚑ **…and on a piece that is open, whose act it is** — the giver's acts, said with what its
+        // owner may do instead, which an open piece takes.
+        if (aTitleOnlyItsGiverGives) {
+          return refused('the-giver-names-a-piece', named)
+        }
+        if (
+          (revises && !itsGiver && !(itsOwner && row.givenBy === null)) ||
+          (input.close && !itsGiver)
+        ) {
+          return refused('the-giver-briefs-and-closes-a-piece', named)
+        }
+        // ⚑ **What a wait is on is checked before anything is written**, and after an ended piece and
+        // whose act it is: a wait names something that will end it, and that something is still open.
+        let waitsOn: WaitOn | null = null
+        if (input.on !== null) {
+          const read = this.whatAWaitIsOn(input.on, row, caller)
+          if (!read.ok) return refused('malformed-request', { problems: [read.problem] })
+          waitsOn = read.on
+        }
+        // ⛔ **A new brief and a close are about the piece's life**, and its opening row is unreadable.
+        if (!root && (revises || input.close) && folded === undefined) return notFound
+        // 🔴 **D-022 · R1 — a new brief of a piece whose give still waits rides that give**: its send
+        // reads the newest brief, so nothing of its own is queued. ⚑ Asked here, before anything is
+        // written, and this call's writes follow in the same tick — no handover can begin between the
+        // question and the row.
+        const withItsGive = rebriefs && folded !== undefined && this.itsGiveStillWaits(folded)
+        // ⛔ A piece queued at a service is changed in its ledger alone: the service is neither started
+        // nor told, and its brief, its files and its close go with it when its turn comes.
+        const queued = folded !== undefined && this.queuedAtAService(folded)
+        // ⛔ **…and its owner takes the row now**: a launch in flight takes it only once it lands
+        // ({@link writeIntoItsLedger}), after its start may already have handed the give over with the
+        // brief before — close's and take back's word for a launch in flight; the identical call acts
+        // once it lands.
+        const owning = this.slots.get(row.owner)
+        if (withItsGive && owning !== undefined && owning.session === null) {
+          return onItsWayOut(owning) ? notFound : refused('that-conversation-has-not-started', named)
+        }
+        // ⚑ **A close asks what a take-back asks, in its order**, before anything is written — and, at
+        // a service, reads the turn working on the piece, asked to stop once it is closed.
+        let held: TheHeldMessagesCarrying | null = null
+        let itsTurn: TheTurnOnAPiece | null = null
+        if (input.close && folded !== undefined && queued) {
+          const stands = this.whereTheQueuedPieceStands(folded)
+          if (!stands.ok) return refused(stands.because, named)
+          held = stands.held
+        } else if (input.close && folded !== undefined) {
+          const stands = this.whereItsHolderStands(folded, by)
+          if (!stands.ok) {
+            return stands.because === 'out-of-its-reach' ? notFound : refused(stands.because, named)
+          }
+          held = stands.held
+          itsTurn = this.theTurnOnThePieceItIsOn(folded, stands.held.session)
+        }
+        // ⚑ The copies passed up of its questions, which end with a close: read before anything is
+        // written.
+        const copies =
+          input.close && held !== null
+            ? this.theCopiesToEnd(row.owner, row.piece)
+            : ({ ok: true, copies: [] } as const)
+        if (!copies.ok)
+          return { ok: false, rail: copies.because, detail: { ...named, ...copies.detail } }
+        // ⚑ **R2 · the files, read, hashed and kept — the last thing that can refuse.**
+        const kept = this.keptFor(caller, input.resources)
+        if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
+        const ownerSlot = this.slots.get(row.owner)
+        const ownerLife = ownerSlot?.session ?? null
+        const passerLives = copies.copies.map(({ passer }) => this.slots.get(passer)?.session ?? null)
+        for (const life of [ownerLife, ...passerLives]) {
+          if (life !== null && !this.itStoppedUnder(life)) {
+            participants.add(life)
+            life.workRecordings.add(recording)
+          }
+        }
+        const ordinary = (event: OrdinaryWorkChangeEvent): Promise<void> | undefined => {
+          const starting = ownerSlot !== undefined && ownerLife === null
+          const repairing = !this.repairingStartup && this.startupRepairs.has(row.owner)
+          if (starting || repairing) {
+            this.writeIntoItsLedger(row.owner, event)
+            return
+          }
+          return this.deps.work.recordOrdinaryWorkChange({
+            owner: {
+              conversation: row.owner,
+              minimumOrdinal: ownerLife?.ordinal ?? 0,
+              state: ownerLife === null ? 'stopped' : 'live',
+            },
+            event,
+          }).then((changed) => {
+            const sameLife = ownerLife !== null && this.slots.get(row.owner)?.session === ownerLife
+            if (sameLife) ownerLife.ordinal = Math.max(ownerLife.ordinal, changed.nextOrdinal)
+            if (changed.is === 'failed') {
+              if (changed.boundary === 'operation') throw changed.cause
+              const live = sameLife && !this.launches.closed && !this.itStoppedUnder(ownerLife)
+                ? ownerLife : null
+              const failure = this.recordWriteFailure(row.owner, 'events', changed.cause, live)
+              if (ownerLife !== null) throw failure
+              return
+            }
+            return this.publishWorkEntryAtFrontier(changed.entry, ownerLife)
+          })
+        }
+        if (input.title !== null) {
+          const changing = ordinary({
+            type: 'work_retitled', piece: row.piece, title: input.title, by: caller,
+          })
+          if (changing !== undefined) await changing
+        }
+        if (input.status !== null) {
+          const changing = ordinary({
+            type: 'work_status_set', piece: row.piece, line: input.status, by: caller,
+            ...(waitsOn === null ? {} : { waiting: true, on: waitsOn }),
+          })
+          if (changing !== undefined) await changing
+        }
+        const role: ResourceRole = itsGiver ? 'input' : 'made'
+        const at = this.now()
+        const rows = kept.files.length === 0 ? [] : await this.deps.work.keepWorkResources({
+          at,
+          resources: kept.files.map((file) => ({
+            piece: named.piece, role, title: file.title, summary: null, name: file.name,
+            sha256: file.sha256, bytes: file.bytes.length, addedBy: caller,
+          })),
         })
-      }
-      row = this.deps.store.workById(held[0].piece)
+        if (revises) {
+          const changing = ordinary({
+            type: 'work_rebriefed', piece: row.piece,
+            ...(input.brief === null ? {} : { brief: input.brief }),
+            ...(condition === null ? {} : { definitionOfDone: condition }),
+            by: caller,
+            ...(withItsGive && folded?.messageId != null ? { messageId: folded.messageId } : {}),
+          })
+          if (changing !== undefined) await changing
+        }
+        let closed: { readonly tookBackTheMessage: boolean; readonly endedQuestions: number } | null = null
+        if (held !== null && folded !== undefined && givenByAConversation(folded)) {
+          const endedQuestions = openQuestionsByWork(
+            this.deps.store.routedRequestsOf(row.owner),
+            this.deps.store.questionsRaisedIn(row.owner),
+          ).get(row.piece)?.length ?? 0
+          let entries: readonly WorkPublicationEntry[]
+          let endingLives: readonly (HostedSession | null)[] = []
+          try {
+            const owner = this.workRowTarget(row.owner, 'work_closed')
+            const places = copies.copies.map(({ passer, requestId }) => ({
+              ...this.workRowTarget(passer, 'question_ended_with_its_piece'),
+              requestId,
+            }))
+            endingLives = [owner.session, ...places.map((one) => one.session)]
+            for (const life of endingLives) {
+              if (life !== null && !this.itStoppedUnder(life)) {
+                participants.add(life)
+                life.workRecordings.add(recording)
+              }
+            }
+            entries = await this.deps.work.recordPieceEnding({
+              owner: owner.target,
+              event: { type: 'work_closed', piece: row.piece, by: caller },
+              ending: 'work-closed',
+              copies: places.map(({ target, requestId }) => ({ target, requestId })),
+              recordedWindows: this.recordedWorkWindows(),
+            })
+          } catch (error) {
+            const live = ownerLife !== null && this.slots.get(row.owner)?.session === ownerLife &&
+              !this.launches.closed && !this.itStoppedUnder(ownerLife) ? ownerLife : null
+            throw this.recordWriteFailure(row.owner, 'events', error, live)
+          }
+          this.publishEndedWorkEntries(entries, endingLives)
+          const stillOwned = this.slots.get(row.owner) === ownerSlot &&
+            (ownerLife === null || participants.has(ownerLife))
+          const tookBackTheMessage = stillOwned ? this.takeBackTheHeldMessages(folded, held) : false
+          this.takeBackWhatALaterFactMadeFalse(folded, 'closed')
+          closed = { tookBackTheMessage, endedQuestions }
+        }
+        if (input.on !== null) this.reconcileWork(new Set([row.owner]))
+        this.theWorldMoved('work')
+        if (ownerLife !== null && this.slots.get(row.owner)?.session === ownerLife &&
+            !this.launches.closed && !this.itStoppedUnder(ownerLife))
+          this.publishStateIfChanged(ownerLife)
+        if (input.brief !== null && folded !== undefined && givenByAConversation(folded)) {
+          this.noteWhatItGave(caller, {
+            piece: folded.piece, label: folded.label, as: 'rebriefed', to: folded.owner,
+            title: input.title ?? folded.title, brief: input.brief,
+          })
+        }
+        prepared = { row, condition, folded, role, rows, queued, withItsGive, itsTurn, closed }
+        return null
+      },
+      () => undefined,
+    )
+    const callerLife = this.slots.get(caller)?.session ?? null
+    if (callerLife !== null && !this.itStoppedUnder(callerLife)) {
+      participants.add(callerLife)
+      callerLife.workRecordings.add(recording)
     }
-    if (row === null) return notFound
-    const itsGiver = row.givenBy !== null && this.theIdsItStandsFor(caller).includes(row.givenBy)
-    const itsOwner = row.owner === caller
-    const root = row.parent === null
-    // ⛔ **One answer for a piece that does not exist and one the caller may not touch.**
-    if (root ? !itsOwner : !itsGiver && !itsOwner) return notFound
-    const named = { piece: row.piece, label: row.label }
-    const condition = input.definitionOfDone ?? null
-    const revises = input.brief !== null || condition !== null
-    const rebriefs = input.brief !== null
-    const keeps = input.resources.length > 0
-    // ⚑ **D-023 · R2 — a new brief and a close are about a piece one conversation gives another**:
-    // a root's owner keeps what it made on it, as any owner does (R1).
-    if (root && (rebriefs || input.close)) return refused('that-is-your-own-work', named)
-    // ⚑ **D-016 · commit 6 · R5 — a piece a person gave (a root, or work its owner took on) is named
-    // by its owner**; any other by the one that gave it.
-    const aTitleOnlyItsGiverGives = input.title !== null && !itsGiver && row.givenBy !== null
-    // ⚑ **Read once**, and only when an act on a given piece turns on where it stands — 🔴 **F090 ·
-    // a title only its giver gives among them**: refused either way, and on a piece that has ended
-    // the refusal says how it ended.
-    const aRootOrNothingButATitle =
-      root || (input.status === null && !revises && !input.close && !keeps)
-    const folded =
-      aRootOrNothingButATitle && !aTitleOnlyItsGiverGives
-        ? undefined
-        : this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
-    // 🔴 **F090 · a piece that has ended answers with how it ended, FIRST, whatever was asked** —
-    // before whose act it would be. ⛔ Asked after the giver's acts, the owner of an answered piece
-    // was told it may ask about it, set its status line, keep files for it or hand it back: each
-    // refused on a piece that has ended. ⚑ A title its namer gives is the one change an ended piece
-    // takes, and reads nothing here.
-    if (folded !== undefined && !TASK_IS_OPEN[folded.state]) {
-      // ⚑ **F059 — how it ended, when and by whom**, as `reply_to_parent`'s refusal says it.
-      const endedBy = folded.endedBy
-      return {
-        ok: false,
-        rail: 'that-piece-has-ended',
-        detail: {
-          ...named,
-          state: folded.state,
-          ...(folded.endedAt === null ? {} : { at: folded.endedAt }),
-          ...(endedBy === null
-            ? {}
-            : this.theIdsItStandsFor(caller).includes(endedBy)
-              ? { endedByYou: true as const }
-              : { called: this.whatToCallTheConversation(endedBy) }),
-          // ⚑ The title's rule above (D-016 · commit 6 · R5): its giver, or a person's piece's owner.
-          yoursToRetitle: itsGiver || row.givenBy === null,
-        },
-        readAt: this.now(),
-      }
+    try {
+      const refusal = await recording
+      if (refusal !== null) return refusal
+    } finally {
+      for (const life of participants) life.workRecordings.delete(recording)
     }
-    // ⚑ **…and on a piece that is open, whose act it is** — the giver's acts, said with what its
-    // owner may do instead, which an open piece takes.
-    if (aTitleOnlyItsGiverGives) {
-      return refused('the-giver-names-a-piece', named)
-    }
-    if (
-      (revises && !itsGiver && !(itsOwner && row.givenBy === null)) ||
-      (input.close && !itsGiver)
-    ) {
-      return refused('the-giver-briefs-and-closes-a-piece', named)
-    }
-    // ⚑ **What a wait is on is checked before anything is written**, and after an ended piece and
-    // whose act it is: a wait names something that will end it, and that something is still open.
-    let waitsOn: WaitOn | null = null
-    if (input.on !== null) {
-      const read = this.whatAWaitIsOn(input.on, row, caller)
-      if (!read.ok) return refused('malformed-request', { problems: [read.problem] })
-      waitsOn = read.on
-    }
-    // ⛔ **A new brief and a close are about the piece's life**, and its opening row is unreadable.
-    if (!root && (revises || input.close) && folded === undefined) return notFound
-    // 🔴 **D-022 · R1 — a new brief of a piece whose give still waits rides that give**: its send
-    // reads the newest brief, so nothing of its own is queued. ⚑ Asked here, before anything is
-    // written, and this call's writes follow in the same tick — no handover can begin between the
-    // question and the row.
-    const withItsGive = rebriefs && folded !== undefined && this.itsGiveStillWaits(folded)
-    // ⛔ A piece queued at a service is changed in its ledger alone: the service is neither started
-    // nor told, and its brief, its files and its close go with it when its turn comes.
-    const queued = folded !== undefined && this.queuedAtAService(folded)
-    // ⛔ **…and its owner takes the row now**: a launch in flight takes it only once it lands
-    // ({@link writeIntoItsLedger}), after its start may already have handed the give over with the
-    // brief before — close's and take back's word for a launch in flight; the identical call acts
-    // once it lands.
-    const owning = this.slots.get(row.owner)
-    if (withItsGive && owning !== undefined && owning.session === null) {
-      return onItsWayOut(owning) ? notFound : refused('that-conversation-has-not-started', named)
-    }
-    // ⚑ **A close asks what a take-back asks, in its order**, before anything is written — and, at
-    // a service, reads the turn working on the piece, asked to stop once it is closed.
-    let held: TheHeldMessagesCarrying | null = null
-    let itsTurn: TheTurnOnAPiece | null = null
-    if (input.close && folded !== undefined && queued) {
-      const stands = this.whereTheQueuedPieceStands(folded)
-      if (!stands.ok) return refused(stands.because, named)
-      held = stands.held
-    } else if (input.close && folded !== undefined) {
-      const stands = this.whereItsHolderStands(folded, by)
-      if (!stands.ok) {
-        return stands.because === 'out-of-its-reach' ? notFound : refused(stands.because, named)
-      }
-      held = stands.held
-      itsTurn = this.theTurnOnThePieceItIsOn(folded, stands.held.session)
-    }
-    // ⚑ The copies passed up of its questions, which end with a close: read before anything is
-    // written.
-    const copies =
-      input.close && held !== null
-        ? this.theCopiesToEnd(row.owner, row.piece)
-        : ({ ok: true, copies: [] } as const)
-    if (!copies.ok)
-      return { ok: false, rail: copies.because, detail: { ...named, ...copies.detail } }
-    // ⚑ **R2 · the files, read, hashed and kept — the last thing that can refuse.**
-    const kept = this.keptFor(caller, input.resources)
-    if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
-
-    if (input.title !== null) {
-      this.writeIntoItsLedger(row.owner, {
-        type: 'work_retitled',
-        piece: row.piece,
-        title: input.title,
-        by: caller,
-      })
-    }
-    if (input.status !== null) {
-      this.writeIntoItsLedger(row.owner, {
-        type: 'work_status_set',
-        piece: row.piece,
-        line: input.status,
-        by: caller,
-        ...(waitsOn === null ? {} : { waiting: true, on: waitsOn }),
-      })
-    }
-    // ⚑ **R2 · their rows, in one transaction, with no ledger row of their own** (D-016 · R3): an
-    // input when its giver hands it over, and what was made when its owner keeps it. ⚑ **D-026 ·
-    // every window is told**, on `runtime:states`, once they are down.
-    const role: ResourceRole = itsGiver ? 'input' : 'made'
-    const at = this.now()
-    const rows =
-      kept.files.length === 0
-        ? []
-        : this.deps.store.atomically(() =>
-            kept.files.map((file) =>
-              this.deps.store.addResource(
-                {
-                  piece: named.piece,
-                  role,
-                  title: file.title,
-                  summary: null,
-                  name: file.name,
-                  sha256: file.sha256,
-                  bytes: file.bytes.length,
-                  addedBy: caller,
-                },
-                at,
-              ),
-            ),
-          )
-    if (revises) {
-      this.writeIntoItsLedger(row.owner, {
-        type: 'work_rebriefed',
-        piece: row.piece,
-        ...(input.brief === null ? {} : { brief: input.brief }),
-        ...(condition === null ? {} : { definitionOfDone: condition }),
-        by: caller,
-        // ⚑ **D-022 · R1 — the held give it rides**, said once, as the row is written.
-        ...(withItsGive && folded?.messageId != null ? { messageId: folded.messageId } : {}),
-      })
-    }
-    let closed: { readonly tookBackTheMessage: boolean; readonly endedQuestions: number } | null =
-      null
-    // ⚑ Only its giver closes a piece, so `folded` was given by a conversation: the guard narrows.
-    if (held !== null && folded !== undefined && givenByAConversation(folded)) {
-      // 🔴 **591 · the owner's questions about it end with it**, counted before the row that ends
-      // them — take back's count exactly.
-      const endedQuestions =
-        openQuestionsByWork(
-          this.deps.store.routedRequestsOf(row.owner),
-          this.deps.store.questionsRaisedIn(row.owner),
-        ).get(row.piece)?.length ?? 0
-      this.endThePiece(
-        row.owner,
-        { type: 'work_closed', piece: row.piece, by: caller },
-        'work-closed',
-        copies.copies,
-      )
-      // ⛔ **After `work_closed`, never before** — see this method's docblock.
-      const tookBackTheMessage = this.takeBackTheHeldMessages(folded, held)
-      // 🔴 **703 · what its giver still holds about it is false now.**
-      this.takeBackWhatALaterFactMadeFalse(folded, 'closed')
-      closed = { tookBackTheMessage, endedQuestions }
-    }
-    if (input.on !== null) this.reconcileWork(new Set([row.owner]))
-    this.theWorldMoved('work')
-    const live = this.slots.get(row.owner)?.session ?? null
-    if (live !== null) this.publishStateIfChanged(live)
-
+    const { row, condition, folded, role, rows, queued, withItsGive, itsTurn, closed } = prepared
     // ⚑ **The piece as it now stands**, for the words that tell its owner.
     const title = input.title ?? folded?.title ?? row.title
     let told: Told<NewBriefDelivery> | null = null
@@ -25696,16 +25768,6 @@ export class RuntimeHost implements LiveHost {
         title: input.title ?? folded.title,
         ...(condition === null ? {} : { definitionOfDone: condition }),
       }
-      // 🔴 **D-047 · its giver keeps the brief it gave, whole, in its own ledger** — before the
-      // words go, so the row is down before this call answers.
-      this.noteWhatItGave(caller, {
-        piece: folded.piece,
-        label: folded.label,
-        as: 'rebriefed',
-        to: folded.owner,
-        title: rebriefed.title,
-        brief: input.brief,
-      })
       told = queued
         ? { delivery: 'with-its-give' }
         : await this.tellItsOwnerItsNewBrief(rebriefed, input.brief, by, withItsGive)
@@ -28429,6 +28491,14 @@ export class RuntimeHost implements LiveHost {
     return handed
   }
 
+  private joinWorkRecordings(session: HostedSession): Promise<void> | undefined {
+    if (session.workRecordings.size === 0) return
+    return (async () => {
+      while (session.workRecordings.size > 0)
+        await Promise.allSettled([...session.workRecordings])
+    })()
+  }
+
   /**
    * ⚑ **Answers whether it ended what it took WITHOUT starting a turn** (670) — see
    * {@link flushQueued}, which is the only reader. ⛔ `false` when a turn started, or when what it
@@ -28451,9 +28521,15 @@ export class RuntimeHost implements LiveHost {
     // ⛔ **Oldest first, and order is a fact** (394 §5). Ledger order is arrival order is delivery
     // order; a question that arrives while an earlier message is still waiting goes after it, and
     // `mailboxOf` derives that same order from the ledger so it can be read rather than assumed.
+    const beforeTaking = this.joinWorkRecordings(session)
+    if (beforeTaking !== undefined) await beforeTaking
+    if (this.launches.closed || this.itStoppedUnder(session)) return false
     const took = this.theTurnItTakes(session, onlyAPersons)
     if (took.length === 0) return false
     const checked = await Promise.all(took.map((queued) => this.readyToGo(session, queued)))
+    const afterChecks = this.joinWorkRecordings(session)
+    if (afterChecks !== undefined) await afterChecks
+    if (this.launches.closed || this.itStoppedUnder(session)) return false
     // ⚑ **Still held once every check is back**: one message's await is another's window, and a
     // take-back can land in it ({@link theNoticesItWillStillRead}).
     let going = took.flatMap((queued, at) => {
@@ -28498,6 +28574,9 @@ export class RuntimeHost implements LiveHost {
       // `runFlush` returns its promise, so it is non-null at every await in this method.
       // ⚑ A cut turn's continuation is asked again after the last wait, before anything is handed
       // over ({@link letGoOfAContinuationNotForThisLife}).
+      const beforeHanding = this.joinWorkRecordings(session)
+      if (beforeHanding !== undefined) await beforeHanding
+      if (this.launches.closed || this.itStoppedUnder(session)) return false
       this.dropObsoleteReconciliationNotices(session)
       this.letGoOfAContinuationNotForThisLife(session)
       going = going.filter(({ queued }) => this.holdsQueued(session, queued))
@@ -29464,7 +29543,7 @@ export class RuntimeHost implements LiveHost {
         // Publish each prefix before asking for the next stopped provider's facts.
         for (const entry of recorded.entries) {
           const session = entry.sessionId === input.sessionId ? sourceSession : targetSession
-          const showing = this.publishMoveDecisionEntry(entry, session)
+          const showing = this.publishWorkEntryAtFrontier(entry, session)
           if (showing !== undefined) await showing
         }
         if (recorded.queued !== null) {
@@ -29525,7 +29604,7 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private publishMoveDecisionEntry(
+  private publishWorkEntryAtFrontier(
     entry: RuntimeEventMessage,
     session: HostedSession | null,
   ): Promise<void> | undefined {
