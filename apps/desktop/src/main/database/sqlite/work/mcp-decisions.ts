@@ -8,6 +8,7 @@ import type {
 import type { ActedBy } from '../../../../shared/who-did-it'
 import type { McpAskerRecording, WorkCommands } from '../../work'
 import { mcpAddressKey } from './mcp-address'
+import { createRecordedWorkProjection } from './recorded-window'
 
 class AskerIsStarting extends Error {}
 
@@ -43,11 +44,12 @@ export function createSqliteMcpDecisionCommands(
     store.mcpServerRequestsWaiting().some((one) => one.requested.requestId === requestId)
 
   return {
-    async recordMcpApproval({ waiting, offered, by, asker }) {
+    async recordMcpApproval({ waiting, offered, by, asker, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
       const asked = waiting.requested
       const reach = asked.whoGetsIt === 'everyone' ? 'everyone' : 'restricted'
       try {
-        return store.atomically(() => {
+        const done = store.atomically(() => {
           if (!stillWaiting(asked.requestId)) return { is: 'gone' as const }
           const there = store
             .externalMcpServers()
@@ -80,15 +82,19 @@ export function createSqliteMcpDecisionCommands(
           if (entry === null) throw new AskerIsStarting()
           return { is: 'approved' as const, row, granted: grants?.granted ?? null, notGiven, entry }
         })
+        return done.is === 'approved' ? { ...done,
+          entry: project(done.entry),
+        } : done
       } catch (error) {
         if (error instanceof AskerIsStarting) return { is: 'starting' }
         throw error
       }
     },
 
-    async recordMcpSettlement({ waiting, ending, by, said, asker }) {
+    async recordMcpSettlement({ waiting, ending, by, said, asker, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
       const { requestId, name } = waiting.requested
-      return store.atomically(() => {
+      const done = store.atomically(() => {
         if (!stillWaiting(requestId)) return { is: 'gone' as const }
         const takenDown =
           ending !== 'superseded' &&
@@ -106,6 +112,9 @@ export function createSqliteMcpDecisionCommands(
         )
         return entry === null ? { is: 'starting' as const } : { is: 'settled' as const, as, entry }
       })
+      return done.is === 'settled' ? { ...done,
+        entry: project(done.entry),
+      } : done
     },
   }
 }
