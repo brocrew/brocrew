@@ -7,7 +7,6 @@ import type {
 } from '../../../../shared/mcp-server-requests'
 import type { ActedBy } from '../../../../shared/who-did-it'
 import type { McpAskerRecording, WorkCommands } from '../../work'
-import { WorkRecordIsNotWritten } from '../../work'
 import { mcpAddressKey } from './mcp-address'
 
 class AskerIsStarting extends Error {}
@@ -23,7 +22,6 @@ function appendSettlement(
   now: () => number,
 ): RuntimeEventMessage | null {
   if (asker.is === 'starting') return null
-  if (asker.is === 'unrecorded') throw new WorkRecordIsNotWritten(asker.failure)
   const event: McpServerRequestSettledEvent = {
     type: 'mcp_server_request_settled',
     requestId,

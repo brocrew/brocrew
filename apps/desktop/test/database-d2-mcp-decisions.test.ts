@@ -5,7 +5,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { McpAskerRecording } from '../src/main/database/work'
-import { WorkRecordIsNotWritten } from '../src/main/database/work'
 import { createSqliteMcpDecisionCommands } from '../src/main/database/sqlite/work/mcp-decisions'
 import type { McpServerRequestWaiting } from '../src/shared/mcp-server-requests'
 
@@ -82,11 +81,21 @@ describe('MCP decisions through whole async database commands', () => {
     }
   })
 
-  it('retains the distinct unrecorded-asker error and rolls back registry writes', async () => {
-    await expect(approve({ is: 'unrecorded', failure: 'fictional disk failure' }))
-      .rejects.toBeInstanceOf(WorkRecordIsNotWritten)
-    expect(store.externalMcpServers()).toEqual([])
-    expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+  it.each(['approval', 'settlement'] as const)('attempts its own %s after an unrelated earlier native write failed', async (operation) => {
+    database.exec(`CREATE TRIGGER fictional_earlier_failure BEFORE INSERT ON events
+      WHEN NEW.type = 'work_retitled'
+      BEGIN SELECT RAISE(ABORT, 'fictional earlier write failure'); END`)
+    expect(() => store.atomically(() => store.append('owner', 1, {
+      type: 'work_retitled', piece: store.rootOf('owner')!.piece, title: 'Earlier', by: 'owner',
+    }, 15))).toThrow('fictional earlier write failure')
+    if (operation === 'approval') {
+      expect(await approve()).toMatchObject({ is: 'approved' })
+      expect(store.externalMcpServers()).toHaveLength(1)
+    } else {
+      expect(await settle()).toMatchObject({ is: 'settled', as: 'refused' })
+      expect(store.externalMcpServers()).toEqual([])
+    }
+    expect(store.mcpServerRequestsWaiting()).toEqual([])
   })
 
   it('rolls back actual registration and grants if the settlement insert fails', async () => {
