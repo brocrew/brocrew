@@ -273,7 +273,7 @@ describe('core-supplied retry endings across old and current recordings', () => 
           expect(original.text).toBe(expected)
           expect(original.signIn?.state).toBe(state)
           expect(original.signIn?.details).toEqual([error.message, `turn ${ending}`])
-          const page = host.latestHistory(id)
+          const page = await host.latestHistory(id)
           expect(page.entries.map((row) => [row.ordinal, row.at])).toEqual([
             [0, 1000],
             [1, 1001],

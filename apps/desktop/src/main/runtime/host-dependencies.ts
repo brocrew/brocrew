@@ -1,3 +1,9 @@
+import type {
+  LedgerDigest,
+  LedgerHistoryPages,
+  LedgerPages,
+  SessionCatalogue,
+} from '../database'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type { FilesLibraryWindows } from '../db/files-library-windows'
 import type { TeamProfileGraphWindows } from '../db/team-profile-graph-windows'
@@ -60,6 +66,10 @@ import type { KeptCuts } from '../turns-the-app-cut-file'
 
 /** The seams the host is built on — all injected, so the whole host runs against `FakeRuntime`. */
 export interface RuntimeHostDeps {
+  readonly digest: LedgerDigest
+  readonly catalogue: SessionCatalogue
+  readonly ledger: LedgerPages
+  readonly historyPages: LedgerHistoryPages
   prepareSharedSkills?: () => Promise<void>
   beforeSkillDiscovery?: () => Promise<void>
   sharedSkillsRoot?: () => Promise<string>
