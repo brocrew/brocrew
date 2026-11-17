@@ -34808,7 +34808,7 @@ export class RuntimeHost implements LiveHost {
    */
   async turnAsSent(sessionId: string, ordinal: number): Promise<TurnAsSent> {
     try {
-      return await this.readTurnAsSent(sessionId, ordinal)
+      return await this.ownReadCommand(() => this.readTurnAsSent(sessionId, ordinal))
     } catch (error) {
       return { found: false, why: `The provider’s record could not be read: ${String(error)}` }
     }
