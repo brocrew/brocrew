@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { AppDatabase } from '../lifecycle/connection'
 import type { WorkspaceSkillCatalogue } from '../../workspace'
 import {
-  type SkillDraft,
+  SkillDraft,
   SkillOrigin,
   SkillRelease,
   SkillRequirement,
