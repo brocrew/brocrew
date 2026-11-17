@@ -40535,18 +40535,19 @@ export class RuntimeHost implements LiveHost {
     arrived: Promise<void>,
     starting: SessionSlot | undefined,
     landed?: () => void,
-  ): void {
-    void arrived.then(() => {
+  ): Promise<void> {
+    const pending = arrived.then(() => {
+      let deferred: Promise<void> | undefined
       const participants = new Set<HostedSession>()
       const recording: Promise<void> = this.deps.databaseCompletions.accept(
         async () => {
           const slot = this.slots.get(conversation)
           if (!this.repairingStartup && this.startupRepairs.has(conversation)) {
-            this.deferWorkChange(conversation, event, this.settleBeforeUse(conversation), undefined, landed)
+            deferred = this.deferWorkChange(conversation, event, this.settleBeforeUse(conversation), undefined, landed)
             return
           }
           if (slot !== undefined && slot.session === null && slot !== starting) {
-            this.deferWorkChange(conversation, event, slot.arrived, slot, landed)
+            deferred = this.deferWorkChange(conversation, event, slot.arrived, slot, landed)
             return
           }
           const life = slot?.session ?? null
@@ -40562,11 +40563,19 @@ export class RuntimeHost implements LiveHost {
       )
       return recording.finally(() => {
         for (const life of participants) life.workRecordings.delete(recording)
+        // A fresh arrival waits outside the frontend turn, still owned by this obligation.
+        return deferred
       })
     }).catch((error: unknown) => {
       if (!(error instanceof RecordWriteFailed))
         console.warn(`runtime host could not write into ${conversation}: ${errorMessage(error)}`)
     })
+    this.workCommandsInFlight.add(pending)
+    void pending.then(
+      () => this.workCommandsInFlight.delete(pending),
+      () => this.workCommandsInFlight.delete(pending),
+    )
+    return pending
   }
 
   private recordWorkChangeNow(

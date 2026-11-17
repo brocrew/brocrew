@@ -69,6 +69,93 @@ describe('deferred work rows bind the writer that actually arrives', () => {
     return { entered, ack, write }
   }
 
+  it.each([false, true])('owns a deferred repair through quit before writer seal (native rejects=%s)', async (fails) => {
+    const repair = world.gate()
+    const repairing = host as unknown as {
+      startupRepairs: Set<string>
+      settleBeforeUse(conversation: string): Promise<void>
+    }
+    repairing.startupRepairs.add(owner)
+    vi.spyOn(repairing, 'settleBeforeUse').mockReturnValue(repair.promise)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    if (fails)
+      world.db.exec(`CREATE TRIGGER fictional_deferred_quit_failure BEFORE INSERT ON events
+        WHEN NEW.type = 'message_unqueued'
+        BEGIN SELECT RAISE(ABORT, 'fictional deferred quit failure'); END`)
+    let landed = false
+    let closed = false
+    let quitting: Promise<void> | undefined
+    try {
+      await cancelInItsPrefix(() => { landed = true })
+      quitting = host.closeAll().then(async () => {
+        await world.closeDatabase()
+        closed = true
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(world.db.open).toBe(true)
+      expect(landed).toBe(false)
+      expect(endings()).toEqual([])
+      repairing.startupRepairs.delete(owner)
+      repair.release()
+      await quitting
+      expect(closed).toBe(true)
+      host = await world.restart()
+      expect(endings()).toEqual(fails ? [] : [event])
+      expect(landed).toBe(!fails)
+      if (fails) {
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('fictional deferred quit failure'))
+        expect(world.store.messagesWaitingIn(owner).map((row) => row.messageId)).toEqual([messageId])
+      } else expect(world.store.messagesWaitingIn(owner)).toEqual([])
+    } finally {
+      repairing.startupRepairs.delete(owner)
+      repair.release()
+      await Promise.allSettled(quitting === undefined ? [] : [quitting])
+    }
+  })
+
+  it('joins a recursively deferred repair after its first frontend turn has released', async () => {
+    const first = world.gate()
+    const second = world.gate()
+    const repairing = host as unknown as {
+      startupRepairs: Set<string>
+      settleBeforeUse(conversation: string): Promise<void>
+    }
+    repairing.startupRepairs.add(owner)
+    const settle = vi.spyOn(repairing, 'settleBeforeUse')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValue(second.promise)
+    let landed = false
+    let closed = false
+    let quitting: Promise<void> | undefined
+    try {
+      await cancelInItsPrefix(() => { landed = true })
+      first.release()
+      await vi.waitFor(() => expect(settle).toHaveBeenCalledTimes(2))
+      quitting = host.closeAll().then(async () => {
+        await world.closeDatabase()
+        closed = true
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      // The next deferred wait is not a database turn; independent accepted work still completes.
+      expect(await world.database.completions.accept(async () => world.db.open, () => undefined)).toBe(true)
+      expect(closed).toBe(false)
+      expect(landed).toBe(false)
+      expect(endings()).toEqual([])
+      repairing.startupRepairs.delete(owner)
+      second.release()
+      await quitting
+      host = await world.restart()
+      expect(endings()).toEqual([event])
+      expect(landed).toBe(true)
+    } finally {
+      repairing.startupRepairs.delete(owner)
+      first.release()
+      second.release()
+      await Promise.allSettled(quitting === undefined ? [] : [quitting])
+    }
+  })
+
   it('uses the arrived live ordinal and ACK without sending a restored cancelled message', async () => {
     const { start, resuming } = beginStart()
     const held = holdNativeEnding()
