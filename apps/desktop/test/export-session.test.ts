@@ -205,6 +205,37 @@ describe('exporting a session', () => {
     }
   })
 
+  it('joins a failed export lookup without turning its completed read failure into a shutdown failure', async () => {
+    const sessionId = await archivedSession()
+    const cause = new Error('fictional export lookup failed during quit')
+    let reject!: (cause: unknown) => void
+    const pending = new Promise<string | null>((_resolve, no) => { reject = no })
+    const host = buildHost({ nativeTranscriptPath: () => pending })
+    const exporting = host.exportSession({ sessionId, exportKind: 'bundle' })
+    const rejected = expect(exporting).rejects.toBe(cause)
+    let closed = false
+    const closing = host.closeAll()
+    void closing.then(
+      () => { closed = true },
+      () => { closed = true },
+    )
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(db.open).toBe(true)
+      expect(existsSync(join(dir, 'exports'))).toBe(false)
+      reject(cause)
+      await rejected
+      await closing
+      expect(closed).toBe(true)
+      expect(db.open).toBe(true)
+      expect(existsSync(join(dir, 'exports'))).toBe(false)
+    } finally {
+      reject(cause)
+      await Promise.allSettled([exporting, rejected, closing])
+    }
+  })
+
   it('writes back the very bytes the provider wrote', async () => {
     // The round trip: the provider's file → an export, unchanged. Not "equivalent JSON" — the same
     // bytes, key order and whitespace included.
