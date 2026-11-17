@@ -1,3 +1,4 @@
+import { composeSqliteHostDatabase } from '../../src/main/database/sqlite/host-composition'
 import { neutralHostDeps } from '../lib/host-fixture'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -114,6 +115,26 @@ export function mcpRequestWorld() {
   applyMigrations(db, migrations)
   let store = createSessionStore(db, () => clock++)
   const hosts: RuntimeHost[] = []
+  const modules = new Map<
+    typeof db,
+    { database: ReturnType<typeof composeSqliteHostDatabase>; hosts: RuntimeHost[] }
+  >()
+  function admittedModule() {
+    let entry = modules.get(db)
+    if (entry !== undefined) return entry
+    const boundHosts: RuntimeHost[] = []
+    const database = composeSqliteHostDatabase(db, store, folder, () => clock++, {
+      startEventRetention() {
+        throw new Error('this MCP fixture does not start retention')
+      },
+      async drainReaders() {
+        await Promise.all(boundHosts.map((host) => host.closeAll()))
+      },
+    })
+    entry = { database, hosts: boundHosts }
+    modules.set(db, entry)
+    return entry
+  }
   const oldDatabases: (typeof db)[] = []
   const servers: Awaited<ReturnType<typeof mcpRequestServer>>[] = []
   const releases: (() => void)[] = []
@@ -140,6 +161,9 @@ export function mcpRequestWorld() {
     },
     get store() {
       return store
+    },
+    get database() {
+      return admittedModule().database
     },
     gate() {
       const gate = deferred()
@@ -195,7 +219,10 @@ export function mcpRequestWorld() {
           return this.note('resume', options, () => super.resume(ref, options))
         }
       }
+      const module = admittedModule()
       const host = new RuntimeHost({
+        ...module.database,
+        databaseCompletions: module.database.completions,
         store,
         archived: archivedConversationsIn(db),
         ...neutralHostDeps(() => folder),
@@ -218,6 +245,7 @@ export function mcpRequestWorld() {
         }),
       })
       hosts.push(host)
+      module.hosts.push(host)
       return host
     },
     open(host: RuntimeHost, profile = 'writer', approvalMode: 'ask' | 'auto' = 'auto') {
@@ -237,9 +265,17 @@ export function mcpRequestWorld() {
       store = createSessionStore(db, () => clock++)
       return world.host()
     },
+    async closeDatabase() {
+      const module = modules.get(db)
+      if (module !== undefined) {
+        await module.database.completions.seal()
+        await module.database.lifecycle.close()
+        modules.delete(db)
+      } else if (db.open) db.close()
+    },
     async restart() {
       for (const host of hosts.splice(0)) await host.closeAll()
-      db.close()
+      await world.closeDatabase()
       db = openDatabase(join(folder, 'fixture.sqlite'))
       applyMigrations(db, migrations)
       store = createSessionStore(db, () => clock++)
@@ -252,8 +288,14 @@ export function mcpRequestWorld() {
       world.startFailure = null
       for (const host of hosts) await host.closeAll()
       for (const server of servers) await server.close()
-      db.close()
-      oldDatabases.forEach((old) => old.close())
+      for (const connection of [db, ...oldDatabases]) {
+        const module = modules.get(connection)
+        if (module !== undefined) {
+          await module.database.completions.seal()
+          await module.database.lifecycle.close()
+        } else if (connection.open) connection.close()
+      }
+      modules.clear()
       rmSync(folder, { recursive: true, force: true })
       rmSync(work, { recursive: true, force: true })
     },
