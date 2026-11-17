@@ -13,7 +13,7 @@ import { privateChild } from '../src/main/plugins/node-host-files'
 import { liveGroupMembers } from '../resources/plugin-host/process-groups.mjs'
 import { verifyChromeUiArchive } from './chrome-ui-archive'
 import { repoListFor } from '../test/plugin-repo-list-fixtures'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 
 async function wait<T>(read: () => Promise<T>): Promise<T> {
   for (let i = 0; i < 300; i++) {
