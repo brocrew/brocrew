@@ -36,8 +36,9 @@ export function createSqliteWorkResourceCommands(store: SessionStore): ResourceC
       return store.atomically(() => resources.map((resource) => store.addResource(resource, at)))
     },
 
-    async recordWorkReply({ conversation, ordinal, at, resources, reply, resultIndex, copies }) {
+    async recordWorkReply({ conversation, minimumOrdinal, at, resources, reply, resultIndex, copies }) {
       return store.atomically(() => {
+        const ordinal = Math.max(minimumOrdinal, store.nextOrdinal(conversation))
         const rows = resources.map((resource) => store.addResource(resource, at))
         const event: WorkRepliedEvent = {
           ...reply,
