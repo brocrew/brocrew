@@ -141,8 +141,6 @@ export interface RecordPersonalWorkInput {
   readonly work: Pick<TakenPersonalWork, 'piece' | 'title' | 'brief' | 'definitionOfDone' | 'inputs'>
   readonly messageId: string | null
   readonly minimumOrdinal: number
-  readonly rootAt: number
-  readonly at: number
 }
 
 export interface RecordedPersonalWork {

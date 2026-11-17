@@ -13,7 +13,7 @@ export function createSqliteWorkCommands(
   return {
     ...createSqliteMoveCommands(store),
     ...createSqliteWorkResourceCommands(store, now),
-    ...createSqlitePersonalWorkCommands(store),
+    ...createSqlitePersonalWorkCommands(store, now),
     ...createSqliteMcpDecisionCommands(store, now),
     ...createSqliteWorkUpdateCommand(store, now),
   }
