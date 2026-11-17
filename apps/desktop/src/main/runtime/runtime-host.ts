@@ -29326,10 +29326,17 @@ export class RuntimeHost implements LiveHost {
     this.theWorldMoved('work')
   }
 
-  async decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {
+  decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {
+    return this.ownWorkCommand(() => this.decideMoveRequestOwned(input, by))
+  }
+
+  private async decideMoveRequestOwned(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {
     if (!aPersonIsAsking(by) || sessionSpeakingAs(by) !== null)
       return { outcome: 'refused', reason: MOVE_WORDS.personOnly }
-    const sourceRecord = this.deps.store.recordedOne(input.sessionId)
+    const sourceRecord = await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.recordedOne(input.sessionId),
+      () => undefined,
+    )
     if (sourceRecord === null || sourceRecord.restoredFromBundle || sourceRecord.foundInUserHome)
       return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
     if (this.startupRepairs.has(input.sessionId)) await this.settleBeforeUse(input.sessionId)
@@ -29368,10 +29375,12 @@ export class RuntimeHost implements LiveHost {
       )
     )
       return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
-    const original = originalMoveRequest(
-      this.deps.store,
-      input.sessionId,
-      offer.sourceTurnId ?? offer.sourceOrdinal,
+    const original = await this.deps.databaseCompletions.accept(
+      () => this.deps.work.originalMoveRequest({
+        sessionId: input.sessionId,
+        turn: offer.sourceTurnId ?? offer.sourceOrdinal,
+      }),
+      () => undefined,
     )
     if (original === null) return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
     if (this.runsNow(offer.destination)) {
@@ -29388,7 +29397,10 @@ export class RuntimeHost implements LiveHost {
       }
     }
     if (this.startupRepairs.has(offer.destination)) await this.settleBeforeUse(offer.destination)
-    const target = this.deps.store.recordedOne(offer.destination)!
+    const target = (await this.deps.databaseCompletions.accept(
+      () => this.deps.catalogue.recordedOne(offer.destination),
+      () => undefined,
+    ))!
     const handed = await recheckHandedPaths(original.event.attachments ?? [], target.cwd)
     if ('refusal' in handed) return { outcome: 'refused', reason: handed.refusal }
     if (

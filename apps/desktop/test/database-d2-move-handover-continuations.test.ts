@@ -14,7 +14,8 @@ describe('a moved request dispatches only after its strict native handover recei
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    world.turnWait = world.gate().promise
+    const turn = world.gate()
+    world.turnWait = turn.promise
     host = world.host()
     source = await world.open(host, 'source')
     target = await world.open(host, 'target')
@@ -29,6 +30,8 @@ describe('a moved request dispatches only after its strict native handover recei
     )
     if (!raised.ok) throw new Error(raised.refusal.reason)
     requestId = raised.question
+    world.turnWait = null
+    turn.release()
   })
 
   afterEach(async () => {
@@ -54,6 +57,74 @@ describe('a moved request dispatches only after its strict native handover recei
     })
     return { entered, acknowledged }
   }
+
+  it('waits for the original-request read before committing or queuing a move', async () => {
+    const entered = world.gate()
+    const released = world.gate()
+    const read = world.database.work.originalMoveRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'originalMoveRequest').mockImplementationOnce(async (input) => {
+      const result = await read(input)
+      entered.release()
+      await released.promise
+      return result
+    })
+    const deciding = move()
+    try {
+      await entered.promise
+      expect(world.store.theDecisionOn(source, requestId)).toBeNull()
+      expect(world.store.messagesWaitingIn(target)).toEqual([])
+      expect(sends()).toEqual([])
+      released.release()
+      expect(await deciding).toMatchObject({ outcome: 'moved' })
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+      expect(sends()[0]!.text).toContain(original)
+    } finally {
+      released.release()
+      await Promise.allSettled([deciding])
+    }
+  })
+
+  it('keeps an accepted decision owned while its original-request read is held at quit', async () => {
+    const entered = world.gate()
+    const released = world.gate()
+    const read = world.database.work.originalMoveRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'originalMoveRequest').mockImplementationOnce(async (input) => {
+      const result = await read(input)
+      entered.release()
+      await released.promise
+      return result
+    })
+    const deciding = move()
+    let quitting: Promise<void> | undefined
+    try {
+      await entered.promise
+      let closed = false
+      quitting = host.closeAll().then(async () => {
+        await world.closeDatabase()
+        closed = true
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(world.db.open).toBe(true)
+      released.release()
+      const result = await deciding
+      await quitting
+      expect(world.db.open).toBe(false)
+      host = await world.restart()
+      const decision = world.store.theDecisionOn(source, requestId)
+      if (result.outcome === 'moved') {
+        expect(decision?.movedTo).toMatchObject({ sessionId: target, messageId: result.messageId })
+        expect(world.ledger(target).filter((one) => one.type === 'message_queued')).toHaveLength(1)
+      } else {
+        expect(result.outcome).toBe('refused')
+        expect(decision).toBeNull()
+        expect(world.ledger(target).filter((one) => one.type === 'message_queued')).toEqual([])
+      }
+    } finally {
+      released.release()
+      await Promise.allSettled([deciding, ...(quitting === undefined ? [] : [quitting])])
+    }
+  })
 
   it('does not dispatch or publish handover until its committed native receipt is acknowledged', async () => {
     const held = holdReceipt()

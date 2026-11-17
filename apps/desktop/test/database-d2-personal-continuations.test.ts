@@ -123,6 +123,8 @@ describe('personal work owns its queued decision, native receipt and remaining n
     const held = holdReceipt()
     const taking = take()
     await held.entered.promise
+    world.turnWait = null
+    turn.release()
     let closed = false
     const quitting = host.closeAll().then(async () => {
       await world.closeDatabase()
@@ -164,6 +166,8 @@ describe('personal work owns its queued decision, native receipt and remaining n
     })
     const taking = take()
     await entered.promise
+    world.turnWait = null
+    turn.release()
     let closed = false
     const quitting = host.closeAll().then(async () => {
       await world.closeDatabase()
