@@ -1,4 +1,5 @@
 import type { SessionStore } from '../../../db/session-store'
+import type { ReplacedByEvent } from '../../../../shared/conversation-events'
 import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
 import { openQuestionsByWork } from '../../../../shared/questions'
 import type {
@@ -20,6 +21,7 @@ type OrdinaryChangeEvent =
   | HeldWordEndingEvent
   | QuestionRowEvent
   | AppScheduledWorkEvent
+  | ReplacedByEvent
 
 type OrdinaryChangeResult<Event extends OrdinaryChangeEvent> =
   | {
@@ -39,6 +41,7 @@ export function createSqliteWorkUpdateCommand(
   | 'recordHeldWordEnding'
   | 'recordQuestionRow'
   | 'recordScheduledWork'
+  | 'recordConversationReplacement'
 > {
   function ordinaryChange<Event extends OrdinaryChangeEvent>(
     { owner, event }: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
@@ -79,6 +82,15 @@ export function createSqliteWorkUpdateCommand(
     },
     async recordScheduledWork(input) {
       return ordinaryChange(input)
+    },
+    async recordConversationReplacement({ conversation, replacement }) {
+      const result = ordinaryChange({
+        owner: { conversation, minimumOrdinal: 0, state: 'stopped' },
+        event: { type: 'replaced_by', sessionId: replacement },
+      })
+      return result.is === 'written'
+        ? { is: 'written', entry: result.entry }
+        : { is: 'failed', cause: result.cause }
     },
     async recordWorkUpdate(input) {
       const { owner } = input

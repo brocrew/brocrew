@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { HandedPath } from '../../shared/attachment-contracts'
-import type { QueuedMessageEvent, UnqueuedMessageEvent } from '../../shared/conversation-events'
+import type { QueuedMessageEvent, UnqueuedMessageEvent, ReplacedByEvent } from '../../shared/conversation-events'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
@@ -280,6 +280,18 @@ export type RecordedScheduledWork =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
+export interface RecordConversationReplacementInput {
+  readonly conversation: string
+  readonly replacement: string
+}
+
+export type RecordedConversationReplacement =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: ReplacedByEvent }
+    }
+  | { readonly is: 'failed'; readonly cause: unknown }
+
 export type UpdateWorkEvent = OrdinaryWorkChangeEvent | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
@@ -339,6 +351,7 @@ export interface WorkCommands {
   recordHeldWordEnding(input: RecordHeldWordEndingInput): Promise<RecordedHeldWordEnding>
   recordQuestionRow(input: RecordQuestionRowInput): Promise<RecordedQuestionRow>
   recordScheduledWork(input: RecordScheduledWorkInput): Promise<RecordedScheduledWork>
+  recordConversationReplacement(input: RecordConversationReplacementInput): Promise<RecordedConversationReplacement>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
