@@ -203,6 +203,97 @@ describe('move commands through the async database interface', () => {
     )
   })
 
+  it.each([
+    { failed: TARGET, anySinkAlive: true, lookedUp: [TARGET] },
+    { failed: TARGET, anySinkAlive: false, lookedUp: [TARGET] },
+    { failed: SOURCE, anySinkAlive: true, lookedUp: [TARGET, SOURCE] },
+  ])('stops move publication projection at $failed without losing either committed row (alive=$anySinkAlive)', async ({ failed, anySinkAlive, lookedUp }) => {
+    const cause = new Error(`fictional ${failed} projection failure`)
+    const realRead = store.recordedOne.bind(store)
+    const reads: string[] = []
+    vi.spyOn(store, 'recordedOne').mockImplementation((id) => {
+      if (!database.inTransaction) {
+        reads.push(id)
+        expect(store.messagesWaitingIn(TARGET)).toHaveLength(1)
+        expect(store.theDecisionOn(SOURCE, REQUEST)?.movedTo).toBeDefined()
+        if (id === failed) throw cause
+      }
+      return realRead(id)
+    })
+    const recorded = await commands.recordMovedRequest(input({ recordedWindows: [
+      { conversation: TARGET, mapPresent: true, anySinkAlive },
+      { conversation: SOURCE, mapPresent: true, anySinkAlive: true },
+    ] }))
+    expect(reads).toEqual(lookedUp)
+    expect(recorded.entries.map((entry) => entry.event.type)).toEqual(['message_queued', 'user_decision'])
+    expect(recorded.entries.map((entry) => entry.at)).toEqual([20, 20])
+    const failedAt = failed === TARGET ? 0 : 1
+    const failure = recorded.entries[failedAt]!.recordedWindow
+    expect(failure).toEqual({ is: 'failed', cause })
+    if (failure?.is !== 'failed') throw new Error('the failed provider read was not retained')
+    expect(failure.cause).toBe(cause)
+    if (failedAt === 0) expect(recorded.entries[1]).not.toHaveProperty('recordedWindow')
+    else expect(recorded.entries[0]!.recordedWindow).toEqual({ is: 'ready', provider: 'claude' })
+    expect(store.messagesWaitingIn(TARGET)).toHaveLength(1)
+    expect(store.theDecisionOn(SOURCE, REQUEST)?.movedTo).toEqual(recorded.receipt)
+  })
+
+  it.each([{ recordedWindows: [] }, { recordedWindows: [
+    { conversation: TARGET, mapPresent: false, anySinkAlive: true },
+    { conversation: SOURCE, mapPresent: false, anySinkAlive: true },
+  ] }])('does not project unwatched or explicitly absent move maps', async ({ recordedWindows }) => {
+    const realRead = store.recordedOne.bind(store)
+    const reads: string[] = []
+    vi.spyOn(store, 'recordedOne').mockImplementation((id) => {
+      if (!database.inTransaction) reads.push(id)
+      return realRead(id)
+    })
+    const recorded = await commands.recordMovedRequest(input({ recordedWindows }))
+    expect(reads).toEqual([])
+    expect(recorded.entries).toHaveLength(2)
+    expect(recorded.entries.every((entry) => entry.recordedWindow === undefined)).toBe(true)
+  })
+
+  it('does not prepare move projection facts when its original two-row transaction fails', async () => {
+    const realRead = store.recordedOne.bind(store)
+    const reads: string[] = []
+    vi.spyOn(store, 'recordedOne').mockImplementation((id) => {
+      if (!database.inTransaction) reads.push(id)
+      return realRead(id)
+    })
+    database.exec(`CREATE TRIGGER fictional_move_projection_failure BEFORE INSERT ON events
+      WHEN NEW.type = 'user_decision' AND NEW.session_id = 'source'
+      BEGIN SELECT RAISE(ABORT, 'fictional move projection write failure'); END`)
+    await expect(commands.recordMovedRequest(input({ recordedWindows: [
+      { conversation: TARGET, mapPresent: true, anySinkAlive: true },
+      { conversation: SOURCE, mapPresent: true, anySinkAlive: true },
+    ] }))).rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT_TRIGGER' })
+    expect(reads).toEqual([])
+    expect(store.messagesWaitingIn(TARGET)).toEqual([])
+    expect(store.theDecisionOn(SOURCE, REQUEST)).toBeNull()
+  })
+
+  it('does not repeat projections or the durable move on an idempotent approval after projection failure', async () => {
+    const cause = new Error('fictional first move projection failure')
+    const realRead = store.recordedOne.bind(store)
+    const reads: string[] = []
+    vi.spyOn(store, 'recordedOne').mockImplementation((id) => {
+      if (!database.inTransaction) { reads.push(id); throw cause }
+      return realRead(id)
+    })
+    const asked = input({ recordedWindows: [
+      { conversation: TARGET, mapPresent: true, anySinkAlive: true },
+      { conversation: SOURCE, mapPresent: true, anySinkAlive: true },
+    ] })
+    const first = await commands.recordMovedRequest(asked)
+    expect(reads).toEqual([TARGET])
+    reads.length = 0
+    expect(await commands.recordMovedRequest(asked)).toEqual({ receipt: first.receipt, entries: [], queued: null })
+    expect(reads).toEqual([])
+    expect(store.messagesWaitingIn(TARGET)).toHaveLength(1)
+    expect(store.events(SOURCE).filter((row) => row.event.type === 'user_decision')).toHaveLength(1)
+  })
+
   it('retains the original move read and explicit approval timestamp without sampling the factory clock', async () => {
     const now = vi.fn(() => { throw new Error('the approval has its own explicit time') })
     const same = createSqliteMoveCommands(store, now)
