@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
-import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
+import { McpRequestSink, mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
 
 const original = 'Please check these fictional notes in the other conversation.'
 
-describe('a moved request dispatches only after its strict native handover receipt', () => {
+describe('move decisions and strict handover receipts retain publication and close order', () => {
   let world: McpRequestWorld
   let host: RuntimeHost
   let source: string
@@ -123,6 +123,201 @@ describe('a moved request dispatches only after its strict native handover recei
     } finally {
       released.release()
       await Promise.allSettled([deciding, ...(quitting === undefined ? [] : [quitting])])
+    }
+  })
+
+  it('stops at a live destination sink error before reading the stopped source provider', async () => {
+    await host.close(source, THE_APP_ITSELF)
+    const watcher = new McpRequestSink('webContents:source-record')
+    await host.look(source, watcher, false)
+    let committed = false
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      expect(input.recordedWindows).toBeUndefined()
+      const result = await keep(input)
+      committed = true
+      return result
+    })
+    const reads: string[] = []
+    const read = world.database.catalogue.recordedOne.bind(world.database.catalogue)
+    vi.spyOn(world.database.catalogue, 'recordedOne').mockImplementation((id) => {
+      if (committed) reads.push(id)
+      return read(id)
+    })
+    const cause = new Error('fictional live destination sink failure')
+    const send = world.window.send.bind(world.window)
+    vi.spyOn(world.window, 'send').mockImplementation((message) => {
+      if (message.sessionId === target && message.event.type === 'message_queued') throw cause
+      send(message)
+    })
+    await expect(move()).rejects.toBe(cause)
+    expect(reads).toEqual([])
+    expect(world.store.theDecisionOn(source, requestId)?.movedTo).toBeDefined()
+    expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([original])
+    expect(watcher.messages.filter(({ event }) => event.type === 'user_decision')).toEqual([])
+    expect(sends()).toEqual([])
+  })
+
+  it('keeps a stopped destination provider failure raw and never reads the later source provider', async () => {
+    await host.close(source, THE_APP_ITSELF)
+    await host.close(target, THE_APP_ITSELF)
+    const sourceLook = new McpRequestSink('webContents:source-record')
+    const targetLook = new McpRequestSink('webContents:target-record')
+    await host.look(source, sourceLook, false)
+    await host.look(target, targetLook, false)
+    let committed = false
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      const result = await keep(input)
+      committed = true
+      return result
+    })
+    const cause = new Error('fictional stopped destination provider failure')
+    const reads: string[] = []
+    const read = world.database.catalogue.recordedOne.bind(world.database.catalogue)
+    vi.spyOn(world.database.catalogue, 'recordedOne').mockImplementation((id) => {
+      if (committed) {
+        reads.push(id)
+        if (id === target) return Promise.reject(cause)
+      }
+      return read(id)
+    })
+    await expect(move()).rejects.toBe(cause)
+    expect(reads).toEqual([target])
+    expect(world.store.theDecisionOn(source, requestId)?.movedTo).toBeDefined()
+    expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([original])
+    expect(sourceLook.messages).toEqual([])
+    expect(targetLook.messages).toEqual([])
+    expect(sends()).toEqual([])
+  })
+
+  it('starts the next provider read in the same immediate prefix after a successful live send', async () => {
+    await host.close(source, THE_APP_ITSELF)
+    const watcher = new McpRequestSink('webContents:source-record')
+    await host.look(source, watcher, false)
+    let committed = false
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      const result = await keep(input)
+      committed = true
+      return result
+    })
+    const reads: string[] = []
+    const read = world.database.catalogue.recordedOne.bind(world.database.catalogue)
+    vi.spyOn(world.database.catalogue, 'recordedOne').mockImplementation((id) => {
+      if (committed) reads.push(id)
+      return read(id)
+    })
+    const send = world.window.send.bind(world.window)
+    vi.spyOn(world.window, 'send').mockImplementation((message) => {
+      send(message)
+      if (message.sessionId === target && message.event.type === 'message_queued')
+        queueMicrotask(() => host.stopLooking(source, watcher.ownerId))
+    })
+    expect(await move()).toMatchObject({ outcome: 'moved' })
+    expect(reads).toEqual([source])
+  })
+
+  it('does not send a held stopped read into a replacement look with the same window id', async () => {
+    await host.close(source, THE_APP_ITSELF)
+    const oldLook = new McpRequestSink('webContents:source-record')
+    await host.look(source, oldLook, false)
+    const entered = world.gate()
+    const acknowledged = world.gate()
+    let committed = false
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      const result = await keep(input)
+      committed = true
+      return result
+    })
+    const read = world.database.catalogue.recordedOne.bind(world.database.catalogue)
+    vi.spyOn(world.database.catalogue, 'recordedOne').mockImplementation(async (id) => {
+      const result = await read(id)
+      if (committed && id === source) {
+        entered.release()
+        await acknowledged.promise
+      }
+      return result
+    })
+    const deciding = move()
+    try {
+      await entered.promise
+      const replacement = new McpRequestSink(oldLook.ownerId)
+      await host.look(source, replacement, false)
+      expect(oldLook.alive).toBe(true)
+      acknowledged.release()
+      expect(await deciding).toMatchObject({ outcome: 'moved' })
+      expect(oldLook.messages.filter(({ event }) => event.type === 'user_decision')).toEqual([])
+      expect(replacement.messages.filter(({ event }) => event.type === 'user_decision')).toEqual([])
+      const root = world.store.rootOf(source)!
+      expect(host.retitleForAPerson(root.label, 'A later fictional title', world.window)).toMatchObject({ ok: true })
+      expect(replacement.messages.some(({ event }) => event.type === 'work_retitled')).toBe(true)
+      expect(oldLook.messages.some(({ event }) => event.type === 'work_retitled')).toBe(false)
+    } finally {
+      acknowledged.release()
+      await Promise.allSettled([deciding])
+    }
+  })
+
+  it('joins an admitted approval receipt before closing its destination and sends it only on the next start', async () => {
+    const entered = world.gate()
+    const acknowledged = world.gate()
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      const result = await keep(input)
+      entered.release()
+      await acknowledged.promise
+      return result
+    })
+    const deciding = move()
+    let closing: Promise<void> | undefined
+    try {
+      await entered.promise
+      let closed = false
+      closing = host.close(target, THE_APP_ITSELF).then(() => { closed = true })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(sends()).toEqual([])
+      acknowledged.release()
+      expect(await deciding).toMatchObject({ outcome: 'moved' })
+      await closing
+      expect(sends()).toEqual([])
+      expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([original])
+      await host.resumeSession(target, world.window)
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+      expect(sends()[0]!.text).toContain(original)
+    } finally {
+      acknowledged.release()
+      await Promise.allSettled([deciding, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
+  it('keeps simultaneous presses behind the same held acknowledgement without duplicate queue or dispatch', async () => {
+    const entered = world.gate()
+    const acknowledged = world.gate()
+    const keep = world.database.work.recordMovedRequest.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMovedRequest').mockImplementationOnce(async (input) => {
+      const result = await keep(input)
+      entered.release()
+      await acknowledged.promise
+      return result
+    })
+    const first = move()
+    let secondFinished = false
+    const second = move().then((result) => { secondFinished = true; return result })
+    try {
+      await entered.promise
+      expect(secondFinished).toBe(false)
+      expect(sends()).toEqual([])
+      acknowledged.release()
+      expect(await second).toEqual(await first)
+      expect(world.ledger(target).filter((one) => one.type === 'message_queued')).toHaveLength(1)
+      expect(world.ledger(source).filter((one) => one.type === 'user_decision')).toHaveLength(1)
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+    } finally {
+      acknowledged.release()
+      await Promise.allSettled([first, second])
     }
   })
 
