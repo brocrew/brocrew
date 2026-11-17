@@ -27281,7 +27281,11 @@ export class RuntimeHost implements LiveHost {
    * about a message that is not going anywhere, and the press costs them the typing nothing because
    * the composer keeps the text.
    */
-  async cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
+  cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
+    return this.ownWorkCommand(() => this.cancelQueuedMessageOwned(sessionId, messageId, by))
+  }
+
+  private async cancelQueuedMessageOwned(sessionId: string, messageId: string, by: Caller): Promise<void> {
     const session = this.requireToCommand(sessionId, by)
     // ⚑ **D-017 · R3 — a conversation on its way out has handed what it held on** to its next start
     // ({@link heldAtAStop}); a message is taken back from there too, so that start never sends it.
@@ -27355,7 +27359,11 @@ export class RuntimeHost implements LiveHost {
    * the stop: either the message leaves the mailbox here, or {@link cancelQueuedMessage} refuses
    * in its own words (already being sent, not held) and nothing is stopped.
    */
-  async takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
+  takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
+    return this.ownWorkCommand(() => this.takeBackAndStopOwned(sessionId, messageId, by))
+  }
+
+  private async takeBackAndStopOwned(sessionId: string, messageId: string, by: Caller): Promise<void> {
     await this.cancelQueuedMessage(sessionId, messageId, by)
     // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
     this.noteUserCommand(sessionId, 'interrupted', by)
