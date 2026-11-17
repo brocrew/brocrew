@@ -71,6 +71,69 @@ describe('an MCP decision reports only its durable ending', () => {
     }
   })
 
+  it('publishes the settled row only after its native command acknowledgement', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    const entered = world.gate()
+    const acknowledged = world.gate()
+    const record = world.database.work.recordMcpApproval.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMcpApproval').mockImplementation(async (input) => {
+      const committed = await record(input)
+      entered.release()
+      await acknowledged.promise
+      return committed
+    })
+    const shown = () => world.window.messages.filter(({ event }) =>
+      event.type === 'mcp_server_request_settled' && event.requestId === id,
+    )
+    const approval = decide(id)
+    await entered.promise
+    try {
+      expect(endings(id)).toMatchObject([{ ending: 'approved' }])
+      expect(world.store.externalMcpServers()).toMatchObject([{ name: 'fictional-notes' }])
+      expect(shown()).toEqual([])
+      acknowledged.release()
+      expect(await approval).toMatchObject({ outcome: 'taken' })
+      expect(shown()).toHaveLength(1)
+    } finally {
+      acknowledged.release()
+      await Promise.allSettled([approval])
+    }
+  })
+
+  it('joins an accepted decision at close without sending its held row to the stopped life', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    const entered = world.gate()
+    const acknowledged = world.gate()
+    const record = world.database.work.recordMcpApproval.bind(world.database.work)
+    vi.spyOn(world.database.work, 'recordMcpApproval').mockImplementation(async (input) => {
+      const committed = await record(input)
+      entered.release()
+      await acknowledged.promise
+      return committed
+    })
+    const approval = decide(id)
+    await entered.promise
+    let closed = false
+    const closing = host.closeAll().then(() => { closed = true })
+    try {
+      expect(host.closing).toBe(true)
+      expect(closed).toBe(false)
+      acknowledged.release()
+      expect(await approval).toMatchObject({ outcome: 'taken' })
+      await closing
+      expect(closed).toBe(true)
+      expect(endings(id)).toMatchObject([{ ending: 'approved' }])
+      expect(world.window.messages.filter(({ event }) =>
+        event.type === 'mcp_server_request_settled' && event.requestId === id,
+      )).toEqual([])
+    } finally {
+      acknowledged.release()
+      await Promise.allSettled([approval, closing])
+    }
+  })
+
   it('a refusal winning on another host during discovery prevents the fresh insert and grants', async () => {
     const server = await world.server()
     const id = await ask(server.url)
