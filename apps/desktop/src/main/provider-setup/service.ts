@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { ProviderSetupAction, ProviderSetupState } from '../../shared/provider-setup'
 
-export type SetupCompletion = (provider: Provider, kind?: 'install' | 'signIn') => void
+export type SetupCompletion = (provider: Provider, kind?: 'install' | 'signIn') => void | Promise<void>
 
 export interface SetupService {
   readonly busy: boolean
