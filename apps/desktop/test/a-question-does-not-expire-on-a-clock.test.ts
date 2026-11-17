@@ -1,3 +1,4 @@
+import ts from 'typescript'
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-agent-tool'
 import { waitFor } from './lib/f093-host'
@@ -944,23 +945,49 @@ describe('591 · a question does not expire on a clock', () => {
       // ⛔ `591` changed what happened at its end, `603` changed what the end reported, and `608`
       // removed it now that `TaskState.asking` answers the sentence it existed to prevent.
       //
-      // ⚠️ **Keyed on the SHAPE and not on a spelling**, which is this file's own lesson one
-      // dispatch on: the old assertion named `given = await Promise.race([answered, expiry])`, and
-      // a negative keyed on a literal is a negative keyed on somebody's imagination
-      // (`a-negative-is-only-as-strong-as-the-search-shape`). ⛔ **A wait needs an `await` or a
-      // timer**, so those are what this refuses — and the verb's own body is the scope.
-      const ask = bodyOf(codeOf(mainRoot, 'runtime/runtime-host.ts'), 'async raiseAQuestion(')
-      expect(ask.length, 'the slice found no raiseAQuestion body').toBeGreaterThan(400)
-      // ⚠️ **The SIGNATURE is skipped**, because `Promise<AskOutcome>` is the return type of every
-      // verb in this class and the claim is about the body.
+      // Async DB settlement may wait; asking still returns without waiting for an answer.
+      const code = codeOf(mainRoot, 'runtime/runtime-host.ts')
+      const wrapper = bodyOf(code, 'async raiseAQuestion(')
+      const ask = bodyOf(code, 'private async raiseAQuestionOwned(')
+      expect(wrapper).toContain('return this.ownWorkCommand(() => this.raiseAQuestionOwned(input, by))')
+      expect(ask.length, 'the slice found no raiseAQuestion owning body').toBeGreaterThan(400)
       const body = ask.slice(ask.indexOf('): Promise<AskOutcome> {'))
-      expect(body.length, 'the slice found no raiseAQuestion body').toBeGreaterThan(400)
-      expect(body).not.toContain('await ')
-      expect(body).not.toContain('setTimeout')
-      expect(body).not.toContain('new Promise')
-      expect(body).not.toContain('Promise.race')
-      // ⚑ **The positive control**: the slice really is the verb, and the verb really does write
-      // the three durable things `394` ruled it owes.
+      expect(body.length, 'the slice found no raiseAQuestion owning body').toBeGreaterThan(400)
+      for (const part of [wrapper, body]) {
+        expect(part).not.toContain('setTimeout')
+        expect(part).not.toContain('new Promise')
+        expect(part).not.toContain('Promise.race')
+      }
+      expect(body).toContain('const recording: Promise<AskOutcome> = this.deps.databaseCompletions.accept(')
+      expect(body).toContain('void this.deliverQuestion(')
+      expect(body).toContain('return await recording')
+      const holdsForAnAnswer = (source: string): boolean => {
+        const parsed = ts.createSourceFile('ask.ts', `class Host { ${source}\n} }`, ts.ScriptTarget.Latest)
+        let holds = false
+        const inspect = (node: ts.Node): void => {
+          if (ts.isAwaitExpression(node)) {
+            const value = node.expression
+            const allowed = ts.isIdentifier(value)
+              ? value.text === 'recording'
+              : ts.isCallExpression(value) &&
+                ['this.prepareMoveOffer', 'this.recordQuestionRowInPrefix'].includes(value.expression.getText(parsed))
+            if (!allowed) holds = true
+          }
+          if (ts.isReturnStatement(node) && node.expression !== undefined) {
+            const value = node.expression
+            const allowed = ts.isObjectLiteralExpression(value) ||
+              (ts.isIdentifier(value) && value.text === 'prepared') ||
+              (ts.isAwaitExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === 'recording')
+            if (!allowed) holds = true
+          }
+          ts.forEachChild(node, inspect)
+        }
+        inspect(parsed)
+        return holds
+      }
+      expect(holdsForAnAnswer(ask)).toBe(false)
+      expect(holdsForAnAnswer(ask.replace('return await recording', 'return await pendingAnswer'))).toBe(true)
+      expect(holdsForAnAnswer(ask.replace('return await recording', 'return pendingAnswer'))).toBe(true)
       expect(ask).toContain("type: 'question_asked'")
       expect(ask).toContain("type: 'request_routed'")
       expect(ask).toContain('this.deliverQuestion(')
