@@ -298,6 +298,8 @@ describe('update-work publishes its committed prefix after acknowledgment, even 
       expect(world.ledger(owner).filter((event) =>
         event.type === 'work_retitled' || event.type === 'work_status_set')
         .map((event) => event.type)).toEqual(['work_retitled', 'work_status_set'])
+      expect(ordinary).toHaveBeenCalledTimes(2)
+      expect(ordinary.mock.calls.map(([input]) => input.owner.state)).toEqual(['live', 'live'])
       expect(world.store.resourcesOf(piece)).toHaveLength(1)
     } finally {
       world.startWait = null

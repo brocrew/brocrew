@@ -10,6 +10,7 @@ import type {
   OrdinaryWorkChangeEvent,
   HeldWordEndingEvent,
   RecordedOrdinaryWorkChange,
+  RecordOrdinaryWorkChangeInput,
   RecordedHeldWordEnding,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
@@ -15524,7 +15525,6 @@ export class RuntimeHost implements LiveHost {
             const event = this.heldWordEndingEvent(one, { reason: 'retracted', detail })
             takingBack = this.recordHeldWordInPrefix(
               giver, event, stopping, recording, participants,
-              stopping === null ? undefined : () => this.afterHeldWordsEndedUnsent(stopping, event),
             )
           }
           if (takingBack !== undefined) return takingBack.then(() => next(index + 1))
@@ -17096,7 +17096,6 @@ export class RuntimeHost implements LiveHost {
         }
         const writing = this.recordHeldWordInPrefix(
           target, event, session, recording, participants,
-          session === null ? undefined : () => this.afterHeldWordsEndedUnsent(session, event),
         )
         if (writing !== undefined) await writing
         const left = (this.heldAtAStop.get(target) ?? []).filter((one) => one.id !== messageId)
@@ -25814,23 +25813,10 @@ export class RuntimeHost implements LiveHost {
           const repairing = !this.repairingStartup && this.startupRepairs.has(row.owner)
           if (starting || repairing) {
             const arrived = repairing ? this.settleBeforeUse(row.owner) : ownerSlot!.arrived
-            void arrived.then(() => this.deps.databaseCompletions.accept(
-              async () => this.writeIntoItsLedger(row.owner, event),
-              () => undefined,
-            )).catch((error: unknown) => {
-              if (!(error instanceof RecordWriteFailed))
-                console.warn(`runtime host could not write into ${row.owner}: ${errorMessage(error)}`)
-            })
+            this.deferWorkChange(row.owner, event, arrived, repairing ? undefined : ownerSlot)
             return
           }
-          return this.deps.work.recordOrdinaryWorkChange({
-            owner: {
-              conversation: row.owner,
-              minimumOrdinal: ownerLife?.ordinal ?? 0,
-              state: ownerLife === null ? 'stopped' : 'live',
-            },
-            event,
-          }).then((changed) => this.publishRecordedChange(row.owner, changed, ownerLife))
+          return this.recordWorkChangeNow(row.owner, event, ownerLife, recording, participants)
         }
         if (input.title !== null) {
           const changing = ordinary({
@@ -40628,31 +40614,82 @@ export class RuntimeHost implements LiveHost {
     const repairing = !this.repairingStartup && this.startupRepairs.has(conversation)
     if (life === null && (repairing || (slot !== undefined && slot.session === null))) {
       const arrived = repairing ? this.settleBeforeUse(conversation) : slot!.arrived
-      void arrived.then(() => this.deps.databaseCompletions.accept(
-        async () => this.writeIntoItsLedger(conversation, event, landed),
-        () => undefined,
-      )).catch((error: unknown) => {
-        if (!(error instanceof RecordWriteFailed))
-          console.warn(`runtime host could not write into ${conversation}: ${errorMessage(error)}`)
-      })
+      this.deferWorkChange(conversation, event, arrived, repairing ? undefined : slot, landed)
       return
     }
+    return this.recordWorkChangeNow(conversation, event, life, recording, participants, landed)
+  }
+
+  private deferWorkChange(
+    conversation: string,
+    event: OrdinaryWorkChangeEvent | HeldWordEndingEvent,
+    arrived: Promise<void>,
+    starting: SessionSlot | undefined,
+    landed?: () => void,
+  ): void {
+    void arrived.then(() => {
+      const participants = new Set<HostedSession>()
+      const recording: Promise<void> = this.deps.databaseCompletions.accept(
+        async () => {
+          const slot = this.slots.get(conversation)
+          if (!this.repairingStartup && this.startupRepairs.has(conversation)) {
+            this.deferWorkChange(conversation, event, this.settleBeforeUse(conversation), undefined, landed)
+            return
+          }
+          if (slot !== undefined && slot.session === null && slot !== starting) {
+            this.deferWorkChange(conversation, event, slot.arrived, slot, landed)
+            return
+          }
+          const life = slot?.session ?? null
+          if (life !== null && event.type === 'message_unqueued') {
+            const restored = life.mailbox.find((queued) => queued.id === event.messageId)
+            if (restored !== undefined) this.takeQueued(life, restored)
+          }
+          await this.recordWorkChangeNow(
+            conversation, event, life, recording, participants, landed,
+          )
+        },
+        () => undefined,
+      )
+      return recording.finally(() => {
+        for (const life of participants) life.workRecordings.delete(recording)
+      })
+    }).catch((error: unknown) => {
+      if (!(error instanceof RecordWriteFailed))
+        console.warn(`runtime host could not write into ${conversation}: ${errorMessage(error)}`)
+    })
+  }
+
+  private recordWorkChangeNow(
+    conversation: string,
+    event: OrdinaryWorkChangeEvent | HeldWordEndingEvent,
+    life: HostedSession | null,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+    landed?: () => void,
+  ): Promise<void> {
     if (life !== null && !this.itStoppedUnder(life)) {
       participants.add(life)
       life.workRecordings.add(recording)
     }
-    return this.deps.work.recordHeldWordEnding({
-      owner: {
-        conversation,
-        minimumOrdinal: life?.ordinal ?? 0,
-        state: life === null ? 'stopped' : 'live',
-      },
-      event,
-    }).then((changed) => {
+    const owner: RecordOrdinaryWorkChangeInput['owner'] = {
+      conversation,
+      minimumOrdinal: life?.ordinal ?? 0,
+      state: life === null ? 'stopped' : 'live',
+    }
+    const writing = event.type === 'message_unqueued'
+      ? this.deps.work.recordHeldWordEnding({ owner, event })
+      : this.deps.work.recordOrdinaryWorkChange({ owner, event })
+    return writing.then((changed) => {
       const showing = this.publishRecordedChange(conversation, changed, life)
       if (changed.is !== 'written') return
-      if (showing !== undefined) return showing.then(() => landed?.())
-      landed?.()
+      const completed = (): void => {
+        if (life !== null && event.type === 'message_unqueued')
+          this.afterHeldWordsEndedUnsent(life, event)
+        landed?.()
+      }
+      if (showing !== undefined) return showing.then(completed)
+      completed()
     })
   }
 
@@ -40668,7 +40705,6 @@ export class RuntimeHost implements LiveHost {
     return this.recordHeldWordInPrefix(
       session.id, event, session, recording, participants,
       () => {
-        this.afterHeldWordsEndedUnsent(session, event)
         this.theWorldMoved('work')
         if (queued.piece !== undefined) this.itsGiversWaitMayHaveMoved(queued.piece)
       },
