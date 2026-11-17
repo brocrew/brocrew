@@ -1,8 +1,10 @@
 import type { SessionStore } from '../../../db/session-store'
+import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
 import { openQuestionsByWork } from '../../../../shared/questions'
 import type {
   RecordedWorkUpdate,
   OrdinaryWorkChangeEvent,
+  HeldWordEndingEvent,
   RecordOrdinaryWorkChangeInput,
   RecordedOrdinaryWorkChange,
   WorkCommands,
@@ -11,11 +13,21 @@ import type {
 import { WorkUpdateFailed } from '../../work'
 import { createRecordedWorkProjection } from './recorded-window'
 
+type OrdinaryChangeResult<Event extends OrdinaryWorkChangeEvent | HeldWordEndingEvent> =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: Event }
+      readonly nextOrdinal: number
+    }
+  | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
+
 export function createSqliteWorkUpdateCommand(
   store: SessionStore,
   now: () => number = Date.now,
-): Pick<WorkCommands, 'recordWorkUpdate' | 'recordOrdinaryWorkChange'> {
-  function ordinaryChange({ owner, event }: RecordOrdinaryWorkChangeInput): RecordedOrdinaryWorkChange {
+): Pick<WorkCommands, 'recordWorkUpdate' | 'recordOrdinaryWorkChange' | 'recordHeldWordEnding'> {
+  function ordinaryChange<Event extends OrdinaryWorkChangeEvent | HeldWordEndingEvent>(
+    { owner, event }: { owner: RecordOrdinaryWorkChangeInput['owner']; event: Event },
+  ): OrdinaryChangeResult<Event> {
     let nextOrdinal = owner.minimumOrdinal
     let boundary: 'record' | 'operation' = 'record'
     try {
@@ -42,6 +54,9 @@ export function createSqliteWorkUpdateCommand(
 
   return {
     async recordOrdinaryWorkChange(input) {
+      return ordinaryChange(input)
+    },
+    async recordHeldWordEnding(input) {
       return ordinaryChange(input)
     },
     async recordWorkUpdate(input) {

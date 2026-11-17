@@ -25,7 +25,7 @@ describe('move handover retains its strict transaction clock boundary', () => {
       movedFrom: { sessionId: 'source', name: 'Source', ordinal: 0, requestId: 'request' },
     }, 10)
     input = { sessionId: 'target', minimumOrdinal: 7,
-      event: { type: 'message_unqueued', messageId: 'move-source-request', reason: 'handover' },
+      event: { type: 'message_unqueued', messageId: 'move-source-request', reason: 'handover', text: 'Fictional moved work.' },
     }
   })
 

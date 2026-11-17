@@ -321,7 +321,7 @@ describe('move commands through the async database interface', () => {
     const next = await commands.recordMoveHandover({
       sessionId: TARGET,
       minimumOrdinal: 0,
-      event: { type: 'message_unqueued', messageId: 'another', reason: 'handover' },
+      event: { type: 'message_unqueued', messageId: 'another', reason: 'handover', text: WORDS },
     })
     expect(next.ordinal).toBe(18)
   })
@@ -335,7 +335,7 @@ describe('move commands through the async database interface', () => {
       commands.recordMoveHandover({
         sessionId: TARGET,
         minimumOrdinal: 0,
-        event: { type: 'message_unqueued', messageId: recorded.receipt.messageId, reason: 'handover' },
+        event: { type: 'message_unqueued', messageId: recorded.receipt.messageId, reason: 'handover', text: WORDS },
       }),
     ).rejects.toThrow('fictional handover failure')
     expect(store.messagesWaitingIn(TARGET)).toHaveLength(1)
