@@ -106,6 +106,40 @@ describe('provider rows join the same order as acknowledged work publications', 
     }
   })
 
+  it('holds a following send behind an admitted prior turn', async () => {
+    const turn = await startHeldTurn()
+    const held = holdOrdinaryReceipt()
+    const updating = update()
+    let sending: Promise<void> | undefined
+    try {
+      await held.entered.promise
+      await releaseProviderTurn(turn)
+      expect(world.handles.get('writer')?.status()).toBe('idle')
+      const send = vi.spyOn(world.handles.get('writer')!, 'send')
+      let finished = false
+      sending = host.send(owner, 'The later send follows the recorded prior turn.', world.window)
+      void sending.then(() => { finished = true })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(send).not.toHaveBeenCalled()
+      expect(finished).toBe(false)
+      expect(world.ledger(owner).filter((event) => event.type === 'turn')).toEqual([])
+      held.ack.release()
+      await Promise.all([updating, sending])
+      await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+      const rows = world.store.events(owner)
+      const previous = rows.find((row) => row.event.type === 'turn')
+      const next = rows.find((row) => row.event.type === 'user_turn' &&
+        row.event.text === 'The later send follows the recorded prior turn.')
+      expect(previous).toBeDefined()
+      expect(next).toBeDefined()
+      expect(next!.ordinal).toBeGreaterThan(previous!.ordinal)
+    } finally {
+      turn.release()
+      held.ack.release()
+      await Promise.allSettled([updating, ...(sending === undefined ? [] : [sending])])
+    }
+  })
+
   it('keeps the next provider write and later command independent of a failed work record', async () => {
     const turn = await startHeldTurn()
     world.db.exec("CREATE TRIGGER fictional_title_failure BEFORE INSERT ON events " +
