@@ -21,7 +21,7 @@ import type {
 } from '../../shared/task-contracts'
 import type { PersistedEvent } from '../db/ledger-row-types'
 import type { GivenInput, ResourceRow } from '../db/session-store'
-import type { ExternalMcpServerRow } from '../../shared/external-mcp'
+import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../../shared/external-mcp'
 import type {
   McpServerRequestEnding,
   McpServerRequestSettledEvent,
@@ -164,6 +164,21 @@ export interface RecordMcpApprovalInput {
   readonly by: ActedBy
   readonly asker: McpAskerRecording
 }
+
+export interface RegisterManualMcpServerInput {
+  readonly name: string
+  readonly url: string
+  readonly reach: ExternalMcpServerReach
+}
+
+export type RegisteredManualMcpServer =
+  | { readonly row: null }
+  | {
+      readonly row: ExternalMcpServerRow
+      readonly waiting:
+        | { readonly is: 'ready'; readonly requests: readonly McpServerRequestWaiting[] }
+        | { readonly is: 'failed'; readonly cause: unknown }
+    }
 
 export type RecordedMcpApproval =
   | { readonly is: 'gone' }
@@ -341,6 +356,7 @@ export class WorkUpdateFailed extends Error {
 }
 
 export interface WorkCommands {
+  registerManualMcpServer(input: RegisterManualMcpServerInput): Promise<RegisteredManualMcpServer>
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
