@@ -265,6 +265,19 @@ export type RecordedHeldWordEnding =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
+export interface RecordHeldWordsInput {
+  readonly owner: RecordOrdinaryWorkChangeInput['owner']
+  readonly event: QueuedMessageEvent
+}
+
+export type RecordedHeldWords =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: QueuedMessageEvent }
+      readonly nextOrdinal: number
+    }
+  | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
+
 export type QuestionRowEvent = QuestionAskedEvent | RequestRoutedEvent
 
 export interface RecordQuestionRowInput {
@@ -363,6 +376,7 @@ export interface WorkCommands {
   registerManualMcpServer(input: RegisterManualMcpServerInput): Promise<RegisteredManualMcpServer>
   mcpServerNameIsRegistered(name: string): Promise<boolean>
   mcpServerRequest(requestId: string): Promise<McpServerRequestReading>
+  mcpAskerReceivesServer(asker: string, name: string): Promise<boolean>
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
@@ -371,6 +385,7 @@ export interface WorkCommands {
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
   recordOrdinaryWorkChange(input: RecordOrdinaryWorkChangeInput): Promise<RecordedOrdinaryWorkChange>
   recordHeldWordEnding(input: RecordHeldWordEndingInput): Promise<RecordedHeldWordEnding>
+  recordHeldWords(input: RecordHeldWordsInput): Promise<RecordedHeldWords>
   recordQuestionRow(input: RecordQuestionRowInput): Promise<RecordedQuestionRow>
   recordScheduledWork(input: RecordScheduledWorkInput): Promise<RecordedScheduledWork>
   recordConversationReplacement(input: RecordConversationReplacementInput): Promise<RecordedConversationReplacement>

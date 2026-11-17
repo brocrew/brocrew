@@ -30,6 +30,8 @@ export type {
   HeldWordEndingEvent,
   RecordHeldWordEndingInput,
   RecordedHeldWordEnding,
+  RecordHeldWordsInput,
+  RecordedHeldWords,
   QuestionRowEvent,
   RecordQuestionRowInput,
   RecordedQuestionRow,

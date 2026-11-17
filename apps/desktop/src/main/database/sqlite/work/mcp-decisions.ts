@@ -39,7 +39,7 @@ function appendSettlement(
 export function createSqliteMcpDecisionCommands(
   store: SessionStore,
   now: () => number = Date.now,
-): Pick<WorkCommands, 'registerManualMcpServer' | 'mcpServerNameIsRegistered' | 'mcpServerRequest' | 'recordMcpApproval' | 'recordMcpSettlement' | 'takeDownMcpRequest'> {
+): Pick<WorkCommands, 'registerManualMcpServer' | 'mcpServerNameIsRegistered' | 'mcpServerRequest' | 'mcpAskerReceivesServer' | 'recordMcpApproval' | 'recordMcpSettlement' | 'takeDownMcpRequest'> {
   const stillWaiting = (requestId: string): boolean =>
     store.mcpServerRequestsWaiting().some((one) => one.requested.requestId === requestId)
 
@@ -66,6 +66,11 @@ export function createSqliteMcpDecisionCommands(
   }
 
   return {
+    async mcpAskerReceivesServer(asker, name) {
+      const profile = store.recordedOne(asker)?.profileId ?? null
+      return profile !== null && store.externalMcpServersFor(profile).some((server) => server.name === name)
+    },
+
     async mcpServerRequest(requestId) {
       const waiting = store.mcpServerRequestsWaiting()
         .find((one) => one.requested.requestId === requestId) ?? null
