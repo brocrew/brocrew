@@ -32,9 +32,17 @@ type OrdinaryChangeResult<Event extends OrdinaryChangeEvent> =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
+interface LiveWorkOrdinalOwner {
+  take(minimumOrdinal: number):
+    | { readonly is: 'allocated'; readonly ordinal: number }
+    | { readonly is: 'failed'; readonly cause: unknown }
+  remember(ordinal: number): void
+}
+
 export function createSqliteWorkUpdateCommand(
   store: SessionStore,
   now: () => number = Date.now,
+  liveRecording?: LiveWorkOrdinalOwner,
 ): Pick<
   WorkCommands,
   | 'recordWorkUpdate'
@@ -52,12 +60,23 @@ export function createSqliteWorkUpdateCommand(
     let boundary: 'record' | 'operation' = 'record'
     try {
       if (owner.state === 'live') {
-        const ordinal = store.atomically(() => Math.max(nextOrdinal, store.nextOrdinal(owner.conversation)))
+        let ordinal: number
+        if (liveRecording === undefined) {
+          ordinal = store.atomically(() => Math.max(nextOrdinal, store.nextOrdinal(owner.conversation)))
+        } else {
+          boundary = 'operation'
+          const allocated = liveRecording.take(nextOrdinal)
+          if (allocated.is === 'failed')
+            return { is: 'failed', cause: allocated.cause, boundary: 'record', nextOrdinal }
+          ordinal = allocated.ordinal
+        }
         nextOrdinal = ordinal + 1
         boundary = 'operation'
         const at = now()
         boundary = 'record'
         store.atomically(() => store.append(owner.conversation, ordinal, event, at))
+        boundary = 'operation'
+        liveRecording?.remember(ordinal)
         return { is: 'written', entry: { sessionId: owner.conversation, ordinal, at, event }, nextOrdinal }
       }
       const entry = store.atomically(() => {

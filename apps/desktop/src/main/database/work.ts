@@ -1,3 +1,4 @@
+import type { BeginWorkRecordingInput, WorkRecording } from './work-recording'
 import type { Provider } from '@brobot2/shared'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { HandedPath } from '../../shared/attachment-contracts'
@@ -373,6 +374,7 @@ export class WorkUpdateFailed extends Error {
 }
 
 export interface WorkCommands {
+  beginWorkRecording(input: BeginWorkRecordingInput): Promise<WorkRecording>
   registerManualMcpServer(input: RegisterManualMcpServerInput): Promise<RegisteredManualMcpServer>
   mcpServerNameIsRegistered(name: string): Promise<boolean>
   mcpServerRequest(requestId: string): Promise<McpServerRequestReading>
