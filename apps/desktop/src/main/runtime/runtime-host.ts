@@ -4795,8 +4795,8 @@ export class RuntimeHost implements LiveHost {
    * ({@link reopenWhenItsToolsMoved}), until the start for what they held answers.
    */
   private readonly reopeningForApprovedTools = new Set<string>()
-  /** MCP server requests a press is deciding right now. */
-  private readonly mcpServerRequestsBeingDecided = new Set<string>()
+  /** Accepted answers stay owned through their decision and postcommit notice. */
+  private readonly mcpServerRequestsBeingDecided = new Map<string, Promise<AnswerAck>>()
   /**
    * ⚑ Each provider's newest usage reading, by window ({@link providerUsage}), with the account it
    * was read on when that is known ({@link accountOf}).
@@ -35710,9 +35710,25 @@ export class RuntimeHost implements LiveHost {
         stillOpen: true,
       }
     }
-    const asked = waiting.requested
     const actor = whoDidIt(by)
-    this.mcpServerRequestsBeingDecided.add(requestId)
+    let resolve!: (answer: AnswerAck) => void
+    let reject!: (error: unknown) => void
+    const decided = new Promise<AnswerAck>((yes, no) => {
+      resolve = yes
+      reject = no
+    })
+    this.mcpServerRequestsBeingDecided.set(requestId, decided)
+    void this.decideMcpServerRequestOwned(waiting, approve, actor).then(resolve, reject)
+    return decided
+  }
+
+  private async decideMcpServerRequestOwned(
+    waiting: McpServerRequestWaiting,
+    approve: boolean,
+    actor: ActedBy,
+  ): Promise<AnswerAck> {
+    const asked = waiting.requested
+    const requestId = asked.requestId
     try {
       if (!approve) {
         return await this.endARequest(
@@ -40297,6 +40313,8 @@ export class RuntimeHost implements LiveHost {
       failures.push(error)
     } finally {
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
+      for (const result of await Promise.allSettled([...this.mcpServerRequestsBeingDecided.values()]))
+        if (result.status === 'rejected') failures.push(result.reason)
       for (const result of await readersClosed)
         if (result.status === 'rejected') failures.push(result.reason)
       await this.flushInFlight
