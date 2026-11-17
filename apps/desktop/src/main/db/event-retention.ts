@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { setTimeout as pause } from 'node:timers/promises'
 import { eventRetentionRowsSQL } from './event-retention-policy'
 import type { AppDatabase } from './connection'
-import { committedChangesOf } from './committed-changes'
+import { committedChangesOf } from '../database/sqlite/lifecycle/committed-changes'
 
 const KEEP_DAYS = 3
 const BATCH_ROWS = 200

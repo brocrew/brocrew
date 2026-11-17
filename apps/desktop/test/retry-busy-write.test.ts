@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { retryBusyWrite } from '../src/main/db/retry-busy-write'
+import { retryBusyWrite } from '../src/main/database/sqlite/lifecycle/retry-busy-write'
 
 describe('a busy write retries before the next write', () => {
   let folder: string

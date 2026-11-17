@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { sameWindowWriter } from '../src/main/db/window-routing-reads'
-import { withWindowWriteFence } from '../src/main/db/window-write-fence'
+import { withWindowWriteFence } from '../src/main/database/sqlite/lifecycle/window-write-fence'
 import { usageKeptIn } from '../src/main/provider-usage-file'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
