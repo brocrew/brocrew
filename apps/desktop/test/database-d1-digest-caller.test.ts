@@ -59,14 +59,19 @@ describe('the host consumes only the promised semantic digest reading', () => {
       throw new Error('a synchronous digest bypassed the module')
     })
     const answer = host.digest(100, 200)
-    let settled = false
-    void answer.then(() => { settled = true }, () => { settled = true })
-    await Promise.resolve()
-    expect(read).toHaveBeenCalledWith(100, 200)
-    expect(settled).toBe(false)
-    release(reading)
-    expect(await answer).toEqual(reading)
-    expect(legacy).not.toHaveBeenCalled()
+    try {
+      let settled = false
+      void answer.then(() => { settled = true }, () => { settled = true })
+      await Promise.resolve()
+      expect(read).toHaveBeenCalledWith(100, 200)
+      expect(settled).toBe(false)
+      release(reading)
+      expect(await answer).toEqual(reading)
+      expect(legacy).not.toHaveBeenCalled()
+    } finally {
+      release(reading)
+      await Promise.allSettled([answer])
+    }
   })
 
   it('propagates the real module failure without an empty answer or fallback read', async () => {
