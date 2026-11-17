@@ -13280,6 +13280,15 @@ export class RuntimeHost implements LiveHost {
     const looking = this.lookingAtItsRecord.get(sessionId)
     if (looking === undefined) return
     const provider = this.deps.store.recordedOne(sessionId)?.provider
+    this.sendToRecordedWindows(sessionId, message, provider, looking)
+  }
+
+  private sendToRecordedWindows(
+    sessionId: string,
+    message: RuntimeEventMessage,
+    provider: Provider | undefined,
+    looking: Map<string, OneLook>,
+  ): void {
     for (const [owner, { sink }] of looking) {
       if (!sink.alive) {
         looking.delete(owner)
@@ -40033,21 +40042,30 @@ export class RuntimeHost implements LiveHost {
     try {
       return this.deps.store.atomically(write)
     } catch (error) {
-      if (error instanceof RecordWriteFailed) throw error
-      const failed = new RecordWriteFailed(error)
-      const code = (error as { code?: string } | null)?.code ?? 'unknown'
-      const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
-      console.warn(
-        `runtime write failed: session=${sessionId} table=${table} code=${code} error=${said}`,
-      )
-      const session = this.slots.get(sessionId)?.session
-      if (session != null) {
-        this.livesWithUnrecordedWrites.add(session)
-        if (this.deliveryFailures?.session === session) this.deliveryFailures.errors.push(failed)
-        else this.showWriteFailure(session, failed)
-      }
-      throw failed
+      throw this.recordWriteFailure(sessionId, table, error)
     }
+  }
+
+  private recordWriteFailure(
+    sessionId: string,
+    table: string,
+    error: unknown,
+    captured?: HostedSession | null,
+  ): RecordWriteFailed {
+    if (error instanceof RecordWriteFailed) return error
+    const failed = new RecordWriteFailed(error)
+    const code = (error as { code?: string } | null)?.code ?? 'unknown'
+    const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
+    console.warn(
+      `runtime write failed: session=${sessionId} table=${table} code=${code} error=${said}`,
+    )
+    const session = captured === undefined ? this.slots.get(sessionId)?.session : captured
+    if (session != null) {
+      this.livesWithUnrecordedWrites.add(session)
+      if (this.deliveryFailures?.session === session) this.deliveryFailures.errors.push(failed)
+      else this.showWriteFailure(session, failed)
+    }
+    return failed
   }
 
   private showWriteFailure(session: HostedSession, error: RecordWriteFailed): void {
