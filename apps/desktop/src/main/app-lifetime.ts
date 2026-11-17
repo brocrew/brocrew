@@ -36,7 +36,7 @@
 
 export interface AppLifetimeDeps {
   /** Save what is open before any shutdown work can wait. */
-  recordOpenSessions?: () => void
+  recordOpenSessions?: () => void | Promise<void>
   /**
    * ⛔ **Tell every window the app is closing — SYNCHRONOUSLY, before anything is awaited** (271 §2).
    *
@@ -87,7 +87,7 @@ export interface AppLifetimeDeps {
    */
   drainArchiveWork: () => Promise<void>
   /** Close the SQLite connection — after the sessions are down and the imports have drained. */
-  closeDatabase: () => void
+  closeDatabase: () => void | Promise<void>
   /** Ask Electron to quit again, now that the deferral is over. */
   quit: () => void
   /** Finish quitting once every shutdown step has returned. Defaults to the ordinary quit. */
