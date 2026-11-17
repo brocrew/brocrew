@@ -1,11 +1,17 @@
+import type { WorkspaceServiceRead } from './service-read'
+import { createCutsOwner, type CutOwnerStore } from './cuts-owner'
 import { join } from 'node:path'
 import { providerSchema } from '@brobot2/shared'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { MAX_CUT_CONVERSATIONS, NOT_CONTINUED_BECAUSE, TURNS_THE_APP_CUT_FILE } from '../../../turns-the-app-cut-file'
 import type { CutRecord, CutsKept, KeptCuts, LifeRecord, NotContinuedBecause } from '../../workspace'
 import { importSideFile, objectIn } from './side-file-import'
 
-export function createSqliteTurnsTheAppCut(database: AppDatabase): CutsKept {
+export function createSqliteTurnsTheAppCut(
+  database: AppDatabase,
+  store: CutOwnerStore,
+  services: Pick<WorkspaceServiceRead, 'pieceToContinue'>,
+): CutsKept {
   const cuts = database.prepare('SELECT id, record FROM cut_turn')
   const lives = database.prepare('SELECT conversation_id AS id, record FROM cut_life')
   const rows = (statement: typeof cuts) =>
@@ -16,15 +22,15 @@ export function createSqliteTurnsTheAppCut(database: AppDatabase): CutsKept {
       ]),
     )
   const write = database.transaction((kept: KeptCuts) => replaceCuts(database, kept))
-  return {
-    read: async () => ({
+  return createCutsOwner(
+    () => ({
       lives: rows(lives) as Record<string, LifeRecord>,
       cuts: rows(cuts) as Record<string, CutRecord>,
     }),
-    async write(kept) {
-      write(kept)
-    },
-  }
+    write,
+    store,
+    services,
+  )
 }
 
 function replaceCuts(database: AppDatabase, kept: KeptCuts): void {

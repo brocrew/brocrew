@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { createSessionStore } from '../src/main/db/session-store'
 import { applyMigrations } from '../src/main/db/migrate'
 import {
   ARCHIVED_FILE,
@@ -15,7 +16,6 @@ import { createSqliteScheduleAttempts } from '../src/main/database/sqlite/worksp
 import type { ConversationAttempts } from '../src/main/database/workspace'
 
 import { createSqliteUsageKept } from '../src/main/database/sqlite/workspace/provider-usage'
-import { createSqliteTurnsTheAppCut } from '../src/main/database/sqlite/workspace/turns-the-app-cut'
 import { createSqliteProfileExecution, importProfileExecutionFile } from '../src/main/database/sqlite/workspace/profile-execution'
 import { createSqliteDraftWriter, readSavedDraftsBook } from '../src/main/database/sqlite/workspace/drafts'
 import { createSqliteProviderConnections } from '../src/main/database/sqlite/workspace/connections'
@@ -170,8 +170,8 @@ describe('the remaining workspace books', () => {
   })
 
   it('replaces cut lives and cuts atomically before acknowledging a continuation', async () => {
-    const { database } = setup()
-    const cuts = createSqliteTurnsTheAppCut(database)
+    const { root, database } = setup()
+    const cuts = (await createSqliteWorkspaceBooks(database, root, createSessionStore(database))).turnsTheAppCut
     const before: KeptCuts = {
       lives: { a: { since: 1, identity: 'fictional-account', generation: 0, launched: 1 } },
       cuts: { a: {
@@ -190,7 +190,7 @@ describe('the remaining workspace books', () => {
   it('distinguishes an absent profile book from an unreadable legacy input', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { root, database } = setup()
-    const profiles = createSqliteProfileExecution(database, root)
+    const profiles = createSqliteProfileExecution(database, root, createSessionStore(database))
     expect(await profiles.read()).toEqual({ readable: true, kept: { profiles: {} }, absent: true })
     writeFileSync(join(root, PROFILE_EXECUTION_FILE), '{broken')
     await importProfileExecutionFile(database, root)
@@ -202,7 +202,7 @@ describe('the remaining workspace books', () => {
 
   it('rolls profile replacement and the services flag back together on failure', async () => {
     const { root, database } = setup()
-    const profiles = createSqliteProfileExecution(database, root)
+    const profiles = createSqliteProfileExecution(database, root, createSessionStore(database))
     const before = { profiles: { fern: { kind: 'service' as const, identityCreatedAt: 1 } }, servicesOff: true as const }
     await profiles.write(before)
     database.exec(`CREATE TRIGGER reject_profile_state BEFORE UPDATE ON profile_execution_state
@@ -307,7 +307,7 @@ it('keeps startup import order separate from binding and never imports again dur
   importWorkspaceBooks(database, root)
   expect(database.prepare('SELECT name FROM imported_side_file ORDER BY rowid').all()).toEqual(files.map((name) => ({ name })))
   writeFileSync(join(root, 'archived.json'), JSON.stringify({ archived: { recreated: { at: 5 } } }))
-  const books = await createSqliteWorkspaceBooks(database, root)
+  const books = await createSqliteWorkspaceBooks(database, root, createSessionStore(database))
   expect(existsSync(join(root, 'archived.json'))).toBe(true)
   expect(await books.archived.read()).toEqual(new Map())
 })

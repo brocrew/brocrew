@@ -1,4 +1,4 @@
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { BUILT_IN_SKILL_NAMES } from '../../../../shared/built-in-skills'
 import type { SkillDetail } from '../../../../shared/skills-catalogue'
 import type { VerifiedBuiltInSkills } from '../../../skills/built-in-catalogue'
@@ -8,7 +8,7 @@ import type { SkillLaunchSnapshot, SkillLaunchSelections } from '../../workspace
 /** One bounded database snapshot, with its source versions kept until the launch finishes. */
 export function createSqliteSkillLaunchSelections(
   db: AppDatabase,
-  shipped: VerifiedBuiltInSkills,
+  shipped: () => VerifiedBuiltInSkills,
 ): SkillLaunchSelections {
   let catalogue: SqliteSkillCatalogue | undefined
   const revision = () =>
@@ -26,7 +26,7 @@ export function createSqliteSkillLaunchSelections(
         )?.id
   return {
     async read(profileId): Promise<SkillLaunchSnapshot> {
-      const store = (catalogue ??= new SqliteSkillCatalogue(db, shipped))
+      const store = (catalogue ??= new SqliteSkillCatalogue(db, shipped()))
       return db.transaction(() => {
         const id = identity(profileId)
         const summaries =

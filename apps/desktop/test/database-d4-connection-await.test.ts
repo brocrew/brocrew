@@ -6,6 +6,7 @@ import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
+import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
@@ -27,29 +28,30 @@ afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
   vi.restoreAllMocks()
 })
-function fixture() {
+async function fixture() {
   root = mkdtempSync(join(tmpdir(), 'brocrew-d4-connection-'))
   database = openDatabase(':memory:')
   applyMigrations(database, join(__dirname, '../src/main/db/migrations'))
   const store = createSessionStore(database)
+  const hostDatabase = await composeSqliteHostDatabase(database, store, root, Date.now)
   const sessions = new FakeProviderSessions()
   const prepare = vi.fn(async () => root)
   const create = vi.fn((provider: Provider) => new FakeRuntime(provider, { sessions }))
   const connectionFor = vi.fn(async () => selected)
   const deps = {
-    ...neutralHostDeps(() => root), store,
+    ...neutralHostDeps(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
     prepareProviderHome: prepare, createRuntime: create,
     providerHomePath: () => root, resolveCwd: () => root,
     newSessionId: () => 'fictional-session', readProviderConfig: fixtureProviderConfig,
   }
   Reflect.set(deps, 'connectionFor', connectionFor)
-  host = new RuntimeHost(deps)
+  host = await RuntimeHost.create(deps)
   return { store, prepare, create, connectionFor }
 }
 
 for (const opening of ['fresh', 'resume', 'legacy resume', 'models'] as const) {
   it(`${opening}: holds home/provider effects until connection selection resolves`, async () => {
-    const f = fixture()
+    const f = await fixture()
     let sessionId: string | undefined
     if (opening === 'resume' || opening === 'legacy resume') {
       sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)).sessionId
@@ -85,7 +87,7 @@ for (const opening of ['fresh', 'resume', 'legacy resume', 'models'] as const) {
   })
 
   it(`${opening}: rejected connection lookup starts no home/provider work`, async () => {
-    const f = fixture()
+    const f = await fixture()
     let sessionId: string | undefined
     if (opening === 'resume' || opening === 'legacy resume') {
       sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)).sessionId

@@ -1,4 +1,4 @@
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import { importArchivedFile } from './archived'
 import { importDraftsFile } from './drafts'
 import { importProfileExecutionFile } from './profile-execution'

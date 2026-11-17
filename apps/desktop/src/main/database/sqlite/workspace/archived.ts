@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 import type { ArchivedStorage } from '../../workspace'
 import { importSideFile, objectIn } from './side-file-import'
 
