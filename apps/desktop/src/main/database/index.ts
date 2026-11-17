@@ -22,6 +22,8 @@ export type {
 } from './ledger'
 export type {
   WorkCommands,
+  RegisterManualMcpServerInput,
+  RegisteredManualMcpServer,
   OrdinaryWorkChangeEvent,
   RecordOrdinaryWorkChangeInput,
   RecordedOrdinaryWorkChange,
