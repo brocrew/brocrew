@@ -718,7 +718,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     }),
   )
   const providerAuth = providerAuthFromModules(providerModules)
-  const databaseModule = await composeSqliteHostDatabase(database, store, userData, Date.now, {
+  const databaseModule = composeSqliteHostDatabase(database, store, userData, Date.now, {
     startEventRetention: () => {
       const retention = startEventRetention(
         database,
@@ -795,6 +795,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     store,
     databaseCompletions: databaseModule.completions,
     work: databaseModule.work,
+    notes: databaseModule.notes,
     catalogue: databaseModule.catalogue,
     ledger: databaseModule.ledger,
     historyPages: databaseModule.historyPages,

@@ -12,11 +12,11 @@ import { createSqliteSignInChanges } from './sign-in-changes'
 import { createSqliteTurnsTheAppCut } from './turns-the-app-cut'
 
 /** Binds facets after startup imports; the one workspace lifecycle owner closes the connection. */
-export async function createSqliteWorkspaceBooks(
+export function createSqliteWorkspaceBooks(
   database: AppDatabase,
   userData: string,
   store: SessionStore,
-): Promise<WorkspaceBooks> {
+): WorkspaceBooks {
   const profileOwner = createSqliteProfileExecutionOwner(database, userData, store)
   return {
     archived: createSqliteArchivedConversations(database),
