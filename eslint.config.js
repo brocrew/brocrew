@@ -59,6 +59,7 @@ export default defineConfigWithVueTs(
     name: 'brobot2/sqlite-worker-lifetime',
     files: [
       'apps/desktop/src/main/db/**/*.ts',
+      'apps/desktop/src/main/database/sqlite/**/*.ts',
       'apps/desktop/src/main/recovery/copy-check.ts',
       'apps/desktop/src/main/storage/workspace-compaction.ts',
       'apps/desktop/src/main/storage/event-retention.ts',
