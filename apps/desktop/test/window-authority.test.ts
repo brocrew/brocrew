@@ -98,15 +98,15 @@ describe('person-window commands preserve stream ownership', () => {
       if (kind !== 'owned')
         sessionId = (await host.createSession({ provider: 'codex', cwd: dir }, receiver)).sessionId
       const initial = host.unclaimedSessions().map((entry) => entry.sessionId)
-      const watch = () =>
-        receiver?.events() ?? host.latestHistory(sessionId).entries.map((entry) => entry.event)
+      const watch = async () =>
+        receiver?.events() ?? (await host.latestHistory(sessionId)).entries.map((entry) => entry.event)
       await ask(stranger, { kind: 'send', sessionId, text: 'run something' })
       await waitFor(
-        () => watch().some((event) => event.type === 'permission_request'),
+        async () => (await watch()).some((event) => event.type === 'permission_request'),
         'permission request',
       )
       const requestId = (
-        watch().find((event) => event.type === 'permission_request') as { id: string }
+        (await watch()).find((event) => event.type === 'permission_request') as { id: string }
       ).id
       await ask(stranger, {
         kind: 'respondPermission',
@@ -115,7 +115,7 @@ describe('person-window commands preserve stream ownership', () => {
         decision: { outcome: 'allow' },
       })
       await waitFor(
-        () => watch().some((event) => event.type === 'tool_result'),
+        async () => (await watch()).some((event) => event.type === 'tool_result'),
         'permitted tool result',
       )
       expect(
@@ -215,10 +215,14 @@ describe('person-window commands preserve stream ownership', () => {
   })
 })
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
+async function waitFor(
+  predicate: () => boolean | Promise<boolean>,
+  what: string,
+  timeoutMs = 2_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (predicate()) return
+    if (await predicate()) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
   throw new Error(`timed out waiting for ${what}`)

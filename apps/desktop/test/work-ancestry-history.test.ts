@@ -159,7 +159,7 @@ it('adds identity seeks to an existing ledger, restores out-of-page ancestry, an
       ...ancestryHostDeps(directory),
       newSessionId: () => 'new-fictional',
     })
-    const page = host.earlierHistory('s', 9, 1)
+    const page = await host.earlierHistory('s', 9, 1)
     expect(page.from).toBe(6)
     expect(page.workAncestry?.agents.find((agent) => agent.agentId === 'grandchild')).toMatchObject(
       { dispatch: 'inner', parentAgentId: 'child', complete: true },
@@ -239,7 +239,7 @@ it('restores the off-page call when a bounded history page starts with a grandch
       ...ancestryHostDeps(directory),
       newSessionId: () => 'new-fictional',
     })
-    const page = host.latestHistory('s')
+    const page = await host.latestHistory('s')
     expect(page.entries.map((row) => row.event)).toEqual([events[5]])
     expect(page.entries[0]!.ancestryContext?.map((row) => row.ordinal)).toEqual([0, 1, 2, 3, 4])
     expect(page.workAncestry?.tools).toContainEqual({ callId: 'read', agentId: 'grandchild' })
@@ -754,7 +754,7 @@ it('keeps reused provider IDs in their reset epoch for off-page and spanning his
       )
       .all('live-fictional')
     cap = 3
-    const page = host.latestHistory('live-fictional')
+    const page = await host.latestHistory('live-fictional')
     expect(page.from).toBeGreaterThan(reset.ordinal)
     expect(page.entries.some((entry) => entry.event.type === 'conversation_reset')).toBe(false)
     const context = store.ancestryContext(
@@ -774,7 +774,7 @@ it('keeps reused provider IDs in their reset epoch for off-page and spanning his
     expect(everyCard(replay.transcript).map((card) => card.agentId)).toEqual(['child'])
     expect(everyCard(replay.transcript)[0]?.body).toEqual(currentChild.body)
     cap = 100
-    const spanning = host.latestHistory('live-fictional')
+    const spanning = await host.latestHistory('live-fictional')
     const resetEntry = spanning.entries.find((entry) => entry.ordinal === reset.ordinal)!
     expect(resetEntry.workAncestry?.reset).toBe(true)
     const span = createSessionRecord('live-fictional')

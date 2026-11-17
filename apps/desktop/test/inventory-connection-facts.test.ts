@@ -194,7 +194,7 @@ async function withHistoryPage(
     const before = db
       .prepare('SELECT ordinal, payload FROM events WHERE session_id = ? ORDER BY ordinal')
       .all('s')
-    check(host.earlierHistory('s', 4, 1))
+    check(await host.earlierHistory('s', 4, 1))
     expect(
       db
         .prepare('SELECT ordinal, payload FROM events WHERE session_id = ? ORDER BY ordinal')

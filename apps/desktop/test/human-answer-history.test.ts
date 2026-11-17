@@ -78,7 +78,7 @@ describe('indexed human answer history', () => {
     feed({ type: 'assistant_message', text, phase: 'final' }, { type: 'turn', state: 'completed' })
   }
 
-  it('keeps new empty messages and old plain-empty diagnostics consistent through host history', () => {
+  it('keeps new empty messages and old plain-empty diagnostics consistent through host history', async () => {
     human('Fictional question')
     final('Actual answer')
     const raw = {
@@ -98,7 +98,7 @@ describe('indexed human answer history', () => {
       raw,
     })
     const live = createSessionRecord('s')
-    const initial = host.latestHistory('s')
+    const initial = await host.latestHistory('s')
     expect(initial.entries.map((row) => row.event)).toContainEqual({
       type: 'unknown',
       provider: 'codex',
@@ -129,7 +129,7 @@ describe('indexed human answer history', () => {
     stored
       .filter((row) => row.ordinal >= liveFrom)
       .forEach((row) => acceptEvent(live, { ...row, sessionId: 's' }))
-    const page = host.latestHistory('s')
+    const page = await host.latestHistory('s')
     expect(page.entries.map((row) => row.event)).toContainEqual(
       expect.objectContaining({
         type: 'unknown',
@@ -160,14 +160,14 @@ describe('indexed human answer history', () => {
     expect(store.events('s')).toEqual(stored)
   })
 
-  it('reloads a human final outside a page of later app turns without including their answers', () => {
+  it('reloads a human final outside a page of later app turns without including their answers', async () => {
     human('My **question**')
     final('## My answer')
     for (let n = 0; n < 20; n++) {
       feed({ type: 'user_turn', text: `App ${n}`, attribution: 'app_authored' })
       final(`App answer ${n}`)
     }
-    const page = host.latestHistory('s')
+    const page = await host.latestHistory('s')
     expect(page.entries.some((row) => row.ordinal === 0)).toBe(false)
     expect(page.humanAnswers?.latest).toMatchObject({
       prompt: 'My **question**',
@@ -214,12 +214,12 @@ describe('indexed human answer history', () => {
     expect(store.latestHumanAnswers('s').latest).toBeNull()
   })
 
-  it('live and cold history select the same nonblank final across repeated finals', () => {
+  it('live and cold history select the same nonblank final across repeated finals', async () => {
     human('Question')
     feed({ type: 'assistant_message', text: 'First final', phase: 'final' })
     feed({ type: 'assistant_message', text: 'Selected final', phase: 'final' })
     feed({ type: 'assistant_message', text: '\n\t\u00a0\uFEFF', phase: 'final' })
-    const page = host.latestHistory('s')
+    const page = await host.latestHistory('s')
     expect(page.humanAnswers?.latest?.final?.text).toBe('Selected final')
     const record = createSessionRecord('s')
     openWindow(record, page)
@@ -235,12 +235,12 @@ describe('indexed human answer history', () => {
 
   it.each(['ended', 'reopened'] as const)(
     'does not adopt a late final after %s on cold reload',
-    (boundary) => {
+    async (boundary) => {
       human('Question')
       feed({ type: 'assistant_message', text: 'Original final', phase: 'final' })
       feed(boundary === 'ended' ? { type: 'status', state: 'ended' } : { type: 'reopened' })
       feed({ type: 'assistant_message', text: 'Late final', phase: 'final' })
-      const page = host.latestHistory('s')
+      const page = await host.latestHistory('s')
       expect(page.humanAnswers?.latest?.final?.text).toBe('Original final')
       expect(page.humanAnswers?.active).toBeNull()
       const record = createSessionRecord('s')
@@ -256,7 +256,7 @@ describe('indexed human answer history', () => {
     },
   )
 
-  it('keeps each visible human final across a real event-cap cut and an older page cut', () => {
+  it('keeps each visible human final across a real event-cap cut and an older page cut', async () => {
     human('Q1 outside page')
     for (let n = 0; n < 2600; n++) feed({ type: 'activity', phase: 'thinking' })
     final('A1 inside cut page')
@@ -264,7 +264,7 @@ describe('indexed human answer history', () => {
     final('A2 inside page')
     feed({ type: 'user_turn', text: 'Trailing app turn', attribution: 'app_authored' })
     final('Trailing app answer')
-    const page = host.latestHistory('s')
+    const page = await host.latestHistory('s')
     expect(page.turnAligned).toBe(false)
     expect(page.entries.some((entry) => entry.ordinal === 0)).toBe(false)
     expect(page.humanAnswers?.latest?.prompt).toBe('Q2 inside page')
@@ -280,7 +280,7 @@ describe('indexed human answer history', () => {
     ).toEqual(['A1 inside cut page', 'A2 inside page'])
     expect(panelWords(record.control)?.text).toBe('A2 inside page')
     // An older-page request can begin partway through Q1 and contain A1 without Q1's prompt.
-    const older = host.earlierHistory('s', 2603, 1)
+    const older = await host.earlierHistory('s', 2603, 1)
     expect(older.turnAligned).toBe(false)
     const olderRecord = createSessionRecord('s')
     openWindow(olderRecord, older)
@@ -295,7 +295,7 @@ describe('indexed human answer history', () => {
 
   it.each(['app', 'superseded human'] as const)(
     'reconciles provider confirmations during live and host history replay for %s answers',
-    (kind) => {
+    async (kind) => {
       const live = createSessionRecord('s')
       const events: TranscriptEvent[] = [
         {
@@ -323,7 +323,7 @@ describe('indexed human answer history', () => {
         acceptEvent(live, { sessionId: 's', event, ordinal, at: 1000 + ordinal })
         feed(event)
       }
-      const page = host.latestHistory('s')
+      const page = await host.latestHistory('s')
       expect(
         page.entries
           .filter(

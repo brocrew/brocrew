@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { ChildDescent, ProviderDescription } from '../adopt/discover-sessions'
 import type { UserHomeDiscovery } from '../adopt/user-homes'
-import type { RecordedSession } from '../db/session-store'
+import type { RecordedSession } from '../database'
 // The wire shapes live in the one module main, preload and the renderer all import. Declared there
 // and used here rather than the other way round: they cross a process boundary, and a second
 // definition beside the code that fills them would be free to drift from the one the renderer reads.
@@ -51,7 +51,7 @@ export type { LibraryCounts, LibraryEntry, LibraryFilters, LibraryPage, LibraryQ
 
 export interface LibraryDeps {
   /** Every session we have recorded, reopenable or not. */
-  recorded(): RecordedSession[]
+  recorded(): RecordedSession[] | Promise<RecordedSession[]>
   /** What is in the user's own provider homes right now. */
   userHomeSessions(): UserHomeDiscovery
   /** What Claude's own index says about the sessions in its home, keyed by session id. */
@@ -75,7 +75,7 @@ export async function readLibrary(
   deps: LibraryDeps,
   query: LibraryQuery = {},
 ): Promise<LibraryPage> {
-  const recorded = deps.recorded()
+  const recorded = await deps.recorded()
   const discovery = deps.userHomeSessions()
   const indexed = await deps.indexedDescriptions()
 
