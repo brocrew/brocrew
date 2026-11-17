@@ -188,4 +188,76 @@ describe('MCP decisions through whole async database commands', () => {
     expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
     expect(store.externalMcpServers()).toEqual([])
   })
+
+  describe('the original take-down preflight and second native waiting cut', () => {
+    beforeEach(() => {
+      store.registerExternalMcpServer({
+        name: 'fictional-notes',
+        url: waiting.requested.url,
+        reach: 'everyone',
+      })
+    })
+    const takeDown = () => commands.takeDownMcpRequest({ requestId: 'msreq_notes', asker: READY })
+
+    it.each(['waiting', 'registry', 'second waiting'] as const)(
+      'retains the raw %s read failure and its transaction/clock cut, then permits the next attempt',
+      async (fault) => {
+        const cause = new Error(`fictional ${fault} read failure`)
+        const clock = vi.fn(() => 20)
+        commands = createSqliteMcpDecisionCommands(store, clock)
+        const transaction = vi.spyOn(store, 'atomically')
+        const next = vi.spyOn(store, 'nextOrdinal')
+        const append = vi.spyOn(store, 'append')
+        const originalWaiting = store.mcpServerRequestsWaiting.bind(store)
+        const originalRegistry = store.externalMcpServers.bind(store)
+        const waitingCuts: number[] = []
+        const registryCuts: number[] = []
+        const reading = vi.spyOn(store, 'mcpServerRequestsWaiting').mockImplementation(() => {
+          waitingCuts.push(transaction.mock.calls.length)
+          if (
+            (fault === 'waiting' && waitingCuts.length === 1) ||
+            (fault === 'second waiting' && waitingCuts.length === 2)
+          )
+            throw cause
+          return originalWaiting()
+        })
+        const registry = vi.spyOn(store, 'externalMcpServers').mockImplementation(() => {
+          registryCuts.push(transaction.mock.calls.length)
+          if (fault === 'registry') throw cause
+          return originalRegistry()
+        })
+        await expect(takeDown()).rejects.toBe(cause)
+        expect(transaction).toHaveBeenCalledTimes(fault === 'second waiting' ? 1 : 0)
+        expect(waitingCuts).toEqual(fault === 'second waiting' ? [0, 1] : [0])
+        expect(registryCuts).toEqual(fault === 'waiting' ? [] : [0])
+        expect(next).not.toHaveBeenCalled()
+        expect(clock).not.toHaveBeenCalled()
+        expect(append).not.toHaveBeenCalled()
+        reading.mockRestore()
+        registry.mockRestore()
+        expect(store.mcpServerRequestsWaiting()).toHaveLength(1)
+        expect(await takeDown()).toMatchObject({
+          is: 'settled',
+          as: 'superseded',
+          entry: { ordinal: 8, at: 20 },
+        })
+        expect(clock).toHaveBeenCalledTimes(1)
+        expect(store.mcpServerRequestsWaiting()).toEqual([])
+      },
+    )
+
+    it('keeps the second waiting check distinct without a new wasMade read', async () => {
+      const clock = vi.fn(() => 20)
+      commands = createSqliteMcpDecisionCommands(store, clock)
+      vi.spyOn(store, 'mcpServerRequestsWaiting')
+        .mockReturnValueOnce([waiting])
+        .mockReturnValueOnce([])
+      const wasMade = vi.spyOn(store, 'mcpServerRequestWasMade')
+      const append = vi.spyOn(store, 'append')
+      expect(await takeDown()).toEqual({ is: 'gone', wasMade: true })
+      expect(wasMade).not.toHaveBeenCalled()
+      expect(append).not.toHaveBeenCalled()
+      expect(clock).not.toHaveBeenCalled()
+    })
+  })
 })

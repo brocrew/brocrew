@@ -159,18 +159,31 @@ export function createSqliteMcpDecisionCommands(
 
     async takeDownMcpRequest({ requestId, asker, recordedWindows }) {
       const project = createRecordedWorkProjection(store, recordedWindows)
-      const done = store.atomically(() => {
-        const waiting = store.mcpServerRequestsWaiting().find((one) => one.requested.requestId === requestId)
-        if (waiting === undefined) return { is: 'gone' as const, wasMade: store.mcpServerRequestWasMade(requestId) }
-        const name = waiting.requested.name
-        if (!store.externalMcpServers().some((one) => foldProfileName(one.name) === foldProfileName(name)))
-          return { is: 'free' as const }
-        const entry = appendSettlement(store, waiting.conversation, requestId, 'superseded',
-          { who: 'a-person' }, {}, asker, now)
-        return entry === null ? { is: 'starting' as const }
-          : { is: 'settled' as const, as: 'superseded' as const, entry }
+      const waiting = store
+        .mcpServerRequestsWaiting()
+        .find((one) => one.requested.requestId === requestId)
+      if (waiting === undefined)
+        return { is: 'gone' as const, wasMade: store.mcpServerRequestWasMade(requestId) }
+      if (
+        !store
+          .externalMcpServers()
+          .some((one) => foldProfileName(one.name) === foldProfileName(waiting.requested.name))
+      )
+        return { is: 'free' as const }
+      const done = settleNative({
+        waiting,
+        ending: 'superseded',
+        by: { who: 'a-person' },
+        said: {},
+        asker,
       })
-      return done.is === 'settled' ? { ...done, entry: project(done.entry) } : done
+      if (done.is !== 'settled') {
+        // The preflight found this request; the second gone cut needs no wasMade read.
+        return done.is === 'gone'
+          ? { is: 'gone' as const, wasMade: true }
+          : { is: 'starting' as const }
+      }
+      return { ...done, as: 'superseded' as const, entry: project(done.entry) }
     },
   }
 }

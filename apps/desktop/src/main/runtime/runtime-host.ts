@@ -36490,7 +36490,7 @@ export class RuntimeHost implements LiveHost {
       } catch (error) {
         console.warn(`runtime host could not announce ${done.row.name}: ${errorMessage(error)}`)
       }
-      told = this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
+      told = await this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
     } catch (error) {
       console.warn(
         `runtime host registered ${done.row.name} but could not tell the conversation that asked: ${errorMessage(error)}`,
@@ -36667,19 +36667,16 @@ export class RuntimeHost implements LiveHost {
    * go with a reopen, so the server's tools reach it ({@link reopenForItsTools}); otherwise they
    * say nothing changed for it. Answers false when the words could not be kept.
    */
-  private tellTheAskerItWasApproved(
+  private async tellTheAskerItWasApproved(
     waiting: McpServerRequestWaiting,
     row: ExternalMcpServerRow,
     offered: readonly string[],
     granted: readonly string[] | null,
-  ): boolean {
+  ): Promise<boolean> {
     const { requestId } = waiting.requested
     const forWhom = granted === null ? 'every agent' : granted.join(', ') || 'no agent'
     const asker = this.theOneInItsPlace(waiting.conversation)
-    const profile = this.deps.store.recordedOne(asker)?.profileId ?? null
-    const itsProfileGetsIt =
-      profile !== null &&
-      this.deps.store.externalMcpServersFor(profile).some((server) => server.name === row.name)
+    const itsProfileGetsIt = await this.deps.work.mcpAskerReceivesServer(asker, row.name)
     if (!itsProfileGetsIt) {
       return this.tellTheAsker(
         asker,

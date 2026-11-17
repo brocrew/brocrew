@@ -46,7 +46,7 @@ describe('an MCP decision reports only its durable ending', () => {
     const id = await ask(server.url)
     const followups = host as unknown as {
       theWorldMoved(what: RuntimeChangeMessage['what']): void
-      tellTheAskerItWasApproved(...args: unknown[]): boolean
+      tellTheAskerItWasApproved(...args: unknown[]): Promise<boolean>
     }
     const announce = followups.theWorldMoved.bind(followups)
     const notice = vi.spyOn(followups, 'tellTheAskerItWasApproved')
@@ -68,6 +68,61 @@ describe('an MCP decision reports only its durable ending', () => {
       'runtime host could not announce fictional-notes: fictional roster announcement failure',
     )
     expect(warning.mock.calls.some(([text]) => String(text).includes('could not tell'))).toBe(false)
+  })
+
+  it('awaits the named eligibility read and retains the committed approval when that read fails', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    const cause = new Error('fictional eligibility read failure')
+    const read = vi
+      .spyOn(world.database.work, 'mcpAskerReceivesServer')
+      .mockRejectedValueOnce(cause)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const notices = host as unknown as {
+      tellTheAsker(...args: unknown[]): boolean
+      reopenForItsTools(...args: unknown[]): boolean
+    }
+    const told = vi.spyOn(notices, 'tellTheAsker').mockReturnValue(true)
+    const reopen = vi.spyOn(notices, 'reopenForItsTools').mockReturnValue(true)
+    expect(await decide(id)).toMatchObject({ outcome: 'taken' })
+    expect(read).toHaveBeenCalledWith(asker, 'fictional-notes')
+    expect(endings(id)).toMatchObject([{ ending: 'approved' }])
+    expect(world.store.externalMcpServers()).toHaveLength(1)
+    expect(told).not.toHaveBeenCalled()
+    expect(reopen).not.toHaveBeenCalled()
+    expect(warning).toHaveBeenCalledWith(
+      'runtime host registered fictional-notes but could not tell the conversation that asked: fictional eligibility read failure',
+    )
+  })
+
+  it('keeps the card open when the second take-down waiting read fails, then accepts the next press', async () => {
+    const server = await world.server()
+    const id = await ask(server.url)
+    world.store.registerExternalMcpServer({
+      name: 'fictional-notes',
+      url: server.url,
+      reach: 'everyone',
+    })
+    const cause = new Error('fictional second take-down waiting failure')
+    const original = world.store.mcpServerRequestsWaiting.bind(world.store)
+    let reads = 0
+    const read = vi.spyOn(world.store, 'mcpServerRequestsWaiting').mockImplementation(() => {
+      if (++reads === 3) throw cause
+      return original()
+    })
+    expect(await decide(id)).toMatchObject({ outcome: 'refused', stillOpen: true })
+    expect(reads).toBe(3)
+    read.mockRestore()
+    expect(endings(id)).toEqual([])
+    expect(world.store.mcpServerRequestsWaiting()).toHaveLength(1)
+    expect(world.store.externalMcpServers()).toHaveLength(1)
+    expect(server.requests).toBe(0)
+    expect(await decide(id)).toMatchObject({
+      outcome: 'refused',
+      stillOpen: false,
+      reason: expect.stringContaining('already registered, so this request was taken down instead.'),
+    })
+    expect(endings(id)).toMatchObject([{ ending: 'superseded' }])
   })
 
   it('joins an accepted discovery and decision before closing the admitted writer', async () => {
