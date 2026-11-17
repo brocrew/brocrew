@@ -13,7 +13,8 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { nodeFs, type RecoveryFs } from '../src/main/recovery/files'
-import { createHistoryReader } from '../src/main/recovery/history-reader'
+import { theWorkThatNamesItSaid } from '../src/shared/piece-called'
+import type { HistoryConversation } from '../src/shared/recovery'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 const roots: string[] = []
@@ -24,11 +25,12 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function fixture(): { file: string; root: string } {
+function fixture(): { file: string; root: string; conversations: HistoryConversation[] } {
   const root = mkdtempSync(join(tmpdir(), 'brobot2-db-history-'))
   roots.push(root)
   const file = join(root, 'history.sqlite')
   const db = openDatabase(file)
+  let conversations: HistoryConversation[]
   try {
     applyMigrations(db, fileURLToPath(new URL('../src/main/db/migrations', import.meta.url)))
     const store = createSessionStore(db, () => 1_000)
@@ -41,13 +43,24 @@ function fixture(): { file: string; root: string } {
     })
     store.append('conversation', 0, { type: 'user_turn', text: 'Keep the native identity.' }, 1_001)
     store.append('conversation', 1, { type: 'assistant_message', text: 'Recorded.' }, 1_002)
+    conversations = store.recorded().map((row) => {
+      const named = store.workThatNames(row.sessionId)
+      return {
+        id: row.sessionId,
+        title: named === null ? null : theWorkThatNamesItSaid(named),
+        agent: 'BroBot',
+        provider: row.provider,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      }
+    })
   } finally {
     db.close()
   }
   const closed = new Database(file)
   closed.pragma('journal_mode = DELETE')
   closed.close()
-  return { file, root }
+  return { file, root, conversations }
 }
 
 function history(file: string, fs?: RecoveryFs): RecoveryHistory {
@@ -58,24 +71,16 @@ function history(file: string, fs?: RecoveryFs): RecoveryHistory {
 }
 
 it('retains the existing history results, event order and missing-conversation meanings', async () => {
-  const { file, root } = fixture()
-  const previous = createHistoryReader(file)
-  try {
-    const reader = history(file)
-    expect(await reader.conversations()).toEqual(await previous.conversations())
-    expect(await reader.transcript('conversation')).toEqual([
-      { event: { type: 'user_turn', text: 'Keep the native identity.' }, at: 1_001 },
-      { event: { type: 'assistant_message', text: 'Recorded.' }, at: 1_002 },
-    ])
-    expect(await reader.transcript('conversation')).toEqual(
-      await previous.transcript('conversation'),
-    )
-    expect(await reader.workingFolder('conversation')).toBe(root)
-    expect(await reader.workingFolder('missing')).toBeNull()
-    expect(await reader.transcript('missing')).toEqual([])
-  } finally {
-    previous.close()
-  }
+  const { file, root, conversations } = fixture()
+  const reader = history(file)
+  expect(await reader.conversations()).toEqual(conversations)
+  expect(await reader.transcript('conversation')).toEqual([
+    { event: { type: 'user_turn', text: 'Keep the native identity.' }, at: 1_001 },
+    { event: { type: 'assistant_message', text: 'Recorded.' }, at: 1_002 },
+  ])
+  expect(await reader.workingFolder('conversation')).toBe(root)
+  expect(await reader.workingFolder('missing')).toBeNull()
+  expect(await reader.transcript('missing')).toEqual([])
 })
 
 it('keeps the copy bytes, time and sidecars unchanged through reads and acknowledged close', async () => {

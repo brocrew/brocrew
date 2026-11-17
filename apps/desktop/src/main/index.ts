@@ -21,7 +21,8 @@ import { installPluginUiRpc } from './plugins/ui/host'
 import { ipcMain } from './app-ipc'
 import startStorageWorker from './storage.worker?nodeWorker'
 import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
-import { verifyInAWorker } from './recovery/copy-check'
+import { verifyInAWorker } from './database/sqlite/evidence/copy-check'
+import { createSqliteRecoveryEvidence } from './database/sqlite/evidence/recovery'
 import { StorageService } from './storage/service'
 import { startEventRetention } from './database/sqlite/lifecycle/retention-service'
 import { workspaceCompaction } from './database/sqlite/lifecycle/compaction-service'
@@ -190,8 +191,7 @@ import {
   type CoordinatorDeps,
   type WorkingOn,
 } from './recovery/coordinator'
-import { buildLineage, type BuildMigration } from './recovery/database-facts'
-import { createHistoryReader } from './recovery/history-reader'
+import { buildLineage, createHistoryReader, type BuildMigration } from './database'
 import {
   CLOSED_WHILE_CHECKING,
   FAIL_LINE,
@@ -410,12 +410,18 @@ function withRecoveryWork<T>(work: () => Promise<T>): Promise<T> {
 function stopRecoveryWork(): Promise<void> {
   stoppingRecoveryWork ??= (async () => {
     recoveryCaptureAbort.abort()
-    await Promise.all([
-      launchCompaction.stop(),
-      recoveryCopyHasher.stop(),
-      recoveryCopyVerifier.stop(),
-    ])
-    await Promise.allSettled([...recoveryWork])
+    const historyClose = recoveryCalls?.close() ?? Promise.resolve()
+    const recoveryDrain = (async () => {
+      await Promise.all([
+        launchCompaction.stop(),
+        recoveryCopyHasher.stop(),
+        recoveryCopyVerifier.stop(),
+      ])
+      await Promise.allSettled([...recoveryWork])
+    })()
+    const [drained, closed] = await Promise.allSettled([recoveryDrain, historyClose])
+    if (drained.status === 'rejected') throw drained.reason
+    if (closed.status === 'rejected') throw closed.reason
   })()
   return stoppingRecoveryWork
 }
@@ -958,16 +964,16 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     nativeTranscriptPath,
     userHomeSessions: () => discoverUserHomeSessions(),
     indexedDescriptions: () => indexedHomeDescriptions(),
-    discoverSessions: () =>
-      listProviderHomes(userData)
-        .map((home) => discoverSessionsIn(home.provider, home.path, home.profileId))
-        .reduce(
-          (all, part) => ({
-            found: [...all.found, ...part.found],
-            skipped: [...all.skipped, ...part.skipped],
-          }),
-          { found: [], skipped: [] },
-        ),
+    discoverSessions: async () => {
+      const parts = []
+      for (const home of listProviderHomes(userData)) {
+        parts.push(await discoverSessionsIn(home.provider, home.path, home.profileId))
+      }
+      return {
+        found: parts.flatMap((part) => part.found),
+        skipped: parts.flatMap((part) => part.skipped),
+      }
+    },
     readProviderConfig,
     liveness: { windowMs: readSilenceWindowMs() },
     announce: (change) => windowChangeNotices.announce(change),
@@ -1483,7 +1489,14 @@ function theRecoveryService(launchOwnership: HostGateVerdict): RecoveryService {
   const { commit } = buildIdentity()
   const userData = app.getPath('userData')
   theOneAppAnswer = launchOwnership
+  const recoveryFs = existing
+    ? { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) }
+    : recoveryFiles
   const deps: CoordinatorDeps = {
+    database: createSqliteRecoveryEvidence({
+      fs: recoveryFs,
+      verifyCopy: recoveryCopyVerifier.verify,
+    }),
     userData,
     buildMigrationsFolder: resolveMigrationsFolder(),
     appVersion: app.getVersion(),
@@ -1492,7 +1505,7 @@ function theRecoveryService(launchOwnership: HostGateVerdict): RecoveryService {
     ...(existing
       ? {
           requireExistingDatabase: true,
-          fs: { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) },
+          fs: recoveryFs,
         }
       : {}),
     ownership: () => Promise.resolve(launchOwnership),
@@ -1545,12 +1558,19 @@ async function compactDataBeforeOpen(): Promise<void> {
   const existing = workspaceStartup(app)
   existing?.assertDatabase()
   const { commit } = buildIdentity()
+  const recoveryFs = existing
+    ? { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) }
+    : recoveryFiles
   const options = {
+    database: createSqliteRecoveryEvidence({
+      fs: recoveryFs,
+      verifyCopy: recoveryCopyVerifier.verify,
+    }),
     userData,
     ownership: theOneAppAnswer,
     appVersion: app.getVersion(),
     signal: recoveryCaptureAbort.signal,
-    ...(existing ? { fs: { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) } } : {}),
+    ...(existing ? { fs: recoveryFs } : {}),
   }
   checkingTheData = true
   const finishCompaction = pluginStartupTrace.begin('workspace-compaction', 'startup')
@@ -1798,11 +1818,12 @@ function relaunchIntoANormalStart(): void {
   endTheProcess(0)
 }
 
-function handOverToTheAppWindow(): void {
+async function handOverToTheAppWindow(): Promise<void> {
   const handed = recoveryWindow
   if (handed === null) return
+  await recoveryCalls?.close()
+  if (recoveryWindow !== handed) return
   recoveryWindow = null
-  recoveryCalls?.close()
   handed.close()
 }
 
@@ -2177,7 +2198,7 @@ function start(ownership: HostGateVerdict): void {
         console.warn('[plugins] plugin-initialization-failed')
       }
       createWindow()
-      handOverToTheAppWindow()
+      await handOverToTheAppWindow()
 
       startRederive(host)
       startTitlingTheOlderFiles(host)

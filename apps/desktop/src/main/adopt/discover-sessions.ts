@@ -11,7 +11,11 @@ export type {
 } from './discovery-types'
 
 export const NO_DISCOVERY = (): Discovery => EMPTY
-export function discoverSessionsIn(provider: Provider, home: string, profileId: string): Discovery {
+export async function discoverSessionsIn(
+  provider: Provider,
+  home: string,
+  profileId: string,
+): Promise<Discovery> {
   if (!existsSync(home)) return EMPTY
   return providerDefinitions[provider].discovery.discover(home, profileId)
 }

@@ -1,3 +1,4 @@
+import type { RecoveryDatabaseEvidence, VerifyCopy } from '../database'
 import type {
   ProgressListener,
   RecoveryService,
@@ -28,9 +29,8 @@ import {
   isTheBuildsMigration,
   isLineagePrefix,
   lineageFit,
-  migrationsOf,
   type BuildMigration,
-} from './database-facts'
+} from '../database'
 import {
   nodeFs,
   pathExists,
@@ -56,7 +56,6 @@ import {
   type RecordOnDisk,
   type Recovered,
 } from './restore'
-import type { VerifyCopy } from './copy-check'
 import { prepareCheckpointReplacement } from './replace-checkpoint'
 
 /** Whether this process is the only app on the data folder, as the launch's one-app check found. */
@@ -74,6 +73,7 @@ const WORKING_SAID: Readonly<Record<WorkingOn, string>> = {
 }
 
 export interface CoordinatorDeps {
+  readonly database: RecoveryDatabaseEvidence
   readonly userData: string
   /** This build's migrations folder; its journal lists the migrations the build carries. */
   readonly buildMigrationsFolder: string
@@ -403,12 +403,8 @@ async function decide(
   // With no journal and no gate this only removes what an interrupted restore or read left.
   if (owner === 'sole') await sweepLeftovers(userData, fs).catch(() => undefined)
 
-  const lineage = await buildLineage(deps.buildMigrationsFolder, fs)
-  const database = await migrationsOf(databaseFile(userData), {
-    fs,
-    userData,
-    ...(deps.freeBytes === undefined ? {} : { freeBytes: deps.freeBytes }),
-  })
+  const lineage = await deps.database.buildLineage(deps.buildMigrationsFolder)
+  const database = await deps.database.migrationsOf(databaseFile(userData), { userData })
   if (database.kind === 'absent') {
     if (deps.requireExistingDatabase)
       return failed(
@@ -462,6 +458,7 @@ async function decide(
   const pending = hasPendingMigrations(applied, lineage)
   const options = {
     userData,
+    database: deps.database,
     ownership: owner,
     appVersion: deps.appVersion,
     build: deps.build,
@@ -665,8 +662,9 @@ async function restoreThenInspect(
   if (owner !== 'sole') return notTheOnlyApp(owner)
   try {
     const now = deps.now
-    const lineage = await buildLineage(deps.buildMigrationsFolder, fs)
+    const lineage = await deps.database.buildLineage(deps.buildMigrationsFolder)
     await restoreACheckpoint({
+      database: deps.database,
       userData: deps.userData,
       checkpointId,
       freeBytes: deps.freeBytes,
