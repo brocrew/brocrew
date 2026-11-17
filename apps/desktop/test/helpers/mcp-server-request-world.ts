@@ -178,7 +178,7 @@ export function mcpRequestWorld() {
       servers.push(s)
       return s
     },
-    host(): RuntimeHost {
+    host(closeDrainTimeoutMs?: number): RuntimeHost {
       class RecordingRuntime extends FakeRuntime {
         private async note(
           kind: 'start' | 'resume',
@@ -230,6 +230,7 @@ export function mcpRequestWorld() {
         store,
         archived: archivedConversationsIn(db),
         ...neutralHostDeps(() => folder),
+        ...(closeDrainTimeoutMs === undefined ? {} : { closeDrainTimeoutMs }),
         createRuntime: (provider: Provider) => new RecordingRuntime(provider, { sessions: issued }),
         prepareProviderHome: (provider, profile = 'default') => {
           const home = join(folder, 'provider-homes', profile, provider)

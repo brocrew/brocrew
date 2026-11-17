@@ -41599,28 +41599,39 @@ export class RuntimeHost implements LiveHost {
           this.noteStaleEvent(session)
           break
         }
+        const recording: Promise<void> = this.deps.databaseCompletions.accept(
+          async () => this.deliver(session, event, recording),
+          () => undefined,
+        )
+        session.workRecordings.add(recording)
         try {
-          await this.deps.databaseCompletions.accept(
-            async () => this.deliver(session, event),
-            () => undefined,
-          )
+          await recording
         } catch (error) {
           if (!(error instanceof RecordWriteFailed)) throw error
+        } finally {
+          session.workRecordings.delete(recording)
         }
       }
     } catch (error) {
       ending = 'stream-failed'
-      await this.deps.databaseCompletions.accept(
+      const owned = this.isCurrentLife(session)
+      const recording: Promise<void> = this.deps.databaseCompletions.accept(
         async () => {
           this.itsStreamBroke.add(session)
           return this.deliver(session, {
             type: 'error',
             message: `event stream failed: ${errorMessage(error)}`,
             fatal: true,
-          })
+          }, owned ? recording : undefined)
         },
         () => undefined,
       )
+      if (owned) session.workRecordings.add(recording)
+      try {
+        await recording
+      } finally {
+        session.workRecordings.delete(recording)
+      }
     } finally {
       // NOT awaited, and the reason is a deadlock that would only appear in production: `close()`
       // waits on THIS promise to learn the stream has drained, while the finalizer's first act is to
@@ -42563,8 +42574,12 @@ export class RuntimeHost implements LiveHost {
    * life without going through it: {@link register} already refuses to complete a reservation whose
    * slot has moved on, and this is the same rule applied to the events rather than to the handle.
    */
-  private isCurrentLife(session: HostedSession): boolean {
-    return session.finalizing === null && this.slots.get(session.id)?.session === session
+  private isCurrentLife(session: HostedSession, recording?: Promise<unknown>): boolean {
+    // Finalization joins an already-admitted frame; later unowned yields remain fenced.
+    return (
+      session.finalizing === null ||
+      (recording !== undefined && session.workRecordings.has(recording))
+    ) && this.slots.get(session.id)?.session === session
   }
 
   /**
@@ -42775,12 +42790,12 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private deliver(session: HostedSession, given: RuntimeEvent): void {
+  private deliver(session: HostedSession, given: RuntimeEvent, recording?: Promise<unknown>): void {
     const previous = this.deliveryFailures
     const errors: RecordWriteFailed[] = []
     this.deliveryFailures = { session, errors }
     try {
-      this.deliverEvent(session, given, errors)
+      this.deliverEvent(session, given, errors, recording)
     } finally {
       this.deliveryFailures = previous
       if (previous?.session === session) previous.errors.push(...errors)
@@ -42792,6 +42807,7 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     given: RuntimeEvent,
     failures: RecordWriteFailed[],
+    recording?: Promise<unknown>,
   ): void {
     const keepGoing = <T>(step: () => T, fallback: T): T => {
       try {
@@ -42809,7 +42825,7 @@ export class RuntimeHost implements LiveHost {
     // ⚠️ **Not redundant with the pump's own fence**, which is the other caller: `pumpEvents`
     // delivers a fatal `error` from its `catch` as well, and a stream that fails after the drain
     // gave up would otherwise report the death of the old life into the new one.
-    if (!this.isCurrentLife(session)) {
+    if (!this.isCurrentLife(session, recording)) {
       this.noteStaleEvent(session)
       return
     }
