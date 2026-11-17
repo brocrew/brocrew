@@ -34059,17 +34059,20 @@ export class RuntimeHost implements LiveHost {
   private async importOne(
     session: ResumableSession,
     cancelled: () => boolean,
-  ): Promise<DeriveOutcome> {
-    // ⛔ **The PATH, never the launch call** ({@link RuntimeHostDeps.providerHomePath}). Reading a
-    // transcript file this app already holds needs no credential: `prepareProviderHome` probes
-    // Claude's login or key and throws without one. A home that was never made holds no transcript.
-    const providerHome = this.deps.providerHomePath(
-      session.provider,
-      session.profileId ?? DEFAULT_PROFILE_ID,
-    )
-    const path = this.deps.nativeTranscriptPath(session.provider, providerHome, session.ref)
-    if (path === null) return 'skipped'
-    return await this.importTranscript(session.sessionId, session.provider, path, cancelled)
+  ): Promise<DeriveOutcome | 'in-use'> {
+    return this.whileBuilding(session.sessionId, async () => {
+      // ⛔ **The PATH, never the launch call** ({@link RuntimeHostDeps.providerHomePath}). Reading a
+      // transcript file this app already holds needs no credential: `prepareProviderHome` probes
+      // Claude's login or key and throws without one. A home that was never made holds no transcript.
+      const providerHome = this.deps.providerHomePath(
+        session.provider,
+        session.profileId ?? DEFAULT_PROFILE_ID,
+      )
+      const path = await this.deps.nativeTranscriptPath(session.provider, providerHome, session.ref)
+      if (path === null) return 'skipped'
+      if (cancelled()) return 'stopped'
+      return await this.importTranscript(session, providerHome, path, cancelled)
+    })
   }
 
   /**
@@ -34194,30 +34197,43 @@ export class RuntimeHost implements LiveHost {
    * and an optional parameter would leave the next caller free to forget it.
    */
   private async importTranscript(
-    sessionId: string,
-    provider: Provider,
+    source: ResumableSession,
+    providerHome: string,
     path: string,
     cancelled: () => boolean,
-  ): Promise<DeriveOutcome> {
+  ): Promise<DeriveOutcome | 'in-use'> {
+    const { sessionId, provider } = source
+    if (this.slots.has(sessionId)) return 'in-use'
     const row = this.deps.store.find(sessionId)
-    const resolveImage =
-      row === null ? undefined : this.imageResolver(provider, row.ref.sessionId, homeProfileOf(row))
-    return this.whileBuilding(sessionId, () =>
-      deriveLedger(
-        this.deps.store,
-        sessionId,
-        provider,
-        (from, maxLines) => readLines(path, from, maxLines),
-        {
-          // Only if the file names no time at all does the session's own recorded time stand in.
-          fallbackAt: row?.createdAt ?? this.now(),
-          cancelled,
-          // The adopt pass derives what has no projection. A stale one is left stale — see
-          // {@link rebuildLedger} for the only thing that rebuilds.
-          rebuild: false,
-          ...(resolveImage ? { resolveImage } : {}),
-        },
-      ),
+    if (
+      row === null ||
+      row.provider !== source.provider ||
+      row.profileId !== source.profileId ||
+      row.adoptedAt !== source.adoptedAt ||
+      row.createdAt !== source.createdAt ||
+      row.ref.provider !== source.ref.provider ||
+      row.ref.sessionId !== source.ref.sessionId ||
+      row.ref.cwd !== source.ref.cwd ||
+      row.ref.rotation !== source.ref.rotation ||
+      this.deps.providerHomePath(row.provider, row.profileId ?? DEFAULT_PROFILE_ID) !== providerHome
+    ) {
+      return 'skipped'
+    }
+    const resolveImage = this.imageResolver(provider, row.ref.sessionId, homeProfileOf(row))
+    return deriveLedger(
+      this.deps.store,
+      sessionId,
+      provider,
+      (from, maxLines) => readLines(path, from, maxLines),
+      {
+        // Only if the file names no time at all does the session's own recorded time stand in.
+        fallbackAt: row.createdAt,
+        cancelled,
+        // The adopt pass derives what has no projection. A stale one is left stale — see
+        // {@link rebuildLedger} for the only thing that rebuilds.
+        rebuild: false,
+        ...(resolveImage ? { resolveImage } : {}),
+      },
     )
   }
 
