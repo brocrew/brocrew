@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import {
   fixtureProviderConfig,
   RecordingSink,
@@ -57,7 +58,7 @@ describe('one placement rule for kept resources, at both doors', () => {
   })
 
   const deps = (): ConstructorParameters<typeof RuntimeHost>[0] =>
-    ({
+    fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

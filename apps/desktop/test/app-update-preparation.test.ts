@@ -13,7 +13,7 @@ function harness(overrides: Partial<AppLifetimeDeps> = {}) {
     drainArchiveWork: async () => {
       log.push('drainArchiveWork')
     },
-    closeDatabase: () => log.push('closeDatabase'),
+    closeDatabase: () => { log.push('closeDatabase') },
     quit: () => log.push('quit'),
     exit: (code) => log.push(`exit:${code}`),
     armLastResort: (withinMs) => log.push(`armLastResort:${withinMs}`),

@@ -33,7 +33,7 @@ function fixture() {
       if (result !== 'saved') throw new Error('Drafts were not saved')
     },
     drainArchiveWork: async () => {},
-    closeDatabase: () => database.close(),
+    closeDatabase: () => { database.close() },
     quit,
     exit: vi.fn(),
     armLastResort: vi.fn(),

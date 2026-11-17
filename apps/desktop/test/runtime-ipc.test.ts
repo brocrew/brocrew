@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -78,7 +79,7 @@ describe('runtime IPC boundary', () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-ipc-'))
     let counter = 0
     startOptions = []
-    deps = {
+    deps = fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => {
@@ -103,7 +104,7 @@ describe('runtime IPC boundary', () => {
         authNote: null,
         files: [{ name: 'auth.json', path: join(home, 'auth.json'), exists: false, note: 'x' }],
       }),
-    }
+    })
     host = new RuntimeHost(deps)
     sink = new RecordingSink()
   })

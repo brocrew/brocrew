@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
 import { performance } from 'node:perf_hooks'
@@ -155,7 +156,7 @@ describe('538 · a name the app mints for itself', () => {
     host = traceFixturePhase(
       'host-create',
       () =>
-        new RuntimeHost({
+        new RuntimeHost(fixtureHostDeps({
           store,
           ...neutralHostDeps(() => userData),
           createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -180,7 +181,7 @@ describe('538 · a name the app mints for itself', () => {
             systemHint: undefined,
             memoryLoaded: null,
           }),
-        }),
+        })),
     )
     window = new Sink('webContents:1')
   })

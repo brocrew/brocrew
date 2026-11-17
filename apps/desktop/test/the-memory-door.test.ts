@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -105,7 +106,7 @@ async function hostDeps(
     reconcile: createMemoryAmendmentObserver(db).reconcile,
     seams: { writes: options.writes, beforeEffect: options.beforeEffect },
   })
-  return {
+  return fixtureHostDeps({
     store,
     memoryKnowledge:
       options.closeGate !== undefined
@@ -154,7 +155,7 @@ async function hostDeps(
         memoryLoaded: read.memoryLoaded,
       }
     },
-  }
+  })
 }
 
 beforeEach(async () => {

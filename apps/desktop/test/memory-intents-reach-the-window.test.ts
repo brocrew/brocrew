@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -88,7 +89,7 @@ beforeEach(async () => {
       files: [],
     }),
   }
-  host = new RuntimeHost(deps)
+  host = new RuntimeHost(fixtureHostDeps(deps))
 })
 afterEach(async () => {
   await host.closeAll()

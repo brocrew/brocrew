@@ -2,14 +2,14 @@ import { EventEmitter } from 'node:events'
 import type { Worker } from 'node:worker_threads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
-import { incrementallyCompact } from '../src/main/db/compact'
-import type { EventTrimResult } from '../src/main/db/event-retention'
-import { startEventRetention } from '../src/main/storage/event-retention'
+import { incrementallyCompact } from '../src/main/database/sqlite/lifecycle/compact'
+import type { EventTrimResult } from '../src/main/database/sqlite/lifecycle/event-retention'
+import { startEventRetention } from '../src/main/database/sqlite/lifecycle/retention-service'
 
-vi.mock('../src/main/db/event-retention', () => ({
+vi.mock('../src/main/database/sqlite/lifecycle/event-retention', () => ({
   eventTrimWriter: () => () => ({ changed: 200, durationMs: 1, checkpointMs: 0 }),
 }))
-vi.mock('../src/main/db/compact', () => ({ incrementallyCompact: vi.fn() }))
+vi.mock('../src/main/database/sqlite/lifecycle/compact', () => ({ incrementallyCompact: vi.fn() }))
 
 const minute = 60_000
 const result = (removed: number): EventTrimResult => ({

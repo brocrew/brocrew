@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,7 +45,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
   const tick = (): number => clock++
 
   const buildHost = (Host: typeof ProductRuntimeHost = RuntimeHost): RuntimeHost => {
-    const built = new Host({
+    const built = new Host(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -54,7 +55,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

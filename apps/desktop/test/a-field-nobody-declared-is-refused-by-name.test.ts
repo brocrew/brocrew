@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,7 +90,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
   /** The launcher's folders, which are NOT the rows — see `agentIdentities`. */
   let folders: string[]
 
-  const depsOver = (): RuntimeHostDeps => ({
+  const depsOver = (): RuntimeHostDeps => fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),

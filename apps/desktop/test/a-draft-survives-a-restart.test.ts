@@ -1039,7 +1039,7 @@ describe('§7 · the quit keeps the unsent drafts in a step of its OWN — after
         log.push('drainArchiveWork')
         return Promise.resolve()
       },
-      closeDatabase: () => log.push('closeDatabase'),
+      closeDatabase: () => { log.push('closeDatabase') },
       quit: () => log.push('quit'),
       exit: (code) => log.push(`exit:${String(code)}`),
       armLastResort: () => log.push('armLastResort'),

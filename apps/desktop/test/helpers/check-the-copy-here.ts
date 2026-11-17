@@ -25,7 +25,7 @@ export function withRecoveryDatabase<
     | Omit<CoordinatorDeps, 'database'>
     | Omit<RecoveryTestOptions, 'database'>
   ),
->(options: T): T & { readonly database: RecoveryDatabaseEvidence } {
+>(options: T): Omit<T, 'database'> & { readonly database: RecoveryDatabaseEvidence } {
   return {
     ...options,
     database: createSqliteRecoveryEvidence({

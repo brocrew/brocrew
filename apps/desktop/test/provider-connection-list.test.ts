@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -67,7 +68,7 @@ function fixture(read?: () => readonly ProviderConnection[]) {
     }),
   }
   Reflect.set(deps, 'listConnections', list)
-  host = new RuntimeHost(deps)
+  host = new RuntimeHost(fixtureHostDeps(deps))
   return { prepare, create, list }
 }
 const read = () =>

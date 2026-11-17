@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -98,7 +99,7 @@ describe('355 · the grant nobody can give', () => {
   let folders: string[]
 
   /** The deps, apart from the host, so a second host can be built over a different store. */
-  const depsOver = (over: Partial<RuntimeHostDeps> = {}): RuntimeHostDeps => ({
+  const depsOver = (over: Partial<RuntimeHostDeps> = {}): RuntimeHostDeps => fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),

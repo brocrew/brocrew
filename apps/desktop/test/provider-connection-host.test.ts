@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -97,7 +98,7 @@ function fixture() {
     }),
   )
   Reflect.set(deps, 'prepareProviderLaunch', prepared)
-  host = new RuntimeHost(deps)
+  host = new RuntimeHost(fixtureHostDeps(deps))
   return { store, prepare, create, connectionFor, revision, state, deps, rawRuntimes, prepared }
 }
 

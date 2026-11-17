@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
@@ -182,7 +183,7 @@ describe('a torn instruction row does not stop the ledger · §3 nothing withdra
   }
 
   /** Everything a host needs — `two-hosts-import.test.ts`'s minimal shape, no `readInstructions`. */
-  const deps = (): ConstructorParameters<typeof RuntimeHost>[0] => ({
+  const deps = (): ConstructorParameters<typeof RuntimeHost>[0] => fixtureHostDeps({
     store,
     ...neutralHostDeps(() => dir),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),

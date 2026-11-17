@@ -56,7 +56,7 @@ function harness(overrides: Partial<AppLifetimeDeps> = {}) {
       log.push('drainArchiveWork')
       return Promise.resolve()
     },
-    closeDatabase: () => log.push('closeDatabase'),
+    closeDatabase: () => { log.push('closeDatabase') },
     quit: () => log.push('quit'),
     exit: (code) => log.push(`exit:${code}`),
     armLastResort: (withinMs) => log.push(`armLastResort:${String(withinMs)}`),
@@ -932,7 +932,7 @@ describe('app lifetime (051)', () => {
       (db.prepare('SELECT count(*) AS c FROM provider_session').get() as { c: number }).c
 
     it('still answers app:info after the last window goes away', () => {
-      const { lifetime } = harness({ closeDatabase: () => db.close() })
+      const { lifetime } = harness({ closeDatabase: () => { db.close() } })
 
       lifetime.windowAllClosed('darwin')
 
@@ -941,7 +941,7 @@ describe('app lifetime (051)', () => {
     })
 
     it('closes the connection on a real quit, and then it is genuinely closed', async () => {
-      const { lifetime } = harness({ closeDatabase: () => db.close() })
+      const { lifetime } = harness({ closeDatabase: () => { db.close() } })
 
       lifetime.beforeQuit(quitEvent().event)
       await lifetime.shuttingDown

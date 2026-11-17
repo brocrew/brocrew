@@ -570,7 +570,7 @@ async function checkpointByTheWriter(
     await writeFile(workspaceIdFile(writing), `${workspaceId}\n`, { mode: 0o600 })
     await source.backup(databaseFile(writing))
     await writeStateFiles(writing, texts)
-    made = await writeACheckpoint({
+    made = await writeACheckpoint(withRecoveryDatabase({
       verifyCopy: checkTheCopyHere,
       userData: writing,
       ownership: 'sole',
@@ -581,7 +581,7 @@ async function checkpointByTheWriter(
       now: () => Date.parse(plan.createdAt),
       freeBytes: () => 1_000_000_000,
       log: () => undefined,
-    })
+    }))
     await moveFolder(made.folder, checkpointDir(userData, made.manifest.id))
   } finally {
     await rm(writing, { recursive: true, force: true })
