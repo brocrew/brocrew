@@ -59,3 +59,4 @@ export type {
   ScheduleEvidenceRead,
   ScheduleEvidenceRow,
 } from './ledger-schedule'
+export type { LedgerWorkerReading, WorkerTerminalFact } from './ledger-workers'

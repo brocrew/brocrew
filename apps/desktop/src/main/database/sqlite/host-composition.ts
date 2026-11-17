@@ -15,6 +15,7 @@ import { createSqliteAgentNotes } from './agents/own-notes'
 import { asyncCatalogue } from './ledger/catalogue'
 import { createSqliteLedgerPages } from './ledger/pages'
 import { asyncLedgerScheduleReading } from './ledger/schedule-facet'
+import { createSqliteWorkerTerminalReader } from './ledger/worker-terminals'
 import { createSqliteHistoryPages } from './ledger/history-pages'
 import { createSqliteDigestReader } from './ledger/digest-reading'
 import { createSqliteAttachments } from './ledger/attachments'
@@ -41,6 +42,7 @@ export function composeSqliteHostDatabase(
     ledger: {
       ...createSqliteLedgerPages(store),
       ...asyncLedgerScheduleReading(store),
+      ...createSqliteWorkerTerminalReader(store),
     },
     historyPages: createSqliteHistoryPages(store),
     digest: createSqliteDigestReader(store),
