@@ -32,8 +32,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **465 · a person who never answered** — `463`'s F1, and the type hole beside it.
@@ -135,7 +134,7 @@ describe('465 · a person who never answered', () => {
     ordinals = new Map()
     const sessions = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),
@@ -145,7 +144,7 @@ describe('465 · a person who never answered', () => {
       newSessionId: () => `sess_live_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:465')
   })
 

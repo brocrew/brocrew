@@ -18,8 +18,7 @@ import {
   RecordingSink,
   fixtureProviderConfig,
   neutralHostDeps,
-  syntheticProviderHome,
-} from './lib/host-fixture'
+  syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 
 const NOW = Date.UTC(2026, 10, 11)
 const HOUR = 3_600_000
@@ -38,7 +37,7 @@ const engines: LimitsReadEngine[] = []
 
 function makeHost(): RuntimeHost {
   const issued = new FakeProviderSessions()
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => directory),
     createRuntime: (provider) => new ProviderDouble(provider, handles, issued, anOpenGate()),
@@ -49,7 +48,7 @@ function makeHost(): RuntimeHost {
     now: () => NOW,
     usageKept: usageKeptIn(db),
     readProviderConfig: fixtureProviderConfig,
-  })
+  }))
 }
 
 beforeEach(() => {

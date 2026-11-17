@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -167,7 +167,7 @@ describe('one finalizer owns the end of a session (051)', () => {
 
   /** The host, wired to one scripted provider. `highWaterMark` is the queue's, for the overflow. */
   function buildHost(options: { highWaterMark?: number; closeDrainTimeoutMs?: number } = {}) {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider: Provider): AgentRuntime => ({
@@ -210,7 +210,7 @@ describe('one finalizer owns the end of a session (051)', () => {
       ...(options.closeDrainTimeoutMs === undefined
         ? {}
         : { closeDrainTimeoutMs: options.closeDrainTimeoutMs }),
-    })
+    }))
     return built
   }
 

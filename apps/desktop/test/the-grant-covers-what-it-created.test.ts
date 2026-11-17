@@ -22,7 +22,7 @@ import {
   type IdentityCreator,
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -115,7 +115,7 @@ describe('598 · the grant covers what it created', () => {
     handed = []
     sessions = new FakeProviderSessions()
     window = new Sink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -130,7 +130,7 @@ describe('598 · the grant covers what it created', () => {
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

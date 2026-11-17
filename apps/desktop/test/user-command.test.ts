@@ -14,7 +14,7 @@ import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { CreatedSession, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * **Which control the user pressed** (097 §2, from 085's *"the thing that would have saved me an
@@ -61,7 +61,7 @@ describe('the user_command breadcrumb (097)', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: (provider, home) => ({
         home,
@@ -78,7 +78,7 @@ describe('the user_command breadcrumb (097)', () => {
       providerHomePath: (provider, profileId) =>
         join(userData, 'provider-homes', profileId, provider),
       resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-    })
+    }))
     sink = new RecordingSink()
   })
 

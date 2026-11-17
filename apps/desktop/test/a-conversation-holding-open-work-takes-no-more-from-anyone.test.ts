@@ -22,7 +22,7 @@ import {
   derivePieces,
   theStateAsRead,
 } from '../src/shared/tasks'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A conversation holding a stalled or parked piece still takes more work
@@ -86,7 +86,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
@@ -96,7 +96,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new Window('webContents:1')
   })
 

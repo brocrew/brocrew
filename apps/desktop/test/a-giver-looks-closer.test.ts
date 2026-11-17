@@ -28,8 +28,7 @@ import {
   syntheticProviderHome,
   fixtureProviderConfig,
   neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -53,7 +52,7 @@ describe('D-012 · a giver looks closer', () => {
     counter = 0
     order = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
@@ -62,7 +61,7 @@ describe('D-012 · a giver looks closer', () => {
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

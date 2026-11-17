@@ -15,7 +15,7 @@ import { NULL_SESSION_STORE } from '../src/main/db/session-store'
 import { judgeAnAgentsChoice, refuseModel } from '../src/main/connections/model-rails'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A provider that was only too slow is asked again
@@ -58,7 +58,7 @@ describe('a provider that was only too slow is asked again', () => {
     lists = () => A_LIST
     homes = () => null
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ListDouble(provider, () => lists()),
@@ -78,7 +78,7 @@ describe('a provider that was only too slow is asked again', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

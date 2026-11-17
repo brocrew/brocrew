@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -76,7 +76,7 @@ beforeEach(async () => {
     stage: stageKnowledgeFile,
     sweep: sweepKnowledgeStages,
   })
-  host = new RuntimeHost({
+  host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => root),
     createRuntime: (provider) => new FakeRuntime(provider),
@@ -92,7 +92,7 @@ beforeEach(async () => {
       files: [],
     }),
     ...{ savedMethods: service },
-  })
+  }))
 })
 afterEach(async () => {
   await host?.closeAll()

@@ -5,8 +5,7 @@ import {
   RecordingSink,
   fixtureProviderConfig,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -70,7 +69,7 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
     handed = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -80,7 +79,7 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

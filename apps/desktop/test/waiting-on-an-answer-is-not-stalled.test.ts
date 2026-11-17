@@ -33,8 +33,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -62,7 +61,7 @@ describe('603 · waiting on an answer is not stalled', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -72,7 +71,7 @@ describe('603 · waiting on an answer is not stalled', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

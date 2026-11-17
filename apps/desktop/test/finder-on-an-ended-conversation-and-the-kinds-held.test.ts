@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -56,7 +56,7 @@ describe('§1 · an ended conversation’s paths are revealed from its ledger ro
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -66,7 +66,7 @@ describe('§1 · an ended conversation’s paths are revealed from its ledger ro
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig,
       revealPath: (path) => revealed.push(path),
-    })
+    }))
   })
 
   afterEach(async () => {

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -316,7 +317,7 @@ it('exposes the real tool with archived results and rejects widened scope or mal
   w.append('fictional-target', { type: 'assistant_message', text: 'archivequartz' })
   const archived = archivedInMemory()
   archived.add(['fictional-target'], 1_800_000_000_000)
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: w.store,
     archived,
     createRuntime: (provider) => new FakeRuntime(provider),
@@ -338,7 +339,7 @@ it('exposes the real tool with archived results and rejects widened scope or mal
       authNote: null,
       files: [],
     }),
-  })
+  }))
   cleanups.push(() => host.closeAll())
   const tool = agentToolsFor(host, 'fictional-caller').tools.find(
     (one) => one.name === 'search_past_work',

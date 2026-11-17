@@ -3,8 +3,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { forestOf } from './lib/forest-of-host'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,7 +82,7 @@ describe('642 · who can I talk to', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -93,7 +92,7 @@ describe('642 · who can I talk to', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -21,7 +21,7 @@ import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { derivePieces } from '../src/shared/tasks'
 import { waitFor } from './lib/f093-host'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { closeAndRemove } from './helpers/scratch-host'
 
@@ -272,7 +272,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
     handles = []
     let counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider, order, handles, issued),
@@ -287,7 +287,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

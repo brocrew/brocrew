@@ -35,7 +35,7 @@ import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { permanenceInWords } from '../src/main/runtime/agent-tool-answer-words'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -111,7 +111,7 @@ describe('405 · a refusal you can see', () => {
 
   /** A host on one store, as the app builds it at a launch. */
   const aHostOn = (on: SessionStore): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store: on,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -122,7 +122,7 @@ describe('405 · a refusal you can see', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
 
   afterEach(async () => {
     await host.closeAll()

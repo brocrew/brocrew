@@ -2,8 +2,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -48,7 +47,7 @@ describe('an agent a person reads is named', () => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -58,7 +57,7 @@ describe('an agent a person reads is named', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

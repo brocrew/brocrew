@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -137,7 +137,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
   let counter: number
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -154,7 +154,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-commanded-'))

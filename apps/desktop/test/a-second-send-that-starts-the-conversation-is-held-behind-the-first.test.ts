@@ -13,7 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -54,7 +54,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     store = createSessionStore(db, Date.now)
     sessions = new FakeProviderSessions()
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -74,7 +74,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -157,7 +157,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
 
   function buildHost(): RuntimeHost {
     const renewForThisHost = renewal
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...(authOps === undefined ? {} : { providerAuth: authOps }),
       providersMoved: (change) => {
@@ -239,7 +239,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

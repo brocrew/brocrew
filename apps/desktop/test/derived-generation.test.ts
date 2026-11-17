@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -840,7 +841,7 @@ describe('the derived-generation contract (065)', () => {
       lookUp: () => string | null | Promise<string | null> = () =>
         (held.length === 0 ? null : providerFile()),
     ): RuntimeHost =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...(announced === undefined ? {} : { announce: ({ what }) => void announced.push(what) }),
         discoverSessions: NO_DISCOVERY,
@@ -858,7 +859,7 @@ describe('the derived-generation contract (065)', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
 
     it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
       'owns the rebuild lookup and rechecks its source before promotion (%s)',

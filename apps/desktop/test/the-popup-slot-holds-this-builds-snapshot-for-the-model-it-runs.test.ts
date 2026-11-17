@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -113,7 +113,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     const commit = shape.commit ?? 'abc1234def'
     const versions = shape.versions
     const runtimes = new Map<Provider, FakeRuntime>()
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -158,7 +158,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
           profileFile: read.profileFile,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

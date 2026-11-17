@@ -29,8 +29,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A successful answer says in words what its payload held
@@ -154,7 +153,7 @@ describe('a successful answer says in words what its payload held', () => {
     decorateNextHandle = null
     nextResumeThrows = null
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -171,7 +170,7 @@ describe('a successful answer says in words what its payload held', () => {
       now: tick,
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })

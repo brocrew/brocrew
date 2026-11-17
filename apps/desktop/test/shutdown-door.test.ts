@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -695,7 +695,7 @@ describe('when the door shuts (273 §1)', () => {
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-door-'))
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -712,7 +712,7 @@ describe('when the door shuts (273 §1)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(() => {

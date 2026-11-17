@@ -2,8 +2,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -61,7 +60,7 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
     counter = 0
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -73,7 +72,7 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

@@ -1,4 +1,4 @@
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { StoppedOnALimit } from '../src/shared/task-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -347,7 +347,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
      * sign-in changed kept in its data folder, as `main/index.ts` keeps them.
      */
     function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost({
+      return new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -372,7 +372,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
           files: [],
         }),
         ...more,
-      })
+      }))
     }
 
     afterEach(async () => {

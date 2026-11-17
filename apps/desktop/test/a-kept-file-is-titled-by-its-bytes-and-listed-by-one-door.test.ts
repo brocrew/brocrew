@@ -25,8 +25,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-026 · a kept file is titled by its bytes, and one door lists the files a window draws
@@ -376,7 +375,7 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: faultingStore(store),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -391,7 +390,7 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
       statesMoved: (message) => {
         pushed.push(message)
       },
-    })
+    }))
   })
 
   afterEach(async () => {

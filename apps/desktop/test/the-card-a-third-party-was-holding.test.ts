@@ -27,8 +27,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **496 · the card a third party was holding** — Slice 5, HO-034 §1.
@@ -106,7 +105,7 @@ describe('496 · the card a third party was holding', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -117,7 +116,7 @@ describe('496 · the card a third party was holding', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type {
   LedgerWalk,
   LedgerWalkKind,
@@ -219,7 +219,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     toolsets = []
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new WatchingRuntime(provider, sessions, handles, toolsets),
@@ -238,7 +238,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink('webContents:476')
   })
 

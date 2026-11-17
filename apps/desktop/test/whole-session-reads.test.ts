@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import {
   existsSync,
   mkdirSync,
@@ -181,7 +182,7 @@ describe('a whole session is never held in memory (053)', () => {
 
   function buildHost(ownStore: SessionStore = store): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: ownStore,
       discoverSessions: discoverEverything,
       exportDirectory: () => join(dir, 'exports'),
@@ -200,7 +201,7 @@ describe('a whole session is never held in memory (053)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   /** Put `text` where Claude keeps the conversation `id`, and hand back the path. */
@@ -558,7 +559,7 @@ describe('a whole session is never held in memory (053)', () => {
 
     function resumableHost(ownStore: SessionStore = store): RuntimeHost {
       let counter = 0
-      return new RuntimeHost({
+      return new RuntimeHost(fixtureHostDeps({
         store: ownStore,
         discoverSessions: () => ({ found: [], skipped: [] }),
         exportDirectory: () => join(dir, 'exports'),
@@ -583,7 +584,7 @@ describe('a whole session is never held in memory (053)', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
     }
 
     const SINK = {

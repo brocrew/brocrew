@@ -14,7 +14,7 @@ import type {
   SessionLiveness,
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A stranded turn must have a way to end.
@@ -165,7 +165,7 @@ describe('a provider that goes on working after its turn ended (122)', () => {
         },
         async () => true,
       )
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -180,7 +180,7 @@ describe('a provider that goes on working after its turn ended (122)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

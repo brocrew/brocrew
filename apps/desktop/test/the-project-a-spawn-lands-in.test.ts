@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -69,7 +69,7 @@ describe('459 · the project a spawn lands in', () => {
     clock = 3_000_000
     store = createSessionStore(db, tick)
     counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -79,7 +79,7 @@ describe('459 · the project a spawn lands in', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new PersonSink('webContents:1')
   })
 

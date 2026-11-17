@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -117,7 +117,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   }
 
   function buildHost(): RuntimeHost {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: () =>
@@ -141,7 +141,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   const refOf = (sessionId: string): SessionRef => {

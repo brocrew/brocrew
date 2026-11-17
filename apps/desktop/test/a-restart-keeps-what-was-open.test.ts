@@ -1,6 +1,6 @@
 import { waitFor } from './lib/f093-host'
 import { callOn } from './helpers/call-agent-tool'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -165,7 +165,7 @@ describe('692 · a restart keeps what was open', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -189,7 +189,7 @@ describe('692 · a restart keeps what was open', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

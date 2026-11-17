@@ -11,7 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /** An ordinary first message with an attachment reaches the reopened conversation. */
 
@@ -40,7 +40,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -50,7 +50,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-735-m4-'))

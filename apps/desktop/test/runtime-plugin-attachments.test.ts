@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,7 +60,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
       return handle
     })
     let servers: { name: string; url: string; capability: string }[] = []
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => root),
       createRuntime: () => raw,
@@ -86,7 +86,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
         authNote: null,
         files: [],
       }),
-    })
+    }))
     cleanups.push(async () => {
       finish?.()
       releaseExit()
@@ -197,7 +197,7 @@ for (const provider of ['claude', 'codex'] as const)
     const close = vi.fn(async () => {})
     const agent = vi.fn(() => ({ read, close }))
     let counter = 0
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       closeDrainTimeoutMs: 50,
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => root),
@@ -214,7 +214,7 @@ for (const provider of ['claude', 'codex'] as const)
         authNote: null,
         files: [],
       }),
-    })
+    }))
     cleanups.push(async () => {
       releaseRetired()
       await host.closeAll()

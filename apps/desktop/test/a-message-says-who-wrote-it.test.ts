@@ -41,8 +41,7 @@ import {
   syntheticProviderHome,
   fixtureProviderConfig,
   neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **624 · a message says who wrote it, and a report says what is true** — ordered by
@@ -96,7 +95,7 @@ describe('624 · a message says who wrote it', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -106,7 +105,7 @@ describe('624 · a message says who wrote it', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

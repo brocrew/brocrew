@@ -3,8 +3,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -66,7 +65,7 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
   const buildHost = (): RuntimeHost => {
     const runtime = (provider: Provider): FakeRuntime =>
       new ProviderDouble(provider, handles, issued, gate)
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -76,7 +75,7 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

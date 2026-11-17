@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -348,7 +348,7 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
     gate = anOpenGate()
     homeFails = undefined
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createLedger(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -362,7 +362,7 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new Seat('webContents:1')
     // ⚑ Main logs every answered refusal whole (`716`); nothing here is about the log.
     vi.spyOn(console, 'warn').mockImplementation(() => {})

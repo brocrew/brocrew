@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -116,7 +116,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
     sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -147,7 +147,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window1 = new WindowSink('webContents:1')
     window2 = new WindowSink('webContents:2')
   })

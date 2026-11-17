@@ -1,4 +1,4 @@
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -118,7 +118,7 @@ describe('F095 · W4.172’s rest', () => {
 
     /** ⚑ This test's host on this test's store, the moments kept in its data folder. */
     function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost({
+      return new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -143,7 +143,7 @@ describe('F095 · W4.172’s rest', () => {
           files: [],
         }),
         ...more,
-      })
+      }))
     }
 
     beforeEach(() => {

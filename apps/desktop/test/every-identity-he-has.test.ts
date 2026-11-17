@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -100,7 +100,7 @@ describe('558 · every identity he has', () => {
   }
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -130,7 +130,7 @@ describe('558 · every identity he has', () => {
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-558-'))

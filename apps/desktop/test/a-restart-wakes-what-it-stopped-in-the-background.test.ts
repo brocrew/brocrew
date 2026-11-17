@@ -14,7 +14,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import { RecordingSink, fixtureHostPaths, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, fixtureHostPaths, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # ⚑ A restart wakes the conversations whose background work it stopped
@@ -94,7 +94,7 @@ describe('a restart wakes what it stopped in the background', () => {
   const tick = (): number => clock++
 
   const buildHost = (listening = true, deferred = false): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       deferStartupUntilListPaint: deferred,
       ...fixtureHostPaths(() => userData),
@@ -107,7 +107,7 @@ describe('a restart wakes what it stopped in the background', () => {
         ? { statesMoved: (message: RuntimeStatesMessage): void => void pushed.push(message) }
         : {}),
       idleStopAfterMs: 86_400_000,
-    })
+    }))
     hosts.push(built)
     return built
   }

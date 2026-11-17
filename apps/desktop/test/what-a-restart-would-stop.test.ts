@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -84,7 +84,7 @@ describe('what a restart of this app would stop', () => {
     runtime = new FakeRuntime('claude')
     streams.clear()
     counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -98,7 +98,7 @@ describe('what a restart of this app would stop', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

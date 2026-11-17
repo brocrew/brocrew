@@ -30,8 +30,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **648 · `message_never_sent`'s sentence, RENDERED rather than restated.**
@@ -127,7 +126,7 @@ describe('404 · the push that does not survive a launch', () => {
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -138,7 +137,7 @@ describe('404 · the push that does not survive a launch', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

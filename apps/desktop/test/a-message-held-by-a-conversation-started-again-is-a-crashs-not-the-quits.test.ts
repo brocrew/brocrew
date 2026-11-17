@@ -16,8 +16,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 692 · R34c — a conversation the quit closed, started again, and then caught by a crash
@@ -68,7 +67,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
@@ -78,7 +77,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

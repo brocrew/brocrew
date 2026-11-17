@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -72,7 +72,7 @@ describe('session persistence', () => {
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -88,7 +88,7 @@ describe('session persistence', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   const sessionRows = () =>
@@ -806,7 +806,7 @@ describe('resume', () => {
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -828,7 +828,7 @@ describe('resume', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   beforeEach(() => {

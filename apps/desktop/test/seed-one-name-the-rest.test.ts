@@ -22,7 +22,7 @@ import {
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
 import { HUMAN_NAMES, aNameForANewAgent, aNameKey } from '../src/shared/human-names'
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 584 · seed one identity, and generate the names
@@ -92,7 +92,7 @@ describe('584 · seed one identity, and generate the names', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new HandingRuntime(provider, handed, sessions),
@@ -109,7 +109,7 @@ describe('584 · seed one identity, and generate the names', () => {
       readInstructions: () => {
         return { instructions: NOTHING_INJECTED, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-584-'))

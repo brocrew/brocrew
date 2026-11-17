@@ -21,8 +21,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * An act that moves work announces `work`, so a window re-reads without waiting for its poll.
@@ -63,7 +62,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     sawWhenAnnounced = []
     watching = null
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -87,7 +86,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
           })
         }
       },
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

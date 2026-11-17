@@ -19,8 +19,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **648 · a task row that lies about its holder.**
@@ -122,7 +121,7 @@ describe('648 · a task row that lies about its holder', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -133,7 +132,7 @@ describe('648 · a task row that lies about its holder', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

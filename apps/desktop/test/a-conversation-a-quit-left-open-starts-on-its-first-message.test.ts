@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { LedgerWalk } from '../src/shared/question-contracts'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -208,7 +208,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
 
   let holdReaderClose: (() => Promise<void>) | undefined
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       memoryKnowledge:
         holdReaderClose === undefined
@@ -231,7 +231,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
         for (const one of windows) one.announce(change)
       },
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -139,7 +139,7 @@ describe('470 · a grant that waits for the next launch', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new WatchingRuntime('claude', launches, sessions),
@@ -171,7 +171,7 @@ describe('470 · a grant that waits for the next launch', () => {
           memoryLoaded: null,
         }
       },
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-470-'))

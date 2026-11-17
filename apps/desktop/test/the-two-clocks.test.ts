@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import type { RoutedRequest } from '../src/shared/question-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
@@ -149,7 +149,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
     // inject**, so the parameter is gone rather than left empty — see §9, which no longer has a
     // sign guard to re-aim.
   ): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -164,7 +164,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

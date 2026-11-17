@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -130,7 +131,7 @@ describe('canonical history withdrawal and current preparation are distinct host
       send: (message) => events.push(message),
       sendLiveness: (message) => lives.push(message),
     }
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       limitsReader: new LimitsReaderLifetime(file, () => reader),
       limitsWriterStamp: limitsWriterSampler(
@@ -160,7 +161,7 @@ describe('canonical history withdrawal and current preparation are distinct host
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
   afterEach(async () => {
     await host.closeAll()

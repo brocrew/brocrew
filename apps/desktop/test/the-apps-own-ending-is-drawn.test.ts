@@ -19,7 +19,7 @@ import {
   createTranscript,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 725 · Draw 3 — R71: an ending THIS APP wrote is drawn as the app's word
@@ -222,7 +222,7 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
     const issued = new FakeProviderSessions()
     seq = 0
     theWindow = new AWindow('webContents:725')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -238,7 +238,7 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
       interruptWaitMs: 40,
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

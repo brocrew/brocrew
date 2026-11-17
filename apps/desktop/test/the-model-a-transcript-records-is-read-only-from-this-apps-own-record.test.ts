@@ -1,4 +1,4 @@
-import { fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -73,7 +73,7 @@ describe('the model an older conversation’s own transcript records', () => {
     clock = NOW
     transcripts = new Map()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
@@ -89,7 +89,7 @@ describe('the model an older conversation’s own transcript records', () => {
       newSessionId: () => `sess_older_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

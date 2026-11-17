@@ -23,8 +23,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 732 · a retry that works, and names, not folders
@@ -152,7 +151,7 @@ describe('732 · a retry that works, and names, not folders', () => {
     gate = anOpenGate()
     decorateNext = null
     releaseTheHeldResume = () => {}
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -168,7 +167,7 @@ describe('732 · a retry that works, and names, not folders', () => {
       now: tick,
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

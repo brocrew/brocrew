@@ -23,7 +23,7 @@ import {
   type TranscriptState,
 } from './lib/core-transcript'
 import { composeReadable } from '../src/renderer/src/lib/readable-export'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 685 · §2.1 — the act a refusal carries, on the notice a person reads (`675` F-d)
@@ -144,7 +144,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     store = createSessionStore(db, () => clock++)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
@@ -154,7 +154,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

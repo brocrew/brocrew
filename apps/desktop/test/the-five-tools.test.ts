@@ -1,5 +1,5 @@
 import { agentToolCode } from './helpers/agent-tool-source'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -136,7 +136,7 @@ describe('347 · the five tools', () => {
     resumes = []
     sessions = new FakeProviderSessions()
     gate = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       // ⚑ A fresh adapter per launch sharing ONE session ledger — the shape a resume needs, and
@@ -153,7 +153,7 @@ describe('347 · the five tools', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

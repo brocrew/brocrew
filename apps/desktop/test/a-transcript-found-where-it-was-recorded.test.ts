@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -172,7 +173,7 @@ describe('the whole round, through the host', () => {
 
   function buildHost(): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -189,7 +190,7 @@ describe('the whole round, through the host', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   /** Start a Claude conversation, let the "CLI" record it in `folder`, close it, export it. */

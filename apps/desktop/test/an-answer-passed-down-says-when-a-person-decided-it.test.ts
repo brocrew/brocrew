@@ -19,8 +19,7 @@ import {
   fixtureProviderConfig,
   syntheticProviderHome,
   neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 const PASSED_UP =
   'It had passed your question up, and a person answered it there. Its answer below is in its own words: it may quote that answer, or say it differently.'
@@ -42,7 +41,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
@@ -52,7 +51,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

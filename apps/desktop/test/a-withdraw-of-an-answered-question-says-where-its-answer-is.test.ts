@@ -24,8 +24,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * An agent's own ended question reports when it ended. Answered and declined questions also
@@ -57,7 +56,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -70,7 +69,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
       // ⚑ Bounded: the stop an answer asks is raced against it, and a gated one must not hold the suite.
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

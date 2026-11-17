@@ -15,7 +15,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **D-017 · a stop is not an ending — two lives the landed suite does not yet pin.**
@@ -49,7 +49,7 @@ describe('D-017 · a stop is not an ending', () => {
     const tick = (): number => clock++
 
     const buildHost = (): RuntimeHost => {
-      const built = new RuntimeHost({
+      const built = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -63,7 +63,7 @@ describe('D-017 · a stop is not an ending', () => {
         newSessionId: () => `sess_${++counter}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       hosts.push(built)
       return built
     }
@@ -196,7 +196,7 @@ describe('D-017 · a stop is not an ending', () => {
     const tick = (): number => clock++
 
     const buildHost = (): RuntimeHost =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -210,7 +210,7 @@ describe('D-017 · a stop is not an ending', () => {
         newSessionId: () => `sess_${++counter}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
 
     beforeEach(() => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-stop2-'))

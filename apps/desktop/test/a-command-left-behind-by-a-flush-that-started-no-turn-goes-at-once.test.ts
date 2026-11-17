@@ -17,7 +17,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { RecordingSink } from './lib/host-fixture'
+import { RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 D-027 · a command left behind by a flush that started no turn goes at once
@@ -122,7 +122,7 @@ class TheApp {
     this.db = openDatabase(join(this.userData, 'brobot2.sqlite'))
     applyMigrations(this.db, migrationsFolder)
     this.store = createSessionStore(this.db)
-    this.host = new RuntimeHost({
+    this.host = new RuntimeHost(fixtureHostDeps({
       store: this.store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -146,7 +146,7 @@ class TheApp {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   async dispose(): Promise<void> {

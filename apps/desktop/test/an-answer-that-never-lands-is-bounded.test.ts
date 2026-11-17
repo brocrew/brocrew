@@ -18,7 +18,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -158,7 +158,7 @@ describe('an answer that never lands is bounded', () => {
     handles = []
     unhandled = []
     process.on('unhandledRejection', onUnhandled)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new CountingRuntime(provider, handles),
@@ -168,7 +168,7 @@ describe('an answer that never lands is bounded', () => {
       newSessionId: () => `sess_${++counter}`,
       interruptWaitMs: WAIT_MS,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new AWindow('webContents:1')
   })
 

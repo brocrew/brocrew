@@ -1,4 +1,4 @@
-import { fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -60,7 +60,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     join(userData, 'provider-homes', profileId, provider)
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
@@ -76,7 +76,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
       newSessionId: () => `sess_older_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-older-ones-'))

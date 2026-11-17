@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,7 +42,7 @@ describe('indexed human answer history', () => {
       profileId: 'fictional',
     })
     ordinal = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       createRuntime: () => new FakeRuntime('codex'),
       discoverSessions: NO_DISCOVERY,
@@ -58,7 +59,7 @@ describe('indexed human answer history', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
   afterEach(async () => {
     await host.closeAll()

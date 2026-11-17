@@ -22,8 +22,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 D-047 · the giver keeps, in its OWN ledger, the whole brief it gave
@@ -94,7 +93,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -105,7 +104,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

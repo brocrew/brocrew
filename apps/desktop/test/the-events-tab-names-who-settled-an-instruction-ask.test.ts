@@ -14,7 +14,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -65,7 +65,7 @@ describe('477 M22 · the Events tab names who settled an instruction ask', () =>
     store = createSessionStore(db, tick)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -89,7 +89,7 @@ describe('477 M22 · the Events tab names who settled an instruction ask', () =>
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
     window = new PersonsWindow('webContents:1')
   })
 

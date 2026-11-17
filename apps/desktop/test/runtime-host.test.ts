@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { ModelCatalogue } from '../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -89,7 +89,7 @@ describe('RuntimeHost', () => {
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -112,7 +112,7 @@ describe('RuntimeHost', () => {
         files: [{ name: 'auth.json', path: join(home, 'auth.json'), exists: false, note: 'x' }],
       }),
       ...overrides,
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -488,7 +488,7 @@ describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
   beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-content-'))
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -503,7 +503,7 @@ describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -584,7 +584,7 @@ describe('RuntimeHost liveness', () => {
   })
 
   function hostWith(runtime: AgentRuntime, windowMs: number): RuntimeHost {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -603,7 +603,7 @@ describe('RuntimeHost liveness', () => {
       // A deliberately silent provider never ends its stream, so closing it must not
       // wait out the default drain budget.
       closeDrainTimeoutMs: 100,
-    })
+    }))
   }
 
   it('hands the renderer a live session to start from', async () => {
@@ -843,7 +843,7 @@ describe('RuntimeHost.sendInterrupting — send anyway, mid-turn (074)', () => {
   beforeEach(() => {
     let counter = 0
     sink = new RecordingSink()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -858,7 +858,7 @@ describe('RuntimeHost.sendInterrupting — send anyway, mid-turn (074)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
   afterEach(async () => {
     await host.closeAll()
@@ -948,7 +948,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   function yoloHost(store: SessionStore = NULL_SESSION_STORE) {
     let counter = 0
     const started: StartOptions[] = []
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -971,7 +971,7 @@ describe('RuntimeHost — approval mode (078)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     return { host, started }
   }
 
@@ -1140,7 +1140,7 @@ describe('RuntimeHost — the agent config rows (081)', () => {
       { model?: string; reasoningEffort?: string; reasoningEffortReported?: boolean } | undefined,
   ) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -1164,7 +1164,7 @@ describe('RuntimeHost — the agent config rows (081)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   async function rows(
@@ -1262,7 +1262,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
     const resumed: SessionRef[] = []
     /** What the RESUME path was handed (158) — the half that was `undefined` from 056 to 158. */
     const resumedHints: (string | undefined)[] = []
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -1331,7 +1331,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
           systemHint: hint,
         }
       },
-    })
+    }))
     return { host, started, resumed, resumedHints }
   }
 
@@ -1477,7 +1477,7 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
 
   function build(createRuntime: (provider: Provider) => AgentRuntime): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -1492,7 +1492,7 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   it('asks each provider ONCE per app run, however many surfaces ask', async () => {
@@ -1635,7 +1635,7 @@ describe('one shared model catalogue per provider', () => {
 
   function build(profiles: string[] = EXISTING): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => {
@@ -1663,7 +1663,7 @@ describe('one shared model catalogue per provider', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   it('asks once per provider, sharing the answer across profiles', async () => {
@@ -1761,7 +1761,7 @@ describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-grants-'))
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -1776,7 +1776,7 @@ describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -1884,7 +1884,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-live-settings-'))
     writes = []
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: {
         ...NULL_SESSION_STORE,
         setModel: (sessionId, model) => writes.push(`model:${sessionId}:${model ?? '(none)'}`),
@@ -1906,7 +1906,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -2063,7 +2063,7 @@ describe('RuntimeHost — the go-ahead that releases a plan (060)', () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-goahead-'))
     ended = []
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: {
         ...NULL_SESSION_STORE,
         endPlanMode: (sessionId, at) => ended.push({ sessionId, at }),
@@ -2081,7 +2081,7 @@ describe('RuntimeHost — the go-ahead that releases a plan (060)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -2402,7 +2402,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       rollout?: (provider: Provider, home: string, ref: SessionRef) => string | null | Promise<string | null>
     } = {},
   ): RuntimeHost {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: { ...NULL_SESSION_STORE, ...store },
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (provider, home, ref) => seams.rollout?.(provider, home, ref) ?? null,
@@ -2433,7 +2433,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   const claudeRow = (over: Partial<ResumableSession> = {}): ResumableSession =>

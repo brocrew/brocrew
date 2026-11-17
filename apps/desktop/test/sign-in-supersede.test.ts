@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -161,7 +161,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
     // finds nothing. With it, the 148 H5 tests would have passed over an attach that never happened.
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new WatchedRuntime(provider, watch, sessions),
@@ -176,7 +176,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -549,7 +549,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
   it('an adapter with no credential watch at all is unaffected (Codex, scoped out)', async () => {
     // Codex's profile `auth.json` is a copy made once and follows nothing, so it reports nothing —
     // and a host that treated "no answer" as "superseded" would refuse every Codex turn.
-    const plain = new RuntimeHost({
+    const plain = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -564,7 +564,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
         authNote: null,
         files: [],
       }),
-    })
+    }))
     const other = new RecordingSink('owner:2')
     try {
       const created = await plain.createSession({ provider: 'codex' }, other)

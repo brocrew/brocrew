@@ -53,7 +53,7 @@ import {
 } from '../src/main/runtime/workspace'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { THE_MODEL_LIST } from './lib/scripted-codex-host'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # adc4232b · a Codex thread carries BroBot's lead once, then only what changed — over the host
@@ -350,7 +350,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
         profileFile: read.profileFile,
       }
     }
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -400,7 +400,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
               close: async () => {},
             },
           }),
-    })
+    }))
     cleanup.push(async () => {
       await host.closeAll()
       db.close()

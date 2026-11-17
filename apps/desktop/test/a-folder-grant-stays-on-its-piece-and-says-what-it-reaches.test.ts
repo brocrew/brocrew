@@ -26,7 +26,7 @@ import {
 } from '../src/shared/runtime-ipc'
 import type { ProtectedPlaceNotice } from '../src/shared/work-folders'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A give's folder, granted on the helper's existing conversation: who holds it, when it ends,
@@ -89,7 +89,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
 
   const build = (): RuntimeHost => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -100,7 +100,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
       newSessionId: () => `sess_${String(++counter)}`,
       readProviderConfig: fixtureProviderConfig,
       protectedPlaceOf: (folder) => placeOf(folder),
-    })
+    }))
   }
 
   beforeEach(() => {

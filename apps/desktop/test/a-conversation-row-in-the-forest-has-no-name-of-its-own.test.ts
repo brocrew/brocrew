@@ -1,4 +1,4 @@
-import { closeHostFixture } from './lib/host-fixture'
+import { closeHostFixture, fixtureHostDeps } from './lib/host-fixture'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { forestOf } from './lib/forest-of-host'
@@ -133,7 +133,7 @@ describe('a conversation row in the forest carries no name of its own', () => {
       applyMigrations(db, migrationsDir)
       clock = 1_800_000_000_000
       store = createSessionStore(db, tick)
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -148,7 +148,7 @@ describe('a conversation row in the forest carries no name of its own', () => {
         now: tick,
         readProviderConfig: fixtureProviderConfig,
         announce: () => {},
-      })
+      }))
     })
 
     afterEach(async () => {

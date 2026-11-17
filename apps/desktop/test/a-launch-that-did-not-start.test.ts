@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -78,7 +78,7 @@ describe('657 · a launch that did not start', () => {
   const gatesMade: FakeLaunchGate[] = []
 
   const buildHost = (launchTimeoutMs?: number): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -101,7 +101,7 @@ describe('657 · a launch that did not start', () => {
         files: [],
       }),
       ...(launchTimeoutMs === undefined ? {} : { launchTimeoutMs }),
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-launch-'))

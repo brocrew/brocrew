@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -68,7 +68,7 @@ describe('answering from the overview', () => {
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -84,7 +84,7 @@ describe('answering from the overview', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     owner = sinkNamed('webContents:1')
   })
 

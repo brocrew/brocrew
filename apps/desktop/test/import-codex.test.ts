@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -35,7 +35,7 @@ describe('importing a Codex rollout', () => {
   const SESSION = 'sess_codex_import'
 
   const host = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -50,7 +50,7 @@ describe('importing a Codex rollout', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-codex-import-'))

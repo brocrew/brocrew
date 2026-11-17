@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -58,7 +58,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     let made = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -97,7 +97,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
                   }
                 : undefined,
           }),
-    })
+    }))
   }
 
   function programPaths(program?: ProviderModule['program']) {

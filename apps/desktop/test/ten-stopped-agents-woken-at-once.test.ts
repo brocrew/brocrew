@@ -19,7 +19,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { MainThreadWork, startStallWatch, timedMethods } from '../src/main/stall-watch'
 import type { Provider, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -71,7 +71,7 @@ describe('ten stopped agents woken at once', () => {
     store = timedMethods({ ...stored, turnWindow }, 'store', work)
     announced = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -84,7 +84,7 @@ describe('ten stopped agents woken at once', () => {
       announce: (change) => announced.push(change.what),
       statesMoved: () => {},
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

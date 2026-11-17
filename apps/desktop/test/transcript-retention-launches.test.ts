@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { heldOperation } from './helpers/held-operation'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,7 +89,7 @@ beforeEach(() => {
   }
   let ids = 0
   let keySet = true
-  host = new RuntimeHost({
+  host = new RuntimeHost(fixtureHostDeps({
     store: createSessionStore(db),
     ...neutralHostDeps(() => dir),
     createRuntime: () => adapter,
@@ -142,7 +142,7 @@ beforeEach(() => {
       authNote: null,
       files: [],
     }),
-  })
+  }))
 })
 afterEach(async () => {
   await host.closeAll()

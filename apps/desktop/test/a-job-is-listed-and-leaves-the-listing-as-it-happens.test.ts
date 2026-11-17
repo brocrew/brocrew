@@ -22,8 +22,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A scheduled job is listed, and leaves the listing, as it happens
@@ -146,7 +145,7 @@ describe('what is scheduled is said as it changes', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -163,7 +162,7 @@ describe('what is scheduled is said as it changes', () => {
         pushed.push(message)
       },
       idleStopAfterMs: IDLE,
-    })
+    }))
     hosts.push(built)
     return built
   }

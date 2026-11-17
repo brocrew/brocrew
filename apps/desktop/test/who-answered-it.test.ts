@@ -34,8 +34,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
@@ -73,7 +72,7 @@ describe('who answered it', () => {
     ordinals = new Map()
     const sessions = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -84,7 +83,7 @@ describe('who answered it', () => {
       newSessionId: () => `sess_503_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:503')
   })
 

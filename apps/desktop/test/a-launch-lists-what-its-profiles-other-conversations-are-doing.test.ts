@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -340,7 +340,7 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -373,7 +373,7 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
           memoryLoaded: null,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

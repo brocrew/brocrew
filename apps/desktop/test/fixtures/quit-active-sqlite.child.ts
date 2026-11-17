@@ -10,7 +10,7 @@ import { createAppLifetime } from '../../src/main/app-lifetime'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { NULL_SESSION_STORE } from '../../src/main/db/session-store'
 import { FakeRuntime } from '@brobot2/runtime'
-import { neutralHostDeps, fixtureProviderConfig } from '../lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from '../lib/host-fixture'
 
 async function main() {
   const root = process.argv[2]!
@@ -135,7 +135,7 @@ async function main() {
   const outstanding = reader.read({}, {})
   await iterating
   let sessionSequence = 0
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => root),
     createRuntime: (provider) => new FakeRuntime(provider),
@@ -160,7 +160,7 @@ async function main() {
         return closing
       },
     },
-  })
+  }))
   const sink = {
     ownerId: 'fictional-quit-window',
     alive: true,

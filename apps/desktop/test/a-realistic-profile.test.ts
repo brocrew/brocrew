@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ import {
 } from './fixtures/a-realistic-profile'
 
 function aHostOver(store: SessionStore, profile: RealisticProfile, folder: string): RuntimeHost {
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store,
     archived: profile.archive(),
     ...neutralHostDeps(() => folder),
@@ -34,7 +34,7 @@ function aHostOver(store: SessionStore, profile: RealisticProfile, folder: strin
       authNote: null,
       files: [],
     }),
-  })
+  }))
 }
 
 /** The generator's own guards: the same seed writes the same rows, and the rows mean what it says. */

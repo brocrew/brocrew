@@ -31,8 +31,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -55,7 +54,7 @@ describe('400 · never close what you did not see finish', () => {
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -66,7 +65,7 @@ describe('400 · never close what you did not see finish', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

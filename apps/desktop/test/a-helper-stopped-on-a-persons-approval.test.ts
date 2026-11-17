@@ -19,8 +19,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A helper in Ask mode whose turn is stopped on a person's approval takes nothing until the person
@@ -58,7 +57,7 @@ describe('a helper stopped on a person’s approval', () => {
     counter = 0
     handles = []
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),
@@ -68,7 +67,7 @@ describe('a helper stopped on a person’s approval', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

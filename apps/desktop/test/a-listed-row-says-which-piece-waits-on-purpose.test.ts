@@ -24,8 +24,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * The window's list of conversations says which piece a helper waits on on purpose.
@@ -67,7 +66,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     store = createSessionStore(db, tick)
     counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -79,7 +78,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
       now: tick,
       readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

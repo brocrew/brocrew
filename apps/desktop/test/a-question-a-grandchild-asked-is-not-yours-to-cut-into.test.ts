@@ -23,8 +23,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **D-017 · R19 — a card routed to another CONVERSATION is that one's to answer, and the
@@ -75,7 +74,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -89,7 +88,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
       // the provider against it, and a short deadline keeps a wedged one from holding the suite.
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

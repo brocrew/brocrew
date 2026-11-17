@@ -21,7 +21,7 @@ import {
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 // ⚠️ **The sink INTERFACE is the host's, not the wire's** — the wire declares the message.
 
 /**
@@ -152,7 +152,7 @@ describe('371 · a narrowing that means something', () => {
     counter = 0
     fsWatch.calls = []
     fsWatch.recording = false
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -164,7 +164,7 @@ describe('371 · a narrowing that means something', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

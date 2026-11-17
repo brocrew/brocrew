@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -113,7 +113,7 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
     provider = new IssuedSessionRuntime('claude')
     ledger = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: () => provider,
@@ -126,7 +126,7 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
       resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     windowA = new DemoWindow(1)
     windowB = new DemoWindow(2)
     storeA = createRendererStore(windowA.bridge(host))

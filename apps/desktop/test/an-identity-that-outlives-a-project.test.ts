@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -55,7 +55,7 @@ describe('an identity that outlives a project', () => {
       counter = 0
       migrated()
       store = createSessionStore(db)
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -70,7 +70,7 @@ describe('an identity that outlives a project', () => {
         resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
         newSessionId: () => `sess_${++counter}`,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
     })
     afterEach(async () => {
       await host.closeAll()
@@ -145,7 +145,7 @@ describe('an identity that outlives a project', () => {
       const work = mkdtempSync(join(tmpdir(), 'brobot2-identity-person-work-'))
       migrated()
       let counter = 0
-      const host = new RuntimeHost({
+      const host = new RuntimeHost(fixtureHostDeps({
         store: createSessionStore(db),
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -160,7 +160,7 @@ describe('an identity that outlives a project', () => {
         resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
         newSessionId: () => `sess_${++counter}`,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       try {
         const sink = new NullSink()
         const a = await host.createSession(

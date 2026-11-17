@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { createServer, type Server } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,7 +43,7 @@ beforeEach(() => {
   db = openDatabase(join(folder, 'fictional.sqlite'))
   applyMigrations(db, join(import.meta.dirname, '../src/main/db/migrations'))
   const store = createSessionStore(db)
-  host = new RuntimeHost({
+  host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => folder),
     createRuntime: (provider) => new FakeRuntime(provider),
@@ -59,7 +59,7 @@ beforeEach(() => {
       authNote: null,
       files: [],
     }),
-  })
+  }))
   let listener: ((event: IpcMainInvokeEvent, ...args: unknown[]) => unknown) | undefined
   registerRuntimeIpc({
     ipc: {

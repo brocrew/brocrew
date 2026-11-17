@@ -32,8 +32,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /** ⚑ A reopen the test can hold at the provider: `hold` is awaited by every `resume`. */
 interface ResumeGate {
@@ -94,7 +93,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -111,7 +110,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
         atAnnouncement?.(change.what)
       },
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +54,7 @@ describe('a pre-profile Codex row still finds its generated images (168 M6)', ()
   ]
 
   const host = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -74,7 +74,7 @@ describe('a pre-profile Codex row still finds its generated images (168 M6)', ()
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
   /** A session's rollout, written where the pass below reads it. */
   const rolloutOf = (id: string): string => join(dir, `${id}.jsonl`)

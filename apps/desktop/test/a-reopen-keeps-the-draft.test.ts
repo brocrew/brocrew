@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -112,7 +112,7 @@ describe('678 · R26 · a reopen keeps the draft', () => {
     ledger = createLedger(db)
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {
@@ -133,7 +133,7 @@ describe('678 · R26 · a reopen keeps the draft', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

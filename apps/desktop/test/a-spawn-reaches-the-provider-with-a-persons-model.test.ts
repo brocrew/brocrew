@@ -44,7 +44,7 @@ import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 677 · `R25` §4.1 and §4.4 — what reaches the PROVIDER, and what a WAKE reads
@@ -280,7 +280,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
         },
       })
     }
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -293,7 +293,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {
@@ -587,7 +587,7 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     resumed = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -598,7 +598,7 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

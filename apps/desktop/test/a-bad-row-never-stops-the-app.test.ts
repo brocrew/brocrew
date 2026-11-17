@@ -27,8 +27,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **D-017 · R8 — one bad row never stops the app**, pinned against `session-store.ts`'s
@@ -158,7 +157,7 @@ describe('D-017 · the instruction-ask ledger', () => {
     applyMigrations(db, migrationsDir)
     clock = NOW
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -168,7 +167,7 @@ describe('D-017 · the instruction-ask ledger', () => {
       newSessionId: () => `sess_bad_row_asks_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 
@@ -310,7 +309,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -320,7 +319,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
       newSessionId: () => `sess_sweep_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }
@@ -496,7 +495,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -506,7 +505,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

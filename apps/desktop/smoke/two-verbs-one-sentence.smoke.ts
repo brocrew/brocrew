@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -151,7 +152,7 @@ const drive = async (arm: Arm): Promise<void> => {
   const store = createSessionStore(db)
   let counter = 0
 
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -178,7 +179,7 @@ const drive = async (arm: Arm): Promise<void> => {
       authNote: null,
       files: [],
     }),
-  })
+  }))
 
   try {
     // ── 1 · the handshake that writes the identity row, and is then closed ────────────────────

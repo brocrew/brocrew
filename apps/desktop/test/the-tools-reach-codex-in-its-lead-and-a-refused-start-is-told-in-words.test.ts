@@ -76,7 +76,7 @@ import { DEFAULT_CAPABILITIES } from '../src/shared/capabilities'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble as GatedDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { homesUnder } from './helpers/scratch-host'
 
 /**
@@ -351,7 +351,7 @@ function anApp(
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
   let counter = 0
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     ...homesUnder(() => userData),
@@ -366,7 +366,7 @@ function anApp(
       files: [],
     }),
     ...more,
-  })
+  }))
   cleanup.push(async () => {
     await host.closeAll()
     db.close()
@@ -1067,7 +1067,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new GatedDouble(provider, handles, issued, gate),
@@ -1076,7 +1076,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

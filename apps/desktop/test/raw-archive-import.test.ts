@@ -1,4 +1,4 @@
-import { fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -126,7 +126,7 @@ describe('transcript import from the provider’s own file', () => {
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     const providerHome = (provider: string, profileId: string) =>
       join(userData, 'provider-homes', 'default', profileId, provider)
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: discoverEverything,
       exportDirectory: () => join(userData, 'exports'),
@@ -141,7 +141,7 @@ describe('transcript import from the provider’s own file', () => {
         model: 'programmatic',
       }),
       ...overrides,
-    })
+    }))
   }
 
   beforeEach(() => {

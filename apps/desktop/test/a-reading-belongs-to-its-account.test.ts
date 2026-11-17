@@ -1,4 +1,4 @@
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -71,7 +71,7 @@ describe('a usage reading belongs to the account it was read on', () => {
   })
   const hostOn = (accountsKept = keptAccounts()): RuntimeHost => {
     const issued = new FakeProviderSessions()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -90,7 +90,7 @@ describe('a usage reading belongs to the account it was read on', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

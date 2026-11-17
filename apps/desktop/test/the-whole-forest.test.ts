@@ -29,7 +29,7 @@ import {
   type TheWholeForest,
 } from '../src/shared/the-whole-forest'
 import { archivedInMemory } from '../src/main/archived-file'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { forestOf, forestSnapshotOf } from './lib/forest-of-host'
 
 /**
@@ -115,7 +115,7 @@ describe('637 · the whole forest, from the person down', () => {
 
   /** A host over this test's store: a second one is this app after a restart. */
   const aHost = (): RuntimeHost => {
-    const made = new RuntimeHost({
+    const made = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -135,7 +135,7 @@ describe('637 · the whole forest, from the person down', () => {
         announced.push(message)
       },
       archived,
-    })
+    }))
     hosts.push(made)
     return made
   }

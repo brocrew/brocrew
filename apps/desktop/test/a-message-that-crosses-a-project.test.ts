@@ -3,8 +3,7 @@ import {
   fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
-  syntheticProviderHome,
-} from './lib/host-fixture'
+  syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -103,7 +102,7 @@ describe('431 · the message that crosses a project', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -113,7 +112,7 @@ describe('431 · the message that crosses a project', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

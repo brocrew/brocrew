@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import {
   copyFileSync,
   existsSync,
@@ -73,7 +74,7 @@ describe('exporting a session', () => {
     ownStore: SessionStore = store,
   ) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: ownStore,
       discoverSessions: () => discoverEveryHomeIn(userData),
       exportDirectory: () => join(dir, 'exports'),
@@ -93,7 +94,7 @@ describe('exporting a session', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   /** Import the real transcript and hand back the session it was recorded as. */

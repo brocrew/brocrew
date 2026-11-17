@@ -32,8 +32,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A conversation whose turn ended with a question another conversation put to it still open reads
@@ -122,7 +121,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -140,7 +139,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
       },
       // Idle countdowns never fire on their own; the stop case runs them out by hand.
       idleStopAfterMs: IDLE,
-    })
+    }))
     hosts.push(built)
     return built
   }

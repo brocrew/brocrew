@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -103,7 +103,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'brobot', provider)
     buildHost = () =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         prepareBuiltInSkills: skillPreparation,
         ...neutralHostDeps(() => root),
@@ -147,7 +147,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
             context,
           }
         },
-      })
+      }))
     host = buildHost()
     window = new Window()
   })

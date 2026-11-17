@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -206,7 +206,7 @@ function aLaunchHost(
   launchTimeoutMs: number,
 ): RuntimeHost {
   let counter = 0
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => userData),
     createRuntime: () => runtime,
@@ -223,7 +223,7 @@ function aLaunchHost(
     }),
     launchTimeoutMs,
     closeDrainTimeoutMs: 40,
-  })
+  }))
 }
 
 /** Asks to reopen `sess_1` until the answer is no longer "cannot continue yet", for two seconds. */

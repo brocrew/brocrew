@@ -1,5 +1,5 @@
 import { once, sliceOf } from './lib/source-markers'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -133,7 +133,7 @@ function buildRig(reader: Reader | null): Rig {
   let counter = 0
   let nextPid: number | undefined
   let nextGate: Promise<void> | null = null
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: ledger,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => {
@@ -163,7 +163,7 @@ function buildRig(reader: Reader | null): Rig {
     }),
     // Spread in only when a reader is wanted: the dep is optional under exactOptionalPropertyTypes.
     ...(reader === null ? {} : { readProcessMemory: (pids: readonly number[]) => reader(pids) }),
-  })
+  }))
   return {
     host,
     userData,

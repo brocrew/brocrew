@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -114,7 +114,7 @@ describe('a launch says where it waited', () => {
     runtime = new PhasedRuntime('codex', { sessions: new FakeProviderSessions() })
     let counter = 0
     buildHost = (bounds = { launchTimeoutMs: 80 }) =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => folder),
         createRuntime: () => runtime,
@@ -153,7 +153,7 @@ describe('a launch says where it waited', () => {
         reopenLeadsGraceMs: 200,
         closeDrainTimeoutMs: 40,
         recordStartAttempt: (line) => lines.push(line),
-      })
+      }))
     host = buildHost()
   })
 
@@ -579,7 +579,7 @@ describe('a launch says where it waited', () => {
 
   it('a timing line that cannot be written does not stop the launch', async () => {
     await host.closeAll()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db, () => Date.now()),
       ...neutralHostDeps(() => folder),
       createRuntime: () => runtime,
@@ -597,7 +597,7 @@ describe('a launch says where it waited', () => {
       recordStartAttempt: () => {
         throw new Error('fictional full disk')
       },
-    })
+    }))
     await expect(host.createSession({ provider: 'codex' }, new Sink())).resolves.toMatchObject({
       sessionId: 'sess_throws',
     })

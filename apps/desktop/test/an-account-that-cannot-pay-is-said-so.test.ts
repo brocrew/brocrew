@@ -35,8 +35,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # An account its provider would not bill is said so, with the key and the ways out
@@ -334,7 +333,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     moved = []
     counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       apiKeys: keys,
       providersMoved: (message) => moved.push(message),
@@ -349,7 +348,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
     expect(await keys.set('claude', 'sk-ant-fake-not-a-key')).toBeNull()
   })

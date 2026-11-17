@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { IpcMain } from 'electron'
 import { registerProviderSetup } from '../src/main/provider-setup/ipc'
 import { EventEmitter } from 'node:events'
@@ -80,7 +80,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
       },
       seen: { claude: [], codex: [] },
     }
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => folder),
       createRuntime: (provider) => new ScriptedRuntime(provider),
@@ -108,7 +108,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
         bringTheKeyToItsHomes: async () => null,
         replaceARefusedCopy: async () => 'not-tried',
       },
-    })
+    }))
     child = new FakeChild()
     service = new ClaudeSetupService(
       {

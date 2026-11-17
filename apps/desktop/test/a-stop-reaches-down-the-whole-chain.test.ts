@@ -29,8 +29,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **629 · a stop reaches down the whole chain** — ordered by `HO-095` §4, a RULING.
@@ -83,7 +82,7 @@ describe('629 · a stop reaches down the whole chain', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -97,7 +96,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       // interrupt resolves at once, and a short deadline keeps a wedged one from holding the suite.
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

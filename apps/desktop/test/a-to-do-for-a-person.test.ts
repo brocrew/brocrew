@@ -27,8 +27,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A to-do for a person.
@@ -103,7 +102,7 @@ describe('a to-do for a person', () => {
     counter = 0
     handles = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -116,7 +115,7 @@ describe('a to-do for a person', () => {
       endingWaitMs: 1_000,
       readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

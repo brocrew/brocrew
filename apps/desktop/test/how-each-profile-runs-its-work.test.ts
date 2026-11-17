@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -534,7 +534,7 @@ describe('the host takes the file as it starts', () => {
       owned?: boolean
     } = {},
   ): RuntimeHost => {
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store: opts.store ?? store,
       ...neutralHostDeps(() => folder),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -569,7 +569,7 @@ describe('the host takes the file as it starts', () => {
               owned: opts.owned ?? true,
             },
           }),
-    })
+    }))
     hosts.push(host)
     return host
   }

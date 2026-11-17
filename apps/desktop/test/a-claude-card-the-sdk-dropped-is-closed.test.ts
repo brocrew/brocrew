@@ -15,7 +15,7 @@ import { attentionQueue } from '../src/renderer/src/lib/attention'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import type { CreatedSession, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A Claude card the SDK aborts while it waits, end to end: the real Claude adapter under the real
@@ -110,7 +110,7 @@ describe('a Claude card the SDK aborts while it waits is closed in the record', 
     fq = new FakeQuery()
     canUseTool = null
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => folder),
       createRuntime: () =>
@@ -128,7 +128,7 @@ describe('a Claude card the SDK aborts while it waits is closed in the record', 
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     sink = new RecordingSink()
   })
 

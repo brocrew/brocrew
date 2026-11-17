@@ -2,8 +2,7 @@ import {
   neutralHostDeps,
   RecordingSink,
   syntheticProviderHome,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -51,7 +50,7 @@ describe('two sentences that name a door', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -61,7 +60,7 @@ describe('two sentences that name a door', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

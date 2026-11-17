@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -95,7 +95,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
     overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {},
   ): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       // ⚠️ One adapter per provider for the whole test, not one per host: a resume asks the
@@ -119,7 +119,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   /** Launch through the WIRE — schema, dispatch, host. No renderer, no Vue, no component. */

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
 import type { RoutedRequest } from '../src/shared/question-contracts'
@@ -473,7 +474,7 @@ it('🔴 402 · the agent lifecycle, performed', { timeout: 3_600_000 }, async (
   // seen it.
   const homeOf = (profileId: string): string => join(homes, profileId, PROVIDER)
 
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -543,7 +544,7 @@ it('🔴 402 · the agent lifecycle, performed', { timeout: 3_600_000 }, async (
       authNote: null,
       files: [],
     }),
-  })
+  }))
 
   const person = new Watcher('webContents:1', true)
 

@@ -16,7 +16,7 @@ import type {
   SessionLiveness,
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 179 · **The model you cannot see.**
@@ -114,7 +114,7 @@ describe('179 — what a conversation can say about the model it is running', ()
     // so the null store would make every re-attach here vacuous (149's own note).
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -129,7 +129,7 @@ describe('179 — what a conversation can say about the model it is running', ()
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 

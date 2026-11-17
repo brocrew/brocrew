@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -99,7 +99,7 @@ describe('what a person reads at the door', () => {
     stall = null
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider): AgentRuntime => {
@@ -130,7 +130,7 @@ describe('what a person reads at the door', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 

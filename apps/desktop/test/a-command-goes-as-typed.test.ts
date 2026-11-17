@@ -36,7 +36,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.**
@@ -130,7 +130,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -144,7 +144,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       // seconds — the bound is what is under test there, not its length.
       commandListWaitMs: 60,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 

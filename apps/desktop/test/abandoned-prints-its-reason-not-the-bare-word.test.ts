@@ -1,5 +1,5 @@
 import { waitFor } from './lib/f093-host'
-import { neutralHostDeps, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { closeAndRemove, homesUnder } from './helpers/scratch-host'
 import { mkdtempSync } from 'node:fs'
@@ -63,7 +63,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       ...homesUnder(() => userData),
@@ -71,7 +71,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

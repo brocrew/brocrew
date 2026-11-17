@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -205,7 +205,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     const file = join(directory, 'ledger.sqlite')
     if (withReader) native = new DeferredLimitsReader(new LimitsReadEngine(file, () => ++clock))
     const selected = native
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...(withReader && selected !== undefined
         ? {
@@ -243,7 +243,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
         files: [],
       }),
       ...extra,
-    })
+    }))
   }
 
   beforeEach(() => {

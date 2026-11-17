@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
@@ -68,7 +69,7 @@ function fixture(runtime = new FakeRuntime('claude')) {
     throw new Error('a display call must not read the writer')
   })
   let clock = 10
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: { ...NULL_SESSION_STORE, providerLimitsSeen: canonical },
     limitsReader: lifetime,
     now: () => ++clock,
@@ -87,7 +88,7 @@ function fixture(runtime = new FakeRuntime('claude')) {
       authNote: null,
       files: [],
     }),
-  })
+  }))
   hosts.push(host)
   const sink = {
     ownerId: 'fictional-window',

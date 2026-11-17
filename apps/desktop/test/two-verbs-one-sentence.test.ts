@@ -14,7 +14,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
@@ -45,7 +45,7 @@ describe('two verbs, one sentence', () => {
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -60,7 +60,7 @@ describe('two verbs, one sentence', () => {
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
     window = new Sink('webContents:1')
   })
 

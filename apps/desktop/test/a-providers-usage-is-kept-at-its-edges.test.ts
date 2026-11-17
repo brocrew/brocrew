@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -54,7 +54,7 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
 
     const hostOn = (): RuntimeHost => {
       const issued = new FakeProviderSessions()
-      return new RuntimeHost({
+      return new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) =>
@@ -82,7 +82,7 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
     }
 
     beforeEach(() => {

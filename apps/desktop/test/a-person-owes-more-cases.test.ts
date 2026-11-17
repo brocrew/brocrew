@@ -28,8 +28,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # a032e58f · feat(work): a piece waits on the person who wrote to its holder
@@ -138,7 +137,7 @@ describe('F097 · a person owes the agent that answered them — more cases', ()
     pushed = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -154,7 +153,7 @@ describe('F097 · a person owes the agent that answered them — more cases', ()
         pushed.push(message)
       },
       idleStopAfterMs: IDLE,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

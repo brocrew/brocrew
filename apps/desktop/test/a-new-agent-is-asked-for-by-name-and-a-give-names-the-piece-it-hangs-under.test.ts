@@ -23,8 +23,7 @@ import {
   fixtureFolder,
   fixtureDatabase,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-016 · what `give_work` asks of a NEW agent, and which piece a give hangs under
@@ -87,7 +86,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     counter = 0
     order = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
@@ -102,7 +101,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

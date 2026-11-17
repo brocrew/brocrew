@@ -17,7 +17,7 @@ import type {
   SessionLiveness,
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 A message BroBot should sign (278, from 276)
@@ -157,7 +157,7 @@ describe('the go-ahead reaches the provider and is signed by BroBot (278 §1)', 
     userData = mkdtempSync(join(tmpdir(), 'brobot2-authored-'))
     runtimes = []
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -176,7 +176,7 @@ describe('the go-ahead reaches the provider and is signed by BroBot (278 §1)', 
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 

@@ -12,7 +12,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, NULL_SESSION_STORE } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { MEMORY_NOTES_PER_EVENT, MEMORY_NOTE_TEXT_CAP } from '../src/shared/runtime-ipc'
-import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink as WindowSink, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -101,7 +101,7 @@ describe('318 · the host says what appeared while the turn ran', () => {
     // ⚑ The handle is what a test needs (it carries the simulate* controls) and nothing hands it
     // back, so it is captured on its way out of `start`.
     let pending: FakeSessionHandle | null = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       // ⚑ **A recording store rather than the null one**, because the most serious finding this
       // file covers is a row that reached the SINK and not the LEDGER. A test that only reads the
       // sink cannot tell those apart.
@@ -144,7 +144,7 @@ describe('318 · the host says what appeared while the turn ran', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     sink = new RecordingSink()
   })
 

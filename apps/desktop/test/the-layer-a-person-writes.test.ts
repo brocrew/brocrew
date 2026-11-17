@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -91,7 +91,7 @@ describe('582 · the layer a person writes', () => {
     bundles = []
     reads = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -117,7 +117,7 @@ describe('582 · the layer a person writes', () => {
         reads.push(read)
         return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
     window = new PersonsWindow('webContents:1')
   })
 

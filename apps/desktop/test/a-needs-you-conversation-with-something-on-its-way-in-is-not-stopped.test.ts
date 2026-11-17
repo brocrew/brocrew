@@ -31,8 +31,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # The idle stop · a start or a delivery on its way in keeps a *needs you* conversation running
@@ -151,7 +150,7 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -168,7 +167,7 @@ describe('the idle stop and what is on its way into a conversation that needs yo
         pushed.push(message)
       },
       idleStopAfterMs: IDLE,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

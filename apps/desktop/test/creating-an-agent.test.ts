@@ -20,7 +20,7 @@ import {
 } from '../src/shared/capabilities'
 import { HUMAN_NAMES } from '../src/shared/human-names'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 
 /**
@@ -104,7 +104,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -123,7 +123,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-419-'))

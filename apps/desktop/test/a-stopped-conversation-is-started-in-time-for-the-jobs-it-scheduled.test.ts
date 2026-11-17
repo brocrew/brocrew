@@ -35,7 +35,7 @@ import {
 import { clockTime, clockTimeFrom } from '../src/shared/clock'
 import type { RuntimeEventMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * Scheduled conversations use one wake-up per newest ledger level at launch and stop.
@@ -515,7 +515,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
    * hands every window: without it the host has nobody to tell, and arms nothing on its own.
    */
   const buildHost = (idleStopAfterMs: number, listening = true): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -550,7 +550,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
       startGapMs: GAP,
       ...(control.keys === undefined ? {} : { apiKeys: control.keys.deps }),
       idleStopAfterMs,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -188,7 +189,7 @@ async function fixture(
     sendLiveness() {},
   }
   const lookedUp: SessionRef[] = []
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: (_provider, _home, ref) => {
@@ -244,7 +245,7 @@ async function fixture(
           }),
         }
       : undefined,
-  })
+  }))
   closes.push(() => host.closeAll())
   const created = await host.createSession(
     { provider: 'codex', cwd: root, model: 'fictional-model' },

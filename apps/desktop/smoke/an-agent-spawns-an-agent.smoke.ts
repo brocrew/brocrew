@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -110,7 +111,7 @@ it(
     const store = createSessionStore(db)
     let counter = 0
 
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -134,7 +135,7 @@ it(
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
     const window = new Recorder('webContents:1')
     try {

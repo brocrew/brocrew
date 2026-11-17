@@ -21,8 +21,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 729 · the words that were lost, and who asked
@@ -137,7 +136,7 @@ describe('729 · the words that were lost, and who asked', () => {
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -152,7 +151,7 @@ describe('729 · the words that were lost, and who asked', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -28,8 +28,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 D-046 · each question waiting on a person carries the question as it was asked
@@ -149,7 +148,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
     ordinals.clear()
     store = createSessionStore(db, tick)
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -164,7 +163,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

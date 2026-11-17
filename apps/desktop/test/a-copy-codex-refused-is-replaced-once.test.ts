@@ -38,7 +38,7 @@ import {
 } from '../src/renderer/src/lib/transcript'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 // Fictional sign-ins are compared by digest so failures never print their contents.
 
@@ -271,7 +271,7 @@ describe('a copy of a Codex sign-in that Codex refused is replaced once, by the 
     })
     writer = { reached: 0, answered: 0 }
     aSignIn = () => Promise.reject(new Error('no sign-in is staged'))
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: (store = createSessionStore(db)),
       pluginAttachments: {
         agent(occupied) {
@@ -306,7 +306,7 @@ describe('a copy of a Codex sign-in that Codex refused is replaced once, by the 
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

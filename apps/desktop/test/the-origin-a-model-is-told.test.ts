@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -132,7 +132,7 @@ describe('414 · the origin a model is told', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -147,7 +147,7 @@ describe('414 · the origin a model is told', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

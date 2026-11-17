@@ -1,4 +1,4 @@
-import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -74,7 +74,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
 
   const hostOver = (withResources: boolean): RuntimeHost => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       ...(withResources ? { resourcesRoot: () => resourcesRoot(userData) } : {}),
@@ -86,7 +86,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   }
 
   beforeEach(() => {

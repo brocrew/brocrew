@@ -30,7 +30,7 @@ import type {
   SessionLiveness,
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * **123 · Working outside a turn — four minutes of real work the app called `idle`.**
@@ -231,7 +231,7 @@ describe('the provider working outside a turn (123)', () => {
         },
         async () => true,
       )
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -246,7 +246,7 @@ describe('the provider working outside a turn (123)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -634,7 +634,7 @@ describe('a conversation whose ledger ends on a phantom `working` (123 §4)', ()
 
   function buildHost(): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -655,7 +655,7 @@ describe('a conversation whose ledger ends on a phantom `working` (123 §4)', ()
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

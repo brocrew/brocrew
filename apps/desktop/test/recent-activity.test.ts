@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -269,7 +270,7 @@ it('the IPC host uses only the worker answer, and never falls back on failure', 
       imported: 'recipe-check-2',
     },
   ])
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     skillImports: imports,
     store,
     createRuntime: () => new FakeRuntime('codex'),
@@ -288,7 +289,7 @@ it('the IPC host uses only the worker answer, and never falls back on failure', 
       files: [],
     }),
     windowReader: worker,
-  })
+  }))
   hosts.push(host)
   const scan = vi.spyOn(store, 'activityWindow')
   const oldScan = vi.spyOn(store, 'digestWindow')

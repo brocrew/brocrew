@@ -36,7 +36,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 689 — four small things main owes the window
@@ -118,7 +118,7 @@ describe('689 · four small things main owes the window', () => {
    * (`687` §5, `a-next-launch-test-needs-its-own-store-object`).
    */
   function buildHost(over: SessionStore): RuntimeHost {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),
@@ -153,7 +153,7 @@ describe('689 · four small things main owes the window', () => {
           stalledBecause: row?.stalledBecause ?? null,
         })
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

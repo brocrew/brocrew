@@ -21,7 +21,7 @@ import {
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { agentStateWords } from '../src/shared/agent-state'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -144,7 +144,7 @@ describe('523 · a look he can take back', () => {
     handles.clear()
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -167,7 +167,7 @@ describe('523 · a look he can take back', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     one = new RecordingSink('webContents:1')
     two = new RecordingSink('webContents:2')
   })

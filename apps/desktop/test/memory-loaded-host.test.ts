@@ -12,7 +12,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -100,7 +100,7 @@ describe('332 · the row that says how the conversation opened', () => {
   function build(over: { now?: () => number } = {}): RuntimeHost {
     let counter = 0
     const store = createSessionStore(db)
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       ...(over.now === undefined ? {} : { now: over.now }),
       store: {
         ...store,
@@ -140,7 +140,7 @@ describe('332 · the row that says how the conversation opened', () => {
         systemHint: undefined,
         memoryLoaded: launchFact,
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

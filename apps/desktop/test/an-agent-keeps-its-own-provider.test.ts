@@ -20,7 +20,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * An agent keeps its default: a give can select another conversation's provider. One
@@ -103,7 +103,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     homeFails = () => null
     prepared = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -126,7 +126,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
         systemHint: undefined,
         memoryLoaded: null,
       }),
-    })
+    }))
     window = new Sink('webContents:1')
   })
 

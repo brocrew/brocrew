@@ -28,8 +28,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * What a Close does that a reopen never undoes, on one host with a real Close and a real Reopen:
@@ -61,7 +60,7 @@ describe('what a close does that a reopen never undoes', () => {
     runtime: (provider: Provider) => FakeRuntime = (provider) =>
       new ProviderDouble(provider, handles, issued, gate),
   ): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -71,7 +70,7 @@ describe('what a close does that a reopen never undoes', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -21,8 +21,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * One worker and the callers who reach it: a second caller asks or leaves a note rather than
@@ -45,7 +44,7 @@ describe('one session, and the callers who wait', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -55,7 +54,7 @@ describe('one session, and the callers who wait', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -171,7 +172,7 @@ it(
     const store = createSessionStore(db)
     const taps: Tap[] = []
     let counter = 0
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -192,7 +193,7 @@ it(
         authNote: null,
         files: [],
       }),
-    })
+    }))
     let watcher: ReturnType<typeof setInterval> | undefined
     try {
       const rootSink = new Recorder('webContents:443:root')

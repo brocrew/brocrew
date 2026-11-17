@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { describe, expect, it } from 'vitest'
 import { FakeRuntime, type ChildInputOutcome, type ChildThreadState } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -58,7 +59,7 @@ function hostFor(
 ): { host: RuntimeHost; owner: Sink; stranger: Sink; open: () => Promise<void> } {
   const owner = new Sink('webContents:1')
   const stranger = new Sink('webContents:2')
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: { ...NULL_SESSION_STORE, ...store },
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -96,7 +97,7 @@ function hostFor(
       authNote: null,
       files: [],
     }),
-  })
+  }))
   const open = async (): Promise<void> => {
     await host.createSession({ provider, cwd: '/tmp/w' }, owner)
   }

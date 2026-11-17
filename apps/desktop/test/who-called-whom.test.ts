@@ -22,7 +22,7 @@ import { walkCovers } from '../src/shared/questions'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * Who called whom: the host's read of which conversation started which and what work passed
@@ -57,7 +57,7 @@ describe('543 · who called whom', () => {
     clock = NOW
     announced = []
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -76,7 +76,7 @@ describe('543 · who called whom', () => {
       announce: (message) => {
         announced.push(message)
       },
-    })
+    }))
   })
 
   afterEach(async () => {

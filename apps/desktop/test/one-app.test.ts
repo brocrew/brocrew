@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -142,7 +142,7 @@ describe('one app per data folder', () => {
     }
 
     const buildHost = (over: Partial<RuntimeHostDeps> = {}): RuntimeHost =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => dir),
         createRuntime: (provider) => new FakeRuntime(provider),
@@ -158,7 +158,7 @@ describe('one app per data folder', () => {
           files: [],
         }),
         ...over,
-      })
+      }))
 
     const anotherHostRunning = (...ids: string[]): void => {
       leaves.push(joinLiveHosts({ ledger: store, workInFlight: () => ids }))

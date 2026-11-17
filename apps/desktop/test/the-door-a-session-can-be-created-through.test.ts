@@ -21,7 +21,7 @@ import {
 } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import type { ResumedSession, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -131,7 +131,7 @@ describe('336 · a session created through a door no renderer opened', () => {
     handles.clear()
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       // ⚠️ **One runtime per provider, HELD**, so a test can reach the provider end of a session it
@@ -156,7 +156,7 @@ describe('336 · a session created through a door no renderer opened', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     one = new RecordingSink('webContents:1')
     two = new RecordingSink('webContents:2')
   })

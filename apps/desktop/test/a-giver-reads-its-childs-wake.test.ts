@@ -19,8 +19,7 @@ import {
   fixtureDatabase,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 F080 — a giver reads its child's wake, through the tools a model calls
@@ -68,7 +67,7 @@ describe('F080 · a giver reads its child’s wake', () => {
     counter = 0
     order = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
@@ -77,7 +76,7 @@ describe('F080 · a giver reads its child’s wake', () => {
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

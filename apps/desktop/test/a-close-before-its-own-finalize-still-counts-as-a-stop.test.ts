@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -88,7 +88,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     retiring?: { pending: boolean; wait: Promise<void> },
     replacement?: { pending: boolean; wait: Promise<void> },
   ): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -144,7 +144,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
       now: () => clock++,
       readProviderConfig: fixtureProviderConfig,
       closeDrainTimeoutMs,
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-m55-'))

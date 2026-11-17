@@ -33,8 +33,7 @@ import {
   fixtureProviderConfig,
   syntheticProviderHome,
   neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **621 · the conversation that is waiting, with no task to say so** — `EXT-014` §5 and
@@ -146,7 +145,7 @@ describe('621 · the conversation that is waiting', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -156,7 +155,7 @@ describe('621 · the conversation that is waiting', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }
@@ -566,7 +565,7 @@ describe('621 · the conversation that is waiting', () => {
           }
         },
       }) as SessionStore
-      const counted = new RuntimeHost({
+      const counted = new RuntimeHost(fixtureHostDeps({
         store: counting,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -580,7 +579,7 @@ describe('621 · the conversation that is waiting', () => {
         newSessionId: () => `sess_c${++counter}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       hosts.push(counted)
       const living: string[] = []
       for (let made = 0; made < 3; made++) {

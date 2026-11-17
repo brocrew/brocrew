@@ -1,5 +1,5 @@
 import { waitFor } from './lib/f093-host'
-import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
@@ -87,7 +87,7 @@ describe('413 · words the person did not say', () => {
   const tick = (): number => clock++
 
   const buildHost = (withStore: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: withStore,
       ...neutralHostDeps(() => userData),
       ...homesUnder(() => userData),
@@ -97,7 +97,7 @@ describe('413 · words the person did not say', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

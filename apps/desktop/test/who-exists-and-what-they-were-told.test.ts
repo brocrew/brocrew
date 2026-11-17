@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -89,7 +89,7 @@ describe('488 · who exists, and what they were told', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -104,7 +104,7 @@ describe('488 · who exists, and what they were told', () => {
         const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
         return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

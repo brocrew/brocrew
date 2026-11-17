@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -195,7 +195,7 @@ describe('524 · a server the workspace has', () => {
     launches = []
     sessions = new FakeProviderSessions()
     const seen: InstructionContext[] = []
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new WatchingRuntime(provider, launches, sessions),
@@ -211,7 +211,7 @@ describe('524 · a server the workspace has', () => {
         const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
         return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
     window = new Sink('webContents:1')
   })
 

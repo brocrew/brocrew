@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -192,7 +192,7 @@ describe('a session a dead process left mid-run', () => {
     crashedMidTurn('sess_crashed')
     expect(statusOf('sess_crashed')).toBe('working')
 
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -207,7 +207,7 @@ describe('a session a dead process left mid-run', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
     expect(statusOf('sess_crashed')).toBe('idle')
   })

@@ -1,5 +1,5 @@
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -79,7 +79,7 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
     handed = []
     issued = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -89,7 +89,7 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new Window('webContents:1')
   })
 

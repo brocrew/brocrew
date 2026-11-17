@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -60,7 +61,7 @@ describe('when each event happened', () => {
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: () => discoverEveryHomeIn(userData),
       // A pinned clock, so "the wire and the ledger agree" is an equality rather than a
@@ -92,7 +93,7 @@ describe('when each event happened', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   function plantFixture(): void {

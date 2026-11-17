@@ -20,8 +20,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **D-017 · a start that costs one launch or none** — the recipe every delivery to a stopped
@@ -60,7 +59,7 @@ describe('D-017 · a start that costs one launch or none', () => {
     runtime: (provider: Provider) => FakeRuntime = (provider) =>
       new ProviderDouble(provider, handles, issued, gate),
   ): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -70,7 +69,7 @@ describe('D-017 · a start that costs one launch or none', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

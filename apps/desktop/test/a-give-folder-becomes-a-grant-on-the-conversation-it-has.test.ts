@@ -25,7 +25,7 @@ import {
 } from '../src/shared/runtime-ipc'
 import { derivePieces } from '../src/shared/tasks'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 W4.189 · A — a give's folder becomes a visible, work-linked grant on the helper's existing
@@ -72,7 +72,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
 
   const build = (): RuntimeHost => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -83,7 +83,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
       newSessionId: () => `sess_${String(++counter)}`,
       readProviderConfig: fixtureProviderConfig,
       protectedPlaceOf: (folder) => aProtectedPlace(folder, places),
-    })
+    }))
   }
 
   beforeEach(() => {

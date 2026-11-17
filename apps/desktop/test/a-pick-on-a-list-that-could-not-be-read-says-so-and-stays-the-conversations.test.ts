@@ -11,7 +11,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # A person's pick in a conversation, while the provider's list could not be read
@@ -104,7 +104,7 @@ describe('a person’s pick in a conversation, said against the list it was judg
     sessions = createSessionStore(db)
     refusing = false
     counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -121,7 +121,7 @@ describe('a person’s pick in a conversation, said against the list it was judg
       listProfiles: () => ['brobot', 'worker'],
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

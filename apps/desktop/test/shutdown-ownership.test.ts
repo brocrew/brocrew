@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -187,7 +187,7 @@ describe('a quit waits for the import in flight, and closes the database after i
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // The session's provider file, which an import reads.
@@ -207,7 +207,7 @@ describe('a quit waits for the import in flight, and closes the database after i
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   /** The real shutdown, in the real order, with a marker on every step the assertions need. */
@@ -388,7 +388,7 @@ describe('a provider that is still starting is owned (062)', () => {
     let counter = 0
     const handles: SessionHandle[] = []
     const runtimes = new Map<string, AgentRuntime>()
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       // One runtime per provider, memoized: `FakeRuntime` validates resume against the refs IT
@@ -430,7 +430,7 @@ describe('a provider that is still starting is owned (062)', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
     return { host: built, handles }
   }
 

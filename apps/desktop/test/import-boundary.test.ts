@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -55,7 +55,7 @@ describe('import has one completion boundary (051)', () => {
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -70,7 +70,7 @@ describe('import has one completion boundary (051)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(() => {

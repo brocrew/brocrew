@@ -2,8 +2,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -89,7 +88,7 @@ describe('618 · creation carries instructions', () => {
     seen = []
     bundles = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -108,7 +107,7 @@ describe('618 · creation carries instructions', () => {
         const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
         return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

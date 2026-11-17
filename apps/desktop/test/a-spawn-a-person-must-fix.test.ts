@@ -25,7 +25,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { aSpawnRefusedAfterItsPipes } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * ⚑ **Codex's transport spawns through `node:child_process` with no seam**, so the ONE spawn a test
@@ -111,7 +111,7 @@ describe('710 · R51 — a spawn a person must fix', () => {
     gate = anOpenGate()
     homeFails = undefined
     armed.next = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -126,7 +126,7 @@ describe('710 · R51 — a spawn a person must fix', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

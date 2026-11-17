@@ -30,8 +30,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * D-016 · commit 6 · a request the person makes is a piece that waits on them.
@@ -342,7 +341,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     handles = []
     claimed = new Set()
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -353,7 +352,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

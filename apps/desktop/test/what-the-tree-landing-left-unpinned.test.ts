@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -72,7 +72,7 @@ const mount = (
   const store = createSessionStore(db, tick)
   let counter = 0
   const issued = new FakeProviderSessions()
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => makeRuntime(provider, issued),
@@ -86,7 +86,7 @@ const mount = (
     newSessionId: () => `sess_${++counter}`,
     now: tick,
     readProviderConfig: fixtureProviderConfig,
-  })
+  }))
   const window = new RecordingSink('webContents:1')
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

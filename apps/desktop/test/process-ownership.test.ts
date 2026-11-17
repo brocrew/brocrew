@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -253,7 +253,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
     alsoOnLaunch?: (signal: AbortSignal | undefined) => void,
   ) {
     const never = deferred()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => ({
@@ -287,7 +287,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
       }),
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 40,
-    })
+    }))
   }
 
   it('a quit TERMINATES a start whose handshake never answers, instead of walking past it', async () => {
@@ -362,7 +362,7 @@ describe('hand-back keeps the id until the provider is really gone (070, from 06
 
   function buildHost() {
     const runtimes = new Map<string, AgentRuntime>()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {
@@ -388,7 +388,7 @@ describe('hand-back keeps the id until the provider is really gone (070, from 06
       },
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 40,
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -573,7 +573,7 @@ describe('a provider the host could not confirm stopped (070)', () => {
   let closing: { promise: Promise<void>; resolve: () => void }
 
   function buildHost() {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {
@@ -590,7 +590,7 @@ describe('a provider the host could not confirm stopped (070)', () => {
       },
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 40,
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -701,7 +701,7 @@ describe('051 is unchanged by 070', () => {
     order = []
     transcript = join(dir, 'rollout.jsonl')
     writeFileSync(transcript, `${JSON.stringify({ type: 'a' })}\n`)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => {
@@ -734,7 +734,7 @@ describe('051 is unchanged by 070', () => {
         }
       },
       ...fakeProviderPlaces(dir),
-    })
+    }))
   })
 
   afterEach(() => {
@@ -774,7 +774,7 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
     ])
 
   function buildHost() {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => ({
@@ -801,7 +801,7 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
       }),
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 200,
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -909,7 +909,7 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
   let realWarn: typeof console.warn
 
   function buildHost(): RuntimeHost {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       // The plain double with a process: `close()` resolves on its own, as Claude's does, and only
@@ -917,7 +917,7 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
       createRuntime: (which): AgentRuntime => new FakeRuntime(which, { exit, sessions: provider }),
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 40,
-    })
+    }))
   }
 
   beforeEach(() => {
@@ -1093,7 +1093,7 @@ describe('233 · a launch handed back while starting is owned against the proces
     arriving = deferred()
     starts = 0
     const provider = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (which): AgentRuntime => {
@@ -1114,7 +1114,7 @@ describe('233 · a launch handed back while starting is owned against the proces
       },
       ...fakeProviderPlaces(dir),
       closeDrainTimeoutMs: 40,
-    })
+    }))
   })
 
   afterEach(async () => {

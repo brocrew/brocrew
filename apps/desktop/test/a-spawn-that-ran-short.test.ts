@@ -25,7 +25,7 @@ import {
   aSpawnRefusedAfterItsPipes,
   aSpawnThatRanOutOf,
 } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * ⚑ **Codex's transport spawns through `node:child_process` with no seam**, so the ONE spawn a test
@@ -88,7 +88,7 @@ describe('707 · R39, extended — a spawn that ran short', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -103,7 +103,7 @@ describe('707 · R39, extended — a spawn that ran short', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

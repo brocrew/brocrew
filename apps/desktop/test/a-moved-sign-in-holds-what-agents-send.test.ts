@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -188,7 +188,7 @@ describe.each(['claude', 'codex'] as const)(
       let counter = 0
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store: createSessionStore(db),
         ...neutralHostDeps(() => userData),
         createRuntime: (provider) => new WatchedRuntime(provider, watch, sessions, handles),
@@ -203,7 +203,7 @@ describe.each(['claude', 'codex'] as const)(
           authNote: null,
           files: [],
         }),
-      })
+      }))
       window = new RecordingSink()
     })
 

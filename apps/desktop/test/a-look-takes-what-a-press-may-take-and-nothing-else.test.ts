@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -200,7 +200,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       stops = []
       ledgerStore = createLedger(db)
       let counter = 0
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store: ledgerStore,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => {
@@ -217,7 +217,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
         resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
         newSessionId: () => `sess_${++counter}`,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       one = new RecordingSink('webContents:1')
       two = new RecordingSink('webContents:2')
     })

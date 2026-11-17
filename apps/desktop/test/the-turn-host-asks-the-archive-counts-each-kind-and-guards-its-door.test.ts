@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -100,7 +100,7 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
     applyMigrations(db, migrationsDir)
     store = createSessionStore(db, tick)
     nativeFile = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => nativeFile,
@@ -112,7 +112,7 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
       newSessionId: () => `sess_turn_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

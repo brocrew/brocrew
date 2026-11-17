@@ -1,5 +1,5 @@
 import { waitFor } from './lib/f093-host'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -92,7 +92,7 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
     const sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -116,7 +116,7 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
       // ⚠️ A bound on the MACHINE, not on the rule (`418`'s note): one arm parks a teardown.
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

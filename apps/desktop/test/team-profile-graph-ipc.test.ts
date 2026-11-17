@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { expect, it, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -26,7 +27,7 @@ function hostFor(
   revision: () => string | null,
   extra: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {},
 ) {
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store: createSessionStore(f.db),
     teamProfileGraphs: graphs,
     teamProfileGraphRevision: revision,
@@ -46,7 +47,7 @@ function hostFor(
       files: [],
     }),
     ...extra,
-  })
+  }))
 }
 it.each(['budget', 'worker', 'metadata'] as const)(
   'preserves a %s failure after its worker is drained',

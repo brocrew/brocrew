@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -107,7 +107,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     said = []
     answeredWhenSaid = []
     swallowing = false
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => sharedRuntime(provider, sessions),
@@ -139,7 +139,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         // records the world without it.
         answeredWhenSaid.push(answers())
       },
-    })
+    }))
   })
 
   afterEach(async () => {
@@ -205,7 +205,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     it('⛔ a host wired without the dep spawns exactly the same conversation', async () => {
       // ⚠️ **Absence is a real answer** — every test host in this repo has no window. This is the
       // control for the whole file: the announcement is an addition, not a precondition.
-      const quiet = new RuntimeHost({
+      const quiet = new RuntimeHost(fixtureHostDeps({
         store: ledger,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => sharedRuntime(provider, sessions),
@@ -226,7 +226,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
           authNote: null,
           files: [],
         }),
-      })
+      }))
       try {
         const { sessionId } = await quiet.createSession(
           { provider: 'claude', cwd: userData, approvalMode: 'ask' },

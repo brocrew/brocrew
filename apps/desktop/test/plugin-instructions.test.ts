@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -255,7 +255,7 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
       send() {},
     }
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       newSessionId: () => `sess_fictional_${++serial}`,
       now: () => Date.now(),
@@ -293,7 +293,7 @@ for (const provider of ['claude', 'codex'] as const) {
           context: ctx,
         }
       },
-    })
+    }))
     cleanups.push(async () => {
       await host.closeAll()
       db.close()

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -89,7 +89,7 @@ describe('Windows-suite Codex delegation round trip', () => {
       }
     }
     let next = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => root),
       resourcesRoot: () => resourcesRoot(root),
@@ -110,7 +110,7 @@ describe('Windows-suite Codex delegation round trip', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

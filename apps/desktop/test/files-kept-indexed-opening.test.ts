@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -239,7 +240,7 @@ it('the paired worker snapshot equals both original scopes, including files adde
 })
 
 it('the opening IPC uses the native worker and never calls a main-thread file fold', async () => {
-  const original = new RuntimeHost({
+  const original = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => new FakeRuntime('codex'),
@@ -256,7 +257,7 @@ it('the opening IPC uses the native worker and never calls a main-thread file fo
       authNote: null,
       files: [],
     }),
-  })
+  }))
   const tree = original.filesKept({ scope: 'tree', conversation: 'fictional-owner' })
   const added = original.filesKept({ scope: 'conversation', conversation: 'fictional-owner' })
   if (!tree.ok || !added.ok) throw new Error('baseline did not answer')
@@ -270,7 +271,7 @@ it('the opening IPC uses the native worker and never calls a main-thread file fo
     throw new Error('main-thread file fold')
   })
   const guarded = { ...store, filesKept: forbidden, filesKeptTogether: forbidden }
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: guarded,
     windowReader: reader,
     discoverSessions: NO_DISCOVERY,
@@ -288,7 +289,7 @@ it('the opening IPC uses the native worker and never calls a main-thread file fo
       authNote: null,
       files: [],
     }),
-  })
+  }))
   try {
     const sink = {
       ownerId: 'fictional-window',

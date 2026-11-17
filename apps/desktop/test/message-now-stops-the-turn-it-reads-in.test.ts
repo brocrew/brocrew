@@ -27,8 +27,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 Message now · `message_agent` and `answer_question` with `interrupt: true`
@@ -81,7 +80,7 @@ describe('message now · a message or an answer can stop the running turn', () =
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -95,7 +94,7 @@ describe('message now · a message or an answer can stop the running turn', () =
       // interrupt resolves at once, and a short deadline keeps a wedged one from holding the suite.
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

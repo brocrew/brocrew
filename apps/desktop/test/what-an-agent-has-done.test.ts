@@ -5,8 +5,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -103,7 +102,7 @@ describe('F009 · what an agent has done, read on demand', () => {
   const tick = (): number => (clock += 1_000)
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -116,7 +115,7 @@ describe('F009 · what an agent has done, read on demand', () => {
       interruptWaitMs: 40,
       announce: () => {},
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

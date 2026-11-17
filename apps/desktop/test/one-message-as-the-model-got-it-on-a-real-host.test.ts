@@ -26,7 +26,7 @@ import {
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -58,7 +58,7 @@ describe('one message as the model got it, on a real host', () => {
   const buildHost = (): RuntimeHost => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -101,7 +101,7 @@ describe('one message as the model got it, on a real host', () => {
           profileFile: read.profileFile,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

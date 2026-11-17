@@ -19,7 +19,7 @@ import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { scheduleAttemptsIn } from '../src/main/schedule-attempts-file'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # Scheduled jobs across a crash
@@ -195,7 +195,7 @@ describe('scheduled jobs across a crash', () => {
       store,
       stops,
       asked,
-      host: new RuntimeHost({
+      host: new RuntimeHost(fixtureHostDeps({
         store,
         deferStartupUntilListPaint: deferred,
         ...neutralHostDeps(() => folder),
@@ -300,7 +300,7 @@ describe('scheduled jobs across a crash', () => {
       .flatMap((event) => {
         const jobs = (event as { jobs?: { id: string; notStarted?: string }[] }).jobs
         return jobs === undefined ? [] : [jobs.map((job) => job.notStarted ?? null)]
-      })
+      }))
   const kept = (id: string) => scheduleAttemptsIn(now.db).read().conversations[id]
   const keptAsMade = (id: string): boolean =>
     kept(id)?.attempts.some((one) => one.attempted) === true

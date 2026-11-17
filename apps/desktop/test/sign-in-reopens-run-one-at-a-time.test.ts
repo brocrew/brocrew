@@ -14,7 +14,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { ReopenQueue } from '../src/main/runtime/reopen-queue'
 import { MainThreadWork } from '../src/main/stall-watch'
 import type { RuntimeEventMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -115,7 +115,7 @@ describe('sign-in reopens share a yielding queue', () => {
       }
     }
 
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       mainThreadWork: timing,
       store: createSessionStore(db),
       ...neutralHostDeps(() => folder),
@@ -130,7 +130,7 @@ describe('sign-in reopens share a yielding queue', () => {
         states.push(message)
       },
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     sink = {
       ownerId: 'window:1',
       alive: true,

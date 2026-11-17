@@ -44,7 +44,7 @@ import {
   whatAModelChoiceReaches,
 } from '../src/shared/model-choice'
 import { agentCallerId, whatItRunsOnSaid } from '../src/main/runtime/agent-tools'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 677 · `R25` — each agent runs on the model and effort a PERSON chose — 🔴 D-042: on its DEFAULT
@@ -515,7 +515,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
     refusing = false
     announced = []
     launched = []
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -542,7 +542,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       announce: ({ what }) => void (what !== 'persons' && announced.push(what)),
       newSessionId: () => `sess_${Math.random().toString(36).slice(2)}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

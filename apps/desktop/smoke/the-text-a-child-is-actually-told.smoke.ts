@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -147,7 +148,7 @@ it.each(['claude', 'codex'] as const)(
 
     // ⚑ **The composition root's own wiring, copied because it IS the thing under test.** The order
     // — compile, publish, read — is what `362` §1.4 measured as the only one that works.
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -205,7 +206,7 @@ it.each(['claude', 'codex'] as const)(
           memoryLoaded: read.memoryLoaded,
         }
       },
-    })
+    }))
 
     const first = marker('FIRST')
     const second = marker('SECOND')
@@ -372,7 +373,7 @@ it(
     const hosts: RuntimeHost[] = []
 
     const buildHost = (provider: Provider): RuntimeHost => {
-      const built = new RuntimeHost({
+      const built = new RuntimeHost(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         nativeTranscriptPath: () => null,
@@ -421,7 +422,7 @@ it(
             memoryLoaded: read.memoryLoaded,
           }
         },
-      })
+      }))
       hosts.push(built)
       return built
     }

@@ -18,7 +18,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * A wait names what will end it.
@@ -71,7 +71,7 @@ describe('a wait names what will end it', () => {
     handles = []
     const issued = new FakeProviderSessions()
     buildHost = () =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -88,7 +88,7 @@ describe('a wait names what will end it', () => {
         startGapMs: 1,
         readProviderConfig: fixtureProviderConfig,
         statesMoved: () => undefined,
-      })
+      }))
     host = buildHost()
     window = new RecordingSink('webContents:1')
   })

@@ -34,8 +34,7 @@ import {
   fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
-  syntheticProviderHome,
-} from './lib/host-fixture'
+  syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **484 · state a supervisor can trust** — HO-031 §2.1 and §2.2, and three of §3's defects.
@@ -187,7 +186,7 @@ describe('484 · state a supervisor can trust', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -204,7 +203,7 @@ describe('484 · state a supervisor can trust', () => {
       now: tick,
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

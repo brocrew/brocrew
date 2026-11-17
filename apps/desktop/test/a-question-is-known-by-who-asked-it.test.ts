@@ -29,8 +29,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **679 · a question is known by who asked it** — `675` F-b.
@@ -178,7 +177,7 @@ describe('679 · a question is known by who asked it', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -189,7 +188,7 @@ describe('679 · a question is known by who asked it', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
     families = 0
     mint.next = null

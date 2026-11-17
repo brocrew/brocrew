@@ -20,8 +20,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 D-033 · a Claude turn's words compare what its conversation holds again (`05eb3115`)
@@ -231,7 +230,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
     held = []
     watched = null
     said = []
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -256,7 +255,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
           b: stateOf(watched.worker, watched.b),
         })
       },
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

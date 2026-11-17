@@ -3,8 +3,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { performance } from 'node:perf_hooks'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -198,7 +197,7 @@ describe('§2–§4 · on a host', () => {
 
   const hostOn = (): RuntimeHost => {
     const issued = new FakeProviderSessions()
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -216,7 +215,7 @@ describe('§2–§4 · on a host', () => {
         },
       },
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   }
 
   beforeEach(() => {

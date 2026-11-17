@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import {
   chmodSync,
@@ -170,7 +171,7 @@ function hostFor(args: {
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -214,7 +215,7 @@ function hostFor(args: {
         memoryLoaded: read.memoryLoaded,
       }
     },
-  })
+  }))
   return { host, closeDatabase: () => db.close() }
 }
 

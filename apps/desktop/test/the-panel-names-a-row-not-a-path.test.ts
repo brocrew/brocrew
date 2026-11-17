@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -88,7 +88,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
     let counter = 0
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -117,7 +117,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
         ],
       }),
       revealPath: (path) => revealed.push(path),
-    })
+    }))
     sink = new RecordingSink()
   })
 
@@ -240,7 +240,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
   it('⚑ a host wired with no way to reveal still answers, and reveals nothing', async () => {
     // ⛔ The dep is optional for `openExternal`'s reason — a test host opens nothing — and the
     // absence must not turn a button press into an exception in the main process.
-    const blind = new RuntimeHost({
+    const blind = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -255,7 +255,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     const created = await blind.createSession({ provider: 'codex', cwd }, sink)
 
     expect(blind.revealPath(created.sessionId, { of: 'cwd' })).toEqual({ ok: true, path: cwd })

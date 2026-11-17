@@ -16,7 +16,7 @@ import type {
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * **Send while it is working — interrupt, or queue (077).**
@@ -114,7 +114,7 @@ describe('a message sent while a turn is running (077)', () => {
   function buildHost(
     createRuntime: (provider: Provider) => AgentRuntime = (provider) => new FakeRuntime(provider),
   ): RuntimeHost {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -129,7 +129,7 @@ describe('a message sent while a turn is running (077)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

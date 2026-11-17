@@ -37,7 +37,7 @@ import {
   type SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * D-017b · a message sent from a conversation's view goes where the HOST ruled, and the window says
@@ -212,7 +212,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -232,7 +232,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

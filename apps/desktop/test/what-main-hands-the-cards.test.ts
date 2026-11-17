@@ -25,7 +25,7 @@ import {
   type LibraryEntry,
 } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 671 — what main hands the cards
@@ -66,7 +66,7 @@ describe('671 · what main hands the cards', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -82,7 +82,7 @@ describe('671 · what main hands the cards', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -40,8 +40,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 670 · the hold, at every door
@@ -309,7 +308,7 @@ describe('670 · the hold at every door — the real Claude adapter', () => {
     signInChecks = 0
     handedOver = false
     let launched = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -349,7 +348,7 @@ describe('670 · the hold at every door — the real Claude adapter', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 
@@ -979,7 +978,7 @@ describe('670 §6 · the plan go-ahead tells its two cases apart', () => {
     failTheGoAhead = false
     received = []
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Recording(provider),
@@ -998,7 +997,7 @@ describe('670 §6 · the plan go-ahead tells its two cases apart', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 

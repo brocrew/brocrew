@@ -24,7 +24,7 @@ import {
   type ActedBy,
 } from '../src/shared/who-did-it'
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
@@ -77,7 +77,7 @@ describe('477 · who did it', () => {
     const sessions = new FakeProviderSessions()
     store = createSessionStore(db, tick)
     buildHost = () =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) =>
@@ -98,7 +98,7 @@ describe('477 · who did it', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
     host = buildHost()
     window = new RecordingSink('webContents:477')
   })

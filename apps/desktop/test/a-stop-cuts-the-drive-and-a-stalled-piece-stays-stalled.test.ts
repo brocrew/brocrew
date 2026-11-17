@@ -26,8 +26,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **D-016c · a stop changes nothing about a piece — the four places it is decided**
@@ -609,7 +608,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
     launchTraceId = 0
     resumeHold = { held: null, entered: 0 }
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -620,7 +619,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

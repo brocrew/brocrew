@@ -20,7 +20,7 @@ import { FakeRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -269,7 +269,7 @@ describe('both readers answer through the real host', () => {
     applyMigrations(hostDb, migrationsDir)
     clock = NOW
     hostStore = createSessionStore(hostDb, () => clock++)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: hostStore,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -279,7 +279,7 @@ describe('both readers answer through the real host', () => {
       newSessionId: () => `sess_${clock}`,
       now: () => clock++,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

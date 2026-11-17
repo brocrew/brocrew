@@ -23,7 +23,7 @@ import type {
   SessionLiveness,
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * **133 · ninety-one seconds of `idle` while a 90,000-token context was compacted.**
@@ -238,7 +238,7 @@ describe('a compaction the app can see (133)', () => {
         },
         async () => true,
       )
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -253,7 +253,7 @@ describe('a compaction the app can see (133)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   beforeEach(() => {

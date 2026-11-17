@@ -22,8 +22,7 @@ import {
   fixtureProviderConfig,
   syntheticProviderHome,
   neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { closeAndRemove } from './helpers/scratch-host'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -68,7 +67,7 @@ describe('573 · the grant prose scopes its own claim', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -86,7 +85,7 @@ describe('573 · the grant prose scopes its own claim', () => {
         seen.push(context)
         return { instructions: NOTHING_INJECTED, systemHint: undefined, memoryLoaded: null }
       },
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-573-'))

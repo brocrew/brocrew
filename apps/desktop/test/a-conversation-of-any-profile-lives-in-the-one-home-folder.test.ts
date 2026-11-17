@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -130,7 +130,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
    */
   function buildHost(): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -154,7 +154,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
           files: [{ name: 'config.toml', path: join(home, 'config.toml'), exists: true, note: '' }],
         }
       },
-    })
+    }))
   }
 
   /** Lay down a `config.toml` that says whose home it is in, so a read can be told apart by text. */

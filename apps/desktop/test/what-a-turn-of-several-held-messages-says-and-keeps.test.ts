@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
@@ -514,7 +515,7 @@ class TheApp {
 
   /** ⚑ A host over this app's ledger — a second one is a launch after a quit. */
   buildHost(over: Partial<HostOptions> = {}): RuntimeHost {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: this.store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -539,7 +540,7 @@ class TheApp {
         files: [],
       }),
       ...over,
-    })
+    }))
     this.hosts.push(built)
     return built
   }

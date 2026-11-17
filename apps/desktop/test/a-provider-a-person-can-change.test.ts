@@ -1,5 +1,5 @@
 import { ToolWatchingRuntime } from './lib/provider-double'
-import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -64,7 +64,7 @@ describe('433 §A · the provider a person can change', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -74,7 +74,7 @@ describe('433 §A · the provider a person can change', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

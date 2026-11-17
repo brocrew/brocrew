@@ -24,8 +24,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # ⛔ 3d1eb064 · the piece a give starts a conversation from is lowered after that launch
@@ -60,7 +59,7 @@ describe('3d1eb064 · a replacement after a give names its starter alone', () =>
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -87,7 +86,7 @@ describe('3d1eb064 · a replacement after a give names its starter alone', () =>
           memoryLoaded: null,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

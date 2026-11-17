@@ -1,4 +1,4 @@
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -101,7 +101,7 @@ function tornRow(id: string, sessionId: string, when: number): void {
 function aHost(): RuntimeHost {
   const sessions = new FakeProviderSessions()
   let counter = 0
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -115,7 +115,7 @@ function aHost(): RuntimeHost {
     newSessionId: () => `sess_host_${String(++counter)}`,
     now: () => TO,
     readProviderConfig: fixtureProviderConfig,
-  })
+  }))
   hosts.push(host)
   return host
 }

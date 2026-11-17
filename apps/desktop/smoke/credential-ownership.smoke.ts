@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -136,7 +137,7 @@ function deafCodexShim(root: string, binary: string): string {
 }
 
 function hostWith(userData: string, codex: string): RuntimeHost {
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -162,7 +163,7 @@ function hostWith(userData: string, codex: string): RuntimeHost {
     // it. Although this probe stops at `initialize`, a real `shell.openExternal` would still
     // open a browser.
     openExternal: async () => {},
-  })
+  }))
 }
 
 interface Row {

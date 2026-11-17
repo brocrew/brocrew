@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,7 +83,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   let answeredCards: Set<string>
 
   const buildHost = (deliveryWaitMs?: number): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -153,7 +153,7 @@ describe('657 · hold the second message instead of refusing it', () => {
         files: [],
       }),
       ...(deliveryWaitMs === undefined ? {} : { deliveryWaitMs }),
-    })
+    }))
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-'))

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -76,7 +76,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
   let handles: { simulateConversationReset(sessionId?: string): void; ref: SessionRef }[]
 
   function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (which) => {
@@ -108,7 +108,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
         files: [],
       }),
       ...overrides,
-    })
+    }))
   }
 
   const refOf = (sessionId: string): SessionRef => {

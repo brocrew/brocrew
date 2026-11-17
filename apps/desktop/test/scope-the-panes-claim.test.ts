@@ -38,7 +38,7 @@ import {
   readingSentence,
   aPersonsSince,
 } from '../src/shared/questions'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MIGRATIONS = join(HERE, '..', 'src', 'main', 'db', 'migrations')
@@ -66,7 +66,7 @@ describe('§1 · which row raised it, read off the ledger', () => {
     counter = 0
     ordinals.clear()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -77,7 +77,7 @@ describe('§1 · which row raised it, read off the ledger', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

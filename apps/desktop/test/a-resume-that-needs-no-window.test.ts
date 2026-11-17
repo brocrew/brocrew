@@ -24,8 +24,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **652 · a resume that needs no window.**
@@ -132,7 +131,7 @@ describe('652 · a resume that needs no window', () => {
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -161,7 +160,7 @@ describe('652 · a resume that needs no window', () => {
           systemHint: `the instructions as read at launch #${reads.length}`,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

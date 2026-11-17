@@ -29,7 +29,7 @@ import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { agentName } from '../src/shared/runtime-ipc'
 import { permanenceInWords } from '../src/main/runtime/agent-tool-answer-words'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-016 · a take-back tells its owner, and a note names what it is about
@@ -97,7 +97,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -113,7 +113,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

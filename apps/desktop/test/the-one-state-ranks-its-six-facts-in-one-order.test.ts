@@ -26,8 +26,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-017 · R11 — the one state, and the one order it ranks its facts in
@@ -285,7 +284,7 @@ describe('§2 · a live session’s levels reach the wire as the ONE state', () 
     handles = []
     let counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider, handles, issued),
@@ -294,7 +293,7 @@ describe('§2 · a live session’s levels reach the wire as the ONE state', () 
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

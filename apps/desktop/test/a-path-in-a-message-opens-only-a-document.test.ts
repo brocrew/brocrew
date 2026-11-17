@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import {
   chmodSync,
   mkdirSync,
@@ -368,7 +368,7 @@ describe('through the host: a relative path is read from that conversation’s o
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -383,7 +383,7 @@ describe('through the host: a relative path is read from that conversation’s o
         return ''
       },
       messagePathPlace: place,
-    })
+    }))
   })
 
   afterEach(async () => {

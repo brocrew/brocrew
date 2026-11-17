@@ -64,7 +64,7 @@ import type {
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentPreamble } from '../src/main/runtime/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
 
@@ -812,7 +812,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ContextWatchingRuntime(provider, handed, issued),
@@ -844,7 +844,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
           memoryLoaded: null,
         }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

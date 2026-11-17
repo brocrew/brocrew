@@ -1,6 +1,6 @@
 import { callOn } from './helpers/call-agent-tool'
 import { waitFor } from './lib/f093-host'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -184,7 +184,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
   }
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -208,7 +208,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

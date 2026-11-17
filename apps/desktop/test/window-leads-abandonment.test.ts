@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -53,7 +54,7 @@ beforeAll(async () => {
       ),
   )
   const runtime = new FakeRuntime('codex', { sessions: new FakeProviderSessions() })
-  host = new RuntimeHost({
+  host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => runtime,
@@ -96,7 +97,7 @@ beforeAll(async () => {
       authNote: null,
       files: [],
     }),
-  })
+  }))
   const created = await host.createSession({ provider: 'codex' }, sink)
   await host.close(created.sessionId, sink)
   const from = store.nextOrdinal(created.sessionId)

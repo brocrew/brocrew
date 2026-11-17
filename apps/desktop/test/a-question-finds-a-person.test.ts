@@ -45,8 +45,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **394 · a question finds a person, and a permission never travels** — Slice 4 S4, HO-007
@@ -139,7 +138,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
    * an exclusion, not a crash. A crash leaves nothing alive.
    */
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -150,7 +149,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

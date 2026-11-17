@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -54,7 +54,7 @@ function buildRig(): Rig {
   const sessions = new FakeProviderSessions()
   let counter = 0
   let nextPid: number | undefined
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store: ledger,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => {
@@ -80,7 +80,7 @@ function buildRig(): Rig {
       authNote: null,
       files: [],
     }),
-  })
+  }))
   return {
     host,
     open: async (pid) => {

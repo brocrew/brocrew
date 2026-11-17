@@ -27,7 +27,7 @@ import {
   type ModelLists,
 } from '../src/renderer/src/lib/model-lists'
 import { everythingOverTheWire } from './lib/the-wire'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 685 · a person chooses each agent's model and effort — the control, over the REAL doors
@@ -148,7 +148,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     refusing = false
     announced = []
     sent = []
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -174,7 +174,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
       announce: ({ what }) => void (what !== 'persons' && announced.push(what)),
       newSessionId: () => `sess_${Math.random().toString(36).slice(2)}`,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     const sink: RuntimeEventSink = {
       ownerId: 'webContents:1',
       aPersonIsBehindIt: true,

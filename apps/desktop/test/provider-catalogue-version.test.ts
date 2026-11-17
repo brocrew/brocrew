@@ -6,7 +6,7 @@ import { FakeRuntime, type ModelChoice, type StartOptions } from '@brobot2/runti
 import type { ProviderVersion } from '../src/shared/runtime-ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { NULL_SESSION_STORE } from '../src/main/db/session-store'
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 it('a provider version refresh reaches the drawer, agent picker and launched aliases', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'brocrew-catalogue-version-'))
@@ -42,7 +42,7 @@ it('a provider version refresh reaches the drawer, agent picker and launched ali
       resolvesTo: current ? 'fable-new' : 'fable-old',
     },
   ]
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     ...neutralHostDeps(() => folder),
     store: NULL_SESSION_STORE,
     readProviderConfig: fixtureProviderConfig,
@@ -65,7 +65,7 @@ it('a provider version refresh reaches the drawer, agent picker and launched ali
       claude: reportedVersion(version),
       codex: reportedVersion('fictional-codex'),
     }),
-  })
+  }))
   try {
     await host.providerVersions()
     const previous = await host.modelList('claude')

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { execFileSync } from 'node:child_process'
@@ -150,7 +150,7 @@ describe('handing the agent a path, through the host (216)', () => {
     store = createSessionStore(db)
     runtime = new RecordingRuntime()
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: () => runtime,
@@ -165,7 +165,7 @@ describe('handing the agent a path, through the host (216)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     const chosen = await classifyHandedPath(join(cwd, 'notes.md'), cwd)
     if (!('handed' in chosen)) throw new Error('fixture path did not classify')
     file = chosen.handed

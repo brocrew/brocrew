@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -137,7 +137,7 @@ describe('the host and the renderer cannot disagree about what is running (100)'
     applyMigrations(db, migrations)
     ledger = createLedger(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -152,7 +152,7 @@ describe('the host and the renderer cannot disagree about what is running (100)'
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

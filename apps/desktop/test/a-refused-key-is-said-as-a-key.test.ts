@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -243,7 +244,7 @@ describe('§5 · an import with no login and no key reads the files it already h
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     launchesAsked = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath,
@@ -265,7 +266,7 @@ describe('§5 · an import with no login and no key reads the files it already h
         authNote: null,
         files: [],
       }),
-    })
+    }))
     // An app-owned adopted row, its conversation in the home this app made for it.
     store.adopt({
       id: ID,

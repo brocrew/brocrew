@@ -31,8 +31,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+  fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-019 · the window is told what an agent is doing the moment it moves
@@ -188,7 +187,7 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
   }
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: countingStore(store),
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -204,7 +203,7 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
       statesMoved: (message) => {
         pushed.push(message)
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -58,7 +58,7 @@ describe('person-window commands preserve stream ownership', () => {
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -74,7 +74,7 @@ describe('person-window commands preserve stream ownership', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     owner = new RecordingSink('webContents:1')
     stranger = new RecordingSink('webContents:2')
     const created = await host.createSession({ provider: 'codex', cwd: dir }, owner)

@@ -22,8 +22,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 510 · the id this app hands a person and cannot open
@@ -99,7 +98,7 @@ describe('510 · the id this app hands a person', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -110,7 +109,7 @@ describe('510 · the id this app hands a person', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 
@@ -328,7 +327,7 @@ describe('510 · the id this app hands a person', () => {
       // 🔴 **The distinction `readResource` words as a rail.** A person has nothing to enumerate
       // that is not already theirs, and *this app keeps no resources tree* is a different thing to
       // be told than *there is no such resource*.
-      const blind = new RuntimeHost({
+      const blind = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -338,7 +337,7 @@ describe('510 · the id this app hands a person', () => {
         newSessionId: () => `sess_blind_${++counter}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       const seen = blind.readResourceForAPerson('res_anything')
       expect(seen.ok || seen.reason).toBe('no-store')
     })

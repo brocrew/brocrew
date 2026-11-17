@@ -1,6 +1,6 @@
 import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import { registerCalendarRevisionCases } from './helpers/calendar-revision-cases'
 import type { PersistedEventInfo } from '../src/shared/conversation-events'
 import type { AgentState } from '../src/shared/agent-state-contracts'
@@ -1315,7 +1315,7 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -1336,7 +1336,7 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
       statesMoved: (message) => {
         pushed.push(message)
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

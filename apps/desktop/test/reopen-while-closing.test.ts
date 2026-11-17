@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -141,7 +142,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     resumed = []
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -176,7 +177,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {
@@ -425,7 +426,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // other branch, the one that routes to `awaitArrival`.
     let asked = false
     const never = new Promise<never>(() => {})
-    const stuck = new RuntimeHost({
+    const stuck = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -453,7 +454,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
         authNote: null,
         files: [],
       }),
-    })
+    }))
     const sink = new RecordingSink()
     void stuck.createSession({ provider: 'claude', cwd: join(dir, 'work') }, sink).catch(() => {})
     await waitFor(() => asked, 'the provider to be asked for')

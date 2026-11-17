@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -251,7 +251,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
    * Everything else about it is what `beforeEach` always built.
    */
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -276,7 +276,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
       }),
       providerAuth: auth,
       openExternal: async (url) => void opened.push(url),
-    })
+    }))
 
   it('quit before manual probe admission starts no provider work', async () => {
     auth.hangCheck = true
@@ -725,7 +725,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
   })
 
   it('a host with no credential seam says `unknown`, never that the credential is fine', async () => {
-    const bare = new RuntimeHost({
+    const bare = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -742,7 +742,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
         authNote: null,
         files: [],
       }),
-    })
+    }))
     try {
       const state = (await executeRuntimeCommand(bare, SINK, {
         kind: 'checkProviderAuth',

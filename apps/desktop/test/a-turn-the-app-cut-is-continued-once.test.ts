@@ -3,8 +3,7 @@ import {
   settleFixtureTurns,
   fixtureDatabase,
   fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
+  RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 import {
   registerPersistedCutIdentityCases,
   registerLegacyCutIdentityCase,
@@ -216,7 +215,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       stops,
       asked,
       startedAt,
-      host: new RuntimeHost({
+      host: new RuntimeHost(fixtureHostDeps({
         store,
         deferStartupUntilListPaint: deferred,
         ...fixtureHostPaths(() => folder),
@@ -636,7 +635,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       turnsTheAppCutIn(now.db).write({
         ...kept,
         lives: { ...kept.lives, [a]: { ...earlier, since } },
-      })
+      }))
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()

@@ -33,7 +33,7 @@ import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { aChoiceIsInForce } from '../src/shared/model-choice'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 682 · A person's choice holds the whole launch — PM ruling `R31`, four parts
@@ -201,7 +201,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -231,7 +231,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

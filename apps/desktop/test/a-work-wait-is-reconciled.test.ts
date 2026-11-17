@@ -1,5 +1,5 @@
 import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import {
   countSqlReads,
@@ -184,7 +184,7 @@ describe('a work wait is reconciled without a window', () => {
       }
     }
     build = () =>
-      new RuntimeHost({
+      new RuntimeHost(fixtureHostDeps({
         afterFirstWindowLoad: firstLoad,
         turnsTheAppCut: turnsTheAppCutIn(db),
         store,
@@ -210,7 +210,7 @@ describe('a work wait is reconciled without a window', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
     host = build()
   })
   afterEach(async () => {

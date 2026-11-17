@@ -1,5 +1,5 @@
 import { waitFor } from './lib/f093-host'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -112,7 +112,7 @@ describe('509 · the word the poll cannot say', () => {
     counter = 0
     nextStream = 'plain'
     window1 = new WindowSink('webContents:1')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -153,7 +153,7 @@ describe('509 · the word the poll cannot say', () => {
       // directly above the `AssertionError`. There is no assertion on the drain here.
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

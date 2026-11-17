@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -138,7 +139,7 @@ describe('293 §3 · a pump that outlived its life writes into nothing', () => {
 
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -171,7 +172,7 @@ describe('293 §3 · a pump that outlived its life writes into nothing', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

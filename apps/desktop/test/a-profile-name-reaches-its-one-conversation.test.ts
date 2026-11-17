@@ -20,8 +20,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 /**
  * An agent's profile name reaches its conversation at `message_agent` and `ask_question`.
  *
@@ -84,7 +83,7 @@ describe('a profile name reaches its one conversation', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -96,7 +95,7 @@ describe('a profile name reaches its one conversation', () => {
       now: tick,
       interruptWaitMs: 40,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

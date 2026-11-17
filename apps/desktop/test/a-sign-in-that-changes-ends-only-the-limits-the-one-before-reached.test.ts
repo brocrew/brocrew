@@ -18,7 +18,7 @@ import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # 🔴 13a0ab52 — a Claude sign-in that changes ends the limits the sign-in before reached, and ONLY those
@@ -261,7 +261,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
         bringTheKeyToItsHomes: async () => null,
         replaceARefusedCopy: async () => 'not-tried',
       }
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -296,7 +296,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
           remove: (provider) => keys.delete(provider),
           read: () => null,
         },
-      })
+      }))
     })
 
     afterEach(async () => {
@@ -482,7 +482,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       launches = []
       machineLogin = 'test-token-at-launch'
       let counter = 0
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store: ledger,
         ...neutralHostDeps(() => dir),
         createRuntime: () =>
@@ -506,7 +506,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
         resolveCwd: () => cwd,
         newSessionId: () => `sess_door_${String(++counter)}`,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
     })
 
     afterEach(async () => {

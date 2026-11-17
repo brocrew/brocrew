@@ -1,5 +1,5 @@
 import { waitFor } from './lib/f093-host'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -95,7 +95,7 @@ describe('two sessions of one agent', () => {
     sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       // Use the provider requested by the reproduction, allowing `codex` rather than
@@ -124,7 +124,7 @@ describe('two sessions of one agent', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     windowA = new DemoWindow(1)
     bridgeA = windowA.bridge(host)
     storeA = createRendererStore(bridgeA)

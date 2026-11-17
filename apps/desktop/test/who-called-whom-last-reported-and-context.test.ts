@@ -1,4 +1,4 @@
-import { closeHostFixture } from './lib/host-fixture'
+import { closeHostFixture, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,7 +80,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
     clock = NOW
     providerFile = null
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => providerFile,
@@ -92,7 +92,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       newSessionId: () => `sess_lr_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {

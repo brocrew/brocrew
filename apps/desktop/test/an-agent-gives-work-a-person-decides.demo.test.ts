@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -106,7 +106,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     provider = new IssuedSessionRuntime('claude')
     ledger = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: () => provider,
@@ -125,7 +125,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
         authNote: null,
         files: [],
       }),
-    })
+    }))
     windowA = new DemoWindow(1)
     windowB = new DemoWindow(2)
     windowC = new DemoWindow(3)

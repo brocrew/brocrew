@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -110,7 +110,7 @@ describe('what a chain is told about its own depth', () => {
   })
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -165,7 +165,7 @@ describe('what a chain is told about its own depth', () => {
         // it is captured, on `start` and on `resume` both.
         return { instructions: read.instructions, systemHint: read.systemHint, memoryLoaded: null }
       },
-    })
+    }))
     hosts.push(built)
     return built
   }

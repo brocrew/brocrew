@@ -25,7 +25,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * F097 · a person owes the agent that answered them — the host half.
@@ -148,7 +148,7 @@ describe('F097 · a person owes the agent that answered them', () => {
     pushed = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -171,7 +171,7 @@ describe('F097 · a person owes the agent that answered them', () => {
         pushed.push(message)
       },
       idleStopAfterMs: IDLE,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

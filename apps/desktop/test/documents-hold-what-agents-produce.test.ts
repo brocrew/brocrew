@@ -2,8 +2,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  fixtureDatabase,
-} from './lib/host-fixture'
+  fixtureDatabase, fixtureHostDeps } from './lib/host-fixture'
 import {
   mkdirSync,
   mkdtempSync,
@@ -84,7 +83,7 @@ describe('635 · the store widens, and viewing never executes', () => {
     store = createSessionStore(db, tick)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -95,7 +94,7 @@ describe('635 · the store widens, and viewing never executes', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new Window('webContents:1')
   })
 

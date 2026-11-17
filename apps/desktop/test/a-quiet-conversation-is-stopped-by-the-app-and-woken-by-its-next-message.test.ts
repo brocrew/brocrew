@@ -1,6 +1,6 @@
 import { waitFor } from './lib/f093-host'
 import { callOn } from './helpers/call-agent-tool'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { PieceRow } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -154,7 +154,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
 
   /** A host over the shared database. The idle delay is the dep when given, the default when not. */
   const buildHost = (idleStopAfterMs?: number): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: wrappedStore(store),
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -175,7 +175,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
         pushed.push(message)
       },
       ...(idleStopAfterMs === undefined ? {} : { idleStopAfterMs }),
-    })
+    }))
     hosts.push(built)
     return built
   }

@@ -40,8 +40,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * D-016b · a reply keeps the files it was handed exactly as they were, and the tables that hold
@@ -96,7 +95,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
   const tick = (): number => clock++
 
   const buildHost = (workSearchReader?: WorkSearchReader): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store,
       workSearchReader,
       ...neutralHostDeps(() => userData),
@@ -108,7 +107,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     hosts.push(built)
     return built
   }

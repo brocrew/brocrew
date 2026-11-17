@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -142,7 +142,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     store = createSessionStore(db, tick)
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'default', provider)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => root),
       createRuntime: (provider) => new ToolRuntime(provider, handed, launches, providerSessions),
@@ -162,7 +162,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new Window()
   })
 

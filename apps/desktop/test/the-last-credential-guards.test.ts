@@ -13,7 +13,7 @@ import { readProviderConfig } from '../src/main/runtime/provider-config'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { isRefusalRemedy } from '../src/shared/refusals'
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **733 · the last credential guards** — `731` F-2 and F-4, under R92 and R93.
@@ -64,7 +64,7 @@ describe('§1 · a config file the Info panel lists opens like any other file (`
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -75,7 +75,7 @@ describe('§1 · a config file the Info panel lists opens like any other file (`
       // ⚑ **The product's own reader**, so the files the Open reaches are the ones the panel lists.
       readProviderConfig,
       revealPath: (path) => revealed.push(path),
-    })
+    }))
   })
 
   afterEach(async () => {

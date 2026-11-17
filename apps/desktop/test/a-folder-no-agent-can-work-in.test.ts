@@ -17,7 +17,7 @@ import {
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -104,7 +104,7 @@ describe('590 · a folder approved that no agent can work in', () => {
     clock = 4_000_000
     store = createSessionStore(db, tick)
     counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -114,7 +114,7 @@ describe('590 · a folder approved that no agent can work in', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new PersonSink('webContents:1')
   })
 

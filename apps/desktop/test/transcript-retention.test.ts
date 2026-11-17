@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { heldOperation } from './helpers/held-operation'
 import { FakeRuntime } from '@brobot2/runtime'
 import { NULL_SESSION_STORE } from '../src/main/db/session-store'
@@ -635,7 +635,7 @@ it('a move held in staging setup cannot start after the deadline releases a real
     15_000,
   )
   const runtime = new FakeRuntime('codex')
-  const live = new RuntimeHost({
+  const live = new RuntimeHost(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => data),
     createRuntime: () => runtime,
@@ -651,7 +651,7 @@ it('a move held in staging setup cannot start after the deadline releases a real
       authNote: null,
       files: [],
     }),
-  })
+  }))
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const pass = clearing.run()
   try {

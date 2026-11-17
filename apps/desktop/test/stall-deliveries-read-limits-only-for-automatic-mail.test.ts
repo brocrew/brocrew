@@ -19,7 +19,7 @@ import { THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { MainThreadWork } from '../src/main/stall-watch'
 import { aStallItsGiverCanBeToldOf } from '../src/shared/tasks'
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const NOW = Date.UTC(2026, 9, 5, 9)
@@ -93,7 +93,7 @@ describe('stall deliveries read limits only for automatic mail', () => {
     store = createSessionStore(db, () => clock++, work)
     limits = vi.spyOn(store, 'providerLimitsSeen')
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => directory),
       resourcesRoot: () => resourcesRoot(directory),
@@ -109,7 +109,7 @@ describe('stall deliveries read limits only for automatic mail', () => {
       now: () => clock++,
       signInChanges: { read: () => new Map([['claude', NOW - 1]]), write: () => {} },
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     boundary = host as unknown as DeliveryBoundary
   })
 

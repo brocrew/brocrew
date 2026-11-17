@@ -18,8 +18,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # D-016 · what a giver is told about a piece it gave, through the real tools
@@ -89,7 +88,7 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
     store = createSessionStore(db, tick)
     counter = 0
     issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -99,7 +98,7 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 

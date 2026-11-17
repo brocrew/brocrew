@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -726,7 +726,7 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     const userData = mkdtempSync(join(tmpdir(), 'brobot2-438-host-'))
     const sessions = new FakeProviderSessions()
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -743,7 +743,7 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   it('🔴 the window is echoed back EXACTLY as it was asked for, and the standing limit is on it', async () => {

@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -129,7 +129,7 @@ describe('§1 · announcements per act, through the real host', () => {
     heard = []
     act = 'setup'
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -142,7 +142,7 @@ describe('§1 · announcements per act, through the real host', () => {
       announce: (message: RuntimeChangeMessage) => {
         heard.push({ act, what: message.what })
       },
-    })
+    }))
   })
 
   afterEach(async () => {

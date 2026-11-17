@@ -1,4 +1,4 @@
-import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import { createHash } from 'node:crypto'
 import {
   lstatSync,
@@ -523,7 +523,7 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
     store = createSessionStore(db, tick)
     nativeFile = null
     fileLife = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) =>
@@ -536,7 +536,7 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
       newSessionId: () => `sess_turn_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
   })
 
   afterEach(async () => {
@@ -1153,7 +1153,7 @@ describe.sequential(
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsDir)
       store = createSessionStore(db)
-      host = new RuntimeHost({
+      host = new RuntimeHost(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         // ⚑ The real lookup: Codex's own state database names the rollout.
@@ -1175,7 +1175,7 @@ describe.sequential(
           authNote: null,
           files: [],
         }),
-      })
+      }))
     })
 
     afterEach(async () => {

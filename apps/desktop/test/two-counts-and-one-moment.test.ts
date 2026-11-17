@@ -24,7 +24,7 @@ import {
   scopesShortIn,
   type WorkspaceReading,
 } from '../src/shared/workspace-reading'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -54,7 +54,7 @@ describe('the workspace reading', () => {
     clock = NOW
     announced = []
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -73,7 +73,7 @@ describe('the workspace reading', () => {
       announce: (message) => {
         announced.push(message)
       },
-    })
+    }))
   })
 
   afterEach(async () => {
@@ -253,7 +253,7 @@ describe('the workspace reading', () => {
   })
 
   it('a store with no database omits the count and zeroes nothing', () => {
-    const blind = new RuntimeHost({
+    const blind = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -269,7 +269,7 @@ describe('the workspace reading', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     const read = blind.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'not-at-all', because: 'no-ledger' })
     expect(Object.keys(read.needsYou)).not.toContain('count')

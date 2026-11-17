@@ -1,4 +1,4 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { forestOf, THE_WHOLE_WORKSPACE } from './lib/forest-of-host'
 import { tmpdir } from 'node:os'
@@ -102,7 +102,7 @@ describe('a conversation is found by its agent and not by its directory name', (
     clock = NOW
     ordinals = new Map()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -112,7 +112,7 @@ describe('a conversation is found by its agent and not by its directory name', (
       newSessionId: () => `sess_by_identity_${String(tick())}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
 
     // The placed conversation every other row hangs off.
     store.create({

@@ -35,7 +35,7 @@ import {
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -176,7 +176,7 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
     counter = 0
     queries = new Map()
     let launched = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -208,7 +208,7 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
         authNote: null,
         files: [],
       }),
-    })
+    }))
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 
@@ -512,7 +512,7 @@ describe('662 · the plan go-ahead hands the seam no stamp', () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-go-ahead-'))
     handles = []
     let counter = 0
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Recording(provider),
@@ -527,7 +527,7 @@ describe('662 · the plan go-ahead hands the seam no stamp', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   })
 
   afterEach(async () => {

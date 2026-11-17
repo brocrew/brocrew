@@ -21,7 +21,7 @@ import { undrivenSentence } from '../src/shared/tasks'
 import { readOfferedResource } from '../src/main/resources/resources'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 
 /**
  * # The survivors the tree landing left — four mutation rows that no test killed
@@ -168,7 +168,7 @@ describe('the survivors the tree landing left', () => {
     const tick = (): number => clock++
 
     const buildHost = (): RuntimeHost => {
-      const built = new RuntimeHost({
+      const built = new RuntimeHost(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -182,7 +182,7 @@ describe('the survivors the tree landing left', () => {
         newSessionId: () => `sess_${++counter}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
-      })
+      }))
       hosts.push(built)
       return built
     }

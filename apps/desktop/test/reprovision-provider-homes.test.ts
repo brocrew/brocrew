@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -102,7 +102,7 @@ describe('copying this install’s provider sign-ins', () => {
     }
     let counter = 0
     const runtime = new FakeRuntime('codex')
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => root),
       connectionFor: (provider, connectionId) =>
@@ -197,7 +197,7 @@ describe('copying this install’s provider sign-ins', () => {
         remove: vi.fn(),
         set: vi.fn(),
       } as never,
-    })
+    }))
   })
 
   afterEach(async () => {

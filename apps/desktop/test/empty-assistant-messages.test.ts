@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
 import { fileURLToPath } from 'node:url'
@@ -141,7 +142,7 @@ describe('empty authoritative assistant messages', () => {
       const future = { ...legacy, provider: 'fictional-future-provider' }
       store.append('fictional-history', 2, future, 1002)
       const before = store.events('fictional-history')
-      const host = new RuntimeHost({
+      const host = new RuntimeHost(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         nativeTranscriptPath: () => null,
@@ -158,7 +159,7 @@ describe('empty authoritative assistant messages', () => {
           authNote: null,
           files: [],
         }),
-      })
+      }))
       for (const page of [
         await host.latestHistory('fictional-history'),
         await host.earlierHistory('fictional-history', 3),
@@ -259,7 +260,7 @@ async function projectionHost(
     },
     sendLiveness: () => {},
   }
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -276,7 +277,7 @@ async function projectionHost(
       authNote: null,
       files: [],
     }),
-  })
+  }))
   try {
     await run(host, runtime, store, sink, sent)
   } finally {

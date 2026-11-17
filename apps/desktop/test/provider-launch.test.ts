@@ -7,7 +7,7 @@ import { providerLaunchChoices, resolveProviderLaunch } from '../src/main/connec
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { NULL_SESSION_STORE } from '../src/main/db/session-store'
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { neutralHostDeps, RecordingSink, fixtureHostDeps } from './lib/host-fixture'
 
 const usable: AuthState = {
   state: 'usable',
@@ -220,7 +220,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     const forbidden = vi.fn((): never => {
       throw new Error('No native operation belongs to this fixture')
     })
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       ...neutralHostDeps(() => '/fictional/fern'),
       store: NULL_SESSION_STORE,
       createRuntime: forbidden,
@@ -232,7 +232,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
       providerVersions: forbidden,
       programFound: { claude: forbidden },
       ...overrides,
-    })
+    }))
     return host
   }
 

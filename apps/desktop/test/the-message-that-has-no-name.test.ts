@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -87,7 +87,7 @@ describe('354 · the message that has no name', () => {
    * one of those assertions pass over a write that never happened (149).
    */
   const buildHost = (over: SessionStore = store): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider, { sessions: providerSessions }),
@@ -102,7 +102,7 @@ describe('354 · the message that has no name', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-354-'))
@@ -359,7 +359,7 @@ describe('354 · the message that has no name', () => {
       const value = Reflect.get(target, prop) as unknown
       return typeof value === 'function' ? value.bind(target) : value
     }
-    const runtime = new RuntimeHost({
+    const runtime = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -396,7 +396,7 @@ describe('354 · the message that has no name', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     return {
       runtime,
       arm: () => {

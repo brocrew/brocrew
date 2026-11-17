@@ -1,4 +1,4 @@
-import { neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
+import { neutralHostDeps, syntheticProviderHome, fixtureHostDeps } from './lib/host-fixture'
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -296,7 +296,7 @@ function anApp(
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
   let counter = 0
-  const host = new RuntimeHost({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime,
@@ -312,7 +312,7 @@ function anApp(
       authNote: null,
       files: [],
     }),
-  })
+  }))
   cleanup.push(async () => {
     await host.closeAll()
     db.close()

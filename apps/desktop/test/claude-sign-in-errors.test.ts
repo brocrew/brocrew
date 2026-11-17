@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -206,7 +207,7 @@ describe('core-supplied retry endings across old and current recordings', () => 
         join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'),
       )
       const store = createSessionStore(db)
-      const host = new RuntimeHost({
+      const host = new RuntimeHost(fixtureHostDeps({
         store,
         createRuntime: () => new FakeRuntime('claude'),
         discoverSessions: NO_DISCOVERY,
@@ -223,7 +224,7 @@ describe('core-supplied retry endings across old and current recordings', () => 
           authNote: null,
           files: [],
         }),
-      })
+      }))
       const captions = {
         recovered: 'Fern connected again.',
         stopped: 'Fern stopped reconnecting.',

@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +55,7 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
     }
     const reminder = 'fictional-guide — Read a fictional guide.'
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store,
       createRuntime: (kind) => new ObservedRuntime(kind, { sessions }),
       newSessionId: () => `fictional-session-${++serial}`,
@@ -82,7 +83,7 @@ for (const provider of ['claude', 'codex'] as const) {
       exportDirectory: () => join(root, 'exports'),
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
-    })
+    }))
     try {
       const { sessionId } = await host.createSession(
         { provider, profileId: 'fictional-reader', cwd: root, approvalMode: 'auto' },

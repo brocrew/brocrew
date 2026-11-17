@@ -1,4 +1,4 @@
-import { neutralHostDeps } from './lib/host-fixture'
+import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -66,7 +66,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
 
   function buildHost(): RuntimeHost {
     let counter = 0
-    return new RuntimeHost({
+    return new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => {
@@ -92,7 +92,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
   }
 
   /** Through the WIRE, because that is the gesture: schema, dispatch, host. */

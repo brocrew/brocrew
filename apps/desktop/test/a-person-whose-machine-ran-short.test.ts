@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -216,7 +216,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
     armed.keychainAsked = 0
     armed.unarmed = 0
     armed.readFails = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -247,7 +247,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 
@@ -760,7 +760,7 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
 
   /** A host whose re-copy fails the way `recopyFails` says — the door, over a fake credential op. */
   const aHostWhoseRecopy = (): RuntimeHost =>
-    new RuntimeHost({
+    new RuntimeHost(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -790,7 +790,7 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
         bringTheKeyToItsHomes: async () => null,
         replaceARefusedCopy: async () => 'not-tried',
       },
-    })
+    }))
 
   it('🔴 the source read RETHROWS a shortage — not *"auth.json not found … sign in"*', async () => {
     const source = join(userData, 'not-a-credential-auth.json')

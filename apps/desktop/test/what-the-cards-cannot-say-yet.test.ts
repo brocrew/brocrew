@@ -1,7 +1,7 @@
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import type { RuntimeEventSink } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -186,7 +186,7 @@ describe('687 · what the cards cannot say yet', () => {
    * (`a-task-you-can-see.test.ts` states the same).
    */
   function buildHost(over: SessionStore): RuntimeHost {
-    const built = new RuntimeHost({
+    const built = new RuntimeHost(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),
@@ -202,7 +202,7 @@ describe('687 · what the cards cannot say yet', () => {
         authNote: null,
         files: [],
       }),
-    })
+    }))
     hosts.push(built)
     return built
   }

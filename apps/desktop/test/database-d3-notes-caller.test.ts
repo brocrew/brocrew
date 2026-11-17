@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -43,13 +44,13 @@ beforeEach(() => {
     },
     drainReaders: () => host.closeAll(),
   })
-  host = new RuntimeHost({
+  host = new RuntimeHost(fixtureHostDeps({
     ...database,
     databaseCompletions: database.completions,
     store,
     createRuntime: () => new FakeRuntime('codex'),
     ...ancestryHostDeps(folder),
-  })
+  }))
 })
 
 afterEach(async () => {

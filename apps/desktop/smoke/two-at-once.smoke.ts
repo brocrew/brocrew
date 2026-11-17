@@ -1,3 +1,4 @@
+import { fixtureHostDeps } from '../test/lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -119,7 +120,7 @@ it(
       return dir
     }
     let counter = 0
-    const host = new RuntimeHost({
+    const host = new RuntimeHost(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -152,7 +153,7 @@ it(
         authNote: null,
         files: [],
       }),
-    })
+    }))
 
     const sinkA = new RecordingSink('surface:a')
     const sinkB = new RecordingSink('surface:b')
