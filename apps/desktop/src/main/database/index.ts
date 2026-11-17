@@ -89,3 +89,4 @@ export {
   sameMigrations,
 } from './evidence'
 export type { LedgerAttachments, LedgerAttachmentOutcome } from './ledger'
+export type { LedgerCardReading } from './ledger-cards'

@@ -17,6 +17,7 @@ import { asyncSessionModels } from './agents/model-facet'
 import { createSqliteLedgerPages } from './ledger/pages'
 import { asyncLedgerScheduleReading } from './ledger/schedule-facet'
 import { createSqliteWorkerTerminalReader } from './ledger/worker-terminals'
+import { createSqliteProviderCards } from './ledger/provider-cards'
 import { createSqliteHistoryPages } from './ledger/history-pages'
 import { createSqliteDigestReader } from './ledger/digest-reading'
 import { createSqliteAttachments } from './ledger/attachments'
@@ -45,6 +46,7 @@ export function composeSqliteHostDatabase(
       ...createSqliteLedgerPages(store),
       ...asyncLedgerScheduleReading(store),
       ...createSqliteWorkerTerminalReader(store),
+      ...createSqliteProviderCards(store),
     },
     historyPages: createSqliteHistoryPages(store),
     digest: createSqliteDigestReader(store),
