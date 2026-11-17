@@ -1,4 +1,4 @@
-import type { LedgerScheduleReading } from '../database'
+import type { LedgerScheduleReading, LedgerWorkerReading } from '../database'
 import type { AgentNotes } from '../database'
 import type {
   WorkCommands,
@@ -71,7 +71,7 @@ import type { KeptCuts } from '../turns-the-app-cut-file'
 export interface RuntimeHostDeps {
   readonly digest: LedgerDigest
   readonly catalogue: SessionCatalogue
-  readonly ledger: LedgerPages & LedgerScheduleReading
+  readonly ledger: LedgerPages & LedgerScheduleReading & LedgerWorkerReading
   readonly historyPages: LedgerHistoryPages
   prepareSharedSkills?: () => Promise<void>
   beforeSkillDiscovery?: () => Promise<void>
