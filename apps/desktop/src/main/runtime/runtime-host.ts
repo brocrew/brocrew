@@ -13891,7 +13891,8 @@ export class RuntimeHost implements LiveHost {
       const onItsWay = questionKey(asker, requestId)
       this.answersOnTheirWay.add(onItsWay)
       try {
-        this.aPersonsWindowTakesIt(asker, window)
+        const taking = this.aPersonsWindowTakesIt(asker, window)
+        if (taking !== null) await taking
         delivery = await this.queueMessage(asker, text, THE_APP_ITSELF, [], 'notice', facts)
       } catch (error) {
         console.warn(
@@ -22300,9 +22301,10 @@ export class RuntimeHost implements LiveHost {
     // ⚑ **D-017 · R1 — one that cannot take it this instant is started first**, as a queued
     // message's is ({@link deliverWhenItRuns}); a person's start belongs to their window (R5).
     let now: boolean
+    let taking: Promise<ResumedSession | null> | null = null
     try {
       now = this.takesADeliveryNow(sessionId)
-      if (now) this.aPersonsWindowTakesIt(sessionId, theSurfaceAsking(by))
+      if (now) taking = this.aPersonsWindowTakesIt(sessionId, theSurfaceAsking(by))
     } catch (error) {
       return Promise.reject(error)
     }
@@ -22310,11 +22312,12 @@ export class RuntimeHost implements LiveHost {
       this.sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' })
     // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
     if (now) {
-      return this.sendAs(sessionId, text, by, attachments, {
+      const deliver = (): Promise<void> => this.sendAs(sessionId, text, by, attachments, {
         facts,
         ifItLosesTheRace: 'hold-it',
         onAStop: 'start-it-again',
       })
+      return taking === null ? deliver() : taking.then(deliver)
     }
     return this.deliverWhenItRuns(
       sessionId,
@@ -26077,7 +26080,8 @@ export class RuntimeHost implements LiveHost {
       // to is the one in its place.
       const to = this.theOneInItsPlace(sessionId)
       if (this.runsNow(to)) {
-        this.aPersonsWindowTakesIt(to, theSurfaceAsking(by))
+        const taking = this.aPersonsWindowTakesIt(to, theSurfaceAsking(by))
+        if (taking !== null) await taking
         return deliver(to)
       }
       await this.refuseBeforeAStart(to, text, by, attachments, says)
@@ -26344,8 +26348,8 @@ export class RuntimeHost implements LiveHost {
     }
     const inFlight = this.startsInFlight.get(sessionId)
     if (inFlight === undefined && this.runsNow(sessionId)) {
-      this.aPersonsWindowTakesIt(sessionId, window)
-      return Promise.resolve(sessionId)
+      const taking = this.aPersonsWindowTakesIt(sessionId, window)
+      return taking === null ? Promise.resolve(sessionId) : taking.then(() => sessionId)
     }
     // ⚠️ Asked inside a `try`: a store that can't answer is a rejection, never a throw from here.
     let heldBack: boolean
@@ -26374,8 +26378,8 @@ export class RuntimeHost implements LiveHost {
       void started.then(done, done)
     }
     return started.then((ran) => {
-      this.aPersonsWindowTakesIt(ran, window)
-      return ran
+      const taking = this.aPersonsWindowTakesIt(ran, window)
+      return taking === null ? ran : taking.then(() => ran)
     })
   }
 
@@ -26702,9 +26706,9 @@ export class RuntimeHost implements LiveHost {
   private aPersonsWindowTakesIt(
     sessionId: string,
     window: RuntimeEventSink | null,
-  ): ResumedSession | null {
+  ): Promise<ResumedSession | null> | null {
     if (window === null || !this.aPersonsWindowMayTakeIt(sessionId, window)) return null
-    return this.attachHeldSession(sessionId, window, 'claim')
+    return this.attachHeldSession(sessionId, window, 'claim-for-person')
   }
 
   /**
@@ -26722,10 +26726,8 @@ export class RuntimeHost implements LiveHost {
     // purpose ({@link SessionSlot.aDeliveryStartedItWithNoWindow}).
     if (!slot.aDeliveryStartedItWithNoWindow) return false
     if (slot.spawnedBy !== null || slot.commandedBy !== null) return false
-    // ⛔ …and never a bundle, an adopted conversation or one found in a person's own home: the row
-    // rule a delivery's start is asked by ({@link aRowADeliveryCanStart}), read last.
-    const row = this.deps.store.recordedOne(sessionId)
-    return row !== null && aRowADeliveryCanStart(row)
+    // The recorded-row rule is read inside the same admitted attachment operation.
+    return true
   }
 
   /**
@@ -29710,7 +29712,8 @@ export class RuntimeHost implements LiveHost {
     if (original === null) return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
     if (this.runsNow(offer.destination)) {
       try {
-        this.aPersonsWindowTakesIt(offer.destination, theSurfaceAsking(by))
+        const taking = this.aPersonsWindowTakesIt(offer.destination, theSurfaceAsking(by))
+        if (taking !== null) await taking
         const targetSession = this.requireToMessage(offer.destination, by)
         await this.assertCanTakeTurn(targetSession, 'queue', {
           text: original.event.text,
@@ -38424,7 +38427,8 @@ export class RuntimeHost implements LiveHost {
           }
         }
         const running =
-          this.attachHeldSession(at, sink, 'attach') ?? this.attachHeldSession(at, sink, 'claim')
+          (await this.attachHeldSession(at, sink, 'attach')) ??
+          (await this.attachHeldSession(at, sink, 'claim'))
         let resumed: ResumedSession
         if (running !== null) resumed = running
         else {
@@ -38529,7 +38533,7 @@ export class RuntimeHost implements LiveHost {
       this.wakingForItsJobs.delete(at)
       const ran = await inFlight
       return (
-        this.aPersonsWindowTakesIt(ran, sink) ?? (await this.resumeSession(ran, sink, launchKey))
+        (await this.aPersonsWindowTakesIt(ran, sink)) ?? (await this.resumeSession(ran, sink, launchKey))
       )
     }
     const start = this.aPersonsStart(at, sink, launchKey)
@@ -38568,7 +38572,7 @@ export class RuntimeHost implements LiveHost {
       if (row === null || !aRowADeliveryCanStart(row)) throw error
       const took = await this.replaceWhatCanNeverBeReopened(sessionId, sink)
       return (
-        this.aPersonsWindowTakesIt(took, sink) ?? (await this.resumeSession(took, sink, launchKey))
+        (await this.aPersonsWindowTakesIt(took, sink)) ?? (await this.resumeSession(took, sink, launchKey))
       )
     }
   }
@@ -38673,11 +38677,8 @@ export class RuntimeHost implements LiveHost {
       if (waiting !== null) {
         this.refusalsTranslated(() => this.assertSurfaceIsStillThere(waiting, sessionId))
       }
-      // ⚠️ **After the wait, before the reservation, and synchronously** (100). After, because a
-      // session still tearing down is not one to hand back and 075's wait is what decides that;
-      // before, because {@link reserve} is the thing that refuses and there is now a case that must
-      // not be refused. Nothing is awaited between this line and `reserve`, so the slot cannot change
-      // between being inspected and being taken.
+      // Try the admitted live handover before reserving. A null result leaves the reservation's
+      // current-slot checks authoritative; recheck this surface after the native wait as well.
       //
       // ⚑ **652 · only a surface can re-attach.** Attaching hands a session back to the surface that
       // already OWNS it and lost sight of it; a caller with no surface owns nothing, so a conversation
@@ -38685,10 +38686,13 @@ export class RuntimeHost implements LiveHost {
       // when nobody is watching it — and never quietly becomes a claim (336 M6's rule, on this door).
       if (sink !== null) {
         const held =
-          this.attachHeldSession(sessionId, sink, 'attach') ??
+          (await this.attachHeldSession(sessionId, sink, 'attach')) ??
           // ⚑ **D-017 · R5** — or one nobody spawned that a delivery started with no window.
-          this.aPersonsWindowTakesIt(sessionId, sink)
+          (await this.aPersonsWindowTakesIt(sessionId, sink))
         if (held !== null) return held
+        if (waiting !== null) {
+          this.refusalsTranslated(() => this.assertSurfaceIsStillThere(waiting, sessionId))
+        }
       }
       // Nothing starts a conversation an archive or a delete is stopping; anything that starts an
       // archived one brings it back, so none runs out of a person's sight.
@@ -39495,173 +39499,129 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * **Hand back a session the host is already running, to the surface that lost it** (100).
-   *
-   * ⛔ The report: *"I wanted to resume the previous conversation. I got: session is already open."*
-   * Measured, on the reporter's own instance — the host held a live, registered session whose
-   * provider child was still running, while the renderer showed *"Nothing running"* and offered the
-   * conversation under Reopen. The renderer's open list is memory of what THIS window itself
-   * started; nothing ever reconciles it against the host, and there was no way to ask. So the two
-   * halves of one pairing could come apart, and the only move left was quitting the app.
-   *
-   * **This is not "resume a session that is open" — nothing is resumed.** No provider is asked for,
-   * no {@link Launch} is opened, no reservation is taken and `pumpEvents` is not started again: the
-   * session, its handle, its launch and its single pump are exactly the ones already running. That
-   * is what makes it safe next to 070, whose whole subject is never putting two providers on one
-   * transcript. A second provider is the thing this path conspicuously does not create.
-   *
-   * ⚠️ **Synchronous, and it has to be.** The history is read from the ledger and the sink is
-   * swapped in the same block with nothing awaited between them, so an event cannot land in the gap
-   * — arriving before the read it is in the history and goes to the old sink, arriving after it is
-   * live to the new one. An `await` here would make "duplicated" and "dropped" both reachable, and
-   * neither would be reliably reproducible. It is the same rule {@link SessionSlot} states for the
-   * `closing` check and `register`.
-   *
-   * Returns null when there is nothing to attach, leaving every refusal to {@link reserve} — one
-   * place decides what a caller is told, as before.
-   *
-   * 🔴 **And since 336 it is also the CLAIM.** A first claim and a re-attach differ in exactly one
-   * question — {@link mayClaim} instead of {@link mayControl} — and in one extra assignment. Every
-   * other line is the same and has to be: the history is read before the swap, nothing is awaited
-   * across it, no second provider is created, and the disclosure is built by
-   * {@link discloseReopened}. ⛔ **Two copies of this block would be two places that decide what a
-   * handed-over conversation is told**, and 169 §1 is that a rule spelled twice drifts — here the
-   * drift would be a claimed session that comes back without its queued message, or with a resume's
-   * corrections applied to a conversation that never stopped.
-   */
   private attachHeldSession(
     sessionId: string,
     sink: RuntimeEventSink,
-    /**
-     * ⚠️ **Which question to ask of the owner, and it must be a parameter rather than derived.**
-     * *"Is this nobody's?"* is answerable here — but answering it whenever it happens to be true
-     * would make {@link attachOpenSessions} claim, on arrival, every session nobody asked for, for
-     * whichever window reloaded first. A claim is a gesture somebody makes deliberately, by id.
-     */
-    how: 'attach' | 'claim',
-  ): ResumedSession | null {
-    const slot = this.slots.get(sessionId)
-    if (slot === undefined) return null
-    const session = slot.session
-    // Reserved but not registered: there is no session to hand back, and `reserve` says so with
-    // the elapsed time.
-    if (session === null) return null
-    // The SAME two doors {@link settleTeardown} and `reserve` watch. A session on its way out must
-    // not be handed to anyone: its provider is stopping, its ledger is about to be terminalized,
-    // and the caller would be given a handle that is already refusing messages.
-    if (onItsWayOut(slot)) {
-      return null
-    }
-    // ⚠️ **062's refusal survives, and this is the line that keeps it.** *"The loser is TOLD rather
-    // than silently attached to the winner's session. Joining would hand a second window a session
-    // whose events go to somebody else's sink."* Attaching is for the surface that ALREADY owns
-    // this session and has lost sight of it — never for a second one.
-    //
-    // ⛔ **And a claim does not weaken it** (336 §2.3, *"what stops a second window claiming a
-    // session that already has an owner?"*). {@link mayClaim} is true only of a `null` owner, so the
-    // second window asking to claim a session the first one already claimed is refused by the same
-    // field, in the same place, on its way through the same door.
-    if (!(how === 'claim' ? mayClaim(slot) : mayControl(slot, sink))) return null
-    // ⛔ **`findLive`, and `find` was 172's second half** (measured live, in my own instance).
-    //
-    // The comment that stood here said *"a live session whose row is gone should be impossible —
-    // the row is written before the pump starts and only removed with the session"*. Every word of
-    // that is still true, and the code under it was still wrong: `find` does not answer *"is there
-    // a row"*, it answers *"is there a row RESUME can use"*, and its first line drops any row whose
-    // `external_ref` is null. A Claude session has no ref until its first turn's init — the host's
-    // own `createSession` says so — so for the whole of that first turn this returned null and a
-    // LIVE conversation could not be handed back to the window that started it. Measured: the
-    // renderer asked, `attachOpenSessions` walked its slot, and the answer was `[]`.
-    //
-    // ⚠️ **The ref is not what a hand-over needs.** The session is running: `session.handle.ref` is
-    // the live answer, and this row is only asked for the three RECORDED facts beside it — the
-    // profile, the mode it was created with, and the ref if the handle has none yet. `findLive`
-    // is that question, and it is a different one from resume's.
-    const row = this.deps.store.findLive(sessionId)
-    // A live session with no row at all is still impossible, and still refused rather than invented.
-    if (!row) return null
+    how: 'claim-required',
+  ): Promise<ResumedSession>
+  private attachHeldSession(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    how: 'attach' | 'claim' | 'claim-for-person',
+  ): Promise<ResumedSession | null>
+  private attachHeldSession(
+    sessionId: string,
+    sink: RuntimeEventSink,
+    how: 'attach' | 'claim' | 'claim-required' | 'claim-for-person',
+  ): Promise<ResumedSession | null> {
+    return this.attachHeldSessions([sessionId], sink, how).then((attached) => attached[0] ?? null)
+  }
 
-    // Read BEFORE the swap, in the same synchronous block — see the note above.
-    const history = this.historyWindow(sessionId, {})
-    // ⚑ **…and what it is doing as of that page's last row**: the tracker moves with each row its
-    // provider sends, in the call that writes it. ⛔ Not `handle.status()`, which is the runtime's
-    // own and can be ahead of what the host has written.
-    const { status, told } = session.beingDone.current
-    // 🔴 **The ownership claim, and it is one assignment inside the block that is already
-    // synchronous** (336 §3, F6). The docblock's sentence about the history and the swap —
-    // *"arriving before the read it is in the history and goes to the old sink, arriving after it is
-    // live to the new one"* — is exactly what has to stay true of the OWNER too, and it does because
-    // this line has no `await` on either side of it. ⚠️ An event recorded before this instant is in
-    // `history`; an event recorded after it is delivered to `sink`; there is no third case, so
-    // 336 §3's *"recorded before the claim and published after it must still arrive in ordinal
-    // order"* holds for the same reason it held for the re-attach.
-    if (how === 'claim') {
-      slot.ownerId = sink.ownerId
-      // 🔴 **The declaration, copied at the instant ownership is taken** (349) — on the next
-      // line, inside the same synchronous block, for the same reason the owner is written here at
-      // all. ⛔ **This is the whole rail.** An agent that presents a sink may still claim, still
-      // receive and still command; what it cannot do is become a person by owning, because the
-      // fact the answer door reads is the one the SINK declared, not one the id implies. ⚠️ **Not
-      // in the `attach` branch**, because an attach does not change who owns the session and must
-      // not change what is true of that owner.
-      slot.ownerIsAPerson = sink.aPersonIsBehindIt
-      // 🔴 **534 · the row has moved from *nobody is watching it* to *open in a window*, so say so.**
-      //
-      // ⛔ **Inside the `claim` branch only**, because an ATTACH does not change who owns the
-      // session — {@link runningStateOf} reads `slot.ownerId` and an attach leaves it exactly where
-      // it was. ⚑ **And it is what lets `RuntimeScreen`'s own pair of refreshes go**: the window
-      // that claimed learns from here rather than from remembering to ask, and so does any other
-      // surface drawing the same row.
-      this.theWorldMoved('conversations')
+  /** Keep each read and its synchronous handover before the next read in one admitted set. */
+  private async attachHeldSessions(
+    sessionIds: readonly string[] | null,
+    sink: RuntimeEventSink,
+    how: 'attach' | 'claim' | 'claim-required' | 'claim-for-person',
+  ): Promise<ResumedSession[]> {
+    const waiting = sink === NO_SURFACE ? null : this.beginOwnedWait(sink.ownerId)
+    const attached: ResumedSession[] = []
+    const purpose = sessionIds?.[0] ?? 'open sessions'
+    try {
+      await this.deps.databaseCompletions.accept(
+        async () => {
+          if (waiting !== null) {
+            this.refusalsTranslated(() => this.assertSurfaceIsStillThere(waiting, purpose))
+          }
+          const ids = sessionIds ??
+            [...this.slots.values()]
+              .filter((slot) => mayControl(slot, sink))
+              .map((slot) => slot.id)
+          for (const sessionId of ids) {
+            const slot = this.slots.get(sessionId)
+            if (slot === undefined || slot.session === null || onItsWayOut(slot)) continue
+            if (!(how === 'attach' ? mayControl(slot, sink) : mayClaim(slot))) continue
+            if (how === 'claim-for-person' && !this.aPersonsWindowMayTakeIt(sessionId, sink)) {
+              continue
+            }
+            const session = slot.session
+            const ordinal = session.ordinal
+            const seed = session.ancestrySeed
+            if (how === 'claim-for-person') {
+              const row = await this.deps.catalogue.recordedOne(sessionId)
+              if (row === null || !aRowADeliveryCanStart(row)) continue
+            }
+            const read = await this.deps.attachments.read(
+              sessionId,
+              { turns: HISTORY_WINDOW_TURNS, maxEvents: HISTORY_WINDOW_MAX_EVENTS },
+              seed,
+            )
+            if (read.kind === 'missing') continue
+            const history = read.history
+            const current =
+              this.slots.get(sessionId) === slot &&
+              slot.session === session &&
+              session.ordinal === ordinal &&
+              !onItsWayOut(slot) &&
+              !this.launches.closed
+            if (current && history.ancestry !== undefined) {
+              const effect = history.ancestry
+              if (session.workAncestryAfter !== effect.epoch.after) session.workAncestry.clear()
+              session.workAncestry.seedRows(effect.rows, effect.epoch)
+              session.workAncestry.beginDelivery()
+              session.workAncestryAfter = effect.epoch.after
+              session.ancestrySeed = effect.seed
+            }
+            if (!history.ok) throw history.error
+            if (waiting !== null) {
+              this.refusalsTranslated(() => this.assertSurfaceIsStillThere(waiting, sessionId))
+            }
+            if (this.launches.closed) {
+              throw this.refusalTranslated(
+                new SessionUnavailable(
+                  'shutting-down',
+                  `BroCrew is shutting down, so session ${sessionId} was not handed over`,
+                ),
+              )
+            }
+            const now = this.slots.get(sessionId)
+            const eligible =
+              now !== undefined &&
+              now.session !== null &&
+              !onItsWayOut(now) &&
+              (how === 'attach' ? mayControl(now, sink) : mayClaim(now)) &&
+              (how !== 'claim-for-person' || this.aPersonsWindowMayTakeIt(sessionId, sink))
+            if (!eligible) continue
+            if (!current) throw new WindowReadUnavailable()
+            const { status, told } = session.beingDone.current
+            if (how !== 'attach') {
+              slot.ownerId = sink.ownerId
+              slot.ownerIsAPerson = sink.aPersonIsBehindIt
+              this.theWorldMoved('conversations')
+            }
+            session.sink = sink
+            session.lastDisclosures = ''
+            attached.push(this.discloseReopened(session, read.row, {
+              history: history.page,
+              handover: 'attached',
+              liveFrom: session.liveFrom,
+              asHandedOver: { status, told },
+              queued: this.providerLimitDisclosures(session).queued,
+              hasACommander: slot.commandedBy !== null,
+              startedWithoutAWindow: slot.bornWithoutASurface,
+              mayHandItBack: mayHandBack(slot, sink),
+            }))
+          }
+          if (how === 'claim-required' && attached.length === 0) {
+            throw this.refusalTranslated(this.whyNotClaimed(purpose, sink), 'take over a conversation')
+          }
+          return undefined
+        },
+        () => undefined,
+      )
+      return attached
+    } finally {
+      if (waiting !== null) this.ownedWaits.delete(waiting)
     }
-    // ⚠️ **NOT `closeOpenTurn`.** The resume path closes an orphan turn as `unknown` because it is
-    // reopening a recording nobody watched end. This session never stopped: a turn that is open here
-    // is open because it is RUNNING, and closing it would write a false ending into a live ledger.
-    session.sink = sink
-    // ⛔ **The dedupe key belongs to the SINK, and 148 H5's second half is that nothing said so.**
-    // `publishStateIfChanged` compares against what it last sent — to a renderer that no longer
-    // exists — and it advances the key even when the sink is DEAD, so a change made across a reload
-    // is recorded as delivered to a surface that was never there. The hand-over below now carries the
-    // full state, which is what actually repairs the reconnect; this is what stops the next change
-    // after it from being suppressed as "unchanged" against a window that never saw the last one.
-    session.lastDisclosures = ''
-    return this.discloseReopened(session, row, {
-      history,
-      // ⚠️ **The field the renderer branches on** (100, found in review). Nothing here stopped, so
-      // the corrections a reopen applies — settling the pending cards, clearing the activity,
-      // stopping the sub-agents, closing the tool calls — would every one of them be a claim about
-      // a running conversation that is false.
-      handover: 'attached',
-      // 🔴 **653 · the one fact `attached` cannot carry.** *"Nothing is resumed here"* is still
-      // true — no provider is asked for — but the conversation being handed back may itself have
-      // been REOPENED earlier: by a window whose store has since been rebuilt without a navigation
-      // (HMR — a real reload closes it instead), or with no window at all and now claimed. Its window then ends one life with `session: ended` and begins another, and
-      // without the seam the renderer folds the ending as the present. ⚑ `null` — no key — for a
-      // conversation in its first life, which is every spawn and every create.
-      liveFrom: session.liveFrom,
-      // ⚑ Its page can begin after the status that opened the running turn — see
-      // `ResumedSession.asHandedOver`.
-      asHandedOver: { status, told },
-      // The real one, unlike a resume's deliberate empty list (077): this session never stopped, so
-      // a message waiting on its running turn is still waiting, and the composer has to know.
-      queued: this.providerLimitDisclosures(session).queued,
-      // 🔴 **The disclosure §4.5 asks for, on the path it was asked for** (349). This is the claim
-      // — a person taking over a conversation an agent commissioned — and the fact they were not
-      // being told is that the agent can still send into it. ⚠️ Read from the slot in the same
-      // synchronous block the owner is written in, so what the person is told and what they now own
-      // are one instant.
-      hasACommander: slot.commandedBy !== null,
-      // 🔴 **The hand-over `523` exists for, and where both of these are `true`** — with, since
-      // `661`, a window's reopen of a conversation an agent asked for (`reopenSession`). ⚠️ Read
-      // from the slot in the same synchronous block the owner is written in — three lines up — so
-      // *what this person now owns* and *what they are told they may give back* are one instant.
-      // ⛔ `mayHandBack` and not a second spelling of it: the door that refuses the gesture and the
-      // field that offers it read one function, so a control cannot be drawn on a press that would
-      // be refused (`169` §1).
-      startedWithoutAWindow: slot.bornWithoutASurface,
-      mayHandItBack: mayHandBack(slot, sink),
-    })
   }
 
   /**
@@ -39672,19 +39632,11 @@ export class RuntimeHost implements LiveHost {
    * builds after disposing the last, which is the door the report came through — so the two can
    * disagree for as long as one round trip takes, and no longer.
    *
-   * Synchronous for the same reason {@link attachHeldSession} is, and it walks the slots ONCE: a
-   * list followed by a separate attach would leave a window in which a session could go away
-   * between being named and being handed over, and the caller would be told about a session it
-   * could never get.
+   * Capture the owned set at one admitted turn; complete each handover before the next read.
+   * Separate per-session admissions would allow a writer between pages of this same handover.
    */
-  attachOpenSessions(sink: RuntimeEventSink): ResumedSession[] {
-    const attached: ResumedSession[] = []
-    for (const slot of this.slots.values()) {
-      if (!mayControl(slot, sink)) continue
-      const session = this.attachHeldSession(slot.id, sink, 'attach')
-      if (session !== null) attached.push(session)
-    }
-    return attached
+  attachOpenSessions(sink: RuntimeEventSink): Promise<ResumedSession[]> {
+    return this.attachHeldSessions(null, sink, 'attach')
   }
 
   /**
@@ -39732,9 +39684,9 @@ export class RuntimeHost implements LiveHost {
           await this.settleTeardown(sessionId)
         } else {
           const handed = mayControl(slot, sink)
-            ? this.attachHeldSession(sessionId, sink, 'attach')
+            ? await this.attachHeldSession(sessionId, sink, 'attach')
             : claim
-              ? this.attachHeldSession(sessionId, sink, 'claim')
+              ? await this.attachHeldSession(sessionId, sink, 'claim')
               : null
           if (handed !== null) {
             // ⚑ A life this window is fed, not a record it is shown.
@@ -39936,14 +39888,10 @@ export class RuntimeHost implements LiveHost {
    * said** — the same page reaches a WINDOW that reopened a conversation and whose store was then
    * rebuilt without a navigation, which `attachOpenSessions` hands back through this same block.
    *
-   * ⚑ **Synchronous, for {@link attachHeldSession}'s reason and one more.** The owner changes in the
-   * same block the sink is swapped in, so there is no instant at which this surface owns the session
-   * but is not yet receiving it.
+   * The admitted completion changes the owner and sink in the same synchronous block.
    */
-  claimSession(sessionId: string, sink: RuntimeEventSink): ResumedSession {
-    const claimed = this.attachHeldSession(sessionId, sink, 'claim')
-    if (claimed !== null) return claimed
-    throw this.refusalTranslated(this.whyNotClaimed(sessionId, sink), 'take over a conversation')
+  claimSession(sessionId: string, sink: RuntimeEventSink): Promise<ResumedSession> {
+    return this.attachHeldSession(sessionId, sink, 'claim-required')
   }
 
   /**

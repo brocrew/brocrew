@@ -254,7 +254,7 @@ describe('523 · a look he can take back', () => {
 
       // ⚑ The claim, and the proof the sample is about something: if nothing moved here, the
       // equality at the end would be satisfied by a release that did nothing.
-      const handed = host.claimSession(sessionId, one)
+      const handed = await host.claimSession(sessionId, one)
       const watched = worldOf(sessionId)
       expect(watched).not.toEqual(before)
       expect(watched.unclaimed, 'a claimed conversation is nobody’s no longer').toBeNull()
@@ -284,7 +284,7 @@ describe('523 · a look he can take back', () => {
 
     it('⚑ the provider child is untouched, and the conversation goes on speaking', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       host.releaseSession(sessionId, one)
 
       // ⛔ **`handle.status()`, not a close counter.** `519` §2 named `closeCalls`; no such field
@@ -298,7 +298,7 @@ describe('523 · a look he can take back', () => {
 
     it('⛔ the window that let it go stops being told, and stops being told IMMEDIATELY', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       host.releaseSession(sessionId, one)
       const afterRelease = one.events().length
 
@@ -310,7 +310,7 @@ describe('523 · a look he can take back', () => {
 
     it('⚑ the commander is untouched and can still send afterwards', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       host.releaseSession(sessionId, one)
 
       // ⛔ `commandedBy` is `readonly`, so this is structural — and a test that presses it is the
@@ -326,11 +326,11 @@ describe('523 · a look he can take back', () => {
       // only release was a window dying, and a dead window cannot claim again. ⛔ A deliberate
       // hand-back can, so the line is now measured.
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       await agentSays(sessionId, 'first')
       host.releaseSession(sessionId, one)
 
-      host.claimSession(sessionId, two)
+      await host.claimSession(sessionId, two)
       const before = two.messages.length
       await agentSays(sessionId, 'after the second claim')
       expect(
@@ -341,17 +341,17 @@ describe('523 · a look he can take back', () => {
 
     it('⚠️ the approval mode is where it was, and a change made while watching survives', async () => {
       const sessionId = await openAgentBorn()
-      const first = host.claimSession(sessionId, one)
+      const first = await host.claimSession(sessionId, one)
       expect(first.approvalMode).toBe('ask')
       host.releaseSession(sessionId, one)
-      expect(host.claimSession(sessionId, two).approvalMode).toBe('ask')
+      expect((await host.claimSession(sessionId, two)).approvalMode).toBe('ask')
 
       // ⛔ **`519` F5: the mode belongs to the SESSION, not to its owner.** A release clears no mode
       // field and performs no store write, so what the last owner asked for is still what the next
       // one is handed.
       await host.setApprovalMode(sessionId, 'auto', two)
       host.releaseSession(sessionId, two)
-      const third = host.claimSession(sessionId, one)
+      const third = await host.claimSession(sessionId, one)
       expect(third.pendingApprovalMode ?? third.approvalMode).toBe('auto')
     })
   })
@@ -362,7 +362,7 @@ describe('523 · a look he can take back', () => {
       await agentSays(sessionId, 'before anybody looked')
       const before = worldOf(sessionId)
 
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       await host.close(sessionId, one)
 
       const after = worldOf(sessionId)
@@ -384,11 +384,11 @@ describe('523 · a look he can take back', () => {
       // ⚠️ The pair that makes §2 a control rather than a second test: one sequence, branching at
       // the one press this dispatch added.
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       host.releaseSession(sessionId, one)
       expect(host.sessionIds).toContain(sessionId)
 
-      host.claimSession(sessionId, two)
+      await host.claimSession(sessionId, two)
       await host.close(sessionId, two)
       expect(host.sessionIds).not.toContain(sessionId)
     })
@@ -403,13 +403,13 @@ describe('523 · a look he can take back', () => {
       expect(host.sessionIds).toContain(mine)
 
       const theirs = await openAgentBorn()
-      host.claimSession(theirs, one)
+      await host.claimSession(theirs, one)
       expect(host.releaseSession(theirs, one).running).toBe('unwatched')
     })
 
     it('⛔ a stranger is refused `not-yours` — and the owner is not', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(await refusalOf(() => host.releaseSession(sessionId, two))).toBe(NOT_YOURS)
       // ⚠️ **Entitlement before existence**: `two` is told nothing about how this conversation came
       // to exist, even though the birth fact would have admitted a hand-back by its owner.
@@ -420,7 +420,7 @@ describe('523 · a look he can take back', () => {
       const sessionId = await openAgentBorn()
       expect(await refusalOf(() => host.releaseSession(sessionId, one))).toBe(HELD_BY_NOBODY)
 
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       host.releaseSession(sessionId, one)
       // ⚑ **The same sentence for pressing twice**, which is the true thing to say about it.
       expect(await refusalOf(() => host.releaseSession(sessionId, one))).toBe(HELD_BY_NOBODY)
@@ -430,7 +430,7 @@ describe('523 · a look he can take back', () => {
       expect(await refusalOf(() => host.releaseSession('sess_nothing', one))).toBe(NOT_RUNNING)
       // ⚠️ The pairing: the same window, the same call, on an id this host does hold.
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(host.releaseSession(sessionId, one).running).toBe('unwatched')
     })
 
@@ -450,7 +450,7 @@ describe('523 · a look he can take back', () => {
 
     it('⛔ a conversation on its way out is refused `still-closing`', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       // ⚑ `close` marks the slot `closing` SYNCHRONOUSLY and then returns the teardown, so this is
       // the real interval rather than a flag set by the test.
       const closing = host.close(sessionId, one)
@@ -472,7 +472,7 @@ describe('523 · a look he can take back', () => {
   describe('§4 · the room, and the question nobody can answer', () => {
     it('🔴 a released conversation reads as alive and unwatched, never as gone', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       const released = host.releaseSession(sessionId, one)
 
       // ⛔ **`unwatched`, which is the room's own word** — `421`'s three-armed `RunningState`, and the
@@ -484,12 +484,12 @@ describe('523 · a look he can take back', () => {
         provider: 'claude',
       })
       // ⚑ And it is offerable again: the row a person meets it on leads back in.
-      expect(host.claimSession(sessionId, two).sessionId).toBe(sessionId)
+      expect((await host.claimSession(sessionId, two)).sessionId).toBe(sessionId)
     })
 
     it('⚠️ a question still standing is REPORTED, and it survives the hand-back unanswerable', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       await host.send(sessionId, 'touch a file', one)
       await waitFor(
         () => one.events().some((event) => event.type === 'permission_request'),
@@ -512,7 +512,7 @@ describe('523 · a look he can take back', () => {
 
     it('⚑ the report is FALSE when nothing is waiting, so the field is not a constant', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(host.releaseSession(sessionId, one).waitingForAHuman).toBe(false)
     })
   })
@@ -534,7 +534,7 @@ describe('523 · a look he can take back', () => {
 
     it('🔴 the payload the preload builds is admitted, dispatched, and answered', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(await overTheWire(one, sessionId)).toEqual({
         sessionId,
         running: 'unwatched',
@@ -545,7 +545,7 @@ describe('523 · a look he can take back', () => {
 
     it('⛔ the OWNER is the channel the ask arrived on, never a field in the payload', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       // ⚑ The same bytes, sent down the other window's channel: the id names the conversation and
       // the channel names the caller, so this is a stranger however the payload is spelled.
       await expect(overTheWire(two, sessionId)).rejects.toThrow(NOT_YOURS)
@@ -554,7 +554,7 @@ describe('523 · a look he can take back', () => {
 
     it('⚠️ a quit refuses it, and the conversation is left held', async () => {
       const sessionId = await openAgentBorn()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       const quitting = host.closeAll()
       // ⛔ **`refused` during a quit** — `closeAll` is already ending every session this host holds,
       // so the only thing a hand-back could do is take a window's name off a conversation that is
