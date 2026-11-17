@@ -2336,10 +2336,8 @@ export async function executeRuntimeCommand(
         sink.ownerId,
       )) satisfies Answer<'cancelLaunch'>
     case 'attachOpen':
-      // Synchronous host-side, and returned without an `await`: there is nothing asynchronous to
-      // wait for, and adding one would open a window in which a session could be torn down between
-      // being attached and being reported.
-      return host.attachOpenSessions(sink) satisfies Answer<'attachOpen'>
+      // The entire owned set is read and transferred in one admitted completion.
+      return (await host.attachOpenSessions(sink)) satisfies Answer<'attachOpen'>
     case 'questionsForAPerson':
       // ⛔ **A read, and it takes no sink and no owner** (398). Every other verb in this switch acts
       // on one conversation and is gated by who holds it; this one asks what has been left waiting
@@ -2476,12 +2474,8 @@ export async function executeRuntimeCommand(
       // Reads process memory without an owner or sink.
       return host.processMemory() satisfies Answer<'processMemory'>
     case 'claim':
-      // ⛔ **Synchronous, and here that is a requirement rather than an economy** (336): the owner
-      // changes and the sink is swapped in one block with nothing awaited across it, so there is no
-      // instant at which this surface owns the conversation and is not yet receiving it. An `await`
-      // on this line would not create that gap, but it is the same rule `attachOpen` states and the
-      // reason to state it here is that the gap it protects is one event wide.
-      return host.claimSession(command.sessionId, sink) satisfies Answer<'claim'>
+      // Owner and sink are committed together by the admitted attachment completion.
+      return (await host.claimSession(command.sessionId, sink)) satisfies Answer<'claim'>
     case 'release':
       // ⛔ **Synchronous for {@link RuntimeHost.claimSession}'s reason read backwards** (523): the
       // owner is cleared and the sink is put back to nothing in one block, so there is no instant

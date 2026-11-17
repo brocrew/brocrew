@@ -1,4 +1,4 @@
-import type { LedgerScheduleReading, LedgerWorkerReading } from '../database'
+import type { LedgerAttachments, LedgerScheduleReading, LedgerWorkerReading } from '../database'
 import type { AgentNotes } from '../database'
 import type {
   WorkCommands,
@@ -69,6 +69,7 @@ import type { KeptCuts } from '../turns-the-app-cut-file'
 
 /** The seams the host is built on — all injected, so the whole host runs against `FakeRuntime`. */
 export interface RuntimeHostDeps {
+  readonly attachments: LedgerAttachments
   readonly digest: LedgerDigest
   readonly catalogue: SessionCatalogue
   readonly ledger: LedgerPages & LedgerScheduleReading & LedgerWorkerReading
