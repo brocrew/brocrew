@@ -259,7 +259,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
           ? {}
           : { lookAtTheLimitAgainMs: stops.limitLookMs, afterALimitResetsMs: 0 }),
         idleStopAfterMs: 7_654_321,
-      }),
+      })),
     }
     lives.push(life)
     if (paint) life.host.firstListPainted()
@@ -635,7 +635,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       turnsTheAppCutIn(now.db).write({
         ...kept,
         lives: { ...kept.lives, [a]: { ...earlier, since } },
-      }))
+      })
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()

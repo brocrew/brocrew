@@ -228,7 +228,7 @@ describe('scheduled jobs across a crash', () => {
         },
         startGapMs: GAP,
         idleStopAfterMs: IDLE,
-      }),
+      })),
     }
     lives.push(life)
     if (paint) life.host.firstListPainted()
@@ -300,7 +300,7 @@ describe('scheduled jobs across a crash', () => {
       .flatMap((event) => {
         const jobs = (event as { jobs?: { id: string; notStarted?: string }[] }).jobs
         return jobs === undefined ? [] : [jobs.map((job) => job.notStarted ?? null)]
-      }))
+      })
   const kept = (id: string) => scheduleAttemptsIn(now.db).read().conversations[id]
   const keptAsMade = (id: string): boolean =>
     kept(id)?.attempts.some((one) => one.attempted) === true
