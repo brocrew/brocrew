@@ -1860,8 +1860,10 @@ function endTheProcess(code: number): void {
   app.quit()
 }
 
+let recordingOlderModels: Promise<void> | undefined
+
 function startRecordingWhatTheOlderOnesRan(runtimeHost: RuntimeHost): void {
-  void runtimeHost
+  recordingOlderModels = runtimeHost
     .recordWhatTheOlderOnesRan()
     .then(({ recorded, noRecordLeft }) => {
       if (recorded > 0) console.info(`recorded the model of ${recorded} older conversation(s)`)
@@ -2321,6 +2323,7 @@ const lifetime = createAppLifetime({
     await themes?.close()
   },
   closeDatabase: async () => {
+    await recordingOlderModels
     const opened = workspaceDatabase
     if (opened === undefined) {
       if (db !== null) closeDatabase(db)
