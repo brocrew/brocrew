@@ -7540,8 +7540,12 @@ export class RuntimeHost implements LiveHost {
     }
     this.flushAsked = true
     setImmediate(() => {
-      this.flushInFlight = Promise.resolve()
-        .then(() => this.sayWhatMoved())
+      if (this.launches.closed) {
+        this.flushAsked = false
+        return
+      }
+      this.flushInFlight = this.deps.databaseCompletions
+        .accept(() => this.sayWhatMoved(), () => undefined)
         .catch((error: unknown) => {
           console.warn(`runtime host could not flush changed states: ${errorMessage(error)}`)
         })
