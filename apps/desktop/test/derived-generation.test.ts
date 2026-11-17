@@ -835,12 +835,16 @@ describe('the derived-generation contract (065)', () => {
       return path
     }
 
-    const buildHost = (announced?: string[]): RuntimeHost =>
+    const buildHost = (
+      announced?: string[],
+      lookUp: () => string | null | Promise<string | null> = () =>
+        (held.length === 0 ? null : providerFile()),
+    ): RuntimeHost =>
       new RuntimeHost({
         store,
         ...(announced === undefined ? {} : { announce: ({ what }) => void announced.push(what) }),
         discoverSessions: NO_DISCOVERY,
-        nativeTranscriptPath: () => (held.length === 0 ? null : providerFile()),
+        nativeTranscriptPath: lookUp,
         exportDirectory: () => join(dir, 'exports'),
         createRuntime: (provider) => new FakeRuntime(provider),
         prepareProviderHome: (provider) => join(dir, 'homes', provider),
@@ -855,6 +859,90 @@ describe('the derived-generation contract (065)', () => {
           files: [],
         }),
       })
+
+    it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
+      'owns the rebuild lookup and rechecks its source before promotion (%s)',
+      async (ending) => {
+        planted(6)
+        await derive()
+        const before = store.events(SESSION)
+        held.push(...claudeFrames(6, 4))
+        const path = providerFile()
+        const source = store.find(SESSION)!
+        const cause = new Error('fictional rebuild path lookup failed')
+        let acknowledge!: (path: string | null) => void
+        let reject!: (cause: unknown) => void
+        let heldLookup = true
+        const pendingPath = new Promise<string | null>((yes, no) => {
+          acknowledge = yes
+          reject = no
+        })
+        const host = buildHost(undefined, () => heldLookup ? pendingPath : path)
+        const rebuilding = host.rebuildLedger(SESSION)
+        let settled = false
+        void rebuilding.then(
+          () => { settled = true },
+          () => { settled = true },
+        )
+        let drained = false
+        let draining: Promise<void> | undefined
+        let resumed = false
+        try {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          expect(settled).toBe(false)
+          expect([...host.workInFlight()]).toContain(SESSION)
+          expect(store.events(SESSION)).toEqual(before)
+          expect(store.ledgerStatus(SESSION).derived).toBe('current')
+          expect(store.ledgerStatus(SESSION).derivedThrough).toBe(6)
+          if (ending === 'stopped') {
+            host.stopSweeping()
+            draining = host.drainArchiveWork().then(() => { drained = true })
+            await new Promise<void>((resolve) => setImmediate(resolve))
+            expect(drained).toBe(false)
+            expect(db.open).toBe(true)
+          }
+          if (ending === 'changed-ref') {
+            db.prepare('UPDATE provider_session SET external_ref = ? WHERE id = ?').run(
+              JSON.stringify({ ...source.ref, sessionId: 'fictional-new-rebuild-thread' }), SESSION,
+            )
+          }
+          if (ending === 'now-live') {
+            await host.resume(SESSION, SINK)
+            resumed = true
+          }
+          if (ending === 'failed') reject(cause)
+          else acknowledge(ending === 'missing' ? null : path)
+          if (ending === 'failed') await expect(rebuilding).rejects.toBe(cause)
+          else {
+            const result = await rebuilding
+            expect(result.outcome).toBe({
+              file: 'imported', missing: 'gone', stopped: 'stopped',
+              'changed-ref': 'skipped', 'now-live': 'in-use',
+            }[ending])
+          }
+          if (ending !== 'file' && ending !== 'now-live') {
+            expect(store.events(SESSION)).toEqual(before)
+            expect(store.ledgerStatus(SESSION).derivedThrough).toBe(6)
+          }
+          if (ending === 'file') expect(store.ledgerStatus(SESSION).derivedThrough).toBe(10)
+          if (draining !== undefined) {
+            await draining
+            expect(drained).toBe(true)
+            expect(db.open).toBe(true)
+          }
+          expect([...host.workInFlight()]).not.toContain(SESSION)
+          if (ending === 'missing' || ending === 'failed') {
+            heldLookup = false
+            expect((await host.rebuildLedger(SESSION)).outcome).toBe('imported')
+            expect(store.ledgerStatus(SESSION).derivedThrough).toBe(10)
+          }
+        } finally {
+          acknowledge(path)
+          await Promise.allSettled([rebuilding, ...(draining === undefined ? [] : [draining])])
+          if (resumed) await host.close(SESSION, SINK)
+        }
+      },
+    )
 
     it('rebuilds a session when it is named, reading its grown file, and reports what it did', async () => {
       planted(6)

@@ -34443,42 +34443,55 @@ export class RuntimeHost implements LiveHost {
     if (this.archives.backgroundClosed) {
       return { outcome: 'refused', status: this.status(sessionId) }
     }
-    // ⚑ **The provider's file, wherever this row's home is** — the person's own for a conversation
-    // imported from it. ⛔ `find` and not `recordedOne`: a row with no provider id has no file.
-    const withRef = this.deps.store.find(sessionId)
-    const path =
-      withRef === null
-        ? null
-        : this.deps.nativeTranscriptPath(row.provider, this.providerHomeFor(withRef), withRef.ref)
-    if (path === null) return { outcome: 'gone', status: before }
-    // ONCE, into a local. Calling it inside the spread as well as in the test would build the
-    // resolver twice per rebuild — the same shape `importTranscript` already avoids (review, LOW).
-    // ⚠️ **702 · no provider id, no folder to name** — the images live under the thread's own id, and
-    // a row with none has nothing there to check a claim against.
-    const resolveImage =
-      row.providerSessionId === null
-        ? undefined
-        : this.imageResolver(row.provider, row.providerSessionId, homeProfileOf(row))
-    // ⛔ **Counted as in flight from before the queue, not from when the lane picks it up** (198).
-    // The background lane queues behind any pass already running, so a rebuild can sit here for
-    // minutes with a `building` marker about to be written — and a host constructed in that window
-    // would be told nothing is building this session.
+    // Count the lookup as archive work too: it can own a native reader until acknowledgement.
     const outcome = await this.whileBuilding(sessionId, () =>
-      this.archives.background((cancelled) =>
-        deriveLedger(
+      this.archives.background(async (cancelled): Promise<DeriveOutcome | RebuiltLedger> => {
+        const withRef = this.deps.store.find(sessionId)
+        if (withRef === null) return { outcome: 'gone', status: before }
+        const home = this.providerHomeFor(withRef)
+        const path = await this.deps.nativeTranscriptPath(withRef.provider, home, withRef.ref)
+        if (path === null) return { outcome: 'gone', status: before }
+        if (cancelled()) return { outcome: 'stopped', status: this.status(sessionId) }
+        if (this.slots.has(sessionId) || workRunningElsewhere(this).has(sessionId)) {
+          return { outcome: 'in-use', status: this.status(sessionId) }
+        }
+        const current = this.deps.store.find(sessionId)
+        if (
+          current === null ||
+          current.provider !== withRef.provider ||
+          current.profileId !== withRef.profileId ||
+          current.adoptedAt !== withRef.adoptedAt ||
+          current.createdAt !== withRef.createdAt ||
+          current.ref.provider !== withRef.ref.provider ||
+          current.ref.sessionId !== withRef.ref.sessionId ||
+          current.ref.cwd !== withRef.ref.cwd ||
+          current.ref.rotation !== withRef.ref.rotation ||
+          this.providerHomeFor(current) !== home
+        ) {
+          return { outcome: 'skipped', status: this.status(sessionId) }
+        }
+        const currentStatus = this.status(sessionId)
+        if (currentStatus.present && currentStatus.derived === null) {
+          return { outcome: 'recorded', status: currentStatus }
+        }
+        const resolveImage = this.imageResolver(
+          current.provider, current.ref.sessionId, homeProfileOf(current),
+        )
+        return deriveLedger(
           this.deps.store,
           sessionId,
-          row.provider,
+          current.provider,
           (from, maxLines) => readLines(path, from, maxLines),
           {
-            fallbackAt: row.createdAt,
+            fallbackAt: current.createdAt,
             cancelled,
             rebuild: true,
             ...(resolveImage ? { resolveImage } : {}),
           },
-        ),
-      ),
+        )
+      }),
     )
+    if (typeof outcome !== 'string') return outcome
     // ⚑ What a new generation moves in each state was followed at its promotion
     // ({@link aWholeLedgerChanged}); the work a giver's drawer folds from this ledger may be gone.
     if (outcome === 'imported' || outcome === 'superseded') this.theWorldMoved('work')
