@@ -8,7 +8,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { PersistedEvent } from '../src/main/db/ledger-row-types'
-import type { LedgerPages, LedgerScheduleReading } from '../src/main/database'
+import type { LedgerPages, LedgerScheduleReading, LedgerWorkerReading } from '../src/main/database'
 import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
@@ -19,7 +19,7 @@ describe('turn-as-sent consumes admitted asynchronous ledger pages', () => {
   let directory: string
   let db: AppDatabase
   let store: SessionStore
-  let ledger: LedgerPages & LedgerScheduleReading
+  let ledger: LedgerPages & LedgerScheduleReading & LedgerWorkerReading
   let host: RuntimeHost
   let database: Awaited<ReturnType<typeof composeSqliteHostDatabase>>
 
