@@ -120,7 +120,9 @@ describe('an MCP decision reports only its durable ending', () => {
     expect(await decide(id)).toMatchObject({
       outcome: 'refused',
       stillOpen: false,
-      reason: expect.stringContaining('already registered, so this request was taken down instead.'),
+      reason: expect.stringContaining(
+        'already registered, so this request was taken down instead.',
+      ),
     })
     expect(endings(id)).toMatchObject([{ ending: 'superseded' }])
   })
@@ -168,9 +170,10 @@ describe('an MCP decision reports only its durable ending', () => {
       await acknowledged.promise
       return committed
     })
-    const shown = () => world.window.messages.filter(({ event }) =>
-      event.type === 'mcp_server_request_settled' && event.requestId === id,
-    )
+    const shown = () =>
+      world.window.messages.filter(
+        ({ event }) => event.type === 'mcp_server_request_settled' && event.requestId === id,
+      )
     const approval = decide(id)
     await entered.promise
     try {
@@ -201,7 +204,9 @@ describe('an MCP decision reports only its durable ending', () => {
     const approval = decide(id)
     await entered.promise
     let closed = false
-    const closing = host.closeAll().then(() => { closed = true })
+    const closing = host.closeAll().then(() => {
+      closed = true
+    })
     try {
       expect(host.closing).toBe(true)
       expect(closed).toBe(false)
@@ -210,9 +215,11 @@ describe('an MCP decision reports only its durable ending', () => {
       await closing
       expect(closed).toBe(true)
       expect(endings(id)).toMatchObject([{ ending: 'approved' }])
-      expect(world.window.messages.filter(({ event }) =>
-        event.type === 'mcp_server_request_settled' && event.requestId === id,
-      )).toEqual([])
+      expect(
+        world.window.messages.filter(
+          ({ event }) => event.type === 'mcp_server_request_settled' && event.requestId === id,
+        ),
+      ).toEqual([])
     } finally {
       acknowledged.release()
       await Promise.allSettled([approval, closing])
