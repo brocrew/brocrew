@@ -17,7 +17,7 @@ import { Worker } from 'node:worker_threads'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { inspectCompaction } from '../src/main/db/workspace-compaction'
+import { inspectCompaction } from '../src/main/database/sqlite/lifecycle/workspace-compaction'
 import { eventTrimWriter } from '../src/main/database/sqlite/lifecycle/event-retention'
 import type { EventTrimResult } from '../src/main/database'
 import {
@@ -27,8 +27,8 @@ import {
 import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { createSessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
-import { startEventRetention } from '../src/main/storage/event-retention'
-import { workspaceCompaction } from '../src/main/storage/workspace-compaction'
+import { startEventRetention } from '../src/main/database/sqlite/lifecycle/retention-service'
+import { workspaceCompaction } from '../src/main/database/sqlite/lifecycle/compaction-service'
 import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { checkTheCopy, verifyInAWorker, type VerifyCopy } from '../src/main/recovery/copy-check'
 import { bundleAWorker } from './helpers/bundle-a-worker'
@@ -419,7 +419,7 @@ describe('the recovery copy is checked off the main thread', () => {
       failed,
     )
     try {
-      retention.firstListAccepted(-600_000)
+      await retention.firstListAccepted(-600_000)
       const result = await finished
       expect(exited).toBe(true)
       expect(ordinaryWrite).toBe(true)
@@ -487,7 +487,7 @@ describe('the recovery copy is checked off the main thread', () => {
       failed,
     )
     try {
-      retention.firstListAccepted(-600_000)
+      await retention.firstListAccepted(-600_000)
       await stopped
       expect(exited).toBe(true)
       expect(db.prepare('SELECT count(*) AS n FROM events').get()).toEqual({ n: 1004 })
@@ -585,7 +585,7 @@ describe('the recovery copy is checked off the main thread', () => {
       return result
     })
     try {
-      retention.firstListAccepted(-600_000)
+      await retention.firstListAccepted(-600_000)
       await compacting
       await stopped
       expect(compactions).toBe(1)
@@ -687,11 +687,11 @@ describe('the recovery copy is checked off the main thread', () => {
       Number(db.pragma('page_count', { simple: true })) *
       Number(db.pragma('page_size', { simple: true }))
 
-    it('inspects a large loose file without rewriting it', () => {
+    it('inspects a large loose file without rewriting it', async () => {
       const { file, db } = aLooseDatabase()
       try {
         const before = fileBytes(db)
-        const facts = inspectCompaction(file)!
+        const facts = (await inspectCompaction(file))!
         expect(facts.eligible).toBe(true)
         expect(facts.bytes).toBe(before)
         expect(facts.keptBytes).toBeLessThan(before / 2)
