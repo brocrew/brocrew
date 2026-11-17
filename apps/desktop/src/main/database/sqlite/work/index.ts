@@ -12,7 +12,7 @@ export function createSqliteWorkCommands(
 ): WorkCommands {
   return {
     ...createSqliteMoveCommands(store),
-    ...createSqliteWorkResourceCommands(store),
+    ...createSqliteWorkResourceCommands(store, now),
     ...createSqlitePersonalWorkCommands(store),
     ...createSqliteMcpDecisionCommands(store, now),
     ...createSqliteWorkUpdateCommand(store, now),
