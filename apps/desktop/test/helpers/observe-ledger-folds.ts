@@ -7,7 +7,7 @@ export function observeLedgerFolds(): Plugin {
     name: 'observe-ledger-folds',
     enforce: 'pre',
     transform(source, id) {
-      if (!id.replaceAll('\\', '/').endsWith('/db/ledger-fold-state.ts')) return null
+      if (!id.replaceAll('\\', '/').endsWith('/database/sqlite/lifecycle/ledger-fold-state.ts')) return null
       const replace = (from: string, to: string) => {
         if (source.split(from).length !== 2) throw new Error('The observed fold branch moved')
         source = source.replace(from, to)

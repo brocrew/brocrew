@@ -161,7 +161,7 @@ import {
 } from '../database/sqlite/work/question-copies'
 import { withWindowWriteFence } from '../database/sqlite/lifecycle/window-write-fence'
 import { ledgerWritesFor, type LedgerWriteStamp } from './ledger-write-stamp'
-import { createLedgerFoldState, type SnapshotFoldAnswers } from './ledger-fold-state'
+import { createLedgerFoldState, type SnapshotFoldAnswers } from '../database/sqlite/lifecycle/ledger-fold-state'
 import { createDigestWindowRead } from './digest-window-read'
 import { createWorkerRecordsRead } from './worker-records-read'
 import {
