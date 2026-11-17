@@ -56,9 +56,10 @@ describe('resources, reply and passed-up endings through the async database inte
       store.append('passer', index * 2 + 1, {
         type: 'request_routed', requestId, to: 'a-person',
       }, 11)
-      return { requestId, target: { conversation: 'passer', minimumOrdinal: 8, at: 40 + index } }
+      return { requestId, target: { conversation: 'passer', minimumOrdinal: 8 } }
     })
-    commands = createSqliteWorkResourceCommands(store)
+    let nextAt = 40
+    commands = createSqliteWorkResourceCommands(store, () => nextAt++)
   })
 
   afterEach(() => {
@@ -163,7 +164,7 @@ describe('resources, reply and passed-up endings through the async database inte
     ['work_closed', 'work-closed'],
   ] as const)('commits %s and its ordered copy endings as one group', async (type, ending) => {
     const entries = await commands.recordPieceEnding({
-      owner: { conversation: 'owner', minimumOrdinal: 6, at: 30 },
+      owner: { conversation: 'owner', minimumOrdinal: 6 },
       event: { type, piece, by: 'giver' },
       ending, copies,
     })
@@ -179,7 +180,7 @@ describe('resources, reply and passed-up endings through the async database inte
         WHEN NEW.type = '${type}'
         BEGIN SELECT RAISE(ABORT, 'fictional ending failure'); END`)
       await expect(commands.recordPieceEnding({
-        owner: { conversation: 'owner', minimumOrdinal: 0, at: 30 },
+        owner: { conversation: 'owner', minimumOrdinal: 0 },
         event: { type: 'work_closed', piece, by: 'giver' },
         ending: 'work-closed', copies,
       })).rejects.toThrow('fictional ending failure')
