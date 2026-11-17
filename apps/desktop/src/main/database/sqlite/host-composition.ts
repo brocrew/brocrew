@@ -22,15 +22,15 @@ import { createSqliteWorkspaceBooks } from './workspace/books'
 import { createSqliteWorkspaceFacts } from './workspace-facts'
 
 /** Bind facets, private completions and required lifecycle resources to the admitted writer. */
-export async function composeSqliteHostDatabase(
+export function composeSqliteHostDatabase(
   database: AppDatabase,
   store: SessionStore,
   userData: string,
   now: () => number,
   resources: SqliteWorkspaceResources,
-): Promise<HostDatabase & { readonly completions: DatabaseCompletionOrder }> {
+): HostDatabase & { readonly completions: DatabaseCompletionOrder } {
   const completions = createDatabaseCompletionOrder()
-  const workspace = await createSqliteWorkspaceBooks(database, userData, store)
+  const workspace = createSqliteWorkspaceBooks(database, userData, store)
   return {
     completions,
     lifecycle: createSqliteWorkspaceLifecycle(database, resources),

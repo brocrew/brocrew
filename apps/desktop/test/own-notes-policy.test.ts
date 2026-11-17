@@ -1,3 +1,4 @@
+import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
 import { neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,11 +38,11 @@ type Result = { ok: boolean; rail?: string; result?: Record<string, unknown> }
 type NotesHost = {
   readOwnNotes(me: string, about: string | undefined, by: Caller): Result
   writeOwnNotes(me: string, said: OwnNotesWrite, by: Caller): Result
-  agentOwnNotes(profile: string): OwnNotesReading | null
+  agentOwnNotes(profile: string): Promise<OwnNotesReading | null>
   saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): OwnNotesReading | null
   undoOwnNotes(profile: string, expectedVersion: number, by: Caller): OwnNotesReading | null
   markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean
-  agentOwnNotesUnread(profile: string): OwnNotesUnread
+  agentOwnNotesUnread(profile: string): Promise<OwnNotesUnread>
 }
 type NotesCommand =
   | { kind: 'agentOwnNotes'; profileId: string }
@@ -99,6 +100,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
   let providerSessions: FakeProviderSessions
   let tools: Map<string, AgentToolset>
   let clock: number
+  let databaseModule: ReturnType<typeof composeSqliteHostDatabase>
   let sequence: number
   let announce: ReturnType<typeof vi.fn<(message: RuntimeChangeMessage) => void>>
   const tick = (): number => clock++
@@ -127,9 +129,17 @@ describe('own notes tools bind to their caller and person controls stay in the w
     providerSessions = new FakeProviderSessions()
     tools = new Map()
     store = createSessionStore(db, tick)
+    databaseModule = composeSqliteHostDatabase(db, store, root, tick, {
+      startEventRetention() {
+        throw new Error('this notes fixture does not start retention')
+      },
+      drainReaders: () => host.closeAll(),
+    })
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'default', provider)
     host = new RuntimeHost({
+      ...databaseModule,
+      databaseCompletions: databaseModule.completions,
       store,
       announce,
       ...neutralHostDeps(() => root),
@@ -156,7 +166,8 @@ describe('own notes tools bind to their caller and person controls stay in the w
 
   afterEach(async () => {
     await host.closeAll()
-    db.close()
+    await databaseModule.completions.seal()
+    await databaseModule.lifecycle.close()
     rmSync(root, { recursive: true, force: true })
     rmSync(work, { recursive: true, force: true })
   })
@@ -644,8 +655,8 @@ describe('own notes tools bind to their caller and person controls stay in the w
         reason: 'Undo latest change',
         restored_from_version: 1,
       })
-      expect(notes().agentOwnNotes('lark')).toEqual(restored)
-      expect(notes().agentOwnNotesUnread('lark')).toMatchObject({
+      expect(await notes().agentOwnNotes('lark')).toEqual(restored)
+      expect(await notes().agentOwnNotesUnread('lark')).toMatchObject({
         seenThrough: 1,
         newestAgentVersion: kind === 'unresolved-agent' ? 3 : 0,
       })

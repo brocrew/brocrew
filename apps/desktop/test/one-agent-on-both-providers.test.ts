@@ -401,11 +401,9 @@ describe('one normal agent, one conversation per giver and provider', () => {
       }
       for (const capture of originals)
         expect(capture.context.ownNotes).toEqual({ version: v1, text: textOne })
-      expect(host.agentOwnNotes('draft-reader')?.versions.map(({ version }) => version)).toEqual([
-        v3,
-        v2,
-        v1,
-      ])
+      expect(
+        (await host.agentOwnNotes('draft-reader'))?.versions.map(({ version }) => version),
+      ).toEqual([v3, v2, v1])
       expect({
         provider: world.store.providerOf('draft-reader'),
         model: world.store.modelChoiceOf('draft-reader'),
