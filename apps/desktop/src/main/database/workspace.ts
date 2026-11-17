@@ -87,7 +87,7 @@ export interface CutTurnInput {
 
 export type QuitSessionInput = Omit<CutTurnInput, 'turn' | 'generation' | 'aContinuation' | 'noticeId'>
 
-export interface StoppedTurnInput extends CutTurnInput {
+export interface StoppedTurnInput extends Omit<CutTurnInput, 'at' | 'noticeId'> {
   readonly blocked: boolean
   readonly piecesItNamed: readonly string[]
 }

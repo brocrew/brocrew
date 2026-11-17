@@ -16,6 +16,7 @@ export function createSqliteWorkspaceBooks(
   database: AppDatabase,
   userData: string,
   store: SessionStore,
+  now: () => number,
 ): WorkspaceBooks {
   const profileOwner = createSqliteProfileExecutionOwner(database, userData, store)
   return {
@@ -24,7 +25,7 @@ export function createSqliteWorkspaceBooks(
     usageKept: createSqliteUsageKept(database),
     profileExecution: profileOwner.profile,
     scheduleAttempts: createSqliteScheduleAttempts(database),
-    turnsTheAppCut: createSqliteTurnsTheAppCut(database, store, profileOwner.serviceRead),
+    turnsTheAppCut: createSqliteTurnsTheAppCut(database, store, profileOwner.serviceRead, now),
     draftWriter: createSqliteDraftWriter(database),
     connections: createSqliteProviderConnections(database),
     async recordQuitOpen(conversations, at) {

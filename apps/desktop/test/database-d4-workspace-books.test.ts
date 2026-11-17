@@ -171,7 +171,7 @@ describe('the remaining workspace books', () => {
 
   it('replaces cut lives and cuts atomically before acknowledging a continuation', async () => {
     const { root, database } = setup()
-    const cuts = (await createSqliteWorkspaceBooks(database, root, createSessionStore(database))).turnsTheAppCut
+    const cuts = (await createSqliteWorkspaceBooks(database, root, createSessionStore(database), () => 1)).turnsTheAppCut
     const before: KeptCuts = {
       lives: { a: { since: 1, identity: 'fictional-account', generation: 0, launched: 1 } },
       cuts: { a: {
@@ -307,7 +307,7 @@ it('keeps startup import order separate from binding and never imports again dur
   importWorkspaceBooks(database, root)
   expect(database.prepare('SELECT name FROM imported_side_file ORDER BY rowid').all()).toEqual(files.map((name) => ({ name })))
   writeFileSync(join(root, 'archived.json'), JSON.stringify({ archived: { recreated: { at: 5 } } }))
-  const books = await createSqliteWorkspaceBooks(database, root, createSessionStore(database))
+  const books = await createSqliteWorkspaceBooks(database, root, createSessionStore(database), () => 1)
   expect(existsSync(join(root, 'archived.json'))).toBe(true)
   expect(await books.archived.read()).toEqual(new Map())
 })
