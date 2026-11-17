@@ -11,6 +11,7 @@ export function createSqliteTurnsTheAppCut(
   database: AppDatabase,
   store: CutOwnerStore,
   services: Pick<WorkspaceServiceRead, 'pieceToContinue'>,
+  now: () => number,
 ): CutsKept {
   const cuts = database.prepare('SELECT id, record FROM cut_turn')
   const lives = database.prepare('SELECT conversation_id AS id, record FROM cut_life')
@@ -30,6 +31,7 @@ export function createSqliteTurnsTheAppCut(
     write,
     store,
     services,
+    now,
   )
 }
 
