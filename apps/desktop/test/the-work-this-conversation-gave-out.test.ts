@@ -213,6 +213,11 @@ describe('508 · the work this conversation gave out', () => {
     const pm = await personOpens('pm')
     const pmTools = theToolsetJustHandedOut()
     const worker = await givesWork(pmTools, workerProfile, title)
+    // give_work reports delivery (launch.ts:291); this Fake turn's permission is separate stream output.
+    await waitFor(
+      () => store.routedRequestsOf(worker).some((request) => request.went.is === 'the-person-the-channel-left-it-with'),
+      'the fixture worker’s first permission card',
+    )
     return { pm, worker, pmTools }
   }
 

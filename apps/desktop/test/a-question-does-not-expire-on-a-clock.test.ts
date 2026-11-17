@@ -210,6 +210,11 @@ describe('591 · a question does not expire on a clock', () => {
     const workerTools = theToolsetJustHandedOut()
     const open = store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
     if (open === undefined) throw new Error('the give never opened a piece')
+    // give_work reports delivery (launch.ts:291); this Fake turn's permission is separate stream output.
+    await waitFor(
+      () => ledger(worker).some((event) => event.type === 'permission_request'),
+      'the fixture worker’s first permission card',
+    )
     return { pm, worker, pmTools, workerTools, piece: open.piece }
   }
 
@@ -949,7 +954,8 @@ describe('591 · a question does not expire on a clock', () => {
       const code = codeOf(mainRoot, 'runtime/runtime-host.ts')
       const wrapper = bodyOf(code, 'async raiseAQuestion(')
       const ask = bodyOf(code, 'private async raiseAQuestionOwned(')
-      expect(wrapper).toContain('return this.ownWorkCommand(() => this.raiseAQuestionOwned(input, by))')
+      const wrapperBody = wrapper.slice(wrapper.indexOf('): Promise<AskOutcome> {') + '): Promise<AskOutcome> {'.length)
+      expect(wrapperBody.trim()).toBe('return this.ownWorkCommand(() => this.raiseAQuestionOwned(input, by))')
       expect(ask.length, 'the slice found no raiseAQuestion owning body').toBeGreaterThan(400)
       const body = ask.slice(ask.indexOf('): Promise<AskOutcome> {'))
       expect(body.length, 'the slice found no raiseAQuestion owning body').toBeGreaterThan(400)
