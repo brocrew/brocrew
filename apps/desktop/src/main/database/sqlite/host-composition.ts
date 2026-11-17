@@ -14,6 +14,7 @@ import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
 import { asyncCatalogue } from './ledger/catalogue'
 import { createSqliteLedgerPages } from './ledger/pages'
+import { asyncLedgerScheduleReading } from './ledger/schedule-facet'
 import { createSqliteHistoryPages } from './ledger/history-pages'
 import { createSqliteDigestReader } from './ledger/digest-reading'
 import { createSqliteAttachments } from './ledger/attachments'
@@ -37,7 +38,10 @@ export function composeSqliteHostDatabase(
     workspace,
     work: createSqliteWorkCommands(store, now),
     catalogue: asyncCatalogue(store),
-    ledger: createSqliteLedgerPages(store),
+    ledger: {
+      ...createSqliteLedgerPages(store),
+      ...asyncLedgerScheduleReading(store),
+    },
     historyPages: createSqliteHistoryPages(store),
     digest: createSqliteDigestReader(store),
     attachments: createSqliteAttachments(store),
