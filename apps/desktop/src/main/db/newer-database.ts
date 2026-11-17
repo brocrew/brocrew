@@ -1,5 +1,6 @@
 import type { Migration } from '../recovery/contract'
-import { lineageFit, migrationsRecordedIn, type BuildMigration } from '../recovery/database-facts'
+import { lineageFit, migrationsRecordedIn } from '../database/sqlite/evidence/database-facts'
+import type { BuildMigration } from '../database/contracts'
 import type { AppDatabase } from './connection'
 
 /** Migrations, counted, with the latest one's time: a build's or a database's. */

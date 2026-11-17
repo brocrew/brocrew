@@ -5,12 +5,12 @@ import type { ProviderChildWorkRequest } from '../transcript-policy'
 import type { ChildWorkResult } from '../../../shared/runtime-ipc'
 import { errorFactsForEvent } from '../error-diagnostic'
 import { completeTranscriptLines } from '../complete-transcript-lines'
-export function readChild(request: ProviderChildWorkRequest): ChildWorkResult {
+export async function readChild(request: ProviderChildWorkRequest): Promise<ChildWorkResult> {
   if (request.part !== 'transcript') return { ok: false, reason: 'unsupported' }
   const agentId = request.agents[0]!
   const home = request.home()
   // The provider's index locates the child's thread; do not reconstruct its rollout path.
-  const path = request.pathForChild(home, {
+  const path = await request.pathForChild(home, {
     ...request.ref,
     sessionId: agentId,
   })

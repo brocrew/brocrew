@@ -1,4 +1,4 @@
-import type { VerifyCopy } from './copy-check'
+import type { VerifyCopy, RecoveryDatabaseEvidence } from '../database'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { OfferedCheckpoint, ProgressListener } from '../../shared/recovery'
@@ -19,10 +19,9 @@ import {
   hasPendingMigrations,
   isLineagePrefix,
   sameMigrations,
-  prepareDatabaseSnapshot,
   type BuildMigration,
   type MigrationsRead,
-} from './database-facts'
+} from '../database'
 import {
   assertOwnedPathsAreReal,
   copyDurably,
@@ -201,6 +200,7 @@ export async function theNewestIntact(
 }
 
 export interface MakeCheckpointOptions {
+  readonly database: RecoveryDatabaseEvidence
   readonly userData: string
   readonly ownership: HostGateVerdict
   readonly appVersion: string
@@ -308,22 +308,11 @@ async function capture(
   let made = false
   try {
     hadBackups = await pathExists(backupsDir(userData), fs)
-    const copyDatabase = prepareDatabaseSnapshot(databaseFile(userData), {
-      fs,
+    const copyDatabase = await options.database.prepareDatabaseSnapshot(databaseFile(userData), {
+      userData,
       signal: options.signal,
       expectedMigrations: options.expectedMigrations,
-      beforeWrite: (bytes) => checkFreeSpace(userData, bytes, options.freeBytes ?? freeBytesOn),
-      verifySource: verifySource
-        ? async () => {
-            const checked = await verifySource(databaseFile(userData), true)
-            if (checked.kind === 'damaged')
-              throw new CheckpointFailed(
-                `The live database did not pass SQLite's own check (${checked.check}).`,
-                false,
-              )
-            if (checked.kind === 'failed') throw new Error(checked.message)
-          }
-        : undefined,
+      verifySource: verifySource !== undefined,
     })
     await options.beforeCopy?.(copyDatabase.bytes)
     options.signal?.throwIfAborted()

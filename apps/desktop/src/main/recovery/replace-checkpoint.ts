@@ -8,7 +8,7 @@ import {
   type Checkpoint,
   type MakeCheckpointOptions,
 } from './checkpoint'
-import type { BuildMigration } from './database-facts'
+import type { BuildMigration } from '../database'
 import type { RecoveryFs } from './files'
 
 interface ReplacementOptions {

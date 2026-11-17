@@ -9,11 +9,11 @@ export {
   type MemoryNote,
   type FileLeft,
 } from './conversation-file-io'
-export function providerFilesOf(
+export async function providerFilesOf(
   provider: Provider,
   home: string,
   sessions: readonly ProviderSessionOf[],
-): ProviderFile[] {
+): Promise<ProviderFile[]> {
   return providerDefinitions[provider].transcripts.filesOf(home, sessions)
 }
 export function memoryNotesOf(

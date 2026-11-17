@@ -344,7 +344,7 @@ export interface RuntimeHostDeps {
    * (087). Injected like every other filesystem seam: the host does the DB half of adoption and
    * knows nothing about where a provider keeps its files.
    */
-  discoverSessions(): Discovery
+  discoverSessions(): Discovery | Promise<Discovery>
   /**
    * WHERE the provider keeps its own file for a session — what imports, rebuilds, exports and
    * "what the model got" read. Injected like every other filesystem seam. Returns null when there is
@@ -354,13 +354,17 @@ export interface RuntimeHostDeps {
    * ⚠️ **A path, not the lines.** Every reader pulls the file in windows ({@link readLines}), so no
    * caller holds a whole transcript.
    */
-  nativeTranscriptPath(provider: Provider, providerHome: string, ref: SessionRef): string | null
+  nativeTranscriptPath(
+    provider: Provider,
+    providerHome: string,
+    ref: SessionRef,
+  ): string | null | Promise<string | null>
   /**
    * What is in the user's own provider homes right now, with everything the library shows (047) —
    * sizes, and whatever the provider calls each conversation. The Library's import reads its file
    * from here too, so the list and the import never look at two readings of the same directory.
    */
-  userHomeSessions?: () => UserHomeDiscovery
+  userHomeSessions?: () => UserHomeDiscovery | Promise<UserHomeDiscovery>
   /**
    * What Claude's own index says about the sessions in its home (047), keyed by session id.
    * Optional and failure-tolerant: without it the Claude rows are listed with no caption, which is

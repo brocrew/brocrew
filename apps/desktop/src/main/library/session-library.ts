@@ -53,7 +53,7 @@ export interface LibraryDeps {
   /** Every session we have recorded, reopenable or not. */
   recorded(): RecordedSession[] | Promise<RecordedSession[]>
   /** What is in the user's own provider homes right now. */
-  userHomeSessions(): UserHomeDiscovery
+  userHomeSessions(): UserHomeDiscovery | Promise<UserHomeDiscovery>
   /** What Claude's own index says about the sessions in its home, keyed by session id. */
   indexedDescriptions(): Promise<Map<string, ProviderDescription>>
   /** When a person archived one of our conversations, epoch ms, or null when it is not archived. */
@@ -76,7 +76,7 @@ export async function readLibrary(
   query: LibraryQuery = {},
 ): Promise<LibraryPage> {
   const recorded = await deps.recorded()
-  const discovery = deps.userHomeSessions()
+  const discovery = await deps.userHomeSessions()
   const indexed = await deps.indexedDescriptions()
 
   // Our rows, by the provider id they were recorded under. A row without one cannot be matched to a

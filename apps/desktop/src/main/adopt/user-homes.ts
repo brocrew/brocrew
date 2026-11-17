@@ -121,16 +121,16 @@ export interface UserHomeDiscovery {
  * `profileId` is blanked to null on the way out. `discoverSessionsIn` stamps the profile of the
  * home it was told to read, and there is no truthful value for a directory this app does not own.
  */
-export function discoverUserHomeSessions(
+export async function discoverUserHomeSessions(
   homes: UserProviderHome[] = userProviderHomes(),
-): UserHomeDiscovery {
+): Promise<UserHomeDiscovery> {
   const found: UserHomeSession[] = []
   const skipped: SkippedSession[] = []
 
   for (const home of homes) {
     // The profile passed in is discarded below; `discoverSessionsIn` requires one, and a name that
     // says where these came from is more useful in a stack trace than an empty string.
-    const discovery = discoverSessionsIn(home.provider, home.path, 'user-home')
+    const discovery = await discoverSessionsIn(home.provider, home.path, 'user-home')
     skipped.push(...discovery.skipped)
     for (const session of discovery.found) {
       const bytes = sizeOf(session.path)
