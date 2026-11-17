@@ -29,7 +29,7 @@ describe('initial question rows retain separate ordinary live write boundaries',
   })
 
   function input(type: QuestionRowEvent['type'], minimumOrdinal = 7): RecordQuestionRowInput {
-    const root = store.rootOf('owner')!
+    const root = store.rootOf('parent')!
     const event: QuestionRowEvent = type === 'question_asked' ? {
       type, requestId: 'req_fictional', piece: root.piece, label: root.label,
       prompt: 'Which fictional note should be checked?',

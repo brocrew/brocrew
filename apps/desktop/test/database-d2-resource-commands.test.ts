@@ -51,7 +51,7 @@ describe('resources, reply and passed-up endings through the async database inte
     copies = ['req_first', 'req_second'].map((requestId, index) => {
       store.append('passer', index * 2, {
         type: 'question_asked', requestId, prompt: requestId,
-        questions: [{ id: 'answer', prompt: requestId }],
+        questions: [{ id: 'answer', prompt: requestId, options: [] }],
       }, 10)
       store.append('passer', index * 2 + 1, {
         type: 'request_routed', requestId, to: 'a-person',

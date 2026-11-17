@@ -19,7 +19,8 @@ describe('MCP approval eligibility retains the conditional profile/server read',
     applyMigrations(database, migrations)
     store = createSessionStore(database, () => 1)
     store.create({ id: 'owner', provider: 'claude', profileId: 'owner-profile', cwd: '/fictional', approvalMode: 'ask' })
-    store.create({ id: 'no-profile', provider: 'claude', cwd: '/fictional', approvalMode: 'ask' })
+    store.adopt({ id: 'no-profile', provider: 'claude', sessionId: 'fictional-profileless',
+      profileId: null, cwd: '/fictional', createdAt: 1, updatedAt: 1 })
     store.registerExternalMcpServer({ name: 'fictional-notes', url: 'http://localhost:8765/mcp', reach: 'everyone' })
     commands = createSqliteMcpDecisionCommands(store, now)
     now.mockClear()

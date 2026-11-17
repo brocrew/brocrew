@@ -25,7 +25,7 @@ describe('reply and piece-copy clocks remain at their original native transactio
     piece = store.rootOf('owner')!.piece
     copies = ['first', 'second'].map((requestId, index) => {
       store.append('passer', index * 2, { type: 'question_asked', requestId, prompt: requestId,
-        questions: [{ id: 'answer', prompt: requestId }],
+        questions: [{ id: 'answer', prompt: requestId, options: [] }],
       }, 1)
       store.append('passer', index * 2 + 1, { type: 'request_routed', requestId, to: 'a-person' }, 2)
       return { requestId, target: { conversation: 'passer', minimumOrdinal: 4 } }

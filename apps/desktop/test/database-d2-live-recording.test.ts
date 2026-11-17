@@ -61,7 +61,7 @@ describe('a captured work recording owns its existing live allocator observation
       type: 'message_queued', messageId: 'fictional-held', kind: 'notice', text: 'A fictional notice.',
     } })).toMatchObject({ is: 'written', nextOrdinal: 9, entry: { ordinal: 8 } })
     expect(await recording.recordHeldWordEnding({ minimumOrdinal: 9, event: {
-      type: 'message_unqueued', messageId: 'fictional-held', reason: 'cancelled',
+      type: 'message_unqueued', messageId: 'fictional-held', reason: 'cancelled', text: 'A fictional notice.',
     } })).toMatchObject({ is: 'written', nextOrdinal: 10, entry: { ordinal: 9 } })
     expect(await recording.recordQuestionRow({ minimumOrdinal: 10, event: {
       type: 'request_routed', requestId: 'fictional-request', to: 'the-parent', parent: 'parent',

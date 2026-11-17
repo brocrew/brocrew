@@ -164,7 +164,7 @@ describe('move commands through the async database interface', () => {
       requestId: 'req_stable_move',
       move: stableOffer,
       prompt: 'Continue there?',
-      questions: [{ id: 'answer', prompt: 'Continue there?' }],
+      questions: [{ id: 'answer', prompt: 'Continue there?', options: [] }],
     })
     append(SOURCE, { type: 'request_routed', requestId: 'req_stable_move', to: 'a-person' })
     expect(await commands.originalMoveRequest({ sessionId: SOURCE, turn })).toMatchObject({
