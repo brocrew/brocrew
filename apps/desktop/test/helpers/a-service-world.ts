@@ -1,3 +1,10 @@
+import { composeSqliteHostDatabase } from '../../src/main/database/sqlite/host-composition'
+import { createSqliteAgentNotes } from '../../src/main/database/sqlite/agents/own-notes'
+import { createSqliteWorkCommands } from '../../src/main/database/sqlite/work'
+import { asyncCatalogue } from '../../src/main/database/sqlite/ledger/catalogue'
+import { createSqliteLedgerPages } from '../../src/main/database/sqlite/ledger/pages'
+import { createSqliteHistoryPages } from '../../src/main/database/sqlite/ledger/history-pages'
+import { createSqliteDigestReader } from '../../src/main/database/sqlite/ledger/digest-reading'
 import { expect, vi } from 'vitest'
 import { neutralHostDeps } from '../lib/host-fixture'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
@@ -200,6 +207,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
   const db = openDatabase(join(folder, 'brobot2.sqlite'))
   applyMigrations(db, migrationsDir)
   const hosts: RuntimeHost[] = []
+  let databaseModule: ReturnType<typeof composeSqliteHostDatabase>
   const issued = new FakeProviderSessions()
   let keptLost = false
   const world: AServiceWorld = {
@@ -351,8 +359,17 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         )
       }
       const Host = fixture.holderReminders === 'declined' ? GiverNoticeHost : RuntimeHost
+      const readingStore = opts.store ?? world.store
       const host = new Host({
-        store: opts.store ?? world.store,
+        ...databaseModule,
+        databaseCompletions: databaseModule.completions,
+        store: readingStore,
+        notes: createSqliteAgentNotes(readingStore),
+        work: createSqliteWorkCommands(readingStore, tick),
+        catalogue: asyncCatalogue(readingStore),
+        ledger: createSqliteLedgerPages(readingStore),
+        historyPages: createSqliteHistoryPages(readingStore),
+        digest: createSqliteDigestReader(readingStore),
         deferStartupUntilListPaint: opts.deferStartupUntilListPaint ?? false,
         ...neutralHostDeps(() => folder),
         resourcesRoot: () => resourcesRoot(folder),
@@ -462,7 +479,8 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
     },
     async cleanUp() {
       for (const host of hosts) await host.closeAll()
-      db.close()
+      await databaseModule.completions.seal()
+      await databaseModule.lifecycle.close()
       rmSync(folder, { recursive: true, force: true })
     },
   }
@@ -470,6 +488,14 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
     const read = world.clock
     world.clock += world.clockStep
     return read
+  })
+  databaseModule = composeSqliteHostDatabase(db, world.store, folder, () => world.clock, {
+    startEventRetention() {
+      throw new Error('this service fixture does not start retention')
+    },
+    async drainReaders() {
+      await Promise.all(hosts.map((host) => host.closeAll()))
+    },
   })
   return world
 }

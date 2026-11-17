@@ -1085,6 +1085,7 @@ import { howTheRulesBegin } from '../../shared/own-instructions'
 import {
   type OwnNotesWrite,
   type OwnNotesReading,
+  type OwnNotesUnread,
   type OwnNotesReceipt,
   type AgentOwnNotesReading,
 } from '../../shared/own-notes'
@@ -35226,12 +35227,18 @@ export class RuntimeHost implements LiveHost {
     return this.instructionDecisions.writeOwnNotes(me, said, by)
   }
 
-  agentOwnNotes(profile: string): OwnNotesReading | null {
-    return this.instructionDecisions.agentOwnNotes(profile)
+  agentOwnNotes(profile: string): Promise<OwnNotesReading | null> {
+    return this.deps.databaseCompletions.accept(
+      () => this.deps.notes.ownNotesOf(foldProfileName(profile)),
+      () => undefined,
+    )
   }
 
-  agentOwnNotesUnread(profile: string) {
-    return this.instructionDecisions.agentOwnNotesUnread(profile)
+  agentOwnNotesUnread(profile: string): Promise<OwnNotesUnread> {
+    return this.deps.databaseCompletions.accept(
+      () => this.deps.notes.ownNotesUnread(foldProfileName(profile)),
+      () => undefined,
+    )
   }
 
   saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): OwnNotesReading | null {
@@ -37113,7 +37120,7 @@ export class RuntimeHost implements LiveHost {
       const session = this.slots.get(conversation)?.session ?? null
       return session === null ? null : (event) => this.publishOurs(session, event)
     },
-    agentOwnNotes: (profile) => this.agentOwnNotes(profile),
+    agentOwnNotes: (profile) => this.instructionDecisions.agentOwnNotes(profile),
     agentInstructions: (profile) => this.agentInstructions(profile),
     theWorldMoved: (what) => this.theWorldMoved(what),
     now: () => this.now(),
