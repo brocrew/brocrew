@@ -1,3 +1,5 @@
+import { composeSqliteHostDatabase } from './database/sqlite/host-composition'
+import type { EventRetention } from './database/lifecycle'
 import { closeDatabase } from './db/close-database'
 import electronLog from 'electron-log/main'
 import { pluginStartupTrace } from './plugins/startup-failure'
@@ -435,7 +437,8 @@ let host: RuntimeHost | null = null
 const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let transcriptRetention: TranscriptRetentionHost | undefined
-let eventRetention: ReturnType<typeof startEventRetention> | undefined
+let eventRetention: EventRetention | undefined
+let workspaceDatabase: Awaited<ReturnType<typeof composeSqliteHostDatabase>> | undefined
 let firstListAcceptedAt: number | undefined
 let recoveryMaintenance: Promise<unknown> = Promise.resolve()
 let recoveryStartSucceeded = false
@@ -746,6 +749,32 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     }),
   )
   const providerAuth = providerAuthFromModules(providerModules)
+  const databaseModule = await composeSqliteHostDatabase(database, store, userData, Date.now, {
+    startEventRetention: () => {
+      const retention = startEventRetention(
+        database,
+        () =>
+          startStorageWorker({
+            workerData: {
+              maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
+            },
+            resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+          }),
+        async (result) => {
+          if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
+        },
+        (error) => console.warn('BroCrew could not trim old event history:', error),
+      )
+      return {
+        async firstListAccepted(at) {
+          retention.firstListAccepted(at)
+        },
+        stop: () => retention.stop(),
+      }
+    },
+    drainReaders: () => runtimeHost.closeAll(),
+  })
+  recoveryCaptureAbort.signal.throwIfAborted()
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
@@ -795,6 +824,12 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     themes: themes ?? undefined,
     mainThreadWork,
     store,
+    databaseCompletions: databaseModule.completions,
+    work: databaseModule.work,
+    catalogue: databaseModule.catalogue,
+    ledger: databaseModule.ledger,
+    historyPages: databaseModule.historyPages,
+    digest: databaseModule.digest,
     limitsWriterStamp: limitsWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),
     windowWriterStamp: windowWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),
     limitsReader: new LimitsReaderLifetime(database.name, startLimitsReader, (message) =>
@@ -1001,6 +1036,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
             'the process memory read',
           ),
   })
+  workspaceDatabase = databaseModule
   knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
   runtimeHost.fillQuestionCopies()
   return runtimeHost
@@ -1360,7 +1396,7 @@ function registerIpc(runtimeHost: RuntimeHost, localZone: () => LocalZone | null
               const refused = 'refused' in (answer as ListingAnswer)
               if (!refused) {
                 firstListAcceptedAt ??= performance.now()
-                eventRetention?.firstListAccepted(firstListAcceptedAt)
+                await eventRetention?.firstListAccepted(firstListAcceptedAt)
               }
               finishFirstList?.(refused ? 'refused' : undefined)
             }
@@ -2089,6 +2125,10 @@ function start(ownership: HostGateVerdict): void {
         }
       })
       host = await createRuntimeHost(initDatabase())
+      if (recoveryCaptureAbort.signal.aborted) {
+        await stopWhatTheStartStarted()
+        return
+      }
       finishStartupPhase()
       registerIpc(host, localZone)
       startTheDockLabel()
@@ -2236,21 +2276,9 @@ function start(ownership: HostGateVerdict): void {
       recoveryStartSucceeded = true
       void letGoOfOldCopies()
       sayAtOnce(READY_LINE)
-      eventRetention = startEventRetention(
-        db!,
-        () =>
-          startStorageWorker({
-            workerData: {
-              maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
-            },
-            resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-          }),
-        async (result) => {
-          if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
-        },
-        (error) => console.warn('BroCrew could not trim old event history:', error),
-      )
-      if (firstListAcceptedAt !== undefined) eventRetention.firstListAccepted(firstListAcceptedAt)
+      eventRetention = await workspaceDatabase!.lifecycle.startEventRetention()
+      if (firstListAcceptedAt !== undefined)
+        await eventRetention.firstListAccepted(firstListAcceptedAt)
     })
     .catch((error: unknown) => {
       pluginStartupTrace.failure('app-startup', error, 'all')
@@ -2306,8 +2334,15 @@ const lifetime = createAppLifetime({
     await (stoppingTheStart ?? host?.drainArchiveWork() ?? Promise.resolve())
     await themes?.close()
   },
-  closeDatabase: () => {
-    if (db !== null) closeDatabase(db)
+  closeDatabase: async () => {
+    const opened = workspaceDatabase
+    if (opened === undefined) {
+      if (db !== null) closeDatabase(db)
+    } else {
+      await opened.completions.seal()
+      await opened.lifecycle.close()
+      workspaceDatabase = undefined
+    }
     db = null
   },
   quit: () => app.quit(),
