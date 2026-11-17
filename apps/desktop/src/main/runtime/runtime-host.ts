@@ -11513,7 +11513,10 @@ export class RuntimeHost implements LiveHost {
         }
         await this.endThePiece(piece.owner, takenBack, 'work-withdrawn', copies.copies, recording, participants)
         // 🔴 **703 · and what this caller is still holding about it is false now** (`698` F-A).
-        this.takeBackWhatALaterFactMadeFalse(piece, 'withdrawn')
+        const retracting = this.takeBackWhatALaterFactMadeFalse(
+          piece, 'withdrawn', { recording, participants },
+        )
+        if (retracting !== undefined) await retracting
         // 🔴 **638 · work was TAKEN BACK** — a closing transition.
         this.theWorldMoved('work')
         if (session !== null && this.slots.get(piece.owner)?.session === session &&
@@ -11653,7 +11656,12 @@ export class RuntimeHost implements LiveHost {
           if (typeof takingBack !== 'boolean') await takingBack
         }
         // ⚑ Work a person gave has no giver holding notices about it.
-        if (givenByAConversation(piece)) this.takeBackWhatALaterFactMadeFalse(piece, 'closed')
+        if (givenByAConversation(piece)) {
+          const retracting = this.takeBackWhatALaterFactMadeFalse(
+            piece, 'closed', { recording, participants },
+          )
+          if (retracting !== undefined) await retracting
+        }
         this.theWorldMoved('work')
         const live = this.slots.get(piece.owner)?.session ?? null
         if (live !== null && live === ownerLife && !this.launches.closed && !this.itStoppedUnder(live))
@@ -12121,7 +12129,8 @@ export class RuntimeHost implements LiveHost {
       )
       if (delivered === null) return deliveryOf(null)
       if (delivered.outcome === 'sent') {
-        this.takeBackWhatALaterFactMadeFalse(piece, 'rebriefed')
+        const retracting = this.takeBackWhatALaterFactMadeFalse(piece, 'rebriefed')
+        if (retracting !== undefined) await retracting
         return { delivery: 'sent' }
       }
       if (withItsGive) return { delivery: 'with-its-give' }
@@ -12824,7 +12833,10 @@ export class RuntimeHost implements LiveHost {
     // 🔴 **703 · the answer makes the notices the giver still holds about this work false** (`698`
     // F-A) — see {@link takeBackWhatALaterFactMadeFalse}. ⚠️ **Only when the answer LANDED**, so it
     // is what the giver reads in their place.
-    if (REPLY_LANDED[delivered]) this.takeBackWhatALaterFactMadeFalse(piece, 'answered')
+    if (REPLY_LANDED[delivered]) {
+      const retracting = this.takeBackWhatALaterFactMadeFalse(piece, 'answered')
+      if (retracting !== undefined) await retracting
+    }
     // ⚑ **D-030 · where it went, by the name every surface says** — its giver, or the one in its
     // place (D-017 · R10). ⚠️ Read under the delivery's own rule: the reply is recorded, so a name
     // that cannot be read is said as one, never raised as the tool's error.
@@ -15404,43 +15416,90 @@ export class RuntimeHost implements LiveHost {
   private takeBackWhatALaterFactMadeFalse(
     piece: PieceAConversationGave,
     fact: WhatMadeItFalse,
-  ): void {
+    prefix?: { readonly recording: Promise<unknown>; readonly participants: Set<HostedSession> },
+  ): Promise<void> | undefined {
     const slot = this.slots.get(piece.giver)
     const parent = slot?.phase === 'live' ? slot.session : null
     if (parent === null) {
-      this.takeBackWhatWaitsForTheGiversStart(piece, fact, slot?.session ?? null)
-      return
+      return prefix === undefined
+        ? this.retractTheGiversNotices(piece, fact, null)
+        : this.takeBackWhatWaitsForTheGiversStart(
+            piece, fact, slot?.session ?? null, prefix.recording, prefix.participants,
+          )
     }
-    parent.telling = parent.telling.then(() => {
-      try {
+    const takingBack = parent.telling.then(() => this.retractTheGiversNotices(piece, fact, parent))
+    parent.telling = takingBack
+    this.workCommandsInFlight.add(takingBack)
+    void takingBack.then(
+      () => this.workCommandsInFlight.delete(takingBack),
+      () => this.workCommandsInFlight.delete(takingBack),
+    )
+  }
+
+  private async retractTheGiversNotices(
+    piece: PieceAConversationGave,
+    fact: WhatMadeItFalse,
+    parent: HostedSession | null,
+  ): Promise<void> {
+    const participants = new Set<HostedSession>()
+    const recording: Promise<void> = this.deps.databaseCompletions.accept(
+      async () => {
+        if (parent === null) {
+          const takingBack = this.takeBackWhatWaitsForTheGiversStart(
+            piece, fact, this.slots.get(piece.giver)?.session ?? null, recording, participants,
+          )
+          if (takingBack !== undefined) await takingBack
+          return
+        }
         const unread = this.theNoticesItWillStillRead(parent, piece.piece)
         if (unread.length === 0) return
         const detail = aNoticeALaterFactRetracted(fact, this.whatToCallTheConversation(piece.owner))
-        for (const one of unread) this.takeQueuedBack(parent, one, { reason: 'retracted', detail })
-        this.publishStateIfChanged(parent)
-      } catch (error) {
-        console.warn(
-          `runtime host could not take back what ${parent.id} was told about ${piece.piece}: ${errorMessage(
-            error,
-          )}`,
-        )
-      }
-    })
+        for (const one of unread) {
+          const takingBack = this.takeQueuedBackInPrefix(
+            parent, one, recording, participants, { reason: 'retracted', detail },
+          )
+          if (takingBack !== undefined) await takingBack
+        }
+        if (this.slots.get(parent.id)?.session === parent && !this.launches.closed && !this.itStoppedUnder(parent))
+          this.publishStateIfChanged(parent)
+      },
+      () => undefined,
+    )
+    try {
+      await recording
+    } catch (error) {
+      console.warn(
+        `runtime host could not take back what ${piece.giver} was told about ${piece.piece}: ${errorMessage(
+          error,
+        )}`,
+      )
+    } finally {
+      for (const life of participants) life.workRecordings.delete(recording)
+    }
   }
 
   /**
    * ⚑ **D-017 · R3 — {@link takeBackWhatALaterFactMadeFalse} for a giver that is not live**: on its way
    * out, or stopped. ⚑ Its notices wait for its next start — still in the mailbox of a stop that has
    * not handed them on, or handed on ({@link heldAtAStop}) — and the same ones are taken back, by the
-   * same rule: that start never sends them. ⚠️ Synchronous — nothing is being told to a conversation
-   * that is not running.
+   * same rule: that start never sends them. The caller's prefix owns each native acknowledgement;
+   * nothing starts or tells a provider while it waits.
    */
   private takeBackWhatWaitsForTheGiversStart(
     piece: PieceAConversationGave,
     fact: WhatMadeItFalse,
     stopping: HostedSession | null,
-  ): void {
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+  ): Promise<void> | undefined {
     const giver = piece.giver
+    const warn = (error: unknown): void => {
+      console.warn(
+        `runtime host could not take back what ${giver} was told about ${piece.piece}: ${errorMessage(
+          error,
+        )}`,
+      )
+    }
     try {
       const handedOn = this.heldAtAStop.get(giver) ?? []
       const unread = this.theNoticesItWillStillRead(
@@ -15452,29 +15511,30 @@ export class RuntimeHost implements LiveHost {
       )
       if (unread.length === 0) return
       const detail = aNoticeALaterFactRetracted(fact, this.whatToCallTheConversation(piece.owner))
-      for (const one of unread) {
-        if (stopping !== null && stopping.mailbox.includes(one)) {
-          this.takeQueuedBack(stopping, one, { reason: 'retracted', detail })
-          continue
+      const next = (start: number): Promise<void> | undefined => {
+        for (let index = start; index < unread.length; index++) {
+          const one = unread[index]!
+          let takingBack: Promise<void> | undefined
+          if (stopping !== null && stopping.mailbox.includes(one)) {
+            takingBack = this.takeQueuedBackInPrefix(
+              stopping, one, recording, participants, { reason: 'retracted', detail },
+            )
+          } else {
+            if (this.whatWaitsForItsStart(giver, one.id) === undefined) continue
+            const event = this.heldWordEndingEvent(one, { reason: 'retracted', detail })
+            takingBack = this.recordHeldWordInPrefix(
+              giver, event, stopping, recording, participants,
+              stopping === null ? undefined : () => this.afterHeldWordsEndedUnsent(stopping, event),
+            )
+          }
+          if (takingBack !== undefined) return takingBack.then(() => next(index + 1))
         }
-        if (this.whatWaitsForItsStart(giver, one.id) === undefined) continue
-        this.writeIntoItsLedger(giver, {
-          type: 'message_unqueued',
-          messageId: one.id,
-          reason: 'retracted',
-          detail,
-          text: one.text,
-          ...(one.attachments.length > 0 ? { attachments: [...one.attachments] } : {}),
-          ...one.authorship,
-        })
+        this.theWorldMoved('work')
       }
-      this.theWorldMoved('work')
+      const takingBack = next(0)
+      return takingBack?.catch(warn)
     } catch (error) {
-      console.warn(
-        `runtime host could not take back what ${giver} was told about ${piece.piece}: ${errorMessage(
-          error,
-        )}`,
-      )
+      warn(error)
     }
   }
 
@@ -15505,14 +15565,30 @@ export class RuntimeHost implements LiveHost {
   takeBackWhatItsQuestionMadeFalse(
     input: { readonly agent: string; readonly piece: string },
     by: Caller,
-  ): void {
-    const asking = sessionSpeakingAs(by)
-    if (asking === null) return
-    const piece = this.deps.store
-      .piecesOwnedBy(input.agent)
-      .find((one) => one.piece === input.piece && one.giver === asking)
-    if (piece === undefined || !givenByAConversation(piece) || !TASK_IS_OPEN[piece.state]) return
-    this.takeBackWhatALaterFactMadeFalse(piece, 'asked-about-it')
+  ): Promise<void> {
+    return this.ownWorkCommand(async () => {
+      const participants = new Set<HostedSession>()
+      const recording: Promise<void> = this.deps.databaseCompletions.accept(
+        async () => {
+          const asking = sessionSpeakingAs(by)
+          if (asking === null) return
+          const piece = this.deps.store
+            .piecesOwnedBy(input.agent)
+            .find((one) => one.piece === input.piece && one.giver === asking)
+          if (piece === undefined || !givenByAConversation(piece) || !TASK_IS_OPEN[piece.state]) return
+          const takingBack = this.takeBackWhatALaterFactMadeFalse(
+            piece, 'asked-about-it', { recording, participants },
+          )
+          if (takingBack !== undefined) await takingBack
+        },
+        () => undefined,
+      )
+      try {
+        await recording
+      } finally {
+        for (const life of participants) life.workRecordings.delete(recording)
+      }
+    })
   }
 
   /**
@@ -25810,7 +25886,10 @@ export class RuntimeHost implements LiveHost {
           const takingBack = stillOwned
             ? this.takeBackTheHeldMessages(folded, held, recording, participants) : false
           const tookBackTheMessage = typeof takingBack === 'boolean' ? takingBack : await takingBack
-          this.takeBackWhatALaterFactMadeFalse(folded, 'closed')
+          const retracting = this.takeBackWhatALaterFactMadeFalse(
+            folded, 'closed', { recording, participants },
+          )
+          if (retracting !== undefined) await retracting
           closed = { tookBackTheMessage, endedQuestions }
         }
         if (input.on !== null) this.reconcileWork(new Set([row.owner]))
