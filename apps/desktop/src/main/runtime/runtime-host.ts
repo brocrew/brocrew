@@ -14209,10 +14209,40 @@ export class RuntimeHost implements LiveHost {
     }
     const kept = this.keptFor(speaking, input.files)
     if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
+    const slot = this.slots.get(speaking)
+    const life = slot?.session ?? null
     const at = this.now()
-    const rows = this.writeRecord(speaking, 'work_resource', () =>
-      this.recordMadeFiles(piece.piece, kept.files, speaking, at),
+    const rows = await this.deps.databaseCompletions.accept(
+      () =>
+        this.deps.work.keepWorkResources({
+          at,
+          resources: kept.files.map((file) => ({
+            piece: piece.piece,
+            role: 'made',
+            title: file.title,
+            summary: null,
+            name: file.name,
+            sha256: file.sha256,
+            bytes: file.bytes.length,
+            addedBy: speaking,
+          })),
+        }),
+      (outcome) => {
+        if (outcome.status === 'rejected') {
+          const current =
+            life !== null && !this.launches.closed && !this.itStoppedUnder(life) ? life : null
+          throw this.recordWriteFailure(speaking, 'work_resource', outcome.reason, current)
+        }
+        return undefined
+      },
     )
+    if (
+      this.launches.closed ||
+      this.slots.get(speaking) !== slot ||
+      life === null ||
+      this.itStoppedUnder(life)
+    )
+      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
     const files: readonly ActionFile[] = rows.map((one) => ({
       resource: one.resource,
       name: one.name,
