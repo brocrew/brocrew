@@ -83,7 +83,6 @@ export type NewWorkResource = Omit<ResourceRow, 'resource' | 'createdAt' | 'titl
 export interface LedgerAppendTarget {
   readonly conversation: string
   readonly minimumOrdinal: number
-  readonly at: number
 }
 
 export interface PassedUpQuestionEnding {
