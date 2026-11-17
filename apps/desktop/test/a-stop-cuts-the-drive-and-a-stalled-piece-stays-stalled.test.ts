@@ -739,7 +739,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
           .filter((line) => line.includes('sess_1') && /did not (?:confirm stop|drain)/.test(line)),
       ).toEqual([])
 
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       let settled = false
       closing = host.close(worker, window)
       void closing.then(
@@ -819,7 +819,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
     'the additional identity seed for %s closes while the subject worker remains held',
     async (kind) => {
       const { worker, workerLaunch } = await aPmAndItsWorker('ask')
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       let settled = false
       const closing = host.close(worker, window)
       void closing.then(
@@ -905,7 +905,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
       const launched = launches.length
 
       // ⚑ **The Close is under way and held open**: the slot is `closing`, the ledger unchanged.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const closing = host.close(worker, window)
       try {
         await waitFor(() => listSaysClosing(worker), 'the worker’s Close to be under way')
@@ -950,7 +950,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
       expect(piece).toMatchObject({ because: 'turn_ended' })
       const label = piece!.label
       workerLaunch.letCloseFinish()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
       await waitFor(() => !host.sessionIds.includes(worker), 'the worker to be stopped')
 
@@ -1029,7 +1029,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
         'the worker to park on a card',
       )
       workerLaunch.letCloseFinish()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
 
       // ⚑ The premise: the stall is the interrupted turn's own, read off the worker's ledger.

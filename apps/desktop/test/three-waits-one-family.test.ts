@@ -513,7 +513,7 @@ describe('609 · three waits, one family', () => {
       const mine = theOpenPieceOf(middle, 'the give')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(middle, surface)
+      await host.claimSession(middle, surface)
       await waitFor(
         () => ledger(middle).some((event) => event.type === 'permission_request'),
         'the middle conversation to park on its card',
@@ -613,7 +613,7 @@ describe('609 · three waits, one family', () => {
     const middleTools = theToolsetJustHandedOut()
     const report = theOpenPieceOf(middle, 'the give')
     const surface = new RecordingSink('webContents:9')
-    host.claimSession(middle, surface)
+    await host.claimSession(middle, surface)
     await waitFor(
       () => ledger(middle).some((event) => event.type === 'permission_request'),
       'the owner to park on its card',

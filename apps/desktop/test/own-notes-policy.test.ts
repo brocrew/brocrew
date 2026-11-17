@@ -458,7 +458,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
         version: 1,
         text: 'Shared page.',
       })
-      host.claimSession(helper, window)
+      await host.claimSession(helper, window)
       await host.close(helper, window)
       await host.resumeSession(helper, window)
       tools.set(helper, handed.at(-1)!)

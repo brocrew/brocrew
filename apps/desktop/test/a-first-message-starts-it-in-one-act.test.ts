@@ -535,7 +535,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       expect(refused.said).toBe('cannot send: refused after another message went in.')
       expect(launches.length - before, 'taken, not started a second time').toBe(0)
       expect(refused.running).toMatchObject({ sessionId: id, handover: 'recorded' })
-      expect(host.attachOpenSessions(window)).toEqual([])
+      expect(await host.attachOpenSessions(window)).toEqual([])
       expect(launches.at(-1)?.handle.status(), 'the other sender’s turn was cut').not.toBe('ended')
       expect(listed(id).running).toBe('unwatched')
     })
@@ -689,7 +689,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
       )
       expect(launches.length - before, 'one start: theirs').toBe(1)
       expect(turnsOf(id).filter((text) => text === 'hello')).toHaveLength(1)
-      expect(host.attachOpenSessions(window)).toEqual([])
+      expect(await host.attachOpenSessions(window)).toEqual([])
       expect(listed(id).running).toBe('in-a-window')
     })
 

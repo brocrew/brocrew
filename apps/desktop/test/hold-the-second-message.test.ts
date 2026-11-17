@@ -325,7 +325,7 @@ describe('657 · hold the second message instead of refusing it', () => {
       }),
     )
     expect(given.outcome).toBe('ok')
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     await host.close(child, window)
     const hold = latch()
     homeHold = hold
@@ -352,7 +352,7 @@ describe('657 · hold the second message instead of refusing it', () => {
         .map((event) => String(event.id))
         .filter((id) => !answeredCards.has(id))
     await until(() => openCards().length > 0, 'the child to park on its card')
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     for (const card of openCards()) {
       answeredCards.add(card)
       await host.respondPermission(child, card, { outcome: 'allow' }, window).catch(() => undefined)
@@ -591,7 +591,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     await parkItOnACard(child, call)
     signInGate = latch()
     const asking = call('message_agent', { agent: child, text: 'are you there', kind: 'note' })
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     const closing = host.close(child, window)
     await closing
     signInGate.open()

@@ -218,7 +218,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
   }> => {
     const { worker, pmTools, workerTools, piece } = await aWorkerHoldingWork()
     const surface = new RecordingSink('webContents:8')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
     const earlier = await asks(workerTools, piece, EARLIER)
     await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)
@@ -303,7 +303,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     const itsHandle = started.at(-1)
     if (itsHandle === undefined) throw new Error('the give started no helper')
     const surface = new RecordingSink('webContents:8')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
     const earlier = await asks(workerTools, piece, EARLIER)
     await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)
@@ -391,7 +391,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     async (_, moves) => {
       const { worker, workerTools, piece } = await aWorkerHoldingWork()
       const surface = new RecordingSink('webContents:8')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
       const first = await asks(workerTools, piece, EARLIER)
       step = moves
@@ -439,7 +439,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
   it('⚠️ a limit: a question asked between turns, by work left running, counts as the next turn’s — its stop ends it, and the asker is told', async () => {
     const { worker, workerTools, piece } = await aWorkerHoldingWork()
     const surface = new RecordingSink('webContents:8')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
     await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)
     await waitFor(() => turnsEnded(worker) === 1, 'its first turn to end')
@@ -462,7 +462,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
   it('⚑ a stop of a turn that asked nothing ends only its provider’s card, and says nothing of questions', async () => {
     const { worker, workerTools, piece } = await aWorkerHoldingWork()
     const surface = new RecordingSink('webContents:8')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
     const earlier = await asks(workerTools, piece, EARLIER)
     await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)

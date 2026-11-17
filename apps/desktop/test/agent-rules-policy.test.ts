@@ -325,7 +325,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       expect(helperNames).toContain('read_agent_rules')
       expect(helperNames).toContain('propose_agent_rules')
       expect(replace(helper).ok).toBe(false)
-      host.claimSession(helper, window)
+      await host.claimSession(helper, window)
       expect(replace(helper).ok).toBe(false)
       await host.close(helper, window)
       const stopped = await host.whatThisAgentWasGiven(helper)

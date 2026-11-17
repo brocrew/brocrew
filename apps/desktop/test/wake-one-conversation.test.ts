@@ -275,7 +275,7 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
       expect(runningOf(worker)).toBe('unwatched')
       expect(host.unclaimedSessions().map((one) => one.sessionId)).toContain(worker)
 
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       expect(runningOf(worker)).toBe('in-a-window')
       // ⚑ **661 F2 on this population**: an agent asked for it, so a person's window going away
       // releases it rather than stopping it.

@@ -152,7 +152,7 @@ describe('724 · small true words, for the model and the lists', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     const piece = store.piecesOwnedBy(worker)[0]?.piece
     if (piece === undefined) throw new Error('no piece')

@@ -598,7 +598,7 @@ describe('a service is reached through the piece it is on', () => {
         turnHeld: true,
         signInsChecked: true,
       })
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       const signIn = aGate()
       world.signInWait = signIn.held
@@ -1198,7 +1198,7 @@ describe('a service is reached through the piece it is on', () => {
     it('asks no stop of a person’s turn that began before the turn ahead of it had settled', async () => {
       const { host, caller, one, release } = await aTurnAfterOneThatSettledLate(
         async (host, _caller, service) => {
-          host.claimSession(service, world.window)
+          await host.claimSession(service, world.window)
           await host.send(service, 'how is it going?', world.window)
         },
       )
@@ -1268,7 +1268,7 @@ describe('a service is reached through the piece it is on', () => {
 
     it('asks the stop of its caller’s turn on its piece once a person’s turn before it has ended', async () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       await vi.waitFor(() => {
         expect(rows(service, 'turn')).toHaveLength(2)
@@ -1294,7 +1294,7 @@ describe('a service is reached through the piece it is on', () => {
 
     it('reads a turn its provider begins by itself as the one before, when the words after that could not be stamped', async () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       await vi.waitFor(() => {
         expect(rows(service, 'turn')).toHaveLength(2)
@@ -1329,7 +1329,7 @@ describe('a service is reached through the piece it is on', () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
       const persons = aGate()
       world.turnsWait = persons.held
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       for (const text of ['the room on the third floor', 'and the one beside it']) {
         const sent = await call(host, caller, 'message_agent', {
@@ -1403,7 +1403,7 @@ describe('a service is reached through the piece it is on', () => {
       const waiting = await theCallersWordsWaitAtTheHandover(host, caller, service, one.label)
       const theirs = aGate()
       world.turnsWait = theirs.held
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       const provider = theServicesProvider()
       const send = provider.send.bind(provider)
@@ -1437,7 +1437,7 @@ describe('a service is reached through the piece it is on', () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece({
         signInsChecked: true,
       })
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       await vi.waitFor(() => {
         expect(rows(service, 'turn')).toHaveLength(2)
@@ -1473,7 +1473,7 @@ describe('a service is reached through the piece it is on', () => {
       expect(provider.status()).toBe('working')
       const theirs = aGate()
       world.turnsWait = theirs.held
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       const taken = await call(host, caller, 'withdraw_task', { piece: one.label })
       expect(taken.structured).toMatchObject({ outcome: 'ok', state: 'withdrawn' })
@@ -1515,7 +1515,7 @@ describe('a service is reached through the piece it is on', () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
       const theirs = aGate()
       world.turnsWait = theirs.held
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.setSessionSetting(service, { kind: 'planMode', on: true }, world.window)
       await host.endPlanMode(service, world.window, 'Go ahead with the plan.')
       await vi.waitFor(() => {
@@ -1533,7 +1533,7 @@ describe('a service is reached through the piece it is on', () => {
       const { host, caller, service, one, releaseTheTurn } = await aServiceOnTheFirstPiece({
         turnHeld: true,
       })
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       expect((await host.queueMessage(service, 'how is it going?', world.window)).outcome).toBe(
         'queued',
       )
@@ -1626,7 +1626,7 @@ describe('a service is reached through the piece it is on', () => {
           })
           expect(noted.structured).toMatchObject({ outcome: 'ok', delivery: 'queued' })
         } else {
-          host.claimSession(service, world.window)
+          await host.claimSession(service, world.window)
           await host.send(service, 'how is it going?', world.window)
         }
         const signIn = aGate()
@@ -1736,7 +1736,7 @@ describe('a service is reached through the piece it is on', () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
       const turn = aGate()
       world.turnsWait = turn.held
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.send(service, 'how is it going?', world.window)
       await vi.waitFor(() => {
         expect(rows(service, 'user_turn')).toHaveLength(2)
@@ -2600,7 +2600,7 @@ describe('a service is reached through the piece it is on', () => {
         .find((piece) => piece.title === 'Find rooms')?.messageId
       if (brief == null) throw new Error('no held brief')
       // A person cancels the held brief, and the service takes the other piece back.
-      host.claimSession(helper, world.window)
+      await host.claimSession(helper, world.window)
       await host.cancelQueuedMessage(helper, brief, world.window)
       expect(
         (await call(host, service, 'withdraw_task', { piece: String(busy.structured['label']) }))

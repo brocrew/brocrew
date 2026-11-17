@@ -304,7 +304,7 @@ describe('397 · the word for a question nobody stopped', () => {
       expect(rowFor(worker, asked.id).state).toBe('open')
       expect(REQUEST_IS_OPEN[rowFor(worker, asked.id).state]).toBe(true)
 
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
 
@@ -329,7 +329,7 @@ describe('397 · the word for a question nobody stopped', () => {
       expect(JSON.stringify(before.questions)).toContain('"state":"open"')
       expect(await textOf(pmTools, 'list_questions')).toContain('1 waiting on you')
 
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
 
@@ -365,7 +365,7 @@ describe('397 · the word for a question nobody stopped', () => {
       const first = await childAsks(worker, workerHandle, 'which branch?')
       const second = await childAsks(worker, workerHandle, 'which remote?', ['origin', 'upstream'])
       expect(first.id).not.toBe(second.id)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       expect(rowFor(worker, first.id).state).toBe('interrupted')
@@ -384,7 +384,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // nothing open writes nothing and a stop that races one cannot reopen it.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       const first = rowFor(worker, asked.id)
@@ -423,7 +423,7 @@ describe('397 · the word for a question nobody stopped', () => {
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
         await host.respondUserInput(worker, asked.id, { kind: 'reject' }, window)
         seen.set('rejected', rowFor(worker, asked.id).state)
@@ -431,7 +431,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // — decided, a PERMISSION a person allowed
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
         await busy(worker, workerHandle, window)
         const id = cardOn(worker)
@@ -453,7 +453,7 @@ describe('397 · the word for a question nobody stopped', () => {
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
         await host.close(worker, window)
         seen.set('abandoned', rowFor(worker, asked.id).state)
@@ -487,7 +487,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // `who: null` for a gesture this app knew the author of.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await busy(worker, workerHandle, window)
       await host.sendInterrupting(worker, 'no, do this instead', window)
@@ -523,7 +523,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // through this verb.
       const { pm, pmProfile, worker, pmTools, workerHandle } = await aPmAndItsWorker()
       reach(pmProfile, { canInterrupt: 'same-project' })
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await busy(worker, workerHandle, window)
       const said = await callOn(pmTools, 'interrupt_agent', { agent: worker, reason: 'stop' })
@@ -557,7 +557,7 @@ describe('397 · the word for a question nobody stopped', () => {
         // does run twice over two adapters rather than twice over one.
         expect(store.recordedOne(worker)?.provider).toBe(provider)
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
         await host.interrupt(worker, window)
         expect(rowFor(worker, asked.id).state).toBe('interrupted')
@@ -573,7 +573,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // exactly the session somebody is trying to explain.
       const { pm, worker, workerHandle } = await aPmAndItsWorker('codex')
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       let reached = false
       workerHandle.interrupt = async (): Promise<void> => {
@@ -593,7 +593,7 @@ describe('397 · the word for a question nobody stopped', () => {
     it('⚠️ a provider that THROWS on interrupt has still had its questions ended', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       workerHandle.interrupt = async (): Promise<void> => {
         throw new Error('the provider refused the interrupt')
@@ -616,7 +616,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // ending written where the act happened, the sweep finds nothing open and says nothing.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       await host.closeAll()
@@ -667,7 +667,7 @@ describe('397 · the word for a question nobody stopped', () => {
       const { pm, pmProfile, worker, pmTools, workerHandle } = await aPmAndItsWorker()
       reach(pmProfile, { canMessage: 'any' })
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       const said = await callOn(pmTools, 'answer_question', {
@@ -693,7 +693,7 @@ describe('397 · the word for a question nobody stopped', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const first = await childAsks(worker, workerHandle, 'which branch?')
       const second = await childAsks(worker, workerHandle, 'which remote?', ['origin', 'upstream'])
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       const entries = store.events(worker)

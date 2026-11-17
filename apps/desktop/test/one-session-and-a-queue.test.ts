@@ -139,7 +139,7 @@ describe('one session, and the callers who wait', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -314,7 +314,7 @@ describe('one session, and the callers who wait', () => {
 
     it('a person typing into a busy child is held and opens no piece', async () => {
       const { worker } = await oneWorkerAndTwoCallers()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.queueMessage(worker, 'what are you doing?', window)
       await waitFor(

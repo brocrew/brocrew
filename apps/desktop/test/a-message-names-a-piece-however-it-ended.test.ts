@@ -203,7 +203,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
 
   const answerTheCard = async (sessionId: string, id: string): Promise<void> => {
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

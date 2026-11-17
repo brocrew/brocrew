@@ -278,7 +278,7 @@ describe('F097 · a person owes the agent that answered them', () => {
     expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
 
     // The person writes, and Ada's turn ends with the piece still open.
-    host.claimSession(ada, window)
+    await host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'is it done?')
 
     // The piece waits on the person who wrote: open, no stall, and since when.
@@ -336,7 +336,7 @@ describe('F097 · a person owes the agent that answered them', () => {
 
   it('keeps the holder waiting on the person through two notes and the giver waiting on the holder', async () => {
     const { brobot, brobotTools, ada, piece } = await aGiverAndItsHelper()
-    host.claimSession(ada, window)
+    await host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'which answer should it use?')
     const first = pieceOf(ada, piece)?.answeredAPersonAt
 
@@ -379,7 +379,7 @@ describe('F097 · a person owes the agent that answered them', () => {
 
   it('⚑ the person’s next message drives it — mid-turn the agent is no longer needs you — and its end waits on them again', async () => {
     const { ada, piece } = await aGiverAndItsHelper()
-    host.claimSession(ada, window)
+    await host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'is it done?')
     const first = pieceOf(ada, piece)?.answeredAPersonAt
     expect(stateOf(ada)).toEqual({ is: 'needs-you' })
@@ -432,7 +432,7 @@ describe('F097 · a person owes the agent that answered them', () => {
       })
 
     // The person writes, and Ada waits on them: a give is taken, and its answer names no stall.
-    host.claimSession(ada, window)
+    await host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'is it done?')
     expect(pieceOf(ada, piece)?.state).toBe('waiting-on-the-person-who-wrote')
     const turns = turnsIn(ada)
@@ -465,7 +465,7 @@ describe('F097 · a person owes the agent that answered them', () => {
 
   it('⛔ a more specific wait is said instead: an agent that asked its giver about the piece waits on that answer, and is neither needs you nor listed', async () => {
     const { brobot, ada, piece } = await aGiverAndItsHelper()
-    host.claimSession(ada, window)
+    await host.claimSession(ada, window)
     await aPersonWritesTo(ada, 'which database should it use?')
     // The premise: the fold left the piece waiting on the person, and Ada reads needs you.
     expect(pieceOf(ada, piece)?.state).toBe('waiting-on-the-person-who-wrote')

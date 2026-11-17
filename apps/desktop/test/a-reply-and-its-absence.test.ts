@@ -236,7 +236,7 @@ describe('393 · a reply, and its absence', () => {
    */
   const thePersonEndsIt = async (sessionId: string): Promise<void> => {
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.close(sessionId, window)
@@ -246,7 +246,7 @@ describe('393 · a reply, and its absence', () => {
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -475,7 +475,7 @@ describe('393 · a reply, and its absence', () => {
       }
       // ⚠️ **A window has to take the child over before it may cancel for it** — a given child has
       // no owner, and `cancelQueuedMessage` is a window's verb.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.cancelQueuedMessage(worker, heldRow.messageId, window)
       expect(taskOf(worker, heldTask)?.state).toBe('withdrawn')

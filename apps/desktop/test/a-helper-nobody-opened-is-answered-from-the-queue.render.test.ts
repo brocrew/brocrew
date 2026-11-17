@@ -305,7 +305,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     ).rejects.toThrow(/a person’s decision/)
 
     const holder = new Window('webContents:3')
-    host.claimSession(helper, holder)
+    await host.claimSession(helper, holder)
     expect(host.decisionsForAPerson().rows[0]?.card).toBeUndefined()
     await expect(
       host.respondPermission(helper, card, { outcome: 'allow' }, holder),

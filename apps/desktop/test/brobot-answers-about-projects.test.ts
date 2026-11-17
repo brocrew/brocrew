@@ -197,7 +197,7 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
       () => rowsOfType(sessionId, 'permission_request').length > 0,
       'the brief’s turn to park on its card',
     )
-    host.claimSession(sessionId, window)
+    await host.claimSession(sessionId, window)
     const card = rowsOfType(sessionId, 'permission_request')[0]?.id ?? ''
     await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
     await waitFor(() => rowsOfType(sessionId, 'turn').length > 0, 'the brief’s turn to end')
@@ -482,7 +482,7 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
       // ⚑ **D-016 · its brief ran first** — see {@link theBriefsTurnEnds}.
       await theBriefsTurnEnds(child)
       const notAWindow = new RecordingSink('mcp:some-future-tool', false)
-      host.claimSession(child, notAWindow)
+      await host.claimSession(child, notAWindow)
 
       const heard = providerHeard(child).length
       await host.queueMessage(child, 'from something new', { ownerId: notAWindow.ownerId })

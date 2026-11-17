@@ -491,7 +491,7 @@ describe('679 · a question is known by who asked it', () => {
     it('⚑ two children’s PERMISSIONS under one id are a person’s either way — refused as that, never as shared', async () => {
       const { pm, older, newer } = await aPmAndTwoChildren()
       // ⚑ **D-016** — each brief is the child's first turn, and it parks on that child's first card.
-      for (const child of [older, newer]) host.claimSession(child.id, window)
+      for (const child of [older, newer]) await host.claimSession(child.id, window)
       const cardOf = (child: Child) =>
         store
           .routedRequestsOf(child.id)
@@ -521,7 +521,7 @@ describe('679 · a question is known by who asked it', () => {
     it('⚑ THE CONTROL · a permission and a QUESTION under one id are still refused as shared', async () => {
       const { pm, older, newer } = await aPmAndTwoChildren()
       // ⚑ **D-016** — each brief is the child's first turn, and it parks on that child's first card.
-      for (const child of [older, newer]) host.claimSession(child.id, window)
+      for (const child of [older, newer]) await host.claimSession(child.id, window)
       const cardOn = (child: Child) =>
         store
           .routedRequestsOf(child.id)
@@ -576,7 +576,7 @@ describe('679 · a question is known by who asked it', () => {
     it('⚑ one asker that asked twice under one id is NOT ambiguous — the last routing is the live one, as `396` §3 has it', async () => {
       const { pm, older } = await aPmAndTwoChildren()
       const a = await childAsks(older, 'which branch for the API?')
-      host.claimSession(older.id, window)
+      await host.claimSession(older.id, window)
       await host.respondUserInput(
         older.id,
         a.id,
@@ -682,7 +682,7 @@ describe('679 · a question is known by who asked it', () => {
   describe('§3 · across a reopen the key does not move', () => {
     it('⚑ a question that outlives a stop keeps its asker AND its id across the reopen — the same key, so a sibling sharing the id still makes it ambiguous and naming it still lands', async () => {
       const { pm, older, newer } = await aPmAndTwoChildren()
-      host.claimSession(older.id, window)
+      await host.claimSession(older.id, window)
       // ⚑ **D-016** — the work is the older child's brief, and its piece is still open.
       const task = store.piecesOwnedBy(older.id).find((one) => TASK_IS_OPEN[one.state])
       if (task === undefined) throw new Error('the give never opened a piece')
@@ -741,8 +741,8 @@ describe('679 · a question is known by who asked it', () => {
       providers: { id: string; answered: Promise<UserInputResponse> }
     }> => {
       const { pm, older, newer } = await aPmAndTwoChildren()
-      host.claimSession(older.id, window)
-      host.claimSession(newer.id, window)
+      await host.claimSession(older.id, window)
+      await host.claimSession(newer.id, window)
       // ⚑ **D-016** — the work is the older child's brief, and its piece is still open.
       const task = store.piecesOwnedBy(older.id).find((one) => TASK_IS_OPEN[one.state])
       if (task === undefined) throw new Error('the give never opened a piece')

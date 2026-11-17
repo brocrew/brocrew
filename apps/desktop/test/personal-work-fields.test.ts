@@ -41,7 +41,7 @@ describe('personal work fields and their existing ownership boundaries', () => {
     const caller = await world.aPersonOpens(host, 'caller')
     const given = await world.gives(host, caller, 'worker')
     if (!given.ok) throw new Error('fictional give failed')
-    host.claimSession(given.owner, world.window)
+    await host.claimSession(given.owner, world.window)
     await host.sendInterrupting(
       given.owner,
       'Please take on a separate personal request.',
@@ -247,7 +247,7 @@ describe('personal work fields and their existing ownership boundaries', () => {
     const caller = await world.aPersonOpens(host, 'caller')
     const first = await world.gives(host, caller, 'worker')
     if (!first.ok) throw new Error('fictional first give failed')
-    host.claimSession(first.owner, world.window)
+    await host.claimSession(first.owner, world.window)
     await vi.waitFor(() => {
       expect(world.ledger(first.owner).some((event) => event.type === 'permission_request')).toBe(
         true,

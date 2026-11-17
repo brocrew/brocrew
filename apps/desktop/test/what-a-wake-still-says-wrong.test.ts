@@ -219,7 +219,7 @@ describe('what a wake still says wrong', () => {
      */
     const aWorkerOver = async (): Promise<{ pm: string; worker: string }> => {
       const { pm, worker } = await aPmAndItsIdleWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
       await waitFor(
         () =>

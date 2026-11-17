@@ -198,8 +198,8 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
    * HMR builds after disposing the last. Used here both to reconnect and to ask what a session
    * currently discloses, because that is exactly what a surface reads.
    */
-  function handedBack(sessionId: string, into: RecordingSink) {
-    return host.attachOpenSessions(into).find((handed) => handed.sessionId === sessionId) ?? null
+  async function handedBack(sessionId: string, into: RecordingSink) {
+    return (await host.attachOpenSessions(into)).find((handed) => handed.sessionId === sessionId) ?? null
   }
 
   /** The turn `FakeRuntime` parks on a permission card — a session with a card genuinely open. */
@@ -479,7 +479,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
     // release is persisted and published before the send, so a refusal below it would leave a
     // conversation that had durably stopped planning, lost its bar, and said nothing. Asked the way
     // a renderer asks — the hand-over is what draws the bar.
-    expect(handedBack(id, sink)?.planNeedsGoAhead).toBe(true)
+    expect((await handedBack(id, sink))?.planNeedsGoAhead).toBe(true)
     expect(sink.types()).not.toContain('user_turn')
   })
 
@@ -490,7 +490,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
     // No message, no turn, no credential needed. A superseded sign-in is not a reason you may not
     // stop steering — that would be this gate deciding something it has no business deciding.
     await expect(host.endPlanMode(created.sessionId, sink)).resolves.not.toThrow()
-    expect(handedBack(created.sessionId, sink)?.planNeedsGoAhead).toBe(false)
+    expect((await handedBack(created.sessionId, sink))?.planNeedsGoAhead).toBe(false)
   })
 
   it('the interrupt re-checks immediately before the replacement send — 148 M1', async () => {
@@ -519,7 +519,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
 
     // The window reloads: same owner, a brand-new sink that has been told nothing.
     const reloaded = new RecordingSink()
-    const handed = handedBack(id, reloaded)
+    const handed = await handedBack(id, reloaded)
 
     // ⛔ It used to be handed `session.liveness.current` — the tracker's own state, with no
     // disclosures folded in — so the fresh renderer read the absent field as false and lost the amber
@@ -534,7 +534,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
     await host.send(id, 'carry on', sink).catch(() => undefined)
 
     const reloaded = new RecordingSink()
-    handedBack(id, reloaded)
+    await handedBack(id, reloaded)
     const before = reloaded.liveness.length
 
     // The user tries again in the new window. The disclosures have not changed since the last

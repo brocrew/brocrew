@@ -196,7 +196,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
         try {
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         } catch {
-          host.claimSession(sessionId, window)
+          await host.claimSession(sessionId, window)
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         }
       }
@@ -539,7 +539,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
       expect(heard).toContain('/clear')
       expect(heard).not.toBe('/clear')
       // ⚑ …and the control, on the SAME worker: a person's `/clear` there goes bare.
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, '/clear', window)
       await unblockUntil(
         made.worker,

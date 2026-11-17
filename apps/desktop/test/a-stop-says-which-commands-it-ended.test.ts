@@ -710,7 +710,7 @@ describe('F084 · a stop says which commands it ended, and what still runs', () 
     it('🔴 it widens the stop at once, and the worker is told both commands ended', async () => {
       const { pmTools, worker, handle, its, label } = await aPmAndItsWorker()
       // ⚑ A person stops what their window holds: the window takes the worker first.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.interrupt(worker, window)
       expect(its.stops).toBe(1)
       expect(its.widened).toBe(1)

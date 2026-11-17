@@ -371,7 +371,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       // could only assert about the callers that existed. A sink now SAYS whether a person is
       // behind it, and a commander's does not.
       const pretender = new RecordingSink(PLANNER.ownerId, false)
-      expect(host.attachOpenSessions(pretender)).toEqual([])
+      expect(await host.attachOpenSessions(pretender)).toEqual([])
       await agentSays(sessionId, 'nobody is listening')
       expect(pretender.messages).toEqual([])
       expect(one.messages).toEqual([])
@@ -426,7 +426,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       const sessionId = await spawn({ commandedBy: PLANNER })
       const requestId = await parkOnAQuestion(sessionId, PLANNER)
 
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(await host.respondPermission(sessionId, requestId, { outcome: 'allow' }, one)).toEqual(
         {
           outcome: 'taken',
@@ -551,7 +551,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
   describe('§3 · what a claim does to a commanding relationship', () => {
     it('🔴 a window claims it and the commander can still drive it', async () => {
       const sessionId = await spawn({ commandedBy: PLANNER, approvalMode: 'auto' })
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
 
       // ⛔ **The clause that would have been easiest to get wrong.** Looking in on a spawned agent
       // must not take the work away from whoever gave it.
@@ -578,7 +578,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       await host.send(sessionId, 'UNWATCHED', PLANNER)
       await waitFor(() => providerEchoed(sessionId, 'UNWATCHED'), 'the unwatched turn to finish')
 
-      const handed = host.claimSession(sessionId, one)
+      const handed = await host.claimSession(sessionId, one)
       await host.send(sessionId, 'WATCHED', PLANNER)
       await waitFor(
         () =>
@@ -607,7 +607,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
 
     it('⛔ the watcher goes away, the session is released, and the commander is untouched', async () => {
       const sessionId = await spawn({ commandedBy: PLANNER, approvalMode: 'auto' })
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       one.alive = false
       await host.closeSessionsForOwner(one.ownerId)
 
@@ -626,10 +626,10 @@ describe('340 · a session an agent may drive and may not decide for', () => {
 
     it('⛔ a second window may take it over, and that still does not make anyone else a commander', async () => {
       const sessionId = await spawn({ commandedBy: PLANNER, approvalMode: 'auto' })
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       one.alive = false
       await host.closeSessionsForOwner(one.ownerId)
-      host.claimSession(sessionId, two)
+      await host.claimSession(sessionId, two)
 
       await host.send(sessionId, 'ONE COMMANDER', PLANNER)
       // ⛔ Two claims later, the other agent is exactly as refused as it was at the start.

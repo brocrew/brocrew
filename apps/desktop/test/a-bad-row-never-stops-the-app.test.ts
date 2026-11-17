@@ -588,7 +588,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
     const before = await listAgentsText(tools)
     expect(before).not.toContain('its record could not be read')
 
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     await host.close(child, window)
 
     // ⚑ Ended, so its line is now drawn by `leftText` instead — the OTHER call site.

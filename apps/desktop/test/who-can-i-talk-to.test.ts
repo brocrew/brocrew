@@ -354,7 +354,7 @@ describe('642 · who can I talk to', () => {
     expect(gave.outcome, JSON.stringify(gave)).toBe('ok')
     const worker = gave.agent as string
 
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.close(worker, window)
 
     const tasks = (await callOn(tools, 'list_tasks', {})) as {
@@ -447,7 +447,7 @@ describe('642 · who can I talk to', () => {
       expect(before.keys).toEqual(ONE_LIST)
       expect(before.text).not.toContain('cannot start again')
 
-      host.claimSession(child, window)
+      await host.claimSession(child, window)
       await host.close(child, window)
 
       const after = await listed(tools)
@@ -503,7 +503,7 @@ describe('642 · who can I talk to', () => {
     it('🔴 after a CRASH, the child the app was running is a stopped agent — and the forest draws it as any other conversation', async () => {
       // ⚑ A first child, closed by a person before the crash: the control for the crash's words.
       const { parent, tools, child: closed } = await aParentAndItsChild()
-      host.claimSession(closed, window)
+      await host.claimSession(closed, window)
       await host.close(closed, window)
       // ⚑ **D-016 — a second give to the SAME identity reaches the SAME conversation** (one per
       // helper per giver), so the second half is another identity's, and starts a second child.
@@ -564,7 +564,7 @@ describe('642 · who can I talk to', () => {
       const other = theToolsetJustHandedOut()
       // ⚑ The premise: the other one can see the child while it runs.
       expect((await listed(other)).agents).toContain(child)
-      host.claimSession(child, window)
+      await host.claimSession(child, window)
       await host.close(child, window)
       // ⚑ **D-017 · R2** — the commander-only clause is gone: a stopped conversation is shown to
       // every caller whose reach admits it, as the running one was, and to nobody as one that left.

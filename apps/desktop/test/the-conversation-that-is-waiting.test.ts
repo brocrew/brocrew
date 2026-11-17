@@ -431,7 +431,7 @@ describe('621 · the conversation that is waiting', () => {
       if (mine === undefined) throw new Error('the give never opened a piece')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'permission_request'),
         'the worker to park on its card',
@@ -684,7 +684,7 @@ describe('621 · the conversation that is waiting', () => {
       if (mine === undefined) throw new Error('the give never opened a piece')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'permission_request'),
         'the worker to park on its card',

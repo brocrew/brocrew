@@ -134,7 +134,7 @@ describe('663 M50 · a wake refused logs the host’s own words and keeps them o
   /** ⚑ D-017: a worker a person's Close stopped; the parent's next message is what starts it. */
   const aWorkerOver = async (): Promise<{ pm: string; worker: string; label: string }> => {
     const { pm, worker, label } = await aPmAndItsIdleWorker()
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.close(worker, window)
     await waitFor(
       () =>

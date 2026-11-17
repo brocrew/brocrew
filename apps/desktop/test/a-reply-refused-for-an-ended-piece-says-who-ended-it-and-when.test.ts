@@ -606,7 +606,7 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
     }
     const messageId = heldRow.messageId
     // A window takes the child over before it may cancel for it.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.cancelQueuedMessage(worker, messageId, window)
     expect(taskOf(worker, heldTask)?.state).toBe('withdrawn')
     const cancelledAt = momentOf(

@@ -336,7 +336,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
       for (const provider of ['claude', 'codex'] as const) {
         const owner = owners[provider]
         // A give starts unwatched; use the real person takeover before a window closes it.
-        host.claimSession(owner, world.window)
+        await host.claimSession(owner, world.window)
         await host.close(owner, world.window)
         await host.resumeSession(owner, world.window)
         await checkLaunch(provider, v2, textTwo)

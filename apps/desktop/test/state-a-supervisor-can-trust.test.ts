@@ -381,9 +381,9 @@ describe('484 · state a supervisor can trust', () => {
   }
 
   /** ⚑ A person taking a spawned child over, exactly as the UI does before it can press Stop. */
-  const aPersonTakesOver = (sessionId: string): void => {
+  const aPersonTakesOver = async (sessionId: string): Promise<void> => {
     if (claimed.has(sessionId)) return
-    host.claimSession(sessionId, window)
+    await host.claimSession(sessionId, window)
     claimed.add(sessionId)
   }
 
@@ -406,7 +406,7 @@ describe('484 · state a supervisor can trust', () => {
       .reverse()
       .find((event) => event.type === 'permission_request')
     if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
-    aPersonTakesOver(sessionId)
+    await aPersonTakesOver(sessionId)
     await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, window)
     await waitFor(
       () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
@@ -541,7 +541,7 @@ describe('484 · state a supervisor can trust', () => {
       await host.interruptAgent(worker, asPm(pm))
       expect(store.lastAskToStop(worker)).toMatchObject({ by: 'an-agent', asker: pm })
       // ⚑ **A person takes it over first**, which is what the UI does before it can press anything.
-      aPersonTakesOver(worker)
+      await aPersonTakesOver(worker)
       await host.interrupt(worker, window)
       // 🔴 **`asker` is CLEARED on the second ask.** ⚠️ A `by` that moved while `asker` stayed would
       // report *a person stopped it* and name a conversation, which is the pair `397` wrote the
@@ -782,7 +782,7 @@ describe('484 · state a supervisor can trust', () => {
       await cardOn(worker)
       // ⛔ **A PERSON's Stop, which is BroBot's own case** — and the only stop a child parked on
       // somebody's permission admits: `a-person-is-being-asked` refuses an agent by name.
-      aPersonTakesOver(worker)
+      await aPersonTakesOver(worker)
       await host.interrupt(worker, window)
       await waitFor(
         () => pieceOf(worker, piece)?.stalledBecause === 'turn_interrupted',
@@ -812,7 +812,7 @@ describe('484 · state a supervisor can trust', () => {
     it('⛔ the NOTICE a parent is pushed names them too — the answer HO-018 said must not wait for a poll', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       await cardOn(worker)
-      aPersonTakesOver(worker)
+      await aPersonTakesOver(worker)
       await host.interrupt(worker, window)
       const told = await theStallNoticeTo(pm)
       // 🔴 **The pushed line is the one a parent acts on**, and until this dispatch it reported the
@@ -1191,7 +1191,7 @@ describe('484 · state a supervisor can trust', () => {
 
       // ⛔ **The product writes both inputs.** A real FakeRuntime permission is already pending;
       // the person presses the host's Stop door, which records the ask and interrupts that turn.
-      aPersonTakesOver(worker)
+      await aPersonTakesOver(worker)
       await host.interrupt(worker, window)
       await waitFor(() => pieceOf(worker, taskId)?.state === 'stalled', "this run's task to stall")
       const firstTerminal = store
@@ -1617,7 +1617,7 @@ describe('484 · state a supervisor can trust', () => {
         'interrupted',
         '729-the-band-says-who-asked',
       )
-      host.claimSession(pm, window)
+      await host.claimSession(pm, window)
       await host.close(pm, window)
       const stopped = await callOn(bossTools, 'interrupt_agent', {
         agent: worker,

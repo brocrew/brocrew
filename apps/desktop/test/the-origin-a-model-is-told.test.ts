@@ -245,7 +245,7 @@ describe('414 · the origin a model is told', () => {
         try {
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         } catch {
-          host.claimSession(sessionId, window)
+          await host.claimSession(sessionId, window)
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         }
       }
@@ -502,7 +502,7 @@ describe('414 · the origin a model is told', () => {
       // ⚑ **D-016 · the worker's first turn is the give's brief**, so it is let end first (`auto`)
       // and the person's turn is the SECOND the provider hears — every assertion below is about it.
       const made = await aPmAndItsWorker('the work this dispatch is about', 'auto')
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, 'what are you doing?', window)
       await waitFor(() => providerHeard(made.worker).length > 1, 'the provider to answer')
       // ⚑ **Whole-string equality, deliberately.** *"Contains the line"* would pass with a second
@@ -985,7 +985,7 @@ describe('414 · the origin a model is told', () => {
       // never the agent frame. ⛔ **607 corrected this half** — it asserted whole-string equality
       // with the bare words until `HO-088` §4 — and the assertion is still whole-string, still one
       // fact over, and now names which of the two sentences this door composed.
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.sendInterrupting(made.worker, 'and now from a person', window)
       await waitFor(
         () => providerHeard(made.worker).some((said) => said.includes('from a person')),
@@ -1006,7 +1006,7 @@ describe('414 · the origin a model is told', () => {
       // ⚑ D-016 · the brief's turn is let end (`auto`), so `ship it` is the SECOND turn heard.
       const made = await aPmAndItsWorker('the work this dispatch is about', 'auto')
       const tomorrow = new RecordingSink('mcp:tool-7')
-      host.claimSession(made.worker, tomorrow)
+      await host.claimSession(made.worker, tomorrow)
       await host.send(made.worker, 'ship it', tomorrow)
       await waitFor(() => providerHeard(made.worker).length > 1, 'the provider to answer')
       const handed = providerHeard(made.worker)[1] ?? ''

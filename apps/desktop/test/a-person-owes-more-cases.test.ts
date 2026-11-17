@@ -246,7 +246,7 @@ describe('F097 · a person owes the agent that answered them — more cases', ()
 
   /** ⚑ A person writes to a helper through the window, and its turn runs to its end. */
   const aPersonWritesTo = async (helper: string, text: string): Promise<void> => {
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     const turns = turnsIn(helper)
     await host.send(helper, text, window)
     await waitFor(() => turnsIn(helper) > turns, 'the turn the person opened to end')

@@ -250,7 +250,7 @@ describe('509 · the word the poll cannot say', () => {
       // ⛔ **The door `336` built, on the row this dispatch is about.** An observe word that had
       // gone anywhere near `slot.ownerId` would show up here: `mayClaim` is `slot.ownerId === null`
       // and nothing in this dispatch writes that field.
-      expect(() => host.claimSession(wedged, window1)).not.toThrow()
+      await expect(host.claimSession(wedged, window1).then(() => undefined)).resolves.toBeUndefined()
       expect(runningOf(wedged)).toBe('in-a-window')
       // ⛔ **D-016 · *and the word survives the claim* went with the room**, the one reader that
       // published the word before a claim as well as after it.
@@ -269,11 +269,11 @@ describe('509 · the word the poll cannot say', () => {
 
       // ⛔ **A conversation another window holds is refused**, by the owner check and not by
       // anything this dispatch added.
-      expect(() => host.claimSession(held, other)).toThrow(
+      await expect(host.claimSession(held, other)).rejects.toThrow(
         describeUnavailable('already-open-elsewhere'),
       )
       // ⚑ **And a row nothing is running is refused by NAME** — the reopen is that row's gesture.
-      expect(() => host.claimSession('sess_from_a_dead_process', other)).toThrow()
+      await expect(host.claimSession('sess_from_a_dead_process', other)).rejects.toThrow()
     })
   })
 })

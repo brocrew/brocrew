@@ -149,7 +149,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     const before = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'cancel' }, window)
@@ -211,7 +211,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.respondPermission(worker, id, { outcome: 'allow' }, window)
       await waitFor(
         () =>
@@ -286,7 +286,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const task = pieceOf(worker).piece
       await host.close(pm, window)
       issued.forgetAll()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.interrupt(worker, window)
       await waitFor(() => pieceOf(worker).state === 'stalled', 'the stopped work to stall')
       const work = namedToAPerson().find((one) => one.piece === task)

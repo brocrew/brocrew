@@ -163,7 +163,7 @@ describe('what a close does that a reopen never undoes', () => {
   /** The worker holds the work mid-turn, parked on its brief's card. */
   const aWorkerMidTurn = async (): Promise<{ pm: string; worker: string; label: string }> => {
     const { pm, worker } = await aPmAndItsWorker()
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the card the work parks on')
     const open = store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
     if (open === undefined) throw new Error('the give never opened a piece')
@@ -282,7 +282,7 @@ describe('what a close does that a reopen never undoes', () => {
   describe('the hand-back an agent-asked conversation was born with', () => {
     it('an agent’s child, closed and reopened by a window, is RELEASED when that window goes — not ended', async () => {
       const { pm, worker } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
 
       const opened = await host.resumeSession(worker, secondWindow)
@@ -307,7 +307,7 @@ describe('what a close does that a reopen never undoes', () => {
 
     it('a window that goes while its reopen is still STARTING cancels the reopen — it is not released onto a departed sink', async () => {
       const { worker } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
       let open = (): void => {}
       gate.held = new Promise<void>((resolve) => {
@@ -466,7 +466,7 @@ describe('what a close does that a reopen never undoes', () => {
 
     it('held work a Close hands on: delivered at its start, never `message_never_sent`, and its giver is told nothing', async () => {
       const { pm, worker } = await aPmAndItsWorker('busy with something else')
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const handle = handles.at(-1)
       if (handle === undefined) throw new Error('no provider handle was issued')
       await waitFor(() => cardsOn(worker) > 0, 'the worker to be busy')
@@ -498,7 +498,7 @@ describe('what a close does that a reopen never undoes', () => {
 
     it('…and the same when the provider ends its OWN stream — its slot is still `live` while it is torn down', async () => {
       const { pm, worker } = await aPmAndItsWorker('busy with something else')
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const handle = handles.at(-1)
       if (handle === undefined) throw new Error('no provider handle was issued')
       await waitFor(() => cardsOn(worker) > 0, 'the worker to be busy')

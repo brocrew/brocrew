@@ -129,7 +129,7 @@ describe('normal parallel workers', () => {
     expect(during.ok).toBe(true)
     if (!during.ok) throw new Error('give refused')
     expect(during.owner).not.toBe(worker)
-    host.claimSession(worker, world.window)
+    await host.claimSession(worker, world.window)
     await host.respondUserInput(
       worker,
       question.id,

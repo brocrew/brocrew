@@ -161,7 +161,7 @@ describe('personal work requires its own recorded request', () => {
       retryable: false,
     })
     expect(world.store.piecesOwnedBy(given.owner)).toHaveLength(before)
-    host.claimSession(given.owner, world.window)
+    await host.claimSession(given.owner, world.window)
     await host.sendInterrupting(given.owner, 'Please take on this new personal work.', world.window)
     const accepted = await take(given.owner, { ...request, piece: given.label })
     expect(accepted.structured).toMatchObject({ outcome: 'ok', under: given.label, queued: false })
@@ -226,7 +226,7 @@ describe('personal work requires its own recorded request', () => {
           .some((event) => event.type === 'user_turn' && event.piece === given.piece),
       ).toBe(true)
     })
-    host.claimSession(given.owner, world.window)
+    await host.claimSession(given.owner, world.window)
     await host.sendInterrupting(
       given.owner,
       'Please take this separate personal work.',

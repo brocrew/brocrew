@@ -241,8 +241,8 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
       const pm = await aHelperAtWork(giver, 'pm')
       const dev = await aHelperAtWork(giver, 'dev')
       expect(dev).not.toBe(pm)
-      host.claimSession(pm, window)
-      host.claimSession(dev, window)
+      await host.claimSession(pm, window)
+      await host.claimSession(dev, window)
       const given = await host.giveWork(
         {
           definition_of_done: 'The requested result and its checks are recorded.',
@@ -281,7 +281,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
     it('🔴 a piece its giver closes takes its folder back at the next turn — ⚑ applied until then', async () => {
       const giver = await aGiver()
       const helper = await aHelperAtWork(giver)
-      host.claimSession(helper, window)
+      await host.claimSession(helper, window)
       const given = await host.giveWork(
         {
           definition_of_done: 'The requested result and its checks are recorded.',
@@ -329,7 +329,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
       )
       if (!first.ok) throw new Error(`refused: ${first.refusal.rail}`)
       const helper = first.owner
-      host.claimSession(helper, window)
+      await host.claimSession(helper, window)
       await waitFor('the first turn to park on its card', () => cardsOf(helper).length === 1)
       const second = await host.giveWork(
         {

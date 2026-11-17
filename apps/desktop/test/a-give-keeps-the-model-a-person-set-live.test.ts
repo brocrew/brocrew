@@ -255,7 +255,7 @@ describe('D-042 · F1 — a give naming another pair keeps the one a person set 
     expect(rowOf(worker)).toMatchObject({ model: 'narrow', reasoning_effort: 'low', setLive: null })
 
     // ⚑ A person takes it over in their window — in both arms, so the two differ by the pick alone.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     if (personPicks) {
       // 🔴 **The window's live door** — `wide` keeps the `low` it runs at, since `wide` offers it.
       await executeRuntimeCommand(host, window, {
