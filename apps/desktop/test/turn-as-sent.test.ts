@@ -632,6 +632,56 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
     expect(two.found && two.message).toBe(note)
   })
 
+  it.each(['file', 'failed'] as const)(
+    'joins a historical turn lookup through shutdown without changing its answer policy (%s)',
+    async (ending) => {
+      const { sessionId, places, life } = await conversation('claude', [FIRST])
+      const sent = handedOver(sessionId, places[0])
+      await host.close(sessionId, window)
+      const path = join(userData, 'provider-homes', 'claude', 'projects', 'p', 'transcript.jsonl')
+      mkdirSync(dirname(path), { recursive: true })
+      const file = rewritten('claude', asThisLife('claude-transcript.jsonl', life), FIRST, () => sent)
+      writeFileSync(path, `${file.join('\n')}\n`)
+      let release!: (path: string | null) => void
+      let fail!: (reason: unknown) => void
+      nativeFile = new Promise<string | null>((yes, no) => { release = yes; fail = no })
+      const reading = host.turnAsSent(sessionId, places[0] ?? -1)
+      let readFinished = false
+      void reading.then(() => { readFinished = true })
+      let closeFinished = false
+      let closing: Promise<void> | undefined
+      try {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(readFinished).toBe(false)
+        closing = host.closeAll()
+        void closing.then(
+          () => { closeFinished = true },
+          () => { closeFinished = true },
+        )
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(closeFinished).toBe(false)
+        expect(db.open).toBe(true)
+        if (ending === 'failed') fail(new Error('fictional historical lookup failed during quit'))
+        else release(path)
+        const answer = await reading
+        if (ending === 'file') expect(answer.found && answer.message).toBe(sent)
+        else expect(answer).toEqual({
+          found: false,
+          why: 'The provider’s own record of this message is gone, and the app kept no copy of it.',
+        })
+        await closing
+        expect(closeFinished).toBe(true)
+        expect(db.open).toBe(true)
+        const after = await host.turnAsSent(sessionId, places[0] ?? -1)
+        expect(after.found).toBe(false)
+        expect(!after.found && after.why).toContain('shutting down')
+      } finally {
+        release(path)
+        await Promise.allSettled([reading, ...(closing === undefined ? [] : [closing])])
+      }
+    },
+  )
+
   it.each(['file', 'missing', 'failed'] as const)(
     'waits for the native path acknowledgement before the historical turn answer (%s)',
     async (ending) => {
