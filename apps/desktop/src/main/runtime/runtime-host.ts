@@ -35876,7 +35876,11 @@ export class RuntimeHost implements LiveHost {
     try {
       told = await this.deps.databaseCompletions.accept(
         async () => {
-          this.theWorldMoved('agents')
+          try {
+            this.theWorldMoved('agents')
+          } catch (error) {
+            console.warn(`runtime host could not announce ${done.row.name}: ${errorMessage(error)}`)
+          }
           return this.tellTheAskerItWasApproved(waiting, done.row, offered, done.granted)
         },
         () => undefined,
