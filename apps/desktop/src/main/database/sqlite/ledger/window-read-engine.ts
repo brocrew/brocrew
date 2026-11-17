@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
-import type { SnapshotFoldAnswers } from '../../../db/ledger-fold-state'
+import type { SnapshotFoldAnswers } from '../lifecycle/ledger-fold-state'
 import { windowFoldCache } from '../../../db/window-fold-cache'
 import { readWindowWork } from './window-work-reading'
 import { recentActivity } from './recent-activity'

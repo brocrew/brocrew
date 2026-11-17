@@ -1,4 +1,4 @@
-import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
+import type { KeptFold, SnapshotFoldAnswers } from '../database/sqlite/lifecycle/ledger-fold-state'
 
 /** Estimates strings, containers and their entries without serializing a fold. */
 function retainedBytes(value: unknown, limit: number): number {
