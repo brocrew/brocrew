@@ -13,6 +13,7 @@ import { createSqliteAgentKnowledge } from './agents/knowledge'
 import { createSqliteAgentMethods } from './agents/methods'
 import { createSqliteAgentNotes } from './agents/own-notes'
 import { asyncCatalogue } from './ledger/catalogue'
+import { asyncSessionModels } from './agents/model-facet'
 import { createSqliteLedgerPages } from './ledger/pages'
 import { asyncLedgerScheduleReading } from './ledger/schedule-facet'
 import { createSqliteWorkerTerminalReader } from './ledger/worker-terminals'
@@ -39,6 +40,7 @@ export function composeSqliteHostDatabase(
     workspace,
     work: createSqliteWorkCommands(store, now),
     catalogue: asyncCatalogue(store),
+    sessionModels: asyncSessionModels(store),
     ledger: {
       ...createSqliteLedgerPages(store),
       ...asyncLedgerScheduleReading(store),
