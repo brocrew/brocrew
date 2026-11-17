@@ -17,8 +17,11 @@ beforeEach(() => {
   now = vi.fn(() => 1_800_000_000_000)
   store = createSessionStore(db, now)
   store.create({
-    id: 'recorded-model', provider: 'claude', cwd: '/fictional/work',
-    approvalMode: 'ask', profileId: 'fictional',
+    id: 'recorded-model',
+    provider: 'claude',
+    cwd: '/fictional/work',
+    approvalMode: 'ask',
+    profileId: 'fictional',
   })
   store.setModel('recorded-model', 'person-selected')
   store.setReasoningEffort('recorded-model', 'medium')
@@ -39,8 +42,11 @@ it('binds both Promise operations to the same store and retains the plain five-f
   const reading = models.whatItRunsOn('recorded-model')
   expect(reading).toBeInstanceOf(Promise)
   expect(await reading).toEqual({
-    model: 'person-selected', reasoningEffort: 'medium', aPersonChoseItAt: 42,
-    reportedModel: 'provider-reported', reportedEffort: 'high',
+    model: 'person-selected',
+    reasoningEffort: 'medium',
+    aPersonChoseItAt: 42,
+    reportedModel: 'provider-reported',
+    reportedEffort: 'high',
   })
   expect(read.mock.calls).toEqual([['recorded-model']])
   expect(await models.whatItRunsOn('missing')).toBeNull()
@@ -49,8 +55,11 @@ it('binds both Promise operations to the same store and retains the plain five-f
   expect(await saved).toBeUndefined()
   expect(write.mock.calls).toEqual([['recorded-model', 'next-provider-report', null]])
   expect(store.whatItRunsOn('recorded-model')).toEqual({
-    model: 'person-selected', reasoningEffort: 'medium', aPersonChoseItAt: 42,
-    reportedModel: 'next-provider-report', reportedEffort: null,
+    model: 'person-selected',
+    reasoningEffort: 'medium',
+    aPersonChoseItAt: 42,
+    reportedModel: 'next-provider-report',
+    reportedEffort: null,
   })
   expect(now).not.toHaveBeenCalled()
 })
@@ -58,15 +67,22 @@ it('binds both Promise operations to the same store and retains the plain five-f
 it('rejects with the original synchronous read cause and performs a fresh next attempt without retry', async () => {
   const models = asyncSessionModels(store)
   const cause = new Error('fictional model read failed')
-  const read = vi.spyOn(store, 'whatItRunsOn').mockImplementationOnce(() => { throw cause })
+  const read = vi.spyOn(store, 'whatItRunsOn').mockImplementationOnce(() => {
+    throw cause
+  })
   let failed!: ReturnType<typeof models.whatItRunsOn>
-  expect(() => { failed = models.whatItRunsOn('recorded-model') }).not.toThrow()
+  expect(() => {
+    failed = models.whatItRunsOn('recorded-model')
+  }).not.toThrow()
   expect(failed).toBeInstanceOf(Promise)
   await expect(failed).rejects.toBe(cause)
   expect(read).toHaveBeenCalledTimes(1)
   expect(await models.whatItRunsOn('recorded-model')).toEqual({
-    model: 'person-selected', reasoningEffort: 'medium', aPersonChoseItAt: 42,
-    reportedModel: 'provider-reported', reportedEffort: 'high',
+    model: 'person-selected',
+    reasoningEffort: 'medium',
+    aPersonChoseItAt: 42,
+    reportedModel: 'provider-reported',
+    reportedEffort: 'high',
   })
   expect(read.mock.calls).toEqual([['recorded-model'], ['recorded-model']])
   expect(now).not.toHaveBeenCalled()
@@ -75,15 +91,22 @@ it('rejects with the original synchronous read cause and performs a fresh next a
 it('rejects with the original synchronous write cause and keeps the next attempt and other model fields', async () => {
   const models = asyncSessionModels(store)
   const cause = new Error('fictional model write failed')
-  const write = vi.spyOn(store, 'setReportedModel').mockImplementationOnce(() => { throw cause })
+  const write = vi.spyOn(store, 'setReportedModel').mockImplementationOnce(() => {
+    throw cause
+  })
   let failed!: ReturnType<typeof models.setReportedModel>
-  expect(() => { failed = models.setReportedModel('recorded-model', 'not-written', 'low') }).not.toThrow()
+  expect(() => {
+    failed = models.setReportedModel('recorded-model', 'not-written', 'low')
+  }).not.toThrow()
   expect(failed).toBeInstanceOf(Promise)
   await expect(failed).rejects.toBe(cause)
   expect(write).toHaveBeenCalledTimes(1)
   expect(store.whatItRunsOn('recorded-model')).toEqual({
-    model: 'person-selected', reasoningEffort: 'medium', aPersonChoseItAt: 42,
-    reportedModel: 'provider-reported', reportedEffort: 'high',
+    model: 'person-selected',
+    reasoningEffort: 'medium',
+    aPersonChoseItAt: 42,
+    reportedModel: 'provider-reported',
+    reportedEffort: 'high',
   })
   await models.setReportedModel('recorded-model', 'next-provider-report', null)
   expect(write.mock.calls).toEqual([
@@ -91,8 +114,11 @@ it('rejects with the original synchronous write cause and keeps the next attempt
     ['recorded-model', 'next-provider-report', null],
   ])
   expect(store.whatItRunsOn('recorded-model')).toEqual({
-    model: 'person-selected', reasoningEffort: 'medium', aPersonChoseItAt: 42,
-    reportedModel: 'next-provider-report', reportedEffort: null,
+    model: 'person-selected',
+    reasoningEffort: 'medium',
+    aPersonChoseItAt: 42,
+    reportedModel: 'next-provider-report',
+    reportedEffort: null,
   })
   expect(now).not.toHaveBeenCalled()
 })

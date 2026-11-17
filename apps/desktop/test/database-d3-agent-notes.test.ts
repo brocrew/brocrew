@@ -79,12 +79,7 @@ describe('agent notes through the async database interface', () => {
       unread: true,
     })
     expect(await notes.undoOwnNotes('notes-agent', { expectedVersion: 1 }, person, 102)).toBeNull()
-    const restored = await notes.undoOwnNotes(
-      'notes-agent',
-      { expectedVersion: 2 },
-      person,
-      103,
-    )
+    const restored = await notes.undoOwnNotes('notes-agent', { expectedVersion: 2 }, person, 103)
     expect(restored).toMatchObject({ version: 3, text: 'First', restoredFromVersion: 1 })
     expect(await notes.currentOwnNotesOf('notes-agent')).toEqual({
       profile: 'notes-agent',

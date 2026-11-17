@@ -60,5 +60,9 @@ export interface AgentMethods {
     by: ActedBy,
   ): Promise<boolean>
   methodChange(profile: string, id: string): Promise<MethodChangeRecord | null>
-  methodChanges(profile: string, offset?: number, limit?: number): Promise<readonly MethodChangeRecord[]>
+  methodChanges(
+    profile: string,
+    offset?: number,
+    limit?: number,
+  ): Promise<readonly MethodChangeRecord[]>
 }
