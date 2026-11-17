@@ -59,6 +59,22 @@ describe('provider rows join the same order as acknowledged work publications', 
     await new Promise<void>((resolve) => setImmediate(resolve))
   }
 
+  function traceProviderAndTerminal(conversation: string) {
+    const trace: string[] = []
+    const append = world.store.append.bind(world.store)
+    const terminate = world.store.terminate.bind(world.store)
+    vi.spyOn(world.store, 'append').mockImplementation((...args) => {
+      if (args[0] === conversation && (args[2].type === 'turn' || args[2].type === 'error'))
+        trace.push(args[2].type)
+      return append(...args)
+    })
+    vi.spyOn(world.store, 'terminate').mockImplementation((...args) => {
+      if (args[0] === conversation) trace.push('terminate')
+      return terminate(...args)
+    })
+    return trace
+  }
+
   it('does not record or publish a provider ending ahead of an unacknowledged title', async () => {
     const turn = await startHeldTurn()
     const held = holdOrdinaryReceipt()
@@ -170,6 +186,138 @@ describe('provider rows join the same order as acknowledged work publications', 
       turn.release()
       held.ack.release()
       await Promise.allSettled([updating, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
+  it('finishes an admitted provider frame before local Close records its terminal state', async () => {
+    const other = world.host(1)
+    const conversation = await world.open(other, 'other')
+    const turn = await startHeldTurn(other, conversation, 'other')
+    const held = holdOrdinaryReceipt()
+    const trace = traceProviderAndTerminal(conversation)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const providerClose = vi.spyOn(world.handles.get('other')!, 'close')
+    const updating = update()
+    let closing: Promise<void> | undefined
+    let closed = false
+    try {
+      await held.entered.promise
+      await releaseProviderTurn(turn, 'other')
+      closing = other.close(conversation, world.window).then(() => { closed = true })
+      await vi.waitFor(() => expect(warning.mock.calls.some(([line]) =>
+        String(line).includes(`runtime session ${conversation} did not drain within 1ms`))).toBe(true))
+      expect(providerClose).toHaveBeenCalledOnce()
+      expect(trace).toEqual([])
+      expect(closed).toBe(false)
+      held.ack.release()
+      await Promise.all([updating, closing])
+      expect(trace).toEqual(['turn', 'terminate'])
+      expect(world.ledger(conversation).filter((row) => row.type === 'turn')).toMatchObject([
+        { type: 'turn', state: 'completed' },
+      ])
+      expect(closed).toBe(true)
+      expect(world.db.open).toBe(true)
+    } finally {
+      turn.release()
+      held.ack.release()
+      await Promise.allSettled([updating, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
+  it('joins an already-admitted stream failure before local Close records its terminal state', async () => {
+    const other = world.host(1)
+    const conversation = await world.open(other, 'other')
+    const turn = world.gate()
+    const failed = world.gate()
+    world.turnWait = turn.promise.then(() => {
+      failed.release()
+      throw new Error('fictional admitted stream failure')
+    })
+    await other.send(conversation, 'Reach the controlled stream failure.', world.window)
+    await vi.waitFor(() => expect(world.handles.get('other')?.status()).toBe('working'))
+    const held = holdOrdinaryReceipt()
+    const trace = traceProviderAndTerminal(conversation)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const providerClose = vi.spyOn(world.handles.get('other')!, 'close')
+    const updating = update()
+    let closing: Promise<void> | undefined
+    try {
+      await held.entered.promise
+      world.turnWait = null
+      turn.release()
+      await failed.promise
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      closing = other.close(conversation, world.window)
+      await vi.waitFor(() => expect(warning.mock.calls.some(([line]) =>
+        String(line).includes(`runtime session ${conversation} did not drain within 1ms`))).toBe(true))
+      expect(providerClose).toHaveBeenCalledOnce()
+      expect(trace).toEqual([])
+      held.ack.release()
+      await Promise.all([updating, closing])
+      expect(trace).toEqual(['error', 'terminate'])
+      expect(world.ledger(conversation).filter((row) => row.type === 'error')).toMatchObject([
+        { type: 'error', fatal: true, message: 'event stream failed: fictional admitted stream failure' },
+      ])
+    } finally {
+      turn.release()
+      held.ack.release()
+      await Promise.allSettled([updating, ...(closing === undefined ? [] : [closing])])
+    }
+  })
+
+  it('releases frame ownership after a sink failure so its fatal frame and teardown can finish', async () => {
+    const turn = await startHeldTurn()
+    const send = world.window.send.bind(world.window)
+    let refused = false
+    vi.spyOn(world.window, 'send').mockImplementation((row) => {
+      if (row.sessionId === owner && row.event.type === 'turn' && !refused) {
+        refused = true
+        throw new Error('fictional provider publication failure')
+      }
+      send(row)
+    })
+    await releaseProviderTurn(turn)
+    await vi.waitFor(() => expect(world.ledger(owner).some((row) =>
+      row.type === 'error' && row.fatal === true &&
+      row.message === 'event stream failed: fictional provider publication failure')).toBe(true))
+    await host.close(owner, world.window)
+    expect(refused).toBe(true)
+    expect(world.ledger(owner).filter((row) => row.type === 'turn')).toHaveLength(1)
+    expect(world.store.recordedOne(owner)?.status).toBe('errored')
+  })
+
+  it('does not admit a late stream failure into the resumed life after local Close finished', async () => {
+    const other = world.host(1)
+    const conversation = await world.open(other, 'other')
+    const turn = world.gate()
+    const failed = world.gate()
+    world.turnWait = turn.promise.then(() => {
+      failed.release()
+      throw new Error('fictional late stream failure')
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await other.send(conversation, 'Keep the old iterator behind its gate.', world.window)
+    await vi.waitFor(() => expect(world.handles.get('other')?.status()).toBe('working'))
+    try {
+      await other.close(conversation, world.window)
+      world.turnWait = null
+      await other.resumeSession(conversation, world.window)
+      const before = world.window.messages.length
+      turn.release()
+      await failed.promise
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await world.database.completions.drain()
+      expect(world.ledger(conversation).some((row) => row.type === 'error' &&
+        row.message.includes('fictional late stream failure'))).toBe(false)
+      expect(world.window.messages.slice(before).some((row) => row.sessionId === conversation &&
+        row.event.type === 'error' && row.event.message.includes('fictional late stream failure'))).toBe(false)
+      await other.send(conversation, 'The resumed life still records its own work.', world.window)
+      await vi.waitFor(() => expect(world.ledger(conversation).some((row) =>
+        row.type === 'turn' && row.state === 'completed')).toBe(true))
+      const ordinals = world.store.events(conversation).map((row) => row.ordinal)
+      expect(new Set(ordinals).size).toBe(ordinals.length)
+    } finally {
+      turn.release()
     }
   })
 })
