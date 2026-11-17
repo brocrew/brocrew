@@ -38078,7 +38078,7 @@ export class RuntimeHost implements LiveHost {
    * exactly as the sweep has since 046.
    */
   exportSession(said: ExportAsked): Promise<ExportedSession> {
-    return this.ownWorkCommand(() => this.exportSessionOwned(said))
+    return this.ownReadCommand(() => this.exportSessionOwned(said))
   }
 
   private async exportSessionOwned(said: ExportAsked): Promise<ExportedSession> {
@@ -40927,6 +40927,20 @@ export class RuntimeHost implements LiveHost {
   private quitRecorded = false
 
   private closingAll: Promise<void> | undefined
+
+  private ownReadCommand<T>(read: () => Promise<T>): Promise<T> {
+    let outcome!: PromiseSettledResult<T>
+    return this.ownWorkCommand(async () => {
+      try {
+        outcome = { status: 'fulfilled', value: await read() }
+      } catch (reason) {
+        outcome = { status: 'rejected', reason }
+      }
+    }).then(() => {
+      if (outcome.status === 'rejected') throw outcome.reason
+      return outcome.value
+    })
+  }
 
   private ownWorkCommand<T>(run: () => Promise<T>): Promise<T> {
     if (this.launches.closed)
