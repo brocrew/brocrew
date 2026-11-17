@@ -38,6 +38,7 @@ export type {
 } from './work'
 export type { RecordedMcpApproval, RecordMcpTakeDownInput, RecordedMcpTakeDown } from './work'
 export type {
+  EventTrimResult,
   PluginStateLocation,
   PluginInstallationSnapshot,
   InstalledPluginDescriptor,

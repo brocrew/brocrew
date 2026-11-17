@@ -10,7 +10,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { inspectCompaction } from '../src/main/db/workspace-compaction'
-import { eventTrimWriter, type EventTrimResult } from '../src/main/db/event-retention'
+import { eventTrimWriter } from '../src/main/database/sqlite/lifecycle/event-retention'
+import type { EventTrimResult } from '../src/main/database'
 import {
   committedChangesOf,
   type Committed,
@@ -102,7 +103,7 @@ describe('the recovery copy is checked off the main thread', () => {
     bundle = await bundleAWorker('src/main/recovery-verify.worker.ts', folder, 'verify.cjs')
     checkBundle = await bundleAWorker('src/main/recovery/copy-check.ts', folder, 'check.cjs')
     storageBundle = await bundleAWorker('src/main/storage.worker.ts', folder, 'storage.cjs')
-    trimBundle = await bundleAWorker('src/main/db/event-retention.ts', folder, 'trim.cjs')
+    trimBundle = await bundleAWorker('src/main/database/sqlite/lifecycle/event-retention.ts', folder, 'trim.cjs')
   }, 120_000)
   afterAll(() => {
     rmSync(folder, { recursive: true, force: true })

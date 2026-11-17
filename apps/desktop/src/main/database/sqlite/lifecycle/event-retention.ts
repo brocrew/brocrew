@@ -1,29 +1,16 @@
+import type { EventTrimResult } from '../../lifecycle'
 import Database from 'better-sqlite3'
 import { setTimeout as pause } from 'node:timers/promises'
 import { eventRetentionRowsSQL } from './event-retention-policy'
 import type { AppDatabase } from './connection'
-import { committedChangesOf } from '../database/sqlite/lifecycle/committed-changes'
+import { committedChangesOf } from './committed-changes'
 
 const KEEP_DAYS = 3
 const BATCH_ROWS = 200
 const ROWS_PER_SWEEP = 100_000
 const BETWEEN_BATCHES_MS = 100
 
-export interface EventTrimResult {
-  readonly removed: number
-  readonly batches: number
-  readonly longestBatchMs: number
-  readonly longestSelectionMs: number
-  readonly largestCandidateListRows: number
-  readonly peakHeapBytes: number
-  readonly longestCheckpointMs: number
-  readonly incrementalSteps: number
-  readonly reclaimedPages: number
-  readonly longestIncrementalLockMs: number
-  readonly budgetReached: boolean
-  readonly interrupted: boolean
-  readonly deferredConversations: number
-}
+export type { EventTrimResult } from '../../lifecycle'
 
 export interface EventTrimBatch {
   readonly session: string
