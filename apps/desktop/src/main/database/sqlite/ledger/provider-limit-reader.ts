@@ -12,7 +12,7 @@ import {
   type ProviderTakingWork,
 } from '../../../../shared/provider-limit'
 import { FOLD_TERM } from '../../../db/fold-index'
-import { providerWallsWatched, watchProviderWalls } from '../../../db/provider-wall-watch'
+import { providerWallsWatched, watchProviderWalls } from '../lifecycle/provider-wall-watch'
 
 /** Times named read phases without receiving their SQL arguments or row contents. */
 export interface SessionReadPhases {

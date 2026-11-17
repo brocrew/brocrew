@@ -1,7 +1,8 @@
 import type { Worker } from 'node:worker_threads'
-import { eventTrimWriter, type EventTrimBatch, type EventTrimResult } from '../db/event-retention'
+import { eventTrimWriter, type EventTrimBatch } from '../database/sqlite/lifecycle/event-retention'
+import type { EventTrimResult } from '../database'
 import type { AppDatabase } from '../db/connection'
-import { incrementallyCompact } from '../db/compact'
+import { incrementallyCompact } from '../database/sqlite/lifecycle/compact'
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000
 const CATCH_UP_AFTER_MS = 60 * 1000

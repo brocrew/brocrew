@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { inspectCompaction, writeCompactedWorkspace } from '../src/main/db/workspace-compaction'
-import { incrementallyCompact } from '../src/main/db/compact'
+import { incrementallyCompact } from '../src/main/database/sqlite/lifecycle/compact'
 
 /**
  * Migration `0004` · **Claude's stream fragments go, and what stays is renumbered** — landing

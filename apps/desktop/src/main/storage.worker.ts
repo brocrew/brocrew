@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { trimOldEvents, type EventTrimWrite } from './db/event-retention'
+import { trimOldEvents, type EventTrimWrite } from './database/sqlite/lifecycle/event-retention'
 import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
 import {
   StorageEngine,
