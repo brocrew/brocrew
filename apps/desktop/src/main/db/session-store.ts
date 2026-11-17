@@ -1,17 +1,15 @@
 import { createLedgerHistoryRead } from '../database/sqlite/ledger/history'
 import type { LedgerWindow, LedgerWindowQuery } from '../database/ledger'
-import { createSqliteIdentityPreferences } from '../database/sqlite/agents/identity-preferences'
+import { createSqliteIdentityDirectory } from '../database/sqlite/agents/identity-directory'
 import type {
   ProviderSettingsStore,
   SessionModelsStore,
   ExternalMcpStore,
   IdentityPreferencesStore,
+  IdentityDirectoryStore,
 } from '../database/sqlite/agents/store-operations'
 import { createSqliteProviderSettings } from '../database/sqlite/agents/provider-settings'
-import {
-  createSqliteIdentityStatements,
-  type IdentityRow,
-} from '../database/sqlite/agents/identity-statements'
+import { createSqliteIdentityStatements } from '../database/sqlite/agents/identity-statements'
 import { createSqliteMcpServers } from '../database/sqlite/agents/mcp-servers'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createSqliteCatalogueRead } from '../database/sqlite/ledger/catalogue'
@@ -72,7 +70,6 @@ import type {
   WorkerRegisteredEvent,
 } from '../../shared/conversation-events'
 import type { MoveReceipt } from '../../shared/move-contracts'
-import { parseProvider } from './session-store-parts/model-choice-storage'
 export { parseModelChoice, modelChoiceWritten } from './session-store-parts/model-choice-storage'
 import { createHumanAnswerReader } from './human-answer-reader'
 import { createThreadLeadReader, type ThreadLeadRow } from './thread-lead-reader'
@@ -129,15 +126,7 @@ import {
 } from '@brobot2/runtime'
 import type { Provider, SessionStatus, TurnEnding } from '@brobot2/shared'
 import {
-  CAPABILITY_FIELDS,
-  DEFAULT_CAPABILITIES,
   MAX_CAPABILITY_COUNT,
-  capabilityField,
-  type CapabilityEdit,
-  type CapabilityField,
-  type CapabilityKey,
-  type CapabilityOrigins,
-  type ProfileCapabilities,
 } from '../../shared/capabilities'
 import { AN_ANSWER_HELD_THEN_LOST, theAnswerItCarries } from '../../shared/tasks'
 import { workEdge, type SpawnEdge, type WorkEdge } from '../../shared/who-called-whom'
@@ -146,17 +135,11 @@ import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../shared/p
 import { createProviderLimitReader, type SessionReadPhases } from './provider-limit-reader'
 export type { SessionReadPhases } from './provider-limit-reader'
 import { NONE_STARTED } from '../../shared/agent-roster'
-import type { IdentityHistory, StartedOn } from '../../shared/agent-roster'
 import type { ChildDescent } from '../adopt/discover-sessions'
 import type {
-  AgentIdentity,
-  AgentIdentityName,
-  IdentityCreator,
-  NewAgent,
   LedgerStatus,
 } from '../../shared/runtime-ipc'
-import { DEFAULT_PROFILE_ID, seededProviderFor, theMessagesOf } from '../../shared/runtime-ipc'
-import { aNameForANewAgent } from '../../shared/human-names'
+import { theMessagesOf } from '../../shared/runtime-ipc'
 import { NORMALIZER_VERSION, PRE_CONTRACT_NORMALIZER_VERSION } from '../archive/normalizer'
 import {
   conversationTree,
@@ -211,8 +194,6 @@ import {
   ROOTS_SCOPE,
   agentIdentityRowId,
   foldProfileName,
-  identityCreatorColumn,
-  readIdentityCreator,
 } from './identity'
 import { newEventId, newResourceId, newTurnId, newWorkId } from './ids'
 import {
@@ -638,7 +619,8 @@ export interface SessionStore
     ProviderSettingsStore,
     SessionModelsStore,
     ExternalMcpStore,
-    IdentityPreferencesStore {
+    IdentityPreferencesStore,
+    IdentityDirectoryStore {
   /** Indexed candidate pages; the caller folds owners within its turn-block budget. */
   turnBlockCandidates(
     giver: string,
@@ -664,25 +646,6 @@ export interface SessionStore
   ): boolean
   aLaunchWentUnnamed(sessionId: string): boolean
   adopt(record: AdoptedSessionRecord): void
-  identityOf(sessionId: string): {
-    profileSlug: string
-  } | null
-  capabilitiesOf(profileSlug: string): ProfileCapabilities | null
-  agentIdentities(): readonly AgentIdentity[]
-  /** The naming columns of one identity, without capabilities or grants. */
-  agentIdentityNameById(id: string): AgentIdentityName | null
-  reconciliationNames(
-    conversations: readonly string[],
-  ): readonly (AgentIdentityName & { conversation: string })[]
-  createAgentIdentity(
-    said: NewAgent,
-    broughtIntoBeingBy: IdentityCreator | null,
-  ): AgentIdentity | null
-  setCapabilities(
-    profileSlug: string,
-    edit: CapabilityEdit,
-    externalMcpServerIds?: readonly string[],
-  ): boolean
   ownInstructionsOf(profileSlug: string): OwnInstructions
   configuredLayerFor(profileSlug: string): string | null
   writeOwnInstructions(said: OwnInstructionsWrite, at: number): OwnInstructionsVersion | null
@@ -728,16 +691,6 @@ export interface SessionStore
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
   /** Whether a request by this id was ever made, waiting or settled. */
   mcpServerRequestWasMade(requestId: string): boolean
-  conversationsPerIdentity(): readonly IdentityHistory[]
-  removeAgentIdentity(profileSlug: string): boolean
-  spawnPolicy(): { spawningEnabled: boolean }
-  /** Throw the switch. Nothing running is stopped — see {@link appPolicy}. */
-  setSpawningEnabled(enabled: boolean): void
-  defaultApprovalModeChosen(): boolean
-  defaultApprovalMode(): 'ask' | 'auto'
-  setDefaultApprovalMode(mode: 'ask' | 'auto'): void
-  parentOf(sessionId: string): string | null
-  ancestorsOf(sessionId: string): readonly string[]
   refreshAdopted(sessionId: string, updatedAt: number, child?: ChildDescent): boolean
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
@@ -1411,31 +1364,6 @@ export interface RecordedTurn {
 
 type TurnEndReason = TurnEnding
 
-function parseBound(stored: number | null, fallback: number): number {
-  if (stored === null) return fallback
-  return Number.isInteger(stored) && stored >= 0 ? stored : 0
-}
-
-interface CapabilityRow {
-  max_depth: number | null
-  can_message: string | null
-  can_assign_work: string | null
-  can_create_agents: string | null
-  can_write_rules: string | null
-}
-
-function parseChoice<K extends ChoiceKey>(key: K, stored: string | null): ProfileCapabilities[K] {
-  const field = capabilityField(key) as unknown as CapabilityField<K>
-  if (stored === null) return field.ruled
-  const words: readonly string[] = field.vocabulary ?? []
-  return words.includes(stored) ? (stored as ProfileCapabilities[K]) : field.narrowest
-}
-
-
-type ChoiceKey = {
-  [K in CapabilityKey]: ProfileCapabilities[K] extends string ? K : never
-}[CapabilityKey]
-
 /** How many of a conversation's newest turns are read to learn when a person last wrote. */
 export const PERSON_LAST_WROTE_WITHIN_TURNS = 200
 
@@ -1482,7 +1410,6 @@ export function createSessionStore(
   const ownNotesStore = createOwnNotesStore(connection)
   const methodChangeStore = createMethodChangeStore(connection, now)
   const memoryRecoveryStore = createMemoryRecoveryStore(connection, now)
-  let reconciliationNames: AppStatement | undefined
   const ledgerWrites = ledgerWritesFor(connection)
   db = withOptionalIndexes(db)
 
@@ -1512,108 +1439,20 @@ export function createSessionStore(
     () => spawnSql().identityNameById,
   )
 
-  const readCapabilities = (rowId: string): ProfileCapabilities | null => {
-    const row = spawnSql().readCapabilities.get(rowId) as CapabilityRow | undefined
-    if (row === undefined) return null
-    return {
-      maxDepth: parseBound(row.max_depth, DEFAULT_CAPABILITIES.maxDepth),
-      canMessage: parseChoice('canMessage', row.can_message),
-      canAssignWork: parseChoice('canAssignWork', row.can_assign_work),
-      canCreateAgents: parseChoice('canCreateAgents', row.can_create_agents),
-      canWriteRules: parseChoice('canWriteRules', row.can_write_rules),
-    }
-  }
-
-  const identityFrom = (row: IdentityRow): AgentIdentity => {
-    const capabilities = readCapabilities(row.id) ?? DEFAULT_CAPABILITIES
-    const chosen = Object.fromEntries(
-      CAPABILITY_FIELDS.map((field) => [
-        field.key,
-        row[field.column] === null ? 'default' : 'chosen',
-      ]),
-    ) as CapabilityOrigins
-    return {
-      id: row.id,
-      slug: row.slug,
-      displayName: row.display_name,
-      createdAt: row.created_at,
-      createdBy: readIdentityCreator(row.created_by),
-      capabilities,
-      chosen,
-      provider: parseProvider(row.provider),
-      externalMcpServerIds: externalMcpStore.grantedServerIds(row.id),
-    }
-  }
-
-  type SaidAtCreation = {
-    displayName: string | null
-    provider: Provider | null
-  }
-
-  const nameForANewIdentity = (profileSlug: string): string | null => {
-    const folded = foldProfileName(profileSlug)
-    if (folded === DEFAULT_PROFILE_ID) return null
-    if (spawnSql().identityBySlug.get(folded) !== undefined) return null
-    const rows = spawnSql().namesInUse.all() as { slug: string; displayName: string | null }[]
-    const taken: string[] = []
-    for (const row of rows) {
-      taken.push(row.slug)
-      if (row.displayName !== null) taken.push(row.displayName)
-    }
-    return aNameForANewAgent(taken, random)
-  }
-
-  const writeIdentityRow = (
-    profileSlug: string,
-    at: number,
-    said: SaidAtCreation,
-    broughtIntoBeingBy: IdentityCreator | null,
-  ): void => {
-    spawnSql().ensureIdentityRow.run(
-      agentIdentityRowId(profileSlug),
-      foldProfileName(profileSlug),
-      said.displayName,
-      said.provider,
-      at,
-      broughtIntoBeingBy === null ? null : identityCreatorColumn(broughtIntoBeingBy),
-    )
-  }
-
-  const identityPreferences = createSqliteIdentityPreferences(db, spawnSql, blankToNull)
-
-  const createAgentIdentityTx = db.transaction(
-    (
-      said: NewAgent,
-      at: number,
-      broughtIntoBeingBy: IdentityCreator | null,
-    ): AgentIdentity | null => {
-      const slug = foldProfileName(said.slug)
-      if (spawnSql().identityBySlug.get(slug) !== undefined) return null
-      writeIdentityRow(
-        slug,
-        at,
-        {
-          displayName: blankToNull(said.displayName) ?? nameForANewIdentity(slug),
-          provider: said.provider,
-        },
-        broughtIntoBeingBy,
-      )
-      return identityFrom(spawnSql().identityBySlug.get(slug) as IdentityRow)
-    },
+  const {
+    operations: identityDirectory,
+    preferences: identityPreferences,
+    identityRowFor,
+  } = createSqliteIdentityDirectory(
+    db,
+    spawnSql,
+    externalMcpStore,
+    methodChangeStore,
+    memoryRecoveryStore,
+    now,
+    random,
+    blankToNull,
   )
-
-  const identityRowFor = (profileSlug: string, at: number): string => {
-    writeIdentityRow(
-      profileSlug,
-      at,
-      {
-        displayName: nameForANewIdentity(profileSlug),
-        provider: seededProviderFor(profileSlug),
-      },
-      { by: 'this-app' },
-    )
-    return agentIdentityRowId(profileSlug)
-  }
   const insertAdopted = db.prepare(
     `INSERT INTO provider_session (id, provider, external_ref, cwd, status, approval_mode, profile_id, created_at, updated_at, adopted_at, child_descent)
      VALUES (?, ?, ?, ?, 'ended', NULL, ?, ?, ?, ?, ?)`,
@@ -4565,15 +4404,9 @@ export function createSessionStore(
       return selectALaunchUnnamed.get(sessionId) !== undefined
     },
 
-    identityOf(sessionId) {
-      const row = spawnSql().identityOfSession.get(sessionId) as
-        { profile_slug: string } | undefined
-      return row === undefined ? null : { profileSlug: row.profile_slug }
-    },
+    identityOf: identityDirectory.identityOf,
 
-    capabilitiesOf(profileSlug) {
-      return readCapabilities(agentIdentityRowId(profileSlug))
-    },
+    capabilitiesOf: identityDirectory.capabilitiesOf,
 
     ownInstructionsOf: knowledgeHistory.ownInstructionsOf,
     configuredLayerFor: knowledgeHistory.configuredLayerFor,
@@ -4636,123 +4469,35 @@ export function createSessionStore(
       return mcpServerRequestWasMade(requestId)
     },
 
-    agentIdentityNameById(id) {
-      return (spawnSql().identityNameById.get(id) as AgentIdentityName | undefined) ?? null
-    },
-    agentIdentities() {
-      return (spawnSql().listIdentities.all() as IdentityRow[]).map(identityFrom)
-    },
-    reconciliationNames(conversations) {
-      if (conversations.length === 0) return []
-      reconciliationNames ??= db.prepare(
-        `SELECT s.id AS conversation, identity.id, identity.slug,
-                identity.display_name AS displayName
-           FROM provider_session s
-           JOIN agent_identity identity ON identity.id = s.agent_identity_id
-          WHERE s.id IN (SELECT value FROM json_each(?))`,
-      )
-      return reconciliationNames.all(JSON.stringify(conversations)) as (AgentIdentityName & {
-        conversation: string
-      })[]
-    },
-    createAgentIdentity(said, broughtIntoBeingBy) {
-      return createAgentIdentityTx(said, now(), broughtIntoBeingBy)
-    },
+    agentIdentityNameById: identityDirectory.agentIdentityNameById,
+    agentIdentities: identityDirectory.agentIdentities,
+    reconciliationNames: identityDirectory.reconciliationNames,
+    createAgentIdentity: identityDirectory.createAgentIdentity,
     ...identityPreferences,
 
     ...providerSettings,
 
-    conversationsPerIdentity() {
-      const rows = spawnSql().conversationsPerIdentity.all() as {
-        identity: string
-        provider: string
-        conversations: number
-        started: number
-      }[]
-      const byIdentity = new Map<string, { conversations: number; startedOn: StartedOn }>()
-      for (const row of rows) {
-        const was = byIdentity.get(row.identity) ?? { conversations: 0, startedOn: NONE_STARTED }
-        const provider = parseProvider(row.provider)
-        byIdentity.set(row.identity, {
-          conversations: was.conversations + row.conversations,
-          startedOn:
-            provider === null
-              ? was.startedOn
-              : { ...was.startedOn, [provider]: was.startedOn[provider] + row.started },
-        })
-      }
-      return [...byIdentity].map(([identityId, one]) => ({ identityId, ...one }))
-    },
+    conversationsPerIdentity: identityDirectory.conversationsPerIdentity,
 
-    removeAgentIdentity(profileSlug) {
-      return db.transaction(() => {
-        const rowId = agentIdentityRowId(profileSlug)
-        if (methodChangeStore.hasPending(rowId) || memoryRecoveryStore.hasPending(rowId))
-          return false
-        return spawnSql().deleteIdentity.run(rowId).changes > 0
-      })()
-    },
+    removeAgentIdentity: identityDirectory.removeAgentIdentity,
 
     ...externalMcpStore.operations,
 
-    setCapabilities(profileSlug, edit, externalMcpServerIds) {
-      const rowId = agentIdentityRowId(profileSlug)
-      const row = spawnSql().readCapabilities.get(rowId) as CapabilityRow | undefined
-      if (row === undefined) return false
-      const written: Record<CapabilityKey, string | number | null> = {
-        maxDepth: edit.maxDepth === undefined ? row.max_depth : edit.maxDepth,
-        canMessage: edit.canMessage === undefined ? row.can_message : edit.canMessage,
-        canAssignWork: edit.canAssignWork === undefined ? row.can_assign_work : edit.canAssignWork,
-        canCreateAgents:
-          edit.canCreateAgents === undefined ? row.can_create_agents : edit.canCreateAgents,
-        canWriteRules: edit.canWriteRules === undefined ? row.can_write_rules : edit.canWriteRules,
-      }
-      db.transaction(() => {
-        spawnSql().writeCapabilities.run(
-          ...CAPABILITY_FIELDS.map((field) => written[field.key]),
-          rowId,
-        )
-        if (externalMcpServerIds === undefined) return
-        externalMcpStore.replaceGrants(profileSlug, externalMcpServerIds)
-      })()
-      return true
-    },
+    setCapabilities: identityDirectory.setCapabilities,
 
-    spawnPolicy() {
-      const row = spawnSql().readPolicy.get() as { spawning_enabled: number } | undefined
-      return { spawningEnabled: row !== undefined && row.spawning_enabled === 1 }
-    },
+    spawnPolicy: identityDirectory.spawnPolicy,
 
-    setSpawningEnabled(enabled) {
-      spawnSql().writePolicy.run(enabled ? 1 : 0, now())
-    },
+    setSpawningEnabled: identityDirectory.setSpawningEnabled,
 
-    defaultApprovalModeChosen() {
-      const row = spawnSql().readApprovalDefault.get() as
-        { default_approval_mode: string | null } | undefined
-      return row?.default_approval_mode === 'ask' || row?.default_approval_mode === 'auto'
-    },
+    defaultApprovalModeChosen: identityDirectory.defaultApprovalModeChosen,
 
-    defaultApprovalMode() {
-      const row = spawnSql().readApprovalDefault.get() as
-        { default_approval_mode: string | null } | undefined
-      return row?.default_approval_mode === 'auto' ? 'auto' : 'ask'
-    },
+    defaultApprovalMode: identityDirectory.defaultApprovalMode,
 
-    setDefaultApprovalMode(mode) {
-      spawnSql().writeApprovalDefault.run(mode)
-    },
+    setDefaultApprovalMode: identityDirectory.setDefaultApprovalMode,
 
-    parentOf(sessionId) {
-      const row = spawnSql().readParent.get(sessionId) as
-        { parent_session_id: string | null } | undefined
-      return row?.parent_session_id ?? null
-    },
+    parentOf: identityDirectory.parentOf,
 
-    ancestorsOf(sessionId) {
-      const rows = spawnSql().ancestors.all(sessionId, sessionId) as { id: string }[]
-      return rows.map((row) => row.id)
-    },
+    ancestorsOf: identityDirectory.ancestorsOf,
 
     adopt(record) {
       adoptTx(record, now())
