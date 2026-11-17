@@ -27,15 +27,8 @@ import {
   type ScheduleEvidence,
 } from '../schedule-evidence'
 
-/** One repeating run and the start owed before its nominal minute. */
-export interface RunOwed {
-  readonly job: string
-  readonly making: string
-  readonly runAt: number
-  readonly startAt: number
-  /** Consecutive starts left unanswered by the provider, including this one. */
-  readonly unanswered: number
-}
+import type { RunOwed } from '../../database/workspace'
+export type { RunOwed } from '../../database/workspace'
 
 /** Starts, runs and notices derived from one conversation's current plan. */
 export interface OwedToItsJobs {

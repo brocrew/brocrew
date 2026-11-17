@@ -5,7 +5,7 @@ import {
   type ProviderConnection,
 } from '@brobot2/shared'
 import type { ProviderConnections } from '../../workspace'
-import type { AppDatabase } from '../../../db/connection'
+import type { AppDatabase } from '../lifecycle/connection'
 
 interface ConnectionRow {
   id: string
