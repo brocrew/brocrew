@@ -53,7 +53,7 @@ describe.each(['claude', 'codex'] as const)('%s child transcript framing', (prov
     'crlf',
     'cap-at-lf',
     'cap-in-record',
-  ])('keeps native record order and diagnostics for %s', (ending) => {
+  ])('keeps native record order and diagnostics for %s', async (ending) => {
     const first = frame('first')
     const second = frame('second')
     let raw = `${first}\n${second}`
@@ -101,7 +101,7 @@ describe.each(['claude', 'codex'] as const)('%s child transcript framing', (prov
       home: () => home,
       pathForChild: () => path,
     }
-    const result = provider === 'claude' ? claudeChild(request) : codexChild(request)
+    const result = await (provider === 'claude' ? claudeChild(request) : codexChild(request))
     expect(result.ok).toBe(true)
     if (!result.ok) throw new Error('Expected a readable synthetic child transcript')
     expect(result.entries).toEqual(words.map((text) => ({ type: 'assistant_message', text })))

@@ -1,3 +1,4 @@
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { expect, it, vi } from 'vitest'
@@ -141,7 +142,7 @@ it('owns state and file marks through superseding notices, partial failures, del
         brief: null,
         close: false,
         resources: [],
-      })
+      }, { ownerId: agentCallerId(id) })
       .then((result) => {
         expect(result).toMatchObject({ ok: true })
         changed = true

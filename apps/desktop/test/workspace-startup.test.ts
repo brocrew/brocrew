@@ -13,6 +13,8 @@ import { ExistingWorkspace, WorkspaceUnavailable } from '../src/main/workspace-s
 import { createRecoveryService, inspect } from '../src/main/recovery/coordinator'
 import { nodeFs as recoveryFiles } from '../src/main/recovery/files'
 import { openDatabase } from '../src/main/db/connection'
+import { prepareSqliteWorkspace } from '../src/main/database/sqlite/lifecycle/workspace-startup'
+import { createSqliteRecoveryEvidence } from '../src/main/database/sqlite/evidence/recovery'
 import { themeRoots } from '../src/main/themes/state'
 import { ThemeStore } from '../src/main/themes/store'
 import {
@@ -110,8 +112,10 @@ async function startup(
   const begin = index.indexOf(
     "      let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')",
   )
-  const endLine = '      host = await createRuntimeHost(initDatabase())\n      finishStartupPhase()'
-  const end = index.indexOf(endLine, begin) + endLine.length
+  const hostStarted = index.indexOf('      host = await createRuntimeHost(initDatabase())', begin)
+  const end = index.indexOf('\n      registerIpc(host, localZone)', hostStarted)
+  expect(hostStarted).toBeGreaterThan(begin)
+  expect(end).toBeGreaterThan(hostStarted)
   expect(begin).toBeGreaterThan(0)
   const context = {
     pluginStartupTrace: trace,
@@ -130,6 +134,7 @@ async function startup(
     resolveMigrationsFolder: () => migrations,
     ownershipFrom: () => ({ ask: async () => 'unknown' }),
     createRecoveryService,
+    createSqliteRecoveryEvidence,
     compactDataBeforeOpen: async () => workspaceStartup(fake)?.assertDatabase(),
     withRecoveryWork: <T>(work: () => Promise<T>) => work(),
     recoveryCopyVerifier: { verify: checkTheCopyHere, stop: async () => {} },
@@ -341,9 +346,9 @@ it('main passes the must-exist option into SQLite when the database disappears a
     workspaceStartup,
     join,
     resolveMigrationsFolder: () => migrations,
-    openDatabase: (file: string, options?: { fileMustExist: boolean }) => {
-      rmSync(file)
-      const db = openDatabase(file, options)
+    prepareSqliteWorkspace: (...args: Parameters<typeof prepareSqliteWorkspace>) => {
+      rmSync(args[0].file)
+      const db = prepareSqliteWorkspace(...args)
       connections.push(db)
       return db
     },

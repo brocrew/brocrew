@@ -69,11 +69,11 @@ describe('the user’s own provider homes', () => {
       return path
     }
 
-    it('measures each transcript and refuses to name a profile for it', () => {
+    it('measures each transcript and refuses to name a profile for it', async () => {
       const home = join(dir, '.claude')
       const path = plantClaudeSession(home, 'abc-123', join(dir, 'work'))
 
-      const { found } = discoverUserHomeSessions([{ provider: 'claude', path: home }])
+      const { found } = await discoverUserHomeSessions([{ provider: 'claude', path: home }])
       expect(found).toHaveLength(1)
       expect(found[0]?.sessionId).toBe('abc-123')
       expect(found[0]?.bytes).toBeGreaterThan(0)
@@ -83,10 +83,10 @@ describe('the user’s own provider homes', () => {
       expect(found[0]?.path).toBe(path)
     })
 
-    it('is empty, not broken, for a home with nothing in it', () => {
+    it('is empty, not broken, for a home with nothing in it', async () => {
       const home = join(dir, '.claude')
       mkdirSync(home, { recursive: true })
-      expect(discoverUserHomeSessions([{ provider: 'claude', path: home }]).found).toEqual([])
+      expect((await discoverUserHomeSessions([{ provider: 'claude', path: home }])).found).toEqual([])
     })
   })
 
@@ -98,7 +98,7 @@ describe('the user’s own provider homes', () => {
      * VFS, so no scan of our source for `writeFileSync` would ever have found it — and the file it
      * creates is in `~/.codex`.
      */
-    it('leaves no -shm or -wal beside a WAL-mode state database', () => {
+    it('leaves no -shm or -wal beside a WAL-mode state database', async () => {
       const home = join(dir, '.codex')
       mkdirSync(home, { recursive: true })
       const statePath = join(home, 'state_5.sqlite')
@@ -122,12 +122,12 @@ describe('the user’s own provider homes', () => {
       const before = readdirSync(home).sort()
       expect(before).toEqual(['state_5.sqlite'])
 
-      discoverUserHomeSessions([{ provider: 'codex', path: home }])
+      await discoverUserHomeSessions([{ provider: 'codex', path: home }])
 
       expect(readdirSync(home).sort(), 'reading the index must create nothing').toEqual(before)
     })
 
-    it('reads what Codex calls a thread, from the same table `thread/list` reads', () => {
+    it('reads what Codex calls a thread, from the same table `thread/list` reads', async () => {
       const home = join(dir, '.codex')
       const rollout = join(dir, 'rollout.jsonl')
       mkdirSync(home, { recursive: true })
@@ -143,7 +143,7 @@ describe('the user’s own provider homes', () => {
         .run('t1', dir, rollout, 'Fix the parser', 'the parser drops a line')
       seed.close()
 
-      const { found } = discoverUserHomeSessions([{ provider: 'codex', path: home }])
+      const { found } = await discoverUserHomeSessions([{ provider: 'codex', path: home }])
       // The captions the library shows come from here rather than from a spawned app-server:
       // starting one against a home WRITES 71 files into it — measured — which `~/.codex` cannot
       // afford. `useStateDbOnly: true` does not prevent that; it only skips the rollout rescan.
@@ -153,7 +153,7 @@ describe('the user’s own provider homes', () => {
       })
     })
 
-    it('still finds every thread on an OLDER state database that has no caption columns', () => {
+    it('still finds every thread on an OLDER state database that has no caption columns', async () => {
       const home = join(dir, '.codex')
       const rollout = join(dir, 'rollout.jsonl')
       mkdirSync(home, { recursive: true })
@@ -169,13 +169,13 @@ describe('the user’s own provider homes', () => {
       seed.prepare('INSERT INTO threads VALUES (?,?,?,0,1,1000,2,2000)').run('t1', dir, rollout)
       seed.close()
 
-      const { found } = discoverUserHomeSessions([{ provider: 'codex', path: home }])
+      const { found } = await discoverUserHomeSessions([{ provider: 'codex', path: home }])
       expect(found.map((session) => session.sessionId)).toEqual(['t1'])
       // The caption degrades to nothing to say. It does NOT become an invented one.
       expect(found[0]?.description).toEqual({ title: '', preview: '' })
     })
 
-    it('still reads the threads it finds there', () => {
+    it('still reads the threads it finds there', async () => {
       const home = join(dir, '.codex')
       const rollout = join(dir, 'rollout.jsonl')
       mkdirSync(home, { recursive: true })
@@ -195,7 +195,7 @@ describe('the user’s own provider homes', () => {
       // ⚠️ What this does NOT cover: a copy taken while Codex is mid-write, where the `-wal` is the
       // only place recent threads live. `readProviderDatabase` copies it for that reason, and a
       // test cannot stage that without holding a live writer open on the file.
-      const { found } = discoverUserHomeSessions([{ provider: 'codex', path: home }])
+      const { found } = await discoverUserHomeSessions([{ provider: 'codex', path: home }])
       expect(found.map((session) => session.sessionId)).toEqual(['t1'])
       expect(found[0]?.bytes).toBeGreaterThan(0)
     })
@@ -270,7 +270,7 @@ describe('the user’s own provider homes', () => {
   })
 
   describe('🔒 it only ever reads', () => {
-    it('leaves the home exactly as it found it', () => {
+    it('leaves the home exactly as it found it', async () => {
       const home = join(dir, '.claude')
       const projects = join(home, 'projects', claudeProjectDirName(join(dir, 'work')))
       mkdirSync(projects, { recursive: true })
@@ -283,7 +283,7 @@ describe('the user’s own provider homes', () => {
       })}\n`
       writeFileSync(path, before)
 
-      discoverUserHomeSessions([{ provider: 'claude', path: home }])
+      await discoverUserHomeSessions([{ provider: 'claude', path: home }])
 
       // Asserted rather than intended. These are real transcripts on a real machine.
       expect(readTree(home)).toEqual([[path.slice(home.length), before]])

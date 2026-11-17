@@ -15,6 +15,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, mergeDescent, type SessionStore } from '../src/main/db/session-store'
 import { readLibrary } from '../src/main/library/session-library'
 import { discoverEveryHomeIn } from './helpers/discover-every-home'
+import { fixtureHostDeps } from './lib/host-fixture'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 
 /**
@@ -165,11 +166,11 @@ function writeCodexThreads(
   return home
 }
 
-const discoverEverything = (): Discovery => discoverEveryHomeIn(userData)
+const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
 function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
   let counter = 0
-  return new RuntimeHost({
+  return new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: discoverEverything,
     // The real reader, over the fixtures this suite writes — archiving and import are part of
@@ -191,7 +192,7 @@ function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[
       files: [],
     }),
     ...overrides,
-  })
+  }))
 }
 
 describe('adopting existing sessions', () => {
@@ -636,13 +637,13 @@ describe('adopting existing sessions', () => {
     ])
   })
 
-  it('reports a Codex home it cannot read instead of pretending it is empty', () => {
+  it('reports a Codex home it cannot read instead of pretending it is empty', async () => {
     const home = join(userData, 'provider-homes', 'default', 'default', 'codex')
     mkdirSync(home, { recursive: true })
     // A file with the right name that is not a database at all.
     writeFileSync(join(home, 'state_5.sqlite'), 'not a database')
 
-    const { found, skipped } = discoverCodexSessions(home, 'default')
+    const { found, skipped } = await discoverCodexSessions(home, 'default')
 
     expect(found).toEqual([])
     expect(skipped).toHaveLength(1)
@@ -665,7 +666,7 @@ describe('adopting existing sessions', () => {
     expect(report.skipped[0]?.reason).toContain('no record in it names a working directory')
   })
 
-  it('reads the newest state database, not an older one left beside it', () => {
+  it('reads the newest state database, not an older one left beside it', async () => {
     const home = writeCodexThreads('default', [{ id: 'current', cwd: '/tmp/current' }])
     // A stale database from an earlier Codex schema, still on disk.
     const old = new Database(join(home, 'state_4.sqlite'))
@@ -673,7 +674,7 @@ describe('adopting existing sessions', () => {
     old.prepare('INSERT INTO threads VALUES (?, ?, ?)').run('stale', '/nowhere', '/tmp/stale')
     old.close()
 
-    const { found } = discoverCodexSessions(home, 'default')
+    const { found } = await discoverCodexSessions(home, 'default')
 
     expect(found.map((session) => session.sessionId)).toEqual(['current'])
   })

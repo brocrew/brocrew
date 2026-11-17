@@ -119,7 +119,7 @@ describe('transcript import from the provider’s own file', () => {
     return path
   }
 
-  const discoverEverything = (): Discovery => discoverEveryHomeIn(userData)
+  const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
   let counter = 0
 

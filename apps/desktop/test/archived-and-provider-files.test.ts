@@ -101,7 +101,7 @@ describe('the archived set', () => {
 })
 
 describe('a conversation’s provider files', () => {
-  it('are its transcript, the folder beside it and the folders named by its id, when there', () => {
+  it('are its transcript, the folder beside it and the folders named by its id, when there', async () => {
     const home = aFolder()
     const cwd = '/work/here'
     const projects = join(home, 'projects', claudeProjectDirName(cwd))
@@ -109,20 +109,20 @@ describe('a conversation’s provider files', () => {
     writeFileSync(join(projects, 's1.jsonl'), 'line\n')
     writeFileSync(join(projects, 's1', 'tool-results', 'out.txt'), 'abc')
     mkdirSync(join(home, 'file-history', 's1'), { recursive: true })
-    const found = providerFilesOf('claude', home, [{ sessionId: 's1', cwd }])
+    const found = await providerFilesOf('claude', home, [{ sessionId: 's1', cwd }])
     expect(found.map(({ path }) => path).sort()).toEqual(
       [join(projects, 's1.jsonl'), join(projects, 's1'), join(home, 'file-history', 's1')].sort(),
     )
     expect(found.find(({ path }) => path === join(projects, 's1'))?.bytes).toBe(3)
   })
 
-  it('never lists a link, or anything outside the home', () => {
+  it('never lists a link, or anything outside the home', async () => {
     const home = aFolder()
     const elsewhere = aFolder()
     mkdirSync(join(home, 'file-history'), { recursive: true })
     symlinkSync(elsewhere, join(home, 'file-history', 's1'))
-    expect(providerFilesOf('claude', home, [{ sessionId: 's1', cwd: '/w' }])).toEqual([])
-    expect(providerFilesOf('claude', home, [{ sessionId: '../escape', cwd: '/w' }])).toEqual([])
+    expect(await providerFilesOf('claude', home, [{ sessionId: 's1', cwd: '/w' }])).toEqual([])
+    expect(await providerFilesOf('claude', home, [{ sessionId: '../escape', cwd: '/w' }])).toEqual([])
   })
 
   it('are removed only while each is still in the home as it was', async () => {

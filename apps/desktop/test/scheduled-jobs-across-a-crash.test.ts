@@ -460,10 +460,7 @@ describe('scheduled jobs across a crash', () => {
 
         // The next start, a person's here, says them, once.
         await aPersonStarts(a)
-        await waitFor(() => saidWords(a).length === 1, 'the held words to be said').catch((error) => {
-          process.stderr.write(JSON.stringify({ diagnostic: 'held-job-after-person-start', ledger: ledger(a), waiting: now.store.messagesWaitingIn(a), warnings: vi.mocked(console.warn).mock.calls, mailbox: Reflect.get(now.host, 'slots').get(a)?.session?.mailbox, cutHeld: Reflect.get(now.host, 'cutHoldsTheFirstBatch').has(a) }) + '\n')
-          throw error
-        })
+        await waitFor(() => saidWords(a).length === 1, 'the held words to be said')
         expect(saidWords(a)).toEqual(heldWords(a))
         await now.host.closeAll()
 
@@ -510,7 +507,7 @@ describe('scheduled jobs across a crash', () => {
 
         await aPersonStarts(a)
         await settle()
-        expect(saidWords(a), JSON.stringify({ ledger: ledger(a), waiting: now.store.messagesWaitingIn(a), warnings: vi.mocked(console.warn).mock.calls, mailbox: Reflect.get(now.host, 'slots').get(a)?.session?.mailbox, cutHeld: Reflect.get(now.host, 'cutHoldsTheFirstBatch').has(a) })).toHaveLength(1)
+        expect(saidWords(a)).toHaveLength(1)
       })
 
       it('after the words are said and before the turn ends: nothing is said or started again', async () => {

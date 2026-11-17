@@ -21,6 +21,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
+  fixtureHostDeps,
 } from './lib/host-fixture'
 
 /**
@@ -133,7 +134,7 @@ describe('734 · the queue names agents, not folders', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     decorateNext = null
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -149,7 +150,7 @@ describe('734 · the queue names agents, not folders', () => {
       now: tick,
       interruptWaitMs: INTERRUPT_WAIT_MS,
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 
@@ -293,17 +294,29 @@ describe('734 · the queue names agents, not folders', () => {
       .rows.find((one) => one.request.askedBy === askedBy && one.request.requestId === requestId)
 
   /** ⚑ **Counts the roster reads** one call makes — a memo nothing counts is a claim. */
-  const rosterReadsIn = <T>(call: () => T): { answer: T; reads: number } => {
+  function rosterReadsIn<T>(call: () => Promise<T>): Promise<{ answer: T; reads: number }>
+  function rosterReadsIn<T>(call: () => T): { answer: T; reads: number }
+  function rosterReadsIn<T>(
+    call: () => T | Promise<T>,
+  ): { answer: T; reads: number } | Promise<{ answer: T; reads: number }> {
     const real = store.agentIdentities.bind(store)
     let reads = 0
     store.agentIdentities = () => {
       reads += 1
       return real()
     }
+    let pending = false
     try {
-      return { answer: call(), reads }
+      const answer = call()
+      if (answer instanceof Promise) {
+        pending = true
+        return answer.then((answer) => ({ answer, reads })).finally(() => {
+          store.agentIdentities = real
+        })
+      }
+      return { answer, reads }
     } finally {
-      store.agentIdentities = real
+      if (!pending) store.agentIdentities = real
     }
   }
 
@@ -365,7 +378,7 @@ describe('734 · the queue names agents, not folders', () => {
         summary: 'four of them',
       })
       expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-      const { answer: digest, reads } = rosterReadsIn(() => host.digest(7_340_000, clock + 1))
+      const { answer: digest, reads } = await rosterReadsIn(() => host.digest(7_340_000, clock + 1))
       const said = digest.digest.lines.map((line) => line.text)
       // ⚑ **One roster read for the whole digest** — the agents it names come from one read, as its
       // docblock says (D-016 took the proposer's name, `distil`'s `agentCalled`, with proposals).
@@ -487,8 +500,7 @@ describe('734 · the queue names agents, not folders', () => {
       const { child: second, label: two } = await workDoneBy(boss, 'worker-g', 'count the rings')
       expect(second).not.toBe(first)
       expect(store.identityOf(second)?.profileSlug).toBe(store.identityOf(first)?.profileSlug)
-      const claims = host
-        .digest(7_340_000, clock + 1)
+      const claims = (await host.digest(7_340_000, clock + 1))
         .digest.lines.filter((line) => line.register === 'claimed')
       // ⚠️ **One name for both** — and the label and the line's conversation tell them apart.
       expect(claims.map((line) => line.text).sort()).toEqual(

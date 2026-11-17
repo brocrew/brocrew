@@ -8,7 +8,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { describe, expect, it } from 'vitest'
 import type { ToolInventoryEvent } from '../../../packages/runtime/src/events'
 import { runtimeEventSchema } from '../../../packages/runtime/src/events'
@@ -162,7 +162,7 @@ it.each([undefined, null, { tools: [], servers: [] }])(
 async function withHistoryPage(
   provider: Provider,
   event: ToolInventoryEvent | undefined,
-  check: (page: ReturnType<RuntimeHost['earlierHistory']>) => void,
+  check: (page: Awaited<ReturnType<RuntimeHost['earlierHistory']>>) => void,
 ): Promise<void> {
   const directory = mkdtempSync(join(tmpdir(), 'fictional-inventory-page-'))
   const db = openDatabase(join(directory, 'fictional.sqlite'))
@@ -181,7 +181,7 @@ async function withHistoryPage(
     store.append('s', 1, { type: 'user_turn', text: 'Earlier' }, 1001)
     store.append('s', 2, { type: 'user_turn', text: 'This page' }, 1002)
     store.append('s', 3, { type: 'assistant_message', text: 'Answer' }, 1003)
-    host = new RuntimeHost({
+    host = new RuntimeHost(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => directory),
       createRuntime: () => new FakeRuntime(provider),
@@ -190,7 +190,7 @@ async function withHistoryPage(
       providerHomePath: () => directory,
       newSessionId: () => 'fictional-new',
       readProviderConfig: fixtureProviderConfig,
-    })
+    }))
     const before = db
       .prepare('SELECT ordinal, payload FROM events WHERE session_id = ? ORDER BY ordinal')
       .all('s')

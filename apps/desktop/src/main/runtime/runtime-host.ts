@@ -22524,7 +22524,8 @@ export class RuntimeHost implements LiveHost {
       // ⛔ A caller's words go straight in to a service only while it is still on that caller's
       // piece, asked again after the gate's waits, in the tick they are handed over: else they lose
       // the race, and the queue door asks them again ({@link aCallersWordsGoNow}).
-      if (this.aCallersWordsNoLongerGoStraightIn(sessionId, by)) throw new TurnInProgress()
+      if (session.flushing !== null || this.aCallersWordsNoLongerGoStraightIn(sessionId, by))
+        throw new TurnInProgress()
       await this.handToProvider(
         session,
         text,
