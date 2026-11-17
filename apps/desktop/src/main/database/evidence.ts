@@ -11,7 +11,7 @@ import type { CopyCheck, MigrationsRead, BuildMigration } from './contracts'
 import * as facts from './sqlite/evidence/database-facts'
 import { checkTheCopy as checkSqliteCopy } from './sqlite/evidence/copy-check'
 
-export { readCodexDiscovery, codexRolloutPath, codexRolloutsOf } from './sqlite/evidence/codex'
+export { readCodexDiscovery, codexRolloutPath, codexRolloutsOf } from './codex-records'
 export {
   hasPendingMigrations,
   isTheBuildsMigration,

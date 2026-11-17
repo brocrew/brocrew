@@ -1,8 +1,5 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import Database from 'better-sqlite3'
-import type { CodexDiscoveryRecords, CodexThreadRow } from '../../contracts'
+import { readProviderDatabase } from './provider-database'
+import type { CodexThreadRow } from '../../contracts'
 
 const DESCRIPTION_COLUMNS = [
   'title',
@@ -14,8 +11,8 @@ const DESCRIPTION_COLUMNS = [
   'agent_path',
 ] as const
 
-export async function readCodexDiscovery(state: string): Promise<CodexDiscoveryRecords | null> {
-  return throughProviderCopy(state, (db) => {
+export function readCodexDiscovery(state: string) {
+  return readProviderDatabase(state, (db) => {
     const present = new Set(
       (db.pragma('table_info(threads)') as { name: string }[]).map((column) => column.name),
     )
@@ -27,7 +24,7 @@ export async function readCodexDiscovery(state: string): Promise<CodexDiscoveryR
            FROM threads ORDER BY updated_at DESC`,
       )
       .all() as CodexThreadRow[]
-    let edges: CodexDiscoveryRecords['edges'] = []
+    let edges: { child_thread_id: string; parent_thread_id: string }[] = []
     try {
       edges = db
         .prepare('SELECT child_thread_id, parent_thread_id FROM thread_spawn_edges')
@@ -39,20 +36,19 @@ export async function readCodexDiscovery(state: string): Promise<CodexDiscoveryR
   })
 }
 
-export async function codexRolloutPath(state: string, threadId: string): Promise<string | null> {
-  return throughProviderCopy(state, (db) => {
+export function readCodexRolloutPath(state: string, threadId: string): string | null {
+  return readProviderDatabase(state, (db) => {
     const row = db.prepare('SELECT rollout_path FROM threads WHERE id = ?').get(threadId) as
       { rollout_path: unknown } | undefined
     return typeof row?.rollout_path === 'string' ? row.rollout_path : null
   })
 }
 
-export async function codexRolloutsOf(
+export function readCodexRolloutPaths(
   state: string,
   ids: readonly string[],
-): Promise<Map<string, string> | null> {
-  if (ids.length === 0) return new Map()
-  return throughProviderCopy(state, (db) => {
+): Map<string, string> | null {
+  return readProviderDatabase(state, (db) => {
     const select = db.prepare('SELECT rollout_path FROM threads WHERE id = ?')
     const found = new Map<string, string>()
     for (const id of ids) {
@@ -61,26 +57,4 @@ export async function codexRolloutsOf(
     }
     return found
   })
-}
-
-// Even a readonly WAL opener can create -shm beside the source. Open only our own copy,
-// including uncheckpointed WAL data; a torn or unreadable copy has no usable evidence.
-function throughProviderCopy<T>(path: string, read: (db: Database.Database) => T): T | null {
-  let scratch: string | null = null
-  try {
-    scratch = mkdtempSync(join(tmpdir(), 'brobot2-provider-db-'))
-    const copy = join(scratch, 'state.sqlite')
-    copyFileSync(path, copy)
-    if (existsSync(`${path}-wal`)) copyFileSync(`${path}-wal`, `${copy}-wal`)
-    const db = new Database(copy, { readonly: true, fileMustExist: true })
-    try {
-      return read(db)
-    } finally {
-      db.close()
-    }
-  } catch {
-    return null
-  } finally {
-    if (scratch !== null) rmSync(scratch, { recursive: true, force: true })
-  }
 }
