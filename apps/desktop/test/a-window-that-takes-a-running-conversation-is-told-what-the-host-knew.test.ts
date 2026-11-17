@@ -82,7 +82,7 @@ describe('F062 · what the host hands over beside the page', () => {
     await emit({ type: 'status', state: 'working' })
     await emit({ type: 'activity', phase: 'tool', detail: 'Bash' })
 
-    const [attached] = host.attachOpenSessions(window)
+    const [attached] = await host.attachOpenSessions(window)
     expect(attached?.sessionId).toBe(sessionId)
     expect(attached?.handover).toBe('attached')
     expect(attached?.asHandedOver).toEqual({
@@ -97,7 +97,7 @@ describe('F062 · what the host hands over beside the page', () => {
     await emit({ type: 'activity', phase: 'tool', detail: 'Bash' })
     await emit({ type: 'status', state: 'idle' })
 
-    const [attached] = host.attachOpenSessions(window)
+    const [attached] = await host.attachOpenSessions(window)
     expect(attached?.asHandedOver?.status).toBe('idle')
     expect(attached?.asHandedOver?.told).toMatchObject({ said: 'nothing' })
   })
@@ -105,6 +105,6 @@ describe('F062 · what the host hands over beside the page', () => {
   it('⛔ a conversation asks nothing of a window that does not own it', async () => {
     await host.createSession({ provider: 'claude', approvalMode: 'ask', cwd: userData }, window)
     const stranger = new RecordingSink(sinkOwnerId({ id: 2 }))
-    expect(host.attachOpenSessions(stranger)).toEqual([])
+    expect(await host.attachOpenSessions(stranger)).toEqual([])
   })
 })

@@ -788,7 +788,7 @@ describe('437 · a question a worker can ask its parent', () => {
       // is what still gets a person told, and this is still the door they answer at.
       const { worker, workerTools, piece } = await aWorkerHoldingWork()
       const workerSurface = new RecordingSink('webContents:9')
-      host.claimSession(worker, workerSurface)
+      await host.claimSession(worker, workerSurface)
       const said = await startAsking(workerTools, { piece, question: 'which one?' })
       expect(said.outcome, JSON.stringify(said)).toBe('ok')
       const requestId =
@@ -890,7 +890,7 @@ describe('437 · a question a worker can ask its parent', () => {
     it('🔴 a person’s answer given as ONE STRING reaches the worker as that word, not its letters', async () => {
       const { worker, workerTools, piece } = await aWorkerHoldingWork()
       const workerSurface = new RecordingSink('webContents:11')
-      host.claimSession(worker, workerSurface)
+      await host.claimSession(worker, workerSurface)
       const said = await startAsking(workerTools, { piece, question: 'which one?' })
       expect(said.outcome, JSON.stringify(said)).toBe('ok')
       const requestId =
@@ -948,7 +948,7 @@ describe('437 · a question a worker can ask its parent', () => {
       // ⚠️ **A PERSON stops it**, through the surface that took it over — the gesture `395` built
       // this path for, and the one that needs no grant.
       const surface = new RecordingSink('webContents:8')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await host.interrupt(worker, surface)
       expect(
         store.routedRequestsOf(worker).filter((one) => one.went.is === 'the-parent')[0]?.state,

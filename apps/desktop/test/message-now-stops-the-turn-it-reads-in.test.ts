@@ -457,7 +457,7 @@ describe('message now · a message or an answer can stop the running turn', () =
 
     /** A person's words go in to it, as from its window. */
     const aPersonWrites = async (sessionId: string): Promise<void> => {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       await host.send(sessionId, 'how is it going?', window)
     }
 

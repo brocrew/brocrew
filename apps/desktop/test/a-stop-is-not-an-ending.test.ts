@@ -274,7 +274,7 @@ describe('D-017 · a stop is not an ending', () => {
 
     it("a brief waiting for its conversation's next start, whose piece was taken back while it waited, is ended as cancelled instead of being resent", async () => {
       const { pm, worker } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
 
       // ⚑ **Busy** — the first give's brief is the worker's first turn, which parks on a permission
       // card in 'ask' mode.

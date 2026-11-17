@@ -246,7 +246,7 @@ describe('396 · nothing waits on somebody looking', () => {
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -310,7 +310,7 @@ describe('396 · nothing waits on somebody looking', () => {
     it('…and when the window that WAS watching has gone — the other half of the same gate', async () => {
       const { pmProfile, worker, pmTools, workerHandle } = await aPmAndItsWorker()
       const ghost = new RecordingSink('webContents:9')
-      host.claimSession(worker, ghost)
+      await host.claimSession(worker, ghost)
       claimed.add(worker)
       await aNoteHeldBehindAnother({ pmProfile, worker, pmTools, workerHandle })
       const card = await cardOn(worker)
@@ -331,7 +331,7 @@ describe('396 · nothing waits on somebody looking', () => {
     it('the flush does not overtake the status that triggered it', async () => {
       // Measured on the wire, because the ledger takes ordinals in order whatever the send order.
       const { pmProfile, worker, pmTools, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await aNoteHeldBehindAnother({ pmProfile, worker, pmTools, workerHandle })
       await letTheTurnFinish(worker)

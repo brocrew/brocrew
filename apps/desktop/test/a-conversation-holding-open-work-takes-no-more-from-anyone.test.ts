@@ -360,7 +360,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     const { child } = fixture
     expect((await parkIt(fixture)).outcome).toBe('ok')
 
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     const turns = rowsIn(child, 'turn')
     await host.send(child, 'is it done?', window)
     await waitFor(() => rowsIn(child, 'turn') > turns, 'the turn the person opened to end')

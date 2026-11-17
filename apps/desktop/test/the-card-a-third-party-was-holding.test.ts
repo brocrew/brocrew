@@ -280,7 +280,7 @@ describe('496 · the card a third party was holding', () => {
       // an agent spawned — `mayClaim` is true only while `ownerId` is null, and `mayCommand` still
       // admits the parent afterwards. ⛔ **So this is ONE session both callers can reach**, which is
       // what makes the two answers below a comparison rather than two situations.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await parkedOnACard(worker, workerHandle)
       const card = cardOn(worker)
 
@@ -311,7 +311,7 @@ describe('496 · the card a third party was holding', () => {
   describe('§4 · the card the refusal was protecting', () => {
     it('🔴 still open, still answerable, and the person answers it afterwards', async () => {
       const { worker, pmTools, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await parkedOnACard(worker, workerHandle)
       const card = cardOn(worker)
       expect(REQUEST_IS_OPEN[cardRow(worker).state as never]).toBe(true)
@@ -342,7 +342,7 @@ describe('496 · the card a third party was holding', () => {
       // the path that still reaches a live card, and the ledger records it as the conversation going
       // away rather than as anybody's decision.
       const { worker, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await parkedOnACard(worker, workerHandle)
       await host.close(worker, window)
       await waitFor(() => cardRow(worker).state !== 'open', 'the card to settle with the ending')
@@ -359,7 +359,7 @@ describe('496 · the card a third party was holding', () => {
   describe('§5 · `withdraw_task`, and what it does and does not clear', () => {
     it('🔴 withdrawing is admitted while the child is parked — and the card STILL refuses the agent', async () => {
       const { worker, piece, pmTools, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       // ⚑ **D-016** — the give was the work: its piece is open, and its brief is the parked turn.
       const [open] = store.openPiecesOf(worker)
       if (open === undefined) throw new Error('no piece was given')

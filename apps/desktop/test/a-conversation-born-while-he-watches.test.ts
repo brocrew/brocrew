@@ -298,7 +298,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       const window1 = new WindowSink('webContents:1')
 
       said = []
-      host.claimSession(child, window1)
+      await host.claimSession(child, window1)
       expect(subjectsSaid()).toEqual(['conversations'])
       expect(answeredWhenSaid.at(-1)?.conversations).toContain(`${child}:idle:in-a-window`)
 
@@ -315,7 +315,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       said = []
       // ⚑ **The reconciliation a window runs on every store connect** — it re-attaches what it
       // already owns, and `runningStateOf` reads `slot.ownerId`, which does not move.
-      const attached = host.attachOpenSessions(window1)
+      const attached = await host.attachOpenSessions(window1)
       expect(
         attached.map((one) => one.sessionId),
         'the attach did not happen, so the negative below measures nothing',

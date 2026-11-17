@@ -432,7 +432,7 @@ describe('a launch that cannot complete (102)', () => {
 
     await host.createSession({ provider: 'codex' }, sink).catch(() => undefined)
 
-    expect(host.attachOpenSessions(sink)).toEqual([])
+    expect(await host.attachOpenSessions(sink)).toEqual([])
     expect(host.sessionIds).toEqual([])
     expect(sink.messages).toEqual([])
     await host.closeAll()

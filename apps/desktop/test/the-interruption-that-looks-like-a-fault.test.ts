@@ -351,7 +351,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       .find((event) => event.type === 'permission_request')
     if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, window)
@@ -712,7 +712,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
         .find((event) => event.type === 'permission_request')
       if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
       if (!claimed.has(worker)) {
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
       }
       const before = ledger(worker).filter((event) => event.type === 'turn').length
@@ -1092,7 +1092,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // interruption does to a held message. ⛔ **Kept, and kept as a claim about THIS test**: what
       // is being measured here is the fold, and pinning the flush's independence from a window is
       // the test below's job and `396`'s suite's.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       // ⚑ **Read BEFORE the interrupt**, because the held message starts a turn of its own the
       // instant the interruption produces `status:'idle'` — and that turn raises its own card. The
@@ -1270,7 +1270,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // something in is the person's own. ⚑ (`endAgent`, which escalated to `THE_APP_ITSELF` and
       // called exactly this, went with `end_agent` in D-017.)
       if (!claimed.has(worker)) {
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
       }
       await host.close(worker, window)

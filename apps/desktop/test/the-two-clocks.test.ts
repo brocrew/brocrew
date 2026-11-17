@@ -530,7 +530,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       // A PERSON answers it on the child, through the door a person has always used. ⚠️ The window
       // has to TAKE THE CONVERSATION OVER first, which is `336`'s rule and not this dispatch's:
       // answering for a person is refused for a session nobody holds.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const ack = await host.respondUserInput(
         worker,
         raised.id,
@@ -551,7 +551,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
 
     it('⛔ a PERMISSION is never escalated, and every refusal shape is the control', async () => {
       const { worker, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       // ⚑ **D-016 · the give's brief is the turn that raises the card** — no second message needed.
       await waitFor(
         () => workerHandle.status() === 'waiting_permission',

@@ -203,7 +203,7 @@ describe('a question is routed by the task edge, not the spawn edge', () => {
     await host.close(await personOpens('worker', 'ask'), window)
     const pm = await personOpens('pm', 'ask')
     const { child: worker, piece } = await giveAChild(pm, 'worker', 'migrate the schema')
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     return { pm, worker, piece }
   }

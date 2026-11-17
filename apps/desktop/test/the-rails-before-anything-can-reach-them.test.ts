@@ -324,7 +324,7 @@ describe('341 · the rails, before anything can reach them', () => {
       expect(given.found).toBe(given.owner)
       // ⛔ Born without a surface (336's door), and drivable by the giver (340's). The window that
       // opened the PARENT is handed nothing when it asks for what it may attach to.
-      expect(host.attachOpenSessions(window).map((open) => open.sessionId)).toEqual([parent])
+      expect((await host.attachOpenSessions(window)).map((open) => open.sessionId)).toEqual([parent])
       expect(sessionIdsOf()).toContain(given.owner)
       // …and it is the giver's child, and the piece sits one below the giver's root.
       expect(store.parentOf(given.owner)).toBe(parent)

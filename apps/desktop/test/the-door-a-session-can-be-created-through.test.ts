@@ -272,8 +272,8 @@ describe('336 · a session created through a door no renderer opened', () => {
       const owned = await openFor(one)
       // ⚠️ **The positive is in the same call**: `attachOpenSessions` really is answering, and what
       // it names is the session this window asked for and nothing else.
-      expect(host.attachOpenSessions(one).map((handed) => handed.sessionId)).toEqual([owned])
-      expect(host.attachOpenSessions(two)).toEqual([])
+      expect((await host.attachOpenSessions(one)).map((handed) => handed.sessionId)).toEqual([owned])
+      expect(await host.attachOpenSessions(two)).toEqual([])
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual([unclaimed])
     })
 
@@ -297,7 +297,7 @@ describe('336 · a session created through a door no renderer opened', () => {
   describe('§2.2 · a window takes one over', () => {
     it('🔴 the claim makes this window the owner and hands the conversation back', async () => {
       const sessionId = await openUnclaimed()
-      const handed = host.claimSession(sessionId, one)
+      const handed = await host.claimSession(sessionId, one)
 
       expect(handed.sessionId).toBe(sessionId)
       // ⛔ `attached`, never `reopened`: nothing stopped, so the corrections a reopen applies would
@@ -308,14 +308,14 @@ describe('336 · a session created through a door no renderer opened', () => {
 
       // The ownership really moved, read from the two questions that are about ownership.
       expect(host.unclaimedSessions()).toEqual([])
-      expect(host.attachOpenSessions(one).map((entry) => entry.sessionId)).toEqual([sessionId])
+      expect((await host.attachOpenSessions(one)).map((entry) => entry.sessionId)).toEqual([sessionId])
     })
 
     it('🔴 the replay carries what happened before the claim; the live stream carries what follows', async () => {
       const sessionId = await openUnclaimed()
       await agentSays(sessionId, 'before the claim')
 
-      const handed = host.claimSession(sessionId, one)
+      const handed = await host.claimSession(sessionId, one)
       // Everything up to the claim is in the page…
       expect(saidIn(handed)).toContain('before the claim')
       // …and none of it was ALSO pushed at the sink, which is the difference between a replay and
@@ -334,7 +334,7 @@ describe('336 · a session created through a door no renderer opened', () => {
       const sessionId = await openUnclaimed()
       for (const line of ['a', 'b', 'c']) await agentSays(sessionId, line)
 
-      const handed = host.claimSession(sessionId, one)
+      const handed = await host.claimSession(sessionId, one)
       for (const line of ['d', 'e']) await agentSays(sessionId, line)
       await waitFor(() => one.said().includes('e'), 'the last live event')
 
@@ -355,7 +355,7 @@ describe('336 · a session created through a door no renderer opened', () => {
   describe('§2.3 · when a claim is legal', () => {
     it('⛔ a second window cannot take one the first has claimed', async () => {
       const sessionId = await openUnclaimed()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
 
       expect(await refusalOf(() => host.claimSession(sessionId, two))).toBe(
         describeUnavailable('already-open-elsewhere'),
@@ -377,7 +377,7 @@ describe('336 · a session created through a door no renderer opened', () => {
       // ⚠️ Two states, told apart. `already-open-elsewhere` here would send a person looking for a
       // window that does not exist — 100's defect, in the new door.
       const sessionId = await openUnclaimed()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       expect(await refusalOf(() => host.claimSession(sessionId, one))).toBe(
         describeUnavailable('already-open'),
       )
@@ -399,7 +399,7 @@ describe('336 · a session created through a door no renderer opened', () => {
       expect(refusal).not.toContain('another window')
       // …and it is still nobody's, so the deliberate gesture still works.
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual([sessionId])
-      expect(host.claimSession(sessionId, one).sessionId).toBe(sessionId)
+      expect((await host.claimSession(sessionId, one)).sessionId).toBe(sessionId)
 
       // ⚑ **The control: a session another WINDOW is running still says *"already open in another
       // window"***, because that window exists. Two sessions, one call, two sentences.
@@ -446,14 +446,14 @@ describe('336 · a session created through a door no renderer opened', () => {
       gate.release()
       await opening
       // …and once its provider is there, the same window's claim is taken.
-      expect(host.claimSession('sess_1', one).sessionId).toBe('sess_1')
+      expect((await host.claimSession('sess_1', one)).sessionId).toBe('sess_1')
     })
   })
 
   describe('§2.3 · a claim can be reversed', () => {
     it('🔴 the claimer’s window goes away and the session is RELEASED, not closed', async () => {
       const claimed = await openUnclaimed()
-      host.claimSession(claimed, one)
+      await host.claimSession(claimed, one)
       // ⛔ **The control runs in the same host, at the same moment**: a session this window
       // STARTED must still be closed by its departure, or this test would be satisfied by a
       // `closeSessionsForOwner` that had simply stopped closing anything.
@@ -481,11 +481,11 @@ describe('336 · a session created through a door no renderer opened', () => {
 
     it('⚑ …and a released session can be claimed again, by a different window', async () => {
       const sessionId = await openUnclaimed()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       await agentSays(sessionId, 'while window one watched')
       await host.closeSessionsForOwner(one.ownerId)
 
-      const handed = host.claimSession(sessionId, two)
+      const handed = await host.claimSession(sessionId, two)
       // The whole conversation, including the part the previous claimer saw live.
       expect(saidIn(handed)).toContain('while window one watched')
       await agentSays(sessionId, 'and now window two')
@@ -500,7 +500,7 @@ describe('336 · a session created through a door no renderer opened', () => {
       // nobody asked for, and a release here would leave a provider running for nobody.
       const sessionId = await openFor(one)
       one.alive = false
-      expect(host.attachOpenSessions(one).map((entry) => entry.sessionId)).toEqual([sessionId])
+      expect((await host.attachOpenSessions(one)).map((entry) => entry.sessionId)).toEqual([sessionId])
       await host.closeSessionsForOwner(one.ownerId)
       expect(host.sessionIds).toEqual([])
     })
@@ -515,7 +515,7 @@ describe('336 · a session created through a door no renderer opened', () => {
      */
     async function parkOnAQuestion(): Promise<string> {
       const sessionId = await openUnclaimed()
-      host.claimSession(sessionId, one)
+      await host.claimSession(sessionId, one)
       await host.send(sessionId, 'touch a file', one)
       await waitFor(
         () => one.events().some((event) => event.type === 'permission_request'),
@@ -565,7 +565,7 @@ describe('336 · a session created through a door no renderer opened', () => {
 
     it('⚑ claiming it hands over the open card, and the claimer answers it', async () => {
       const sessionId = await parkOnAQuestion()
-      const handed = host.claimSession(sessionId, two)
+      const handed = await host.claimSession(sessionId, two)
       expect(handed.history.entries.map((entry) => entry.event.type)).toContain(
         'permission_request',
       )

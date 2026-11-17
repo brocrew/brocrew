@@ -240,7 +240,7 @@ describe('413 · words the person did not say', () => {
         try {
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         } catch {
-          host.claimSession(sessionId, window)
+          await host.claimSession(sessionId, window)
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         }
       }

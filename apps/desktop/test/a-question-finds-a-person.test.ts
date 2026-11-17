@@ -219,7 +219,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -853,7 +853,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       expect(refused).toMatchObject({ ok: false, refusal: { rail: 'no-question-by-that-name' } })
       // ⚑ **The paired positive, and it is the point**: the PERSON answers it through the door a
       // person has always used, and that door still works on a routed question.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       const ack = await host.respondUserInput(
         worker,

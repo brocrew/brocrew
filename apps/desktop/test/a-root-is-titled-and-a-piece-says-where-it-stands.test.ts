@@ -171,7 +171,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     const piece = store.piecesOwnedBy(worker)[0]
     if (piece === undefined) throw new Error('no piece')

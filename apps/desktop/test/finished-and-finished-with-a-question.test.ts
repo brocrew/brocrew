@@ -533,7 +533,7 @@ describe('406 · finished, and finished with a question', () => {
       // escalates to `THE_APP_ITSELF` and calls exactly this, so the push, its cause and its timing
       // are written by the same code. ⚠️ **The window CLAIMS it first**, which is `203`'s rail
       // honoured rather than dodged: a spawned child is nobody's until somebody takes it over.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
       await waitFor(
         () => turnsIn(pm).some((turn) => turn.text.includes('is not being worked on')),

@@ -498,7 +498,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     // A conversation another one started is nobody's until somebody claims it; a person's own is
     // already held for their window.
     if (spawned && !claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

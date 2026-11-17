@@ -284,7 +284,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
     await bringIdentityIntoBeing(`worker${suffix}`)
     const pm = await personOpens(`pm${suffix}`)
     const given = await aGive(pm, `worker${suffix}`, title, THE_GIVES_BRIEF)
-    host.claimSession(given.agent, window)
+    await host.claimSession(given.agent, window)
     await waitFor(() => cardsOn(given.agent) > 0, 'the worker to park on its first turn')
     return { pm, worker: given.agent, piece: given.piece, label: given.label, title }
   }
@@ -772,7 +772,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
 
       const given = await aGive(pm, 'worker', 'with inputs', THE_GIVES_BRIEF, { inputs: [a] })
       const worker = given.agent
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const inputs = given.answer.inputs as { resource: string; name: string }[]
       expect(inputs).toHaveLength(1)
       expect(inputs[0]?.name).toBe('a.md')

@@ -237,7 +237,7 @@ describe('608 · the turn that no longer waits', () => {
     // `claimSession` with a different window is refused *this conversation is already open in
     // another window*, which is `418`'s rail and not something to work around.
     const surface = new RecordingSink('webContents:7')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await host.respondPermission(worker, card.id, { outcome: 'allow' }, surface)
     return surface
   }
@@ -626,7 +626,7 @@ describe('608 · the turn that no longer waits', () => {
       })
       const before = ledger(worker).length
       const surface = new RecordingSink('webContents:8')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await host.interrupt(worker, surface)
       expect(openRequestOf(worker).state).toBe('interrupted')
       // ⛔ **An ending is a ROW.** ⚑ A released call used to hand the worker *nobody answered*;

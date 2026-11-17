@@ -177,7 +177,7 @@ describe('what a person reads at the door', () => {
     const launching = host
       .createSession({ provider: 'codex', cwd: userData, approvalMode: 'ask' }, null)
       .catch(() => {})
-    expect(() => host.claimSession('sess_1', new Sink('webContents:2'))).toThrow(
+    await expect(host.claimSession('sess_1', new Sink('webContents:2'))).rejects.toThrow(
       /It opens by itself when its agent answers; if its agent does not answer in time, BroCrew stops it\./,
     )
     await launching
@@ -190,7 +190,7 @@ describe('what a person reads at the door', () => {
       .createSession({ provider: 'codex', cwd: userData, approvalMode: 'ask' }, window)
       .catch(() => {})
     const closing = host.close('sess_1', window)
-    expect(() => host.claimSession('sess_1', new Sink('webContents:2'))).toThrow(
+    await expect(host.claimSession('sess_1', new Sink('webContents:2'))).rejects.toThrow(
       unavailable.describeUnavailable('still-closing'),
     )
     await closing.catch(() => {})

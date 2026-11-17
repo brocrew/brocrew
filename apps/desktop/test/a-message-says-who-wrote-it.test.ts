@@ -246,7 +246,7 @@ describe('624 · a message says who wrote it', () => {
       // its own entry, beside a person's turn that is still theirs; §2 carries the HELD arm.
       const { worker, workerTools, label } = await aWorkerHoldingWork()
       const workerSurface = new RecordingSink('webContents:9')
-      host.claimSession(worker, workerSurface)
+      await host.claimSession(worker, workerSurface)
       const count = (type: TranscriptEvent['type']): number =>
         ledger(worker).filter((event) => event.type === type).length
       /**
@@ -346,7 +346,7 @@ describe('624 · a message says who wrote it', () => {
   it('marks a long person answer preview and keeps the complete delivered text', async () => {
     const { worker, workerTools, label } = await aWorkerHoldingWork()
     const surface = new RecordingSink('webContents:long-answer')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     const question = 'which exact phrase?'
     expect(
       (
@@ -397,7 +397,7 @@ describe('624 · a message says who wrote it', () => {
   describe('typed answers carried by an agent', () => {
     it('keeps answers and cannot-answer reasons on held rows and their batched delivery', async () => {
       const { worker, workerTools, pm, pmTools, label } = await aWorkerHoldingWork()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await waitFor(
         () => ledger(worker).some((one) => one.type === 'permission_request'),
         'the busy asker',
@@ -487,7 +487,7 @@ describe('624 · a message says who wrote it', () => {
       // because the worker is parked on the card the Fake raises every turn.
       const { worker, workerTools, label } = await aWorkerHoldingWork()
       const workerSurface = new RecordingSink('webContents:9')
-      host.claimSession(worker, workerSurface)
+      await host.claimSession(worker, workerSurface)
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'permission_request'),
         'the worker taking a turn and parking on a card',

@@ -42,7 +42,7 @@ describe('personal work joins existing queues and preserves its recorded ownersh
         })
       ).structured,
     ).toMatchObject({ outcome: 'ok' })
-    host.claimSession(given.owner, world.window)
+    await host.claimSession(given.owner, world.window)
     await host.sendInterrupting(given.owner, 'Please take on this personal request.', world.window)
     return { caller, given }
   }
@@ -94,7 +94,7 @@ describe('personal work joins existing queues and preserves its recorded ownersh
           .some((event) => event.type === 'user_turn' && event.piece === given.piece),
       ).toBe(true)
     })
-    host.claimSession(given.owner, world.window)
+    await host.claimSession(given.owner, world.window)
     await host.sendInterrupting(
       given.owner,
       'Please take on this separate personal request.',

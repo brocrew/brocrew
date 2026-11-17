@@ -280,7 +280,7 @@ describe('652 · a resume that needs no window', () => {
 
       // 🔴 **And the refusal `646` measured is gone**: *"This conversation is already open in
       // another window. Switch to that window…"* was what a person got here.
-      const claimed = host.claimSession(worker, window)
+      const claimed = await host.claimSession(worker, window)
       expect(claimed.sessionId).toBe(worker)
       expect(runningOf(worker)).toBe('in-a-window')
     })
@@ -335,7 +335,7 @@ describe('652 · a resume that needs no window', () => {
       credentialGeneration++
       expect(await handle.checkSignIn()).toBe(true)
 
-      const claimed = host.claimSession(worker, window)
+      const claimed = await host.claimSession(worker, window)
       expect(claimed.liveness.signInSuperseded).toBe(true)
       expect(claimed).toMatchObject({
         handover: 'attached',
@@ -359,7 +359,7 @@ describe('652 · a resume that needs no window', () => {
       if (handle?.checkSignIn === undefined) throw new Error('the woken handle has no latch')
 
       expect(await handle.checkSignIn()).toBe(false)
-      expect(host.claimSession(worker, window).liveness.signInSuperseded).toBe(false)
+      expect((await host.claimSession(worker, window)).liveness.signInSuperseded).toBe(false)
     })
 
     it('⛔ §1.5 a null resume of a conversation already running is REFUSED — it never becomes a claim', async () => {
@@ -386,7 +386,7 @@ describe('652 · a resume that needs no window', () => {
 
       // ⚑ **The control: the surface that DOES own it re-attaches**, which is the path the null
       // caller skips.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const again = await host.resumeSession(worker, window)
       expect(again.handover).toBe('attached')
     })
@@ -528,7 +528,7 @@ describe('652 · a resume that needs no window', () => {
       // `auto` that turn ends on its own with the piece still open — `turn_ended`, the cause the
       // close and the reopen below both leave standing.
       const { worker } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       const theOnlyTask = (): { state: string; because: string | null } => {
         const row = store.piecesOwnedBy(worker)[0]
         if (row === undefined) throw new Error(`no piece on ${worker}`)

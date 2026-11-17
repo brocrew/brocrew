@@ -284,7 +284,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     //     document performs its one-time attach and correctly receives nothing.
     const released = host.closeSessionsForOwner(first.ownerId)
     const replacement = new RecordingSink('webContents:7')
-    expect(host.attachOpenSessions(replacement)).toEqual([])
+    expect(await host.attachOpenSessions(replacement)).toEqual([])
 
     // 4 · the old teardown settles. Before 265 the suspended continuation reserved the id here and
     //     resumed a provider into the replaced document's generation.
@@ -359,7 +359,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // `session.sink` to whoever asked, so probing with a throwaway sink here would quietly divert
     // this session's stream to an object nobody reads and the wait below would never see the
     // terminal event. Handing the surface its own session back is the real gesture anyway.
-    expect(host.attachOpenSessions(owner)).toHaveLength(1) // non-vacuity
+    expect(await host.attachOpenSessions(owner)).toHaveLength(1) // non-vacuity
 
     const closing = host.close(sessionId, owner)
     await waitFor(() => saidClosed(owner), 'the app to say the conversation ended')
@@ -368,7 +368,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // not something to hand over. A refused attach also leaves the sink alone: the guards all run
     // before the swap.
     expect(host.sessionIds).toContain(sessionId)
-    expect(host.attachOpenSessions(owner)).toEqual([])
+    expect(await host.attachOpenSessions(owner)).toEqual([])
 
     gate.resolve()
     await closing

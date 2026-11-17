@@ -201,7 +201,7 @@ describe('671 · what main hands the cards', () => {
     const asked = rowsOf(sessionId, 'permission_request').at(-1)?.event
     if (asked === undefined) throw new Error('no permission request on the ledger')
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, window)
@@ -669,7 +669,7 @@ describe('671 · what main hands the cards', () => {
     it('🔴 the stalled-work queue COUNTS a torn receipt in the giver’s ledger (`671` review)', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       // An interrupted turn retains the existing giver receipt read by this band.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.interrupt(worker, window)
       await waitFor(
         () => rowsOf(pm, 'work_stall_told').length > 0,

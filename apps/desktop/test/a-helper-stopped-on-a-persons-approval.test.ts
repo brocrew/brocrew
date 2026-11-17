@@ -324,7 +324,7 @@ describe('a helper stopped on a person’s approval', () => {
 
     it('once the person answers, nothing says it, and a message goes in', async () => {
       const { pmTools, worker, card, label, handle } = await aGiverAndItsStoppedHelper()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await expect(
         host.respondPermission(worker, card, { outcome: 'allow' }, window),
       ).resolves.toEqual({ outcome: 'taken' })

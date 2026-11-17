@@ -1134,7 +1134,7 @@ describe('a copy of a Codex sign-in that Codex refused is replaced once, by the 
           { ownerId: agentCallerId(giver) },
         )
         if (!result.ok) throw new Error(`refused: ${result.refusal.rail}`)
-        host.claimSession(result.owner, watching)
+        await host.claimSession(result.owner, watching)
         return { giver, helper: result.owner, piece: result.piece }
       }
 

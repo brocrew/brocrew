@@ -256,9 +256,9 @@ describe('a successful answer says in words what its payload held', () => {
     }
   }
 
-  const aPersonTakesOver = (sessionId: string): void => {
+  const aPersonTakesOver = async (sessionId: string): Promise<void> => {
     if (claimed.has(sessionId)) return
-    host.claimSession(sessionId, window)
+    await host.claimSession(sessionId, window)
     claimed.add(sessionId)
   }
 
@@ -278,7 +278,7 @@ describe('a successful answer says in words what its payload held', () => {
       .reverse()
       .find((event) => event.type === 'permission_request')
     if (card?.type !== 'permission_request') throw new Error('no card')
-    aPersonTakesOver(sessionId)
+    await aPersonTakesOver(sessionId)
     await host.respondPermission(sessionId, card.id, { outcome }, window)
     await waitFor(() => turnsOf(sessionId) > before, 'the turn to reach its terminal')
   }
@@ -736,7 +736,7 @@ describe('a successful answer says in words what its payload held', () => {
     it('update_work a new brief its holder could not be started for: no Done, who could not be told, and why', async () => {
       const { pmTools, worker, label } = await aPmAndItsWorker()
       // The holder is stopped, and its provider fails to bring it back this time.
-      aPersonTakesOver(worker)
+      await aPersonTakesOver(worker)
       await host.close(worker, window)
       const ref = store.find(worker)?.ref
       if (ref === undefined) throw new Error('the worker has no provider ref')

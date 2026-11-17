@@ -445,7 +445,7 @@ describe('a service takes one piece at a time', () => {
     it('drops a read that lands while the service is busy, and reads again once it is free', async () => {
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { host, service, one, two, release } = await aReadHeldForTheSecondPiece()
-      host.claimSession(service, world.window)
+      await host.claimSession(service, world.window)
       await host.setApprovalMode(service, 'ask', world.window)
       await host.send(service, 'check the calendar first', world.window)
       await vi.waitFor(() => {

@@ -238,7 +238,7 @@ describe('an answer a quit cannot lose', () => {
       const { requestId } = await askedOfAPerson(asker, askerTools, 'which of the two?')
 
       // A running, unwatched child must be taken over by a window before it can be closed.
-      host.claimSession(asker, window)
+      await host.claimSession(asker, window)
       await host.close(asker, window)
       expect(listed(asker)?.running, 'the premise: the asker has stopped').toBe('not-running')
 
@@ -270,7 +270,7 @@ describe('an answer a quit cannot lose', () => {
       const asker = children[2]
       const askerTools = lastToolset()
       const { requestId } = await askedOfAPerson(asker, askerTools, 'which of the two?')
-      host.claimSession(asker, window)
+      await host.claimSession(asker, window)
       await host.close(asker, window)
 
       CountingRuntime.failTheNextResume = new Error('the app-server closed its pipe')

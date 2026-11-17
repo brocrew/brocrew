@@ -376,7 +376,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   const aWorkerBetweenTurns = async (provider: Provider = 'claude') => {
     const made = await aWorkerHoldingWork(provider)
     const surface = new RecordingSink('webContents:8')
-    host.claimSession(made.worker, surface)
+    await host.claimSession(made.worker, surface)
     await waitFor(
       () => ledger(made.worker).some((event) => event.type === 'permission_request'),
       'its first turn to wait on its card',

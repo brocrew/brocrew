@@ -235,7 +235,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     await waitFor(() => cardsOf(conversation).length >= turn, `card ${String(turn)}`)
     const card = cardsOf(conversation)[turn - 1]
     if (card === undefined) throw new Error(`no card ${String(turn)}`)
-    if (turn === 1) host.claimSession(conversation, window)
+    if (turn === 1) await host.claimSession(conversation, window)
     await host.respondPermission(conversation, card.id, { outcome: 'allow' }, window)
     await waitFor(() => turnsOf(conversation) >= turn, `turn ${String(turn)} to end`)
   }

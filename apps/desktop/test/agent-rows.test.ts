@@ -143,8 +143,8 @@ describe('179 — what a conversation can say about the model it is running', ()
     host.createSession({ provider: 'claude', ...over }, sink)
 
   /** What a surface that has lost its list is handed back (100) — the re-attach, by its own name. */
-  function handedBack(sessionId: string, into: RecordingSink): ResumedSession {
-    const handed = host.attachOpenSessions(into).find((one) => one.sessionId === sessionId)
+  async function handedBack(sessionId: string, into: RecordingSink): Promise<ResumedSession> {
+    const handed = (await host.attachOpenSessions(into)).find((one) => one.sessionId === sessionId)
     if (!handed) throw new Error(`the host handed nothing back for ${sessionId}`)
     return handed
   }
@@ -187,7 +187,7 @@ describe('179 — what a conversation can say about the model it is running', ()
     // 177's reroute, in the one shape that makes it legible: the provider answered on a different
     // model from the one asked for, and the row now states the ANSWER rather than our request.
     runtime.info = { model: 'gpt-5.4' }
-    const handed = handedBack(created.sessionId, sink)
+    const handed = await handedBack(created.sessionId, sink)
 
     expect(rows(handed).model).toBe('gpt-5.4')
     expect(handed.settings.model).toBe('gpt-5.6-sol') // …and the request is still readable beside it
@@ -198,7 +198,7 @@ describe('179 — what a conversation can say about the model it is running', ()
     sink.alive = false // the window went away, exactly as a reload leaves it
 
     const second = new RecordingSink() // …and the same surface came back
-    const handed = handedBack(created.sessionId, second)
+    const handed = await handedBack(created.sessionId, second)
 
     expect(handed.handover).toBe('attached')
     expect(rows(handed)).toEqual({
@@ -213,7 +213,7 @@ describe('179 — what a conversation can say about the model it is running', ()
     const created = await start({ model: 'claude-haiku-4-5-20251001', planMode: true })
     expect(created.planNeedsGoAhead).toBe(true) // non-vacuity: it really is planning
 
-    const handed = handedBack(created.sessionId, new RecordingSink())
+    const handed = await handedBack(created.sessionId, new RecordingSink())
 
     expect(handed.planNeedsGoAhead).toBe(true)
     expect(handed.settings.planMode).toBe(true)

@@ -352,7 +352,7 @@ describe('379 · a task you can see', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -549,7 +549,7 @@ describe('379 · a task you can see', () => {
       // rows below measure — an ending STALLS what is open and moves neither the answered one nor
       // the withdrawn one — is unchanged.
       if (!claimed.has(worker)) {
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         claimed.add(worker)
       }
       await host.close(worker, window)

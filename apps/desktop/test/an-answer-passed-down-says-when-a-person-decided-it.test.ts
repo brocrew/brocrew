@@ -132,7 +132,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     const workerTools = order.at(-1)
     if (workerTools === undefined) throw new Error('no worker toolset')
     const surface = new RecordingSink('webContents:9')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(
       () => ledger(worker).some((event) => event.type === 'permission_request'),
       'the worker to park on its card',

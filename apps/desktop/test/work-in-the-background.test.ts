@@ -333,7 +333,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
     const worker = given.agent as string
     expect(store.find(worker)?.provider).toBe(provider)
     const workerHandle = handles.at(-1) as FakeSessionHandle
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cards(worker).length > 0, 'the worker to park')
     return { pm, pmTools, worker, workerHandle }
   }
