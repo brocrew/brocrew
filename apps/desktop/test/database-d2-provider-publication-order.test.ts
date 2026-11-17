@@ -106,18 +106,18 @@ describe('provider rows join the same order as acknowledged work publications', 
     }
   })
 
-  it('holds a following send behind an admitted prior turn', async () => {
+  it.each(['send', 'queueMessage'] as const)('holds a following %s behind an admitted prior turn', async (door) => {
     const turn = await startHeldTurn()
     const held = holdOrdinaryReceipt()
     const updating = update()
-    let sending: Promise<void> | undefined
+    let sending: Promise<unknown> | undefined
     try {
       await held.entered.promise
       await releaseProviderTurn(turn)
       expect(world.handles.get('writer')?.status()).toBe('idle')
       const send = vi.spyOn(world.handles.get('writer')!, 'send')
       let finished = false
-      sending = host.send(owner, 'The later send follows the recorded prior turn.', world.window)
+      sending = host[door](owner, 'The later send follows the recorded prior turn.', world.window)
       void sending.then(() => { finished = true })
       await new Promise<void>((resolve) => setImmediate(resolve))
       expect(send).not.toHaveBeenCalled()
