@@ -53,6 +53,8 @@ it('owns state and file marks through superseding notices, partial failures, del
   let failDelivery = false
   let held: { finish: () => void; reject: () => void } | undefined
   let closed = false
+  let closeAsked = false
+  let closeAcknowledged: Promise<void> | undefined
   let reads = 0
   const read = async (query: WindowReadQuery): Promise<WindowReadResult> => {
     reads++
@@ -80,6 +82,8 @@ it('owns state and file marks through superseding notices, partial failures, del
       read,
       close: async () => {
         held?.reject()
+        closeAsked = true
+        await closeAcknowledged
         if (!closed) {
           closed = true
           engine.close()
@@ -127,6 +131,27 @@ it('owns state and file marks through superseding notices, partial failures, del
     hold = true
     notice('First notice')
     await vi.waitFor(() => expect(held).toBeDefined())
+    let changed = false
+    const changing = host
+      .updateWork({
+        piece: root,
+        title: 'Fictional title committed while the window read is held',
+        status: null,
+        on: null,
+        brief: null,
+        close: false,
+        resources: [],
+      })
+      .then((result) => {
+        expect(result).toMatchObject({ ok: true })
+        changed = true
+      })
+    try {
+      await vi.waitFor(() => expect(changed).toBe(true))
+    } finally {
+      if (!changed) held!.finish()
+      await changing
+    }
     const retained = keep()
     notice('Superseding notice')
     held!.finish()
@@ -176,7 +201,24 @@ it('owns state and file marks through superseding notices, partial failures, del
     notice('Must not publish after quit')
     await vi.waitFor(() => expect(held).toBeDefined())
     const atQuit = pushed.length
-    await host.closeAll()
+    let acknowledgeClose!: () => void
+    closeAcknowledged = new Promise<void>((resolve) => {
+      acknowledgeClose = resolve
+    })
+    let quitFinished = false
+    const quitting = host.closeAll().then(() => {
+      quitFinished = true
+    })
+    try {
+      await vi.waitFor(() => expect(closeAsked).toBe(true))
+      expect(quitFinished).toBe(false)
+      expect(closed).toBe(false)
+      expect(world.db.open).toBe(true)
+      expect(pushed).toHaveLength(atQuit)
+    } finally {
+      acknowledgeClose()
+      await quitting
+    }
     expect(pushed).toHaveLength(atQuit)
     expect(closed).toBe(true)
     expect(mainHistoryQueries).toBe(0)
