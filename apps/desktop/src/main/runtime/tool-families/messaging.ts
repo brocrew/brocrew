@@ -394,7 +394,7 @@ export function createMessageAgentTool(
           // **SENT, never held** (`703`'s review): a held message has reached nobody, and the
           // push is still true.
           if (outcome.outcome === 'sent' && about !== null) {
-            host.takeBackWhatItsQuestionMadeFalse({ agent, piece: about.piece }, by)
+            await host.takeBackWhatItsQuestionMadeFalse({ agent, piece: about.piece }, by)
           }
           // **The held message's id stays inside the app** (490). It names the receiver's
           // cancellable mailbox entry, and the renderer's `cancelQueuedMessage` command accepts
