@@ -95,7 +95,7 @@ it('projects actual host live errors and old SQLite history through windows, ref
         .prepare('SELECT ordinal,payload FROM events WHERE session_id = ? ORDER BY ordinal')
         .all(id)
     const before = saved()
-    const page = host.latestHistory(id)
+    const page = await host.latestHistory(id)
     expect(page.entries.map((row) => [row.ordinal, row.at])).toEqual(
       events.map((_, ordinal) => [ordinal, 1000 + ordinal]),
     )

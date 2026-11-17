@@ -11,3 +11,12 @@ export type {
   MethodSettlement,
 } from './methods'
 export type { AgentKnowledge } from './knowledge'
+export type {
+  SessionCatalogue,
+  RecordedSession,
+  ResumableSession,
+  LedgerPages,
+  LedgerDigest,
+  LedgerHistoryPages,
+  HistoryAncestrySeed,
+} from './ledger'
