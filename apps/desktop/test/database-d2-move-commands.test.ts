@@ -62,7 +62,8 @@ describe('move commands through the async database interface', () => {
       ],
     })
     append(SOURCE, { type: 'request_routed', requestId: REQUEST, to: 'a-person' })
-    commands = createSqliteMoveCommands(store)
+    let nextAt = 30
+    commands = createSqliteMoveCommands(store, () => nextAt++)
   })
 
   afterEach(() => {
@@ -202,12 +203,20 @@ describe('move commands through the async database interface', () => {
     )
   })
 
+  it('retains the original move read and explicit approval timestamp without sampling the factory clock', async () => {
+    const now = vi.fn(() => { throw new Error('the approval has its own explicit time') })
+    const same = createSqliteMoveCommands(store, now)
+    expect(await same.originalMoveRequest({ sessionId: SOURCE })).toMatchObject({ event: { text: WORDS } })
+    const recorded = await same.recordMovedRequest(input({ at: 27 }))
+    expect(recorded.entries.map((entry) => entry.at)).toEqual([27, 27])
+    expect(now).not.toHaveBeenCalled()
+  })
+
   it('ends the moved queue durably at the greater ordinal before acknowledging handover', async () => {
     const recorded = await commands.recordMovedRequest(input())
     const entry = await commands.recordMoveHandover({
       sessionId: TARGET,
       minimumOrdinal: 17,
-      at: 30,
       event: {
         type: 'message_unqueued',
         messageId: recorded.receipt.messageId,
@@ -221,7 +230,6 @@ describe('move commands through the async database interface', () => {
     const next = await commands.recordMoveHandover({
       sessionId: TARGET,
       minimumOrdinal: 0,
-      at: 31,
       event: { type: 'message_unqueued', messageId: 'another', reason: 'handover' },
     })
     expect(next.ordinal).toBe(18)
@@ -236,7 +244,6 @@ describe('move commands through the async database interface', () => {
       commands.recordMoveHandover({
         sessionId: TARGET,
         minimumOrdinal: 0,
-        at: 30,
         event: { type: 'message_unqueued', messageId: recorded.receipt.messageId, reason: 'handover' },
       }),
     ).rejects.toThrow('fictional handover failure')
