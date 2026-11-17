@@ -62,7 +62,7 @@ import {
 } from '../../../src/main/recovery/layout'
 import { restore, RestoreStopped } from '../../../src/main/recovery/restore'
 import { APP_STATE_FILES, type AppStateFile } from '../../../src/main/recovery/state-files'
-import { checkTheCopyHere } from '../../helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from '../../helpers/check-the-copy-here'
 
 /**
  * A data folder for recovery tests, laid down from real files: a database built by the app's own
@@ -673,15 +673,18 @@ async function layRestore(
         }
       : nodeFs
   try {
-    await restore({
-      userData,
-      checkpointId: checkpoint.id,
-      canOpen: () => true,
-      newId: () => id,
-      now: () => new Date(now),
-      fs,
-      ...hooks,
-    })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        checkpointId: checkpoint.id,
+        canOpen: () => true,
+        newId: () => id,
+        now: () => new Date(now),
+        fs,
+        ...hooks,
+      }),
+    )
     if (reach !== 'finished') throw new Error(`the restore did not stop after ${reach}`)
   } catch (error) {
     if (!(error instanceof RestoreStopped) || error.cause !== stop) throw error
@@ -715,7 +718,7 @@ export function checkOf(
 ): { readonly deps: CoordinatorDeps; readonly seen: Seen } {
   const seen: Seen = { lines: [], working: [], progress: [] }
   return {
-    deps: {
+    deps: withRecoveryDatabase({
       userData,
       buildMigrationsFolder: MIGRATIONS_FOLDER,
       verifyCopy: checkTheCopyHere,
@@ -727,7 +730,7 @@ export function checkOf(
       working: (what) => seen.working.push(what),
       progress: (done, total) => seen.progress.push([done, total]),
       ...over,
-    },
+    }),
     seen,
   }
 }

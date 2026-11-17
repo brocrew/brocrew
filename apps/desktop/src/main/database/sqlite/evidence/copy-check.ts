@@ -117,7 +117,7 @@ export function verifyInAWorker(
     async stop() {
       stopped = true
       const exits = [...live.values()]
-      for (const worker of live.keys()) void worker.terminate()
+      for (const worker of live.keys()) worker.postMessage({ kind: 'stop' })
       await Promise.all(exits)
     },
   }

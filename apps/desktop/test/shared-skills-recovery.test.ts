@@ -26,7 +26,7 @@ import { makeCheckpoint, isIntact, listCheckpoints } from '../src/main/recovery/
 import { ordinarySkillTree } from '../src/main/skills/ordinary-tree'
 import { nodeFs, type RecoveryFs } from '../src/main/recovery/files'
 import { restore, returnToNewer, recoverInterrupted } from '../src/main/recovery/restore'
-import { buildLineage, isLineagePrefix } from '../src/main/recovery/database-facts'
+import { buildLineage, isLineagePrefix } from '../src/main/database/sqlite/evidence/database-facts'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
 import { readStateEntry, skillTreeStateDigest } from '../../../scripts/lib/skill-tree-state.mjs'
 import { stateFileNames, verifyCheckpoint, stateKept } from '../../../scripts/lib/upgrade-path.mjs'
@@ -35,7 +35,7 @@ import {
   copyHoldsTheData,
   verifyCheckpoint as rehearsalCheckpoint,
 } from '../../../scripts/lib/update-rehearsal-data.mjs'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from './helpers/check-the-copy-here'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
@@ -81,17 +81,19 @@ async function shipped() {
   )
 }
 const checkpoint = (fs: RecoveryFs = nodeFs) =>
-  makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
-    userData: root,
-    ownership: 'sole',
-    appVersion: 'fictional-shared-skills',
-    build: 'fictional-build',
-    reason: 'first-start-of-release',
-    freeBytes: () => 10_000_000_000,
-    log: () => {},
-    fs,
-  })
+  makeCheckpoint(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData: root,
+      ownership: 'sole',
+      appVersion: 'fictional-shared-skills',
+      build: 'fictional-build',
+      reason: 'first-start-of-release',
+      freeBytes: () => 10_000_000_000,
+      log: () => {},
+      fs,
+    }),
+  )
 async function initialize() {
   const db = database()
   applyMigrations(db, migrations)
@@ -144,11 +146,14 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     const newer = await ordinarySkillTree(library.active)
     const newerOff = await ordinarySkillTree(library.off)
     const lineage = await buildLineage(migrations)
-    await restore({
-      userData: root,
-      checkpointId: saved.manifest.id,
-      canOpen: (one) => isLineagePrefix(one, lineage),
-    })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData: root,
+        checkpointId: saved.manifest.id,
+        canOpen: (one) => isLineagePrefix(one, lineage),
+      }),
+    )
     expect((await ordinarySkillTree(library.active)).sha256).toBe(older.sha256)
     expect((await ordinarySkillTree(library.off)).sha256).toBe(olderOff.sha256)
     expect(await readFile(join(root, 'skills-conversion.json'), 'utf8')).toBe(olderMarker)
@@ -167,7 +172,14 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     const library = new SharedSkillLibrary(root)
     await library.convert(async () => [{ id: 'person/recipe-check', name: 'recipe-check', body }])
     const before = await ordinarySkillTree(library.active)
-    await restore({ userData: root, checkpointId: old.manifest.id, canOpen: () => true })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData: root,
+        checkpointId: old.manifest.id,
+        canOpen: () => true,
+      }),
+    )
     await expect(readFile(join(root, 'skills-conversion.json'))).rejects.toHaveProperty(
       'code',
       'ENOENT',
@@ -189,14 +201,17 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     await library.save('recipe-check/SKILL.md', 'Newer bytes.')
     const newer = await ordinarySkillTree(library.active)
     await expect(
-      restore({
-        userData: root,
-        checkpointId: saved.manifest.id,
-        canOpen: () => true,
-        afterMove: (moved) => {
-          if (moved.live === 'skills' && moved.to === 'aside') throw new Error('fictional stop')
-        },
-      }),
+      restore(
+        withRecoveryDatabase({
+          verifyCopy: checkTheCopyHere,
+          userData: root,
+          checkpointId: saved.manifest.id,
+          canOpen: () => true,
+          afterMove: (moved) => {
+            if (moved.live === 'skills' && moved.to === 'aside') throw new Error('fictional stop')
+          },
+        }),
+      ),
     ).rejects.toThrow()
     expect(await recoverInterrupted({ userData: root })).toHaveProperty('kind', 'finished')
     expect(await readFile(join(library.active, 'recipe-check/SKILL.md'), 'utf8')).toBe(body)
@@ -245,14 +260,17 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     db.close()
     const saved = await checkpoint()
     await expect(
-      restore({
-        userData: root,
-        checkpointId: saved.manifest.id,
-        canOpen: () => true,
-        beforeStep: (step) => {
-          if (step === 'gate-installed') throw new Error('fictional older restore stop')
-        },
-      }),
+      restore(
+        withRecoveryDatabase({
+          verifyCopy: checkTheCopyHere,
+          userData: root,
+          checkpointId: saved.manifest.id,
+          canOpen: () => true,
+          beforeStep: (step) => {
+            if (step === 'gate-installed') throw new Error('fictional older restore stop')
+          },
+        }),
+      ),
     ).rejects.toThrow()
     const path = join(root, 'recovery/restore-journal.json')
     const journal = JSON.parse(await readFile(path, 'utf8'))
@@ -309,7 +327,14 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
     )
     expect(await isIntact(saved)).toBe(false)
     await expect(
-      restore({ userData: root, checkpointId: saved.manifest.id, canOpen: () => true }),
+      restore(
+        withRecoveryDatabase({
+          verifyCopy: checkTheCopyHere,
+          userData: root,
+          checkpointId: saved.manifest.id,
+          canOpen: () => true,
+        }),
+      ),
     ).rejects.toThrow()
     expect(await readFile(join(root, 'skills/recipe-check/assets/map.bin'))).toEqual(
       Buffer.from([1, 2, 3]),
@@ -329,7 +354,14 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
       'A fictional linked skill.',
     )
     await writeFile(join(elsewhere, 'SKILL.md'), 'Newer linked bytes.')
-    await restore({ userData: root, checkpointId: saved.manifest.id, canOpen: () => true })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData: root,
+        checkpointId: saved.manifest.id,
+        canOpen: () => true,
+      }),
+    )
     expect(await readFile(join(root, 'skills/linked-skill/SKILL.md'), 'utf8')).toBe(
       'A fictional linked skill.',
     )

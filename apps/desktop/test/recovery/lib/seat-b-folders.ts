@@ -28,7 +28,7 @@ import {
   type RecoveryFixture,
   type RecoveryFixtureOptions,
 } from './recovery-fixture'
-import { checkTheCopyHere } from '../../helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from '../../helpers/check-the-copy-here'
 
 /**
  * Helpers for the release-gate tests: real data folders laid down once and copied per case, the
@@ -76,15 +76,17 @@ export function aService(
   userData: string,
   more: Partial<RecoveryTestOptions> = {},
 ): RecoveryService {
-  return createRecoveryServiceForTests({
-    userData,
-    migrationsFolder: MIGRATIONS_FOLDER,
-    appVersion: THIS_VERSION,
-    ownership: 'sole',
-    log: () => undefined,
-    verifyCopy: checkTheCopyHere,
-    ...more,
-  })
+  return createRecoveryServiceForTests(
+    withRecoveryDatabase({
+      userData,
+      migrationsFolder: MIGRATIONS_FOLDER,
+      appVersion: THIS_VERSION,
+      ownership: 'sole',
+      log: () => undefined,
+      verifyCopy: checkTheCopyHere,
+      ...more,
+    }),
+  )
 }
 
 export const quiet: ProgressListener = () => undefined

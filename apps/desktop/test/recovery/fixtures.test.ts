@@ -27,10 +27,10 @@ import {
   lineageFit,
   migrationsOf,
   migrationsRecordedIn,
-} from '../../src/main/recovery/database-facts'
+} from '../../src/main/database/sqlite/evidence/database-facts'
 import { checkpointBytes, openCheckpointForRead } from './lib/recovery-files'
 import { sha256Of } from '../../src/main/recovery/files'
-import { createHistoryReader } from '../../src/main/recovery/history-reader'
+import { createHistoryReader } from '../../src/main/database'
 import {
   backupsDir,
   gateFile,
@@ -230,7 +230,7 @@ describe('rows whose controls the history window must not offer', () => {
         expect(run).toMatchObject({ toolUseId: call?.type === 'tool_call' ? call.id : null })
       }
     } finally {
-      reader.close()
+      await reader.close()
     }
   })
 
@@ -249,7 +249,7 @@ describe('rows whose controls the history window must not offer', () => {
         expect(kinds).toEqual(['user_turn', 'assistant_message'])
       }
     } finally {
-      reader.close()
+      await reader.close()
     }
   })
 })
