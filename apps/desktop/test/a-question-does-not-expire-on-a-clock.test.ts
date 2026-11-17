@@ -228,7 +228,7 @@ describe('591 · a question does not expire on a clock', () => {
       .at(-1)
     if (card === undefined) throw new Error('the worker is not parked on anything')
     const surface = new RecordingSink('webContents:7')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await host.respondPermission(worker, card.id, { outcome: 'allow' }, surface)
   }
 
@@ -459,7 +459,7 @@ describe('591 · a question does not expire on a clock', () => {
     it('⛔ a person answering is TAKEN, and the answer reaches the worker', async () => {
       const { worker, workerTools, piece } = await aWorkerHoldingWork()
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       const said = await callOn(workerTools, 'ask_question', {
         who_answers: 'the-parent',
         piece,
@@ -490,7 +490,7 @@ describe('591 · a question does not expire on a clock', () => {
     it('⛔ and a person DECLINING late is taken too — *nobody chose* is not *they chose this*', async () => {
       const { worker, workerTools, piece } = await aWorkerHoldingWork()
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       await callOn(workerTools, 'ask_question', {
         who_answers: 'the-parent',
         piece,

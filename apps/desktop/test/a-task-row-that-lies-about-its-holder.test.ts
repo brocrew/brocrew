@@ -235,7 +235,7 @@ describe('648 · a task row that lies about its holder', () => {
     const worker = given.agent as string
     // ⚠️ **Claimed, because an agent-started conversation is born with no sink** — its cards go
     // nowhere until a window takes it over, which is also why `host.close` refuses it otherwise.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker).length > 0, 'the worker to park on a card')
     const card = cardsOn(worker).at(-1)
     if (card === undefined) throw new Error('no card')
@@ -344,7 +344,7 @@ describe('648 · a task row that lies about its holder', () => {
       })
       expect(given).toMatchObject({ outcome: 'ok', delivery: 'sent', started: true })
       const worker = given.agent as string
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       return { pmTools, worker, label: given.label as string }
     }
 
@@ -454,7 +454,7 @@ describe('648 · a task row that lies about its holder', () => {
       })
       const worker = given.agent as string
       const label = given.label as string
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       // ⚑ **D-016 · picked up, and its turn over** — the brief ran as the worker's first turn and
       // ended with the piece still open, before the give answered.
       await waitFor(

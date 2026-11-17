@@ -250,7 +250,7 @@ describe('D-022 · a giver’s correction reaches the owner, and the verbs say w
     await bringIdentityIntoBeing(`worker${suffix}`)
     const pm = await personOpens(`pm${suffix}`)
     const given = await aGive(pm, `worker${suffix}`, title, FIRST_BRIEF)
-    host.claimSession(given.agent, window)
+    await host.claimSession(given.agent, window)
     await waitFor(() => cardsOn(given.agent) > 0, 'the worker to park on its first turn')
     return { pm, worker: given.agent, piece: given.piece, label: given.label, title }
   }

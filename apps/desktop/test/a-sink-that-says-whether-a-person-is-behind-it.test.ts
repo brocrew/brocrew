@@ -237,7 +237,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
       // ⛔ **The claim SUCCEEDS, and that is the design rather than an oversight.** §3 of this
       // dispatch leaves ownership exactly where 340 put it: a caller with no surface may still be
       // handed a conversation's stream. What it may not do is inherit an answer with it.
-      const handed = host.claimSession(sessionId, anAgentsSink)
+      const handed = await host.claimSession(sessionId, anAgentsSink)
       expect(handed.sessionId).toBe(sessionId)
 
       // …and it really is the owner, measured two ways rather than asserted.
@@ -281,7 +281,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
       await host.closeSessionsForOwner(anAgentsSink.ownerId)
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual([sessionId])
       const asAPerson = new Surface(anAgentsSink.ownerId, true)
-      host.claimSession(sessionId, asAPerson)
+      await host.claimSession(sessionId, asAPerson)
       // ⚠️ **The ack, which is the host's own word for "this was taken"** — not a later effect, so
       // the assertion cannot pass on a timing accident.
       expect(
@@ -294,7 +294,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
       // *"nobody is asking"*, and nobody is precisely who may not answer for a person — so it is
       // refused even now that the slot carries a person of its own.
       const sessionId = await spawn()
-      host.claimSession(sessionId, aWindow)
+      await host.claimSession(sessionId, aWindow)
       const requestId = await parkOnAQuestion(sessionId, PLANNER)
       expect(
         await refusalOf(() =>
@@ -338,7 +338,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
   describe('§2 · what a claim still buys a caller with no person behind it', () => {
     it('⛔ it owns the conversation in every other sense — and a release gives both halves back', async () => {
       const sessionId = await spawn('auto')
-      host.claimSession(sessionId, anAgentsSink)
+      await host.claimSession(sessionId, anAgentsSink)
 
       // Everything `mayControl` gates, from an owner a person is not behind.
       await host.send(sessionId, 'work', anAgentsSink)
@@ -351,14 +351,14 @@ describe('349 · a sink that says whether a person is behind it', () => {
       await host.closeSessionsForOwner(anAgentsSink.ownerId)
       expect(host.unclaimedSessions().map((entry) => entry.sessionId)).toEqual([sessionId])
       await host.setApprovalMode(sessionId, 'ask', THE_APP_ITSELF)
-      host.claimSession(sessionId, aWindow)
+      await host.claimSession(sessionId, aWindow)
       const requestId = await parkOnAQuestion(sessionId, PLANNER)
       await host.respondPermission(sessionId, requestId, { outcome: 'allow' }, aWindow)
 
       // ⚠️ …and back the other way, which is the half a stale `true` would have hidden: the same
       // conversation, released by the person and claimed by the agent's sink, refuses again.
       await host.closeSessionsForOwner(aWindow.ownerId)
-      host.claimSession(sessionId, anAgentsSink)
+      await host.claimSession(sessionId, anAgentsSink)
       const second = await parkOnAQuestion(sessionId, PLANNER)
       // ⛔ **A DIFFERENT card, and 340 wrote this trap down.** Re-refusing the card a person has
       // already answered would be a refusal about a request id that no longer means anything, and
@@ -388,7 +388,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
       // off is exactly what stops a card being raised, so a session that has been switched has
       // nothing left to refuse an answer about — measuring both here would measure neither.
       const parked = await spawn()
-      host.claimSession(parked, anAgentsSink)
+      await host.claimSession(parked, anAgentsSink)
       const requestId = await parkOnAQuestion(parked, PLANNER)
       // The rail, holding — this is the whole of what 349 bought.
       expect(
@@ -399,7 +399,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
 
       // ⛔ …and the door, open. The SAME caller, on a conversation it owns the same way.
       const switched = await spawn()
-      host.claimSession(switched, anAgentsSink)
+      await host.claimSession(switched, anAgentsSink)
       const disclosure = await host.setApprovalMode(switched, 'auto', anAgentsSink)
       expect(disclosure.pendingApprovalMode ?? disclosure.approvalMode).toBe('auto')
       // ⚠️ **And it is loud rather than silent, which is the part 349 did change.** The state a
@@ -408,8 +408,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
       // from the call's own return value, and paired with the conversation that was not switched,
       // so neither line can be satisfied by a default.
       const disclosed = new Map(
-        host
-          .attachOpenSessions(anAgentsSink)
+        (await host.attachOpenSessions(anAgentsSink))
           .map((one) => [one.sessionId, one.pendingApprovalMode] as const),
       )
       // ⚑ **`pending`, because neither provider can change the mode of a turn already running**
@@ -448,7 +447,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
   describe('§3 · a person taking a conversation over is told an agent can still drive it', () => {
     it('🔴 the claim carries it, and a session nobody commands says so too', async () => {
       const commanded = await spawn('auto')
-      const handed = host.claimSession(commanded, aWindow)
+      const handed = await host.claimSession(commanded, aWindow)
       expect(handed.hasACommander).toBe(true)
 
       // ⛔ **The paired negative, or `true` above is satisfied by a constant.** A window's own

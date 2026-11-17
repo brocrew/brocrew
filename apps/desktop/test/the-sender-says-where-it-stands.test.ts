@@ -130,7 +130,7 @@ describe('D-011 · the sender says where it stands', () => {
   /** ⚑ Let the turn parked on its card finish, so what is held behind it goes. */
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    host.claimSession(sessionId, window)
+    await host.claimSession(sessionId, window)
     await host.respondPermission(
       sessionId,
       cards(sessionId).at(-1) as string,

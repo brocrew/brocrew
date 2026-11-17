@@ -1315,7 +1315,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const cut = await aServicesPieceIsCut()
       starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, cut.service), 'the service to start for its cut')
-      now.host.claimSession(cut.service, window)
+      await now.host.claimSession(cut.service, window)
       await now.host.close(cut.service, window)
       await itGoesNowhere(cut, 'stopped', true)
     })

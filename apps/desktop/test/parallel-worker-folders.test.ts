@@ -106,7 +106,7 @@ describe('parallel workers keep a folder for each piece', () => {
     expect(world.handleOf('document-reader').workFolders.effective).toEqual([realpathSync(folder)])
     expect(await change(null, true)).toMatchObject({ ok: true })
     await vi.waitFor(() => expect(world.handleOf('document-reader').status()).toBe('idle'))
-    next.claimSession(given.owner, world.window)
+    await next.claimSession(given.owner, world.window)
     await next.send(given.owner, 'A fictional follow-up after the piece ended.', world.window)
     expect(world.handleOf('document-reader').workFolders.effective).toEqual([])
     expect(readFileSync(join(folder, 'draft.md'), 'utf8')).toBe('Fictional kept result')

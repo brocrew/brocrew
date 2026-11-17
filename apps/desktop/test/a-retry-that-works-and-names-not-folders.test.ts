@@ -472,7 +472,7 @@ describe('732 · a retry that works, and names, not folders', () => {
 
   /** ⚑ Ada goes away, then Grace stops Bob: the work stalls with nobody left to tell. */
   const graceStopsBobWhileAdaIsClosed = async (rig: GraceAdaAndBob): Promise<void> => {
-    host.claimSession(rig.pm, window)
+    await host.claimSession(rig.pm, window)
     await host.close(rig.pm, window)
     const stopped = await callOn(rig.boss, 'interrupt_agent', {
       agent: rig.worker,
@@ -635,7 +635,7 @@ describe('732 · a retry that works, and names, not folders', () => {
 
     it('⚑ §3.3 control · a PERSON’s Stop names nobody — no id, and no identity, stored or sent live', async () => {
       const rig = await graceAdaAndBob('interrupted', '732-a-person-stops-bob')
-      host.claimSession(rig.worker, window)
+      await host.claimSession(rig.worker, window)
       await host.interrupt(rig.worker, window)
       expect(asksIn(rig.worker)).toEqual([{ type: 'work_interrupted', by: 'a-person' }])
       // ⚠️ **And the LIVE row** (`732`'s review): the store's door bounds the persisted copy only, and

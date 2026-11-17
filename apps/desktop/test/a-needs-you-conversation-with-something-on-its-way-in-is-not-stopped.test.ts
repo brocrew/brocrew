@@ -273,7 +273,7 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

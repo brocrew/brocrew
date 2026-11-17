@@ -222,7 +222,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       .at(-1)
     if (asked === undefined) throw new Error('no permission request on the ledger')
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, window)
@@ -525,7 +525,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     it('🔴 a torn LAST WORDS row is said as unreadable — it neither raises nor is quoted as silence (`676` review)', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       // The preview-bearing interrupted-turn notice still reads the last exchange.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.interrupt(worker, window)
       await waitFor(
         () => ledger(pm).some((event) => event.type === 'work_stall_told'),
@@ -550,7 +550,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       // reads undriven when the turn ends — and the parent IS told, which is the push answering.
       plantTorn(worker, 'user_input_request', 90_000)
       // This existing giver band reports an observed interruption, even with unread waits.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.interrupt(worker, window)
       await waitFor(
         () => ledger(pm).some((event) => event.type === 'work_stall_told'),

@@ -304,7 +304,7 @@ describe('415 · a question is not work', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -630,7 +630,7 @@ describe('415 · a question is not work', () => {
       expect(openTasksOf(worker)).toEqual([piece])
       await cardOn(worker)
 
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.queueMessage(worker, 'what are you doing?', window)
       await waitFor(

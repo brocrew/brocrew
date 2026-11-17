@@ -211,7 +211,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     // `whatEachConversationIsWaitingOn`'s own walk never calls `piecesOwnedBy(worker, …)`: the ONLY
     // reader left that can meet a torn row in its ledger is `oneWaitReadPerAnswer`'s `childrenOpen`
     // scan over the PM, `piecesGivenBy(pm, unread)` — the very read this row plants `undefined` into.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.close(worker, window)
     plantTorn(worker, 'work_given', 90_000)
     // ⛔ **`list_tasks` is a different door, on its own `unread`** (`pieceBoard`'s own

@@ -85,7 +85,7 @@ describe('a helper’s work stays in the tree it was given in', () => {
     if (!first.ok) throw new Error('fictional give failed')
     const helper = first.owner
     await call(helper, 'reply_to_parent', { piece: first.label, outcome: 'done', summary: 'Done.' })
-    host.claimSession(helper, world.window)
+    await host.claimSession(helper, world.window)
     await host.sendInterrupting(helper, 'Please take on this new request.', world.window)
     const taken = await call(helper, 'take_on_work', request)
     expect(taken.structured).toMatchObject({ outcome: 'ok', label: 'W2.1', under: 'W2' })

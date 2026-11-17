@@ -167,7 +167,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
   /** Let the turn parked on its card finish, so what is held behind it goes. */
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    host.claimSession(sessionId, window)
+    await host.claimSession(sessionId, window)
     await host.respondPermission(
       sessionId,
       cards(sessionId).at(-1) as string,

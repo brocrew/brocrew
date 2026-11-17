@@ -218,7 +218,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   it('🔴 a give to the conversation it has grants that piece’s folder, from the turn that carries the brief', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     const second = await host.giveWork(
       {
         definition_of_done: 'The requested result and its checks are recorded.',
@@ -281,7 +281,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
         .events(helper)
         .flatMap((entry) => (entry.event.type === 'permission_request' ? [entry.event.id] : []))
     await waitFor('the first turn to park', () => cards().length === 1)
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     const repoC = join(scratch, 'repo-c')
     mkdirSync(repoC)
     const two = await host.giveWork(
@@ -334,7 +334,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     )
     if (!first.ok) throw new Error('refused')
     const helper = first.owner
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     const cards = (): string[] =>
       store
         .events(helper)
@@ -384,7 +384,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     )
     if (!second.ok) throw new Error('refused')
     await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     await host.close(helper, window)
     const before = handles.length
     await host.resumeSession(helper, window)
@@ -415,7 +415,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   it('⛔ a send the provider refuses applies nothing, and says nothing was applied', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
-    host.claimSession(helper, window)
+    await host.claimSession(helper, window)
     const handle = handleOf(helper)
     Object.defineProperty(handle, 'send', {
       value: () => Promise.reject(new Error('the provider refused the turn')),

@@ -129,7 +129,7 @@ describe('one task, one reading, in every place it is drawn', () => {
     const piece = store.piecesOwnedBy(holder).find((one) => TASK_IS_OPEN[one.state])
     if (piece === undefined) throw new Error('the give never opened a piece')
     const surface = new RecordingSink('webContents:9')
-    host.claimSession(holder, surface)
+    await host.claimSession(holder, surface)
     await waitFor(
       () => aPersonOwesAnAnswerIn(store.routedRequestsOf(holder)),
       'the holder to park on a card a person owes',

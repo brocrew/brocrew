@@ -122,7 +122,7 @@ describe('D-012 · a giver looks closer', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
     try {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
     } catch (error) {
       const why = (error as { cause?: { unavailable?: string } }).cause?.unavailable
       if (why !== 'already-open') throw error

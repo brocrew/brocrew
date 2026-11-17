@@ -265,7 +265,7 @@ describe('729 · the words that were lost, and who asked', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     const piece = store.piecesOwnedBy(worker)[0]?.piece
     if (piece === undefined) throw new Error('no piece')
@@ -408,11 +408,11 @@ describe('729 · the words that were lost, and who asked', () => {
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       const worker = given.agent as string
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
       const piece = store.piecesOwnedBy(worker)[0]?.piece
       if (piece === undefined) throw new Error('no piece')
-      host.claimSession(pm, window)
+      await host.claimSession(pm, window)
       await waitFor(
         () => host.agentCard(pm, window, null)?.state.is === 'active',
         'the giver’s turn to be working',

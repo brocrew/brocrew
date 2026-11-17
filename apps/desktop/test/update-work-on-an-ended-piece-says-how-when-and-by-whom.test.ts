@@ -540,7 +540,7 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     }
     const messageId = heldRow.messageId
     // A window takes the child over before it may cancel for it.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.cancelQueuedMessage(worker, messageId, window)
     expect(pieceOf(worker, heldPiece)?.state).toBe('withdrawn')
     expect(pieceOf(worker, heldPiece)?.endedBy).toBeNull()

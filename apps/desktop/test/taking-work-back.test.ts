@@ -291,7 +291,7 @@ describe('429 · taking work back', () => {
     const id = theOpenCard(sessionId)
     if (id === null) throw new Error('no open permission request on the ledger')
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

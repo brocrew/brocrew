@@ -679,7 +679,7 @@ class TheApp {
   async letTheTurnFinish(sessionId: string): Promise<void> {
     await waitFor(() => this.cards(sessionId).length > 0, 'a card to answer')
     try {
-      this.host.claimSession(sessionId, this.window)
+      await this.host.claimSession(sessionId, this.window)
     } catch (error) {
       const why = (error as { cause?: { unavailable?: string } }).cause?.unavailable
       if (why !== 'already-open') throw error
@@ -1465,7 +1465,7 @@ describe('D-027 · the work a turn of several drives', () => {
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       const child = given.agent as string
-      app.host.claimSession(child, app.window)
+      await app.host.claimSession(child, app.window)
       await waitFor(() => app.cards(child).length > 0, `the ${profile} to park mid-turn`)
       gave.push({ child, piece: given.piece as string, label: given.label as string })
     }
@@ -1528,7 +1528,7 @@ describe('D-027 · the work a turn of several drives', () => {
     }
     const first = await aGive('the first piece', 'read the first table')
     const worker = first.agent
-    app.host.claimSession(worker, app.window)
+    await app.host.claimSession(worker, app.window)
     await waitFor(() => app.cards(worker).length > 0, 'the worker to park on its first turn')
     // ⚑ The worker is busy, so the second piece is HELD behind the first turn.
     const second = await aGive('the second piece', 'copy the second column over')
@@ -1612,7 +1612,7 @@ describe('D-027 · the work a turn of several drives', () => {
     const titled = await callOn(pm.tools, 'update_work', { piece: root, title: 'Ship the clock' })
     expect(titled.outcome, JSON.stringify(titled)).toBe('ok')
     // ⚑ The worker is mid-turn on its brief, so both notes are held, then go as one turn.
-    app.host.claimSession(worker, app.window)
+    await app.host.claimSession(worker, app.window)
     await waitFor(() => app.cards(worker).length > 0, 'the worker to park mid-turn')
     for (const text of ['the first note', 'the second note']) {
       const sent = await callOn(pm.tools, 'message_agent', {

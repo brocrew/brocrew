@@ -172,7 +172,7 @@ describe('603 · waiting on an answer is not stalled', () => {
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'cancel' }, window)
@@ -620,7 +620,7 @@ describe('603 · waiting on an answer is not stalled', () => {
       )
       for (const worker of [made.asks, made.quiet]) {
         const id = await cardOn(worker)
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         await host.respondPermission(worker, id, { outcome: 'allow' }, window)
       }
       await waitFor(

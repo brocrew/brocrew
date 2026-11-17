@@ -211,7 +211,7 @@ describe('what an agent is told about its work', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const id = await cardOn(sessionId)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

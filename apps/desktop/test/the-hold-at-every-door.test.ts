@@ -445,7 +445,7 @@ describe('670 · the hold at every door — the real Claude adapter', () => {
     it('🔴 both reach the provider, the person’s is HELD, and it flushes stamped `human`', async () => {
       const { worker, pmTools } = await aPmAndItsIdleWorker()
       // ⚑ The person takes the worker over; its parent still commands it, so both may write to it.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       queryOf('worker-a').holding = true
       const gate = latch()
       signIn = { skip: 0, gate }

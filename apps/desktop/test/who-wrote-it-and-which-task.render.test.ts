@@ -324,7 +324,7 @@ describe('688 · draw who wrote it, and which task', () => {
     const id = unanswered() as string
     answered.add(`${sessionId} · ${id}`)
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)

@@ -472,7 +472,7 @@ describe('403 · a decision only a person can make', () => {
       // Once a window holds the conversation it has the card itself, and no request text crosses
       // here: the key set and, because a key census cannot see a word smuggled into a field that
       // already exists, the live negative.
-      host.claimSession(worker, new RecordingSink('webContents:5'))
+      await host.claimSession(worker, new RecordingSink('webContents:5'))
       const [held] = host.decisionsForAPerson().rows
       expect(Object.keys(held ?? {}).sort()).toEqual([
         'reading',
@@ -1079,7 +1079,7 @@ describe('403 · a decision only a person can make', () => {
       // ⛔ **Through the real door**: a person takes the conversation over — `336`'s claim, the
       // only way in — and answers on the card. Nothing in this dispatch changed either step.
       const person = new RecordingSink('webContents:2')
-      host.claimSession(worker, person)
+      await host.claimSession(worker, person)
       const ack = await host.respondPermission(worker, card, { outcome: 'allow' }, person)
       expect(ack.outcome).toBe('taken')
 

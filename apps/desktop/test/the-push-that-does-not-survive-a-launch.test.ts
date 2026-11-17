@@ -279,7 +279,7 @@ describe('404 · the push that does not survive a launch', () => {
     const turnsBefore = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId, after)
     if (!claimed.has(sessionId)) {
-      on.claimSession(sessionId, window)
+      await on.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await on.respondPermission(sessionId, id, { outcome: 'cancel' }, window)
@@ -546,7 +546,7 @@ describe('404 · the push that does not survive a launch', () => {
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.respondPermission(worker, card, { outcome: 'allow' }, window)
       await waitFor(
         () =>
@@ -751,7 +751,7 @@ describe('404 · the push that does not survive a launch', () => {
       // ⚑ A person's Close is the stop a person's press reaches. The person takes the conversation
       // over first, which is the app's own rule for a spawned child: it is nobody's until somebody
       // claims it.
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       await host.close(worker, window)
       // ⚑ **D-017 · R3 — the Close is a stop that starts the child again for the brief it held**,
       // and that start sends it. ⚑ **D-016c — a stop moves no piece**, and **D-016 · commit 6 · R4
@@ -792,7 +792,7 @@ describe('404 · the push that does not survive a launch', () => {
       const running = second.piece as string
       await cardOn(driven)
       expect(stateOf(driven, running)).toBe('working')
-      host.claimSession(driven, window)
+      await host.claimSession(driven, window)
       // ⛔ **496 · `host.close`**, the verb a person's press actually reaches. ⚑ (`host.endAgent`,
       // which a window could reach only from a test, went with `end_agent` in D-017.)
       await host.close(driven, window)

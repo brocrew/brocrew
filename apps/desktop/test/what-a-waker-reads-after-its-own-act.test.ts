@@ -176,7 +176,7 @@ describe('what a waker reads after its own act', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const child = given.agent as string
-    host.claimSession(child, window)
+    await host.claimSession(child, window)
     return { child, piece: given.piece as string, label: given.label as string }
   }
 

@@ -478,7 +478,7 @@ describe('734 · the queue names agents, not folders', () => {
       const { boss, pm } = await graceAndAda()
       const { child: first, label: one } = await workDoneBy(pm, 'worker-g', 'count the moons')
       // ⚑ **A person closes the first** — its turn is parked on a card, which an agent may not end.
-      host.claimSession(first, window)
+      await host.claimSession(first, window)
       await host.close(first, window)
       // ⛔ **D-017 · R15 — a close is a STOP, and a stopped Bob is still Ada's Bob**: ⚑ D-016 · a give
       // from Ada reaches the conversation Ada already has with Bob, and starts it again. The new Bob
@@ -607,7 +607,7 @@ describe('734 · the queue names agents, not folders', () => {
 
     it('⚑ §2.2 control · a PERSON’s unanswered Stop names nobody — no id, and no identity, stored or sent live', async () => {
       const rig = await bobWhoNeverAnswers()
-      host.claimSession(rig.worker, window)
+      await host.claimSession(rig.worker, window)
       await host.interrupt(rig.worker, window)
       await waitFor(
         () => ofType(rig.worker, 'stop_unanswered').length === 1,

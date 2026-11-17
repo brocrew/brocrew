@@ -755,7 +755,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       const worker = structured(given).agent as string
       await waitFor(() => turnsIn(worker) > 0, 'the work’s turn to end')
       if (live !== undefined) {
-        host.claimSession(worker, window)
+        await host.claimSession(worker, window)
         if (live.model !== undefined) {
           await executeRuntimeCommand(host, window, {
             kind: 'setSessionSetting',

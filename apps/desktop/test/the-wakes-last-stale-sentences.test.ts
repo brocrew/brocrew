@@ -185,7 +185,7 @@ describe('698 · the wake’s last stale sentences', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     return { pm, worker, piece: given.piece as string }
   }

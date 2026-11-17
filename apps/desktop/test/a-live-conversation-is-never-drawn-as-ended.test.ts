@@ -250,7 +250,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
       // the gesture that does: `075` made `resumeSession` wait a teardown out and then reopen.
       expect(host.sessionIds).toContain(sessionId)
       expect(runningOf(sessionId)).toBe('not-running')
-      expect(() => host.claimSession(sessionId, window1)).toThrow(
+      await expect(host.claimSession(sessionId, window1)).rejects.toThrow(
         describeUnavailable('still-closing'),
       )
 
@@ -291,7 +291,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
       )
 
       // ⚑ …and it moves with the owner rather than with the list: the same row, claimed.
-      host.claimSession(live, window1)
+      await host.claimSession(live, window1)
       expect(host.resumableSessions().find((row) => row.sessionId === live)!.running).toBe(
         'in-a-window',
       )
@@ -305,7 +305,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
   describe('§2 · what taking a conversation over costs, against what reopening one costs', () => {
     it('🔴 a claim does NOT make the conversation mortal — the window goes and it lives', async () => {
       const sessionId = await open(null)
-      host.claimSession(sessionId, window1)
+      await host.claimSession(sessionId, window1)
 
       // ⚠️ **A renderer RELOAD is this call**, not only a window being closed — `index.ts` wires it
       // to `SESSION_RELEASE_EVENTS`, *"closed, crashed, or reloaded into a renderer that has
@@ -363,7 +363,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
       // ⚑ **The pair, in one test, which is the whole point of putting them here.** A conversation
       // this window CLAIMED survives the identical call.
       const claimed = await open(null)
-      host.claimSession(claimed, window2)
+      await host.claimSession(claimed, window2)
       window2.alive = false
       await host.closeSessionsForOwner('webContents:2')
       expect(host.sessionIds).toContain(claimed)

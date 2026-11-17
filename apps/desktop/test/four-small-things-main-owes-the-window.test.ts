@@ -271,7 +271,7 @@ describe('689 · four small things main owes the window', () => {
     it('🔴 a CLOSE of a conversation holding open work announces `work` — and a window re-reading at that instant reads the ending', async () => {
       const { pm, worker, piece } = await aWorkerHoldingOpenWork()
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       watching = { parent: pm, piece }
       announced.length = 0
 
@@ -334,7 +334,7 @@ describe('689 · four small things main owes the window', () => {
     it('⚑ …nor does one whose only work is ANSWERED — it is in the ledger, and closed', async () => {
       const { worker, workerTools, label } = await aWorkerHoldingOpenWork()
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       const replied = await call(workerTools, 'reply_to_parent', {
         piece: label,
         outcome: 'done',

@@ -163,7 +163,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
   }> => {
     const { pm, worker } = await aChainOfTwo()
     const surface = new RecordingSink('webContents:9')
-    host.claimSession(worker, surface)
+    await host.claimSession(worker, surface)
     await waitFor(
       () => ledger(worker).some((event) => event.type === 'permission_request'),
       'the worker to park',
@@ -241,7 +241,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     it('🔴 the ENDING of a conversation holding work announces `work`, and its REOPEN announces none', async () => {
       const { worker } = await aChainOfTwo()
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
+      await host.claimSession(worker, surface)
       announced.length = 0
       await host.close(worker, surface)
       expect(store.piecesOwnedBy(worker).some((one) => TASK_IS_OPEN[one.state])).toBe(true)

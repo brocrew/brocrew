@@ -349,7 +349,7 @@ describe('687 · what the cards cannot say yet', () => {
     answered.add(`${sessionId} · ${id}`)
     const asked = { id }
     if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
+      await host.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, window)

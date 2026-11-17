@@ -201,7 +201,7 @@ describe('607 · a message from a person says so', () => {
         try {
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         } catch {
-          host.claimSession(sessionId, window)
+          await host.claimSession(sessionId, window)
           await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
         }
       }
@@ -269,7 +269,7 @@ describe('607 · a message from a person says so', () => {
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
     await waitFor(() => pendingCardOn(worker) !== null, 'the card the brief’s turn parks on')
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     await host.respondPermission(worker, pendingCardOn(worker) ?? '', { outcome: 'allow' }, window)
     await waitFor(
       () => ledger(worker).some((event) => event.type === 'turn'),
@@ -299,7 +299,7 @@ describe('607 · a message from a person says so', () => {
   describe('§1 · the sentence', () => {
     it('🔴 a person’s turn reaches the provider with ONE line in front of it, and the words are untouched', async () => {
       const made = await aPmAndItsWorker()
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, 'what are you doing?', window)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       // ⚑ **Whole-string equality.** *"Contains the line"* would pass with a second sentence
@@ -313,7 +313,7 @@ describe('607 · a message from a person says so', () => {
       const made = await aPmAndItsWorker()
       // ⚑ D-016 · `agent_profile` is gone, so the identity table is the one left to plant on.
       db.prepare('UPDATE agent_identity SET display_name = ?').run('Alex Morgan')
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, 'after the planting', window)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       const handed = providerHeard(made.worker)[0] ?? ''
@@ -350,7 +350,7 @@ describe('607 · a message from a person says so', () => {
       // ⚑ **One fact over.** The person types into the same conversation and the doubt is gone,
       // because there is no model between their keystrokes and the provider. ⚠️ The double parks
       // on a card per turn, so the child is cleared before the second turn can begin.
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await unblockUntil(
         made.worker,
         () => pendingCardOn(made.worker) === null,
@@ -421,7 +421,7 @@ describe('607 · a message from a person says so', () => {
       // agents through … gets its own prefix from whatever registers it."*
       const made = await aPmAndItsWorker()
       const tomorrow = new RecordingSink('mcp:tool-7')
-      host.claimSession(made.worker, tomorrow)
+      await host.claimSession(made.worker, tomorrow)
       await host.send(made.worker, 'ship it', tomorrow)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       const handed = providerHeard(made.worker)[0] ?? ''
@@ -441,7 +441,7 @@ describe('607 · a message from a person says so', () => {
       // boundary is measured rather than read.
       const made = await aPmAndItsWorker()
       const nameless = new RecordingSink(WINDOW_CALLER_PREFIX)
-      host.claimSession(made.worker, nameless)
+      await host.claimSession(made.worker, nameless)
       await host.send(made.worker, 'from nowhere', nameless)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       const handed = providerHeard(made.worker)[0] ?? ''
@@ -455,7 +455,7 @@ describe('607 · a message from a person says so', () => {
       // window by name — and without this half the test above would pass over a product that had
       // stopped recognising windows altogether.
       const second = await aPmAndItsWorker()
-      host.claimSession(second.worker, window)
+      await host.claimSession(second.worker, window)
       await host.send(second.worker, 'from a real one', window)
       await waitFor(
         () => providerHeard(second.worker).some((said) => said.includes('from a real one')),
@@ -491,7 +491,7 @@ describe('607 · a message from a person says so', () => {
       // by accident — ⚑ and 607 gave the person a value, so the guard had to be re-asked as a
       // POSITIVE test for the arm that has a conversation to write into.
       const made = await aPmAndItsWorker()
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, 'a person typing', window)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       expect(receiptsIn(made.pm)).toEqual([])
@@ -523,7 +523,7 @@ describe('607 · a message from a person says so', () => {
       // being unreliable. ⚑ **The double raises a card per turn and waits**, which is what makes
       // the second message the held one.
       const made = await aPmAndItsWorker()
-      host.claimSession(made.worker, window)
+      await host.claimSession(made.worker, window)
       await host.send(made.worker, 'first, which goes straight out', window)
       const held = await host.queueMessage(made.worker, 'second, which has to wait', window)
       expect(held.outcome, JSON.stringify(held)).toBe('queued')

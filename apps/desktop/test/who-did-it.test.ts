@@ -550,7 +550,7 @@ describe('477 · who did it', () => {
     // `mayAnswerAsAHuman`'s third conjunct and not a detail of this fixture: a worker a give
     // started is nobody's until somebody takes it over, and `465`'s own gate is what that predicate is for.
     // ⚑ Taking it over is the gesture a person makes before answering from the queue.
-    host.claimSession(worker, window)
+    await host.claimSession(worker, window)
     const taken = await host.respondUserInput(
       worker,
       asked.requestId,

@@ -222,7 +222,7 @@ describe('400 · never close what you did not see finish', () => {
     const turnsBefore = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId, after)
     if (!claimed.has(sessionId)) {
-      on.claimSession(sessionId, window)
+      await on.claimSession(sessionId, window)
       claimed.add(sessionId)
     }
     await on.respondPermission(sessionId, id, { outcome: 'allow' }, window)
@@ -404,7 +404,7 @@ describe('400 · never close what you did not see finish', () => {
       } = await aPmAndItsWorker('claude', host, 'the long job')
       await cardOn(worker)
       unplugTheWindow()
-      host.claimSession(worker, window)
+      await host.claimSession(worker, window)
       claimed.add(worker)
       await host.interrupt(worker, window)
       await waitFor(() => stateOf(worker, task) === 'stalled', 'the interrupted task')
@@ -575,7 +575,7 @@ describe('400 · never close what you did not see finish', () => {
       expect(held.delivery, JSON.stringify(held)).toBe('held')
       const waiting = held.piece
       expect(stateOf(worker, waiting)).toBe('waiting')
-      host.claimSession(other.worker, window)
+      await host.claimSession(other.worker, window)
       unplugTheWindow()
 
       await host.close(other.worker, window)
