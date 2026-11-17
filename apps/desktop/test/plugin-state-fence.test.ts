@@ -6,8 +6,8 @@ import { once } from 'node:events'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
-import { PluginStateDisk } from '../src/main/plugins/state/disk'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
+import { PluginStateDisk } from '../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const roots: string[] = [],
@@ -19,7 +19,7 @@ let bundle = '',
 beforeAll(async () => {
   if (process.platform === 'win32') return
   output = mkdtempSync(join(realpathSync(tmpdir()), 'fictional-plugin-lock-bundle-'))
-  bundle = await bundleAWorker('src/main/plugins/state/disk.ts', output, 'lock.cjs')
+  bundle = await bundleAWorker('src/main/database/sqlite/lifecycle/plugin-state/state/disk.ts', output, 'lock.cjs')
 })
 afterEach(async () => {
   for (const child of children.splice(0)) {

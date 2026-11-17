@@ -3,16 +3,16 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { immutableFile } from '../src/main/plugins/node-host-files'
-import { bootstrapPluginLifecycle } from '../src/main/plugins/lifecycle/bootstrap'
-import type { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
+import { bootstrapPluginLifecycle } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/bootstrap'
+import type { createSupervisorLifecycle } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/supervisor'
 const seam = vi.hoisted(() => ({ start: vi.fn() }))
-vi.mock('../src/main/plugins/lifecycle/supervisor', () => ({
+vi.mock('../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/supervisor', () => ({
   createSupervisorLifecycle: seam.start,
 }))
 const closers: Array<() => unknown | Promise<unknown>> = []

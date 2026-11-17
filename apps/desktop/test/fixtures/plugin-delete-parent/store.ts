@@ -14,7 +14,7 @@ import {
   type Operation,
   type ProjectionReceipt as Receipt,
 } from '../../../src/main/plugins/state/format'
-import { PluginStateDisk, type PluginDiskOptions } from '../../../src/main/plugins/state/disk'
+import { PluginStateDisk, type PluginDiskOptions } from '../../../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
 import { newLifecycle, planOperation, type LifecycleState } from '../../../src/main/plugins/state/machine'
 
 /** Storage only. The later person-command controller owns authentication and consent collection. */

@@ -19,11 +19,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginSupervisorRoot } from '../src/main/plugins/supervisor/client'
 import { realPath, isWithinOrSame } from '../src/main/plugins/private-files'
 import { pluginPersonCapability } from '../src/main/plugins/catalogue/capability'
-import {
-  connectPersonPluginControl,
-  servePersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { PluginSupervisorError } from '../src/main/plugins/supervisor/protocol'
 
 const folders: string[] = [],

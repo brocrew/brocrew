@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
 import { refuse } from '../../src/main/plugins/supervisor/protocol'
-import type { OwnedPluginChild } from '../../src/main/plugins/supervisor/owner'
+import type { OwnedPluginChild } from '../../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 
-export { PluginSupervisor } from '../../src/main/plugins/supervisor/owner'
+export { PluginSupervisor } from '../../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 
 /**
  * A real POSIX process group as the owner's child witness, for tests that drain one. The product's

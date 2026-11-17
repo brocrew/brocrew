@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
-import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { createLifecycleAgentBridge } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/agent-bridge'
+import type { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 type AgentAttachmentView = ReturnType<PluginLifecycleController['agentAttachments']>[number]
 type Binding = Awaited<ReturnType<Parameters<typeof createLifecycleAgentBridge>[0]['binding']>>
 import type { LifecycleWorkspace } from '../src/main/plugins/lifecycle/types'

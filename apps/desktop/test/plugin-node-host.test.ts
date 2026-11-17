@@ -21,9 +21,9 @@ import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { pluginStartupDiagnostic } from '../src/main/plugins/startup-failure'
 import { createPluginNodeHost } from '../src/main/plugins/node-host'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
-import { ownedPluginNodeProcess } from '../src/main/plugins/supervisor/node-host'
+import { ownedPluginNodeProcess } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/node-host'
 import {
   preparePluginNodeRuntime,
   runtimeFiles,

@@ -1,15 +1,15 @@
-import { recordPluginToolFailure } from '../tool-diagnostics'
-import { recordRouteAdmissionTrace } from '../route-admission-trace'
+import { recordPluginToolFailure } from '../../../../../plugins/tool-diagnostics'
+import { recordRouteAdmissionTrace } from '../../../../../plugins/route-admission-trace'
 import { sharedLifecycleWorkspaces } from './workspaces'
 import { createLifecycleAgentBridge } from './agent-bridge'
-import { pluginToolRefusalLog, pluginBrokerBinding } from './broker-binding'
+import { pluginToolRefusalLog, pluginBrokerBinding } from '../../../../../plugins/lifecycle/broker-binding'
 import type { PluginSupervisor } from '../supervisor/owner'
 import { createSupervisedPluginHost } from '../supervisor/node-host'
-import type { createPluginNodeHost, PluginNodeReady } from '../node-host'
+import type { createPluginNodeHost, PluginNodeReady } from '../../../../../plugins/node-host'
 import { PluginLifecycleController } from './controller'
-import { servePersonPluginControl } from './person-control'
+import { servePersonPluginControl } from './person-server'
 import type { LifecycleOptions } from './types'
-import { PluginSupervisorError } from '../supervisor/protocol'
+import { PluginSupervisorError } from '../../../../../plugins/supervisor/protocol'
 
 /** Called in the exclusive supervisor process, never in a workspace renderer or agent handler. */
 export async function createSupervisorLifecycle(options: {

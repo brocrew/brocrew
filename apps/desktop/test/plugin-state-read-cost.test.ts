@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { openNotThroughALink } from '@brobot2/runtime/provider-home'
-import type { PluginStateDisk } from '../src/main/plugins/state/disk'
+import type { PluginStateDisk } from '../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
 import { fixture, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 
 vi.mock('node:fs', async (importOriginal) => {

@@ -25,7 +25,7 @@ export async function buildPluginSupervisor(
             path: req.resolve('electron-log/node'),
           }))
           builder.onResolve({ filter: /^better-sqlite3$/ }, () => ({
-            path: resolve(root, 'apps/desktop/src/main/plugins/supervisor/sqlite-adapter.ts'),
+            path: resolve(root, 'apps/desktop/src/main/database/sqlite/lifecycle/plugin-state/supervisor/sqlite-adapter.ts'),
           }))
         },
       },

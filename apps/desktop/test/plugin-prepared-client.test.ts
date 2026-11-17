@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { PluginLifecycleController as AuthorsController } from './fixtures/plugin-disclosure-mixed/authors-controller'
 import { servePersonPluginControl as authorsServer } from './fixtures/plugin-disclosure-mixed/authors-person-control'
 import { GlobalPluginState as OlderState } from './fixtures/plugin-delete-parent/store'
