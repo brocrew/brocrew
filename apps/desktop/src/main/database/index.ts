@@ -22,6 +22,9 @@ export type {
 } from './ledger'
 export type {
   WorkCommands,
+  OrdinaryWorkChangeEvent,
+  RecordOrdinaryWorkChangeInput,
+  RecordedOrdinaryWorkChange,
   McpAskerRecording,
   RecordedWorkObservation,
   WorkPublicationEntry,

@@ -1,9 +1,10 @@
 import type { SessionStore } from '../../../db/session-store'
-import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
 import { openQuestionsByWork } from '../../../../shared/questions'
 import type {
   RecordedWorkUpdate,
-  UpdateWorkEvent,
+  OrdinaryWorkChangeEvent,
+  RecordOrdinaryWorkChangeInput,
+  RecordedOrdinaryWorkChange,
   WorkCommands,
   WorkUpdatePublication,
 } from '../../work'
@@ -13,8 +14,36 @@ import { createRecordedWorkProjection } from './recorded-window'
 export function createSqliteWorkUpdateCommand(
   store: SessionStore,
   now: () => number = Date.now,
-): Pick<WorkCommands, 'recordWorkUpdate'> {
+): Pick<WorkCommands, 'recordWorkUpdate' | 'recordOrdinaryWorkChange'> {
+  function ordinaryChange({ owner, event }: RecordOrdinaryWorkChangeInput): RecordedOrdinaryWorkChange {
+    let nextOrdinal = owner.minimumOrdinal
+    let boundary: 'record' | 'operation' = 'record'
+    try {
+      if (owner.state === 'live') {
+        const ordinal = store.atomically(() => Math.max(nextOrdinal, store.nextOrdinal(owner.conversation)))
+        nextOrdinal = ordinal + 1
+        boundary = 'operation'
+        const at = now()
+        boundary = 'record'
+        store.atomically(() => store.append(owner.conversation, ordinal, event, at))
+        return { is: 'written', entry: { sessionId: owner.conversation, ordinal, at, event }, nextOrdinal }
+      }
+      const entry = store.atomically(() => {
+        const ordinal = store.nextOrdinal(owner.conversation)
+        const at = now()
+        store.append(owner.conversation, ordinal, event, at)
+        return { sessionId: owner.conversation, ordinal, at, event }
+      })
+      return { is: 'written', entry, nextOrdinal }
+    } catch (cause) {
+      return { is: 'failed', cause, boundary, nextOrdinal }
+    }
+  }
+
   return {
+    async recordOrdinaryWorkChange(input) {
+      return ordinaryChange(input)
+    },
     async recordWorkUpdate(input) {
       const { owner } = input
       const project = createRecordedWorkProjection(store, input.recordedWindows)
@@ -33,33 +62,26 @@ export function createSqliteWorkUpdateCommand(
         catch (cause) { throw new WorkUpdateFailed(cause, progress(), 'record') }
       }
 
-      function ordinary(event: UpdateWorkEvent): void {
+      function ordinary(event: OrdinaryWorkChangeEvent): void {
         if (owner.deferOrdinary) {
           publications.push({ is: 'deferred', event })
           return
         }
-        let entry: RuntimeEventMessage
-        if (owner.state === 'live') {
-          const ordinal = record(() => Math.max(minimumOrdinal, store.nextOrdinal(owner.conversation)))
-          minimumOrdinal = ordinal + 1
-          // The live clock read is outside the original writeRecord boundary.
-          const at = now()
-          record(() => store.append(owner.conversation, ordinal, event, at))
-          entry = { sessionId: owner.conversation, ordinal, at, event }
-        } else {
-          try {
-            entry = record(() => {
-              const ordinal = store.nextOrdinal(owner.conversation)
-              const at = now()
-              store.append(owner.conversation, ordinal, event, at)
-              return { sessionId: owner.conversation, ordinal, at, event }
-            })
-          } catch (error) {
-            if (!(error instanceof WorkUpdateFailed)) throw error
-            publications.push({ is: 'write-failed', cause: error.cause })
-            return
-          }
+        const result = ordinaryChange({
+          owner: {
+            conversation: owner.conversation,
+            minimumOrdinal,
+            state: owner.state === 'live' ? 'live' : 'stopped',
+          },
+          event,
+        })
+        minimumOrdinal = result.nextOrdinal
+        if (result.is === 'failed') {
+          if (owner.state === 'live') throw new WorkUpdateFailed(result.cause, progress(), result.boundary)
+          publications.push({ is: 'write-failed', cause: result.cause })
+          return
         }
+        const entry = result.entry
         const projected = project(entry)
         publications.push({ is: 'written', entry: projected })
         if (projected.recordedWindow?.is === 'failed')
