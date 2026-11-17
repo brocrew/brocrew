@@ -108,7 +108,7 @@ export interface RecordWorkReplyInput {
 
 export interface RecordedWorkReply {
   readonly resources: readonly ResourceRow[]
-  readonly entry: WorkPublicationEntry
+  readonly entry: WorkPublicationEntry & { readonly event: WorkRepliedEvent }
   readonly passedUp: readonly WorkPublicationEntry[]
 }
 
