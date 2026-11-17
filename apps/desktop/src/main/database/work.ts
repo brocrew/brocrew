@@ -5,7 +5,11 @@ import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
 import type { ActedBy } from '../../shared/who-did-it'
-import type { QuestionEndedWithItsPieceEvent } from '../../shared/question-contracts'
+import type {
+  QuestionAskedEvent,
+  QuestionEndedWithItsPieceEvent,
+  RequestRoutedEvent,
+} from '../../shared/question-contracts'
 import type {
   WorkClosedEvent,
   WorkRebriefedEvent,
@@ -241,6 +245,23 @@ export type RecordedHeldWordEnding =
     }
   | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
 
+export type QuestionRowEvent = QuestionAskedEvent | RequestRoutedEvent
+
+export interface RecordQuestionRowInput {
+  readonly owner: Pick<RecordOrdinaryWorkChangeInput['owner'], 'conversation' | 'minimumOrdinal'> & {
+    readonly state: 'live'
+  }
+  readonly event: QuestionRowEvent
+}
+
+export type RecordedQuestionRow =
+  | {
+      readonly is: 'written'
+      readonly entry: RuntimeEventMessage & { readonly event: QuestionRowEvent }
+      readonly nextOrdinal: number
+    }
+  | Extract<RecordedOrdinaryWorkChange, { is: 'failed' }>
+
 export type UpdateWorkEvent = OrdinaryWorkChangeEvent | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
@@ -298,6 +319,7 @@ export interface WorkCommands {
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
   recordOrdinaryWorkChange(input: RecordOrdinaryWorkChangeInput): Promise<RecordedOrdinaryWorkChange>
   recordHeldWordEnding(input: RecordHeldWordEndingInput): Promise<RecordedHeldWordEnding>
+  recordQuestionRow(input: RecordQuestionRowInput): Promise<RecordedQuestionRow>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
   recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
