@@ -12,6 +12,8 @@ import type {
   RecordedOrdinaryWorkChange,
   RecordOrdinaryWorkChangeInput,
   RecordedHeldWordEnding,
+  RecordedQuestionRow,
+  QuestionRowEvent,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -296,7 +298,6 @@ import type {
   WorkerBorn,
 } from '../profile-execution-file'
 import { RUNTIME_CHANGE_SUBJECTS, TURN_ATTRIBUTION_KEYS } from '../../shared/runtime-ipc'
-import { originalMoveRequest } from './move-request'
 import { DO_IT_HERE, MOVE_IT, MOVE_WORDS, movedHereLine } from '../../shared/move-request'
 import type {
   MoveOffer,
@@ -13968,11 +13969,14 @@ export class RuntimeHost implements LiveHost {
     return anAnswerKeptForItsStart(name, whyItWasNotDelivered(error))
   }
 
-  private prepareMoveOffer(
+  private async prepareMoveOffer(
     session: HostedSession,
     moveTo: string,
     by: Caller,
-  ): { ok: true; move: MoveOffer } | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
+  ): Promise<
+    | { ok: true; move: MoveOffer }
+    | { ok: false; refusal: ReturnType<typeof refuseQuestion> }
+  > {
     const previous = this.deps.store.latestMoveOffer?.(session.id)
     if (
       previous !== null &&
@@ -13985,14 +13989,21 @@ export class RuntimeHost implements LiveHost {
     if (session.moveRequestTurn === null && session.moveRequestRowPending) {
       return { ok: false, refusal: refuseQuestion('move-offer-is-held') }
     }
-    const original = this.deps.store.atomically(() => {
-      const current = session.moveRequestTurn
-      if (current === null) return null
-      const message = originalMoveRequest(this.deps.store, session.id, current.id)
-      return message === null ? null : { message, id: current.id }
-    })
+    const current = session.moveRequestTurn
+    const message =
+      current === null
+        ? null
+        : await this.deps.work.originalMoveRequest({ sessionId: session.id, turn: current.id })
+    const original = message === null || current === null ? null : { message, id: current.id }
     const destination = this.theConversationAddressed(moveTo, by, session.id, 'messaging')
-    if (original === null || destination === session.id) {
+    if (
+      original === null ||
+      destination === session.id ||
+      this.launches.closed ||
+      !this.isCurrentLife(session) ||
+      session.closing !== null ||
+      session.moveRequestTurn !== current
+    ) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
     if (
@@ -14138,177 +14149,209 @@ export class RuntimeHost implements LiveHost {
     },
     by: Caller,
   ): Promise<AskOutcome> {
-    // ⚠️ **A person holds no piece, and that is the ordinary answer rather than an exemption** —
-    // `replyToParent`'s shape exactly. Pieces belong to conversations an agent is speaking as;
-    // nobody else holds any, so there is no such work.
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null) {
-      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
-    }
-    // 🔴 **D-009 · F012 — an agent the asker names**: one it may name (the reach `list_agents`
-    // answers with), and never itself. ⚑ Asked before the work, so a question needing no piece is
-    // refused for the recipient it named rather than for a piece it does not hold.
-    // ⚑ **D-017 · R10 — an id that could never be reopened is the one in its place**, as every other
-    // door reads it: the question is asked of, routed to and answered by that one.
-    const named = input.agent ?? ''
-    const agent = named === '' ? '' : this.theOneInItsPlace(named)
-    if (input.who === 'an-agent') {
-      if (agent === '' || agent === speaking || !this.withinMessagingReach(agent, by, speaking)) {
-        return {
-          ok: false,
-          refusal: refuseQuestion('no-agent-you-can-ask-by-that-name', { agent: named }),
+    return this.ownWorkCommand(() => this.raiseAQuestionOwned(input, by))
+  }
+
+  private async raiseAQuestionOwned(
+    input: Parameters<RuntimeHost['raiseAQuestion']>[0],
+    by: Caller,
+  ): Promise<AskOutcome> {
+    const participants = new Set<HostedSession>()
+    const recording: Promise<AskOutcome> = this.deps.databaseCompletions.accept(
+      async (): Promise<AskOutcome> => {
+        // ⚠️ **A person holds no piece, and that is the ordinary answer rather than an exemption** —
+        // `replyToParent`'s shape exactly. Pieces belong to conversations an agent is speaking as;
+        // nobody else holds any, so there is no such work.
+        const speaking = sessionSpeakingAs(by)
+        if (speaking === null) {
+          return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
         }
-      }
-    }
-    // ⚑ **D-016 · the piece — among what the asker HOLDS**: its root, which counts as held work,
-    // then its open pieces. ⛔ The lookup is the entitlement: a name another conversation holds
-    // resolves to nothing here, and is refused as one that does not exist. ⚑ For the two ends about
-    // work, an unnamed piece is the asker's one, when it holds exactly one
-    // 🔴 **D-022 · R4 — …of those whose brief has reached it**: one still held in its mailbox is one
-    // it cannot mean, so the unnamed piece and the refusal's list count only these; a name still
-    // resolves among all it holds. ⛔ No turn-drive tiebreak: a question landing on the wrong one of
-    // several known pieces is worse than a refusal that names them.
-    const held = this.heldBy(speaking)
-    const received = held.filter((one) => one.received)
-    const aboutWork = input.who !== 'an-agent' && input.moveTo === undefined
-    const piece =
-      input.piece !== null
-        ? (held.find((one) => one.piece === input.piece || one.label === input.piece) ?? null)
-        : aboutWork && received.length === 1
-          ? (received[0] ?? null)
-          : null
-    // ⛔ A service names only the piece that reached it: a queued one's caller is not its to ask.
-    if (piece !== null && !piece.received && this.itIsAService(speaking)) {
-      const said = received.map((one) => one.label)
-      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', said) }
-    }
-    if (input.piece !== null || aboutWork) {
-      const refusal = admitAsk(
-        piece,
-        input.piece ?? '',
-        received.map((one) => one.label),
-      )
-      if (refusal !== null) return { ok: false, refusal }
-    }
-    // ⚑ **D-016 · a question for the conversation that gave a ROOT — or work the asker took on for
-    // a person (commit 6) — goes to a person** (spec D15): their giver is the person the
-    // conversation is working for, so it is routed and recorded exactly as `a-person`, and the
-    // answer says so.
-    const went: QuestionRecipient =
-      input.who === 'the-parent' && piece !== null && piece.giver === null ? 'a-person' : input.who
-    // ⚑ **D-009 · who answers it**: the agent named, or the conversation that gave the piece —
-    // ⚑ **D-017 · R10** — the one in its place, when it could never be reopened, so the question is
-    // listed for and answerable by a conversation that runs. ⚠️ `null` for a question about a root
-    // or work taken on for a person: no conversation gave it, and a person answers.
-    const answerer =
-      input.who === 'an-agent'
-        ? agent
-        : piece === null || piece.giver === null
-          ? null
-          : this.theOneInItsPlace(piece.giver)
-    const session = this.slots.get(speaking)?.session ?? null
-    // ⚠️ **A worker with no live session cannot be mid-tool-call**, so this is unreachable from the
-    // tool and is a bug guard for a caller inside this process — the same shape the line above is.
-    if (session === null) {
-      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
-    }
-    let move: MoveOffer | undefined
-    if (input.moveTo !== undefined) {
-      if (input.who !== 'a-person' || input.agent !== null)
-        return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
-      const prepared = this.prepareMoveOffer(session, input.moveTo, by)
-      if (!prepared.ok) return prepared
-      move = prepared.move
-    }
-    const requestId = newAskedQuestionId()
-    // ⛔ **One part, built here rather than taken from the caller** (437). ⚑ The shape is
-    // `answer_question`'s, so a parent answers a worker's question with the same call and the same
-    // per-part payload it already uses for a provider's — and `questionText` renders both with one
-    // function. ⚠️ **`allowOther` is set only where there is a list to be other THAN**: with no
-    // options the part is free-form already, and claiming an escape from an empty list would be a
-    // second spelling of the same fact.
-    const questions: readonly UserInputQuestion[] = [
-      {
-        id: 'answer',
-        prompt: input.question,
-        options: (move === undefined ? input.options : [MOVE_IT, DO_IT_HERE]).map((label) => ({
-          label,
-        })),
-        ...(move === undefined && input.options.length > 0 ? { allowOther: true } : {}),
+        // 🔴 **D-009 · F012 — an agent the asker names**: one it may name (the reach `list_agents`
+        // answers with), and never itself. ⚑ Asked before the work, so a question needing no piece is
+        // refused for the recipient it named rather than for a piece it does not hold.
+        // ⚑ **D-017 · R10 — an id that could never be reopened is the one in its place**, as every other
+        // door reads it: the question is asked of, routed to and answered by that one.
+        const named = input.agent ?? ''
+        const agent = named === '' ? '' : this.theOneInItsPlace(named)
+        if (input.who === 'an-agent') {
+          if (agent === '' || agent === speaking || !this.withinMessagingReach(agent, by, speaking)) {
+            return {
+              ok: false,
+              refusal: refuseQuestion('no-agent-you-can-ask-by-that-name', { agent: named }),
+            }
+          }
+        }
+        // ⚑ **D-016 · the piece — among what the asker HOLDS**: its root, which counts as held work,
+        // then its open pieces. ⛔ The lookup is the entitlement: a name another conversation holds
+        // resolves to nothing here, and is refused as one that does not exist. ⚑ For the two ends about
+        // work, an unnamed piece is the asker's one, when it holds exactly one
+        // 🔴 **D-022 · R4 — …of those whose brief has reached it**: one still held in its mailbox is one
+        // it cannot mean, so the unnamed piece and the refusal's list count only these; a name still
+        // resolves among all it holds. ⛔ No turn-drive tiebreak: a question landing on the wrong one of
+        // several known pieces is worse than a refusal that names them.
+        const held = this.heldBy(speaking)
+        const received = held.filter((one) => one.received)
+        const aboutWork = input.who !== 'an-agent' && input.moveTo === undefined
+        const piece =
+          input.piece !== null
+            ? (held.find((one) => one.piece === input.piece || one.label === input.piece) ?? null)
+            : aboutWork && received.length === 1
+              ? (received[0] ?? null)
+              : null
+        // ⛔ A service names only the piece that reached it: a queued one's caller is not its to ask.
+        if (piece !== null && !piece.received && this.itIsAService(speaking)) {
+          const said = received.map((one) => one.label)
+          return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', said) }
+        }
+        if (input.piece !== null || aboutWork) {
+          const refusal = admitAsk(
+            piece,
+            input.piece ?? '',
+            received.map((one) => one.label),
+          )
+          if (refusal !== null) return { ok: false, refusal }
+        }
+        // ⚑ **D-016 · a question for the conversation that gave a ROOT — or work the asker took on for
+        // a person (commit 6) — goes to a person** (spec D15): their giver is the person the
+        // conversation is working for, so it is routed and recorded exactly as `a-person`, and the
+        // answer says so.
+        const went: QuestionRecipient =
+          input.who === 'the-parent' && piece !== null && piece.giver === null ? 'a-person' : input.who
+        // ⚑ **D-009 · who answers it**: the agent named, or the conversation that gave the piece —
+        // ⚑ **D-017 · R10** — the one in its place, when it could never be reopened, so the question is
+        // listed for and answerable by a conversation that runs. ⚠️ `null` for a question about a root
+        // or work taken on for a person: no conversation gave it, and a person answers.
+        const answerer =
+          input.who === 'an-agent'
+            ? agent
+            : piece === null || piece.giver === null
+              ? null
+              : this.theOneInItsPlace(piece.giver)
+        const session = this.slots.get(speaking)?.session ?? null
+        // ⚠️ **A worker with no live session cannot be mid-tool-call**, so this is unreachable from the
+        // tool and is a bug guard for a caller inside this process — the same shape the line above is.
+        if (session === null) {
+          return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
+        }
+        participants.add(session)
+        session.workRecordings.add(recording)
+        let move: MoveOffer | undefined
+        if (input.moveTo !== undefined) {
+          if (input.who !== 'a-person' || input.agent !== null)
+            return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
+          const prepared = await this.prepareMoveOffer(session, input.moveTo, by)
+          if (!prepared.ok) return prepared
+          move = prepared.move
+        }
+        const requestId = newAskedQuestionId()
+        // ⛔ **One part, built here rather than taken from the caller** (437). ⚑ The shape is
+        // `answer_question`'s, so a parent answers a worker's question with the same call and the same
+        // per-part payload it already uses for a provider's — and `questionText` renders both with one
+        // function. ⚠️ **`allowOther` is set only where there is a list to be other THAN**: with no
+        // options the part is free-form already, and claiming an escape from an empty list would be a
+        // second spelling of the same fact.
+        const questions: readonly UserInputQuestion[] = [
+          {
+            id: 'answer',
+            prompt: input.question,
+            options: (move === undefined ? input.options : [MOVE_IT, DO_IT_HERE]).map((label) => ({
+              label,
+            })),
+            ...(move === undefined && input.options.length > 0 ? { allowOther: true } : {}),
+          },
+        ]
+        await this.recordQuestionRowInPrefix(session, {
+          type: 'question_asked',
+          ...(move === undefined ? {} : { move }),
+          ...(input.action === undefined ? {} : { action: input.action }),
+          requestId,
+          // ⚑ **D-009** — absent for a peer question about no piece (`QuestionAskedEvent.piece`).
+          ...(piece === null ? {} : { piece: piece.piece, label: piece.label }),
+          prompt: input.question,
+          questions,
+        })
+        session.askedSinceItsLastTurnEnded.add(requestId)
+        // Copy the recipient the asker declared. The required argument prevents an undecided caller from routing a question; inferring it from the last speaker would be unstable because the person can speak to any agent.
+        //
+        // ⚑ **`parent` is on BOTH arms**, unchanged: it is what lets the conversation that gave the
+        // work see the question and, if it knows, answer it — `HO-088` §2.3's *"she delegated the
+        // asking, not her sight of it"*, which {@link admitAnswer} honours at the door.
+        //
+        // 🔴 **D-009 · and for `an-agent`, `parent` is the agent named** — that field is who may answer
+        // ({@link SessionStore.questionsRoutedTo} reads it), so the agent asked finds the question in
+        // its own `list_questions` and answers it with the same call a parent uses.
+        await this.recordQuestionRowInPrefix(session, {
+          type: 'request_routed',
+          requestId,
+          to: went,
+          // ⚑ **611 · omitted when there is none** — a root's question, which no conversation gave.
+          ...(answerer === null ? {} : { parent: answerer }),
+        })
+        // ⛔ **611 · delivered to the parent only when the parent is who it is FOR.** ⚠️ A question
+        // addressed to a person that also arrived in the parent's mailbox would be this app asking two
+        // parties one question — and the parent's turn is the expensive one. ⚑ **It is still VISIBLE to
+        // the parent**: `list_questions` lists it with its words, which is `HO-088` §2.3's sight
+        // without the summons.
+        //
+        // 🔴 **D-009 · and to the agent named, the same way** — it is who the question is for.
+        if (answerer !== null && (went === 'the-parent' || went === 'an-agent')) {
+          void this.deliverQuestion(speaking, answerer, {
+            id: requestId,
+            prompt: input.question,
+            questions,
+            ...(piece === null ? {} : { piece: piece.piece, label: piece.label }),
+          })
+          // 🔴 **612 · a look was armed here and the deadline it watched is GONE** (HO-088 §3.1).
+          //
+          // ⛔ **`608` wrote that it mattered MORE, not less** — *"now the escalation is the only
+          // mechanism that gets a person told, which is the chain `437`'s bound was derived from with
+          // its first step removed"* — and that was true for exactly two dispatches. ⚑ **`611` built
+          // the mechanism the chain was missing**: `pass_question_up`, an ACT, carrying the original
+          // words. ⚠️ So the last step of `437`'s chain is a decision somebody makes rather than a
+          // window somebody misses, and there is nothing here to arm.
+        }
+        // ⛔ **No `answered`, no `waitedForMs` and no post-wait ledger read** (608) — see
+        // {@link AskOutcome}. ⚑ All three described the wait: what arrived during it, how long it
+        // lasted, and what the row said at the end of it. ⚠️ A field that can only ever carry one
+        // value is a number that outlived its derivation, which is what this dispatch removed the
+        // constant for.
+        //
+        // ⚠️ **And no `parent`, which `437` returned and nothing ever read** — found reviewing this
+        // dispatch's own diff. ⛔ Surfacing it would be a DISCLOSURE rather than a tidy-up: a worker
+        // is not shown its parent's session id anywhere else, and `437` §2 measures that.
+        // 🔴 **638 · the work moved** — `raiseAQuestion` opens the `answers` half: `question_asked` names
+        // a piece, so that piece reads `waiting-on-an-answer` on the holder's list AND the giver's.
+        // ⛔ **The children half is not the only one that composes a piece's state**: `answers` and
+        // `aPerson` do too, and a surface reading a row cannot tell which half moved it.
+        this.theWorldMoved('work')
+        return {
+          ok: true,
+          question: requestId,
+          went,
+          // ⚑ **D-016 · commit 6** — from the root flag: work taken on for a person also has a person
+          // for its giver, and `reply_to_parent` DOES finish it.
+          aboutItsRoot: piece !== null && piece.root,
+        }
       },
-    ]
-    this.publishOurs(session, {
-      type: 'question_asked',
-      ...(move === undefined ? {} : { move }),
-      ...(input.action === undefined ? {} : { action: input.action }),
-      requestId,
-      // ⚑ **D-009** — absent for a peer question about no piece (`QuestionAskedEvent.piece`).
-      ...(piece === null ? {} : { piece: piece.piece, label: piece.label }),
-      prompt: input.question,
-      questions,
-    })
-    session.askedSinceItsLastTurnEnded.add(requestId)
-    // Copy the recipient the asker declared. The required argument prevents an undecided caller from routing a question; inferring it from the last speaker would be unstable because the person can speak to any agent.
-    //
-    // ⚑ **`parent` is on BOTH arms**, unchanged: it is what lets the conversation that gave the
-    // work see the question and, if it knows, answer it — `HO-088` §2.3's *"she delegated the
-    // asking, not her sight of it"*, which {@link admitAnswer} honours at the door.
-    //
-    // 🔴 **D-009 · and for `an-agent`, `parent` is the agent named** — that field is who may answer
-    // ({@link SessionStore.questionsRoutedTo} reads it), so the agent asked finds the question in
-    // its own `list_questions` and answers it with the same call a parent uses.
-    this.publishOurs(session, {
-      type: 'request_routed',
-      requestId,
-      to: went,
-      // ⚑ **611 · omitted when there is none** — a root's question, which no conversation gave.
-      ...(answerer === null ? {} : { parent: answerer }),
-    })
-    // ⛔ **611 · delivered to the parent only when the parent is who it is FOR.** ⚠️ A question
-    // addressed to a person that also arrived in the parent's mailbox would be this app asking two
-    // parties one question — and the parent's turn is the expensive one. ⚑ **It is still VISIBLE to
-    // the parent**: `list_questions` lists it with its words, which is `HO-088` §2.3's sight
-    // without the summons.
-    //
-    // 🔴 **D-009 · and to the agent named, the same way** — it is who the question is for.
-    if (answerer !== null && (went === 'the-parent' || went === 'an-agent')) {
-      void this.deliverQuestion(speaking, answerer, {
-        id: requestId,
-        prompt: input.question,
-        questions,
-        ...(piece === null ? {} : { piece: piece.piece, label: piece.label }),
-      })
-      // 🔴 **612 · a look was armed here and the deadline it watched is GONE** (HO-088 §3.1).
-      //
-      // ⛔ **`608` wrote that it mattered MORE, not less** — *"now the escalation is the only
-      // mechanism that gets a person told, which is the chain `437`'s bound was derived from with
-      // its first step removed"* — and that was true for exactly two dispatches. ⚑ **`611` built
-      // the mechanism the chain was missing**: `pass_question_up`, an ACT, carrying the original
-      // words. ⚠️ So the last step of `437`'s chain is a decision somebody makes rather than a
-      // window somebody misses, and there is nothing here to arm.
+      () => undefined,
+    )
+    try {
+      return await recording
+    } finally {
+      for (const session of participants) session.workRecordings.delete(recording)
     }
-    // ⛔ **No `answered`, no `waitedForMs` and no post-wait ledger read** (608) — see
-    // {@link AskOutcome}. ⚑ All three described the wait: what arrived during it, how long it
-    // lasted, and what the row said at the end of it. ⚠️ A field that can only ever carry one
-    // value is a number that outlived its derivation, which is what this dispatch removed the
-    // constant for.
-    //
-    // ⚠️ **And no `parent`, which `437` returned and nothing ever read** — found reviewing this
-    // dispatch's own diff. ⛔ Surfacing it would be a DISCLOSURE rather than a tidy-up: a worker
-    // is not shown its parent's session id anywhere else, and `437` §2 measures that.
-    // 🔴 **638 · the work moved** — `raiseAQuestion` opens the `answers` half: `question_asked` names
-    // a piece, so that piece reads `waiting-on-an-answer` on the holder's list AND the giver's.
-    // ⛔ **The children half is not the only one that composes a piece's state**: `answers` and
-    // `aPerson` do too, and a surface reading a row cannot tell which half moved it.
-    this.theWorldMoved('work')
-    return {
-      ok: true,
-      question: requestId,
-      went,
-      // ⚑ **D-016 · commit 6** — from the root flag: work taken on for a person also has a person
-      // for its giver, and `reply_to_parent` DOES finish it.
-      aboutItsRoot: piece !== null && piece.root,
-    }
+  }
+
+  private async recordQuestionRowInPrefix(
+    session: HostedSession,
+    event: QuestionRowEvent,
+  ): Promise<void> {
+    const changed = await this.deps.work.recordQuestionRow({
+      owner: { conversation: session.id, minimumOrdinal: session.ordinal, state: 'live' },
+      event,
+    })
+    const showing = this.publishRecordedChange(session.id, changed, session)
+    if (showing !== undefined) await showing
   }
 
   /**
@@ -40587,7 +40630,7 @@ export class RuntimeHost implements LiveHost {
 
   private publishRecordedChange(
     conversation: string,
-    changed: RecordedOrdinaryWorkChange | RecordedHeldWordEnding,
+    changed: RecordedOrdinaryWorkChange | RecordedHeldWordEnding | RecordedQuestionRow,
     life: HostedSession | null,
   ): Promise<void> | undefined {
     const sameLife = life !== null && this.slots.get(conversation)?.session === life
