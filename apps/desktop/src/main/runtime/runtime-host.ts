@@ -11414,7 +11414,6 @@ export class RuntimeHost implements LiveHost {
     const asAgent = sessionSpeakingAs(by)
     let delivery!: {
       piece: PieceAConversationGave
-      session: HostedSession | null
       itsTurn: TheTurnOnAPiece | null
       tookBackTheMessage: boolean
       endedQuestions: number
@@ -11516,7 +11515,7 @@ export class RuntimeHost implements LiveHost {
         if (session !== null && this.slots.get(piece.owner)?.session === session &&
             !this.launches.closed && !this.itStoppedUnder(session)) this.publishStateIfChanged(session)
         delivery = {
-          piece, session, itsTurn, tookBackTheMessage, endedQuestions,
+          piece, itsTurn, tookBackTheMessage, endedQuestions,
           atAService: this.itIsAService(piece.owner),
         }
         return null
@@ -11534,7 +11533,7 @@ export class RuntimeHost implements LiveHost {
     } finally {
       for (const life of participants) life.workRecordings.delete(recording)
     }
-    const { piece, session, itsTurn, tookBackTheMessage, endedQuestions, atAService } = delivery
+    const { piece, itsTurn, tookBackTheMessage, endedQuestions, atAService } = delivery
     const taken = {
       ok: true as const,
       piece: piece.piece,
