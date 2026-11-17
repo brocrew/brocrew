@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { readdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 import { cleanupLifecycleFixtures, fixture } from './plugin-lifecycle-fixtures'
 afterEach(cleanupLifecycleFixtures)
 it.skipIf(process.platform === 'win32')(

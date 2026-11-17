@@ -18,7 +18,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createConnection, createServer } from 'node:net'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { ownedProcessGroup } from './fixtures/owned-process-group'
 import {
   PluginSupervisorAttachment,

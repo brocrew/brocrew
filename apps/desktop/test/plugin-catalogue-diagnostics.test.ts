@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { captureLog } from './lib/log-file'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 import { PersonChannel } from '../src/main/plugins/lifecycle/transport'
 import { PluginStartupError, recordPluginStartupFailure } from '../src/main/plugins/startup-failure'
 const closers: Array<() => Promise<unknown>> = []

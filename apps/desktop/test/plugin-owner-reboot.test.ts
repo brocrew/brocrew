@@ -68,7 +68,7 @@ vi.mock('node:fs/promises', async () => {
     },
   }
 })
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 

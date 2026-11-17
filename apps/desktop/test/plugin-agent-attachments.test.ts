@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { createLifecycleAgentBridge } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/agent-bridge'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { WorkspacePluginAttachments } from '../src/main/plugins/attachments'
 import { fixture, cleanupLifecycleFixtures, deferred } from './plugin-lifecycle-fixtures'
 import type { BrokerClock } from '../src/main/plugins/tool-broker'
@@ -838,7 +838,7 @@ it('workspace sources create fresh incarnations, preserve occupied names and rel
 
 describe.skipIf(process.platform === 'win32')('supervisor socket agent admission', () => {
   it('checks the actual lease and workspace before the agent handler; a person command is not an agent command', async () => {
-    const { PluginSupervisor } = await import('../src/main/plugins/supervisor/owner')
+    const { PluginSupervisor } = await import('../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner')
     const { PluginWorkspaceLease, pluginWorkspaceIdentity } =
       await import('../src/main/plugins/supervisor/client')
     const { Command, OWNER_WIRE, AGENT_ROUTES_FORMAT_2 } =

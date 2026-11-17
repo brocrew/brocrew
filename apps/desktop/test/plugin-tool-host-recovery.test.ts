@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { fixture, cleanupLifecycleFixtures, deferred } from './plugin-lifecycle-fixtures'
 import { packageFixture } from './plugin-package-fixtures'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 
 afterEach(cleanupLifecycleFixtures)
 

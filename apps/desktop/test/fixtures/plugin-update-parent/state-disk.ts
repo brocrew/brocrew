@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isMainThread } from 'node:worker_threads'
-import { PluginFence } from '../../../src/main/plugins/state/fence'
+import { PluginFence } from '../../../src/main/database/sqlite/lifecycle/plugin-state/state/fence'
 import {
   closeSync,
   constants,

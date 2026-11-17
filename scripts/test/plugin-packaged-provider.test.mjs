@@ -9,10 +9,10 @@ import { StreamableHTTPClientTransport } from '../../apps/desktop/node_modules/@
 import { createRepoAwarePluginVerifier } from '../../apps/desktop/src/main/plugins/package-verifier.ts'
 import { preparePluginNodeRuntime } from '../../apps/desktop/src/main/plugins/node-runtime.ts'
 import { createPluginNodeHost } from '../../apps/desktop/src/main/plugins/node-host.ts'
-import { ownedPluginNodeProcess } from '../../apps/desktop/src/main/plugins/supervisor/node-host.ts'
+import { ownedPluginNodeProcess } from '../../apps/desktop/src/main/database/sqlite/lifecycle/plugin-state/supervisor/node-host.ts'
 import { listFor } from '../gates/plugin-packaged/release.mjs'
 import { pluginBrokerBinding } from '../../apps/desktop/src/main/plugins/lifecycle/broker-binding.ts'
-import { createLifecycleAgentBridge } from '../../apps/desktop/src/main/plugins/lifecycle/agent-bridge.ts'
+import { createLifecycleAgentBridge } from '../../apps/desktop/src/main/database/sqlite/lifecycle/plugin-state/lifecycle/agent-bridge.ts'
 import { WorkspacePluginAttachments } from '../../apps/desktop/src/main/plugins/attachments.ts'
 import {
   PackagedGateRuntime,

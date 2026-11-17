@@ -20,3 +20,19 @@ export interface EventRetention {
   firstListAccepted(at: number): Promise<void>
   stop(): Promise<void>
 }
+
+export interface PluginStateLocation {
+  readonly root: string
+  readonly workspaceRoots: readonly string[]
+}
+
+export interface PluginInstallationSnapshot {
+  readonly installed: readonly string[]
+  readonly pending: string | null
+}
+
+export interface InstalledPluginDescriptor {
+  readonly version: string
+  readonly archiveSha256: string
+  readonly manifestSha256: string
+}

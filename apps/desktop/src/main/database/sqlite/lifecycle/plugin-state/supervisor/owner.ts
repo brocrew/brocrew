@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { PluginFence } from '../state/fence'
-import { SupervisorStorage } from './storage'
-import type { DrainTrace } from './drain-trace'
-import { pluginFailureCause } from '../startup-failure'
+import { SupervisorStorage } from '../../../../../plugins/supervisor/storage'
+import type { DrainTrace } from '../../../../../plugins/supervisor/drain-trace'
+import { pluginFailureCause } from '../../../../../plugins/startup-failure'
 import {
   compatible,
   OWNER_LIMITS,
@@ -22,7 +22,7 @@ import {
   type OwnerRecord,
   type StopReason,
   type WireVersion,
-} from './protocol'
+} from '../../../../../plugins/supervisor/protocol'
 
 export interface WorkspaceLease {
   readonly id: string

@@ -14,8 +14,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PluginStateDisk } from '../src/main/plugins/state/disk'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { PluginStateDisk } from '../src/main/database/sqlite/lifecycle/plugin-state/state/disk'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 import {
   STATE_LIMITS,
   encodeState,

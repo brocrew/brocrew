@@ -6,7 +6,7 @@ import { fixture } from './plugin-lifecycle-fixtures'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 import type { PluginCard } from '../src/shared/plugin-settings'
 import { writeFile } from 'node:fs/promises'
 import { repoListFor } from './plugin-repo-list-fixtures'
@@ -16,7 +16,7 @@ import {
   PluginSupervisorAttachment,
   PluginWorkspaceLease,
 } from '../src/main/plugins/supervisor/client'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import {

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { VerifiedPluginPackage } from './package-verifier'
 import { verifiedPluginDigest } from './package-verifier'
 import { pluginSha256 } from './package-digests'
-import { GlobalPluginState } from './state/store'
+import { readInstalledPluginDescriptor } from '../database'
 import {
   PluginReleaseDetailsSchema,
   canonicalPluginDisclosure,
@@ -31,9 +31,9 @@ export function releaseDisclosure(pkg: VerifiedPluginPackage): PluginReleaseDeta
     permissions,
   })
 }
-export function installedDisclosureIdentity(root: string, id: string) {
+export async function installedDisclosureIdentity(root: string, id: string) {
   try {
-    return GlobalPluginState.readInstalledPackage(
+    return await readInstalledPluginDescriptor(
       {
         root: join(root, 'state'),
         workspaceRoots: [],
@@ -45,7 +45,7 @@ export function installedDisclosureIdentity(root: string, id: string) {
   }
 }
 export async function installedDisclosure(root: string, id: string, vault: PluginPackageVault) {
-  const identity = installedDisclosureIdentity(root, id)
+  const identity = await installedDisclosureIdentity(root, id)
   if (!identity) return { identity, details: null }
   try {
     const p = identity

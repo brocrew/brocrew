@@ -26,7 +26,7 @@ export async function checkPackagedPluginService(resources, packages) {
           name: 'standalone-node-sqlite',
           setup(builder) {
             builder.onResolve({ filter: /^better-sqlite3$/ }, () => ({
-              path: join(root, 'apps/desktop/src/main/plugins/supervisor/sqlite-adapter.ts'),
+              path: join(root, 'apps/desktop/src/main/database/sqlite/lifecycle/plugin-state/supervisor/sqlite-adapter.ts'),
             }))
           },
         },

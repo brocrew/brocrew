@@ -582,10 +582,12 @@ export async function connectPluginSettings(options: {
           onProgress: (value) => progress(value),
         })
         if (!current()) return failPolicy()
+        const installedNow =
+          action === 'update' ? await installedDisclosureIdentity(options.root, id) : null
+        if (!current()) return failPolicy()
         if (
           action === 'update' &&
-          JSON.stringify(installedDisclosureIdentity(options.root, id)) !==
-            JSON.stringify(previous.identity)
+          JSON.stringify(installedNow) !== JSON.stringify(previous.identity)
         )
           return failPolicy()
         const display = {

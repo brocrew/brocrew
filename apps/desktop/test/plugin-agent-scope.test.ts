@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { fixture, cleanupLifecycleFixtures, projection } from './plugin-lifecycle-fixtures'
 import { manifestFor, packageFixture, catalogueBytes } from './plugin-package-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 
 afterEach(async () => {
   vi.restoreAllMocks()
