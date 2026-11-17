@@ -6,7 +6,8 @@ import { writeFileSync, unlinkSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { originalMoveRequest, recordMovedRequest } from '../src/main/runtime/move-request'
+import { originalMoveRequest } from '../src/main/runtime/move-request'
+import { createSqliteMoveCommands } from '../src/main/database/sqlite/work/move-request'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import {
   DO_IT_HERE,
@@ -311,9 +312,12 @@ describe('a person moves the stored request', () => {
         world.store.append(id, ...args)
       },
     }
-    expect(() =>
-      recordMovedRequest(faulty, source, requestId, bound, 'Source', [], PERSON, world.clock++),
-    ).toThrow('fictional commit failure')
+    await expect(
+      createSqliteMoveCommands(faulty).recordMovedRequest({
+        source, requestId, offer: bound, sourceName: 'Source', attachments: [],
+        by: PERSON, at: world.clock++,
+      }),
+    ).rejects.toThrow('fictional commit failure')
     expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
     expect(world.store.theDecisionOn(source, requestId)).toBeNull()
     expect(
@@ -326,17 +330,10 @@ describe('a person moves the stored request', () => {
     const bound = world.store.questionsRaisedIn(source).get(requestId)!.move!
     await host.closeAll()
     world.store.reopened(target, world.clock++)
-    recordMovedRequest(
-      world.store,
-      source,
-      requestId,
-      bound,
-      'Source',
-      [],
-      PERSON,
-      world.clock++,
-      false,
-    )
+    await createSqliteMoveCommands(world.store).recordMovedRequest({
+      source, requestId, offer: bound, sourceName: 'Source', attachments: [],
+      by: PERSON, at: world.clock++, forNextStart: false,
+    })
     row(target, {
       type: 'message_queued',
       messageId: 'ordinary-stranded',
@@ -362,7 +359,10 @@ describe('a person moves the stored request', () => {
           : { ...message, event: { ...message.event, text: 'Updated stored words.' } }
       },
     }
-    recordMovedRequest(changed, source, requestId, bound, 'Source', [], PERSON, world.clock++)
+    await createSqliteMoveCommands(changed).recordMovedRequest({
+      source, requestId, offer: bound, sourceName: 'Source', attachments: [],
+      by: PERSON, at: world.clock++,
+    })
     expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([
       'Updated stored words.',
     ])
@@ -372,9 +372,12 @@ describe('a person moves the stored request', () => {
     const requestId = await offer()
     const bound = world.store.questionsRaisedIn(source).get(requestId)!.move!
     const missing: SessionStore = { ...world.store, recordedTurnMessage: () => null }
-    expect(() =>
-      recordMovedRequest(missing, source, requestId, bound, 'Source', [], PERSON, world.clock++),
-    ).toThrow(MOVE_WORDS.noOriginal)
+    await expect(
+      createSqliteMoveCommands(missing).recordMovedRequest({
+        source, requestId, offer: bound, sourceName: 'Source', attachments: [],
+        by: PERSON, at: world.clock++,
+      }),
+    ).rejects.toThrow(MOVE_WORDS.noOriginal)
     expect(world.store.theDecisionOn(source, requestId)).toBeNull()
     expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
   })
@@ -942,31 +945,19 @@ describe('a person moves the stored request', () => {
   it('a forged helper actor or changed offer binding records nothing', async () => {
     const requestId = await offer()
     const bound = world.store.questionsRaisedIn(source).get(requestId)!.move!
-    expect(() =>
-      recordMovedRequest(
-        world.store,
-        source,
-        requestId,
-        bound,
-        'Source',
-        [],
-        { who: 'an-agent', agent: source },
-        world.clock++,
-      ),
-    ).toThrow(MOVE_WORDS.personOnly)
+    await expect(
+      createSqliteMoveCommands(world.store).recordMovedRequest({
+        source, requestId, offer: bound, sourceName: 'Source', attachments: [],
+        by: { who: 'an-agent', agent: source }, at: world.clock++,
+      }),
+    ).rejects.toThrow(MOVE_WORDS.personOnly)
     const changed: MoveOffer = { ...bound, destination: source }
-    expect(() =>
-      recordMovedRequest(
-        world.store,
-        source,
-        requestId,
-        changed,
-        'Source',
-        [],
-        PERSON,
-        world.clock++,
-      ),
-    ).toThrow(MOVE_WORDS.ended)
+    await expect(
+      createSqliteMoveCommands(world.store).recordMovedRequest({
+        source, requestId, offer: changed, sourceName: 'Source', attachments: [],
+        by: PERSON, at: world.clock++,
+      }),
+    ).rejects.toThrow(MOVE_WORDS.ended)
     expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
   })
 
