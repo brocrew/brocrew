@@ -20,3 +20,4 @@ export type {
   LedgerHistoryPages,
   HistoryAncestrySeed,
 } from './ledger'
+export type { WorkCommands } from './work'

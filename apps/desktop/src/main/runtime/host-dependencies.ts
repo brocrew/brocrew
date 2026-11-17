@@ -1,4 +1,5 @@
 import type {
+  WorkCommands,
   LedgerDigest,
   LedgerHistoryPages,
   LedgerPages,
@@ -374,6 +375,7 @@ export interface RuntimeHostDeps {
    * {@link NULL_SESSION_STORE}.
    */
   store: SessionStore
+  work: WorkCommands
   /** The admitted module's private frontend join; backend facets do not receive this hook. */
   databaseCompletions: DatabaseCompletionOrder
   /** The window's display reads use their own read-only connection. */
