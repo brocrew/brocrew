@@ -20,4 +20,10 @@ export type {
   LedgerHistoryPages,
   HistoryAncestrySeed,
 } from './ledger'
-export type { WorkCommands } from './work'
+export type {
+  WorkCommands,
+  McpAskerRecording,
+  RecordedWorkObservation,
+  WorkPublicationEntry,
+} from './work'
+export type { RecordedMcpApproval, RecordMcpTakeDownInput, RecordedMcpTakeDown } from './work'
