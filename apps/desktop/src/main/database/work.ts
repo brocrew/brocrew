@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UnqueuedMessageEvent } from '../../shared/conversation-events'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
@@ -29,6 +30,18 @@ export type {
 } from './sqlite/work/conversation-tree'
 export type { QuestionCopySlice } from './sqlite/work/question-copies'
 
+export interface RecordedWorkObservation {
+  readonly conversation: string
+  readonly mapPresent: boolean
+  readonly anySinkAlive: boolean
+}
+
+export type WorkPublicationEntry = RuntimeEventMessage & {
+  readonly recordedWindow?:
+    | { readonly is: 'ready'; readonly provider?: Provider }
+    | { readonly is: 'failed'; readonly cause: unknown }
+}
+
 export interface OriginalMoveRequestInput {
   readonly sessionId: string
   readonly turn?: string | number
@@ -37,6 +50,7 @@ export interface OriginalMoveRequestInput {
 export type OriginalMoveRequest = (PersistedEvent & { event: UserTurnEvent }) | null
 
 export interface RecordMovedRequestInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly source: string
   readonly requestId: string
   readonly offer: MoveOffer
@@ -50,11 +64,12 @@ export interface RecordMovedRequestInput {
 
 export interface RecordedMovedRequest {
   readonly receipt: MoveReceipt
-  readonly entries: RuntimeEventMessage[]
+  readonly entries: WorkPublicationEntry[]
   readonly queued: QueuedMessageEvent | null
 }
 
 export interface RecordMoveHandoverInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly sessionId: string
   readonly minimumOrdinal: number
   readonly event: UnqueuedMessageEvent
@@ -82,6 +97,7 @@ export interface KeepWorkResourcesInput {
 }
 
 export interface RecordWorkReplyInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly conversation: string
   readonly minimumOrdinal: number
   readonly at: number
@@ -93,11 +109,12 @@ export interface RecordWorkReplyInput {
 
 export interface RecordedWorkReply {
   readonly resources: readonly ResourceRow[]
-  readonly entry: RuntimeEventMessage
-  readonly passedUp: readonly RuntimeEventMessage[]
+  readonly entry: WorkPublicationEntry
+  readonly passedUp: readonly WorkPublicationEntry[]
 }
 
 export interface RecordPieceEndingInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly owner: LedgerAppendTarget
   readonly event: WorkTakenBackEvent | WorkClosedEvent
   readonly ending: QuestionEndedWithItsPieceEvent['ending']
@@ -119,6 +136,7 @@ export interface TakenPersonalWork {
 }
 
 export interface RecordPersonalWorkInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly conversation: string
   readonly parent: { readonly piece: string; readonly label: string } | null
   readonly work: Pick<TakenPersonalWork, 'piece' | 'title' | 'brief' | 'definitionOfDone' | 'inputs'>
@@ -131,7 +149,7 @@ export interface RecordPersonalWorkInput {
 export interface RecordedPersonalWork {
   readonly taking: TakenPersonalWork
   readonly parent: { readonly piece: string; readonly label: string }
-  readonly entry: RuntimeEventMessage
+  readonly entry: WorkPublicationEntry
 }
 
 export type McpAskerRecording =
@@ -139,6 +157,7 @@ export type McpAskerRecording =
   | { readonly is: 'ready'; readonly minimumOrdinal: number }
 
 export interface RecordMcpApprovalInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly waiting: McpServerRequestWaiting
   readonly offered: readonly string[]
   readonly by: ActedBy
@@ -153,10 +172,11 @@ export type RecordedMcpApproval =
       readonly row: ExternalMcpServerRow
       readonly granted: readonly string[] | null
       readonly notGiven: readonly string[]
-      readonly entry: RuntimeEventMessage
+      readonly entry: WorkPublicationEntry
     }
 
 export interface RecordMcpSettlementInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly waiting: McpServerRequestWaiting
   readonly ending: Exclude<McpServerRequestEnding, 'approved'>
   readonly by: ActedBy
@@ -169,7 +189,7 @@ export type RecordedMcpSettlement =
   | {
       readonly is: 'settled'
       readonly as: Exclude<McpServerRequestEnding, 'approved'>
-      readonly entry: RuntimeEventMessage
+      readonly entry: WorkPublicationEntry
     }
 
 export type UpdateWorkEvent =
@@ -179,6 +199,7 @@ export type UpdateWorkEvent =
   | WorkClosedEvent
 
 export interface RecordWorkUpdateInput {
+  readonly recordedWindows?: readonly RecordedWorkObservation[]
   readonly owner: {
     readonly conversation: string
     readonly minimumOrdinal: number
@@ -200,7 +221,7 @@ export interface RecordWorkUpdateInput {
 }
 
 export type WorkUpdatePublication =
-  | { readonly is: 'written'; readonly entry: RuntimeEventMessage }
+  | { readonly is: 'written'; readonly entry: WorkPublicationEntry }
   | { readonly is: 'deferred'; readonly event: UpdateWorkEvent }
   | { readonly is: 'write-failed'; readonly cause: unknown }
 
@@ -216,7 +237,7 @@ export class WorkUpdateFailed extends Error {
   constructor(
     cause: unknown,
     readonly progress: RecordedWorkUpdate,
-    readonly boundary: 'record' | 'operation',
+    readonly boundary: 'record' | 'operation' | 'projection',
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'WorkUpdateFailed'
@@ -228,11 +249,11 @@ export interface WorkCommands {
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
   /** Resolves after the moved queue is durably ended, before provider handover. */
-  recordMoveHandover(input: RecordMoveHandoverInput): Promise<RuntimeEventMessage>
+  recordMoveHandover(input: RecordMoveHandoverInput): Promise<WorkPublicationEntry>
   keepWorkResources(input: KeepWorkResourcesInput): Promise<readonly ResourceRow[]>
   recordWorkUpdate(input: RecordWorkUpdateInput): Promise<RecordedWorkUpdate>
   recordWorkReply(input: RecordWorkReplyInput): Promise<RecordedWorkReply>
-  recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly RuntimeEventMessage[]>
+  recordPieceEnding(input: RecordPieceEndingInput): Promise<readonly WorkPublicationEntry[]>
   recordPersonalWork(input: RecordPersonalWorkInput): Promise<RecordedPersonalWork>
   recordMcpApproval(input: RecordMcpApprovalInput): Promise<RecordedMcpApproval>
   recordMcpSettlement(input: RecordMcpSettlementInput): Promise<RecordedMcpSettlement>
