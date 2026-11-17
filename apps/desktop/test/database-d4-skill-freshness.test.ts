@@ -23,6 +23,14 @@ function storage() {
 }
 
 describe('skill view installation joins asynchronous currentness', () => {
+  it('starts the reservation synchronously for an existing synchronous reading', async () => {
+    const f = storage()
+    const installing = installNewSkillView(f.value, view, () => true)
+    expect(f.operations).toEqual(['reserve'])
+    await installing
+    expect(f.operations).toContain('file:skills/fern/SKILL.md')
+  })
+
   it('performs no filesystem effects until the initial currentness read accepts the launch', async () => {
     const f = storage()
     const current = deferred<boolean>()

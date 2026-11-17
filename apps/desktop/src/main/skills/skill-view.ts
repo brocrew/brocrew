@@ -46,12 +46,18 @@ export interface NewSkillViewStorage {
 export async function installNewSkillView(
   storage: NewSkillViewStorage,
   view: BuiltInSkillView,
-  isCurrent: () => boolean = () => true,
+  isCurrent: () => boolean | Promise<boolean> = () => true,
 ): Promise<{ root: string; discoveryPath: string }> {
-  const checkCurrent = () => {
-    if (!isCurrent()) throw new Error('The skill launch is no longer current.')
+  const checked = (current: boolean): void => {
+    if (!current) throw new Error('The skill launch is no longer current.')
   }
-  checkCurrent()
+  const checkCurrent = (): Promise<void> | undefined => {
+    const current = isCurrent()
+    if (typeof current !== 'boolean') return current.then(checked)
+    checked(current)
+  }
+  let checking = checkCurrent()
+  if (checking !== undefined) await checking
   if (
     view.skills.length > SKILL_LIMITS.selected ||
     [...view.files.values()].reduce((sum, text) => sum + Buffer.byteLength(text, 'utf8'), 0) >
@@ -59,7 +65,8 @@ export async function installNewSkillView(
   )
     throw new Error('Too many installed skills.')
   const root = await storage.reserve(view.digest)
-  checkCurrent()
+  checking = checkCurrent()
+  if (checking !== undefined) await checking
   const directories = new Set<string>()
   const ensure = async (path: string) => {
     const components = path.split('/')
@@ -67,7 +74,8 @@ export async function installNewSkillView(
       const directory = components.slice(0, i).join('/')
       if (!directories.has(directory)) {
         await storage.createDirectory(root, directory)
-        checkCurrent()
+        checking = checkCurrent()
+        if (checking !== undefined) await checking
         directories.add(directory)
       }
     }
@@ -79,13 +87,16 @@ export async function installNewSkillView(
       const directory = components.slice(0, i).join('/')
       if (!directories.has(directory)) {
         await storage.createDirectory(root, directory)
-        checkCurrent()
+        checking = checkCurrent()
+        if (checking !== undefined) await checking
         directories.add(directory)
       }
     }
     await storage.createFile(root, path, text)
-    checkCurrent()
+    checking = checkCurrent()
+    if (checking !== undefined) await checking
   }
-  checkCurrent()
+  checking = checkCurrent()
+  if (checking !== undefined) await checking
   return { root, discoveryPath: join(root, view.discoveryRoot) }
 }
