@@ -13,7 +13,7 @@ import {
 } from '../src/main/database/sqlite/lifecycle/committed-changes'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
 import { deleteTheTree } from '../src/main/database/sqlite/work/conversation-tree'
-import { buildLineage } from '../src/main/recovery/database-facts'
+import { buildLineage } from '../src/main/database/sqlite/evidence/database-facts'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 

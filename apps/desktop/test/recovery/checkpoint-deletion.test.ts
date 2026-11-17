@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
-import { buildLineage } from '../../src/main/recovery/database-facts'
+import { buildLineage } from '../../src/main/database/sqlite/evidence/database-facts'
 import {
   deleteRetainedCopy,
   isIntact,
@@ -30,7 +30,7 @@ import {
 } from '../../src/main/recovery/checkpoint'
 import { nodeFs } from '../../src/main/recovery/files'
 import { beginCheckpointDeletion } from '../../src/main/recovery/checkpoint-deletion'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from '../helpers/check-the-copy-here'
 
 const roots: string[] = []
 afterEach(() => {
@@ -56,16 +56,18 @@ async function fixture(withTrees = false) {
       writeFileSync(join(userData, name, 'my-notes.txt'), 'fictional app-copied skill content')
     }
   const lineage = await buildLineage(migrations)
-  const copy = await makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
-    userData,
-    ownership: 'sole',
-    appVersion: '0.1.9',
-    build: null,
-    reason: 'first-start-of-release',
-    freeBytes: () => 1_000_000_000,
-    log: () => {},
-  })
+  const copy = await makeCheckpoint(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData,
+      ownership: 'sole',
+      appVersion: '0.1.9',
+      build: null,
+      reason: 'first-start-of-release',
+      freeBytes: () => 1_000_000_000,
+      log: () => {},
+    }),
+  )
   const options = { ownership: 'sole' as const, currentAppVersion: '0.1.9', warn: () => {} }
   await recordSuccessfulStart(userData, lineage, options)
   return { root, userData, lineage, copy, options }
@@ -494,16 +496,18 @@ it('removes both fixed copied trees bottom-up without recursive rm', async () =>
     mkdirSync(join(userData, name, 'fictional', 'nested'), { recursive: true })
     writeFileSync(join(userData, name, 'fictional', 'nested', 'SKILL.md'), 'fictional copied skill')
   }
-  const copy = await makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
-    userData,
-    ownership: 'sole',
-    appVersion: '0.1.9',
-    build: null,
-    reason: 'first-start-of-release',
-    freeBytes: () => 1_000_000_000,
-    log: () => {},
-  })
+  const copy = await makeCheckpoint(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData,
+      ownership: 'sole',
+      appVersion: '0.1.9',
+      build: null,
+      reason: 'first-start-of-release',
+      freeBytes: () => 1_000_000_000,
+      log: () => {},
+    }),
+  )
   await recordSuccessfulStart(userData, lineage, options)
   const recursive: string[] = []
   const fs = {
@@ -538,28 +542,30 @@ it('failed writer cleanup uses the fixed names and preserves a personal addition
     },
   }
   await expect(
-    makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
-      userData,
-      ownership: 'sole',
-      appVersion: '0.1.9',
-      build: null,
-      reason: 'first-start-of-release',
-      freeBytes: () => 1_000_000_000,
-      log: () => {},
-      fs,
-      beforeStep: (step) => {
-        if (step !== 'manifest') return
-        failedFolder = readdirSync(join(userData, 'backups'))
-          .map((name) => join(userData, 'backups', name))
-          .find((folder) => existsSync(join(folder, 'unfinished')))!
-        writeFileSync(
-          join(failedFolder, 'my-notes.txt'),
-          'fictional personal addition during a failed copy',
-        )
-        throw new Error('fictional failure after copying state')
-      },
-    }),
+    makeCheckpoint(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        ownership: 'sole',
+        appVersion: '0.1.9',
+        build: null,
+        reason: 'first-start-of-release',
+        freeBytes: () => 1_000_000_000,
+        log: () => {},
+        fs,
+        beforeStep: (step) => {
+          if (step !== 'manifest') return
+          failedFolder = readdirSync(join(userData, 'backups'))
+            .map((name) => join(userData, 'backups', name))
+            .find((folder) => existsSync(join(folder, 'unfinished')))!
+          writeFileSync(
+            join(failedFolder, 'my-notes.txt'),
+            'fictional personal addition during a failed copy',
+          )
+          throw new Error('fictional failure after copying state')
+        },
+      }),
+    ),
   ).rejects.toThrow()
   expect(failedFolder).not.toBe('')
   expect(recursive).toEqual([])
@@ -622,17 +628,19 @@ it.each(['depth', 'unsupported kind'])(
 it('ordinary retention pruning also preserves a note arriving at final rmdir and keeps the fragment visible', async () => {
   const { userData, lineage, copy, options } = await fixture()
   for (let n = 1; n <= 2; n++)
-    await makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
-      userData,
-      ownership: 'sole',
-      appVersion: '0.1.9',
-      build: null,
-      reason: 'first-start-of-release',
-      freeBytes: () => 1_000_000_000,
-      log: () => {},
-      now: () => Date.parse(copy.manifest.createdAt) + n * 1000,
-    })
+    await makeCheckpoint(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        ownership: 'sole',
+        appVersion: '0.1.9',
+        build: null,
+        reason: 'first-start-of-release',
+        freeBytes: () => 1_000_000_000,
+        log: () => {},
+        now: () => Date.parse(copy.manifest.createdAt) + n * 1000,
+      }),
+    )
   const fragment = join(userData, 'backups', 'deleting-' + copy.manifest.id)
   let inserted = false
   const fs = {

@@ -19,8 +19,8 @@ import {
   buildLineage,
   lineageFit,
   migrationsRecordedIn,
-  type BuildMigration,
-} from '../src/main/recovery/database-facts'
+} from '../src/main/database/sqlite/evidence/database-facts'
+import type { BuildMigration } from '../src/main/database/contracts'
 
 /**
  * 🔴 **W4.105 · A1 — a build refuses a database a newer build migrated.**

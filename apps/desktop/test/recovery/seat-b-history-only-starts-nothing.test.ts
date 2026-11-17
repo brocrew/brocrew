@@ -8,7 +8,7 @@ import {
   type StartupVerdict,
 } from '../../src/shared/recovery'
 import type { Ownership } from '../../src/main/recovery/coordinator'
-import { createHistoryReader } from '../../src/main/recovery/history-reader'
+import { createHistoryReader } from '../../src/main/database'
 import {
   COPY_FILE,
   DATABASE_FILE,
@@ -145,7 +145,7 @@ describe('while the history-only gate stands', () => {
         expect(await calls.answer(RECOVERY_CHANNELS.transcript, [later]), later).toEqual([])
       }
     } finally {
-      calls.close()
+      await calls.close()
     }
     expect(calls.current()).toEqual(restored)
     expect(relaunched).toEqual([])

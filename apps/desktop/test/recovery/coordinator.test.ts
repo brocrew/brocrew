@@ -66,7 +66,7 @@ import {
   checkOf,
   type RecoveryFixtureOptions,
 } from './lib/recovery-fixture'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from '../helpers/check-the-copy-here'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -674,11 +674,21 @@ describe('a start that cannot read what it needs fails closed', () => {
     })
     const before = await treeOf(userData)
     expect(
-      await inspect({ ...checkOf(userData).deps, fs: failing(gateFile(userData)) }),
+      await inspect(
+        withRecoveryDatabase({
+          ...checkOf(userData).deps,
+          fs: failing(gateFile(userData)),
+        }),
+      ),
     ).toMatchObject({ kind: 'failed', reason: 'recovery-unreadable', canRetry: true })
     await writeFile(journalFile(userData), '{}')
     expect(
-      await inspect({ ...checkOf(userData).deps, fs: failing(journalFile(userData)) }),
+      await inspect(
+        withRecoveryDatabase({
+          ...checkOf(userData).deps,
+          fs: failing(journalFile(userData)),
+        }),
+      ),
     ).toMatchObject({ kind: 'failed', reason: 'recovery-unreadable', canRetry: true })
     expect(await inspect(checkOf(userData).deps)).toMatchObject({
       kind: 'failed',
@@ -1225,15 +1235,17 @@ it.each([
       )
     }
     if (hasFallback) {
-      const captured = await captureCheckpoint({
-        userData,
-        ownership: 'sole',
-        appVersion: THIS_VERSION,
-        build: null,
-        reason: legacyReleaseCapture ? 'first-start-of-release' : 'before-migration',
-        verifyCopy: checkTheCopyHere,
-        hashCopy: deps.hashCopy,
-      })
+      const captured = await captureCheckpoint(
+        withRecoveryDatabase({
+          userData,
+          ownership: 'sole',
+          appVersion: THIS_VERSION,
+          build: null,
+          reason: legacyReleaseCapture ? 'first-start-of-release' : 'before-migration',
+          verifyCopy: checkTheCopyHere,
+          hashCopy: deps.hashCopy,
+        }),
+      )
       resumedId = captured.manifest.id
       expect(existsSync(join(backupsDir(userData), resumedId, 'unfinished'))).toBe(true)
     }
