@@ -4,6 +4,7 @@ import type { QuestionEndedWithItsPieceEvent } from '../../../../shared/question
 import type { WorkRepliedEvent } from '../../../../shared/task-contracts'
 import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
 import type { LedgerAppendTarget, PassedUpQuestionEnding, WorkCommands } from '../../work'
+import { createRecordedWorkProjection } from './recorded-window'
 
 type ResourceCommands = Pick<
   WorkCommands,
@@ -36,8 +37,9 @@ export function createSqliteWorkResourceCommands(store: SessionStore): ResourceC
       return store.atomically(() => resources.map((resource) => store.addResource(resource, at)))
     },
 
-    async recordWorkReply({ conversation, minimumOrdinal, at, resources, reply, resultIndex, copies }) {
-      return store.atomically(() => {
+    async recordWorkReply({ conversation, minimumOrdinal, at, resources, reply, resultIndex, copies, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
+      const done = store.atomically(() => {
         const ordinal = Math.max(minimumOrdinal, store.nextOrdinal(conversation))
         const rows = resources.map((resource) => store.addResource(resource, at))
         const event: WorkRepliedEvent = {
@@ -49,10 +51,16 @@ export function createSqliteWorkResourceCommands(store: SessionStore): ResourceC
         const passedUp = endCopies(store, copies, 'work-replied')
         return { resources: rows, entry: { sessionId: conversation, ordinal, at, event }, passedUp }
       })
+      return { ...done,
+        entry: project(done.entry),
+        passedUp: done.passedUp.map(project),
+      }
     },
 
-    async recordPieceEnding({ owner, event, ending, copies }) {
-      return store.atomically(() => [append(store, owner, event), ...endCopies(store, copies, ending)])
+    async recordPieceEnding({ owner, event, ending, copies, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
+      const entries = store.atomically(() => [append(store, owner, event), ...endCopies(store, copies, ending)])
+      return entries.map(project)
     },
   }
 }
