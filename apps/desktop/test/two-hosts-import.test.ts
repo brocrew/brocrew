@@ -31,6 +31,7 @@ describe('one ledger, two hosts, one import', () => {
   let pressedByB: Promise<ImportedRecording> | null
   /** How many times host B got as far as looking for the transcript. */
   let bReachedTheHome: number
+  let heldPath: Promise<string | null> | undefined
 
   /** Everything a host needs, minus the one seam each test wants to reach into. */
   const deps = (
@@ -38,7 +39,7 @@ describe('one ledger, two hosts, one import', () => {
   ): ConstructorParameters<typeof RuntimeHost>[0] => ({
     store,
     discoverSessions: NO_DISCOVERY,
-    nativeTranscriptPath: lookUp,
+    nativeTranscriptPath: (provider, home, ref) => heldPath ?? lookUp(provider, home, ref),
     exportDirectory: () => join(dir, 'exports'),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),
     prepareProviderHome: (provider, profileId) => homeOf(provider, profileId),
@@ -64,6 +65,7 @@ describe('one ledger, two hosts, one import', () => {
     store = createSessionStore(db)
     pressedByB = null
     bReachedTheHome = 0
+    heldPath = undefined
 
     // Host B is built first so host A's seam can name it.
     hostB = new RuntimeHost(
@@ -110,6 +112,88 @@ describe('one ledger, two hosts, one import', () => {
     mkdirSync(projectDir, { recursive: true })
     writeFileSync(join(projectDir, `${ID}-thread.jsonl`), readFileSync(CLAUDE_FIXTURE, 'utf8'))
   }
+
+  it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
+    'owns a native lookup and uses current import facts after its acknowledgement (%s)',
+    async (ending) => {
+      adoptChild()
+      plantOwnTranscript()
+      const source = store.find(ID)!
+      const path = nativeTranscriptPath('claude', homeOf('claude', 'default'), source.ref)
+      expect(path).not.toBeNull()
+      let acknowledge!: (path: string | null) => void
+      let reject!: (cause: unknown) => void
+      heldPath = new Promise<string | null>((yes, no) => {
+        acknowledge = yes
+        reject = no
+      })
+      const importing = hostA.importRecordedSession(ID)
+      let settled = false
+      void importing.then(
+        () => { settled = true },
+        () => { settled = true },
+      )
+      let drained = false
+      let draining: Promise<void> | undefined
+      let resumed = false
+      const sink = {
+        ownerId: 'fictional-import-window', alive: true, aPersonIsBehindIt: true,
+        send: () => {}, sendLiveness: () => {},
+      }
+      try {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(settled).toBe(false)
+        expect([...hostA.workInFlight()]).toContain(ID)
+        expect(store.ledgerStatus(ID).present).toBe(false)
+        expect(store.events(ID)).toEqual([])
+        expect((await hostB.importRecordedSession(ID)).outcome).toBe('in-use')
+        expect(bReachedTheHome).toBe(0)
+        if (ending === 'stopped') {
+          hostA.stopSweeping()
+          draining = hostA.drainArchiveWork().then(() => { drained = true })
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          expect(drained).toBe(false)
+          expect(db.open).toBe(true)
+        }
+        if (ending === 'changed-ref') {
+          db.prepare('UPDATE provider_session SET external_ref = ? WHERE id = ?').run(
+            JSON.stringify({ ...source.ref, sessionId: 'fictional-replacement-thread' }), ID,
+          )
+        }
+        if (ending === 'now-live') {
+          await hostA.resume(ID, sink)
+          resumed = true
+        }
+        if (ending === 'failed') reject(new Error('fictional native import lookup failed'))
+        else acknowledge(ending === 'missing' ? null : path)
+        const result = await importing
+        expect(result.outcome).toBe({
+          file: 'imported', missing: 'skipped', failed: 'failed', stopped: 'stopped',
+          'changed-ref': 'skipped', 'now-live': 'in-use',
+        }[ending])
+        if (ending !== 'file' && ending !== 'now-live') {
+          expect(store.ledgerStatus(ID).present).toBe(false)
+          expect(store.events(ID)).toEqual([])
+        }
+        if (ending === 'file') expect(store.ledgerStatus(ID).present).toBe(true)
+        if (ending === 'failed') expect(result.note).toContain('fictional native import lookup failed')
+        if (draining !== undefined) {
+          await draining
+          expect(drained).toBe(true)
+        }
+        if (ending === 'missing' || ending === 'failed') {
+          heldPath = undefined
+          expect((await hostA.importRecordedSession(ID)).outcome).toBe('imported')
+          expect(store.ledgerStatus(ID).present).toBe(true)
+        }
+      } finally {
+        acknowledge(path)
+        heldPath = undefined
+        await Promise.allSettled([importing, ...(draining === undefined ? [] : [draining])])
+        if (resumed) await hostA.close(ID, sink)
+      }
+    },
+  )
 
   it('admits exactly one claimant, and the other is told the work is in flight', async () => {
     adoptChild()
