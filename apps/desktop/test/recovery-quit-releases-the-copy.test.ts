@@ -1,3 +1,4 @@
+import { withRecoveryDatabase } from './helpers/check-the-copy-here'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -11,11 +12,8 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createAppLifetime } from '../src/main/app-lifetime'
 import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'
-import {
-  verifyInAWorker,
-  type CopyVerifier,
-  type VerifyCopy,
-} from '../src/main/recovery/copy-check'
+import { verifyInAWorker } from '../src/main/database/sqlite/evidence/copy-check'
+import type { CopyVerifier, VerifyCopy } from '../src/main/database/contracts'
 import { nodeFs } from '../src/main/recovery/files'
 import { UNFINISHED_FILE, workspaceIdFile } from '../src/main/recovery/layout'
 import { bundleAWorker } from './helpers/bundle-a-worker'
@@ -147,26 +145,28 @@ for (const route of [
       },
       theRecoveryService: () => ({
         inspect: () => {
-          checking = makeCheckpoint({
-            userData,
-            ownership: 'sole',
-            appVersion: '1.0.0',
-            build: null,
-            reason: 'first-start-of-release',
-            verifyCopy: verify,
-            log: () => {},
-            fs: {
-              ...nodeFs,
-              unlink: async (file) => {
-                if (file.endsWith(UNFINISHED_FILE)) {
-                  order.push('cleanup entered')
-                  cleaning.resolve()
-                  await clean.promise
-                }
-                await nodeFs.unlink(file)
+          checking = makeCheckpoint(
+            withRecoveryDatabase({
+              userData,
+              ownership: 'sole',
+              appVersion: '1.0.0',
+              build: null,
+              reason: 'first-start-of-release',
+              verifyCopy: verify,
+              log: () => {},
+              fs: {
+                ...nodeFs,
+                unlink: async (file) => {
+                  if (file.endsWith(UNFINISHED_FILE)) {
+                    order.push('cleanup entered')
+                    cleaning.resolve()
+                    await clean.promise
+                  }
+                  await nodeFs.unlink(file)
+                },
               },
-            },
-          }).then(
+            }),
+          ).then(
             () => ({ kind: 'open' }),
             (error: unknown) => {
               expect(error).toBeInstanceOf(CheckpointFailed)

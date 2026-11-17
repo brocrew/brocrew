@@ -1,3 +1,4 @@
+import { withRecoveryDatabase } from './helpers/check-the-copy-here'
 import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,7 +23,8 @@ import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { startEventRetention } from '../src/main/database/sqlite/lifecycle/retention-service'
 import { workspaceCompaction } from '../src/main/database/sqlite/lifecycle/compaction-service'
 import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'
-import { checkTheCopy, verifyInAWorker, type VerifyCopy } from '../src/main/recovery/copy-check'
+import { checkTheCopy, verifyInAWorker } from '../src/main/database/sqlite/evidence/copy-check'
+import type { VerifyCopy } from '../src/main/database/contracts'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -101,7 +103,7 @@ describe('the recovery copy is checked off the main thread', () => {
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), 'fictional-copy-check-'))
     bundle = await bundleAWorker('src/main/recovery-verify.worker.ts', folder, 'verify.cjs')
-    checkBundle = await bundleAWorker('src/main/recovery/copy-check.ts', folder, 'check.cjs')
+    checkBundle = await bundleAWorker('src/main/database/sqlite/evidence/copy-check.ts', folder, 'check.cjs')
     storageBundle = await bundleAWorker('src/main/storage.worker.ts', folder, 'storage.cjs')
     trimBundle = await bundleAWorker('src/main/database/sqlite/lifecycle/event-retention.ts', folder, 'trim.cjs')
   }, 120_000)
@@ -559,15 +561,17 @@ describe('the recovery copy is checked off the main thread', () => {
       return userData
     }
     const make = (userData: string, verifyCopy: VerifyCopy) =>
-      makeCheckpoint({
-        userData,
-        ownership: 'sole',
-        appVersion: '0.1.0',
-        build: null,
-        reason: 'first-start-of-release',
-        log: () => undefined,
-        verifyCopy,
-      }).catch((error: unknown) => error)
+      makeCheckpoint(
+        withRecoveryDatabase({
+          userData,
+          ownership: 'sole',
+          appVersion: '0.1.0',
+          build: null,
+          reason: 'first-start-of-release',
+          log: () => undefined,
+          verifyCopy,
+        }),
+      ).catch((error: unknown) => error)
 
     it('damage is not retried, and the copy is not kept', async () => {
       const userData = aWorkspace()

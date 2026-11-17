@@ -24,10 +24,10 @@ import {
   buildLineage,
   migrationsRecordedIn,
   isLineagePrefix,
-} from '../src/main/recovery/database-facts'
+} from '../src/main/database/sqlite/evidence/database-facts'
 import { makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { restore, returnToNewer } from '../src/main/recovery/restore'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from './helpers/check-the-copy-here'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
@@ -172,16 +172,18 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', 12)
     expect(db.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'skill_%'").all()).toEqual([])
     db.close()
-    const checkpoint = await makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
-      userData,
-      ownership: 'sole',
-      appVersion: 'fictional-before-skills',
-      build: 'fictional-before-skills',
-      reason: 'before-migration',
-      freeBytes: () => 1_000_000_000,
-      log: () => {},
-    })
+    const checkpoint = await makeCheckpoint(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        ownership: 'sole',
+        appVersion: 'fictional-before-skills',
+        build: 'fictional-before-skills',
+        reason: 'before-migration',
+        freeBytes: () => 1_000_000_000,
+        log: () => {},
+      }),
+    )
     db = database(file)
     applyMigrations(db, migrations)
     let catalogue = new SqliteSkillCatalogue(db, source())
@@ -198,11 +200,14 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', journal.entries.length)
     db.close()
     const lineage = await buildLineage(migrations)
-    await restore({
-      userData,
-      checkpointId: checkpoint.manifest.id,
-      canOpen: (saved) => isLineagePrefix(saved, lineage),
-    })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        checkpointId: checkpoint.manifest.id,
+        canOpen: (saved) => isLineagePrefix(saved, lineage),
+      }),
+    )
     // Rehearse the next upgrade on the restored bytes without changing the return-to-newer fingerprint.
     const copy = join(root, 'restored-12-rehearsal.sqlite')
     copyFileSync(file, copy)
@@ -242,16 +247,18 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     const first = catalogue.detail('person/recipe-check')!
     catalogue.select('aid:recipe-worker', first.id, 'on', catalogue.list().revision)
     db.close()
-    const checkpoint = await makeCheckpoint({
-      verifyCopy: checkTheCopyHere,
-      userData,
-      ownership: 'sole',
-      appVersion: 'fictional',
-      build: 'fictional-build',
-      reason: 'before-migration',
-      freeBytes: () => 1_000_000_000,
-      log: () => {},
-    })
+    const checkpoint = await makeCheckpoint(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        ownership: 'sole',
+        appVersion: 'fictional',
+        build: 'fictional-build',
+        reason: 'before-migration',
+        freeBytes: () => 1_000_000_000,
+        log: () => {},
+      }),
+    )
     db = database(file)
     catalogue = new SqliteSkillCatalogue(db, source())
     catalogue.savePersonal(
@@ -262,11 +269,14 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     catalogue.select('aid:recipe-worker', first.id, 'off', catalogue.list().revision)
     db.close()
     const lineage = await buildLineage(migrations)
-    await restore({
-      userData,
-      checkpointId: checkpoint.manifest.id,
-      canOpen: (saved) => isLineagePrefix(saved, lineage),
-    })
+    await restore(
+      withRecoveryDatabase({
+        verifyCopy: checkTheCopyHere,
+        userData,
+        checkpointId: checkpoint.manifest.id,
+        canOpen: (saved) => isLineagePrefix(saved, lineage),
+      }),
+    )
     const inspect = (name: string) => {
       const copy = join(root, `${name}.sqlite`)
       copyFileSync(file, copy)

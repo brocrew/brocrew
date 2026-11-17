@@ -61,14 +61,13 @@ import {
   buildLineage,
   migrationsOf,
   migrationsRecordedIn,
-  type BuildMigration,
-  type MigrationsOnDisk,
-} from '../../src/main/recovery/database-facts'
+} from '../../src/main/database/sqlite/evidence/database-facts'
+import type { BuildMigration, MigrationsOnDisk } from '../../src/main/database/contracts'
 import { nodeFs, type RecoveryFs } from '../../src/main/recovery/files'
 import { CHECKPOINT_LINE } from '../../src/main/recovery/log-lines'
 import { APP_STATE_FILES } from '../../src/main/recovery/state-files'
 import type { CheckpointDeletion } from '../../src/main/recovery/checkpoint-deletion'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from '../helpers/check-the-copy-here'
 
 const LATEST = THE_BUILDS[THE_BUILDS.length - 1] ?? 0
 const A_LATER_ONE = LATEST + 86_400_000
@@ -149,16 +148,18 @@ const SOLE: PruneOptions = { ownership: 'sole' }
 const fullCopyFs: RecoveryFs = { ...nodeFs, cloneFile: () => Promise.reject(coded('ENOTSUP')) }
 
 function make(userData: string, options: Partial<MakeCheckpointOptions> = {}): Promise<Checkpoint> {
-  return makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
-    userData,
-    ownership: 'sole',
-    appVersion: '0.1.0',
-    build: 'b7c1d2e',
-    reason: 'first-start-of-release',
-    log: () => undefined,
-    ...options,
-  })
+  return makeCheckpoint(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData,
+      ownership: 'sole',
+      appVersion: '0.1.0',
+      build: 'b7c1d2e',
+      reason: 'first-start-of-release',
+      log: () => undefined,
+      ...options,
+    }),
+  )
 }
 
 function rows(file: string): number {
@@ -2102,7 +2103,7 @@ describe('a deletion intent never grants ownership of personal files', () => {
 })
 
 describe('private capture before background v1 completion', () => {
-  const optionsFor = (userData: string): MakeCheckpointOptions => ({
+  const optionsFor = (userData: string): Omit<MakeCheckpointOptions, 'database'> => ({
     userData,
     ownership: 'sole',
     appVersion: '0.2.20',
@@ -2125,7 +2126,7 @@ describe('private capture before background v1 completion', () => {
         return { kind: 'ok' as const, sha256: sha256(readFileSync(copy)) }
       },
     }
-    const captured = await captureCheckpoint(options)
+    const captured = await captureCheckpoint(withRecoveryDatabase(options))
     const folder = join(userData, 'backups', captured.manifest.id)
     expect(hashes).toBe(0)
     expect(existsSync(join(folder, 'manifest.json'))).toBe(false)
@@ -2157,14 +2158,16 @@ describe('private capture before background v1 completion', () => {
   it('keeps private capture and previous backups on hash failure, then resumes without recapturing live state', async () => {
     const { userData, copy: previous } = await aCopiedWorkspace()
     const options = optionsFor(userData)
-    const captured = await captureCheckpoint({
-      ...options,
-      hashCopy: async () => ({ kind: 'failed', message: 'fictional hash EIO' }),
-    })
+    const captured = await captureCheckpoint(
+      withRecoveryDatabase({
+        ...options,
+        hashCopy: async () => ({ kind: 'failed', message: 'fictional hash EIO' }),
+      }),
+    )
     await expect(captured.finish()).rejects.toThrow('fictional hash EIO')
     expect(await prune(userData, LINEAGE, SOLE)).toEqual([])
     expect(existsSync(previous.folder)).toBe(true)
-    const resumed = await resumeCapturedCheckpoints(options)
+    const resumed = await resumeCapturedCheckpoints(withRecoveryDatabase(options))
     expect(resumed.map(({ manifest }) => manifest.id)).toEqual([captured.manifest.id])
     const made = await resumed[0]!.finish()
     expect(parseManifest(readFileSync(join(made.folder, 'manifest.json'), 'utf8'))).toEqual({
@@ -2179,13 +2182,18 @@ describe('private capture before background v1 completion', () => {
     const userData = aLiveWorkspace()
     const abort = new AbortController()
     const options = optionsFor(userData)
-    const captured = await captureCheckpoint({ ...options, signal: abort.signal })
+    const captured = await captureCheckpoint(
+      withRecoveryDatabase({
+        ...options,
+        signal: abort.signal,
+      }),
+    )
     abort.abort()
     await expect(captured.finish()).rejects.toThrow()
     const folder = join(userData, 'backups', captured.manifest.id)
     expect(existsSync(join(folder, 'database.sqlite'))).toBe(true)
     expect(existsSync(join(folder, 'manifest.json'))).toBe(false)
     expect(await listOfferable(userData, LINEAGE)).toEqual([])
-    expect(await resumeCapturedCheckpoints(options)).toHaveLength(1)
+    expect(await resumeCapturedCheckpoints(withRecoveryDatabase(options))).toHaveLength(1)
   })
 })

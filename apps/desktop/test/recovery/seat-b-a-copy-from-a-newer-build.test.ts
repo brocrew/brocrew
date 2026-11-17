@@ -11,7 +11,7 @@ import {
   type StartupVerdict,
 } from '../../src/shared/recovery'
 import { pruneTheCopies } from '../../src/main/recovery/coordinator'
-import { createHistoryReader } from '../../src/main/recovery/history-reader'
+import { createHistoryReader } from '../../src/main/database'
 import type { RecoveryFs } from '../../src/main/recovery/files'
 import {
   COPY_FILE,
@@ -190,7 +190,7 @@ describe('a copy a newer BroBot made before it migrated', () => {
       expect(await calls.answer(RECOVERY_CHANNELS.transcript, ['conversation-3'])).toEqual([])
       expect(await calls.answer(RECOVERY_CHANNELS.transcript, ['conversation-4'])).toEqual([])
     } finally {
-      calls.close()
+      await calls.close()
     }
     expect(relaunched).toEqual([])
 

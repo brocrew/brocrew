@@ -16,7 +16,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { restore } from '../src/main/recovery/restore'
 import { APP_STATE_FILES, NOT_STATE } from '../src/main/recovery/state-files'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from './helpers/check-the-copy-here'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 let root: string
@@ -42,15 +42,17 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const checkpoint = () =>
-  makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
-    userData,
-    ownership: 'sole',
-    appVersion: '1.0.0',
-    build: 'fictional',
-    reason: 'first-start-of-release',
-    log: () => {},
-  })
+  makeCheckpoint(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData,
+      ownership: 'sole',
+      appVersion: '1.0.0',
+      build: 'fictional',
+      reason: 'first-start-of-release',
+      log: () => {},
+    }),
+  )
 
 it('excludes private staging from an actual recovery copy', async () => {
   const staging = join(userData, 'updates', 'staging')
@@ -78,7 +80,14 @@ it('restores the database when private staging is absent, without treating it as
     newer.close()
   }
   expect(existsSync(join(userData, 'updates'))).toBe(false)
-  const result = await restore({ userData, checkpointId: copy.manifest.id, canOpen: () => true })
+  const result = await restore(
+    withRecoveryDatabase({
+      verifyCopy: checkTheCopyHere,
+      userData,
+      checkpointId: copy.manifest.id,
+      canOpen: () => true,
+    }),
+  )
   expect(result.database).toBe(database)
   const restored = openDatabase(database)
   try {

@@ -1,3 +1,4 @@
+import { checkTheCopyHere, withRecoveryDatabase } from '../helpers/check-the-copy-here'
 import { UNFLUSHED, withFileChanges } from './lib/recovery-files'
 import { createHash } from 'node:crypto'
 import {
@@ -32,7 +33,7 @@ import {
   type RestoreJournal,
   type Step,
 } from '../../src/main/recovery/contract'
-import { migrationsOf } from '../../src/main/recovery/database-facts'
+import { migrationsOf } from '../../src/main/database/sqlite/evidence/database-facts'
 import { nodeFs, type Moved, type RecoveryFs, type StepHooks } from '../../src/main/recovery/files'
 import {
   CannotPutBack,
@@ -212,7 +213,14 @@ function writeTheManifest(
 }
 
 function restoring(userData: string, more: Partial<RestoreOptions> = {}): RestoreOptions {
-  return { userData, checkpointId: CHECKPOINT, canOpen, newId: () => RESTORE, ...more }
+  return withRecoveryDatabase({
+    verifyCopy: checkTheCopyHere,
+    userData,
+    checkpointId: CHECKPOINT,
+    canOpen,
+    newId: () => RESTORE,
+    ...more,
+  })
 }
 
 /**
