@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { forestOf } from './lib/forest-of-host'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { providerDefinitions } from '../src/main/providers/index'
 import { claudeProjectDirName } from '@brobot2/runtime/claude'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { F093World, waitFor } from './lib/f093-host'
@@ -175,7 +176,7 @@ describe('deleting a conversation', () => {
     expect(providerId).not.toBe('')
     const files = itsFiles(providerId)
 
-    const verdict = host.deleteVerdict(root)
+    const verdict = await host.deleteVerdict(root)
     if (!verdict.ok) throw new Error(verdict.refusal)
     expect(verdict.helpers.map(({ conversation }) => conversation)).toEqual([helper])
     const ids = verdict.parts.map(({ id }) => id)
@@ -205,7 +206,7 @@ describe('deleting a conversation', () => {
   it('refuses a helper on its own, and a tree another conversation used', async () => {
     const root = await world.open(host, 'claude', 'pm')
     const helper = aHelperOf(root, 'helper_1')
-    expect(host.deleteVerdict(helper)).toMatchObject({
+    expect(await host.deleteVerdict(helper)).toMatchObject({
       ok: false,
       refusal: expect.stringContaining('so it is deleted only with'),
     })
@@ -216,7 +217,7 @@ describe('deleting a conversation', () => {
       { type: 'user_turn', text: 'hi', relayedFrom: outside },
       Date.now(),
     )
-    expect(host.deleteVerdict(root)).toMatchObject({
+    expect(await host.deleteVerdict(root)).toMatchObject({
       ok: false,
       refusal: expect.stringContaining('wrote to its helper'),
     })
@@ -245,7 +246,7 @@ describe('deleting a conversation', () => {
       { type: 'request_routed', requestId: 'req_1', to: 'an-agent', parent: root },
       at,
     )
-    const verdict = host.deleteVerdict(root)
+    const verdict = await host.deleteVerdict(root)
     if (!verdict.ok) throw new Error(verdict.refusal)
     expect(verdict.ends.filter((line) => line.endsWith('ends unanswered.'))).toHaveLength(1)
     expect(verdict.ends.join(' ')).toContain('stopped first if the records or its transcript')
@@ -266,5 +267,111 @@ describe('deleting a conversation', () => {
     })
     expect(await host.deleteConversation(root, [])).toMatchObject({ done: false })
     expect(world.store.recordedOne(root)).not.toBeNull()
+  })
+
+  it.each(['initial', 'stopped'] as const)(
+    'keeps records and files when the selected tree changes during the %s file lookup',
+    async (stage) => {
+      const root = await world.open(host, 'claude', 'pm')
+      const outside = stage === 'stopped' ? await world.open(host, 'claude', 'pm') : null
+      await host.archiveConversation(root)
+      const providerId = world.store.recordedOne(root)?.providerSessionId ?? ''
+      const files = itsFiles(providerId)
+      let entered!: () => void
+      const atLookup = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const readFiles = providerDefinitions.claude.transcripts.filesOf
+      let reads = 0
+      const lookup = vi.spyOn(providerDefinitions.claude.transcripts, 'filesOf')
+        .mockImplementation(async (home, sessions) => {
+          reads += 1
+          if (reads === (stage === 'initial' ? 1 : 2)) {
+            entered()
+            await gate
+          }
+          return readFiles(home, sessions)
+        })
+      const deleting = host.deleteConversation(root, ['records', `files:${root}`])
+      let addedHelper: string | null = null
+      try {
+        await Promise.race([
+          atLookup,
+          deleting.then(() => {
+            throw new Error('delete finished before the held file lookup')
+          }),
+        ])
+        if (stage === 'initial') addedHelper = aHelperOf(root, 'helper_added_during_lookup')
+        else {
+          world.store.append(
+            root,
+            world.store.nextOrdinal(root),
+            { type: 'user_turn', text: 'A later shared record', relayedFrom: outside! },
+            Date.now(),
+          )
+        }
+      } finally {
+        release()
+        await Promise.allSettled([deleting])
+        lookup.mockRestore()
+      }
+      expect(await deleting).toEqual({
+        done: false,
+        refusal: 'What this conversation holds changed since the list was read: read it again.',
+      })
+      expect(world.store.recordedOne(root)).not.toBeNull()
+      if (addedHelper !== null) expect(world.store.recordedOne(addedHelper)).not.toBeNull()
+      expect(existsSync(files.transcript)).toBe(true)
+      expect(existsSync(files.note)).toBe(true)
+    },
+  )
+
+  it('joins an accepted delete through its stopped-tree wait before closeAll completes', async () => {
+    const root = await world.open(host, 'claude', 'pm')
+    await host.archiveConversation(root)
+    let entered!: () => void
+    const atStop = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const internal = host as unknown as { stopTheTree(tree: readonly string[]): Promise<void> }
+    const stopTheTree = internal.stopTheTree.bind(host)
+    const stopping = vi.spyOn(internal, 'stopTheTree').mockImplementation(async (tree) => {
+      entered()
+      await gate
+      await stopTheTree(tree)
+    })
+    const deleting = host.deleteConversation(root, ['records'])
+    let closing: Promise<void> | undefined
+    let closed = false
+    try {
+      await Promise.race([
+        atStop,
+        deleting.then(() => {
+          throw new Error('delete finished before its stopped-tree wait')
+        }),
+      ])
+      closing = host.closeAll().then(() => {
+        closed = true
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(closed).toBe(false)
+      expect(world.store.recordedOne(root)).not.toBeNull()
+    } finally {
+      release()
+      await Promise.allSettled(closing === undefined ? [deleting] : [deleting, closing])
+      stopping.mockRestore()
+    }
+    expect(await deleting).toMatchObject({ done: true, removed: ['records'], recordsKept: null })
+    await closing
+    expect(closed).toBe(true)
+    expect(world.store.recordedOne(root)).toBeNull()
   })
 })

@@ -278,7 +278,7 @@ describe('a service’s one conversation', () => {
       const svc = aServiceGivenNothing()
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
-      expect(host.deleteVerdict(svc.conversation)).toMatchObject({ ok: true })
+      expect(await host.deleteVerdict(svc.conversation)).toMatchObject({ ok: true })
       const done = await host.deleteConversation(svc.conversation, ['records'])
       expect(done).toMatchObject({ done: true, recordsKept: null })
       expect(world.store.recordedOne(svc.conversation)).toBeNull()
@@ -387,11 +387,11 @@ describe('a service’s one conversation', () => {
       await host.close(caller, THE_APP_ITSELF)
       expect(world.store.conversationTree(caller)).not.toContain(service)
       expect(world.store.conversationTree(service)).not.toContain(caller)
-      expect(host.deleteVerdict(service)).toMatchObject({
+      expect(await host.deleteVerdict(service)).toMatchObject({
         ok: false,
         refusal: expect.stringContaining('gave work to'),
       })
-      expect(host.deleteVerdict(caller)).toMatchObject({
+      expect(await host.deleteVerdict(caller)).toMatchObject({
         ok: false,
         refusal: expect.stringContaining('holds work that'),
       })

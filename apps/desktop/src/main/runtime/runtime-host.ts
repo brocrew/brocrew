@@ -33117,7 +33117,14 @@ export class RuntimeHost implements LiveHost {
    * only with the conversation at the top of its tree; a tree tied to a conversation outside it
    * refuses the delete, and archiving is offered instead.
    */
-  deleteVerdict(sessionId: string): DeleteVerdict {
+  deleteVerdict(sessionId: string): Promise<DeleteVerdict> {
+    return this.deps.databaseCompletions.accept(
+      () => this.readDeleteVerdict(sessionId),
+      () => undefined,
+    )
+  }
+
+  private async readDeleteVerdict(sessionId: string): Promise<DeleteVerdict> {
     const refused = (refusal: string): DeleteVerdict => ({ ok: false, refusal })
     if (this.deps.store.recordedOne(sessionId) === null) {
       return refused('There is no conversation by that name to delete.')
@@ -33185,7 +33192,7 @@ export class RuntimeHost implements LiveHost {
       }
       const home = this.deps.providerHomePath(row.provider, row.profileId ?? DEFAULT_PROFILE_ID)
       const sessions = this.deps.store.providerSessionsOf(conversation)
-      const files = providerFilesOf(row.provider, home, sessions)
+      const files = await providerFilesOf(row.provider, home, sessions)
       if (files.length > 0) {
         parts.push({
           id: `files:${conversation}`,
@@ -33246,6 +33253,16 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /** Recheck the original tree rules after the provider-file lookup has yielded. */
+  private sameDeleteScope(sessionId: string, tree: readonly string[]): boolean {
+    if (this.deps.store.parentOf(sessionId) !== null) return false
+    const current = this.deps.store.conversationTree(sessionId)
+    return (
+      current.join('\n') === tree.join('\n') &&
+      this.deps.store.whatTiesTheTreeOutside(current)[0] === undefined
+    )
+  }
+
   /**
    * Deletes the parts of a conversation a person ticked, and nothing else. What would be writing
    * them is stopped and held stopped first: the whole tree for its records, each conversation whose
@@ -33256,13 +33273,20 @@ export class RuntimeHost implements LiveHost {
    * ({@link QuestionRecipientEndedEvent}); a conversation whose records stay carries on as after
    * any stop.
    */
-  async deleteConversation(sessionId: string, ticked: readonly string[]): Promise<DeleteOutcome> {
+  deleteConversation(sessionId: string, ticked: readonly string[]): Promise<DeleteOutcome> {
+    return this.ownWorkCommand(() => this.deleteConversationOwned(sessionId, ticked))
+  }
+
+  private async deleteConversationOwned(
+    sessionId: string,
+    ticked: readonly string[],
+  ): Promise<DeleteOutcome> {
     if (this.startupRepairs.size > 0) {
       for (const owner of this.deps.store.conversationTree(sessionId)) {
         await this.settleBeforeUse(owner)
       }
     }
-    const listed = this.deleteVerdict(sessionId)
+    const listed = await this.deleteVerdict(sessionId)
     if (!listed.ok) return { done: false, refusal: listed.refusal }
     if (ticked.length === 0) {
       return { done: false, refusal: 'Nothing was ticked, so nothing was deleted.' }
@@ -33277,6 +33301,7 @@ export class RuntimeHost implements LiveHost {
     }
     if (!ticked.every((id) => listed.parts.some((part) => part.id === id))) return changed
     const tree = [listed.conversation, ...listed.helpers.map(({ conversation }) => conversation)]
+    if (!this.sameDeleteScope(sessionId, tree)) return changed
     if (ticked.includes('records')) {
       try {
         this.normalPoolsInTree(tree)
@@ -33317,11 +33342,17 @@ export class RuntimeHost implements LiveHost {
             'deleted. Try again in a moment.',
         }
       }
-      const verdict = this.deleteVerdict(sessionId)
+      const verdict = await this.deleteVerdict(sessionId)
       if (!verdict.ok) return { done: false, refusal: verdict.refusal }
       const parts = new Map(verdict.parts.map((part) => [part.id, part]))
       const now = [verdict.conversation, ...verdict.helpers.map(({ conversation }) => conversation)]
-      if (ticked.some((id) => !parts.has(id)) || now.join('\n') !== tree.join('\n')) return changed
+      if (
+        ticked.some((id) => !parts.has(id)) ||
+        now.join('\n') !== tree.join('\n') ||
+        !this.sameDeleteScope(sessionId, tree)
+      ) {
+        return changed
+      }
       if (ticked.includes('records')) {
         try {
           const pools = this.normalPoolsInTree(tree)
