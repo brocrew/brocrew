@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import type { AppDatabase } from '../lifecycle/connection'
 import type { WorkspaceSkillCatalogue } from '../../workspace'
-import type { AppDatabase } from '../../../db/connection'
 import {
-  SkillDraft,
+  type SkillDraft,
   SkillOrigin,
   SkillRelease,
   SkillRequirement,
@@ -17,17 +16,14 @@ import {
   type SkillResolution,
   type SkillSummary,
 } from '../../../../shared/skills-catalogue'
-import { verifyBuiltInSkills, type VerifiedBuiltInSkills } from '../../../skills/built-in-catalogue'
+import { verifyBuiltInSkills, skillDigest as hash, type VerifiedBuiltInSkills } from '../../../skills/built-in-catalogue'
+import { SkillCatalogueError, checkedSkillDraft, keyFor, readSkillDraft, skillAlias } from '../../../skills/catalogue-store'
 
-export class SkillCatalogueError extends Error {
-  constructor(readonly code: SkillRefusal) {
-    super(code)
-  }
-}
+export { SkillCatalogueError } from '../../../skills/catalogue-store'
+
 const refuse = (code: SkillRefusal): never => {
   throw new SkillCatalogueError(code)
 }
-const hash = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
 const revisionNumber = z.number().int().nonnegative().safe()
 const metadata = SkillRelease.omit({ body: true }).extend({
   origin: SkillOrigin,
@@ -54,61 +50,11 @@ type Row = {
 }
 const columns = `h.id, h.alias, h.active, v.id AS version_id, v.skill_id, v.version_key,
  v.metadata, v.sha256, v.bytes, v.created_at, v.plugin_id, v.package_version, v.package_sha256, v.package_manifest_sha256`
-const keyFor = (origin: SkillOrigin, name: string) =>
-  `${origin.kind === 'plugin' ? `plugin/${origin.pluginId}` : origin.kind}/${name}`
-export function skillAlias(origin: SkillOrigin, name: string): string {
-  if (origin.kind === 'built-in') return name
-  return `${origin.kind === 'person' ? 'personal' : 'plugin'}-${name.slice(0, 24)}-${hash(keyFor(origin, name)).slice(0, 16)}`
-}
 function skillRequirement(origin: SkillOrigin, name: string): SkillRequirement {
   if (origin.kind !== 'built-in') return null
   if (name === 'build-a-team') return 'create-agents'
   return name === 'add-a-capability' ? 'create-agents-or-coordinator' : null
 }
-function checkedSkillDraft(input: SkillDraft): SkillDraft {
-  const parsed = SkillDraft.safeParse(input)
-  if (!parsed.success) {
-    const fields = parsed.error.issues.map((issue) => issue.path[0])
-    return refuse(
-      fields.includes('path')
-        ? 'path'
-        : fields.includes('bytes') || fields.includes('body')
-          ? 'size'
-          : fields.includes('sha256')
-            ? 'hash'
-            : 'invalid',
-    )
-  }
-  const draft = parsed.data
-  if (draft.path !== `${draft.name}/SKILL.md`) return refuse('path')
-  if (Buffer.byteLength(draft.body, 'utf8') !== draft.bytes) return refuse('size')
-  if (hash(draft.body) !== draft.sha256) return refuse('hash')
-  if (
-    [draft.body, draft.description, draft.reminder].some(
-      (text) => text.includes('\0') || Buffer.from(text, 'utf8').toString('utf8') !== text,
-    )
-  )
-    return refuse('invalid')
-  const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(draft.body)?.[1]
-  const lines = front?.split(/\r?\n/).filter((line) => line !== '')
-  if (
-    lines?.length !== 2 ||
-    !lines.includes(`name: ${draft.name}`) ||
-    !lines.includes(`description: ${draft.description}`)
-  )
-    return refuse('frontmatter')
-  return draft
-}
-
-/** Read ordinary saved text; stored digests and byte counts are descriptive, not seals. */
-export function readSkillDraft(input: SkillDraft): SkillDraft {
-  return checkedSkillDraft({
-    ...input,
-    bytes: Buffer.byteLength(input.body, 'utf8'),
-    sha256: hash(input.body),
-  })
-}
-
 function documentOf(value: Omit<SkillDraft, 'body'>, body: string): SkillDraft {
   return {
     name: value.name,
