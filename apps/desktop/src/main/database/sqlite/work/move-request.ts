@@ -45,7 +45,10 @@ function originalMoveRequest(
 }
 
 /** Uses the writer's existing connection and transaction owner. */
-export function createSqliteMoveCommands(store: SessionStore): MoveCommands {
+export function createSqliteMoveCommands(
+  store: SessionStore,
+  now: () => number = Date.now,
+): MoveCommands {
   return {
     async originalMoveRequest({ sessionId, turn }) {
       return store.atomically(() => originalMoveRequest(store, sessionId, turn))
@@ -124,10 +127,11 @@ export function createSqliteMoveCommands(store: SessionStore): MoveCommands {
       return { ...done, entries: done.entries.map(project) }
     },
 
-    async recordMoveHandover({ sessionId, minimumOrdinal, event, at, recordedWindows }) {
+    async recordMoveHandover({ sessionId, minimumOrdinal, event, recordedWindows }) {
       const project = createRecordedWorkProjection(store, recordedWindows)
       const entry = store.atomically(() => {
         const ordinal = Math.max(minimumOrdinal, store.nextOrdinal(sessionId))
+        const at = now()
         store.append(sessionId, ordinal, event, at)
         return { sessionId, ordinal, at, event }
       })

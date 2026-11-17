@@ -11,7 +11,7 @@ export function createSqliteWorkCommands(
   now: () => number = Date.now,
 ): WorkCommands {
   return {
-    ...createSqliteMoveCommands(store),
+    ...createSqliteMoveCommands(store, now),
     ...createSqliteWorkResourceCommands(store, now),
     ...createSqlitePersonalWorkCommands(store, now),
     ...createSqliteMcpDecisionCommands(store, now),
