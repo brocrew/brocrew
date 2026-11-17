@@ -97,8 +97,10 @@ let dir: string
 let userData: string
 let db: AppDatabase
 let store: SessionStore
+let hosts: RuntimeHost[]
 
 beforeEach(() => {
+  hosts = []
   dir = mkdtempSync(join(tmpdir(), 'brobot2-adopt-'))
   userData = join(dir, 'userData')
   mkdirSync(userData, { recursive: true })
@@ -107,7 +109,8 @@ beforeEach(() => {
   store = createSessionStore(db)
 })
 
-afterEach(() => {
+afterEach(async () => {
+  for (const host of hosts) await host.closeAll()
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -170,7 +173,7 @@ const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userDat
 
 function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
   let counter = 0
-  return new RuntimeHost(fixtureHostDeps({
+  const host = new RuntimeHost(fixtureHostDeps({
     store,
     discoverSessions: discoverEverything,
     // The real reader, over the fixtures this suite writes — archiving and import are part of
@@ -193,6 +196,8 @@ function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[
     }),
     ...overrides,
   }))
+  hosts.push(host)
+  return host
 }
 
 describe('adopting existing sessions', () => {

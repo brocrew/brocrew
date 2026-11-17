@@ -176,13 +176,14 @@ describe('a whole session is never held in memory (053)', () => {
   let cwd: string
   let db: AppDatabase
   let store: SessionStore
+  let hosts: RuntimeHost[]
   let transcript: string
 
   const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
   function buildHost(ownStore: SessionStore = store): RuntimeHost {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    const host = new RuntimeHost(fixtureHostDeps({
       store: ownStore,
       discoverSessions: discoverEverything,
       exportDirectory: () => join(dir, 'exports'),
@@ -202,6 +203,8 @@ describe('a whole session is never held in memory (053)', () => {
         files: [],
       }),
     }))
+    hosts.push(host)
+    return host
   }
 
   /** Put `text` where Claude keeps the conversation `id`, and hand back the path. */
@@ -235,6 +238,7 @@ describe('a whole session is never held in memory (053)', () => {
   }
 
   beforeEach(() => {
+    hosts = []
     dir = mkdtempSync(join(tmpdir(), 'brobot2-whole-session-'))
     userData = join(dir, 'userData')
     cwd = join(dir, 'work')
@@ -246,7 +250,8 @@ describe('a whole session is never held in memory (053)', () => {
     plant(transcript)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const host of hosts) await host.closeAll()
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -559,7 +564,7 @@ describe('a whole session is never held in memory (053)', () => {
 
     function resumableHost(ownStore: SessionStore = store): RuntimeHost {
       let counter = 0
-      return new RuntimeHost(fixtureHostDeps({
+      const host = new RuntimeHost(fixtureHostDeps({
         store: ownStore,
         discoverSessions: () => ({ found: [], skipped: [] }),
         exportDirectory: () => join(dir, 'exports'),
@@ -585,6 +590,8 @@ describe('a whole session is never held in memory (053)', () => {
           files: [],
         }),
       }))
+      hosts.push(host)
+      return host
     }
 
     const SINK = {
