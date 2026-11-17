@@ -8,6 +8,8 @@ import { MOVE_WORDS, moveReceiptLine } from '../../../../shared/move-request'
 import { conversationLink } from '../../../../shared/links'
 import type { OriginalMoveRequest, RecordMovedRequestInput, WorkCommands } from '../../work'
 
+import { createRecordedWorkProjection } from './recorded-window'
+
 type MoveCommands = Pick<
   WorkCommands,
   'originalMoveRequest' | 'recordMovedRequest' | 'recordMoveHandover'
@@ -50,6 +52,7 @@ export function createSqliteMoveCommands(store: SessionStore): MoveCommands {
     },
 
     async recordMovedRequest(input: RecordMovedRequestInput) {
+      const project = createRecordedWorkProjection(store, input.recordedWindows)
       const {
         source,
         requestId,
@@ -61,7 +64,7 @@ export function createSqliteMoveCommands(store: SessionStore): MoveCommands {
         forNextStart = true,
         destinationTitle = offer.destinationName,
       } = input
-      return store.atomically(() => {
+      const done = store.atomically(() => {
         if (by.who !== 'a-person') throw new Error(MOVE_WORDS.personOnly)
         const bound = store.questionsRaisedIn(source).get(requestId)?.move
         if (
@@ -118,14 +121,17 @@ export function createSqliteMoveCommands(store: SessionStore): MoveCommands {
         for (const entry of entries) store.append(entry.sessionId, entry.ordinal, entry.event, at)
         return { receipt, entries, queued }
       })
+      return { ...done, entries: done.entries.map(project) }
     },
 
-    async recordMoveHandover({ sessionId, minimumOrdinal, event, at }) {
-      return store.atomically(() => {
+    async recordMoveHandover({ sessionId, minimumOrdinal, event, at, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
+      const entry = store.atomically(() => {
         const ordinal = Math.max(minimumOrdinal, store.nextOrdinal(sessionId))
         store.append(sessionId, ordinal, event, at)
         return { sessionId, ordinal, at, event }
       })
+      return project(entry)
     },
   }
 }

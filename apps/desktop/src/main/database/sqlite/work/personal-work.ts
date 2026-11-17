@@ -1,13 +1,15 @@
 import type { SessionStore } from '../../../db/session-store'
 import type { WorkGivenEvent } from '../../../../shared/task-contracts'
 import type { TakenPersonalWork, WorkCommands } from '../../work'
+import { createRecordedWorkProjection } from './recorded-window'
 
 export function createSqlitePersonalWorkCommands(
   store: SessionStore,
 ): Pick<WorkCommands, 'recordPersonalWork'> {
   return {
-    async recordPersonalWork({ conversation, parent, work, messageId, minimumOrdinal, rootAt, at }) {
-      return store.atomically(() => {
+    async recordPersonalWork({ conversation, parent, work, messageId, minimumOrdinal, rootAt, at, recordedWindows }) {
+      const project = createRecordedWorkProjection(store, recordedWindows)
+      const done = store.atomically(() => {
         const anchor = parent ?? store.ensurePersonalRoot(conversation, rootAt)
         const number = store.numberUnder(anchor.piece)
         const taking: TakenPersonalWork = {
@@ -53,6 +55,7 @@ export function createSqlitePersonalWorkCommands(
           entry: { sessionId: conversation, ordinal, at, event },
         }
       })
+      return { ...done, entry: project(done.entry) }
     },
   }
 }
