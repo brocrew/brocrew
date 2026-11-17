@@ -3,7 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UnqueuedMessageEvent, ReplacedByEvent } from '../../shared/conversation-events'
-import type { UserTurnEvent } from '../../shared/human-answer-contracts'
+import type { UserTurnEvent, TurnAuthorship } from '../../shared/human-answer-contracts'
 import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
 import type { ActedBy } from '../../shared/who-did-it'
@@ -249,7 +249,7 @@ export type RecordedOrdinaryWorkChange =
       readonly nextOrdinal: number
     }
 
-export type HeldWordEndingEvent = UnqueuedMessageEvent & {
+export type HeldWordEndingEvent = UnqueuedMessageEvent & TurnAuthorship & {
   readonly reason: 'cancelled' | 'retracted'
 }
 
@@ -268,7 +268,7 @@ export type RecordedHeldWordEnding =
 
 export interface RecordHeldWordsInput {
   readonly owner: RecordOrdinaryWorkChangeInput['owner']
-  readonly event: QueuedMessageEvent
+  readonly event: QueuedMessageEvent & TurnAuthorship
 }
 
 export type RecordedHeldWords =

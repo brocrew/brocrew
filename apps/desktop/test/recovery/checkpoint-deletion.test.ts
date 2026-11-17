@@ -24,6 +24,7 @@ import {
   isIntact,
   listOfferable,
   makeCheckpoint,
+  type MakeCheckpointOptions,
   prune,
   recordSuccessfulStart,
   retainedCopyInfo,
@@ -553,7 +554,7 @@ it('failed writer cleanup uses the fixed names and preserves a personal addition
         freeBytes: () => 1_000_000_000,
         log: () => {},
         fs,
-        beforeStep: (step) => {
+        beforeStep: (step: Parameters<NonNullable<MakeCheckpointOptions['beforeStep']>>[0]) => {
           if (step !== 'manifest') return
           failedFolder = readdirSync(join(userData, 'backups'))
             .map((name) => join(userData, 'backups', name))

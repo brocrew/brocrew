@@ -728,7 +728,7 @@ describe('a whole session is never held in memory (053)', () => {
       const seen = [...page.entries]
       let pages = 1
       while (page.hasOlder) {
-        page = host.earlierHistory(sessionId, page.from)
+        page = await host.earlierHistory(sessionId, page.from)
         // A page that came back EMPTY while claiming there was more would spin this loop forever,
         // and would be exactly how a cursor bug reaches production: the app would hang on scroll.
         expect(page.entries.length).toBeGreaterThan(0)

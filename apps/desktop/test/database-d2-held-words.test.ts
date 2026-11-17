@@ -35,6 +35,23 @@ describe('held words reuse the original ordinary write cuts', () => {
     }
   }
 
+  it.each(states)('keeps original %s authorship through the held row and its reading', async (state) => {
+    const commands = createSqliteWorkCommands(store, () => 20)
+    for (const authorship of [
+      { humanInitiated: true as const },
+      { attribution: 'app_authored' as const, appNotice: 'a-scheduled-job-that-will-not-run' as const },
+    ]) {
+      const messageId = authorship.humanInitiated === true ? 'person' : 'app'
+      const original = input(state, messageId)
+      const event = { ...original.event, ...authorship }
+      const result = await commands.recordHeldWords({ ...original, event })
+      expect(result).toMatchObject({ is: 'written', entry: { event } })
+      expect(store.events('owner').at(-1)?.event).toEqual(event)
+      expect(store.messagesWaitingIn('owner').find((row) => row.messageId === messageId)?.authorship)
+        .toEqual(authorship)
+    }
+  })
+
   it.each(states)('persists the exact %s queued payload at its existing ordinal/clock boundary', async (state) => {
     const cuts = vi.spyOn(store, 'atomically')
     const next = store.nextOrdinal.bind(store)

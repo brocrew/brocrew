@@ -165,8 +165,8 @@ describe('an async history page updates only the admitted live ancestry', () => 
     async (change) => {
       const outcome = await pages.read(id, { turns: 1, maxEvents: 100 })
       if (!outcome.ok) throw outcome.error
-      let release!: (value: typeof outcome) => void
-      const pending = new Promise<typeof outcome>((resolve) => { release = resolve })
+      let release!: (value: Awaited<ReturnType<typeof pages.read>>) => void
+      const pending = new Promise<Awaited<ReturnType<typeof pages.read>>>((resolve) => { release = resolve })
       let entered!: () => void
       const reading = new Promise<void>((resolve) => { entered = resolve })
       const read = vi.spyOn(pages, 'read').mockImplementation(() => { entered(); return pending })

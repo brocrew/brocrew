@@ -9,7 +9,7 @@ import { inspect } from '../src/main/recovery/coordinator'
 import { listCheckpoints } from '../src/main/recovery/checkpoint'
 import { checkpointDatabase } from '../src/main/recovery/layout'
 import { openCheckpointForRead } from './recovery/lib/recovery-files'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from './helpers/check-the-copy-here'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 let folder: string
@@ -91,7 +91,7 @@ it('upgrades from 0007 without losing old rows and makes the automatic pre-migra
   db.close()
   try {
     expect(
-      await inspect({
+      await inspect(withRecoveryDatabase({
         userData: folder,
         buildMigrationsFolder: migrations,
         verifyCopy: checkTheCopyHere,
@@ -100,7 +100,7 @@ it('upgrades from 0007 without losing old rows and makes the automatic pre-migra
         packaged: false,
         ownership: async () => 'sole',
         log: () => {},
-      }),
+      })),
     ).toEqual({ kind: 'open', checkpoint: 'made' })
     const copies = await listCheckpoints(folder)
     expect(copies).toHaveLength(1)

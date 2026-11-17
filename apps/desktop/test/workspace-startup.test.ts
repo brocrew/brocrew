@@ -20,7 +20,7 @@ import {
   HIDDEN_BASE_THEME_IDS,
   themeDefaultsFor,
 } from '../src/main/themes/defaults'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { checkTheCopyHere, withRecoveryDatabase } from './helpers/check-the-copy-here'
 
 const hooks = vi.hoisted(() => ({
   afterStat: undefined as ((file: unknown) => void) | undefined,
@@ -283,7 +283,7 @@ it('configured startup refuses an absent database before creating the hidden the
 
 it('configured recovery names a missing database, ordinary new workspaces still open', async () => {
   rmSync(join(workspace, 'brobot2.sqlite'))
-  const deps = {
+  const deps = withRecoveryDatabase({
     userData: workspace,
     buildMigrationsFolder: migrations,
     verifyCopy: checkTheCopyHere,
@@ -291,7 +291,7 @@ it('configured recovery names a missing database, ordinary new workspaces still 
     build: null,
     packaged: true,
     ownership: async () => 'unknown' as const,
-  }
+  })
   expect(await inspect({ ...deps, requireExistingDatabase: true })).toMatchObject({
     kind: 'failed',
     detail: expect.stringContaining(join(workspace, 'brobot2.sqlite')),

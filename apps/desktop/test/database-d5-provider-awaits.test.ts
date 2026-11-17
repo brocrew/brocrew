@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Discovery } from '../src/main/adopt/discovery-types'
+import type { UserHomeDiscovery } from '../src/main/adopt/user-homes'
 import type { ProviderChildWorkRequest } from '../src/main/providers/transcript-policy'
 import { discoverUserHomeSessions } from '../src/main/adopt/user-homes'
 import { readLibrary } from '../src/main/library/session-library'
@@ -75,8 +76,8 @@ it('discovers homes sequentially and retains ordered native identities', async (
 })
 
 it('awaits discovery before descriptions and retains skipped rows', async () => {
-  let release!: (value: Discovery) => void
-  const discovery = new Promise<Discovery>((resolve) => {
+  let release!: (value: UserHomeDiscovery) => void
+  const discovery = new Promise<UserHomeDiscovery>((resolve) => {
     release = resolve
   })
   const indexedDescriptions = vi.fn(async () => new Map())

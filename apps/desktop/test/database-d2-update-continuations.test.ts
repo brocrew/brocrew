@@ -269,7 +269,7 @@ describe('update-work publishes its committed prefix after acknowledgment, even 
     await host.close(owner, THE_APP_ITSELF)
     const starting = deferred()
     world.startWait = starting.promise
-    const resumed = host.resume(owner, world.window)
+    const resumed = host.resumeSession(owner, world.window)
     const resourcesEntered = deferred()
     const resourcesAck = deferred()
     let changing: ReturnType<typeof update> | undefined

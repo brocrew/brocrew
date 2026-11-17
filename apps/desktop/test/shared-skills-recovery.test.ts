@@ -25,7 +25,7 @@ import { convertSharedSkills } from '../src/main/skills/shared-conversion'
 import { makeCheckpoint, isIntact, listCheckpoints } from '../src/main/recovery/checkpoint'
 import { ordinarySkillTree } from '../src/main/skills/ordinary-tree'
 import { nodeFs, type RecoveryFs } from '../src/main/recovery/files'
-import { restore, returnToNewer, recoverInterrupted } from '../src/main/recovery/restore'
+import { restore, returnToNewer, recoverInterrupted, type RestoreOptions } from '../src/main/recovery/restore'
 import { buildLineage, isLineagePrefix } from '../src/main/database/sqlite/evidence/database-facts'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
 import { readStateEntry, skillTreeStateDigest } from '../../../scripts/lib/skill-tree-state.mjs'
@@ -266,7 +266,7 @@ describe('shared skills follow checkpoint, restore, return and upgrade', () => {
           userData: root,
           checkpointId: saved.manifest.id,
           canOpen: () => true,
-          beforeStep: (step) => {
+          beforeStep: (step: Parameters<NonNullable<RestoreOptions['beforeStep']>>[0]) => {
             if (step === 'gate-installed') throw new Error('fictional older restore stop')
           },
         }),

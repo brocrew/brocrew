@@ -908,7 +908,7 @@ describe('the derived-generation contract (065)', () => {
             )
           }
           if (ending === 'now-live') {
-            await host.resume(SESSION, SINK)
+            await host.resumeSession(SESSION, SINK)
             resumed = true
           }
           if (ending === 'failed') reject(cause)

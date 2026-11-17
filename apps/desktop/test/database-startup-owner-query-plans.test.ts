@@ -20,7 +20,7 @@ function candidateReads(trace: readonly string[]): string[] {
 
 it('uses indexed candidates per named repair owner and keeps unsliced reads once per pass', () => {
   const trace: string[] = []
-  const db = new Database(':memory:', { verbose: (sql) => trace.push(sql) })
+  const db = new Database(':memory:', { verbose: (sql) => { if (typeof sql === 'string') trace.push(sql) } })
   try {
     db.pragma('foreign_keys = ON')
     applyMigrations(db, migrations)
