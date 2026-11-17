@@ -357,6 +357,7 @@ export class WorkUpdateFailed extends Error {
 
 export interface WorkCommands {
   registerManualMcpServer(input: RegisterManualMcpServerInput): Promise<RegisteredManualMcpServer>
+  mcpServerNameIsRegistered(name: string): Promise<boolean>
   originalMoveRequest(input: OriginalMoveRequestInput): Promise<OriginalMoveRequest>
   /** Accepts the destination queue and source decision together, before dispatch. */
   recordMovedRequest(input: RecordMovedRequestInput): Promise<RecordedMovedRequest>
