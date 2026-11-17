@@ -22,7 +22,7 @@ describe('personal work through one async database command', () => {
         definitionOfDone: 'The notes have been checked.',
         inputs: [{ resource: 'res_input', title: 'Notes', name: 'notes.md', sha256: 'a'.repeat(64), bytes: 0 }],
       },
-      messageId: null, minimumOrdinal: 5, rootAt: 20, at: 30,
+      messageId: null, minimumOrdinal: 5,
       ...more,
     }
   }
@@ -36,7 +36,8 @@ describe('personal work through one async database command', () => {
       id: 'owner', provider: 'claude', profileId: 'owner', cwd: '/fictional', approvalMode: 'ask',
       parentSessionId: 'giver',
     })
-    commands = createSqlitePersonalWorkCommands(store)
+    let nextAt = 20
+    commands = createSqlitePersonalWorkCommands(store, () => { const at = nextAt; nextAt += 10; return at })
   })
 
   afterEach(() => {
@@ -86,5 +87,19 @@ describe('personal work through one async database command', () => {
     expect(recorded.entry.ordinal).toBe(13)
     expect(recorded.entry.event).toMatchObject({ messageId: 'msg_personal' })
     expect(store.rootOf('owner')?.piece).toBe(root.piece)
+  })
+
+  it('rolls back the root, sequence and piece when an actual input insert fails', async () => {
+    database.exec(`CREATE TRIGGER fictional_personal_input_failure BEFORE INSERT ON work_resource
+      WHEN NEW.name = 'notes.md'
+      BEGIN SELECT RAISE(ABORT, 'fictional personal input failure'); END`)
+    await expect(commands.recordPersonalWork(input())).rejects.toThrow('fictional personal input failure')
+    expect(store.rootOf('owner')).toBeNull()
+    expect(store.workById('work_personal')).toBeNull()
+    expect(store.events('owner')).toEqual([])
+    database.exec('DROP TRIGGER fictional_personal_input_failure')
+    const recorded = await commands.recordPersonalWork(input())
+    expect(recorded.taking.label).toBe('W2.1')
+    expect(store.resourcesOf('work_personal')).toHaveLength(1)
   })
 })

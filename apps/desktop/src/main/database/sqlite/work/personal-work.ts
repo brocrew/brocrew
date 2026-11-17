@@ -5,12 +5,13 @@ import { createRecordedWorkProjection } from './recorded-window'
 
 export function createSqlitePersonalWorkCommands(
   store: SessionStore,
+  now: () => number = Date.now,
 ): Pick<WorkCommands, 'recordPersonalWork'> {
   return {
-    async recordPersonalWork({ conversation, parent, work, messageId, minimumOrdinal, rootAt, at, recordedWindows }) {
+    async recordPersonalWork({ conversation, parent, work, messageId, minimumOrdinal, recordedWindows }) {
       const project = createRecordedWorkProjection(store, recordedWindows)
       const done = store.atomically(() => {
-        const anchor = parent ?? store.ensurePersonalRoot(conversation, rootAt)
+        const anchor = parent ?? store.ensurePersonalRoot(conversation, now())
         const number = store.numberUnder(anchor.piece)
         const taking: TakenPersonalWork = {
           ...work,
@@ -33,6 +34,7 @@ export function createSqlitePersonalWorkCommands(
           ...(messageId === null ? {} : { messageId }),
         }
         const ordinal = Math.max(minimumOrdinal, store.nextOrdinal(conversation))
+        const at = now()
         store.recordGive(
           {
             piece: taking.piece,
