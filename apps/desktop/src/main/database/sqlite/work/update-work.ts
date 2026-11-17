@@ -1,5 +1,5 @@
 import type { SessionStore } from '../../../db/session-store'
-import type { ReplacedByEvent } from '../../../../shared/conversation-events'
+import type { QueuedMessageEvent, ReplacedByEvent } from '../../../../shared/conversation-events'
 import type { RuntimeEventMessage } from '../../../../shared/runtime-ipc'
 import { openQuestionsByWork } from '../../../../shared/questions'
 import type {
@@ -22,6 +22,7 @@ type OrdinaryChangeEvent =
   | QuestionRowEvent
   | AppScheduledWorkEvent
   | ReplacedByEvent
+  | QueuedMessageEvent
 
 type OrdinaryChangeResult<Event extends OrdinaryChangeEvent> =
   | {
@@ -39,6 +40,7 @@ export function createSqliteWorkUpdateCommand(
   | 'recordWorkUpdate'
   | 'recordOrdinaryWorkChange'
   | 'recordHeldWordEnding'
+  | 'recordHeldWords'
   | 'recordQuestionRow'
   | 'recordScheduledWork'
   | 'recordConversationReplacement'
@@ -75,6 +77,9 @@ export function createSqliteWorkUpdateCommand(
       return ordinaryChange(input)
     },
     async recordHeldWordEnding(input) {
+      return ordinaryChange(input)
+    },
+    async recordHeldWords(input) {
       return ordinaryChange(input)
     },
     async recordQuestionRow(input) {
