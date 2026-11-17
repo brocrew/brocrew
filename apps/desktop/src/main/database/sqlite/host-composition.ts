@@ -31,7 +31,7 @@ export function composeSqliteHostDatabase(
   resources: SqliteWorkspaceResources,
 ): HostDatabase & { readonly completions: DatabaseCompletionOrder } {
   const completions = createDatabaseCompletionOrder()
-  const workspace = createSqliteWorkspaceBooks(database, userData, store)
+  const workspace = createSqliteWorkspaceBooks(database, userData, store, now)
   return {
     completions,
     lifecycle: createSqliteWorkspaceLifecycle(database, resources),

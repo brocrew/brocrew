@@ -7,7 +7,9 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { THE_WHOLE_LEDGER } from '../src/main/db/rows-unread'
 import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
-import type { CutRecord, StoppedTurnInput } from '../src/main/database/workspace'
+import type { CutRecord, CutTurnInput, StoppedTurnInput } from '../src/main/database/workspace'
+
+type TestCutEvidence = CutTurnInput & Pick<StoppedTurnInput, 'blocked' | 'piecesItNamed'>
 
 const roots: string[] = []
 const databases: AppDatabase[] = []
@@ -24,7 +26,7 @@ async function setup() {
   applyMigrations(database, join(__dirname, '../src/main/db/migrations'))
   const store = createSessionStore(database, () => 100)
   const identity = store.createAgentIdentity({ slug: 'fern', displayName: null, provider: 'claude' }, { by: 'a-person' })!
-  const books = await createSqliteWorkspaceBooks(database, root, store)
+  const books = await createSqliteWorkspaceBooks(database, root, store, () => 103)
   await books.profileExecution.hydrate(true)
   await books.turnsTheAppCut.hydrate(100)
   let given = 0
@@ -48,7 +50,7 @@ async function setup() {
     database.prepare('UPDATE turn SET closed_at = ?, end_reason = ? WHERE session_id = ?').run(103, 'unknown', id)
     expect(store.howATurnEnded(id, turn.id)?.ending).toBe('unknown')
     await books.turnsTheAppCut.recordLife(id, { since: 100, generation: turn.generation, launched, identity: 'fictional-account' })
-    const cut: StoppedTurnInput = {
+    const cut: TestCutEvidence = {
       conversation: id, turn: turn.id, generation: turn.generation, provider: 'claude', profile: 'fern',
       expected: 'fictional-account', noticeId: 'notice-' + id, aPersonStartedIt: true,
       aContinuation: false, at: 103, blocked: false, piecesItNamed: [],
@@ -70,7 +72,7 @@ async function setup() {
     }, store.nextOrdinal(owner), event, 104)
     return piece
   }
-  const seedPending = async (input: StoppedTurnInput) => {
+  const seedPending = async (input: TestCutEvidence) => {
     const { conversation: id, aContinuation: _continuation, blocked: _blocked, piecesItNamed: _named, ...fields } = input
     const record: CutRecord = { ...fields, kind: 'program', cutAt: input.at, inARow: 0, state: 'pending' }
     const before = await books.turnsTheAppCut.read()
@@ -201,9 +203,10 @@ describe('private startup cut reconciliation uses current owners', () => {
     const prior = await f.books.profileExecution.servicePieceToContinue('service', [])
     expect(prior).toBe(piece)
     await f.books.profileExecution.setServicesOn(false)
-    const program = await f.books.turnsTheAppCut.recordProgramCut(one.cut)
+    const { at: _at, noticeId: _notice, ...liveCut } = one.cut
+    const program = await f.books.turnsTheAppCut.recordProgramCut(liveCut)
     expect(program).toMatchObject({ record: { state: { ended: 'a-service' } }, piece: null })
-    const limit = await f.books.turnsTheAppCut.recordLimitCut({ ...one.cut, noticeId: 'new-limit' }, { resetsAt: 120 })
+    const limit = await f.books.turnsTheAppCut.recordLimitCut(liveCut, { resetsAt: 120 })
     expect(limit).toMatchObject({ record: { state: { ended: 'a-service' } }, piece: null })
   })
 

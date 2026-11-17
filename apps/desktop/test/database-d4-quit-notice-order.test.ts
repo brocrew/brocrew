@@ -39,7 +39,9 @@ async function fixture() {
     theNewestTurn: () => null,
   }
   const save = vi.fn((kept: KeptCuts) => { trace.push('save'); disk = kept })
-  const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null })
+  const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null }, () => {
+    throw new Error('quit must not sample the live-cut clock')
+  })
   await owner.hydrate(100)
   const ids = vi.spyOn(cutBook, 'newNoticeId').mockImplementation(() => {
     trace.push('id')

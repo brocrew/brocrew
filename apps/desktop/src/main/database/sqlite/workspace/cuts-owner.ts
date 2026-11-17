@@ -55,6 +55,7 @@ export function createCutsOwner(
   write: (kept: KeptCuts) => void,
   store: CutOwnerStore,
   services: Pick<WorkspaceServiceRead, 'pieceToContinue'>,
+  now: () => number,
 ): CutsKept {
   let kept: KeptCuts = NO_CUTS_KEPT
   let readable = true
@@ -239,28 +240,38 @@ export function createCutsOwner(
     },
     async recordProgramCut(input) {
       const service = services.pieceToContinue(input.conversation, input.piecesItNamed)
-      const next = record(input, 'program')
+      const inARow = continuationsInARow(current().cuts[input.conversation], input.aContinuation)
       const why: NotContinuedBecause | null = input.blocked ? 'blocked'
-        : (next.inARow ?? 0) >= AUTOMATIC_CONTINUATIONS_IN_A_ROW ? 'continued-twice'
+        : inARow >= AUTOMATIC_CONTINUATIONS_IN_A_ROW ? 'continued-twice'
         : service === false ? 'a-service'
         : input.expected === null ? 'account-not-known' : null
-      const settled = { ...next, state: why === null ? 'pending' as const : { ended: why } }
+      const at = now()
+      const settled: CutRecord = {
+        turn: input.turn, generation: input.generation, kind: 'program', cutAt: at,
+        inARow, provider: input.provider, profile: input.profile, expected: input.expected,
+        noticeId: newNoticeId(), aPersonStartedIt: input.aPersonStartedIt,
+        state: why === null ? 'pending' : { ended: why }, at,
+      }
       return keepRecord(input.conversation, settled)
         ? { record: settled, piece: typeof service === 'string' ? service : null } : null
     },
     async recordLimitCut(input, limit) {
-      const next = record(input, 'limit')
+      const at = now()
+      const inARow = continuationsInARow(current().cuts[input.conversation], input.aContinuation)
       const service = services.pieceToContinue(input.conversation, input.piecesItNamed)
       const why: NotContinuedBecause | null = input.blocked ? 'blocked'
         : limit.resetsAt === undefined ? 'no-reset'
         : limit.creditsRequired === true ? 'credits-required'
-        : limit.resetsAt - input.at > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS ? 'reset-too-far'
-        : (next.inARow ?? 0) >= AUTOMATIC_CONTINUATIONS_IN_A_ROW ? 'continued-twice'
+        : limit.resetsAt - at > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS ? 'reset-too-far'
+        : inARow >= AUTOMATIC_CONTINUATIONS_IN_A_ROW ? 'continued-twice'
         : service === false ? 'a-service'
         : input.expected === null ? 'account-not-known' : null
-      const settled = { ...next,
+      const settled: CutRecord = {
+        turn: input.turn, generation: input.generation, kind: 'limit', cutAt: at,
         ...(limit.resetsAt === undefined ? {} : { resetsAt: limit.resetsAt }),
-        state: why === null ? 'pending' as const : { ended: why },
+        inARow, provider: input.provider, profile: input.profile, expected: input.expected,
+        noticeId: newNoticeId(), aPersonStartedIt: input.aPersonStartedIt,
+        state: why === null ? 'pending' : { ended: why }, at,
       }
       return keepRecord(input.conversation, settled)
         ? { record: settled, piece: typeof service === 'string' ? service : null } : null

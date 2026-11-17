@@ -7,7 +7,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { createCutsOwner, type CutOwnerStore } from '../src/main/database/sqlite/workspace/cuts-owner'
-import type { QuitSessionInput, KeptCuts, StoppedTurnInput } from '../src/main/database/workspace'
+import type { CutTurnInput, QuitSessionInput, KeptCuts, StoppedTurnInput } from '../src/main/database/workspace'
 
 const roots: string[] = []
 const databases: AppDatabase[] = []
@@ -23,18 +23,37 @@ async function setup() {
   databases.push(database)
   applyMigrations(database, join(__dirname, '../src/main/db/migrations'))
   const store = createSessionStore(database)
-  const books = await createSqliteWorkspaceBooks(database, root, store)
+  let at = 1
+  const now = vi.fn(() => at)
+  const books = await createSqliteWorkspaceBooks(database, root, store, now)
   const owner = books.turnsTheAppCut
   await owner.hydrate(1)
-  return { database, owner, store }
+  return { database, owner, store, now, setNow: (next: number) => { at = next } }
 }
-const input = (conversation: string, at = 1): StoppedTurnInput => ({
+type TestCutEvidence = CutTurnInput & Pick<StoppedTurnInput, 'blocked' | 'piecesItNamed'>
+const input = (conversation: string, at = 1): TestCutEvidence => ({
   conversation, turn: 'turn', generation: 0, provider: 'claude', profile: 'fern',
   expected: 'fictional-account', noticeId: 'notice-' + conversation + '-' + at,
   aPersonStartedIt: false, aContinuation: false, at, blocked: false, piecesItNamed: [],
 })
 
 describe('the one cut and life book owner', () => {
+  it('binds the supplied private book clock through the SQLite cut factory', async () => {
+    const { owner, now, setNow } = await setup()
+    setNow(111)
+    const program = (await owner.recordProgramCut(input('first')))!.record
+    setNow(222)
+    const limit = (await owner.recordLimitCut(input('second'), { resetsAt: 300 }))!.record
+    expect(program.cutAt).toBe(111)
+    expect(program.at).toBe(111)
+    expect(limit.cutAt).toBe(222)
+    expect(limit.at).toBe(222)
+    expect(now).toHaveBeenCalledTimes(2)
+    const saved = await owner.read()
+    expect(saved.cuts['first']).toEqual(program)
+    expect(saved.cuts['second']).toEqual(limit)
+  })
+
   it('retains both independently admitted cut records and life facts', async () => {
     const { owner } = await setup()
     await Promise.all([
@@ -61,8 +80,9 @@ describe('the one cut and life book owner', () => {
   })
 
   it('does not transition an older notice or an overtaken phase of the current cut', async () => {
-    const { owner } = await setup()
+    const { owner, now } = await setup()
     const old = (await owner.recordProgramCut(input('first')))!.record
+    now.mockReturnValueOnce(2)
     const current = (await owner.recordProgramCut(input('first', 2)))!.record
     expect(await owner.transition('first', old.noticeId, 'pending', 'starting', 3)).toBe(false)
     expect(await owner.transition('first', current.noticeId, 'pending', 'starting', 3)).toBe(true)
@@ -85,12 +105,14 @@ describe('the one cut and life book owner', () => {
   })
 
   it('uses the latest sent cut to count continuations and preserves limit reason precedence', async () => {
-    const { owner } = await setup()
+    const { owner, setNow } = await setup()
     let cut = (await owner.recordProgramCut(input('first')))!.record
     await owner.transition('first', cut.noticeId, 'pending', 'sent', 2)
+    setNow(3)
     cut = (await owner.recordProgramCut({ ...input('first', 3), aContinuation: true }))!.record
     expect(cut.inARow).toBe(1)
     await owner.transition('first', cut.noticeId, 'pending', 'sent', 4)
+    setNow(5)
     cut = (await owner.recordLimitCut({ ...input('first', 5), aContinuation: true }, {}))!.record
     expect(cut.inARow).toBe(2)
     expect(cut.state).toEqual({ ended: 'no-reset' })
@@ -109,7 +131,7 @@ describe('the one cut and life book owner', () => {
       howATurnEnded: vi.fn(() => ({ aContinuation: false })) as CutOwnerStore['howATurnEnded'],
     }
     const save = vi.fn((next: KeptCuts) => { disk = next })
-    const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null })
+    const owner = createCutsOwner(() => disk, save, store, { pieceToContinue: () => null }, () => 1)
     await owner.hydrate(1)
     const sessions = ['first', 'blocked', 'second'].map((conversation): QuitSessionInput => {
       const { turn: _turn, generation: _generation, aContinuation: _continuation, noticeId: _notice, ...session } = input(conversation)
@@ -123,9 +145,9 @@ describe('the one cut and life book owner', () => {
     expect(disk.cuts['first']?.turn).toBe('turn-first')
   })
   it('keeps the original empty run default until hydration and does not hydrate through a raw storage read', async () => {
-    const { database, owner, store } = await setup()
+    const { database, owner, store, now } = await setup()
     await owner.recordProgramCut(input('first'))
-    const books = await createSqliteWorkspaceBooks(database, '/fictional/unused-user-data', store)
+    const books = await createSqliteWorkspaceBooks(database, '/fictional/unused-user-data', store, now)
     const fresh = books.turnsTheAppCut
     expect((await fresh.snapshot()).kept).toEqual({ cuts: {}, lives: {} })
     expect((await fresh.read()).cuts['first']).toBeDefined()
