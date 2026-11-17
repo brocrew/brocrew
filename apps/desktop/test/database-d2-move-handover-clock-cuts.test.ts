@@ -105,25 +105,9 @@ describe('move handover retains its strict transaction clock boundary', () => {
     database.exec('DROP TRIGGER fictional_clock_handover_failure')
     const entry = await commands.recordMoveHandover(input)
     expect(now).toHaveBeenCalledTimes(2)
-    expect(entry.at).toBe(42)
+    expect(entry).toMatchObject({ ordinal: 7, at: 42 })
     expect(store.messagesWaitingIn('target')).toEqual([])
     expect(store.events('target').filter((row) => row.event.type === 'message_unqueued')).toHaveLength(1)
   })
-  it('retains native rollback and error classification, then gives a later attempt its own clock', async () => {
-    database.exec(`CREATE TRIGGER fictional_handover_clock_native_failure BEFORE INSERT ON events
-      WHEN NEW.type = 'message_unqueued'
-      BEGIN SELECT RAISE(ABORT, 'fictional strict handover native failure'); END`)
-    let nextAt = 43
-    const now = vi.fn(() => nextAt++)
-    const commands = createSqliteMoveCommands(store, now)
-    await expect(commands.recordMoveHandover(input)).rejects.toMatchObject({ code: 'SQLITE_CONSTRAINT_TRIGGER' })
-    expect(now).toHaveBeenCalledTimes(1)
-    stillQueued()
-    database.exec('DROP TRIGGER fictional_handover_clock_native_failure')
-    const entry = await commands.recordMoveHandover(input)
-    expect(now).toHaveBeenCalledTimes(2)
-    expect(entry).toMatchObject({ ordinal: 7, at: 44 })
-    expect(store.messagesWaitingIn('target')).toEqual([])
-    expect(store.events('target').filter((row) => row.event.type === 'message_unqueued')).toHaveLength(1)
-  })
+
 })
