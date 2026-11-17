@@ -34,6 +34,8 @@ export type {
   AppScheduledWorkEvent,
   RecordScheduledWorkInput,
   RecordedScheduledWork,
+  RecordConversationReplacementInput,
+  RecordedConversationReplacement,
   McpAskerRecording,
   RecordedWorkObservation,
   WorkPublicationEntry,
