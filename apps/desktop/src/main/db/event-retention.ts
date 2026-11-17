@@ -9,7 +9,7 @@ import {
   NEWEST_ONLY,
 } from './event-retention-policy'
 import type { AppDatabase } from './connection'
-import { committedChangesOf } from './committed-changes'
+import { committedChangesOf } from '../database/sqlite/lifecycle/committed-changes'
 
 const KEEP_DAYS = 3
 const BATCH_ROWS = 200

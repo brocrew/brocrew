@@ -19,8 +19,11 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { inspectCompaction } from '../src/main/db/workspace-compaction'
 import { eventTrimWriter, type EventTrimResult } from '../src/main/db/event-retention'
-import { committedChangesOf, type Committed } from '../src/main/db/committed-changes'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import {
+  committedChangesOf,
+  type Committed,
+} from '../src/main/database/sqlite/lifecycle/committed-changes'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { createSessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { startEventRetention } from '../src/main/storage/event-retention'

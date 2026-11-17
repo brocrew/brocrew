@@ -8,7 +8,7 @@ import {
   type WindowReadQuery,
   type WindowReadResult,
 } from '../src/main/db/window-read-protocol'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 
 /** A host whose window reads go through `read`, over the world's own database file. */

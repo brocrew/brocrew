@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { ensureQuestionCopies } from '../src/main/db/question-copies'
-import { committedChangesOf, type Committed } from '../src/main/db/committed-changes'
+import { ensureQuestionCopies } from '../src/main/database/sqlite/work/question-copies'
+import {
+  committedChangesOf,
+  type Committed,
+} from '../src/main/database/sqlite/lifecycle/committed-changes'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
-import { deleteTheTree } from '../src/main/db/conversation-tree'
+import { deleteTheTree } from '../src/main/database/sqlite/work/conversation-tree'
 import { buildLineage } from '../src/main/recovery/database-facts'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')

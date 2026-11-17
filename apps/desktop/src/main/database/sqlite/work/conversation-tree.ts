@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../../../db/connection'
-import { committedChangesOf } from '../../../db/committed-changes'
+import { committedChangesOf } from '../lifecycle/committed-changes'
 
 /** Every conversation in `root`'s tree: `root` first, each before the ones it started. */
 export function conversationTree(db: AppDatabase, root: string): string[] {

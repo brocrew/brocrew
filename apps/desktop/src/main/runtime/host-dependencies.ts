@@ -51,7 +51,7 @@ import type { DatabaseCompletionOrder } from '../database/frontend/completion-or
 import type { LimitsReaderLifetime } from '../db/limits-reader-lifetime'
 import type { WorkSearchReader } from '../db/work-search-reader'
 import type { LimitsWriterStamp } from '../db/fresh-limits-snapshot'
-import type { WindowWriterStamp } from '../db/window-writer-stamp'
+import type { WindowWriterStamp } from '../database/sqlite/lifecycle/window-writer-stamp'
 import type { WindowReadQuery, WindowStoreReader } from '../db/window-read-protocol'
 import type { SavedMethodService } from '../saved-method-service'
 import type { MemoryService } from './agent-memory'
