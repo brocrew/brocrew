@@ -32,7 +32,7 @@ describe('resources, reply and passed-up endings through the async database inte
   function reply() {
     return commands.recordWorkReply({
       conversation: 'owner',
-      ordinal: store.nextOrdinal('owner'),
+      minimumOrdinal: store.nextOrdinal('owner'),
       at: 30,
       resources: [resource('notes.md'), resource('result.html', 20)],
       reply: { type: 'work_replied', piece, outcome: 'done', summary: 'Finished.' },
@@ -137,7 +137,7 @@ describe('resources, reply and passed-up endings through the async database inte
 
   it('keeps absent main-document and needs-user-action fields absent on a reply without files', async () => {
     const recorded = await commands.recordWorkReply({
-      conversation: 'owner', ordinal: 0, at: 30, resources: [],
+      conversation: 'owner', minimumOrdinal: 0, at: 30, resources: [],
       reply: { type: 'work_replied', piece, outcome: 'done', summary: 'Finished.' },
       resultIndex: -1, copies: [],
     })
@@ -145,6 +145,17 @@ describe('resources, reply and passed-up endings through the async database inte
     expect(recorded.entry.event).not.toHaveProperty('needsUserAction')
     expect(recorded.entry.event).toMatchObject({ resources: [] })
     expect(store.events('owner')[0]?.event).toEqual(recorded.entry.event)
+  })
+
+  it('allocates the reply after a native row that overtook the captured live minimum', async () => {
+    store.append('owner', 7, { type: 'work_retitled', piece, title: 'Later', by: 'owner' }, 25)
+    const recorded = await commands.recordWorkReply({
+      conversation: 'owner', minimumOrdinal: 2, at: 30, resources: [],
+      reply: { type: 'work_replied', piece, outcome: 'done', summary: 'Finished.' },
+      resultIndex: -1, copies: [],
+    })
+    expect(recorded.entry.ordinal).toBe(8)
+    expect(store.events('owner').map((row) => row.ordinal)).toEqual([7, 8])
   })
 
   it.each([
