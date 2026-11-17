@@ -165,7 +165,7 @@ export interface AgentToolHost {
   takeBackWhatItsQuestionMadeFalse(
     input: { readonly agent: string; readonly piece: string },
     by: Caller,
-  ): void
+  ): Promise<void>
   answerQuestion(
     input: {
       questionId: string
