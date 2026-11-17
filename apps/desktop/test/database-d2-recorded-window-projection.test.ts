@@ -163,7 +163,7 @@ describe('recorded-window provider projection stays at each original postcommit 
         questions: [{ id: 'answer', prompt: requestId }],
       }, 1)
       store.append('passer', index * 2 + 1, { type: 'request_routed', requestId, to: 'a-person' }, 2)
-      return { requestId, target: { conversation: 'passer', minimumOrdinal: 6, at: 20 } }
+      return { requestId, target: { conversation: 'passer', minimumOrdinal: 6 } }
     })
     const cause = new Error('fictional first copy projection failure')
     const realRead = store.recordedOne.bind(store)
@@ -171,7 +171,7 @@ describe('recorded-window provider projection stays at each original postcommit 
       .mockImplementationOnce(() => { throw cause })
       .mockImplementation(realRead)
     const entries = await commands.recordPieceEnding({
-      owner: { conversation: 'owner', minimumOrdinal: 0, at: 20 },
+      owner: { conversation: 'owner', minimumOrdinal: 0 },
       event: { type: 'work_closed', piece, by: 'giver' }, ending: 'work-closed', copies,
       recordedWindows: [observing('passer', false)],
     })
