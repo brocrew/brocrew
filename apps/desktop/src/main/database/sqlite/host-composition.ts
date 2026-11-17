@@ -17,10 +17,7 @@ import { createSqliteLedgerPages } from './ledger/pages'
 import { createSqliteHistoryPages } from './ledger/history-pages'
 import { createSqliteDigestReader } from './ledger/digest-reading'
 import { createSqliteAttachments } from './ledger/attachments'
-import { createSqliteMcpDecisionCommands } from './work/mcp-decisions'
-import { createSqliteMoveCommands } from './work/move-request'
-import { createSqlitePersonalWorkCommands } from './work/personal-work'
-import { createSqliteWorkResourceCommands } from './work/resources'
+import { createSqliteWorkCommands } from './work'
 import { createSqliteWorkspaceBooks } from './workspace/books'
 import { createSqliteWorkspaceFacts } from './workspace-facts'
 
@@ -38,12 +35,7 @@ export async function composeSqliteHostDatabase(
     completions,
     lifecycle: createSqliteWorkspaceLifecycle(database, resources),
     workspace,
-    work: {
-      ...createSqliteMoveCommands(store),
-      ...createSqliteWorkResourceCommands(store),
-      ...createSqlitePersonalWorkCommands(store),
-      ...createSqliteMcpDecisionCommands(store, now),
-    },
+    work: createSqliteWorkCommands(store, now),
     catalogue: asyncCatalogue(store),
     ledger: createSqliteLedgerPages(store),
     historyPages: createSqliteHistoryPages(store),
