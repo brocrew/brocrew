@@ -264,4 +264,46 @@ describe('update-work publishes its committed prefix after acknowledgment, even 
       await Promise.allSettled([changing])
     }
   })
+
+  it('keeps start-deferred rows behind the containing prefix when arrival occurs during a resource ACK', async () => {
+    await host.close(owner, THE_APP_ITSELF)
+    const starting = deferred()
+    world.startWait = starting.promise
+    const resumed = host.resume(owner, world.window)
+    const resourcesEntered = deferred()
+    const resourcesAck = deferred()
+    let changing: ReturnType<typeof update> | undefined
+    try {
+      await vi.waitFor(() => expect(world.launches.some((one) => one.kind === 'resume')).toBe(true))
+      const keep = work.keepWorkResources.bind(work)
+      vi.spyOn(work, 'keepWorkResources').mockImplementationOnce(async (input) => {
+        const result = await keep(input)
+        resourcesEntered.release()
+        await resourcesAck.promise
+        return result
+      })
+      const ordinary = vi.spyOn(work, 'recordOrdinaryWorkChange')
+      changing = update()
+      await resourcesEntered.promise
+      world.startWait = null
+      starting.release()
+      await resumed
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(world.ledger(owner).filter((event) =>
+        event.type === 'work_retitled' || event.type === 'work_status_set')).toEqual([])
+      expect(ordinary).not.toHaveBeenCalled()
+      resourcesAck.release()
+      expect(await changing).toMatchObject({ ok: true })
+      await world.database.completions.drain()
+      expect(world.ledger(owner).filter((event) =>
+        event.type === 'work_retitled' || event.type === 'work_status_set')
+        .map((event) => event.type)).toEqual(['work_retitled', 'work_status_set'])
+      expect(world.store.resourcesOf(piece)).toHaveLength(1)
+    } finally {
+      world.startWait = null
+      starting.release()
+      resourcesAck.release()
+      await Promise.allSettled([resumed, ...(changing === undefined ? [] : [changing])])
+    }
+  })
 })
