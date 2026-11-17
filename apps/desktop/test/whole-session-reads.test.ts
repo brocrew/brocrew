@@ -659,8 +659,8 @@ describe('a whole session is never held in memory (053)', () => {
       // Fake refuses a ref it never handed out, exactly as the real adapters do. The ledger is then
       // fattened directly, which is the cheapest way to get a long history behind a real ref.
       const created = await resumableHost().createSession({ provider: 'claude' }, SINK)
-      await vi.waitFor(() => expect(store.newestOfType(created.sessionId, 'status')?.event)
-        .toEqual({ type: 'status', state: 'idle' }))
+      await vi.waitFor(() => expect(store.events(created.sessionId).some(({ event }) =>
+        event.type === 'status' && event.state === 'idle')).toBe(true))
       const from = store.nextOrdinal(created.sessionId)
       store.appendMany(
         created.sessionId,

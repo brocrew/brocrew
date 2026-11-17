@@ -725,6 +725,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
 
   it.each(['close', 'take-back'] as const)('publishes an accepted %s only after its ending ACK', async (kind) => {
     const { brobot, ada, piece } = await aHelperThatStopped()
+    await host.claimSession(ada, window)
     const entered = deferred()
     const ack = deferred()
     const record = databaseModule.work.recordPieceEnding.bind(databaseModule.work)
@@ -808,6 +809,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
 
   it('keeps a postcommit close publication failure warning-only and still tells its giver', async () => {
     const { brobot, ada, piece } = await aHelperThatStopped()
+    await host.claimSession(ada, window)
     const cause = new Error('fictional closed-row window failure')
     const send = window.send.bind(window)
     vi.spyOn(window, 'send').mockImplementation((message) => {

@@ -21,9 +21,10 @@ describe('held-word cancellation owns its native receipt and original stop targe
     owner = await world.open(host)
     await host.send(owner, 'A fictional turn already under way.', world.window)
     await vi.waitFor(() => expect(world.handles.get('writer')?.status()).toBe('working'))
-    await host.send(owner, firstWords, world.window)
-    await host.send(owner, laterWords, world.window)
+    await host.queueMessage(owner, firstWords, world.window)
+    await host.queueMessage(owner, laterWords, world.window)
     const waiting = world.store.messagesWaitingIn(owner)
+    expect(waiting.map((row) => row.text)).toEqual([firstWords, laterWords])
     first = waiting.find((row) => row.text.includes(firstWords))!.messageId!
     later = waiting.find((row) => row.text.includes(laterWords))!.messageId!
   })
