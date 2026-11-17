@@ -37,6 +37,7 @@ type Operation = {
   timers: ReturnType<typeof setTimeout>[]
   cleanup: (() => void)[]
   done: Promise<void>
+  completion?: Promise<void>
   resolveDone: () => void
 }
 
@@ -370,49 +371,58 @@ export class ClaudeSetupService {
     }
     operation.finished = true
     for (const timer of operation.timers) clearTimeout(timer)
-    this.active = null
     const available = this.detected() !== null
     const reason =
       operation.stop ??
       error ??
       (code === 0 ? null : operation.kind === 'install' ? 'install-failed' : 'login-failed')
     const failure = reason ?? (available ? null : 'not-found')
+    const pending: Promise<void>[] = []
     if (failure === null)
       for (const listener of this.completed) {
         try {
-          listener(this.current.provider, operation.kind)
+          const accepted = listener(this.current.provider, operation.kind)
+          if (accepted !== undefined)
+            pending.push(Promise.resolve(accepted).catch(() => {
+              /* Runtime notification cannot stop child cleanup. */
+            }))
         } catch {
           /* Runtime notification cannot stop child cleanup. */
         }
       }
-    this.publish({
-      phase:
-        reason === 'cancelled'
-          ? 'cancelled'
-          : failure
-            ? 'failed'
-            : operation.kind === 'install'
-              ? 'installed'
-              : 'signed-in',
-      available,
-      authUrl: null,
-      error: failure === 'cancelled' ? null : failure,
-      details:
-        operation.kind === 'install' && failure && failure !== 'cancelled'
-          ? diagnostics(operation.diagnostics) || null
-          : null,
-      exitCode: code,
-      progress:
-        reason === 'cancelled'
-          ? 'Claude Code setup was cancelled.'
-          : failure
-            ? 'Claude Code setup did not finish.'
-            : operation.kind === 'install'
-              ? 'Claude Code is installed.'
-              : 'Claude Code sign-in completed.',
-    })
-    operation.diagnostics = ''
-    operation.resolveDone()
+    const complete = (): void => {
+      if (this.active === operation) this.active = null
+      this.publish({
+        phase:
+          reason === 'cancelled'
+            ? 'cancelled'
+            : failure
+              ? 'failed'
+              : operation.kind === 'install'
+                ? 'installed'
+                : 'signed-in',
+        available,
+        authUrl: null,
+        error: failure === 'cancelled' ? null : failure,
+        details:
+          operation.kind === 'install' && failure && failure !== 'cancelled'
+            ? diagnostics(operation.diagnostics) || null
+            : null,
+        exitCode: code,
+        progress:
+          reason === 'cancelled'
+            ? 'Claude Code setup was cancelled.'
+            : failure
+              ? 'Claude Code setup did not finish.'
+              : operation.kind === 'install'
+                ? 'Claude Code is installed.'
+                : 'Claude Code sign-in completed.',
+      })
+      operation.diagnostics = ''
+      operation.resolveDone()
+    }
+    if (pending.length === 0) complete()
+    else operation.completion = Promise.all(pending).then(complete)
   }
 
   cancel(): ProviderSetupAction {
@@ -420,11 +430,26 @@ export class ClaudeSetupService {
     if (this.active) this.stop(this.active, 'cancelled')
     return { ok: true }
   }
-  async close(): Promise<void> {
-    if (this.closed) return
+  private closing: Promise<void> | undefined
+
+  close(): Promise<void> {
+    if (this.closing !== undefined) return this.closing
+    let resolve!: () => void
+    let reject!: (error: unknown) => void
+    const closing = new Promise<void>((yes, no) => {
+      resolve = yes
+      reject = no
+    })
+    this.closing = closing
+    void this.closeOwned().then(resolve, reject)
+    return closing
+  }
+
+  private async closeOwned(): Promise<void> {
     this.closed = true
     const operation = this.active
-    if (operation) {
+    if (operation?.finished) await operation.done
+    else if (operation) {
       this.stop(operation, 'cancelled')
       let timer: ReturnType<typeof setTimeout> | undefined
       try {
@@ -437,6 +462,7 @@ export class ClaudeSetupService {
       } finally {
         clearTimeout(timer)
       }
+      if (operation.finished) await operation.done
     }
     this.listeners.clear()
     this.completed.clear()
