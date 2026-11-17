@@ -729,25 +729,32 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     }),
   )
   const providerAuth = providerAuthFromModules(providerModules)
-  const databaseModule = composeSqliteHostDatabase(database, store, userData, Date.now, {
-    startEventRetention: () => {
-      return startEventRetention(
-        database,
-        () =>
-          startStorageWorker({
-            workerData: {
-              maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
-            },
-            resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-          }),
-        async (result) => {
-          if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
-        },
-        (error) => console.warn('BroCrew could not trim old event history:', error),
-      )
+  const databaseModule = composeSqliteHostDatabase(
+    database,
+    store,
+    userData,
+    Date.now,
+    {
+      startEventRetention: () => {
+        return startEventRetention(
+          database,
+          () =>
+            startStorageWorker({
+              workerData: {
+                maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
+              },
+              resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+            }),
+          async (result) => {
+            if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
+          },
+          (error) => console.warn('BroCrew could not trim old event history:', error),
+        )
+      },
+      drainReaders: () => runtimeHost.closeAll(),
     },
-    drainReaders: () => runtimeHost.closeAll(),
-  })
+    newProviderSessionId,
+  )
   recoveryCaptureAbort.signal.throwIfAborted()
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
@@ -803,6 +810,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     notes: databaseModule.notes,
     catalogue: databaseModule.catalogue,
     sessionModels: databaseModule.sessionModels,
+    sessionAdoption: databaseModule.sessionAdoption,
     attachments: databaseModule.attachments,
     ledger: databaseModule.ledger,
     historyPages: databaseModule.historyPages,

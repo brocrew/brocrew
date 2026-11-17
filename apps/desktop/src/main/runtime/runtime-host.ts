@@ -33847,132 +33847,85 @@ export class RuntimeHost implements LiveHost {
    * Idempotent by asking the store first: scanning twice offers one session, not two.
    */
   async adoptSessions(): Promise<AdoptionReport> {
-    const { found, skipped } = this.deps.discoverSessions()
-    let adopted = 0
-    let alreadyKnown = 0
-    /**
-     * ⚑ **What the scan's own freshness note says it did** (121). `120`'s design draws the button's
-     * result as *"N new, M descents back-filled"*, and until this line the report had no such
-     * number — so the caption would have had to invent one. It counts the store's answer, not this
-     * loop's: only the store can see the value the merge ran against, so only the store can say
-     * whether anything actually changed.
-     */
-    let descentsLearned = 0
-    /** ⚑ 727 · rows of ours this pass gave back their ref — see `nameItsLaunch`. */
-    let named = 0
+    return this.ownWorkCommand(async () => {
+      const { found, skipped } = await this.deps.discoverSessions()
+      let adopted = 0
+      let alreadyKnown = 0
+      /**
+       * ⚑ **What the scan's own freshness note says it did** (121). `120`'s design draws the button's
+       * result as *"N new, M descents back-filled"*, and until this line the report had no such
+       * number — so the caption would have had to invent one. It counts the store's answer, not this
+       * loop's: only the store can see the value the merge ran against, so only the store can say
+       * whether anything actually changed.
+       */
+      let descentsLearned = 0
+      /** ⚑ 727 · rows of ours this pass gave back their ref — see `nameItsLaunch`. */
+      let named = 0
 
-    // A session this host is running right now is not an orphan, even if its row has no ref
-    // yet: Claude names a session only on its first turn, so a scan in that window would find
-    // the transcript being written and adopt a second pointer to the live conversation.
-    //
-    // ⚠️ REGISTERED sessions only, and by decision rather than oversight (062): a slot that is
-    // still starting has no handle to read a ref from and no cwd of its own, so there is nothing it
-    // could contribute here. What covers that interval is that this pass adopts a transcript the
-    // provider has already written, and a provider that has not finished starting has not written
-    // one.
-    const live = new Set(
-      [...this.slots.values()]
-        .flatMap((slot) => (slot.session === null ? [] : [slot.session]))
-        .flatMap((session) => [
-          `${session.provider}\u0000${session.handle.ref?.sessionId ?? ''}`,
-          `${session.provider}\u0000cwd:${session.cwd}`,
-          // ⚑ **727 · no launch-id key any more, and R87 is why.** `722` keyed this set on the id
-          // a live launch asked for, because a launch before init matched neither key above when the
-          // CLI recorded its folder by another spelling. Since R87 that id is in the ROW, written
-          // before the CLI can write, so `findByProviderRef` answers it first, live or not.
-        ]),
-    )
-
-    for (const session of found) {
-      const known = this.deps.store.findByProviderRef(session.provider, session.sessionId)
-      if (known !== null) {
-        // 🔴 **727 · R87 — a launch of ours that never got its ref is given the one read here**:
-        // killed between the CLI's first write and `system/init`, errored before init, or closed
-        // past its exit receipt. ⛔ Only a row with NO ref, and only by the id it launched with —
-        // see `nameItsLaunch`. Without this the conversation would be known and unreachable: not
-        // adopted as a second row, and not reopenable as its own.
-        // ⛔ **Not a LIVE one** (the `727` review, round 2): a launch still running before its init
-        // is named by its own init or close, and a scan that named it would tell a person a running
-        // conversation *"can be reopened again"*. ⚑ `runningStateOf`, so a slot on its way out —
-        // R87's close-receipt timeout — is not live here.
-        if (
-          this.runningStateOf(known) === 'not-running' &&
-          this.deps.store.nameItsLaunch(known, {
-            provider: session.provider,
-            sessionId: session.sessionId,
-            cwd: session.cwd,
-            rotation: 0,
-          })
+      for (const session of found) {
+        const continued = await this.deps.databaseCompletions.accept(
+          async () => {
+            if (this.launches.closed) return false
+            const result = await this.deps.sessionAdoption.adoptDiscoveredSession(
+              {
+                provider: session.provider,
+                sessionId: session.sessionId,
+                cwd: session.cwd,
+                profileId: session.profileId,
+                updatedAt: session.updatedAt,
+                createdAt: session.createdAt,
+                ...(session.child ? { child: session.child } : {}),
+              },
+              {
+                runningSessionIds: [...this.slots.keys()].filter(
+                  (id) => this.runningStateOf(id) !== 'not-running',
+                ),
+                registered: [...this.slots.values()]
+                  .flatMap((slot) => slot.session === null ? [] : [slot.session])
+                  .map((session) => ({
+                    provider: session.provider,
+                    sessionId: session.handle.ref?.sessionId ?? '',
+                    cwd: session.cwd,
+                  })),
+              },
+            )
+            adopted += result.adopted
+            alreadyKnown += result.alreadyKnown
+            descentsLearned += result.descentsLearned
+            named += result.named
+          },
+          () => undefined,
         )
-          named++
-        // Already ours. Carry the provider's newer timestamp over so the list stays in the
-        // order the conversations were actually last used.
-        //
-        // ⚑ **…and the descent, which was right here and was being thrown away** (119). `111`
-        // recorded it on INSERT and only on INSERT, so every row adopted before that migration
-        // stayed NULL — and `118` hangs the Resume refusal on that column, which made it a rule
-        // that held only for rows recorded after a certain date. This branch is the one place the
-        // live home and our row are both in scope. What the store does with the two answers, and
-        // in particular what it refuses to erase, is `mergeDescent`.
-        if (this.deps.store.refreshAdopted(known, session.updatedAt, session.child))
-          descentsLearned++
-        alreadyKnown++
-        continue
+        if (continued === false) break
       }
-      if (
-        live.has(`${session.provider}\u0000${session.sessionId}`) ||
-        live.has(`${session.provider}\u0000cwd:${session.cwd}`)
-      ) {
-        alreadyKnown++
-        continue
+
+      // 🔴 **534 · the scan's own rows, announced before the slow half below.**
+      //
+      // ⛔ **The fourth writer of a session row** — and the only one that can write many at once. ⚠️
+      // It is a person's button today, and the window that pressed it re-reads its own list; the
+      // announcement is here for {@link RuntimeHost.createAgent}'s reason, which is that the category
+      // is *a row was written* and not *a row was written by a caller nobody can tell*.
+      //
+      // ⚑ **Before the import pass**, which walks every recorded session and can take seconds: the rows are already in the database, so making the rail wait for a sweep it does not
+      // read would be an announcement timed to the wrong fact.
+      // ⚑ **727 · …and a row this pass NAMED is written too**: it moves from the half a reopen cannot
+      // reach to the half it can, and a rail that did not press the scan would keep saying otherwise.
+      if (adopted > 0 || named > 0) this.theWorldMoved('conversations')
+
+      // Importing runs over EVERY recorded session, not just the ones adopted just now: a session
+      // recorded before any of this existed has a provider file too, and this is the pass that
+      // catches up with it.
+      const imported = this.launches.closed ? 0 : await this.importAll(skipped)
+      return {
+        found: found.length,
+        adopted,
+        alreadyKnown,
+        imported,
+        descentsLearned,
+        named,
+        skipped,
       }
-      const id = this.deps.newSessionId()
-      this.deps.store.adopt({
-        id,
-        provider: session.provider,
-        sessionId: session.sessionId,
-        cwd: session.cwd,
-        profileId: session.profileId,
-        updatedAt: session.updatedAt,
-        createdAt: session.createdAt,
-        // 111 — recorded HERE or nowhere. Discovery can read the descent only while the provider
-        // still holds the thread; the row outlives the file.
-        ...(session.child ? { child: session.child } : {}),
-      })
-      // ⚑ **This branch counts too, and the first version did not** (review). A descent written on
-      // INSERT is as recorded as one merged into an existing row — so the first scan of a home
-      // holding twenty children would have reported "20 adopted" and no descents, about twenty
-      // descents it had just written and which the Kind facet was already showing.
-      if (session.child) descentsLearned++
-      adopted++
-    }
-
-    // 🔴 **534 · the scan's own rows, announced before the slow half below.**
-    //
-    // ⛔ **The fourth writer of a session row** — and the only one that can write many at once. ⚠️
-    // It is a person's button today, and the window that pressed it re-reads its own list; the
-    // announcement is here for {@link RuntimeHost.createAgent}'s reason, which is that the category
-    // is *a row was written* and not *a row was written by a caller nobody can tell*.
-    //
-    // ⚑ **Before the import pass**, which walks every recorded session and can take seconds: the rows are already in the database, so making the rail wait for a sweep it does not
-    // read would be an announcement timed to the wrong fact.
-    // ⚑ **727 · …and a row this pass NAMED is written too**: it moves from the half a reopen cannot
-    // reach to the half it can, and a rail that did not press the scan would keep saying otherwise.
-    if (adopted > 0 || named > 0) this.theWorldMoved('conversations')
-
-    // Importing runs over EVERY recorded session, not just the ones adopted just now: a session
-    // recorded before any of this existed has a provider file too, and this is the pass that
-    // catches up with it.
-    const imported = await this.importAll(skipped)
-    return {
-      found: found.length,
-      adopted,
-      alreadyKnown,
-      imported,
-      descentsLearned,
-      named,
-      skipped,
-    }
+    })
   }
 
   /**
