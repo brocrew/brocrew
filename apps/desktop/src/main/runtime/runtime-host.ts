@@ -8,6 +8,9 @@ import type {
   RecordedMovedRequest,
   LedgerAppendTarget,
   OrdinaryWorkChangeEvent,
+  HeldWordEndingEvent,
+  RecordedOrdinaryWorkChange,
+  RecordedHeldWordEnding,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -11492,7 +11495,8 @@ export class RuntimeHost implements LiveHost {
           return { ok: false, refused: { rail: copies.because, label: piece.label, ...copies.detail } }
         // ⚑ **The held messages go first, because they are the half that could still refuse** — the
         // brief, and any new brief: every message still waiting that carries the piece.
-        const tookBackTheMessage = this.takeBackTheHeldMessages(piece, stands.held)
+        const takingBack = this.takeBackTheHeldMessages(piece, stands.held, recording, participants)
+        const tookBackTheMessage = typeof takingBack === 'boolean' ? takingBack : await takingBack
         // 🔴 **591 · the owner's questions about this piece end with it** — counted from the one
         // derivation that also decides the waits ({@link openQuestionsByWork}), before the row that
         // ends them is written; the questions fold ends them on that row.
@@ -11644,8 +11648,10 @@ export class RuntimeHost implements LiveHost {
         )
         // ⛔ After `work_closed`, never before, as a giver's close takes them back.
         if (this.slots.get(piece.owner) === ownerSlot &&
-            (ownerLife === null || participants.has(ownerLife)))
-          this.takeBackTheHeldMessages(piece, stands.held)
+            (ownerLife === null || participants.has(ownerLife))) {
+          const takingBack = this.takeBackTheHeldMessages(piece, stands.held, recording, participants)
+          if (typeof takingBack !== 'boolean') await takingBack
+        }
         // ⚑ Work a person gave has no giver holding notices about it.
         if (givenByAConversation(piece)) this.takeBackWhatALaterFactMadeFalse(piece, 'closed')
         this.theWorldMoved('work')
@@ -12448,29 +12454,37 @@ export class RuntimeHost implements LiveHost {
    * its `messageId` after its brief goes out, so a brief already SENT is never given a second
    * ending.
    */
-  private takeBackTheHeldMessages(piece: PieceRow, held: TheHeldMessagesCarrying): boolean {
+  private takeBackTheHeldMessages(
+    piece: PieceRow,
+    held: TheHeldMessagesCarrying,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+  ): boolean | Promise<boolean> {
     const { session } = held
     if (session !== null) {
       for (const one of held.handedOn) this.whatWaitsForItsStart(piece.owner, one.id)
       const taken = [...held.inTheMailbox, ...held.handedOn]
-      for (const one of taken) this.takeQueuedBack(session, one)
-      return taken.length > 0
+      const next = (start: number): boolean | Promise<boolean> => {
+        for (let index = start; index < taken.length; index++) {
+          const writing = this.takeQueuedBackInPrefix(session, taken[index]!, recording, participants)
+          if (writing !== undefined) return writing.then(() => next(index + 1))
+        }
+        return taken.length > 0
+      }
+      return next(0)
     }
-    let took = false
-    for (const id of held.waiting) {
-      const waiting = this.whatWaitsForItsStart(piece.owner, id)
-      if (waiting === undefined) continue
-      this.writeIntoItsLedger(piece.owner, {
-        type: 'message_unqueued',
-        messageId: waiting.id,
-        reason: 'cancelled',
-        text: waiting.text,
-        ...(waiting.attachments.length === 0 ? {} : { attachments: [...waiting.attachments] }),
-        ...waiting.authorship,
-      })
-      took = true
+    const next = (start: number, took: boolean): boolean | Promise<boolean> => {
+      for (let index = start; index < held.waiting.length; index++) {
+        const waiting = this.whatWaitsForItsStart(piece.owner, held.waiting[index]!)
+        if (waiting === undefined) continue
+        const event = this.heldWordEndingEvent(waiting, { reason: 'cancelled' })
+        const writing = this.recordHeldWordInPrefix(piece.owner, event, null, recording, participants)
+        if (writing !== undefined) return writing.then(() => next(index + 1, true))
+        took = true
+      }
+      return took
     }
-    return took
+    return next(0, false)
   }
 
   /**
@@ -12502,6 +12516,24 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  private heldWordEndingEvent(queued: QueuedMessage, why: HowItWasTakenBack): HeldWordEndingEvent {
+    return {
+      type: 'message_unqueued',
+      messageId: queued.id,
+      reason: why.reason,
+      ...(why.reason === 'retracted' ? { detail: why.detail } : {}),
+      text: queued.text,
+      ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
+      // ⚑ **406** — see {@link UnqueuedMessageEvent.work}. A window that paged past the queueing
+      // rebuilds the row from THIS event, and a rebuild with no subject is drawn as the person's.
+      // 🔴 **687 · and the AUTHORSHIP, whole** (R22) — see {@link UnqueuedMessageEvent.attribution}.
+      // ⛔ `413` took `attribution` off here (*"nothing was sent, so there is no turn to author"*),
+      // and a cancelled go-ahead — whose authorship IS `attribution` — rebuilt as the person's.
+      ...queued.authorship,
+    }
+  }
+
+
   /**
    * ⛔ **Take one held message out of a mailbox and write its ending** (429) — the body
    * {@link cancelQueuedMessage} and {@link takeBackTheHeldMessages} share.
@@ -12527,20 +12559,7 @@ export class RuntimeHost implements LiveHost {
     why: HowItWasTakenBack = { reason: 'cancelled' },
   ): void {
     this.takeQueued(session, queued)
-    this.publishOurs(session, {
-      type: 'message_unqueued',
-      messageId: queued.id,
-      reason: why.reason,
-      ...(why.reason === 'retracted' ? { detail: why.detail } : {}),
-      text: queued.text,
-      ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
-      // ⚑ **406** — see {@link UnqueuedMessageEvent.work}. A window that paged past the queueing
-      // rebuilds the row from THIS event, and a rebuild with no subject is drawn as the person's.
-      // 🔴 **687 · and the AUTHORSHIP, whole** (R22) — see {@link UnqueuedMessageEvent.attribution}.
-      // ⛔ `413` took `attribution` off here (*"nothing was sent, so there is no turn to author"*),
-      // and a cancelled go-ahead — whose authorship IS `attribution` — rebuilt as the person's.
-      ...queued.authorship,
-    })
+    this.publishOurs(session, this.heldWordEndingEvent(queued, why))
     // 🔴 **638 · a held message was CANCELLED**, which closes the piece a brief was carrying. ⛔
     // Placed in the shared helper rather than at its callers, so `cancelQueuedMessage`,
     // `takeBackPiece` and — since `690` — the app's own retraction cannot come to announce
@@ -22739,17 +22758,21 @@ export class RuntimeHost implements LiveHost {
       }
     }
     // 🔴 **729 · PM ruling R89 — a held ANSWER that ends without being sent is a lost answer**, and
-    // the record is written HERE and not at each caller, for `318`'s reason two blocks up: every
-    // ending of a held message this host writes comes through this door — a stop that cut its
+    // its shared post-publication step records it, for `318`'s reason two blocks up: every
+    // ending of a held message this host writes reaches that step — a stop that cut its
     // handover ({@link handOnWhatItHeld}), a path refused, a Cancel at its door
     // ({@link takeQueuedBack}) — so a later writer cannot come to forget it. ⚑ The crash's ending is the
     // store's, and it writes the same row (`SessionStore.settleStrandedMessages`).
     if (event.type === 'message_unqueued' && event.reason !== 'sent') {
-      this.recordAnAnswerItsGiverNeverGot(session, event)
-      // 🔴 **D-005a · F019 — and the stall a turn's end held for this queue may be owed now** — see
-      // {@link askOnceTheQueueLeftItUndriven}.
-      queueMicrotask(() => this.askOnceTheQueueLeftItUndriven(session))
+      this.afterHeldWordsEndedUnsent(session, event)
     }
+  }
+
+  private afterHeldWordsEndedUnsent(session: HostedSession, event: UnqueuedMessageEvent): void {
+    this.recordAnAnswerItsGiverNeverGot(session, event)
+    // 🔴 **D-005a · F019 — and the stall a turn's end held for this queue may be owed now** — see
+    // {@link askOnceTheQueueLeftItUndriven}.
+    queueMicrotask(() => this.askOnceTheQueueLeftItUndriven(session))
   }
 
   /**
@@ -25712,19 +25735,7 @@ export class RuntimeHost implements LiveHost {
               state: ownerLife === null ? 'stopped' : 'live',
             },
             event,
-          }).then((changed) => {
-            const sameLife = ownerLife !== null && this.slots.get(row.owner)?.session === ownerLife
-            if (sameLife) ownerLife.ordinal = Math.max(ownerLife.ordinal, changed.nextOrdinal)
-            if (changed.is === 'failed') {
-              if (changed.boundary === 'operation') throw changed.cause
-              const live = sameLife && !this.launches.closed && !this.itStoppedUnder(ownerLife)
-                ? ownerLife : null
-              const failure = this.recordWriteFailure(row.owner, 'events', changed.cause, live)
-              if (ownerLife !== null) throw failure
-              return
-            }
-            return this.publishWorkEntryAtFrontier(changed.entry, ownerLife)
-          })
+          }).then((changed) => this.publishRecordedChange(row.owner, changed, ownerLife))
         }
         if (input.title !== null) {
           const changing = ordinary({
@@ -25777,7 +25788,9 @@ export class RuntimeHost implements LiveHost {
           )
           const stillOwned = this.slots.get(row.owner) === ownerSlot &&
             (ownerLife === null || participants.has(ownerLife))
-          const tookBackTheMessage = stillOwned ? this.takeBackTheHeldMessages(folded, held) : false
+          const takingBack = stillOwned
+            ? this.takeBackTheHeldMessages(folded, held, recording, participants) : false
+          const tookBackTheMessage = typeof takingBack === 'boolean' ? takingBack : await takingBack
           this.takeBackWhatALaterFactMadeFalse(folded, 'closed')
           closed = { tookBackTheMessage, endedQuestions }
         }
@@ -27285,7 +27298,50 @@ export class RuntimeHost implements LiveHost {
     return this.ownWorkCommand(() => this.cancelQueuedMessageOwned(sessionId, messageId, by))
   }
 
-  private async cancelQueuedMessageOwned(sessionId: string, messageId: string, by: Caller): Promise<void> {
+  private async cancelQueuedMessageOwned(
+    sessionId: string,
+    messageId: string,
+    by: Caller,
+    stopItsTurn = false,
+  ): Promise<void> {
+    const participants = new Set<HostedSession>()
+    let stopping!: Promise<PromiseSettledResult<void>>
+    const recording: Promise<void> = this.deps.databaseCompletions.accept(
+      async () => {
+        const { session, handover } = await this.cancelQueuedMessageInPrefix(
+          sessionId, messageId, by, recording, participants,
+        )
+        if (stopItsTurn) {
+          if (this.slots.get(sessionId)?.session !== session || this.itStoppedUnder(session) ||
+              session.personalHandover !== handover)
+            throw new SessionUnavailable('lost-its-place', `session ${sessionId} moved on while its message was being cancelled`)
+          this.noteUserCommand(sessionId, 'interrupted', by)
+          stopping = this.interrupt(sessionId, by).then(
+            (value) => ({ status: 'fulfilled' as const, value }),
+            (reason: unknown) => ({ status: 'rejected' as const, reason }),
+          )
+        }
+      },
+      () => undefined,
+    )
+    try {
+      await recording
+    } finally {
+      for (const life of participants) life.workRecordings.delete(recording)
+    }
+    if (stopItsTurn) {
+      const stopped = await stopping
+      if (stopped.status === 'rejected') throw stopped.reason
+    }
+  }
+
+  private async cancelQueuedMessageInPrefix(
+    sessionId: string,
+    messageId: string,
+    by: Caller,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+  ): Promise<{ session: HostedSession; handover: number }> {
     const session = this.requireToCommand(sessionId, by)
     // ⚑ **D-017 · R3 — a conversation on its way out has handed what it held on** to its next start
     // ({@link heldAtAStop}); a message is taken back from there too, so that start never sends it.
@@ -27347,27 +27403,17 @@ export class RuntimeHost implements LiveHost {
     // A second caller needed the same writer and none of its rails, which is the split this file
     // already makes between a gate and the thing it gates.
     if (!inTheMailbox) this.whatWaitsForItsStart(sessionId, queued.id)
-    this.takeQueuedBack(session, queued)
-    this.publishStateIfChanged(session)
+    const handover = session.personalHandover
+    const takingBack = this.takeQueuedBackInPrefix(session, queued, recording, participants)
+    if (takingBack !== undefined) await takingBack
+    if (this.slots.get(sessionId)?.session === session && !this.launches.closed && !this.itStoppedUnder(session))
+      this.publishStateIfChanged(session)
+    return { session, handover }
   }
 
-  /**
-   * Take a held message back and stop the turn, as one press: a person's held "stop" means stop,
-   * and its words must never go.
-   *
-   * The take-back runs to its end before anything awaits, so no flush can start between it and
-   * the stop: either the message leaves the mailbox here, or {@link cancelQueuedMessage} refuses
-   * in its own words (already being sent, not held) and nothing is stopped.
-   */
+  /** Cancel at its admitted cut, request Stop for that life, then join the provider outside it. */
   takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    return this.ownWorkCommand(() => this.takeBackAndStopOwned(sessionId, messageId, by))
-  }
-
-  private async takeBackAndStopOwned(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    await this.cancelQueuedMessage(sessionId, messageId, by)
-    // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
-    this.noteUserCommand(sessionId, 'interrupted', by)
-    await this.interrupt(sessionId, by)
+    return this.ownWorkCommand(() => this.cancelQueuedMessageOwned(sessionId, messageId, by, true))
   }
 
   /**
@@ -40453,6 +40499,82 @@ export class RuntimeHost implements LiveHost {
       else this.showWriteFailure(session, failed)
     }
     return failed
+  }
+
+  private publishRecordedChange(
+    conversation: string,
+    changed: RecordedOrdinaryWorkChange | RecordedHeldWordEnding,
+    life: HostedSession | null,
+  ): Promise<void> | undefined {
+    const sameLife = life !== null && this.slots.get(conversation)?.session === life
+    if (sameLife) life.ordinal = Math.max(life.ordinal, changed.nextOrdinal)
+    if (changed.is === 'failed') {
+      if (changed.boundary === 'operation') throw changed.cause
+      const live = sameLife && !this.launches.closed && !this.itStoppedUnder(life) ? life : null
+      const failure = this.recordWriteFailure(conversation, 'events', changed.cause, live)
+      if (life !== null) throw failure
+      return
+    }
+    return this.publishWorkEntryAtFrontier(changed.entry, life)
+  }
+
+  private recordHeldWordInPrefix(
+    conversation: string,
+    event: HeldWordEndingEvent,
+    life: HostedSession | null,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+    landed?: () => void,
+  ): Promise<void> | undefined {
+    const slot = this.slots.get(conversation)
+    const repairing = !this.repairingStartup && this.startupRepairs.has(conversation)
+    if (life === null && (repairing || (slot !== undefined && slot.session === null))) {
+      const arrived = repairing ? this.settleBeforeUse(conversation) : slot!.arrived
+      void arrived.then(() => this.deps.databaseCompletions.accept(
+        async () => this.writeIntoItsLedger(conversation, event, landed),
+        () => undefined,
+      )).catch((error: unknown) => {
+        if (!(error instanceof RecordWriteFailed))
+          console.warn(`runtime host could not write into ${conversation}: ${errorMessage(error)}`)
+      })
+      return
+    }
+    if (life !== null && !this.itStoppedUnder(life)) {
+      participants.add(life)
+      life.workRecordings.add(recording)
+    }
+    return this.deps.work.recordHeldWordEnding({
+      owner: {
+        conversation,
+        minimumOrdinal: life?.ordinal ?? 0,
+        state: life === null ? 'stopped' : 'live',
+      },
+      event,
+    }).then((changed) => {
+      const showing = this.publishRecordedChange(conversation, changed, life)
+      if (changed.is !== 'written') return
+      if (showing !== undefined) return showing.then(() => landed?.())
+      landed?.()
+    })
+  }
+
+  private takeQueuedBackInPrefix(
+    session: HostedSession,
+    queued: QueuedMessage,
+    recording: Promise<unknown>,
+    participants: Set<HostedSession>,
+    why: HowItWasTakenBack = { reason: 'cancelled' },
+  ): Promise<void> | undefined {
+    this.takeQueued(session, queued)
+    const event = this.heldWordEndingEvent(queued, why)
+    return this.recordHeldWordInPrefix(
+      session.id, event, session, recording, participants,
+      () => {
+        this.afterHeldWordsEndedUnsent(session, event)
+        this.theWorldMoved('work')
+        if (queued.piece !== undefined) this.itsGiversWaitMayHaveMoved(queued.piece)
+      },
+    )
   }
 
   private publishCommittedWorkEntry(entry: WorkPublicationEntry, session: HostedSession | null): void {
