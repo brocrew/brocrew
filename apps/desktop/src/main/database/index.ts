@@ -25,5 +25,7 @@ export type {
   McpAskerRecording,
   RecordedWorkObservation,
   WorkPublicationEntry,
+  RecordedWorkReply,
+  LedgerAppendTarget,
 } from './work'
 export type { RecordedMcpApproval, RecordMcpTakeDownInput, RecordedMcpTakeDown } from './work'

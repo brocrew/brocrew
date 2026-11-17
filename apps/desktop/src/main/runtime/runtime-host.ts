@@ -3,6 +3,8 @@ import type {
   RecordedWorkObservation,
   WorkPublicationEntry,
   RecordedMcpApproval,
+  RecordedWorkReply,
+  LedgerAppendTarget,
 } from '../database'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -1815,6 +1817,25 @@ function theAddressOf(url: string): string {
   } catch {
     return url
   }
+}
+
+type WorkReplyRequest = {
+  /** The piece, as the caller named it — a label or an id. */
+  piece: string
+  outcome: TaskOutcome
+  summary: string
+  /** The owner's own report of a saved method, not proof that a file was written. */
+  savedMethod?: string
+  /** Files handed in with the reply, as the caller spelled them — relative to its own folder. */
+  resourcePaths: readonly string[]
+  resultDocument?: string
+  needsUserAction: boolean
+}
+
+type WorkActionRequest = {
+  readonly piece: string | null
+  readonly action: string
+  readonly files: readonly string[]
 }
 
 type ApprovalCommitted = RecordedMcpApproval
@@ -4789,6 +4810,8 @@ export class RuntimeHost implements LiveHost {
   private readonly reopeningForApprovedTools = new Set<string>()
   /** Accepted answers stay owned through their decision and postcommit notice. */
   private readonly mcpServerRequestsBeingDecided = new Map<string, Promise<AnswerAck>>()
+  /** Accepted calls can still append delivery facts after their first native receipt. */
+  private readonly workCommandsInFlight = new Set<Promise<unknown>>()
   /**
    * ⚑ Each provider's newest usage reading, by window ({@link providerUsage}), with the account it
    * was read on when that is known ({@link accountOf}).
@@ -12509,21 +12532,11 @@ export class RuntimeHost implements LiveHost {
    * *"Nothing unwired implies a working state"* (Slice 2 #7): a reply that reached nobody must not
    * report the same word as one that did.
    */
-  async replyToParent(
-    input: {
-      /** The piece, as the caller named it — a label or an id. */
-      piece: string
-      outcome: TaskOutcome
-      summary: string
-      /** The owner's own report of a saved method, not proof that a file was written. */
-      savedMethod?: string
-      /** Files handed in with the reply, as the caller spelled them — relative to its own folder. */
-      resourcePaths: readonly string[]
-      resultDocument?: string
-      needsUserAction: boolean
-    },
-    by: Caller,
-  ): Promise<ReplyOutcome> {
+  replyToParent(input: WorkReplyRequest, by: Caller): Promise<ReplyOutcome> {
+    return this.ownWorkCommand(() => this.replyToParentOwned(input, by))
+  }
+
+  private async replyToParentOwned(input: WorkReplyRequest, by: Caller): Promise<ReplyOutcome> {
     // ⚠️ **A person reaches `no-piece-by-that-name`, and that is the ordinary answer rather than an
     // exemption.** Pieces are held by conversations an agent is speaking as; a window holds none.
     const speaking = sessionSpeakingAs(by)
@@ -12544,139 +12557,159 @@ export class RuntimeHost implements LiveHost {
       itsPiece?.owner === speaking && itsDocumentIsListed ? itsPiece : null,
     )
     if (waiting !== null) await waiting
-    const row = this.pieceNamed(input.piece)
-    const itsOwn = row !== null && row.owner === speaking
-    const piece = itsOwn
-      ? this.deps.store.piecesOwnedBy(speaking).find((one) => one.piece === row.piece)
-      : undefined
-    // ⚑ **D-025 · who ended it, by name** — as the notice of that ending names it: asked only when
-    // the piece has ended, off the fold already in hand, so naming it adds no ledger read.
-    const refusal = admitReply(
-      input.piece,
-      piece,
-      itsOwn && row.parent === null,
-      input.summary,
-      (conversation) => this.whatToCallTheConversation(conversation),
-    )
-    if (refusal !== null) return { ok: false, refusal }
-    // ⛔ **`admitReply` returning null is what proves `piece` is defined**, and TypeScript cannot see
-    // it through the function boundary. The re-check is a bug guard rather than a rail.
-    if (piece === undefined) throw new Error('a reply was admitted against no piece (393)')
+    let delivery!: { piece: PieceRow; session: HostedSession; aNewBriefWaited: boolean }
+    let recorded!: RecordedWorkReply
+    let passers: readonly (HostedSession | null)[] = []
+    let nativeStarted = false
+    const refused = await this.deps.databaseCompletions.accept(
+      async (): Promise<Extract<ReplyOutcome, { ok: false }> | null> => {
+        const row = this.pieceNamed(input.piece)
+        const itsOwn = row !== null && row.owner === speaking
+        const piece = itsOwn
+          ? this.deps.store.piecesOwnedBy(speaking).find((one) => one.piece === row.piece)
+          : undefined
+        // ⚑ **D-025 · who ended it, by name** — as the notice of that ending names it: asked only when
+        // the piece has ended, off the fold already in hand, so naming it adds no ledger read.
+        const refusal = admitReply(
+          input.piece,
+          piece,
+          itsOwn && row.parent === null,
+          input.summary,
+          (conversation) => this.whatToCallTheConversation(conversation),
+        )
+        if (refusal !== null) return { ok: false, refusal }
+        // ⛔ **`admitReply` returning null is what proves `piece` is defined**, and TypeScript cannot see
+        // it through the function boundary. The re-check is a bug guard rather than a rail.
+        if (piece === undefined) throw new Error('a reply was admitted against no piece (393)')
 
-    let resultIndex = -1
-    if (input.resultDocument !== undefined) {
-      resultIndex = returnedDocumentIndex(
-        this.deps.store.recordedOne(speaking)?.cwd ?? null,
-        input.resourcePaths,
-        input.resultDocument,
-      )
-      if (resultIndex < 0)
-        return {
-          ok: false,
-          refusal: refuseReply('result-document-not-returned', {
-            path: input.resultDocument,
-            resultDocumentProblem: 'not-listed',
-          }),
+        let resultIndex = -1
+        if (input.resultDocument !== undefined) {
+          resultIndex = returnedDocumentIndex(
+            this.deps.store.recordedOne(speaking)?.cwd ?? null,
+            input.resourcePaths,
+            input.resultDocument,
+          )
+          if (resultIndex < 0)
+            return {
+              ok: false,
+              refusal: refuseReply('result-document-not-returned', {
+                path: input.resultDocument,
+                resultDocumentProblem: 'not-listed',
+              }),
+            }
         }
-    }
-    // ⚑ The copies passed up of its questions about the piece, which end with it: read before
-    // anything is kept or written, and after the refusals that no wait can clear.
-    const copies = this.theCopiesToEnd(speaking, piece.piece)
-    if (!copies.ok) {
-      return {
-        ok: false,
-        refusal: refuseReply(copies.because, {
-          piece: input.piece,
-          label: piece.label,
-          ...copies.detail,
-        }),
-      }
-    }
-    const kept = this.keptFor(speaking, input.resourcePaths, (files) => {
-      if (resultIndex < 0) return null
-      const form = files[resultIndex]?.form
-      return form === 'markdown' || form === 'page'
-        ? null
-        : refuseReply('result-document-not-returned', {
-            path: input.resultDocument,
-            resultDocumentProblem: 'not-document',
-          })
-    })
-    if (!kept.ok) {
-      return {
-        ok: false,
-        refusal:
-          kept.refusal.rail === 'resource-not-a-form-this-app-keeps'
-            ? {
-                ...kept.refusal,
-                reason: replyUnkeptFileReason(kept.refusal.detail.path),
-              }
-            : kept.refusal,
-      }
-    }
-    if (resultIndex < 0) {
-      const documents = kept.files.flatMap((file, index) =>
-        file.form === 'markdown' || file.form === 'page' ? [index] : [],
-      )
-      if (documents.length === 1) resultIndex = documents[0]!
-    }
-
-    // ⚠️ **`THE_APP_ITSELF`, because nobody is asking**: the caller is this very session, and a
-    // session does not command itself. A throw here means the conversation that is executing a tool
-    // call is not live, which is a defect rather than a refusal path.
-    const session = this.requireToCommand(speaking, THE_APP_ITSELF)
-    // 🔴 **D-022 · R2 — a new brief of this piece, from its giver, still held for this conversation
-    // as it answers**: the answer is to the brief before it, and the giver is told so in the reply.
-    // ⚑ Read before the reply is written, in the stretch that writes it; ⚑ only a message marked a
-    // new brief counts — one that rode its piece's held give marked none (R1).
-    const aNewBriefWaited = [...session.mailbox, ...(this.heldAtAStop.get(session.id) ?? [])].some(
-      (one) => one.piece === piece.piece && one.rebrief === true,
-    )
-    const ordinal = this.takeLedgerOrdinal(session)
-    const at = this.now()
-    // ⚑ **The resources' rows and the reply's row in ONE transaction**, so a crash cannot leave a
-    // reply naming resources nothing records, or resources with no reply. ⚠️ {@link record} swallows
-    // a write that failed and reports it to the window, as every row this app writes; a session
-    // already failing is not written to at all — and then the reply names no resources, because
-    // none was recorded.
-    const repliedWith = (rows: readonly ResourceRow[]): WorkRepliedEvent => ({
-      type: 'work_replied',
-      piece: piece.piece,
-      outcome: input.outcome,
-      summary: input.summary,
-      ...(input.savedMethod === undefined ? {} : { savedMethod: input.savedMethod }),
-      resources: rows.map((one) => one.resource),
-      ...(rows[resultIndex] === undefined ? {} : { resultDocument: rows[resultIndex]!.resource }),
-      // ⚑ **Absent, never false** — a reply that did not claim it leaves no key at all.
-      ...(input.needsUserAction ? { needsUserAction: true as const } : {}),
-    })
-    let resources: readonly ResourceRow[] = []
-    let passedUp: () => void = () => undefined
-    this.record(
-      session,
-      () => {
-        const committed = this.deps.store.atomically(() => {
-          const rows = this.recordMadeFiles(piece.piece, kept.files, speaking, at)
-          this.deps.store.append(session.id, ordinal, repliedWith(rows), at)
-          // ⚑ …and the questions passed up about the piece end in the same transaction.
+        // ⚑ The copies passed up of its questions about the piece, which end with it: read before
+        // anything is kept or written, and after the refusals that no wait can clear.
+        const copies = this.theCopiesToEnd(speaking, piece.piece)
+        if (!copies.ok) {
           return {
-            rows,
-            passedUp: this.endTheCopies(copies.copies, 'work-replied'),
+            ok: false,
+            refusal: refuseReply(copies.because, {
+              piece: input.piece,
+              label: piece.label,
+              ...copies.detail,
+            }),
           }
+        }
+        const kept = this.keptFor(speaking, input.resourcePaths, (files) => {
+          if (resultIndex < 0) return null
+          const form = files[resultIndex]?.form
+          return form === 'markdown' || form === 'page'
+            ? null
+            : refuseReply('result-document-not-returned', {
+                path: input.resultDocument,
+                resultDocumentProblem: 'not-document',
+              })
         })
-        resources = committed.rows
-        passedUp = committed.passedUp
+        if (!kept.ok) {
+          return {
+            ok: false,
+            refusal:
+              kept.refusal.rail === 'resource-not-a-form-this-app-keeps'
+                ? {
+                    ...kept.refusal,
+                    reason: replyUnkeptFileReason(kept.refusal.detail.path),
+                  }
+                : kept.refusal,
+          }
+        }
+        if (resultIndex < 0) {
+          const documents = kept.files.flatMap((file, index) =>
+            file.form === 'markdown' || file.form === 'page' ? [index] : [],
+          )
+          if (documents.length === 1) resultIndex = documents[0]!
+        }
+
+        // ⚠️ **`THE_APP_ITSELF`, because nobody is asking**: the caller is this very session, and a
+        // session does not command itself. A throw here means the conversation that is executing a tool
+        // call is not live, which is a defect rather than a refusal path.
+        const session = this.requireToCommand(speaking, THE_APP_ITSELF)
+        // 🔴 **D-022 · R2 — a new brief of this piece, from its giver, still held for this conversation
+        // as it answers**: the answer is to the brief before it, and the giver is told so in the reply.
+        // ⚑ Read before the reply is written, in the stretch that writes it; ⚑ only a message marked a
+        // new brief counts — one that rode its piece's held give marked none (R1).
+        const aNewBriefWaited = [...session.mailbox, ...(this.heldAtAStop.get(session.id) ?? [])].some(
+          (one) => one.piece === piece.piece && one.rebrief === true,
+        )
+        delivery = { piece, session, aNewBriefWaited }
+        const ordinal = this.takeLedgerOrdinal(session)
+        const at = this.now()
+        const reply: Omit<WorkRepliedEvent, 'resources' | 'resultDocument'> = {
+          type: 'work_replied',
+          piece: piece.piece,
+          outcome: input.outcome,
+          summary: input.summary,
+          ...(input.savedMethod === undefined ? {} : { savedMethod: input.savedMethod }),
+          ...(input.needsUserAction ? { needsUserAction: true as const } : {}),
+        }
+        nativeStarted = true
+        const places = copies.copies.map(({ passer, requestId }) => ({
+          ...this.workRowTarget(passer, 'question_ended_with_its_piece'),
+          requestId,
+        }))
+        passers = places.map((one) => one.session)
+        recorded = await this.deps.work.recordWorkReply({
+          conversation: session.id,
+          minimumOrdinal: ordinal,
+          at,
+          reply,
+          resources: kept.files.map((file) => ({
+            piece: piece.piece,
+            role: 'made',
+            title: file.title,
+            summary: null,
+            name: file.name,
+            sha256: file.sha256,
+            bytes: file.bytes.length,
+            addedBy: speaking,
+          })),
+          resultIndex,
+          copies: places.map(({ target, requestId }) => ({ target, requestId })),
+          recordedWindows: this.recordedWorkWindows(),
+        })
+        return null
       },
-      'events,work_resource',
+      (outcome) => {
+        if (outcome.status === 'rejected' && nativeStarted) {
+          const life = delivery.session
+          const current = !this.launches.closed && !this.itStoppedUnder(life) ? life : null
+          throw this.recordWriteFailure(speaking, 'events,work_resource', outcome.reason, current)
+        }
+        if (outcome.status === 'fulfilled' && outcome.value === null) {
+          const { session } = delivery
+          if (!this.launches.closed && !this.itStoppedUnder(session))
+            this.rememberLedgerOrdinal(session, recorded.entry.ordinal)
+          this.publishCommittedWorkEntry(recorded.entry, session)
+          this.publishEndedWorkEntries(recorded.passedUp, passers)
+          this.theWorldMoved('work')
+        }
+        return undefined
+      },
     )
-    this.rememberLedgerOrdinal(session, ordinal)
-    const replied = repliedWith(resources)
-    this.emitOurs(session, { sessionId: session.id, ordinal, at, event: replied })
-    passedUp()
-    // 🔴 **638 · work was ANSWERED** — one of the transitions that take a row out of
-    // {@link TASK_IS_OPEN}, so it closes the giver's *waiting on a worker* too. ⚑ Announced before
-    // the delivery is awaited, because what moved is the LEDGER and the delivery is a separate fact.
-    this.theWorldMoved('work')
+    if (refused !== null) return refused
+    const { piece, session, aNewBriefWaited } = delivery
+    const resources = recorded.resources
+    const replied = recorded.entry.event
     // 🔴 **D-016 · commit 6 · R5 — a piece a person gave is answered here and delivered nowhere**:
     // there is no giver's conversation, so nothing is queued, told or woken, and no notice is
     // retracted. ⚑ Its summary is its last status line and its resources are kept `made`, as any
@@ -14178,12 +14211,15 @@ export class RuntimeHost implements LiveHost {
    * kept for that piece first. The person answers it Done or Can't do it ({@link answerAction}),
    * and the caller is told once. ⚑ A file kept before a refusal is harmless.
    */
-  async requestAnAction(
-    input: {
-      readonly piece: string | null
-      readonly action: string
-      readonly files: readonly string[]
-    },
+  requestAnAction(
+    input: WorkActionRequest,
+    by: Caller,
+  ): Promise<AskOutcome | { readonly ok: false; readonly resourceRefusal: ResourceRefusal }> {
+    return this.ownWorkCommand(() => this.requestAnActionOwned(input, by))
+  }
+
+  private async requestAnActionOwned(
+    input: WorkActionRequest,
     by: Caller,
   ): Promise<AskOutcome | { readonly ok: false; readonly resourceRefusal: ResourceRefusal }> {
     const speaking = sessionSpeakingAs(by)
@@ -40179,6 +40215,32 @@ export class RuntimeHost implements LiveHost {
     this.sendToRecordedWindows(entry.sessionId, message, provider, looking)
   }
 
+  private workRowTarget(conversation: string, eventType: IntoItsLedger['type']): {
+    target: LedgerAppendTarget
+    session: HostedSession | null
+  } {
+    const slot = this.slots.get(conversation)
+    const session = slot?.session ?? null
+    if (slot !== undefined && session === null)
+      throw new Error(`${conversation} is starting, so ${eventType} cannot be written into it now`)
+    return { target: { conversation, minimumOrdinal: session?.ordinal ?? 0 }, session }
+  }
+
+  private publishEndedWorkEntries(
+    entries: readonly WorkPublicationEntry[],
+    lives: readonly (HostedSession | null)[],
+  ): void {
+    entries.forEach((entry, index) => {
+      try {
+        this.publishCommittedWorkEntry(entry, lives[index] ?? null)
+      } catch (error) {
+        console.warn(
+          `runtime host wrote ${entry.event.type} into ${entry.sessionId}'s record and could not show it: ${errorMessage(error)}`,
+        )
+      }
+    })
+  }
+
   private recordedWorkWindows(): readonly RecordedWorkObservation[] {
     return [...this.lookingAtItsRecord.entries()]
       .filter(([id]) => this.slots.get(id)?.session == null)
@@ -40348,6 +40410,31 @@ export class RuntimeHost implements LiveHost {
 
   private closingAll: Promise<void> | undefined
 
+  private ownWorkCommand<T>(run: () => Promise<T>): Promise<T> {
+    if (this.launches.closed)
+      return Promise.reject(
+        new SessionUnavailable('shutting-down', 'BroCrew is shutting down, so no new work was admitted'),
+      )
+    let resolve!: (value: T) => void
+    let reject!: (error: unknown) => void
+    const accepted = new Promise<T>((yes, no) => {
+      resolve = yes
+      reject = no
+    })
+    this.workCommandsInFlight.add(accepted)
+    void run().then(
+      (value) => {
+        this.workCommandsInFlight.delete(accepted)
+        resolve(value)
+      },
+      (error: unknown) => {
+        this.workCommandsInFlight.delete(accepted)
+        reject(error)
+      },
+    )
+    return accepted
+  }
+
   closeAll(): Promise<void> {
     return (this.closingAll ??= this.closeAllOwned())
   }
@@ -40372,6 +40459,7 @@ export class RuntimeHost implements LiveHost {
       this.startupRepairs.clear()
       this.finishStartup = undefined
       this.recordOpenForQuit()
+      await this.deps.databaseCompletions.drain()
       this.stopHearingCommits()
       this.deps.store.closePastWorkSearch?.()
       this.deps.closeSharedSkills?.()
@@ -40411,6 +40499,8 @@ export class RuntimeHost implements LiveHost {
       failures.push(error)
     } finally {
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
+      for (const result of await Promise.allSettled([...this.workCommandsInFlight]))
+        if (result.status === 'rejected') failures.push(result.reason)
       for (const result of await Promise.allSettled([...this.mcpServerRequestsBeingDecided.values()]))
         if (result.status === 'rejected') failures.push(result.reason)
       for (const result of await readersClosed)
