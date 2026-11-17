@@ -2,6 +2,7 @@ import type { LedgerWorkerReading } from './ledger-workers'
 import type { LedgerScheduleReading } from './ledger-schedule'
 import type { WorkspaceLifecycle } from './lifecycle'
 import type { AgentNotes } from './agents'
+import type { SessionModels } from './session-models'
 import type { WorkspaceFactsReader } from './contracts'
 import type { AgentKnowledge } from './knowledge'
 import type {
@@ -20,6 +21,7 @@ export interface HostDatabase {
   readonly workspace: WorkspaceBooks
   readonly work: WorkCommands
   readonly catalogue: SessionCatalogue
+  readonly sessionModels: SessionModels
   readonly ledger: LedgerPages & LedgerScheduleReading & LedgerWorkerReading
   readonly historyPages: LedgerHistoryPages
   readonly digest: LedgerDigest

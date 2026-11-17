@@ -1,3 +1,4 @@
+import type { SessionModelReading } from '../../session-models'
 import type {
   AgentIdentity,
   AgentIdentityName,
@@ -25,14 +26,7 @@ export interface SessionModelsStore {
   setReasoningEffort(sessionId: string, effort: string | null): void
   aPersonSetItsModelOrEffort(sessionId: string, at: number): void
   setReportedModel(sessionId: string, model: string | null, effort: string | null): void
-  whatItRunsOn(sessionId: string): {
-    readonly model: string | null
-    readonly reasoningEffort: string | null
-    /** When a person last changed its model or effort, or null — `R31c`'s stamp. */
-    readonly aPersonChoseItAt: number | null
-    readonly reportedModel: string | null
-    readonly reportedEffort: string | null
-  } | null
+  whatItRunsOn(sessionId: string): SessionModelReading | null
 }
 
 export interface ExternalMcpStore {

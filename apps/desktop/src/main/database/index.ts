@@ -1,6 +1,7 @@
 export type { WorkspaceFactsReader } from './contracts'
 export type { AgentNotes } from './agents'
 export type { HostDatabase } from './host'
+export type { SessionModels } from './session-models'
 export type {
   AgentMethods,
   MethodChangeIntent,

@@ -17697,9 +17697,11 @@ export class RuntimeHost implements LiveHost {
    * it recorded and how many have no record left to read.
    */
   async recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {
+    if (this.launches.closed) return { recorded: 0, noRecordLeft: 0 }
     let recorded = 0
     let noRecordLeft = 0
     await handBackTheMainProcess()
+    if (this.launches.closed) return { recorded, noRecordLeft }
     const recordedRows = await this.deps.databaseCompletions.accept(
       () => this.deps.catalogue.recorded(),
       () => undefined,
@@ -17708,28 +17710,64 @@ export class RuntimeHost implements LiveHost {
       if (this.launches.closed) break
       const readEarlierModel = providerDefinitions[one.provider].transcripts.readEarlierModel
       if (readEarlierModel === undefined || one.adoptedAt !== null) continue
-      const runsOn = this.deps.store.whatItRunsOn(one.sessionId)
-      if (runsOn === null || runsOn.reportedModel !== null || runsOn.model !== null) continue
-      const row = this.deps.store.find(one.sessionId)
-      if (row === null || this.slots.has(one.sessionId)) continue
-      const model = ((): string | null => {
-        try {
-          const home = this.providerHomeFor(row)
-          const found = this.deps.nativeTranscriptPath(one.provider, home, row.ref)
-          return found !== null ? readEarlierModel(home, found) : null
-        } catch {
-          return null
-        }
-      })()
-      // ⚑ Read and written with nothing awaited between: no report can land in the meantime.
-      if (model === null) noRecordLeft += 1
-      else {
-        this.deps.store.setReportedModel(one.sessionId, model, runsOn.reportedEffort)
-        recorded += 1
+      const source = await this.deps.databaseCompletions.accept(
+        async () => {
+          if (this.launches.closed) return null
+          const runsOn = await this.deps.sessionModels.whatItRunsOn(one.sessionId)
+          if (this.launches.closed || runsOn === null || runsOn.reportedModel !== null || runsOn.model !== null) return null
+          const row = await this.deps.catalogue.find(one.sessionId)
+          if (
+            this.launches.closed || row === null || this.slots.has(one.sessionId) ||
+            row.provider !== one.provider || row.adoptedAt !== null
+          ) return null
+          return { row, chosenAt: runsOn.aPersonChoseItAt }
+        },
+        () => undefined,
+      )
+      if (source === null || this.launches.closed) continue
+      let home: string | undefined
+      let model: string | null = null
+      try {
+        home = this.providerHomeFor(source.row)
+        const found = await this.deps.nativeTranscriptPath(one.provider, home, source.row.ref)
+        if (!this.launches.closed && found !== null) model = readEarlierModel(home, found)
+      } catch {
+        model = null
       }
+      await this.deps.databaseCompletions.accept(
+        async () => {
+          if (this.launches.closed) return
+          const runsOn = await this.deps.sessionModels.whatItRunsOn(one.sessionId)
+          if (
+            this.launches.closed || runsOn === null || runsOn.reportedModel !== null || runsOn.model !== null ||
+            runsOn.aPersonChoseItAt !== source.chosenAt
+          ) return
+          const row = await this.deps.catalogue.find(one.sessionId)
+          if (
+            this.launches.closed || row === null || this.slots.has(one.sessionId) ||
+            row.provider !== source.row.provider || row.adoptedAt !== source.row.adoptedAt ||
+            row.profileId !== source.row.profileId || row.createdAt !== source.row.createdAt ||
+            row.ref.provider !== source.row.ref.provider ||
+            row.ref.sessionId !== source.row.ref.sessionId ||
+            row.ref.cwd !== source.row.ref.cwd || row.ref.rotation !== source.row.ref.rotation
+          ) return
+          if (home !== undefined) {
+            try {
+              if (this.providerHomeFor(row) !== home) return
+            } catch {
+              return
+            }
+          }
+          if (model === null) noRecordLeft += 1
+          else {
+            await this.deps.sessionModels.setReportedModel(one.sessionId, model, runsOn.reportedEffort)
+            recorded += 1
+          }
+        },
+        () => undefined,
+      )
       await handBackTheMainProcess()
     }
-    // ⚑ The lists' rows carry what a provider reported, so an open window reads them again.
     if (recorded > 0 && !this.launches.closed) this.theWorldMoved('conversations')
     return { recorded, noRecordLeft }
   }

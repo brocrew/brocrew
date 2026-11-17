@@ -797,6 +797,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     work: databaseModule.work,
     notes: databaseModule.notes,
     catalogue: databaseModule.catalogue,
+    sessionModels: databaseModule.sessionModels,
     attachments: databaseModule.attachments,
     ledger: databaseModule.ledger,
     historyPages: databaseModule.historyPages,
