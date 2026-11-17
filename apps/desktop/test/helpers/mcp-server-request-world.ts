@@ -15,6 +15,7 @@ import {
   type StartOptions,
   type ResumeOptions,
   type SessionRef,
+  type RuntimeEvent,
 } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase } from '../../src/main/db/connection'
@@ -145,6 +146,7 @@ export function mcpRequestWorld() {
   }[] = []
   const sent: { profile: string; text: string }[] = []
   const handles = new Map<string, FakeSessionHandle>()
+  const providerEvents: { profile: string; event: RuntimeEvent }[] = []
   const window = new McpRequestSink()
   const world = {
     folder,
@@ -153,6 +155,7 @@ export function mcpRequestWorld() {
     launches,
     sent,
     handles,
+    providerEvents,
     startWait: null as Promise<void> | null,
     startFailure: null as Error | null,
     turnWait: null as Promise<void> | null,
@@ -207,6 +210,7 @@ export function mcpRequestWorld() {
                   heldTurn = false
                 }
               }
+              providerEvents.push({ profile, event })
               yield event
             }
           }
