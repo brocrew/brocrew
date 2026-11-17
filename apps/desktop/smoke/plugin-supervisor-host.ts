@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, copyFile, rm, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { PluginFence } from '../src/main/plugins/state/fence'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginFence } from '../src/main/database/sqlite/lifecycle/plugin-state/state/fence'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import {
   PluginWorkspaceLease,
   pluginWorkspaceIdentity,

@@ -16,7 +16,7 @@ import { catalogueBytes } from '../test/plugin-package-fixtures'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import type { PersonProjection } from '../src/main/plugins/lifecycle/types'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 
 async function wait<T>(read: () => Promise<T>): Promise<T> {
   for (let i = 0; i < 300; i++) {
