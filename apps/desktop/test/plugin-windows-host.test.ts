@@ -20,7 +20,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { immutableMode, isLocalDrivePath, isWithinOrSame } from '../src/main/plugins/private-files'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
 import { installedChromeOnWindows } from '../src/main/plugins/windows-chrome'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { createPluginNodeHost } from '../src/main/plugins/node-host'

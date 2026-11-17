@@ -5,7 +5,7 @@ import { parseRepoPluginList, loadRepoPluginList } from '../src/main/plugins/cat
 import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { downloadPluginArchive } from '../src/main/plugins/lifecycle/download'
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { packageFixture } from './plugin-package-fixtures'

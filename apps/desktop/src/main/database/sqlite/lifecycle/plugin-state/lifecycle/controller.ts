@@ -2,36 +2,36 @@ import {
   observeAdmission,
   type AdmissionObserver,
   type AdmissionFailure,
-} from '../route-admission-trace'
-import { PluginStateError } from '../state/format'
+} from '../../../../../plugins/route-admission-trace'
+import { PluginStateError } from '../../../../../plugins/state/format'
 import {
   pluginStartupDiagnostic,
   pluginFailureCause,
   pluginStartupStderr,
-} from '../startup-failure'
-import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
-import { PluginVerificationError } from '../verification-error'
+} from '../../../../../plugins/startup-failure'
+import type { PluginStartupDiagnostic } from '../../../../../../shared/plugin-settings'
+import { PluginVerificationError } from '../../../../../plugins/verification-error'
 import {
   PluginDownloadError,
   downloadPluginBytes,
   pluginDownloadFailure,
-} from '../catalogue/download'
-import { PluginListError } from '../catalogue/list-error'
-import { createContributionRegistry, pluginContributions } from '../contributions'
-import { pluginNodePolicy } from '../node-policy'
-import { newerPluginVersion } from '../catalogue/newer-version'
-import { parseRepoPluginList } from '../catalogue/repo-list'
-import { PluginProfileLedger } from './profile-ledger'
-import { applyPluginConfiguration } from './configuration'
-import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
+} from '../../../../../plugins/catalogue/download'
+import { PluginListError } from '../../../../../plugins/catalogue/list-error'
+import { createContributionRegistry, pluginContributions } from '../../../../../plugins/contributions'
+import { pluginNodePolicy } from '../../../../../plugins/node-policy'
+import { newerPluginVersion } from '../../../../../plugins/catalogue/newer-version'
+import { parseRepoPluginList } from '../../../../../plugins/catalogue/repo-list'
+import { PluginProfileLedger } from '../../../../../plugins/lifecycle/profile-ledger'
+import { applyPluginConfiguration } from '../../../../../plugins/lifecycle/configuration'
+import { PLUGIN_LIMITS, pluginSha256 } from '../../../../../plugins/package-digests'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { createRepoAwarePluginVerifier, type VerifiedPluginPackage } from '../package-verifier'
-import { PluginSupervisorError } from '../supervisor/protocol'
-import { downloadPluginArchive } from './download'
-import { LifecycleEffects, type Effect } from './files'
-import { bounded, PluginWorkQueue } from './plugin-work'
-import { PluginPackageVault } from './vault'
+import { createRepoAwarePluginVerifier, type VerifiedPluginPackage } from '../../../../../plugins/package-verifier'
+import { PluginSupervisorError } from '../../../../../plugins/supervisor/protocol'
+import { downloadPluginArchive } from '../../../../../plugins/lifecycle/download'
+import { LifecycleEffects, type Effect } from '../../../../../plugins/lifecycle/files'
+import { bounded, PluginWorkQueue } from '../../../../../plugins/lifecycle/plugin-work'
+import { PluginPackageVault } from '../../../../../plugins/lifecycle/vault'
 import type {
   LifecycleOptions,
   LifecycleRun,
@@ -45,7 +45,7 @@ import type {
   Installation,
   PluginArchiveTransfer,
 } from './types'
-import type { PluginCard, PluginRemovalOutcome } from '../../../shared/plugin-settings'
+import type { PluginCard, PluginRemovalOutcome } from '../../../../../../shared/plugin-settings'
 export type { PreparedPluginMutation } from './types'
 
 const refuse = (): never => {

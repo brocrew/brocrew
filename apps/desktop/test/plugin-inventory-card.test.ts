@@ -3,12 +3,10 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  servePersonPluginControl,
-  connectPersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import type { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { catalogueBytes } from './plugin-package-fixtures'
 
 it('carries a retry stage and last cause to Settings without changing older card replies', async () => {

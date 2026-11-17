@@ -7,11 +7,9 @@ import {
   deferred,
 } from './plugin-lifecycle-fixtures'
 import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import {
-  servePersonPluginControl,
-  connectPersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 const closers: Array<() => Promise<unknown>> = []
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close()

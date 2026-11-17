@@ -9,8 +9,8 @@ import {
   expectUnpublishedV2Catalogue,
 } from './plugin-disclosure-fixtures'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 const fake = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('../src/main/plugins/ui/host', () => ({ openPluginConfigurationView: fake.open }))

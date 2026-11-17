@@ -14,10 +14,10 @@ import {
   turnStartResponse,
 } from '../../../packages/runtime/test/fixtures/codex-protocol'
 import { WorkspacePluginAttachments } from '../src/main/plugins/attachments'
-import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
+import { createLifecycleAgentBridge } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/agent-bridge'
 import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
-import type { WorkspaceLease } from '../src/main/plugins/supervisor/owner'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
+import type { WorkspaceLease } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { fixture, deferred, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
 import { manifestFor, packageFixture, catalogueBytes } from './plugin-package-fixtures'
 

@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { lstat, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fixture, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 
 const closers: Array<() => Promise<unknown>> = []
 afterEach(async () => {

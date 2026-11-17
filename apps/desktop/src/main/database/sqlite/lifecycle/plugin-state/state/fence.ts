@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isMainThread } from 'node:worker_threads'
 import { closeSync, constants, fstatSync, lstatSync, openSync, type BigIntStats } from 'node:fs'
-import { PluginStateError, refuseState, STATE_LIMITS } from './format'
+import { PluginStateError, refuseState, STATE_LIMITS } from '../../../../../plugins/state/format'
 
 interface Lease {
   owner: object

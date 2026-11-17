@@ -30,3 +30,13 @@ export type {
   LedgerAppendTarget,
 } from './work'
 export type { RecordedMcpApproval, RecordMcpTakeDownInput, RecordedMcpTakeDown } from './work'
+export type {
+  PluginStateLocation,
+  PluginInstallationSnapshot,
+  InstalledPluginDescriptor,
+} from './lifecycle'
+export {
+  runPluginSupervisor,
+  observeInstallations,
+  readInstalledPluginDescriptor,
+} from './sqlite/lifecycle/plugin-operations'
