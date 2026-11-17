@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import { codexRolloutPath } from '../../database'
+import { codexRolloutPath } from '../../database/codex-records'
 import type { SessionRef } from '@brobot2/runtime'
 
 /** Select the highest schema version; older databases can name threads Codex has moved past. */
