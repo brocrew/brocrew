@@ -17,7 +17,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 import {
   PluginStateError,
   ActivationSnapshot,

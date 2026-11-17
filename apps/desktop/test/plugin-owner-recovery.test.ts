@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { PluginWorkspaceLease, supervisorRequest } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import type { DrainTrace } from '../src/main/plugins/supervisor/drain-trace'

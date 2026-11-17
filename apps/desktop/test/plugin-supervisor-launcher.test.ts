@@ -7,7 +7,7 @@ import {
   PluginWorkspaceLease,
 } from '../src/main/plugins/supervisor/client'
 import { createPluginSupervisorLauncher } from '../src/main/plugins/supervisor/launcher'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { OWNER_LAUNCH_MS, OWNER_LIMITS } from '../src/main/plugins/supervisor/protocol'
 
 const program = vi.hoisted(() => ({ start: vi.fn() }))

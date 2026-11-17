@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginNodeProcess, PluginNodeStart } from '../src/main/plugins/node-host'
-import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
+import { PluginSupervisor } from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import {
   createSupervisedPluginHost,
   ownedPluginNodeProcess,
-} from '../src/main/plugins/supervisor/node-host'
+} from '../src/main/database/sqlite/lifecycle/plugin-state/supervisor/node-host'
 
 function deferred<T>() {
   let resolve!: (value: T) => void

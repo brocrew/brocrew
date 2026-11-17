@@ -10,13 +10,11 @@ import { once } from 'node:events'
 import { downloadPluginArchive } from '../src/main/plugins/lifecycle/download'
 import { randomUUID } from 'node:crypto'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import {
-  servePersonPluginControl,
-  connectPersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { Command, pack } from '../src/main/plugins/supervisor/protocol'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
 
 import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
 

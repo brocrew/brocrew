@@ -297,7 +297,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const { fixture, reopenLifecycleFixture, cleanupLifecycleFixtures } =
       await import('./plugin-lifecycle-fixtures')
-    const { PluginLifecycleController } = await import('../src/main/plugins/lifecycle/controller')
+    const { PluginLifecycleController } = await import('../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller')
     try {
       const live = await fixture()
       await live.controller.install(live.handle, 'chrome')

@@ -1,7 +1,7 @@
-import type { PluginNodeProcess, PluginNodeStart, createPluginNodeHost } from '../node-host'
+import type { PluginNodeProcess, PluginNodeStart, createPluginNodeHost } from '../../../../../plugins/node-host'
 import { PluginSupervisor, type OwnedPluginChild } from './owner'
-import { PluginSupervisorError } from './protocol'
-import { PluginHostError } from '../node-host-files'
+import { PluginSupervisorError } from '../../../../../plugins/supervisor/protocol'
+import { PluginHostError } from '../../../../../plugins/node-host-files'
 
 /** Only the positive proof from this exact host handle establishes descendant exit. */
 export function ownedPluginNodeProcess(process: PluginNodeProcess): OwnedPluginChild {

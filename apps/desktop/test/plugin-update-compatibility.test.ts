@@ -8,10 +8,10 @@ import {
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
 import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { GlobalPluginState } from '../src/main/plugins/state/store'
+import { GlobalPluginState } from '../src/main/database/sqlite/lifecycle/plugin-state/state/store'
 import {
   JournalRecord as ParentRecord,
   decodeState as decodeParent,

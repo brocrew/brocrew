@@ -2,7 +2,7 @@ import { fork } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { runPluginSupervisor } from '../../src/main/plugins/supervisor/entry'
+import { startPluginSupervisor as runPluginSupervisor } from '../../src/main/database/sqlite/lifecycle/plugin-state/supervisor/runner'
 import {
   PLUGIN_HOST_SCRIPTS,
   preparePluginNodeRuntime,

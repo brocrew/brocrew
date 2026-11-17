@@ -7,12 +7,10 @@ import {
   deferred,
 } from './plugin-lifecycle-fixtures'
 import { packageFixture, catalogueBytes } from './plugin-package-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
-import {
-  servePersonPluginControl,
-  connectPersonPluginControl,
-} from '../src/main/plugins/lifecycle/person-control'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { PluginVerificationError } from '../src/main/plugins/verification-error'
 import { PluginPackageVault } from '../src/main/plugins/lifecycle/vault'
 import { pluginSha256 } from '../src/main/plugins/package-digests'

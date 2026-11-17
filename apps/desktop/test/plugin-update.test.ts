@@ -9,12 +9,12 @@ import {
   projection,
 } from './plugin-lifecycle-fixtures'
 import { packageFixture } from './plugin-package-fixtures'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
 import { newerPluginVersion } from '../src/main/plugins/catalogue/newer-version'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
 import { LifecycleEffects } from '../src/main/plugins/lifecycle/files'
 import { PluginProfileLedger } from '../src/main/plugins/lifecycle/profile-ledger'
 

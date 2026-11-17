@@ -6,8 +6,8 @@ import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycl
 import { packageFixture } from './plugin-package-fixtures'
 import { expectUnpublishedV2Catalogue } from './plugin-disclosure-fixtures'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
-import { sharedLifecycleWorkspaces } from '../src/main/plugins/lifecycle/workspaces'
+import { servePersonPluginControl } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/person-server'
+import { sharedLifecycleWorkspaces } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/workspaces'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 
 async function tree(root: string) {

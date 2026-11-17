@@ -5,11 +5,11 @@ import { devPluginArchive, devPluginSource } from '../src/main/plugins/catalogue
 import { loadRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { readLocalRelease } from '../src/main/plugins/catalogue/local'
 import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { bootstrapPluginLifecycle } from '../src/main/plugins/lifecycle/bootstrap'
-import type { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
+import { PluginLifecycleController } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/controller'
+import { bootstrapPluginLifecycle } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/bootstrap'
+import type { createSupervisorLifecycle } from '../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/supervisor'
 const seams = vi.hoisted(() => ({ lifecycle: vi.fn() }))
-vi.mock('../src/main/plugins/lifecycle/supervisor', () => ({
+vi.mock('../src/main/database/sqlite/lifecycle/plugin-state/lifecycle/supervisor', () => ({
   createSupervisorLifecycle: seams.lifecycle,
 }))
 import { fixture, projection, cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
