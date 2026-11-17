@@ -2482,6 +2482,8 @@ interface HostedSession {
    * {@link mailbox} and both send its head.
    */
   flushing: Promise<void> | null
+  /** The native receipt alone; finalization never waits for the provider handover here. */
+  moveHandoverRecording: Promise<WorkPublicationEntry | null> | null
   /**
    * How many interrupt-and-send presses are driving a turn that the queue must not jump ahead of
    * (077) — held while it is above zero.
@@ -28560,16 +28562,54 @@ export class RuntimeHost implements LiveHost {
             ...authorship,
             ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
           }
-          // The ordinary recorder may keep a live session after a write fails; a move must not send.
-          const entry = this.deps.store.atomically(() => {
-            const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
-            const at = this.now()
-            this.deps.store.append(session.id, ordinal, event, at)
-            return { sessionId: session.id, ordinal, at, event }
-          })
-          queued.moveHandoverStarted = true
-          session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
-          this.emitOurs(session, entry)
+          if (this.launches.closed) return false
+          const handingOver = session.handingOver
+          const handover = session.personalHandover
+          const recording = this.deps.databaseCompletions.accept(
+            async () => {
+              if (
+                this.itStoppedUnder(session) ||
+                !this.holdsQueued(session, queued) ||
+                session.handingOver !== handingOver ||
+                session.personalHandover !== handover
+              )
+                return null
+              return this.deps.work.recordMoveHandover({
+                sessionId: session.id,
+                minimumOrdinal: session.ordinal,
+                event,
+                recordedWindows: this.recordedWorkWindows(),
+              })
+            },
+            (outcome) => {
+              if (outcome.status === 'fulfilled' && outcome.value !== null) {
+                queued.moveHandoverStarted = true
+                if (!this.launches.closed && !this.itStoppedUnder(session))
+                  this.rememberLedgerOrdinal(session, outcome.value.ordinal)
+                this.publishCommittedWorkEntry(outcome.value, session)
+              } else if (session.handingOver === handingOver) {
+                session.handingOver = handingOver.filter((one) => one !== queued)
+              }
+              return undefined
+            },
+          )
+          session.moveHandoverRecording = recording
+          let entry: WorkPublicationEntry | null
+          try {
+            entry = await recording
+          } finally {
+            if (session.moveHandoverRecording === recording) session.moveHandoverRecording = null
+          }
+          if (entry === null) return false
+          if (
+            this.launches.closed ||
+            this.itStoppedUnder(session) ||
+            !this.holdsQueued(session, queued) ||
+            session.personalHandover !== handover
+          ) {
+            this.takeQueued(session, queued)
+            return false
+          }
         }
         const [one] = sending
         personalHandover = session.personalHandover + 1
@@ -32210,6 +32250,8 @@ export class RuntimeHost implements LiveHost {
     // and an event arriving then would be describing a conversation that had already ended. Every
     // ending reaches here (closed, stream-ended, stream-failed), so there is no path on which a
     // queued message quietly ceases to exist.
+    const recording = session.moveHandoverRecording
+    if (recording !== null) await Promise.allSettled([recording])
     try {
       this.handOnWhatItHeld(session)
     } catch (error) {
@@ -40039,6 +40081,7 @@ export class RuntimeHost implements LiveHost {
       // {@link HostedSession.telling}.
       telling: Promise.resolve(),
       flushing: null,
+      moveHandoverRecording: null,
       holdingQueue: 0,
       // ⚑ **723** — see {@link HostedSession.cancelsThatStopNothing} and {@link HostedSession.stopStillAsked}.
       cancelsThatStopNothing: new Set(),
