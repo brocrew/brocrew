@@ -34,7 +34,7 @@ describe('deferred work rows bind the writer that actually arrives', () => {
   function beginStart() {
     const start = world.gate()
     world.startWait = start.promise
-    return { start, resuming: host.resume(owner, world.window) }
+    return { start, resuming: host.resumeSession(owner, world.window) }
   }
   const started = () => vi.waitFor(() => expect(world.launches.some((row) => row.kind === 'resume')).toBe(true))
   const endings = () => world.ledger(owner).filter((row) => row.type === 'message_unqueued' && row.messageId === messageId)
@@ -122,16 +122,18 @@ describe('deferred work rows bind the writer that actually arrives', () => {
       settleBeforeUse(conversation: string): Promise<void>
     }
     repairing.startupRepairs.add(owner)
-    const settle = vi.spyOn(repairing, 'settleBeforeUse')
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValue(second.promise)
+    const repairCallers: string[] = []
+    const settle = vi.spyOn(repairing, 'settleBeforeUse').mockImplementation(() => {
+      repairCallers.push(new Error('repair caller').stack ?? '')
+      return repairCallers.length === 1 ? first.promise : second.promise
+    })
     let landed = false
     let closed = false
     let quitting: Promise<void> | undefined
     try {
       await cancelInItsPrefix(() => { landed = true })
       first.release()
-      await vi.waitFor(() => expect(settle).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(settle, repairCallers.join("\n")).toHaveBeenCalledTimes(2))
       quitting = host.closeAll().then(async () => {
         await world.closeDatabase()
         closed = true
@@ -266,7 +268,7 @@ describe('deferred work rows bind the writer that actually arrives', () => {
       expect(closed).toBe(true)
       expect(landed).toBe(true)
       expect(endings()).toEqual([event])
-      await host.resume(owner, world.window)
+      await host.resumeSession(owner, world.window)
       await new Promise<void>((resolve) => setImmediate(resolve))
       expect(sent()).toEqual([])
     } finally {
