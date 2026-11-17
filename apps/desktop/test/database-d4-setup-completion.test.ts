@@ -36,19 +36,23 @@ describe('setup joins accepted completion saves', () => {
     const order: string[] = []
     const completed = vi.fn(() => { order.push('save admitted'); return save.promise })
     service.onCompleted(completed)
-    service.onState((state) => { if (state.phase === 'signed-in') order.push('success') })
-    service.signIn()
-    child.emit('close', 0)
-    child.emit('close', 0)
-    expect(completed).toHaveBeenCalledOnce()
-    expect(order).toEqual(['save admitted'])
-    expect(service.busy).toBe(true)
-    expect(service.signIn()).toEqual({ ok: false, reason: 'busy' })
+    const terminal = deferred()
+    service.onState((state) => {
+      if (state.phase === 'signed-in') {
+        order.push('success')
+        terminal.resolve()
+      }
+    })
     try {
+      service.signIn()
+      child.emit('close', 0)
+      child.emit('close', 0)
+      expect(completed).toHaveBeenCalledOnce()
+      expect(order).toEqual(['save admitted'])
+      expect(service.busy).toBe(true)
+      expect(service.signIn()).toEqual({ ok: false, reason: 'busy' })
       save.resolve()
-      await save.promise
-      await Promise.resolve()
-      await Promise.resolve()
+      await terminal.promise
       expect(order).toEqual(['save admitted', 'success'])
       expect(service.busy).toBe(false)
     } finally { save.resolve() }
@@ -62,10 +66,10 @@ describe('setup joins accepted completion saves', () => {
     service.signIn()
     child.emit('close', 0)
     const closing = service.close()
-    expect(service.close()).toBe(closing)
     let closed = false
     void closing.then(() => { closed = true })
     try {
+      expect(service.close()).toBe(closing)
       await vi.advanceTimersByTimeAsync(100)
       expect(closed).toBe(false)
     } finally {
@@ -73,6 +77,26 @@ describe('setup joins accepted completion saves', () => {
       await closing
     }
     expect(closed).toBe(true)
+  })
+
+  it('returns the same close promise to a cancelling-state observer before stopping the child', async () => {
+    const { service, child } = setup()
+    let observed: Promise<void> | undefined
+    service.onState((state) => {
+      if (state.phase === 'cancelling') observed = service.close()
+    })
+    service.signIn()
+    const closing = service.close()
+    try {
+      expect(observed).toBe(closing)
+      expect(service.close()).toBe(closing)
+      child.emit('close', 1)
+      await closing
+      expect(service.busy).toBe(false)
+    } finally {
+      child.emit('close', 1)
+      await closing
+    }
   })
 
   it('joins every admitted listener and preserves notification failure tolerance', async () => {

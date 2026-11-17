@@ -49,7 +49,7 @@ describe('trusted native completion notifications', () => {
     (action) => {
       const f = fixture('darwin', action === 'signIn')
       const order: string[] = []
-      f.service.onCompleted(() => order.push('invalidate'))
+      f.service.onCompleted(() => { order.push('invalidate') })
       f.service.onState((state) => {
         if (state.phase === 'installed' || state.phase === 'signed-in') order.push('terminal')
       })
