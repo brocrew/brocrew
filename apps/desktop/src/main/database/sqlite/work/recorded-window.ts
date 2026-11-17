@@ -5,9 +5,11 @@ import type { RecordedWorkObservation, WorkPublicationEntry } from '../../work'
 export function createRecordedWorkProjection(
   store: SessionStore,
   recordedWindows: readonly RecordedWorkObservation[] = [],
-): (entry: RuntimeEventMessage) => WorkPublicationEntry {
+): <T extends RuntimeEventMessage>(entry: T) => T & Pick<WorkPublicationEntry, 'recordedWindow'> {
   const observed = recordedWindows.filter((one) => one.mapPresent)
-  return (entry) => {
+  return <T extends RuntimeEventMessage>(
+    entry: T,
+  ): T & Pick<WorkPublicationEntry, 'recordedWindow'> => {
     const index = observed.findIndex((one) => one.conversation === entry.sessionId)
     if (index < 0) return entry
     try {
