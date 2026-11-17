@@ -1,0 +1,63 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime'
+import { createSessionStore } from '../src/main/db/session-store'
+import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { ProviderDouble } from './lib/provider-double'
+import { closeHostFixture, fixtureDatabase, fixtureFolder, fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
+
+let host: RuntimeHost
+let database: ReturnType<typeof fixtureDatabase>
+let root: string
+afterEach(async () => {
+  if (database?.open && host) await closeHostFixture(host, database, root)
+  vi.restoreAllMocks()
+})
+
+it('reports a separate failed command immediately while a committed usage acknowledgment is held, then attempts the next command', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  root = fixtureFolder('brocrew-d4-usage-frame-')
+  database = fixtureDatabase(root)
+  const store = createSessionStore(database)
+  const hostDatabase = await composeSqliteHostDatabase(database, store, root, Date.now)
+  const handles: FakeSessionHandle[] = []
+  const sessions = new FakeProviderSessions()
+  let entered!: () => void
+  let release!: () => void
+  const accepted = new Promise<void>((resolve) => { entered = resolve })
+  const acknowledgment = new Promise<void>((resolve) => { release = resolve })
+  const sink = new RecordingSink('fictional-window')
+  host = await RuntimeHost.create({
+    ...fixtureHostPaths(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
+    createRuntime: (provider) => new ProviderDouble(provider, handles, sessions),
+    newSessionId: () => 'fictional-session', readProviderConfig: fixtureProviderConfig,
+    usageKept: {
+      read: () => hostDatabase.workspace.usageKept.read(),
+      async write(packet) {
+        await hostDatabase.workspace.usageKept.write(packet)
+        entered()
+        await acknowledgment
+      },
+    },
+  })
+  const created = await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
+  handles.at(-1)!.simulateProviderUsage([{ window: 'seven_day', usedPercent: 11, resetsAt: null }])
+  await accepted
+  try {
+    database.exec(`CREATE TRIGGER reject_command BEFORE INSERT ON events
+      WHEN NEW.type = 'user_command'
+      BEGIN SELECT RAISE(ABORT, 'fictional command write failed'); END`)
+    await expect(Promise.resolve().then(() => host.noteUserCommand(created.sessionId, 'closed', sink))).rejects.toThrow('could not save')
+    const shown = sink.messages.filter((message) => message.event.type === 'error')
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toMatchObject({ sessionId: created.sessionId,
+      event: { type: 'error', fatal: false, message: expect.stringContaining('could not save') } })
+    expect(database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get()).toEqual({ n: 0 })
+    database.exec('DROP TRIGGER reject_command')
+    await host.noteUserCommand(created.sessionId, 'closed', sink)
+    expect(database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get()).toEqual({ n: 1 })
+    expect(host.sessionIds).toContain(created.sessionId)
+  } finally {
+    release()
+  }
+})
