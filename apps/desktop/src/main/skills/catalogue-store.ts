@@ -53,7 +53,7 @@ type Row = {
 }
 const columns = `h.id, h.alias, h.active, v.id AS version_id, v.skill_id, v.version_key,
  v.metadata, v.sha256, v.bytes, v.created_at, v.plugin_id, v.package_version, v.package_sha256, v.package_manifest_sha256`
-const keyFor = (origin: SkillOrigin, name: string) =>
+export const keyFor = (origin: SkillOrigin, name: string) =>
   `${origin.kind === 'plugin' ? `plugin/${origin.pluginId}` : origin.kind}/${name}`
 export function skillAlias(origin: SkillOrigin, name: string): string {
   if (origin.kind === 'built-in') return name
@@ -64,7 +64,7 @@ function skillRequirement(origin: SkillOrigin, name: string): SkillRequirement {
   if (name === 'build-a-team') return 'create-agents'
   return name === 'add-a-capability' ? 'create-agents-or-coordinator' : null
 }
-function checkedSkillDraft(input: SkillDraft): SkillDraft {
+export function checkedSkillDraft(input: SkillDraft): SkillDraft {
   const parsed = SkillDraft.safeParse(input)
   if (!parsed.success) {
     const fields = parsed.error.issues.map((issue) => issue.path[0])
