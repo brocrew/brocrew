@@ -117,8 +117,35 @@ describe('one ledger, two hosts, one import', () => {
   it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
     'owns a native lookup and uses current import facts after its acknowledgement (%s)',
     async (ending) => {
-      adoptChild()
-      plantOwnTranscript()
+      if (ending === 'now-live') {
+        const runtime = new FakeRuntime('claude')
+        const started = await runtime.start({
+          cwd: join(dir, 'work'), providerHome: homeOf('claude', 'default'),
+        })
+        await started.close()
+        store.adopt({
+          id: ID, provider: 'claude', sessionId: started.ref.sessionId,
+          cwd: started.ref.cwd, profileId: 'default',
+          updatedAt: 2_000, createdAt: 1_000,
+        })
+        const projectDir = join(
+          homeOf('claude', 'default'), 'projects', claudeProjectDirName(started.ref.cwd),
+        )
+        mkdirSync(projectDir, { recursive: true })
+        writeFileSync(
+          join(projectDir, `${started.ref.sessionId}.jsonl`), readFileSync(CLAUDE_FIXTURE, 'utf8'),
+        )
+        hostA = new RuntimeHost({
+          ...deps((provider, home, ref) => {
+            if (pressedByB === null) pressedByB = hostB.importRecordedSession(ID)
+            return nativeTranscriptPath(provider, home, ref)
+          }),
+          createRuntime: () => runtime,
+        })
+      } else {
+        adoptChild()
+        plantOwnTranscript()
+      }
       const source = store.find(ID)!
       const path = await nativeTranscriptPath('claude', homeOf('claude', 'default'), source.ref)
       expect(path).not.toBeNull()

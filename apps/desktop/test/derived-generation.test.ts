@@ -840,6 +840,7 @@ describe('the derived-generation contract (065)', () => {
       announced?: string[],
       lookUp: () => string | null | Promise<string | null> = () =>
         (held.length === 0 ? null : providerFile()),
+      runtime?: FakeRuntime,
     ): RuntimeHost =>
       new RuntimeHost(fixtureHostDeps({
         store,
@@ -847,7 +848,7 @@ describe('the derived-generation contract (065)', () => {
         discoverSessions: NO_DISCOVERY,
         nativeTranscriptPath: lookUp,
         exportDirectory: () => join(dir, 'exports'),
-        createRuntime: (provider) => new FakeRuntime(provider),
+        createRuntime: (provider) => runtime ?? new FakeRuntime(provider),
         prepareProviderHome: (provider) => join(dir, 'homes', provider),
         providerHomePath: (provider) => join(dir, 'homes', provider),
         resolveCwd: (sessionId, requested) => requested ?? join(dir, 'scratch', sessionId),
@@ -864,7 +865,19 @@ describe('the derived-generation contract (065)', () => {
     it.each(['file', 'missing', 'failed', 'stopped', 'changed-ref', 'now-live'] as const)(
       'owns the rebuild lookup and rechecks its source before promotion (%s)',
       async (ending) => {
-        planted(6)
+        const runtime = ending === 'now-live' ? new FakeRuntime('claude') : undefined
+        if (runtime !== undefined) {
+          const started = await runtime.start({
+            cwd: '/tmp/there', providerHome: join(dir, 'homes', 'claude'),
+          })
+          await started.close()
+          store.adopt({
+            id: SESSION, provider: 'claude', sessionId: started.ref.sessionId,
+            cwd: started.ref.cwd, profileId: 'default',
+            updatedAt: 1_700_000_000_000, createdAt: 1_700_000_000_000,
+          })
+          held = claudeFrames(0, 6)
+        } else planted(6)
         await derive()
         const before = store.events(SESSION)
         held.push(...claudeFrames(6, 4))
@@ -878,7 +891,7 @@ describe('the derived-generation contract (065)', () => {
           acknowledge = yes
           reject = no
         })
-        const host = buildHost(undefined, () => heldLookup ? pendingPath : path)
+        const host = buildHost(undefined, () => heldLookup ? pendingPath : path, runtime)
         const rebuilding = host.rebuildLedger(SESSION)
         let settled = false
         void rebuilding.then(
@@ -930,6 +943,11 @@ describe('the derived-generation contract (065)', () => {
             await draining
             expect(drained).toBe(true)
             expect(db.open).toBe(true)
+          }
+          if (resumed) {
+            expect([...host.workInFlight()]).toContain(SESSION)
+            await host.close(SESSION, SINK)
+            resumed = false
           }
           expect([...host.workInFlight()]).not.toContain(SESSION)
           if (ending === 'missing' || ending === 'failed') {
