@@ -1,3 +1,4 @@
+import { waitFor } from './lib/f093-host'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, TaskState, WorkGivenOut } from '../src/shared/task-contracts'
