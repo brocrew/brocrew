@@ -260,6 +260,7 @@ import { installCspHeaders, rendererCsp } from '../shared/content-security-polic
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
 import {
   closeRuntimeHostReaders,
+  closeStartupPlugins,
   HostInitializationCleanupFailed,
   type RuntimeHostReaders,
 } from './runtime/host-initialization'
@@ -1777,7 +1778,9 @@ async function endAFailedStart(error: unknown, ownership: HostGateVerdict): Prom
   theDataOpened = false
   try {
     const endsOn = whatAFailedStartEndsOn(error, ownership)
-    void stopWhatTheStartStarted()
+    void stopWhatTheStartStarted().catch((failure: unknown) => {
+      sayAtOnce(`BroCrew could not finish its failed-start cleanup: ${inspect(failure)}`)
+    })
     endInRecovery(await endsOn)
   } catch (failure) {
     sayAtOnce(`BroCrew could not end its failed start in the recovery window: ${inspect(failure)}`)
@@ -1818,6 +1821,7 @@ async function whatAFailedStartEndsOn(
 
 function stopWhatTheStartStarted(): Promise<void> {
   stoppingTheStart ??= (async () => {
+    const failures: unknown[] = []
     await stopRuntimeHostServices?.()
     await stopProviderSetup?.()
     await transcriptRetention?.stop()
@@ -1833,28 +1837,30 @@ function stopWhatTheStartStarted(): Promise<void> {
       try {
         await startingRuntimeHost
       } catch (error) {
-        if (error instanceof HostInitializationCleanupFailed) throw error
+        if (error instanceof HostInitializationCleanupFailed) failures.push(error)
       }
     }
     const started = host
-    if (started === null) {
-      await pluginController.close()
-      await pluginSupervisor.quit()
-      return
-    }
-    for (const [what, step] of [
-      ['stop its archive work', () => started.stopSweeping()],
-      ['close its conversations', () => started.closeAll()],
-      ['drain its archive work', () => started.drainArchiveWork()],
-    ] as const) {
-      try {
-        await step()
-      } catch (error) {
-        sayAtOnce(`BroCrew failed to ${what} after its failed start: ${inspect(error)}`)
+    if (started !== null)
+      for (const [what, step] of [
+        ['stop its archive work', () => started.stopSweeping()],
+        ['close its conversations', () => started.closeAll()],
+        ['drain its archive work', () => started.drainArchiveWork()],
+      ] as const) {
+        try {
+          await step()
+        } catch (error) {
+          sayAtOnce(`BroCrew failed to ${what} after its failed start: ${inspect(error)}`)
+        }
       }
+    try {
+      await closeStartupPlugins(pluginController, pluginSupervisor)
+    } catch (error) {
+      failures.push(error)
     }
-    await pluginController.close()
-    await pluginSupervisor.quit()
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1)
+      throw new AggregateError(failures, 'Failed-start resources did not finish closing')
   })()
   return stoppingTheStart
 }
@@ -2403,14 +2409,22 @@ const lifetime = createAppLifetime({
     }
   },
   closeAllSessions: async () => {
+    const failures: unknown[] = []
     try {
       await stopRuntimeHostServices?.()
       if (startingRuntimeHost !== undefined) await startingRuntimeHost.catch(() => undefined)
       await (stoppingTheStart ?? host?.closeAll() ?? Promise.resolve())
-    } finally {
-      await pluginController.close()
-      await pluginSupervisor.quit()
+    } catch (error) {
+      failures.push(error)
     }
+    try {
+      await closeStartupPlugins(pluginController, pluginSupervisor)
+    } catch (error) {
+      failures.push(error)
+    }
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1)
+      throw new AggregateError(failures, 'Host and plugin shutdown did not finish')
   },
   keepUnsentDrafts: () => theLastDraftSaves(),
   stopArchiveWork: () => {

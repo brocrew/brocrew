@@ -42,3 +42,20 @@ export class HostInitializationCleanupFailed extends AggregateError {
     )
   }
 }
+
+export async function closeStartupPlugins(
+  controller: { close(): void | Promise<void> },
+  supervisor: { quit(): void | Promise<void> },
+): Promise<void> {
+  const failures: unknown[] = []
+  for (const close of [() => controller.close(), () => supervisor.quit()]) {
+    try {
+      await close()
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1)
+    throw new AggregateError(failures, 'Startup plugins did not finish closing')
+}
