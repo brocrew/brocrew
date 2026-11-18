@@ -267,7 +267,7 @@ export interface RuntimeHostDeps {
    * about a cut. Optional: without it no cut turn is continued.
    */
   turnsTheAppCut?: {
-    read(): KeptCuts
+    read(): KeptCuts | Promise<KeptCuts>
     write(kept: KeptCuts): void
   }
   /** How long a woken life's account is waited for before its continuation is not sent. */

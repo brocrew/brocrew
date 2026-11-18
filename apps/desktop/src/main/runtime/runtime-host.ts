@@ -5245,7 +5245,7 @@ export class RuntimeHost implements LiveHost {
     // …and how each profile runs its work.
     this.takeTheProfileExecution()
     // …and the turns cut while they ran, with what was done about each.
-    this.takeTheKeptCuts()
+    await this.takeTheKeptCuts()
     this.takeTheKnownAccount()
     // 🔴 **W4.172 · the sign-in changes a run before this one saw** — every life of this run starts
     // on the current sign-in, so none could report them again ({@link aSignInChanged}). ⛔ A moment
@@ -5876,11 +5876,11 @@ export class RuntimeHost implements LiveHost {
   // ─────────────── the turns cut by this app's quit, a crash, a program stopping or a usage limit ───
 
   /** What was kept of the turns this app cut, taken as the host starts. ⛔ It never throws. */
-  private takeTheKeptCuts(): void {
+  private async takeTheKeptCuts(): Promise<void> {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return
     try {
-      this.cutsKept = withoutOldCuts(kept.read(), this.now())
+      this.cutsKept = withoutOldCuts(await kept.read(), this.now())
       this.cutsAreReadable = true
     } catch (error) {
       this.cutsAreReadable = false
