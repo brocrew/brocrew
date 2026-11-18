@@ -3,8 +3,12 @@ import { rmSync } from 'node:fs'
 import { FakeRuntime } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE, createSessionStore } from '../src/main/db/session-store'
-import { NO_PROFILE_EXECUTION } from '../src/main/profile-execution-file'
-import { NO_CUTS_KEPT } from '../src/main/turns-the-app-cut-file'
+import {
+  NO_PROFILE_EXECUTION,
+  readProfileExecutionIn,
+  writeProfileExecution,
+} from '../src/main/profile-execution-file'
+import { NO_CUTS_KEPT, turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
 import { NO_ATTEMPTS_KEPT } from '../src/main/schedule-attempts-file'
 import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
 import type {
@@ -14,7 +18,11 @@ import type {
   KeptUsage,
 } from '../src/main/database/workspace'
 import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
-import { fictionalWorkspaceBooks, type FictionalWorkspacePorts } from './lib/workspace-fixture'
+import {
+  workspaceBooksForFixture,
+  sqliteWorkspaceBooksForFixture,
+  type WorkspaceFixturePorts,
+} from './lib/workspace-fixture'
 import {
   fixtureDatabase,
   fixtureFolder,
@@ -38,7 +46,7 @@ function fictional() {
   const outsideScope = async (): Promise<never> => {
     throw new Error('outside this explicit fixture')
   }
-  const ports: FictionalWorkspacePorts = {
+  const ports: WorkspaceFixturePorts = {
     archived: {
       async read() {
         return new Map(archived)
@@ -92,7 +100,7 @@ function fictional() {
     savedDraftsBook: outsideScope,
     legacyPersonalSkillsPage: outsideScope,
   }
-  const workspace = fictionalWorkspaceBooks(store, now, ports)
+  const workspace = workspaceBooksForFixture(store, now, ports)
   const input = {
     ...fixtureHostPaths(() => '/fictional/workspace-unit'),
     store,
@@ -166,7 +174,7 @@ it('shares only the explicitly supplied owner and joins its held semantic ACK ac
     'share the explicit workspace owner',
   )
   expect(() =>
-    fixtureHostDeps({ ...f.input, workspace: fictionalWorkspaceBooks(f.store, f.now, f.ports) }),
+    fixtureHostDeps({ ...f.input, workspace: workspaceBooksForFixture(f.store, f.now, f.ports) }),
   ).toThrow('share the explicit workspace owner')
   await f.workspace.turnsTheAppCut.hydrate(f.now())
   let entered!: () => void
@@ -253,6 +261,68 @@ it('uses the same real database for real fixture books, rollback and physical cl
     await expect(workspace.usageKept.read()).rejects.toThrow('not open')
   } finally {
     if (database.open) database.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('preserves declared cut and profile failure callbacks over the same real writer', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const root = fixtureFolder('brocrew-workspace-callbacks-')
+  const database = fixtureDatabase(root)
+  try {
+    const store = createSessionStore(database)
+    store.create({
+      id: 'conversation',
+      provider: 'claude',
+      profileId: 'fern',
+      cwd: root,
+      approvalMode: 'ask',
+    })
+    const rawCuts = turnsTheAppCutIn(database)
+    let rejectCuts = false
+    let rejectProfiles = false
+    const saveCuts = vi.fn((kept: KeptCuts) => {
+      if (rejectCuts) throw new Error('declared cut failure')
+      rawCuts.write(kept)
+    })
+    const saveProfiles = vi.fn((kept: KeptProfileExecution) => {
+      if (rejectProfiles) throw new Error('declared profile failure')
+      writeProfileExecution(database, kept)
+    })
+    const workspace = sqliteWorkspaceBooksForFixture(database, root, store, () => 123, {
+      turnsTheAppCut: { read: rawCuts.read, write: saveCuts },
+      profileExecution: { read: () => readProfileExecutionIn(database, root), write: saveProfiles },
+    })
+    await workspace.profileExecution.hydrate(true)
+    await workspace.turnsTheAppCut.hydrate(123)
+    const life = { since: 1, identity: 'known', generation: 1, launched: 0 }
+    expect(await workspace.turnsTheAppCut.recordLife('conversation', life)).toBe(true)
+    const beforeCuts = await workspace.turnsTheAppCut.snapshot()
+    rejectCuts = true
+    expect(await workspace.turnsTheAppCut.recordLife('later', life)).toBe(false)
+    expect(await workspace.turnsTheAppCut.snapshot()).toEqual(beforeCuts)
+    expect(database.prepare('SELECT COUNT(*) AS n FROM cut_life').get()).toEqual({ n: 1 })
+    const beforeProfiles = await workspace.profileExecution.snapshot()
+    rejectProfiles = true
+    await expect(workspace.profileExecution.setServicesOn(false)).rejects.toThrow(
+      'declared profile failure',
+    )
+    expect(await workspace.profileExecution.snapshot()).toEqual(beforeProfiles)
+    expect(saveProfiles).toHaveBeenCalledOnce()
+    rejectCuts = false
+    rejectProfiles = false
+    expect(await workspace.turnsTheAppCut.recordLife('later', life)).toBe(true)
+    await workspace.profileExecution.setServicesOn(false)
+    expect(database.prepare('SELECT COUNT(*) AS n FROM cut_life').get()).toEqual({ n: 2 })
+    expect(
+      database
+        .prepare('SELECT services_off AS off FROM profile_execution_state WHERE id = 1')
+        .get(),
+    ).toEqual({ off: 1 })
+    expect(saveCuts).toHaveBeenCalledTimes(3)
+    expect(saveProfiles).toHaveBeenCalledTimes(2)
+  } finally {
+    database.close()
     rmSync(root, { recursive: true, force: true })
   }
 })
