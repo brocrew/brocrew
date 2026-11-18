@@ -14,7 +14,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { fixtureHostPaths, fixtureProviderConfig } from './lib/host-fixture'
 
 let database: AppDatabase
 let root: string
@@ -89,7 +89,7 @@ async function fixture() {
     }
   }
   host = await RuntimeHost.create({
-    ...neutralHostDeps(() => root),
+    ...fixtureHostPaths(() => root),
     ...hostDatabase,
     store,
     databaseCompletions: hostDatabase.completions,
