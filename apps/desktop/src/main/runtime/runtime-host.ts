@@ -41000,10 +41000,12 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async closeAllOwned(purpose: 'quit' | 'failed-initialization' = 'quit'): Promise<void> {
-    const readersClosed = closeRuntimeHostReaders(this.deps).then(
-      () => [] as unknown[],
-      (error: unknown) => error instanceof AggregateError ? error.errors : [error],
-    )
+    let readersClosed: Promise<unknown[]> | undefined
+    const closeReaders = (): Promise<unknown[]> =>
+      (readersClosed ??= closeRuntimeHostReaders(this.deps).then(
+        () => [] as unknown[],
+        (error: unknown) => error instanceof AggregateError ? error.errors : [error],
+      ))
     const failures: unknown[] = []
     let confirmed = false
     try {
@@ -41014,6 +41016,7 @@ export class RuntimeHost implements LiveHost {
       if (purpose === 'quit') this.recordOpenForQuit()
       else this.launches.closeAdmission()
       await this.deps.databaseCompletions.drain()
+      closeReaders()
       this.stopHearingCommits()
       this.deps.store.closePastWorkSearch?.()
       this.deps.closeSharedSkills?.()
@@ -41057,7 +41060,8 @@ export class RuntimeHost implements LiveHost {
         if (result.status === 'rejected') failures.push(result.reason)
       for (const result of await Promise.allSettled([...this.mcpServerRequestsBeingDecided.values()]))
         if (result.status === 'rejected') failures.push(result.reason)
-      failures.push(...await readersClosed)
+      await this.deps.databaseCompletions.drain()
+      failures.push(...await closeReaders())
       await this.flushInFlight
     }
     if (failures.length) throw new AggregateError(failures, 'Runtime shutdown did not finish')
