@@ -29,6 +29,7 @@ export async function startPluginSupervisor(configPath: string, expectedDigest: 
   const owner = await PluginSupervisor.start({
     root: config.root,
     workspaceRoots: config.workspaceRoots,
+    lifecycle: Boolean(config.lifecycle),
     recoverPrevious: async (previous) => {
       if (await previousRunsProvenStopped(config.root, { previous })) return true
       throw new PluginSupervisorError('cleanup-pending', {
