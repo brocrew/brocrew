@@ -87,9 +87,9 @@ describe('RuntimeHost', () => {
   let host: RuntimeHost
   let sink: RecordingSink
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -115,10 +115,10 @@ describe('RuntimeHost', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-host-'))
     homes = []
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 
@@ -150,7 +150,7 @@ describe('RuntimeHost', () => {
     // The renderer has no filesystem access, so whatever the host says is the whole
     // truth it gets — and a snapshot from creation goes stale as soon as a file lands.
     let present = false
-    const watching = buildHost({
+    const watching = await buildHost({
       readProviderConfig: (_provider, home) => ({
         home,
         homeEnv: 'CODEX_HOME',
@@ -338,7 +338,7 @@ describe('RuntimeHost', () => {
     // The Close button, the window going away and the app quitting can all land in
     // the same tick; the handle contract does not promise a second close is safe.
     let closes = 0
-    const counting = buildHost({
+    const counting = await buildHost({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -431,7 +431,7 @@ describe('RuntimeHost', () => {
   })
 
   it('registers nothing when the provider fails to start', async () => {
-    const failing = buildHost({
+    const failing = await buildHost({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () =>
@@ -449,7 +449,7 @@ describe('RuntimeHost', () => {
   })
 
   it('turns a failing event stream into a fatal error and unregisters the session', async () => {
-    const exploding = buildHost({
+    const exploding = await buildHost({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new ExplodingRuntime(),
@@ -488,7 +488,7 @@ describe('RuntimeHost — an empty message is not a turn (234 §3)', () => {
   beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-content-'))
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -583,8 +583,8 @@ describe('RuntimeHost liveness', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  function hostWith(runtime: AgentRuntime, windowMs: number): RuntimeHost {
-    return new RuntimeHost(fixtureHostDeps({
+  async function hostWith(runtime: AgentRuntime, windowMs: number): Promise<RuntimeHost> {
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -607,7 +607,7 @@ describe('RuntimeHost liveness', () => {
   }
 
   it('hands the renderer a live session to start from', async () => {
-    const host = hostWith(new FakeRuntime('claude'), 50)
+    const host = await hostWith(new FakeRuntime('claude'), 50)
     const created = await host.createSession({ provider: 'claude' }, sink)
     expect(created.liveness.state).toBe('live')
     await host.closeAll()
@@ -615,7 +615,7 @@ describe('RuntimeHost liveness', () => {
 
   it('reports silent when a working turn goes quiet, and says why', async () => {
     // A provider that says it is working and then says nothing — the stuck-turn case.
-    const host = hostWith(new QuietRuntime(), 40)
+    const host = await hostWith(new QuietRuntime(), 40)
     await host.createSession({ provider: 'claude' }, sink)
 
     await waitFor(() => sink.liveness.some((l) => l.state === 'silent'), 'the silent report')
@@ -625,7 +625,7 @@ describe('RuntimeHost liveness', () => {
 
   it('never reports silent while a card is waiting on the user', async () => {
     // FakeRuntime parks on a permission card, which is waiting — not silence.
-    const host = hostWith(new FakeRuntime('claude'), 30)
+    const host = await hostWith(new FakeRuntime('claude'), 30)
     const created = await host.createSession({ provider: 'claude' }, sink)
     await host.send(created.sessionId, 'hello', sink)
     await waitFor(
@@ -639,14 +639,14 @@ describe('RuntimeHost liveness', () => {
   })
 
   it('ends when the session closes', async () => {
-    const host = hostWith(new FakeRuntime('claude'), 50)
+    const host = await hostWith(new FakeRuntime('claude'), 50)
     const created = await host.createSession({ provider: 'claude' }, sink)
     await host.close(created.sessionId, sink)
     expect(sink.liveness.at(-1)?.state).toBe('ended')
   })
 
   it('errors when the stream dies under it', async () => {
-    const host = hostWith(new ExplodingRuntime(), 50)
+    const host = await hostWith(new ExplodingRuntime(), 50)
     await host.createSession({ provider: 'claude' }, sink)
     await waitFor(() => sink.liveness.some((l) => l.state === 'errored'), 'the errored report')
     expect(sink.liveness.at(-1)?.detail).toMatch(/stream died/)
@@ -662,7 +662,7 @@ describe('RuntimeHost liveness', () => {
    */
   it('⛔ an adapter that CAN stop is disclosed, and the id goes straight through', async () => {
     const runtime = new StoppableRuntime()
-    const host = hostWith(runtime, 50)
+    const host = await hostWith(runtime, 50)
     const created = await host.createSession({ provider: 'claude' }, sink)
 
     expect(sink.liveness.at(-1)?.canStopBackgroundWork, 'the gate the button reads').toBe(true)
@@ -686,7 +686,7 @@ describe('RuntimeHost liveness', () => {
    */
   it('🔴 a handle that did NOT send says so, and the host does not upgrade it to `true`', async () => {
     const runtime = new StoppableRuntime()
-    const host = hostWith(runtime, 50)
+    const host = await hostWith(runtime, 50)
     const created = await host.createSession({ provider: 'claude' }, sink)
 
     // The paired positive first: the same call on the same session answers `true` a moment before,
@@ -840,10 +840,10 @@ describe('RuntimeHost.sendInterrupting — send anyway, mid-turn (074)', () => {
   let host: RuntimeHost
   let sink: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     let counter = 0
     sink = new RecordingSink()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -945,10 +945,10 @@ describe('RuntimeHost.sendInterrupting — send anyway, mid-turn (074)', () => {
 describe('RuntimeHost — approval mode (078)', () => {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-host-yolo-'))
 
-  function yoloHost(store: SessionStore = NULL_SESSION_STORE) {
+  async function yoloHost(store: SessionStore = NULL_SESSION_STORE) {
     let counter = 0
     const started: StartOptions[] = []
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -976,7 +976,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   }
 
   it('OMITTED approvalMode resolves to ask — the safe default at the contract boundary', async () => {
-    const { host, started } = yoloHost()
+    const { host, started } = await yoloHost()
     const created = await host.createSession({ provider: 'claude' }, new RecordingSink())
     expect(started[0]?.approvalMode).toBe('ask')
     expect(created.approvalMode).toBe('ask')
@@ -987,7 +987,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('auto is passed through and disclosed, with the Codex sandbox called out', async () => {
-    const { host, started } = yoloHost()
+    const { host, started } = await yoloHost()
     const created = await host.createSession(
       { provider: 'codex', approvalMode: 'auto' },
       new RecordingSink(),
@@ -1006,7 +1006,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('Claude auto discloses no sandbox claim — it has no separate sandbox axis', async () => {
-    const { host } = yoloHost()
+    const { host } = await yoloHost()
     const created = await host.createSession(
       { provider: 'claude', approvalMode: 'auto' },
       new RecordingSink(),
@@ -1018,7 +1018,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('an ASK session says so — the mode is never invisible (082)', async () => {
-    const { host } = yoloHost()
+    const { host } = await yoloHost()
     for (const provider of ['claude', 'codex'] as Provider[]) {
       const created = await host.createSession({ provider }, new RecordingSink())
       expect(created.approvalNote, provider).toBe('approvals: Ask')
@@ -1029,7 +1029,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('a malformed mode can never reach auto — it resolves to ask', async () => {
-    const { host, started } = yoloHost()
+    const { host, started } = await yoloHost()
     await host.createSession(
       { provider: 'codex', approvalMode: 'AUTO' as 'auto' },
       new RecordingSink(),
@@ -1039,7 +1039,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('switching mid-conversation reports what is RUNNING and what is pending, separately (034)', async () => {
-    const { host } = yoloHost()
+    const { host } = await yoloHost()
     const sink = new RecordingSink()
     const created = await host.createSession({ provider: 'codex' }, sink)
     const disclosure = await host.setApprovalMode(created.sessionId, 'auto', sink)
@@ -1052,7 +1052,7 @@ describe('RuntimeHost — approval mode (078)', () => {
   })
 
   it('…and once a turn adopts it, the disclosure becomes the plain warning again (034)', async () => {
-    const { host } = yoloHost()
+    const { host } = await yoloHost()
     const sink = new RecordingSink()
     const created = await host.createSession({ provider: 'codex' }, sink)
     await host.setApprovalMode(created.sessionId, 'auto', sink)
@@ -1070,7 +1070,7 @@ describe('RuntimeHost — approval mode (078)', () => {
     // starts, and no command returns at that moment. Without a push the header sat on "AUTO from
     // your next message" for the whole turn that actually adopted it — which reads exactly like a
     // switch that did not work, on the one control where that doubt matters most.
-    const { host } = yoloHost()
+    const { host } = await yoloHost()
     const sink = new RecordingSink()
     const created = await host.createSession({ provider: 'codex' }, sink)
     const approvals = (): (string | undefined)[] =>
@@ -1105,7 +1105,7 @@ describe('RuntimeHost — approval mode (078)', () => {
     // and walking away is an ordinary thing to do, and it is the case where no further turn or
     // provider event would ever arrive to carry the notice. The session would come back in the mode
     // the user tried to leave, with nothing anywhere having said the write failed.
-    const { host } = yoloHost({
+    const { host } = await yoloHost({
       ...NULL_SESSION_STORE,
       setApprovalMode: () => {
         throw new Error('database is locked')
@@ -1135,12 +1135,12 @@ describe('RuntimeHost — approval mode (078)', () => {
 describe('RuntimeHost — the agent config rows (081)', () => {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-host-agent-'))
 
-  function hostWith(
+  async function hostWith(
     agentInfo:
       { model?: string; reasoningEffort?: string; reasoningEffortReported?: boolean } | undefined,
   ) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -1174,7 +1174,7 @@ describe('RuntimeHost — the agent config rows (081)', () => {
     named: Omit<CreateSessionInput, 'provider'> = {},
   ) {
     const sink = new RecordingSink()
-    const host = hostWith(agentInfo)
+    const host = await hostWith(agentInfo)
     const created = await host.createSession({ provider, ...named }, sink)
     await host.close(created.sessionId, sink)
     await waitFor(() => sink.liveness.length > 0, 'a liveness message')
@@ -1253,7 +1253,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-host-workspace-'))
   const workspace = join(userData, 'brobot-workspace')
 
-  function hostWith(
+  async function hostWith(
     resolveCwd: (sessionId: string, requested?: string) => string,
     store: typeof NULL_SESSION_STORE = NULL_SESSION_STORE,
   ) {
@@ -1262,7 +1262,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
     const resumed: SessionRef[] = []
     /** What the RESUME path was handed (158) — the half that was `undefined` from 056 to 158. */
     const resumedHints: (string | undefined)[] = []
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -1336,7 +1336,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
   }
 
   it("a new conversation's recorded cwd is the workspace", async () => {
-    const { host, started } = hostWith(() => workspace)
+    const { host, started } = await hostWith(() => workspace)
     const created = await host.createSession({ provider: 'codex' }, new RecordingSink())
     expect(started[0]?.cwd).toBe(workspace)
     // The ref the session is recorded under carries that same cwd — this is what resume replays.
@@ -1360,7 +1360,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       updatedAt: Date.now(),
     }
     const moved = join(userData, 'somewhere-else')
-    const { host, started, resumed } = hostWith(() => moved, {
+    const { host, started, resumed } = await hostWith(() => moved, {
       ...NULL_SESSION_STORE,
       find: (sessionId: string) =>
         sessionId === recorded.sessionId ? (recorded as unknown as ResumableSession) : null,
@@ -1377,7 +1377,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
   })
 
   it('Claude gets the instructions injected; Codex does not (it reads AGENTS.md itself)', async () => {
-    const { host, started } = hostWith(() => workspace)
+    const { host, started } = await hostWith(() => workspace)
     const claude = await host.createSession({ provider: 'claude' }, new RecordingSink())
     const codex = await host.createSession({ provider: 'codex' }, new RecordingSink())
     expect(started[0]?.systemHint).toBe('workspace instructions')
@@ -1405,7 +1405,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       profileId: 'default',
       updatedAt: Date.now(),
     }
-    const { host, resumedHints } = hostWith(() => workspace, {
+    const { host, resumedHints } = await hostWith(() => workspace, {
       ...NULL_SESSION_STORE,
       find: (sessionId: string) =>
         sessionId === recorded.sessionId ? (recorded as unknown as ResumableSession) : null,
@@ -1436,7 +1436,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
       profileId: 'default',
       updatedAt: Date.now(),
     }
-    const { host, resumedHints } = hostWith(() => elsewhere, {
+    const { host, resumedHints } = await hostWith(() => elsewhere, {
       ...NULL_SESSION_STORE,
       find: (sessionId: string) =>
         sessionId === recorded.sessionId ? (recorded as unknown as ResumableSession) : null,
@@ -1475,9 +1475,9 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  function build(createRuntime: (provider: Provider) => AgentRuntime): RuntimeHost {
+  async function build(createRuntime: (provider: Provider) => AgentRuntime): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -1500,7 +1500,7 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
     // the launcher asks on every mount. Caching the PROMISE (not the value) is what makes two
     // surfaces mounting together share one probe instead of racing two.
     const asked: string[] = []
-    host = build((provider) => {
+    host = await build((provider) => {
       const runtime = new FakeRuntime(provider)
       return Object.assign(Object.create(runtime) as typeof runtime, {
         listModels: async (context: ProviderRuntimeContext) => {
@@ -1541,7 +1541,7 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
     // ⛔ **`refused`, and the provider's own diagnostic with it** (310). This used to assert
     // `toBeNull()` — which was also what a profile that did not exist returned, and what a quit
     // returned, so the assertion could not tell a login failure from either of them.
-    host = build((provider) => {
+    host = await build((provider) => {
       const runtime = new FakeRuntime(provider)
       return Object.assign(Object.create(runtime) as typeof runtime, {
         listModels: async (context: ProviderRuntimeContext) => {
@@ -1567,7 +1567,7 @@ describe('RuntimeHost — the model catalogue, asked once (058)', () => {
     //
     // ⚠️ **The registry-refusal branch is a DIFFERENT one** (`launch === null`, a probe that never
     // started) and is already `closing`. This is the probe that started and was cut off.
-    host = build((provider) => {
+    host = await build((provider) => {
       const runtime = new FakeRuntime(provider)
       return Object.assign(Object.create(runtime) as typeof runtime, {
         listModels: (context: ProviderRuntimeContext) =>
@@ -1633,9 +1633,9 @@ describe('one shared model catalogue per provider', () => {
     }),
   }
 
-  function build(profiles: string[] = EXISTING): RuntimeHost {
+  async function build(profiles: string[] = EXISTING): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => {
@@ -1654,7 +1654,7 @@ describe('one shared model catalogue per provider', () => {
       resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
       newSessionId: () => `sess_${++counter}`,
       listProfiles: () => profiles,
-      providerAuth: auth as unknown as ConstructorParameters<typeof RuntimeHost>[0]['providerAuth'],
+      providerAuth: auth as unknown as Parameters<typeof RuntimeHost.create>[0]['providerAuth'],
       openExternal: async () => {},
       readProviderConfig: (provider, home) => ({
         home,
@@ -1667,7 +1667,7 @@ describe('one shared model catalogue per provider', () => {
   }
 
   it('asks once per provider, sharing the answer across profiles', async () => {
-    host = build()
+    host = await build()
     await bothLists(host, 'work')
     await bothLists(host, 'personal')
     await bothLists(host, 'work')
@@ -1680,7 +1680,7 @@ describe('one shared model catalogue per provider', () => {
     // home and, for Codex, copies the machine credential into it — so a launcher rendering a name
     // somebody is still typing would bring a profile into existence and provision a credential for
     // it. That is `098`'s *"asking a question wrote a credential to disk"*, arriving through the menu.
-    host = build()
+    host = await build()
     // Return `no-profile` rather than bare absence for `+ New profile…`. That lets the
     // launcher explain that the list arrives once the profile exists, distinct from a refused
     // Codex catalogue.
@@ -1692,7 +1692,7 @@ describe('one shared model catalogue per provider', () => {
   })
 
   it('a settled sign-in refreshes that provider for every profile, leaving the other provider cached', async () => {
-    host = build()
+    host = await build()
     await bothLists(host, 'work')
     await bothLists(host, 'personal')
     prepared.length = 0
@@ -1710,7 +1710,7 @@ describe('one shared model catalogue per provider', () => {
   })
 
   it('⛔ …and a re-copied credential is the other door, with the same reach', async () => {
-    host = build()
+    host = await build()
     await bothLists(host, 'work')
     await bothLists(host, 'personal')
     prepared.length = 0
@@ -1727,7 +1727,7 @@ describe('one shared model catalogue per provider', () => {
     // (070's refusal, re-scoped by 257 §2, one provider at a time since D-049); filling the gap
     // instead would say *"we asked and it could not answer"* about a provider nobody asked. Arranged
     // by invalidating one provider's list, which is the only way this state occurs.
-    host = build()
+    host = await build()
     const work = await bothLists(host, 'work')
     await bothLists(host, 'personal')
     expect(await host.reprovisionProviderAuth('codex', 'work')).toBe('replaced')
@@ -1741,7 +1741,7 @@ describe('one shared model catalogue per provider', () => {
 
   it('the cache stays at one entry per provider even when many profiles ask', async () => {
     const many = Array.from({ length: 9 }, (_, i) => `p${i}`)
-    host = build(many)
+    host = await build(many)
     for (const id of many) await bothLists(host, id)
     expect(prepared).toEqual(['claude:brobot', 'codex:brobot'])
     prepared.length = 0
@@ -1758,10 +1758,10 @@ describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (
   let host: RuntimeHost
   let sink: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-grants-'))
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -1880,11 +1880,11 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
   /** Every durable write, so "it was recorded" is checked rather than assumed. */
   let writes: string[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-live-settings-'))
     writes = []
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: {
         ...NULL_SESSION_STORE,
         setModel: (sessionId, model) => writes.push(`model:${sessionId}:${model ?? '(none)'}`),
@@ -2059,11 +2059,11 @@ describe('RuntimeHost — the go-ahead that releases a plan (060)', () => {
   /** Every durable write the gesture makes, so "it was recorded" is checked and not assumed. */
   let ended: { sessionId: string; at: number }[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-goahead-'))
     ended = []
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: {
         ...NULL_SESSION_STORE,
         endPlanMode: (sessionId, at) => ended.push({ sessionId, at }),
@@ -2394,15 +2394,15 @@ describe('RuntimeHost.readChildWork (112)', () => {
     rmSync(claudeHome, { recursive: true, force: true })
   })
 
-  function hostFor(
+  async function hostFor(
     store: Partial<SessionStore>,
     seams: {
       onPrepare?: () => void
       onPath?: () => void
       rollout?: (provider: Provider, home: string, ref: SessionRef) => string | null | Promise<string | null>
     } = {},
-  ): RuntimeHost {
-    return new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> {
+    return await RuntimeHost.create(fixtureHostDeps({
       store: { ...NULL_SESSION_STORE, ...store },
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (provider, home, ref) => seams.rollout?.(provider, home, ref) ?? null,
@@ -2466,7 +2466,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
 
   it('⛔ an agent this session never reported is refused, and no directory is looked at', async () => {
     let asked = 0
-    const host = hostFor(
+    const host = await hostFor(
       { find: () => claudeRow(), workflowAgentTask: () => null },
       { onPath: () => (asked += 1) },
     )
@@ -2474,7 +2474,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       await host.readChildWork(SESSION, { part: 'transcript', agentId: 'a0000000000000000' }),
     ).toEqual({ ok: false, reason: 'unknown-agent', rowsUnread: 0 })
     // …and the paired positive: an agent the ledger DOES know gets as far as the filesystem.
-    const known = hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
+    const known = await hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
     expect(await known.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })).toEqual({
       ok: false,
       reason: 'gone',
@@ -2488,7 +2488,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     // Keychain and throws `AuthUnavailableError` when the login is unhealthy. Opening a finished
     // child's transcript must do neither. The double above throws if it is reached at all.
     let paths = 0
-    const host = hostFor(
+    const host = await hostFor(
       { find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' },
       { onPath: () => (paths += 1) },
     )
@@ -2509,7 +2509,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     it('a plain Task child the ledger announced opens, and belongs to no run', async () => {
       // ⛔ **`workflowAgentTask` says null and that is correct** — this child is in no workflow. The
       // door opens on the `sub_agent` event instead, which is the whole of 115's first half.
-      const host = hostFor({
+      const host = await hostFor({
         find: () => claudeRow(),
         workflowAgentTask: () => null,
         reportedSubAgent: () => true,
@@ -2556,7 +2556,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         join(runDir, `agent-${AGENT}.meta.json`),
         JSON.stringify({ agentType: 'workflow-subagent', spawnDepth: 1 }),
       )
-      const host = hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
+      const host = await hostFor({ find: () => claudeRow(), workflowAgentTask: () => 'waw6gpzzj' })
       const read = await host.readChildWork(SESSION, { part: 'transcript', agentId: AGENT })
       expect(read.ok, `refused: ${read.ok ? '' : read.reason}`).toBe(true)
       if (!read.ok) return
@@ -2570,7 +2570,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
 
     it('a Codex child opens its own rollout, parsed as a rollout', async () => {
       const asked: { provider: Provider; home: string; ref: SessionRef }[] = []
-      const host = hostFor(
+      const host = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         {
           rollout: (provider, home, ref) => {
@@ -2617,7 +2617,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
         release = resolve
       })
       let lookups = 0
-      const host = hostFor(
+      const host = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         {
           rollout: () => {
@@ -2657,7 +2657,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     it('rejects the original native child path failure and permits the next independent read', async () => {
       const failure = new Error('fictional native child path failure')
       let lookups = 0
-      const host = hostFor(
+      const host = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         {
           rollout: () => {
@@ -2682,7 +2682,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
 
     it('⛔ a Codex child this session never announced is refused before the state DB is opened', async () => {
       let lookups = 0
-      const host = hostFor(
+      const host = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => false },
         {
           rollout: () => {
@@ -2700,7 +2700,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     })
 
     it('a rollout the index names that is not on disk is gone', async () => {
-      const missing = hostFor(
+      const missing = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => join(codexHome, 'sessions', 'never-written.jsonl') },
       )
@@ -2726,7 +2726,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       )
       const link = 'a6666666666666666'
       symlinkSync(join(subagents, `agent-${PLAIN}.jsonl`), join(subagents, `agent-${link}.jsonl`))
-      const host = hostFor({
+      const host = await hostFor({
         find: () => claudeRow(),
         workflowAgentTask: () => null,
         reportedSubAgent: () => true,
@@ -2744,7 +2744,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       // ⛔ On `main` a binary named `.jsonl` passed the allow-list and was read as a rollout.
       const binary = join(codexHome, 'sessions', 'rollout-binary.jsonl')
       writeFileSync(binary, Buffer.from([0x7b, 0x00, 0x7d, 0x0a]))
-      const refused = hostFor(
+      const refused = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => binary },
       )
@@ -2760,7 +2760,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       // had, which `731` removed from both doors.
       const planted = join(codexHome, 'sessions', 'config.toml')
       writeFileSync(planted, 'model_reasoning_effort = "low"\n')
-      const host = hostFor(
+      const host = await hostFor(
         { find: () => codexRow(), reportedSubAgent: () => true },
         { rollout: () => planted },
       )
@@ -2779,7 +2779,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       // journal, which a narrowing to `input.part === 'journal'` would have survived — and a Codex
       // script would then have fallen through to `unknown-agent`, the exact sentence this test's
       // own name says must not be given.
-      const host = hostFor({
+      const host = await hostFor({
         find: () => codexRow(),
         reportedSubAgent: () => true,
         workflowAgentIds: () => [AGENT],
@@ -2797,7 +2797,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
       // ⚠️ **The ledger answers first, and review found this the wrong way round.** With the shape
       // check above the allowlist, the door said "a thread has no journal" about a task id it had
       // never heard of — a confident statement concerning a run we do not know.
-      const host = hostFor({
+      const host = await hostFor({
         find: () => codexRow(),
         reportedSubAgent: () => true,
         workflowAgentIds: () => [],
@@ -2816,11 +2816,11 @@ describe('RuntimeHost.readChildWork (112)', () => {
     // Reading the second as the first sent every one of those to `~/.claude`, where the child is
     // not — `gone` for a transcript that is on disk.
     const asked: string[] = []
-    const host = hostFor({
+    const host = await hostFor({
       find: () => claudeRow({ profileId: null }),
       workflowAgentTask: () => 't',
     })
-    const spy = hostFor(
+    const spy = await hostFor(
       { find: () => claudeRow({ profileId: null }), workflowAgentTask: () => 't' },
       { onPath: () => asked.push('ours') },
     )
@@ -2834,7 +2834,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
   })
 
   it('a journal is addressed by the RUN, and an unknown run is refused', async () => {
-    const host = hostFor({ find: () => claudeRow(), workflowAgentIds: () => [] })
+    const host = await hostFor({ find: () => claudeRow(), workflowAgentIds: () => [] })
     expect(await host.readChildWork(SESSION, { part: 'journal', taskId: 'nope' })).toEqual({
       ok: false,
       reason: 'unknown-agent',
@@ -2842,7 +2842,7 @@ describe('RuntimeHost.readChildWork (112)', () => {
     })
     // …and the paired positive: a run whose agents the ledger knows gets to the filesystem, where
     // `gone` is the honest answer for a directory that is not there.
-    const known = hostFor({ find: () => claudeRow(), workflowAgentIds: () => [AGENT] })
+    const known = await hostFor({ find: () => claudeRow(), workflowAgentIds: () => [AGENT] })
     expect(await known.readChildWork(SESSION, { part: 'journal', taskId: 'waw6gpzzj' })).toEqual({
       ok: false,
       reason: 'gone',
