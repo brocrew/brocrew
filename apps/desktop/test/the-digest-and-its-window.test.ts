@@ -722,11 +722,11 @@ describe('§7 · the read is scoped to agents’ conversations, the generation, 
  * than the other way round.
  */
 describe('§8 · RuntimeHost.digest composes the reading', () => {
-  function aHost(): RuntimeHost {
+  async function aHost(): Promise<RuntimeHost> {
     const userData = mkdtempSync(join(tmpdir(), 'brobot2-438-host-'))
     const sessions = new FakeProviderSessions()
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -747,7 +747,7 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
   }
 
   it('🔴 the window is echoed back EXACTLY as it was asked for, and the standing limit is on it', async () => {
-    const reading = await aHost().digest(FROM, TO)
+    const reading = await (await aHost()).digest(FROM, TO)
     // ⛔ Criterion 16 is *covers a window AND names the window it covers*. A reading that
     // silently widened or moved the span would make the card's own sentence false about it.
     expect(reading.window).toEqual({ from: FROM, to: TO })
@@ -763,11 +763,11 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     // the scan bound. `digest(0, Date.now())` validates cleanly at the wire — `z.number().int()`
     // has no maximum and a `.refine` cannot live in a discriminated union — and would walk every
     // digest-eligible row of every conversation into main-process memory.
-    await expect(aHost().digest(0, TO)).rejects.toThrow(/span at most/)
+    await expect((await aHost()).digest(0, TO)).rejects.toThrow(/span at most/)
     // ⚑ …and a reversed window is refused too, rather than answered with a confident emptiness.
-    await expect(aHost().digest(TO, FROM)).rejects.toThrow(/must end after it starts/)
+    await expect((await aHost()).digest(TO, FROM)).rejects.toThrow(/must end after it starts/)
     // ⚠️ **The paired positive**: the widest span the surface offers is seven days and it passes.
-    await expect(aHost().digest(TO - 7 * 24 * HOUR, TO)).resolves.toMatchObject({
+    await expect((await aHost()).digest(TO - 7 * 24 * HOUR, TO)).resolves.toMatchObject({
       window: { from: TO - 7 * 24 * HOUR, to: TO },
     })
   })
@@ -775,7 +775,7 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
   it('⚑ the cost is measured with a clock that can SEE a sub-millisecond read', async () => {
     conversation('sess_a')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
-    const reading = await aHost().digest(FROM, TO)
+    const reading = await (await aHost()).digest(FROM, TO)
     // ⛔ **`Date.now()` reported `0 ms` on every database this app will ever hold** — a probe
     // measured 0.12 ms per read on a 20 MiB ledger — so the one number the card offers as
     // criterion 19's evidence could not move. A figure that cannot move is not evidence.
@@ -790,7 +790,7 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
     at('sess_busy', INSIDE, { type: 'turn', state: 'completed' })
     at('sess_quiet', FROM - HOUR, { type: 'turn', state: 'completed' })
 
-    const { digest } = await aHost().digest(FROM, TO)
+    const { digest } = await (await aHost()).digest(FROM, TO)
     // ⚠️ **One, not two** — and the surface says *in this window* beside it, because on its own
     // the number reads as a fact about every conversation.
     expect(digest.sessions).toBe(1)
@@ -806,13 +806,13 @@ describe('§8 · RuntimeHost.digest composes the reading', () => {
       updatedAt: INSIDE,
       createdAt: INSIDE,
     })
-    expect((await aHost().digest(FROM, TO)).heldByNoAgent).toBe(1)
+    expect((await (await aHost()).digest(FROM, TO)).heldByNoAgent).toBe(1)
   })
 
   it('🔴 the whole reading regenerates identically — cost excluded, because cost is a clock', async () => {
     conversation('sess_a')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
-    const host = aHost()
+    const host = await aHost()
     const first = await host.digest(FROM, TO)
     const second = await host.digest(FROM, TO)
     // ⛔ **`digest` is the derived part and `cost` is not**, which is why they are separate

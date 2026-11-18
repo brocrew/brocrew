@@ -64,8 +64,8 @@ describe('services a person turns on and off', () => {
     })()
 
   describe('the switch', () => {
-    it('is on until a person turns it off, and is kept in the services list', () => {
-      const host = world.aHost()
+    it('is on until a person turns it off, and is kept in the services list', async () => {
+      const host = await world.aHost()
       expect(host.agentIdentities().servicesOn).toBe(true)
       expect(switchedOn()).toBe(true)
       expect(host.setServicesOn(false)).toEqual({ servicesOn: false })
@@ -76,7 +76,7 @@ describe('services a person turns on and off', () => {
       expect(host.agentIdentities().servicesOn).toBe(true)
     })
 
-    it('is on where the services list can’t be read, and the launch logs why', () => {
+    it('is on where the services list can’t be read, and the launch logs why', async () => {
       world.anAgent('browser-driver')
       world.store.create({
         id: 'sess_service',
@@ -88,7 +88,7 @@ describe('services a person turns on and off', () => {
       })
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = world.aHost()
+      const host = await world.aHost()
       expect(host.agentIdentities().servicesOn).toBe(true)
       expect(warned).toHaveBeenCalledWith(
         expect.stringContaining('runtime host could not read how its profiles run their work'),
@@ -96,8 +96,8 @@ describe('services a person turns on and off', () => {
       warned.mockRestore()
     })
 
-    it('is changed only by the one app running on the data', () => {
-      const host = world.aHost({ owned: false, servicesOn: false })
+    it('is changed only by the one app running on the data', async () => {
+      const host = await world.aHost({ owned: false, servicesOn: false })
       expect(() => host.setServicesOn(true)).toThrow('Not changed: the app may be open twice.')
       expect(switchedOn()).toBe(false)
     })
@@ -114,7 +114,7 @@ describe('services a person turns on and off', () => {
 
   describe('the window’s doors', () => {
     it('turns services on and makes a service through the window’s commands', async () => {
-      const host = world.aHost({ servicesOn: false })
+      const host = await world.aHost({ servicesOn: false })
       expect(
         await executeRuntimeCommand(host, world.window, { kind: 'setServicesOn', on: true }),
       ).toEqual({ servicesOn: true })
@@ -156,7 +156,7 @@ describe('services a person turns on and off', () => {
   describe('making a service', () => {
     it('is refused at both doors while services are off, and makes nothing', async () => {
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost({ servicesOn: false })
+      const host = await world.aHost({ servicesOn: false })
       const caller = await world.aPersonOpens(host, 'caller')
       expect(() =>
         host.createAgent({
@@ -182,7 +182,7 @@ describe('services a person turns on and off', () => {
 
     it('makes a service at both doors while services are on, and says it is one', async () => {
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost({ servicesOn: true })
+      const host = await world.aHost({ servicesOn: true })
       const caller = await world.aPersonOpens(host, 'caller')
       const byAPerson = host.createAgent({
         slug: 'browser-driver',
@@ -226,7 +226,7 @@ describe('services a person turns on and off', () => {
     world.anAgent('caller', 'nothing kept')
     world.anAgent('other-caller', 'nothing kept')
     world.store.setDefaultApprovalMode('auto')
-    const host = world.aHost({ servicesOn: true })
+    const host = await world.aHost({ servicesOn: true })
     const caller = await world.aPersonOpens(host, 'caller')
     const other = await world.aPersonOpens(host, 'other-caller')
     const turn = aGate()
@@ -318,7 +318,7 @@ describe('services a person turns on and off', () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost({ servicesOn: true })
+      const host = await world.aHost({ servicesOn: true })
       const caller = await world.aPersonOpens(host, 'caller')
       const signIn = aGate()
       world.signInWait = signIn.held
@@ -396,7 +396,7 @@ describe('services a person turns on and off', () => {
         expect(stateOf(service, one.piece)).toBe('stalled')
       })
       await host.closeAll()
-      const after = world.aHost({ servicesOn: false, deferStartupUntilListPaint: deferred })
+      const after = await world.aHost({ servicesOn: false, deferStartupUntilListPaint: deferred })
       if (deferred) after.firstListPainted()
       await after.resumeSession(caller, world.window)
       return { after, caller, service, one, two }
@@ -580,7 +580,7 @@ describe('services a person turns on and off', () => {
         expect(stateOf(service, one.piece)).toBe('stalled')
       })
       await host.closeAll()
-      const after = world.aHost({ servicesOn: false })
+      const after = await world.aHost({ servicesOn: false })
       await after.resumeSession(caller, world.window)
       const answered = await call(after, caller, 'answer_question', {
         question: String(asked.structured['question']),
@@ -644,7 +644,7 @@ describe('services a person turns on and off', () => {
     it('gives a service the service text after the core, while services are on, and no other agent', async () => {
       world.anAgent('browser-driver')
       world.anAgent('writer', 'nothing kept')
-      const host = world.aHost({ servicesOn: true })
+      const host = await world.aHost({ servicesOn: true })
       const reader = host as unknown as {
         instructionContext(
           profileId: string | null,

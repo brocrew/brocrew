@@ -334,12 +334,12 @@ describe('the commit record covers every write', () => {
     let host: RuntimeHost
     let effects: string[]
     afterEach(async () => world.cleanUp())
-    const begin = () => {
+    const begin = async () => {
       world = aServiceWorld()
       world.anAgent('giver', 'normal')
       world.anAgent('helper', 'normal')
       world.anAgent('target', 'normal')
-      host = world.aHost({ servicesOn: false, statesMoved: () => undefined })
+      host = await world.aHost({ servicesOn: false, statesMoved: () => undefined })
       effects = []
       type Watched = Record<string, (...args: unknown[]) => unknown>
       const watched = host as unknown as Watched
@@ -380,7 +380,7 @@ describe('the commit record covers every write', () => {
       ).sessionId
 
     it('a person’s turn: its words, the turn and its status move the state (deliver, recordOurs)', async () => {
-      begin()
+      await begin()
       const giver = await opensOnAuto('giver')
       await settle()
       effects.length = 0
@@ -399,7 +399,7 @@ describe('the commit record covers every write', () => {
     })
 
     it('a give moves the owner’s name and the giver’s wait (recordTheGive)', async () => {
-      begin()
+      await begin()
       const giver = await world.aPersonOpens(host, 'giver')
       await settle()
       effects.length = 0
@@ -416,7 +416,7 @@ describe('the commit record covers every write', () => {
     })
 
     it('a stopped move tells both conversations (the stopped-source door)', async () => {
-      begin()
+      await begin()
       const source = await world.aPersonOpens(host, 'giver')
       const target = await world.aPersonOpens(host, 'target')
       await host.send(source, 'Please check the fictional release notes.', world.window)
@@ -451,7 +451,7 @@ describe('the commit record covers every write', () => {
     })
 
     it('a rejected authored row is not reported as committed, and the next write is attempted', async () => {
-      begin()
+      await begin()
       const giver = await world.aPersonOpens(host, 'giver')
       await settle()
       const rows = world.ledger(giver).length
@@ -471,7 +471,7 @@ describe('the commit record covers every write', () => {
     })
 
     it('kept files and a whole import move what they name', async () => {
-      begin()
+      await begin()
       const giver = await world.aPersonOpens(host, 'giver')
       await settle()
       const piece = world.store.rootOf(giver)!.piece

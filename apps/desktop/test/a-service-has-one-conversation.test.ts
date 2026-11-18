@@ -51,7 +51,7 @@ describe('a service’s one conversation', () => {
     it('is recorded at its first give, by no conversation, owning no root, nothing launched', async () => {
       const svc = world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const { caller, service } = await theFirstGive(host)
       expect(service).not.toBe(caller)
       expect(world.store.parentOf(service)).toBeNull()
@@ -73,7 +73,7 @@ describe('a service’s one conversation', () => {
     it('happens once: a later give queues on the same conversation', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const { caller, service } = await theFirstGive(host)
       const before = world.conversationsRecorded()
       const again = await world.gives(host, caller, 'browser-driver')
@@ -84,7 +84,7 @@ describe('a service’s one conversation', () => {
     it('happens once when two gives arrive at the same moment', async () => {
       const svc = world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const before = world.conversationsRecorded()
       const [one, two] = await Promise.all([
@@ -100,7 +100,7 @@ describe('a service’s one conversation', () => {
     it('is not recorded where its reservation can’t be kept, and nothing is given', async () => {
       const svc = world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const before = world.conversationsRecorded()
       world.writesFail = 'all'
@@ -130,7 +130,7 @@ describe('a service’s one conversation', () => {
             : value
         },
       })
-      const host = world.aHost({ store: failing })
+      const host = await world.aHost({ store: failing })
       const caller = await world.aPersonOpens(host, 'caller')
       await expect(world.gives(host, caller, 'browser-driver')).rejects.toThrow()
       expect(world.kept(svc.id)).toEqual({ kind: 'service', identityCreatedAt: svc.createdAt })
@@ -146,7 +146,7 @@ describe('a service’s one conversation', () => {
       world.anAgent('caller', 'nothing kept')
       world.writesFail = 'serviceConversation'
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { service } = await theFirstGive(world.aHost())
+      const { service } = await theFirstGive(await world.aHost())
       expect(world.kept(svc.id)).toEqual({
         kind: 'service',
         identityCreatedAt: svc.createdAt,
@@ -156,7 +156,7 @@ describe('a service’s one conversation', () => {
 
       world.writesFail = 'none'
       const before = world.conversationsRecorded()
-      const next = world.aHost()
+      const next = await world.aHost()
       expect(world.kept(svc.id)).toEqual({
         kind: 'service',
         identityCreatedAt: svc.createdAt,
@@ -171,7 +171,7 @@ describe('a service’s one conversation', () => {
     it('is refused, and no other conversation is started in its place', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { service } = await theFirstGive(host, 'browser-driver', true)
       const before = world.conversationsRecorded()
@@ -207,9 +207,9 @@ describe('a service’s one conversation', () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { service } = await theFirstGive(world.aHost(), 'browser-driver', true)
+      const { service } = await theFirstGive(await world.aHost(), 'browser-driver', true)
       world.loseTheKept()
-      const host = world.aHost()
+      const host = await world.aHost()
       const before = world.conversationsRecorded()
       await expect(host.reopenForAPerson(service, world.window, null)).rejects.toBeInstanceOf(
         SessionUnavailable,
@@ -221,7 +221,7 @@ describe('a service’s one conversation', () => {
     it('is never offered a message or a setting that would start another in its place', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const { service } = await theFirstGive(host, 'browser-driver', true)
       warned.mockRestore()
@@ -277,7 +277,7 @@ describe('a service’s one conversation', () => {
     it('takes a service’s conversation nobody gave work, and its next give records a new one', async () => {
       const svc = aServiceGivenNothing()
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       expect(await host.deleteVerdict(svc.conversation)).toMatchObject({ ok: true })
       const done = await host.deleteConversation(svc.conversation, ['records'])
       expect(done).toMatchObject({ done: true, recordsKept: null })
@@ -291,7 +291,7 @@ describe('a service’s one conversation', () => {
 
     it('deletes nothing when it can’t first note that the conversation is going', async () => {
       const svc = aServiceGivenNothing()
-      const host = world.aHost()
+      const host = await world.aHost()
       world.writesFail = 'removing'
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const done = await host.deleteConversation(svc.conversation, ['records'])
@@ -310,7 +310,7 @@ describe('a service’s one conversation', () => {
 
     it('cut off after its records went is settled at the next start: the service has none', async () => {
       const svc = aServiceGivenNothing()
-      await world.aHost().deleteConversation(svc.conversation, ['records'])
+      await (await world.aHost()).deleteConversation(svc.conversation, ['records'])
       expect(world.store.recordedOne(svc.conversation)).toBeNull()
       // A crash between the note that it is going and the one that it is gone leaves the first.
       writeProfileExecution(world.db, {
@@ -323,11 +323,11 @@ describe('a service’s one conversation', () => {
           },
         },
       })
-      world.aHost()
+      await world.aHost()
       expect(world.kept(svc.id)).toEqual({ kind: 'service', identityCreatedAt: svc.createdAt })
     })
 
-    it('cut off before its records went is settled at the next start: the conversation stays the service’s', () => {
+    it('cut off before its records went is settled at the next start: the conversation stays the service’s', async () => {
       const svc = aServiceGivenNothing()
       writeProfileExecution(world.db, {
         profiles: {
@@ -339,7 +339,7 @@ describe('a service’s one conversation', () => {
           },
         },
       })
-      const next = world.aHost()
+      const next = await world.aHost()
       expect(world.kept(svc.id)).toEqual({
         kind: 'service',
         identityCreatedAt: svc.createdAt,
@@ -371,7 +371,7 @@ describe('a service’s one conversation', () => {
         },
       })
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = world.aHost()
+      const host = await world.aHost()
       expect(await host.deleteConversation('sess_made', ['records'])).toMatchObject({
         done: false,
       })
@@ -382,7 +382,7 @@ describe('a service’s one conversation', () => {
     it('refuses a service given work, and the caller that gave it, and neither tree takes in the other', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const { caller, service } = await theFirstGive(host)
       await host.close(caller, THE_APP_ITSELF)
       expect(world.store.conversationTree(caller)).not.toContain(service)
@@ -401,7 +401,7 @@ describe('a service’s one conversation', () => {
       const svc = aServiceGivenNothing()
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = world.aHost()
+      const host = await world.aHost()
       expect(await host.deleteConversation(svc.conversation, ['records'])).toEqual({
         done: false,
         refusal:

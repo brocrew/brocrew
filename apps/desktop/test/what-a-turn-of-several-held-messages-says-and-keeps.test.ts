@@ -479,7 +479,7 @@ const letItSettle = async (ticks = 20): Promise<void> => {
   for (let i = 0; i < ticks; i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
 }
 
-type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
+type HostOptions = Parameters<typeof RuntimeHost.create>[0]
 
 /** ⛔ This file is about a turn, never about what a launch is told: the reader injects nothing. */
 const NOTHING_INJECTED: SessionInstructions = {
@@ -501,21 +501,26 @@ class TheApp {
   readonly handles: FakeSessionHandle[] = []
   readonly shape: TheShape = { toolsets: [], compacts: false, claudeOrdering: false }
   readonly window = new RecordingSink(sinkOwnerId({ id: 1 }))
-  host: RuntimeHost
+  host!: RuntimeHost
   private readonly issued = new FakeProviderSessions()
   private readonly hosts: RuntimeHost[] = []
   private counter = 0
 
-  constructor() {
+  static async create(): Promise<TheApp> {
+    const app = new TheApp()
+    app.host = await app.buildHost()
+    return app
+  }
+
+  private constructor() {
     this.db = openDatabase(join(this.userData, 'brobot2.sqlite'))
     applyMigrations(this.db, migrationsFolder)
     this.store = createSessionStore(this.db)
-    this.host = this.buildHost()
   }
 
   /** ⚑ A host over this app's ledger — a second one is a launch after a quit. */
-  buildHost(over: Partial<HostOptions> = {}): RuntimeHost {
-    const built = new RuntimeHost(fixtureHostDeps({
+  async buildHost(over: Partial<HostOptions> = {}): Promise<RuntimeHost> {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: this.store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -747,8 +752,8 @@ const aGate = (handle: FakeSessionHandle) => {
 describe('D-027 · what a ledger and the agents’ doors say of a turn of several', () => {
   let app: TheApp
 
-  beforeEach(() => {
-    app = new TheApp()
+  beforeEach(async () => {
+    app = await TheApp.create()
   })
 
   afterEach(async () => {
@@ -989,8 +994,8 @@ describe('D-027 · what a ledger and the agents’ doors say of a turn of severa
 describe('D-027 · the flush hands a turn of several over, and what the ledger keeps of it', () => {
   let app: TheApp
 
-  beforeEach(() => {
-    app = new TheApp()
+  beforeEach(async () => {
+    app = await TheApp.create()
   })
 
   afterEach(async () => {
@@ -1392,12 +1397,12 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
     /** ⚑ A Codex conversation that holds these messages when the app quits, and is resumed owing its lead. */
     const quitHoldingThenResume = async (messages: string[]): Promise<string> => {
       owed = false
-      app.host = app.buildHost({ readInstructions })
+      app.host = await app.buildHost({ readInstructions })
       const id = await app.busySession('codex')
       for (const text of messages) await app.queueNamed(id, text)
       await app.host.closeAll()
       owed = true
-      app.host = app.buildHost({ readInstructions })
+      app.host = await app.buildHost({ readInstructions })
       await app.host.resumeSession(id, app.window)
       await waitFor(
         () => app.echoes(id).length === 2,
@@ -1437,8 +1442,8 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
 describe('D-027 · the work a turn of several drives', () => {
   let app: TheApp
 
-  beforeEach(() => {
-    app = new TheApp()
+  beforeEach(async () => {
+    app = await TheApp.create()
   })
 
   afterEach(async () => {

@@ -14,12 +14,12 @@ const request = {
 describe('personal work joins existing queues and preserves its recorded ownership', () => {
   let world: AServiceWorld
   let host: RuntimeHost
-  beforeEach(() => {
+  beforeEach(async () => {
     world = aServiceWorld()
     world.anAgent('caller', 'normal')
     world.anAgent('worker', 'normal')
     world.anAgent('service-worker', 'service')
-    host = world.aHost()
+    host = await world.aHost()
   })
   afterEach(async () => {
     await world.cleanUp()

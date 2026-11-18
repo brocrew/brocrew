@@ -50,7 +50,7 @@ describe('a service queues the work it is given', () => {
     world.anAgent('browser-driver')
     world.anAgent('caller', 'nothing kept')
     world.anAgent('other-caller', 'nothing kept')
-    const host = world.aHost(opts)
+    const host = await world.aHost(opts)
     return {
       host,
       first: await world.aPersonOpens(host, 'caller'),
@@ -178,7 +178,7 @@ describe('a service queues the work it is given', () => {
       await host.closeAll()
 
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-      world.aHost()
+      await world.aHost()
       info.mockRestore()
       const restarted = world
         .ledger(one.owner)
@@ -202,7 +202,7 @@ describe('a service queues the work it is given', () => {
     it('where this app can’t tell it is the only one on its data', async () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost({ owned: false })
+      const host = await world.aHost({ owned: false })
       const caller = await world.aPersonOpens(host, 'caller')
       expect(refusedAs(await world.gives(host, caller, 'browser-driver'))).toBe('services-are-off')
     })
@@ -213,7 +213,7 @@ describe('a service queues the work it is given', () => {
       await host.closeAll()
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const next = world.aHost()
+      const next = await world.aHost()
       const caller = await world.aPersonOpens(next, 'caller')
       expect(refusedAs(await world.gives(next, caller, 'browser-driver'))).toBe(
         'its-kind-is-unknown',
@@ -226,7 +226,7 @@ describe('a service queues the work it is given', () => {
       world.anAgent('caller', 'nothing kept')
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = world.aHost()
+      const host = await world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const given = accepted(await world.gives(host, caller, 'browser-driver'))
       expect(world.store.parentOf(given.owner)).toBe(caller)
@@ -314,7 +314,7 @@ describe('a service queues the work it is given', () => {
         },
         world.clock++,
       )
-      const next = world.aHost()
+      const next = await world.aHost()
       const caller = await next.resumeSession(first, world.window, null)
       expect(
         refusedAs(
@@ -384,7 +384,7 @@ describe('a service queues the work it is given', () => {
         { type: 'replaced_by', sessionId: 'sess_new_helper' },
         world.clock++,
       )
-      const next = world.aHost()
+      const next = await world.aHost()
       const caller = await next.resumeSession(first, world.window, null)
       const root = world.store.rootOf(first)
       if (root === null) throw new Error('the caller owns no root')
@@ -480,7 +480,7 @@ describe('a service queues the work it is given', () => {
             .prepare(`UPDATE events SET payload = '{not json' WHERE session_id = ? AND type = ?`)
             .run('sess_helper_0', 'work_status_set')
         }
-        const next = world.aHost()
+        const next = await world.aHost()
         const caller = await next.resumeSession(first, world.window, null)
         const root = world.store.rootOf(first)
         if (root === null) throw new Error('the caller owns no root')
@@ -633,7 +633,7 @@ describe('a service queues the work it is given', () => {
         })
         const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
         try {
-          const next = world.aHost(hidden === 'its-ledger' ? { store: skipsTheHelper } : {})
+          const next = await world.aHost(hidden === 'its-ledger' ? { store: skipsTheHelper } : {})
           const caller = await next.resumeSession(first, world.window, null)
           const root = world.store.rootOf(first)
           if (root === null) throw new Error('the caller owns no root')
@@ -714,7 +714,7 @@ describe('a service queues the work it is given', () => {
         profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
       })
       world.anAgent('caller', 'nothing kept')
-      const host = world.aHost()
+      const host = await world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const refused = await world.gives(host, caller, 'browser-driver')
       expect(refusedAs(refused)).toBe('its-provider-is-not-chosen')
@@ -881,7 +881,7 @@ describe('a service queues the work it is given', () => {
   describe('a start that would make a second conversation under a service', () => {
     it('is refused at a person’s launcher', async () => {
       world.anAgent('browser-driver')
-      const host = world.aHost()
+      const host = await world.aHost()
       await expect(world.aPersonOpens(host, 'browser-driver')).rejects.toThrow(
         'Not started: it’s a service.',
       )
@@ -895,7 +895,7 @@ describe('a service queues the work it is given', () => {
       await host.closeAll()
       world.loseTheKept()
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const next = world.aHost()
+      const next = await world.aHost()
       await expect(world.aPersonOpens(next, 'browser-driver')).rejects.toThrow(
         'Not started: it’s a service.',
       )
@@ -1031,7 +1031,7 @@ describe('a service queues the work it is given', () => {
     }> => {
       const first = world.anAgent('svc-one', 'nothing kept')
       const second = world.anAgent('svc-two', 'nothing kept')
-      const before = world.aHost()
+      const before = await world.aHost()
       const one = await world.aPersonOpens(before, 'svc-one')
       const two = await world.aPersonOpens(before, 'svc-two')
       await before.closeAll()
@@ -1049,7 +1049,7 @@ describe('a service queues the work it is given', () => {
           },
         },
       })
-      const host = world.aHost()
+      const host = await world.aHost()
       await host.resumeSession(one, world.window, null)
       await host.resumeSession(two, world.window, null)
       return { host, one, two }
@@ -1079,7 +1079,7 @@ describe('a service queues the work it is given', () => {
       accepted(await world.gives(host, first, 'browser-driver', { title: 'Three' }))
       await host.closeAll()
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-      const next = world.aHost()
+      const next = await world.aHost()
       info.mockRestore()
       expect(next.pieceBoard(first).gave.map((row) => [row.title, row.queuedBehind])).toEqual([
         ['One', 0],
@@ -1098,7 +1098,7 @@ describe('a service queues the work it is given', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {}),
         vi.spyOn(console, 'warn').mockImplementation(() => {}),
       ]
-      const next = world.aHost()
+      const next = await world.aHost()
       for (const spy of quiet) spy.mockRestore()
       const restarted = world
         .ledger(given.owner)
@@ -1129,7 +1129,7 @@ describe('a service queues the work it is given', () => {
             : value
         },
       })
-      const host = world.aHost({ store: failing })
+      const host = await world.aHost({ store: failing })
       const caller = await world.aPersonOpens(host, 'caller')
       const before = world.conversationsRecorded()
       await expect(world.gives(host, caller, 'browser-driver')).rejects.toThrow()
@@ -1197,7 +1197,7 @@ describe('a service queues the work it is given', () => {
           },
         },
       })
-      const host = world.aHost()
+      const host = await world.aHost()
       expect(host.profileKindOf('lost-service')).toBe('unknown')
       const caller = await world.aPersonOpens(host, 'caller')
       const ordinary = accepted(await world.gives(host, caller, 'lost-service'))
@@ -1226,7 +1226,7 @@ describe('a service queues the work it is given', () => {
   it('a service is never given work in the services list’s file without its one conversation in it', async () => {
     const svc = world.anAgent('browser-driver')
     world.anAgent('caller', 'nothing kept')
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'caller')
     const given = accepted(await world.gives(host, caller, 'browser-driver'))
     const read = readProfileExecution(world.db)

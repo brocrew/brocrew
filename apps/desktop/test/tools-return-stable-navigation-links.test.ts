@@ -29,7 +29,7 @@ describe('tool results carry stable navigation targets', () => {
     world.db
       .prepare('UPDATE agent_identity SET display_name = ? WHERE id = ?')
       .run('Ada ] Newton)', identity)
-    host = world.aHost()
+    host = await world.aHost()
     caller = await world.aPersonOpens(host, 'parent')
     const given = await world.gives(host, caller, 'helper', { title })
     if (!given.ok) throw new Error('fictional give refused')

@@ -114,15 +114,24 @@ class TheApp {
   readonly handles: FakeSessionHandle[] = []
   readonly shape: TheShape = { signInMovedOn: false }
   readonly window = new RecordingSink(sinkOwnerId({ id: 1 }))
-  readonly host: RuntimeHost
+  host!: RuntimeHost
   private readonly issued = new FakeProviderSessions()
   private counter = 0
 
-  constructor() {
+  static async create(): Promise<TheApp> {
+    const app = new TheApp()
+    await app.initializeHost()
+    return app
+  }
+
+  private constructor() {
     this.db = openDatabase(join(this.userData, 'brobot2.sqlite'))
     applyMigrations(this.db, migrationsFolder)
     this.store = createSessionStore(this.db)
-    this.host = new RuntimeHost(fixtureHostDeps({
+  }
+
+  private async initializeHost(): Promise<void> {
+    this.host = await RuntimeHost.create(fixtureHostDeps({
       store: this.store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -227,8 +236,8 @@ class TheApp {
 describe('D-027 · what a take leaves behind is flushed again when the take started no turn', () => {
   let app: TheApp
 
-  beforeEach(() => {
-    app = new TheApp()
+  beforeEach(async () => {
+    app = await TheApp.create()
   })
 
   afterEach(async () => {

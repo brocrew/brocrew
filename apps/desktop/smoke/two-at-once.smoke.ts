@@ -120,7 +120,7 @@ it(
       return dir
     }
     let counter = 0
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,

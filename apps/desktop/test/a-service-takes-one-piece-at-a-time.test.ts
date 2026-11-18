@@ -213,7 +213,7 @@ describe('a service takes one piece at a time', () => {
       await closing
       expect(world.ledger(one.owner).some((row) => row.type === 'message_unqueued')).toBe(false)
       expect(stateOf(one.owner, one.piece)).toBe('waiting')
-      const next = world.aHost({ deferStartupUntilListPaint: deferred })
+      const next = await world.aHost({ deferStartupUntilListPaint: deferred })
       if (deferred) next.firstListPainted()
       await handedOver(one.owner, one.piece)
       for (const spy of quiet) spy.mockRestore()
@@ -267,7 +267,7 @@ describe('a service takes one piece at a time', () => {
     world.anAgent('browser-driver', 'service', 'codex')
     world.anAgent('caller', 'nothing kept')
     world.store.setDefaultApprovalMode('auto')
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'caller')
     const one = accepted(
       await world.gives(host, caller, 'browser-driver', { model: 'fake-codex-a', effort: 'high' }),
@@ -319,7 +319,7 @@ describe('a service takes one piece at a time', () => {
       world.anAgent('browser-driver', 'service', 'codex')
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost()
+      const host = await world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const one = accepted(
         await world.gives(host, caller, 'browser-driver', {
@@ -510,7 +510,7 @@ describe('a service takes one piece at a time', () => {
             .map((row) => row.type),
         ).not.toContain('message_queued')
         expect(stateOf(service, two.piece)).toBe('waiting')
-        const next = world.aHost({ deferStartupUntilListPaint: deferred })
+        const next = await world.aHost({ deferStartupUntilListPaint: deferred })
         if (deferred) next.firstListPainted()
         await handedOver(service, two.piece)
         for (const spy of quiet) spy.mockRestore()
@@ -628,7 +628,7 @@ describe('a service takes one piece at a time', () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost({ store: aStoreThatFails(fails) })
+      const host = await world.aHost({ store: aStoreThatFails(fails) })
       const caller = await world.aPersonOpens(host, 'caller')
       const one = accepted(
         await world.gives(host, caller, 'browser-driver', { brief: 'the first brief' }),
@@ -689,7 +689,7 @@ describe('a service takes one piece at a time', () => {
       world.anAgent('browser-driver')
       world.anAgent('caller', 'nothing kept')
       const fails: Fails = { when: nothing }
-      const host = world.aHost({ store: aStoreThatFails(fails) })
+      const host = await world.aHost({ store: aStoreThatFails(fails) })
       const caller = await world.aPersonOpens(host, 'caller')
       fails.when = (conversation, event) =>
         conversation !== caller && event.type === 'message_queued'
@@ -840,7 +840,7 @@ describe('a service takes one piece at a time', () => {
       async (deferred) => {
         const { service, pieces } = aQueueLeftBehind('nothing')
         const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-        const next = world.aHost({ deferStartupUntilListPaint: deferred })
+        const next = await world.aHost({ deferStartupUntilListPaint: deferred })
         if (deferred) next.firstListPainted()
         await handedOver(service, pieces[0] ?? '')
         info.mockRestore()
@@ -854,7 +854,7 @@ describe('a service takes one piece at a time', () => {
       async (deferred) => {
         const { service, pieces } = aQueueLeftBehind('for-its-next-start')
         const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-        const next = world.aHost({ deferStartupUntilListPaint: deferred })
+        const next = await world.aHost({ deferStartupUntilListPaint: deferred })
         if (deferred) next.firstListPainted()
         await handedOver(service, pieces[0] ?? '')
         info.mockRestore()
@@ -867,7 +867,7 @@ describe('a service takes one piece at a time', () => {
     it('hands a brief held for its start over in a turn of its own, apart from words held before it', async () => {
       const { service, pieces } = aQueueLeftBehind('after-a-note')
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-      world.aHost()
+      await world.aHost()
       await handedOver(service, pieces[0] ?? '')
       info.mockRestore()
       const turns = world.ledger(service).filter((row) => row.type === 'user_turn')
@@ -880,7 +880,7 @@ describe('a service takes one piece at a time', () => {
 
     it('launches nothing over a first launch cut before its provider named it, at this start or the next: the piece stalls, and its caller is told once', async () => {
       world.anAgent('caller', 'nothing kept')
-      const before = world.aHost()
+      const before = await world.aHost()
       const ran = await world.aPersonOpens(before, 'caller')
       await before.closeAll()
       const { service, pieces, caller } = aQueueLeftBehind('nothing', ran)
@@ -908,7 +908,7 @@ describe('a service takes one piece at a time', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {}),
         vi.spyOn(console, 'warn').mockImplementation(() => {}),
       ]
-      world.aHost()
+      await world.aHost()
       await vi.waitFor(() => {
         expect(piecesOf(service)[0]).toMatchObject({
           state: 'stalled',
@@ -923,7 +923,7 @@ describe('a service takes one piece at a time', () => {
       expect(stateOf(service, pieces[1] ?? '')).toBe('waiting')
 
       // The next start, after this one crashed: still nothing launched over it, and nothing said twice.
-      world.aHost()
+      await world.aHost()
       await new Promise((settle) => setTimeout(settle, 200))
       for (const spy of quiet) spy.mockRestore()
       expect(launchedAs()).toBe(lost)
@@ -947,7 +947,7 @@ describe('a service takes one piece at a time', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {}),
         vi.spyOn(console, 'warn').mockImplementation(() => {}),
       ]
-      world.aHost()
+      await world.aHost()
       await new Promise((settle) => setTimeout(settle, 100))
       for (const spy of quiet) spy.mockRestore()
       expect(handedOverIn(service)).toEqual([])
@@ -960,7 +960,7 @@ describe('a service takes one piece at a time', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {}),
         vi.spyOn(console, 'warn').mockImplementation(() => {}),
       ]
-      world.aHost()
+      await world.aHost()
       await vi.waitFor(() => {
         expect(piecesOf(service)[0]).toMatchObject({
           state: 'stalled',
@@ -980,7 +980,7 @@ describe('a service takes one piece at a time', () => {
       const twoCallers = async (): Promise<{ first: string; other: string }> => {
         world.anAgent('caller', 'nothing kept')
         world.anAgent('other-caller', 'nothing kept')
-        const before = world.aHost()
+        const before = await world.aHost()
         const first = await world.aPersonOpens(before, 'caller')
         const other = await world.aPersonOpens(before, 'other-caller')
         await before.closeAll()
@@ -997,8 +997,8 @@ describe('a service takes one piece at a time', () => {
                 ('report' in (row as object) || row.appNotice === 'a-work-wait-needs-attention')),
           ).length
       /** A start after a crash: a host with its own store, as the next launch has. */
-      const afterACrash = (): RuntimeHost =>
-        world.aHost({ store: createSessionStore(world.db, () => world.clock++) })
+      const afterACrash = async (): Promise<RuntimeHost> =>
+        await world.aHost({ store: createSessionStore(world.db, () => world.clock++) })
       /**
        * A person opens the callers again in `host`, as a giver hears of its stalled work once it
        * runs: with nothing else running in them, what they are told goes straight in.
@@ -1022,13 +1022,13 @@ describe('a service takes one piece at a time', () => {
         const { first, other } = await twoCallers()
         const { service, pieces, caller } = aQueueLeftBehind('nothing', first, other)
         await quietly(async () => {
-          world.aHost()
+          await world.aHost()
           await handedOver(service, pieces[0] ?? '')
           await vi.waitFor(() => {
             expect(told(caller)).toBe(1)
           })
           await new Promise((settle) => setTimeout(settle, 100))
-          await theyStart(afterACrash(), [caller, other])
+          await theyStart(await afterACrash(), [caller, other])
           await new Promise((settle) => setTimeout(settle, 200))
         })
         expect(handedOverIn(service)).toEqual([pieces[0]])
@@ -1059,7 +1059,7 @@ describe('a service takes one piece at a time', () => {
         const { first, other } = await twoCallers()
         const { service, pieces, caller } = aQueueLeftBehind('by-a-life-a-crash-cut', first, other)
         await quietly(async () => {
-          await theyStart(world.aHost(), [caller, other])
+          await theyStart(await world.aHost(), [caller, other])
           await vi.waitFor(() => {
             expect(piecesOf(service)[0]).toMatchObject({
               state: 'stalled',
@@ -1070,7 +1070,7 @@ describe('a service takes one piece at a time', () => {
             expect(told(caller)).toBe(1)
           })
           await new Promise((settle) => setTimeout(settle, 100))
-          await theyStart(afterACrash(), [caller, other])
+          await theyStart(await afterACrash(), [caller, other])
           await new Promise((settle) => setTimeout(settle, 200))
         })
         expect(handedOverIn(service)).toEqual([])
@@ -1084,7 +1084,7 @@ describe('a service takes one piece at a time', () => {
         const { first, other } = await twoCallers()
         const { service, pieces, caller } = aQueueLeftBehind('sent-before-its-turn', first, other)
         await quietly(async () => {
-          await theyStart(world.aHost(), [caller, other])
+          await theyStart(await world.aHost(), [caller, other])
           await vi.waitFor(() => {
             expect(stateOf(service, pieces[0] ?? '')).toBe('stalled')
           })
@@ -1092,7 +1092,7 @@ describe('a service takes one piece at a time', () => {
             expect(told(caller)).toBe(1)
           })
           await new Promise((settle) => setTimeout(settle, 100))
-          await theyStart(afterACrash(), [caller, other])
+          await theyStart(await afterACrash(), [caller, other])
           await new Promise((settle) => setTimeout(settle, 200))
         })
         expect(handedOverIn(service)).toEqual([pieces[0]])

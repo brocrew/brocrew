@@ -104,7 +104,7 @@ describe('a service is reached through the piece it is on', () => {
     world.anAgent('stranger', 'nothing kept')
     if (opts.ask !== true) world.store.setDefaultApprovalMode('auto')
     world.signInsChecked = opts.signInsChecked === true
-    const host = world.aHost({
+    const host = await world.aHost({
       ...(opts.interruptWaitMs === undefined ? {} : { interruptWaitMs: opts.interruptWaitMs }),
       ...(opts.deliveryWaitMs === undefined ? {} : { deliveryWaitMs: opts.deliveryWaitMs }),
     })
@@ -358,7 +358,7 @@ describe('a service is reached through the piece it is on', () => {
         { type: 'replaced_by', sessionId: standIn },
         world.clock++,
       )
-      const after = world.aHost()
+      const after = await world.aHost()
       const another = await world.aPersonOpens(after, 'caller')
       const starts = world.startedAs.filter((one) => one === 'browser-driver').length
       const theirs = await call(after, another, 'message_agent', {
@@ -671,7 +671,7 @@ describe('a service is reached through the piece it is on', () => {
       await host.closeAll()
       world.loseTheKept()
       const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const after = world.aHost()
+      const after = await world.aHost()
       await after.resumeSession(service, world.window)
       await after.send(service, 'how is it going?', world.window)
       await vi.waitFor(() => {
@@ -1927,7 +1927,7 @@ describe('a service is reached through the piece it is on', () => {
       }
       notStopped(host)
       await host.closeAll()
-      const off = world.aHost({ servicesOn: false })
+      const off = await world.aHost({ servicesOn: false })
       await off.resumeSession(caller, world.window)
       notStopped(off)
       expect(await off.takeBackForAPerson(one.label, world.window)).toEqual({
@@ -1948,7 +1948,7 @@ describe('a service is reached through the piece it is on', () => {
       }
       expect(stateOf(service, two.piece)).toBe('waiting')
       await host.closeAll()
-      const off = world.aHost({ servicesOn: false })
+      const off = await world.aHost({ servicesOn: false })
       expect(await off.takeBackForAPerson(one.label, world.window)).toEqual({
         ok: false,
         rail: 'not-a-piece-a-service-is-on',
@@ -1971,7 +1971,7 @@ describe('a service is reached through the piece it is on', () => {
       await host.closeAll()
       world.loseTheKept()
       const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const after = world.aHost()
+      const after = await world.aHost()
       expect(await after.takeBackForAPerson(one.label, world.window)).toEqual({
         ok: false,
         rail: 'not-a-piece-a-service-is-on',
@@ -2180,7 +2180,7 @@ describe('a service is reached through the piece it is on', () => {
       world.anAgent('boss', 'nothing kept')
       world.anAgent('caller', 'nothing kept')
       world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost(
+      const host = await world.aHost(
         opts.endingWaitMs === undefined ? {} : { endingWaitMs: opts.endingWaitMs },
       )
       const boss = await world.aPersonOpens(host, 'boss')
@@ -2640,7 +2640,7 @@ describe('a service is reached through the piece it is on', () => {
       await call(host, caller, 'withdraw_task', { piece: one.label })
       await handedOver(service, two.piece)
       await host.closeAll()
-      const after = world.aHost()
+      const after = await world.aHost()
       // Its next caller's words start it again, so it can pass the question on.
       const followed = await call(after, other, 'message_agent', {
         agent: service,

@@ -25,7 +25,7 @@ describe('normal parallel workers', () => {
       )
     ).sessionId
   const completed = async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await idleCaller(host)
     const given = await world.gives(host, caller, 'document-reader', { parallel: true })
     expect(given.ok).toBe(true)
@@ -48,7 +48,7 @@ describe('normal parallel workers', () => {
   }
 
   it('starts another worker for an idle process that still holds its first piece, keeping one profile', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await idleCaller(host)
     const first = await world.gives(host, caller, 'document-reader', { parallel: true })
     expect(first.ok).toBe(true)
@@ -70,7 +70,7 @@ describe('normal parallel workers', () => {
   })
 
   it('ordinary gives keep the primary before and after an extra, including after a host restart', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'review-lead')
     const first = await world.gives(host, caller, 'document-reader', { parallel: true })
     const second = await world.gives(host, caller, 'document-reader', { parallel: true })
@@ -79,7 +79,7 @@ describe('normal parallel workers', () => {
     const ordinary = await world.gives(host, caller, 'document-reader')
     expect(ordinary).toMatchObject({ ok: true, owner: first.owner })
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     const again = await world.gives(next, caller, 'document-reader')
     expect(again).toMatchObject({ ok: true, owner: first.owner })
@@ -94,7 +94,7 @@ describe('normal parallel workers', () => {
   })
 
   it('keeps two giver pools separate even when their profiles and folders match', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const firstCaller = await world.aPersonOpens(host, 'review-lead')
     const otherCaller = await world.aPersonOpens(host, 'review-lead')
     const first = await world.gives(host, firstCaller, 'document-reader', { parallel: true })
@@ -182,7 +182,7 @@ describe('normal parallel workers', () => {
   })
 
   it('a delivery awaiting confirmation reserves its worker before another parallel give', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await idleCaller(host)
     let confirm!: () => void
     world.sendsSettle = new Promise<void>((resolve) => {
@@ -220,7 +220,7 @@ describe('normal parallel workers', () => {
   })
 
   it('allocates distinct workers before two same-tick starts can arrive', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'review-lead')
     let letStartsFinish!: () => void
     world.startsWait = new Promise<void>((resolve) => {
@@ -247,7 +247,7 @@ describe('normal parallel workers', () => {
 
   it('does not give a service parallel work or accept a malformed flag', async () => {
     world.anAgent('calendar-service')
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'review-lead')
     const rowsBefore = world.conversationsRecorded()
     expect(await world.gives(host, caller, 'calendar-service', { parallel: true })).toMatchObject({
@@ -266,7 +266,7 @@ describe('normal parallel workers', () => {
   })
 
   it('an uncertain native handover remains held across a restart and is never replayed', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await idleCaller(host)
     world.sendReturnsError = true
     await expect(world.gives(host, caller, 'document-reader', { parallel: true })).rejects.toThrow()
@@ -279,7 +279,7 @@ describe('normal parallel workers', () => {
     expect(world.store.workById(held.piece)).toBeNull()
     world.sendReturnsError = false
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     expect(world.sent).toHaveLength(1)
     const given = await world.gives(next, caller, 'document-reader', { parallel: true })
@@ -291,7 +291,7 @@ describe('normal parallel workers', () => {
   })
 
   it('a failed birth closes its native handle without sending a brief, then retries the never-born primary', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await idleCaller(host)
     world.db.exec(
       "CREATE TEMP TRIGGER refuse_worker_birth BEFORE INSERT ON events WHEN NEW.type = 'worker_registered' BEGIN SELECT RAISE(ABORT, 'fictional birth fault'); END",
@@ -309,7 +309,7 @@ describe('normal parallel workers', () => {
   })
 
   it('a failed durable reservation launches and sends nothing', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = await world.aPersonOpens(host, 'review-lead')
     world.writesFail = 'all'
     const before = world.startedAs.length

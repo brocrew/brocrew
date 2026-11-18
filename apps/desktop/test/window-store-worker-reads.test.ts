@@ -301,7 +301,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     expect(original).toHaveBeenCalledOnce()
   })
 
-  function hostWith(
+  async function hostWith(
     reader?: WindowStoreReader,
     guarded = false,
     extra: Partial<RuntimeHostDeps> = {},
@@ -320,7 +320,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
           }),
         }
       : store
-    const host = aLibraryHost(directory, {
+    const host = await aLibraryHost(directory, {
       store: writer,
       windowReader: reader,
       limitsWriterStamp: limitsWriterSampler(db, () => true),
@@ -369,7 +369,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     const leave = joinLiveHosts({ ledger: store, workInFlight: () => ['alpha'] })
     const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
     try {
-      const { host } = hostWith({ read, close: async () => {} }, false, {
+      const { host } = await hostWith({ read, close: async () => {} }, false, {
         readInstructions: () => ({
           firstTurnLead: 'fictional conversation lead',
           systemHint: undefined,
@@ -398,8 +398,8 @@ describe('canonical window worker folds and independent live-store reads', () =>
   })
 
   it('the actual question IPC composes the same answer without either writer fold', async () => {
-    const directHost = hostWith().host
-    const { host, writer } = hostWith(
+    const directHost = (await hostWith()).host
+    const { host, writer } = await hostWith(
       {
         read: async (query) => engine.read(query),
         close: async () => {},
@@ -416,7 +416,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   it('retries a changed writer and never composes stale routing answers', async () => {
     let calls = 0
-    const { host } = hostWith(
+    const { host } = await hostWith(
       {
         read: async (query: WindowReadQuery) => {
           const answer = engine.read(query)
@@ -441,7 +441,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       row('beta', 'thinking', { type: 'thinking', phase: 'delta', text: 'fictional stream' })
       return answer
     })
-    const { host, writer } = hostWith({ read, close: async () => {} }, true)
+    const { host, writer } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toHaveLength(1)
     expect(read).toHaveBeenCalledOnce()
@@ -453,7 +453,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     'an unsampled writer refuses forty %s reads without composing on main',
     async (kind) => {
       const read = vi.fn(async (input: WindowReadQuery) => engine.read(input))
-      const { host } = hostWith({ read, close: async () => {} }, true, {
+      const { host } = await hostWith({ read, close: async () => {} }, true, {
         windowWriterStamp: undefined,
         limitsWriterStamp: () => null,
       })
@@ -476,7 +476,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
   )
 
   it('a workspace reading that came up short is said once, and read again with nothing moved', async () => {
-    const { host } = hostWith()
+    const { host } = await hostWith()
     anotherQuestion()
     host.readWorkspace()
     // A row the queue reads, written through the store's own door, moves the reading's version.
@@ -509,7 +509,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
         row('alpha', 'request_resolved', { type: 'request_resolved', id: 'second' })
       return answer
     })
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     const answer = vi.fn(() => host.questionsForAPerson())
     expect((await host.readForWindow(answer)).rows).toHaveLength(1)
@@ -525,7 +525,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       row('alpha', 'request_escalated', { type: 'request_escalated', requestId: 'second' })
       return answer
     })
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     const queue = await host.personsQueue()
     if ('refused' in queue) throw new Error(queue.refused)
@@ -538,7 +538,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       answer: WindowReadResult
       finish: (answer: WindowReadResult) => void
     }[] = []
-    const { host } = hostWith(
+    const { host } = await hostWith(
       {
         read: (query) =>
           new Promise((finish) => {
@@ -574,7 +574,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   it('fifty sequential window looks reuse one stamped routing snapshot and refresh after a write', async () => {
     const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     const first = await host.readForWindow(() => host.questionsForAPerson())
     expect(first.rows).toHaveLength(1)
@@ -594,7 +594,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
   it('drops a retained snapshot after an external same-ordinal rewrite', async () => {
     const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toHaveLength(1)
     const other = openDatabase(join(directory, 'fictional.sqlite'))
@@ -615,7 +615,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     let clock = 1_000_000
     const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
     read.mockRejectedValueOnce(new WindowReadUnavailable('failed'))
-    const { host } = hostWith({ read, close: async () => {} }, false, { now: () => clock })
+    const { host } = await hostWith({ read, close: async () => {} }, false, { now: () => clock })
     anotherQuestion()
     await expect(host.readForWindow(() => host.questionsForAPerson())).rejects.toThrow(
       WindowReadUnavailable,
@@ -635,7 +635,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
   it('a failed read is retried at once when the writer moves', async () => {
     const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
     read.mockRejectedValueOnce(new WindowReadUnavailable('failed'))
-    const { host } = hostWith({ read, close: async () => {} })
+    const { host } = await hostWith({ read, close: async () => {} })
     anotherQuestion()
     await expect(host.readForWindow(() => host.questionsForAPerson())).rejects.toThrow(
       WindowReadUnavailable,
@@ -656,7 +656,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
           finish = resolve
         }),
     )
-    const { host } = hostWith({ read, close: async () => {} }, true)
+    const { host } = await hostWith({ read, close: async () => {} }, true)
     anotherQuestion()
     const first = host.readForWindow(() => host.questionsForAPerson())
     const second = host.readForWindow(() => host.questionsForAPerson())
@@ -671,7 +671,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
   it('composes and stamps the answer in the same continuation that validates its snapshot', async () => {
     let finish!: (answer: WindowReadResult) => void
     let pinned!: WindowReadResult
-    const { host } = hostWith(
+    const { host } = await hostWith(
       {
         read: (query) =>
           new Promise((resolve) => {
@@ -710,7 +710,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
             finish = resolve
           }),
       )
-      const { host } = hostWith({ read, close: async () => {} })
+      const { host } = await hostWith({ read, close: async () => {} })
       const expected = host[kind]()
       const callers = Array.from({ length: WINDOW_READ_BOUNDS.callers }, () =>
         host.readForWindow(() => host.questionsForAPerson()),
@@ -736,7 +736,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
           finish = resolve
         }),
     )
-    const { host } = hostWith({ read, close: async () => {} })
+    const { host } = await hostWith({ read, close: async () => {} })
     anotherQuestion()
     const callers = Array.from({ length: WINDOW_READ_BOUNDS.callers }, () =>
       host.readForWindow(() => host.questionsForAPerson()),
@@ -765,7 +765,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
           reject = failed
         }),
     )
-    const { host } = hostWith({ read, close: async () => {} })
+    const { host } = await hostWith({ read, close: async () => {} })
     anotherQuestion()
     const callers = Array.from({ length: WINDOW_READ_BOUNDS.callers }, () =>
       host.readForWindow(() => host.questionsForAPerson()),
@@ -816,7 +816,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     }
 
     it('a worker failure is reported without composing on main', async () => {
-      const { host } = hostWith(aReaderWhoseWorker('fails'), true)
+      const { host } = await hostWith(aReaderWhoseWorker('fails'), true)
       const answer = vi.fn(() => host.questionsForAPerson())
       await expect(host.readForWindow(answer)).rejects.toThrow(WindowReadUnavailable)
       expect(answer).not.toHaveBeenCalled()
@@ -824,7 +824,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     })
 
     it('a gone worker and exhausted lifetime report errors without composing on main', async () => {
-      const { host } = hostWith(new WindowReaderLifetime(() => aReaderWhoseWorker('exits')), true)
+      const { host } = await hostWith(new WindowReaderLifetime(() => aReaderWhoseWorker('exits')), true)
       const answer = vi.fn(() => host.questionsForAPerson())
       for (let one = 0; one < 3; one++)
         await expect(host.readForWindow(answer)).rejects.toThrow(WindowReadUnavailable)
@@ -833,7 +833,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     })
 
     it('a read the app’s close cuts off is refused, and not read on the main thread', async () => {
-      const { host } = hostWith(aReaderWhoseWorker('holds'))
+      const { host } = await hostWith(aReaderWhoseWorker('holds'))
       const answer = vi.fn(() => host.questionsForAPerson())
       const asked = host.readForWindow(answer)
       const settled = asked.then(
@@ -850,9 +850,9 @@ describe('canonical window worker folds and independent live-store reads', () =>
 
     it('a thread’s leads are never read on the main thread: a miss leaves them unread', async () => {
       /** What the host says a Codex thread holds, through the reader both its callers use. */
-      const leadsOf = (reader: WindowStoreReader): Promise<unknown> =>
+      const leadsOf = async (reader: WindowStoreReader): Promise<unknown> =>
         (
-          hostWith(reader).host as unknown as {
+          (await hostWith(reader)).host as unknown as {
             theLeadsItsThreadHolds(
               sessionId: string,
               provider: 'codex',
@@ -897,7 +897,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
         const read = vi.fn(async (): Promise<WindowReadResult> => {
           throw new WindowReadUnavailable()
         })
-        const { host } = hostWith({ read, close: async () => {} }, true)
+        const { host } = await hostWith({ read, close: async () => {} }, true)
         await expect(executeRuntimeCommand(host, sink, { kind })).rejects.toThrow(
           WindowReadUnavailable,
         )
@@ -914,11 +914,11 @@ describe('canonical window worker folds and independent live-store reads', () =>
     }
 
     it('a forest reading and its page are the worker’s, and read as a host with no worker reads them', async () => {
-      const { host } = hostWith({
+      const { host } = await hostWith({
         read: async (asked) => engine.read(asked),
         close: async () => {},
       })
-      const { host: direct } = hostWith()
+      const { host: direct } = await hostWith()
       const reading = await host.forestReading(workspace)
       expect([...reading.members.admitted].sort()).toEqual(['alpha', 'beta'])
       expect(unclocked(reading)).toEqual(unclocked(await direct.forestReading(workspace)))
@@ -933,7 +933,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       const read = vi.fn(async (): Promise<WindowReadResult> => {
         throw new WindowReadUnavailable()
       })
-      const { host } = hostWith({ read, close: async () => {} })
+      const { host } = await hostWith({ read, close: async () => {} })
       const listed = vi.spyOn(store, 'forestListing')
       const folded = vi.spyOn(store, 'forestNodesOf')
       await expect(
@@ -952,7 +952,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     })
 
     it('an answer that fails on the worker’s snapshot is refused, and not read again here', async () => {
-      const { host } = hostWith({
+      const { host } = await hostWith({
         read: async (query) => engine.read(query),
         close: async () => {},
       })

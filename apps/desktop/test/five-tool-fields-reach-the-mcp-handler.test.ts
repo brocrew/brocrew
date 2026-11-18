@@ -59,7 +59,7 @@ describe('five more tools answer field failures through Claude MCP', () => {
     world = aServiceWorld()
     world.anAgent('parent', 'normal')
     world.anAgent('worker', 'normal')
-    host = world.aHost()
+    host = await world.aHost()
     caller = await world.aPersonOpens(host, 'parent')
     const given = await world.gives(host, caller, 'worker')
     if (!given.ok) throw new Error('fictional work refused')

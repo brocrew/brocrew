@@ -17,7 +17,7 @@ describe('complete worker metadata on conversation readings', () => {
   })
 
   async function twoWorkers() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = (
       await host.createSession(
         {
@@ -44,7 +44,7 @@ describe('complete worker metadata on conversation readings', () => {
   async function actualReplacement() {
     const seed = await twoWorkers()
     world.resumesAreGoneFor = 'document-reader'
-    const host = world.aHost()
+    const host = await world.aHost()
     await host.reopenForAPerson(seed.caller, world.window, null)
     const sent = await host.messageAgentNow(
       seed.extra,
@@ -166,7 +166,7 @@ describe('complete worker metadata on conversation readings', () => {
 
   it('[C01] complete unchanged workers retain their number and birth identity after restart without worker reads', async () => {
     const seed = await twoWorkers()
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     await cachedOnly(async () => {
       await allReadings(
         restarted,
@@ -184,7 +184,7 @@ describe('complete worker metadata on conversation readings', () => {
     const binding = expected(seed.caller, 2, seed.extra)
     await cachedOnly(() => allReadings(seed.host, seed.caller, seed.current, binding))
     await seed.host.closeAll()
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     expect(world.store.workerInItsPlace(seed.extra)).toBe(seed.current)
     await cachedOnly(() => allReadings(restarted, seed.caller, seed.current, binding))
     oneProfile()
@@ -195,7 +195,7 @@ describe('complete worker metadata on conversation readings', () => {
     appendReplacement(seed.extra, 'missing-terminal')
     expect(world.store.recordedOne('missing-terminal')).toBeNull()
     expect(() => world.store.workerInItsPlace(seed.extra)).toThrow('target is missing')
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     await cachedOnly(() => allReadings(restarted, seed.caller, seed.extra))
     oneProfile()
   })
@@ -209,7 +209,7 @@ describe('complete worker metadata on conversation readings', () => {
       )
       .run('{', seed.extra, position.generation, position.ordinal)
     expect(() => world.store.workerInItsPlace(seed.extra)).toThrow('unreadable')
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     await cachedOnly(() => allReadings(restarted, seed.caller, seed.extra))
     oneProfile()
   })
@@ -220,7 +220,7 @@ describe('complete worker metadata on conversation readings', () => {
     appendReplacement(seed.extra, seed.current)
     expect(world.store.recordedOne(seed.current)).not.toBeNull()
     expect(() => world.store.workerInItsPlace(seed.extra)).toThrow('ambiguous')
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     await cachedOnly(() => allReadings(restarted, seed.caller, seed.current))
     oneProfile()
   })
@@ -231,7 +231,7 @@ describe('complete worker metadata on conversation readings', () => {
       throw new Error('fictional complete terminal read failed')
     })
     try {
-      const restarted = world.aHost()
+      const restarted = await world.aHost()
       await cachedOnly(async () => {
         await allReadings(restarted, seed.caller, seed.primary)
         await allReadings(restarted, seed.caller, seed.extra)

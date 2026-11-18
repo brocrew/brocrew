@@ -24,7 +24,7 @@ describe('tool refusals name their limits and fields without keeping caller text
     world = aServiceWorld()
     world.anAgent('caller', 'normal')
     world.anAgent('worker', 'normal')
-    host = world.aHost()
+    host = await world.aHost()
     caller = await world.aPersonOpens(host, 'caller')
     const given = await world.gives(host, caller, 'worker')
     if (!given.ok) throw new Error('fictional give failed')

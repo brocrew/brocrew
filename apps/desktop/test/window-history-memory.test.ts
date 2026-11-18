@@ -91,7 +91,7 @@ it('lists a large fictional workspace with resolved question history at the prod
   worker.on('error', (error) =>
     console.log('Window history worker error', error.name, error.message),
   )
-  const { host, onMain } = windowMemoryHost(directory, db, store, worker)
+  const { host, onMain } = await windowMemoryHost(directory, db, store, worker)
   const sink = {
     ownerId: 'fictional-window',
     alive: true,

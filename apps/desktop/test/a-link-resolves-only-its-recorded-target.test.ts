@@ -28,7 +28,7 @@ describe('a link resolves only its recorded target', () => {
     world = aServiceWorld()
     world.anAgent('planner', 'normal')
     world.anAgent('service')
-    host = world.aHost()
+    host = await world.aHost()
     conversation = await world.aPersonOpens(host, 'planner')
     await host.send(conversation, 'Plan the fictional trip.', world.window)
   })

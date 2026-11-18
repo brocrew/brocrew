@@ -136,8 +136,8 @@ function deafCodexShim(root: string, binary: string): string {
   return shim
 }
 
-function hostWith(userData: string, codex: string): RuntimeHost {
-  return new RuntimeHost(fixtureHostDeps({
+async function hostWith(userData: string, codex: string): Promise<RuntimeHost> {
+  return await RuntimeHost.create(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -223,8 +223,8 @@ it(
         // A fresh userData per trial, so a held gate from the previous one cannot be mistaken for
         // this one's — the boot gate is keyed by the home's real path.
         const userData = join(root, `check-${trial}`)
-        const stuck = hostWith(userData, deaf)
-        const normal = hostWith(userData, binary)
+        const stuck = await hostWith(userData, deaf)
+        const normal = await hostWith(userData, binary)
 
         const t0 = Date.now()
         const checking = stuck.checkProviderAuth('codex', 'default')
@@ -266,8 +266,8 @@ it(
 
       for (let trial = 0; trial < TRIALS; trial++) {
         const userData = join(root, `signin-${trial}`)
-        const stuck = hostWith(userData, deaf)
-        const normal = hostWith(userData, binary)
+        const stuck = await hostWith(userData, deaf)
+        const normal = await hostWith(userData, binary)
 
         const t0 = Date.now()
         // ⚠️ Not awaited: before the fix this promise NEVER settles, which is the defect. The
@@ -323,7 +323,7 @@ it(
           // child after the quit" passes for a run in which the shim never spawned anything at all
           // — and the A/B sections below prove that about a DIFFERENT directory, which is adjacent
           // evidence rather than this trial's. The same gesture, before any quit, must spawn.
-          const control = hostWith(userData, deaf)
+          const control = await hostWith(userData, deaf)
           const controlAsking = control.checkProviderAuth('codex', 'default')
           controlAsking.catch(() => {})
           await settle(SPAWN_SETTLE_MS)
@@ -334,7 +334,7 @@ it(
           await controlAsking
           await settle(300)
 
-          const host = hostWith(userData, deaf)
+          const host = await hostWith(userData, deaf)
           // The quit and the command are genuinely concurrent — the IPC handler stays callable
           // while `before-quit` is deferred, which is how a queued renderer command lands here.
           const quitting = host.closeAll()
@@ -354,7 +354,7 @@ it(
         // ── H2 · the gesture already in flight when the quit lands ────────────────────────────
         {
           const userData = join(root, `mid-${trial}`)
-          const host = hostWith(userData, deaf)
+          const host = await hostWith(userData, deaf)
           const signing = host.signInProvider('codex', 'default')
           signing.catch(() => {})
           await settle(SPAWN_SETTLE_MS)

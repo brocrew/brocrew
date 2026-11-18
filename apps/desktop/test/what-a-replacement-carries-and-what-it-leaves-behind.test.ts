@@ -44,8 +44,8 @@ describe('what a replacement carries, and what it leaves behind', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (Host: typeof ProductRuntimeHost = RuntimeHost): RuntimeHost => {
-    const built = new Host(fixtureHostDeps({
+  const buildHost = async (Host: Pick<typeof ProductRuntimeHost, 'create'> = RuntimeHost): Promise<RuntimeHost> => {
+    const built = await Host.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -60,7 +60,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-replace-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-replace-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -70,7 +70,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -148,7 +148,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
 
   it('a successful automatic holder reminder precedes a lost-thread replacement that preserves its facts', async () => {
     await host.closeAll()
-    host = buildHost(ProductRuntimeHost)
+    host = await buildHost(ProductRuntimeHost)
     await host.close(await personOpens('worker'), window)
     const pm = await personOpens('pm')
     const given = await callOn(pm, 'give_work', {

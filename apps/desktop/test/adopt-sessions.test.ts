@@ -171,9 +171,9 @@ function writeCodexThreads(
 
 const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
-function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
   let counter = 0
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: discoverEverything,
     // The real reader, over the fixtures this suite writes — archiving and import are part of
@@ -236,7 +236,7 @@ describe('adopting existing sessions', () => {
     let reached!: () => void
     const entered = new Promise<void>((resolve) => { reached = resolve })
     const find = vi.spyOn(store, 'findByProviderRef')
-    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    const host = await buildHost({ discoverSessions: async () => { reached(); return pending } })
     host.stopSweeping()
     find.mockClear()
     const answer = host.adoptSessions()
@@ -267,7 +267,7 @@ describe('adopting existing sessions', () => {
     const pending = new Promise<Discovery>((resolve) => { acknowledge = resolve })
     let reached!: () => void
     const entered = new Promise<void>((resolve) => { reached = resolve })
-    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    const host = await buildHost({ discoverSessions: async () => { reached(); return pending } })
     host.stopSweeping()
     const answer = host.adoptSessions()
     try {
@@ -290,7 +290,7 @@ describe('adopting existing sessions', () => {
     const pending = new Promise<Discovery>((resolve) => { acknowledge = resolve })
     let reached!: () => void
     const entered = new Promise<void>((resolve) => { reached = resolve })
-    const host = buildHost({ discoverSessions: async () => { reached(); return pending } })
+    const host = await buildHost({ discoverSessions: async () => { reached(); return pending } })
     const answer = host.adoptSessions()
     let close: Promise<void> | undefined
     try {
@@ -313,7 +313,7 @@ describe('adopting existing sessions', () => {
 
   it('preserves discovery rejection without recording a successful empty scan', async () => {
     const failure = new Error('fictional discovery failed')
-    const host = buildHost({ discoverSessions: async () => { throw failure } })
+    const host = await buildHost({ discoverSessions: async () => { throw failure } })
     try {
       await expect(host.adoptSessions()).rejects.toBe(failure)
       expect(store.recorded()).toEqual([])
@@ -328,7 +328,7 @@ describe('adopting existing sessions', () => {
     const cwd = '/Users/me/Library/Application Support/@brobot2/desktop/scratch/sess_1'
     writeClaudeTranscript('default', 'claude-session-1', cwd, { mtimeMs: 1_700_000_000_000 })
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report).toMatchObject({ found: 1, adopted: 1, alreadyKnown: 0, skipped: [] })
     const [session] = store.resumable()
@@ -349,7 +349,7 @@ describe('adopting existing sessions', () => {
       },
     ])
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report).toMatchObject({ found: 1, adopted: 1 })
     const [session] = store.resumable()
@@ -380,7 +380,7 @@ describe('adopting existing sessions', () => {
       },
     ])
 
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const rows = store.resumable()
     const child = rows.find((session) => session.ref.sessionId === 'child-thread')
     const parent = rows.find((session) => session.ref.sessionId === 'parent-thread')
@@ -415,7 +415,7 @@ describe('adopting existing sessions', () => {
         source: JSON.stringify({ subagent: { thread_spawn: { parent_thread_id: 'parent-2' } } }),
       },
     ])
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     const rows = host.resumableSessions()
     const child = rows.find((row) => row.ref.sessionId === 'child-2')
@@ -445,7 +445,7 @@ describe('adopting existing sessions', () => {
         source: JSON.stringify({ subagent: { thread_spawn: { parent_thread_id: 'parent-3' } } }),
       },
     ])
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     const idOf = (thread: string) =>
       store.resumable().find((row) => row.ref.sessionId === thread)!.sessionId
@@ -470,14 +470,14 @@ describe('adopting existing sessions', () => {
     // made the home the memory boundary, and an adopted session has to land back in its own.
     writeClaudeTranscript('work', 'claude-in-work', '/tmp/work-project')
 
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     expect(store.resumable()[0]?.profileId).toBe('work')
   })
 
   it('adopts what it finds once, however many times it is asked', async () => {
     writeClaudeTranscript('default', 'claude-session-1', '/tmp/one')
     writeCodexThreads('default', [{ id: 'codex-thread-1', cwd: '/tmp/two' }])
-    const host = buildHost()
+    const host = await buildHost()
 
     expect(await host.adoptSessions()).toMatchObject({ found: 2, adopted: 2, alreadyKnown: 0 })
     expect(await host.adoptSessions()).toMatchObject({ found: 2, adopted: 0, alreadyKnown: 2 })
@@ -488,7 +488,7 @@ describe('adopting existing sessions', () => {
   it('does not adopt a session this app already started itself', async () => {
     // The row already exists with the same provider ref; adopting again would offer the same
     // conversation twice, and the second row would have no ledger behind it.
-    const host = buildHost()
+    const host = await buildHost()
     const created = await host.createSession(
       { provider: 'claude', cwd: '/tmp/live' },
       new NullSink(),
@@ -509,7 +509,7 @@ describe('adopting existing sessions', () => {
       dirName: '-tmp-somewhere-else',
     })
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report).toMatchObject({ found: 0, adopted: 0 })
     expect(report.skipped).toHaveLength(1)
@@ -523,7 +523,7 @@ describe('adopting existing sessions', () => {
       dirName: claudeProjectDirName('/tmp/whatever'),
     })
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report.skipped[0]?.reason).toContain('no record in it names a working directory')
     expect(store.resumable()).toEqual([])
@@ -536,7 +536,7 @@ describe('adopting existing sessions', () => {
       { id: 'keeper', cwd: '/tmp/c' },
     ])
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report.adopted).toBe(1)
     expect(store.resumable()[0]?.ref.sessionId).toBe('keeper')
@@ -555,7 +555,7 @@ describe('adopting existing sessions', () => {
     // Claude names a session only on its first turn, so between `createSession` and that name
     // arriving the row has no ref while the transcript is already on disk. A scan in that
     // window used to see an orphan and record a second pointer to the live conversation.
-    const host = buildHost({
+    const host = await buildHost({
       // A runtime that never announces a ref, which is exactly that window held open.
       createRuntime: (provider) => {
         const runtime = new FakeRuntime(provider)
@@ -599,7 +599,7 @@ describe('adopting existing sessions', () => {
     const path = writeClaudeTranscript('default', 'touched-later', '/tmp/touched', {
       mtimeMs: 1_700_000_000_000,
     })
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     expect(store.resumable()[0]?.updatedAt).toBe(1_700_000_000_000)
 
@@ -611,7 +611,7 @@ describe('adopting existing sessions', () => {
 
   it('records when the conversation began, from the provider rather than from the clock', async () => {
     writeCodexThreads('default', [{ id: 'aged', cwd: '/tmp/aged', updatedAt: 1_700_000_002_000 }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const row = db
       .prepare('SELECT created_at, updated_at, adopted_at FROM provider_session')
       .get() as { created_at: number; updated_at: number; adopted_at: number }
@@ -631,7 +631,7 @@ describe('adopting existing sessions', () => {
       records: [padding, { type: 'user', sessionId: 'multi-byte', cwd }],
     })
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report).toMatchObject({ found: 1, adopted: 1 })
     expect(store.resumable()[0]?.cwd).toBe(cwd)
@@ -665,7 +665,7 @@ describe('adopting existing sessions', () => {
     mkdirSync(projectDir, { recursive: true })
     writeFileSync(join(projectDir, 'binary.jsonl'), 'x'.repeat(3 * 1024 * 1024))
 
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report.adopted).toBe(0)
     expect(report.skipped[0]?.reason).toContain('no record in it names a working directory')
@@ -688,12 +688,12 @@ describe('adopting existing sessions', () => {
     // The point of the pointer: `resume` must reattach to the provider conversation, using the
     // ref manufactured from the files and the home of the profile it was found in.
     writeClaudeTranscript('work', 'adopted-and-resumed', '/tmp/adopted')
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     const [row] = store.resumable()
 
     const resumedWith: { ref: string; home: string }[] = []
-    const resuming = buildHost({
+    const resuming = await buildHost({
       createRuntime: (provider) => {
         const runtime = new FakeRuntime(provider)
         return {
@@ -762,16 +762,16 @@ describe('adopting existing sessions', () => {
      * stream each launch hands its CLI (727: read to learn what the ledger held when the CLI could
      * first read anything).
      */
-    function claudeHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): {
+    async function claudeHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}): Promise<{
       host: RuntimeHost
       query: ScriptedQuery
       launched: Options[]
       prompts: AsyncIterable<unknown>[]
-    } {
+    }> {
       const query = new ScriptedQuery()
       const launched: Options[] = []
       const prompts: AsyncIterable<unknown>[] = []
-      const host = buildHost({
+      const host = await buildHost({
         createRuntime: () =>
           new ClaudeRuntime((params) => {
             launched.push(params.options)
@@ -799,7 +799,7 @@ describe('adopting existing sessions', () => {
     ]
 
     it('a launch closed before its first init is listed ONCE, and its row names its transcript', async () => {
-      const { host, query, launched } = claudeHost()
+      const { host, query, launched } = await claudeHost()
       const window = new APersonsWindow()
       const created = await host.createSession({ provider: 'claude' }, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
@@ -839,7 +839,7 @@ describe('adopting existing sessions', () => {
       // ⚑ The `722` review: the scan's live-set had the ref (still `null` before init) and the cwd
       // as it was typed. The CLI records the folder it RESOLVED — a `/tmp` or symlinked one as its
       // real path — so neither key matched and the scan adopted the live launch's transcript.
-      const { host, query, launched } = claudeHost()
+      const { host, query, launched } = await claudeHost()
       const window = new APersonsWindow()
       const created = await host.createSession({ provider: 'claude' }, window)
       await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
@@ -873,7 +873,7 @@ describe('adopting existing sessions', () => {
       // transcript under its id, so a reopen would find nothing (011 stands) — and a conversation a
       // person made in the same home and folder is adopted as it always was: what R79 refuses is THIS
       // app's own launch, by its id, never a folder or a home.
-      const { host, query } = claudeHost()
+      const { host, query } = await claudeHost()
       const window = new APersonsWindow()
       const created = await host.createSession({ provider: 'claude' }, window)
       const { cwd, profile_id } = rowOf(created.sessionId)
@@ -900,7 +900,7 @@ describe('adopting existing sessions', () => {
         // ⛔ The CLI writes nothing until a message reaches it (`722`'s probe, never-sent arm), so
         // the moment that matters is the first read of the message stream — and the row must
         // already name the id this launch asked for.
-        const { host, query, launched, prompts } = claudeHost()
+        const { host, query, launched, prompts } = await claudeHost()
         const window = new APersonsWindow()
         const created = await host.createSession({ provider: 'claude' }, window)
         const launchedAs = launched[0]?.sessionId
@@ -918,7 +918,7 @@ describe('adopting existing sessions', () => {
       })
 
       it('🔴 the app KILLED after the CLI wrote: the next launch’s scan knows the transcript as that row’s, and the row can be reopened', async () => {
-        const before = claudeHost()
+        const before = await claudeHost()
         const window = new APersonsWindow()
         const created = await before.host.createSession({ provider: 'claude' }, window)
         await before.host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
@@ -936,7 +936,7 @@ describe('adopting existing sessions', () => {
         // nothing of the old host's is shared but the rows on disk.
         before.query.end()
         let restarted = 0
-        const after = claudeHost({
+        const after = await claudeHost({
           store: createSessionStore(db),
           newSessionId: () => `sess_after_the_kill_${++restarted}`,
         })
@@ -964,7 +964,7 @@ describe('adopting existing sessions', () => {
       })
 
       it('⚑ a conversation whose ref has MOVED ON (a `/clear`) keeps it — its first transcript is its own, never renamed and never adopted', async () => {
-        const { host, query, launched } = claudeHost()
+        const { host, query, launched } = await claudeHost()
         const window = new APersonsWindow()
         const created = await host.createSession({ provider: 'claude' }, window)
         await host.send(created.sessionId, 'Reply with exactly the single word: OK.', window)
@@ -1005,7 +1005,7 @@ describe('adopting existing sessions', () => {
 
       it('🔴 a launch that ERRORED before its first init is known by the same scan', async () => {
         const heard: string[] = []
-        const { host, query, launched } = claudeHost({
+        const { host, query, launched } = await claudeHost({
           announce: (message) => void heard.push(message.what),
         })
         const window = new APersonsWindow()
@@ -1137,7 +1137,7 @@ describe('the descent back-fill (119)', () => {
   it('a rescan fills a NULL descent from the live home (acceptance 2)', async () => {
     // The corpus this exists for: adopted while the row could not carry a descent…
     codexHome([{ id: 'parent-thread' }, { id: 'legacy-child' }])
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     expect(row('legacy-child')?.child, 'the fixture must start from the broken state').toBeNull()
     expect(
@@ -1148,7 +1148,7 @@ describe('the descent back-fill (119)', () => {
 
     // …and the provider still says whose child it is.
     codexHome([{ id: 'legacy-child', source: SPAWN({ depth: 1, agent_nickname: 'Turing' }) }])
-    const report = await buildHost().adoptSessions()
+    const report = await (await buildHost()).adoptSessions()
 
     expect(report.adopted, 'a rescan adopts nothing — these rows are already ours').toBe(0)
     expect(row('legacy-child')?.child).toEqual({
@@ -1168,7 +1168,7 @@ describe('the descent back-fill (119)', () => {
      */
     // ⚠️ ONE host across the two passes that ADOPT: `newSessionId` counts from zero per host, so
     // two fresh hosts inserting rows would collide on the id rather than on anything under test.
-    const host = buildHost()
+    const host = await buildHost()
     codexHome([{ id: 'parent-thread' }, { id: 'kid-a' }, { id: 'kid-b' }, { id: 'plain' }])
     const first = await host.adoptSessions()
     // Adopted while nothing said they were children: four new rows and nothing learned.
@@ -1194,7 +1194,7 @@ describe('the descent back-fill (119)', () => {
       { id: 'kid-a', source: SPAWN({ depth: 1, agent_nickname: 'Turing' }) },
       { id: 'kid-b', source: SPAWN({ depth: 1, agent_nickname: 'Lovelace' }) },
     ])
-    const second = await buildHost().adoptSessions()
+    const second = await (await buildHost()).adoptSessions()
     expect(second.adopted, 'a rescan adopts nothing — these rows are already ours').toBe(0)
     // ⛔ **TWO, not four.** The number is of rows that changed, not of rows that were looked at —
     // which is the number a caller-side tally would have produced and printed under the same word.
@@ -1202,7 +1202,7 @@ describe('the descent back-fill (119)', () => {
 
     // …and running it again learns nothing, because there is nothing left to learn. Without this,
     // "2" is equally consistent with a counter that increments on every adopted row it visits.
-    const third = await buildHost().adoptSessions()
+    const third = await (await buildHost()).adoptSessions()
     expect(third.alreadyKnown, 'the same five rows are still found and still ours').toBe(5)
     expect(third.descentsLearned).toBe(0)
   })
@@ -1216,24 +1216,24 @@ describe('the descent back-fill (119)', () => {
         source: SPAWN({ depth: 2, agent_nickname: 'Turing', agent_role: 'worker' }),
       },
     ])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     expect(row('rich-child')?.child).toMatchObject({ role: 'worker', depth: 2 })
 
     // ⚠️ **The case 111/115 measured as real, in two steps.** First the provider stops saying what
     // the role was — `agent_role` was written until around 2026-07-20 and 8 of 8 recent child
     // rollouts carry it explicitly null.
     codexHome([{ id: 'rich-child', source: SPAWN({ depth: 2, agent_nickname: 'Turing' }) }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     expect(row('rich-child')?.child).toMatchObject({ role: 'worker', depth: 2, nickname: 'Turing' })
 
     // …and then it stops saying it is a child at all — the shape `thread_source` misses on 9
     // legacy rows and the edge table misses on 3.
     codexHome([{ id: 'rich-child', source: 'app-server' }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     expect(row('rich-child')?.child).toMatchObject({ role: 'worker', depth: 2, nickname: 'Turing' })
     // ⛔ The whole point: the row still refuses Resume after two thinner readings in a row.
     expect(
-      buildHost()
+      (await buildHost())
         .resumableSessions()
         .find((entry) => entry.ref.sessionId === 'rich-child')?.resumeRefusal,
     ).toContain('sub-agent conversation')
@@ -1244,7 +1244,7 @@ describe('the descent back-fill (119)', () => {
       { id: 'parent-thread' },
       { id: 'growing-child', source: SPAWN({ agent_role: 'explorer' }) },
     ])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     expect(row('growing-child')?.child).toEqual({
       parentSessionId: 'parent-thread',
       role: 'explorer',
@@ -1252,7 +1252,7 @@ describe('the descent back-fill (119)', () => {
 
     // The provider has since coined a nickname and recorded a depth, and dropped the role.
     codexHome([{ id: 'growing-child', source: SPAWN({ depth: 1, agent_nickname: 'Turing' }) }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
 
     // MERGE, not replace: every field either side has ever answered, and nothing lost.
     expect(row('growing-child')?.child).toEqual({
@@ -1267,11 +1267,11 @@ describe('the descent back-fill (119)', () => {
     // `updated_at` records a provider touch and orders the reopen list. Back-filling an
     // existing fact must not reorder that list.
     codexHome([{ id: 'quiet-child' }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const before = row('quiet-child')?.updatedAt
 
     codexHome([{ id: 'quiet-child', source: SPAWN({ depth: 1 }) }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
 
     // ⚠️ **`toEqual`, not `not.toBeNull()`** (review): the loose form passes on `undefined`, so a
     // fixture that never reached the store — a missing rollout, an unreadable state database, a
@@ -1316,7 +1316,7 @@ describe('the descent back-fill (119)', () => {
         throw new Error('the database is closing')
       },
     }
-    const report = await buildHost({ store: failing }).adoptSessions()
+    const report = await (await buildHost({ store: failing })).adoptSessions()
 
     expect(report.imported).toBe(0)
     expect(report.skipped.map((entry) => entry.reason).join(' ')).toContain('could not be imported')
@@ -1324,7 +1324,7 @@ describe('the descent back-fill (119)', () => {
 
   it('a back-filled row says the SAME thing on all three surfaces (acceptance 5)', async () => {
     codexHome([{ id: 'parent-thread' }, { id: 'legacy-child' }])
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
 
     /** The three answers, taken the way the three surfaces take them. */
@@ -1372,7 +1372,7 @@ describe('the descent back-fill (119)', () => {
     })
 
     codexHome([{ id: 'legacy-child', source: SPAWN({ depth: 1, agent_nickname: 'Turing' }) }])
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
 
     const after = await surfaces(childId)
     expect(after.inLibrary).toBe(true)

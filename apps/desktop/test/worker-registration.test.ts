@@ -169,23 +169,23 @@ describe('a normal worker birth', () => {
     })
   }
 
-  it('proves replacement-giver ancestry at startup independently of the later live cache', () => {
+  it('proves replacement-giver ancestry at startup independently of the later live cache', async () => {
     withReplacement()
     expect(world.store.workerGiverContains('giver', 'new-giver')).toBe(true)
     expect(world.store.workerGiverContains('giver', 'other-giver')).toBe(false)
-    expect(world.aHost().profileKindOf('document-reader')).toBe('normal')
+    expect((await world.aHost()).profileKindOf('document-reader')).toBe('normal')
   })
 
-  it('leaves a worker binding unknown when the required replacement row is unreadable', () => {
+  it('leaves a worker binding unknown when the required replacement row is unreadable', async () => {
     withReplacement()
     world.db
       .prepare("UPDATE events SET payload = ? WHERE session_id = 'giver' AND type = 'replaced_by'")
       .run('{')
     expect(() => world.store.workerGiverContains('giver', 'new-giver')).toThrow('unreadable')
-    expect(world.aHost().profileKindOf('document-reader')).toBe('unknown')
+    expect((await world.aHost()).profileKindOf('document-reader')).toBe('unknown')
   })
 
-  it('does not treat conflicting replacement evidence as a successful giver proof', () => {
+  it('does not treat conflicting replacement evidence as a successful giver proof', async () => {
     withReplacement()
     world.store.append(
       'giver',
@@ -194,7 +194,7 @@ describe('a normal worker birth', () => {
       124,
     )
     expect(() => world.store.workerGiverContains('giver', 'new-giver')).toThrow('ambiguous')
-    expect(world.aHost().profileKindOf('document-reader')).toBe('unknown')
+    expect((await world.aHost()).profileKindOf('document-reader')).toBe('unknown')
   })
 
   it('keeps registration metadata out of the reading transcript without changing ordinary reply text', () => {

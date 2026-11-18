@@ -36,7 +36,7 @@ describe('reply field failures travel through the real MCP server', () => {
     world = aServiceWorld()
     world.anAgent('parent', 'normal')
     world.anAgent('worker', 'normal')
-    host = world.aHost()
+    host = await world.aHost()
     const parent = await world.aPersonOpens(host, 'parent')
     const given = await world.gives(host, parent, 'worker')
     if (!given.ok) throw new Error('fixture work was refused')

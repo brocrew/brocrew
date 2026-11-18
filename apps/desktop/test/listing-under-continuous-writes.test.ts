@@ -32,7 +32,7 @@ it('shows the conversation list while a writer moves after every consistent snap
     }
     return result
   })
-  const host = aLibraryHost(world.folder, {
+  const host = await aLibraryHost(world.folder, {
     store: world.store,
     windowReader: { read, close: async () => engine.close() },
     afterFirstWindowLoad: new Promise<void>(() => {}),

@@ -148,7 +148,7 @@ it.each(['claude', 'codex'] as const)(
 
     // ⚑ **The composition root's own wiring, copied because it IS the thing under test.** The order
     // — compile, publish, read — is what `362` §1.4 measured as the only one that works.
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,
@@ -372,8 +372,8 @@ it(
     let counter = 0
     const hosts: RuntimeHost[] = []
 
-    const buildHost = (provider: Provider): RuntimeHost => {
-      const built = new RuntimeHost(fixtureHostDeps({
+    const buildHost = async (provider: Provider): Promise<RuntimeHost> => {
+      const built = await RuntimeHost.create(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         nativeTranscriptPath: () => null,
@@ -434,7 +434,7 @@ it(
     try {
       // ⛔ **Claude: the app read it and appended it**, which is the half that did not exist.
       const claudeSink = new Recorder('webContents:1')
-      const claudeHost = buildHost('claude')
+      const claudeHost = await buildHost('claude')
       const claude = await claudeHost.createSession(
         {
           provider: 'claude',
@@ -461,7 +461,7 @@ it(
       // ⛔ **Codex: EXACTLY ONCE.** `364` §2.3 — the app sends no copy, the provider reads its own,
       // and the durable leaf carries none of it.
       const codexSink = new Recorder('webContents:2')
-      const codexHost = buildHost('codex')
+      const codexHost = await buildHost('codex')
       const codex = await codexHost.createSession(
         {
           provider: 'codex',

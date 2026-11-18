@@ -18,11 +18,11 @@ const requested = {
 describe('personal work fields and their existing ownership boundaries', () => {
   let world: AServiceWorld
   let host: RuntimeHost
-  beforeEach(() => {
+  beforeEach(async () => {
     world = aServiceWorld({ holderReminders: 'declined' })
     world.anAgent('caller', 'normal')
     world.anAgent('worker', 'normal')
-    host = world.aHost()
+    host = await world.aHost()
   })
   afterEach(async () => {
     await world.cleanUp()

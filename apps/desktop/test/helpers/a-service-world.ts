@@ -172,14 +172,14 @@ export interface AServiceWorld {
     interruptWaitMs?: number
     deliveryWaitMs?: number
     endingWaitMs?: number
-    windowWriterStamp?: ConstructorParameters<typeof RuntimeHost>[0]['windowWriterStamp']
-    windowReader?: ConstructorParameters<typeof RuntimeHost>[0]['windowReader']
-    limitsWriterStamp?: ConstructorParameters<typeof RuntimeHost>[0]['limitsWriterStamp']
+    windowWriterStamp?: Parameters<typeof RuntimeHost.create>[0]['windowWriterStamp']
+    windowReader?: Parameters<typeof RuntimeHost.create>[0]['windowReader']
+    limitsWriterStamp?: Parameters<typeof RuntimeHost.create>[0]['limitsWriterStamp']
     listProfiles?: (provider?: Provider) => string[]
-    readInstructions?: ConstructorParameters<typeof RuntimeHost>[0]['readInstructions']
-    announce?: ConstructorParameters<typeof RuntimeHost>[0]['announce']
-    statesMoved?: ConstructorParameters<typeof RuntimeHost>[0]['statesMoved']
-  }): RuntimeHost
+    readInstructions?: Parameters<typeof RuntimeHost.create>[0]['readInstructions']
+    announce?: Parameters<typeof RuntimeHost.create>[0]['announce']
+    statesMoved?: Parameters<typeof RuntimeHost.create>[0]['statesMoved']
+  }): Promise<RuntimeHost>
   /** An agent made now, on Claude unless `provider` says otherwise, kept as a service unless `kind` does. */
   anAgent(
     slug: string,
@@ -260,7 +260,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
     sendReturnsError: false,
     clock: NOW,
     clockStep: 1,
-    aHost(opts = {}) {
+    async aHost(opts = {}) {
       const profileOf = (home: string): string => basename(dirname(home))
       const itsTurnsKept = (
         handle: Awaited<ReturnType<FakeRuntime['start']>>,
@@ -364,7 +364,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       }
       const Host = fixture.holderReminders === 'declined' ? GiverNoticeHost : RuntimeHost
       const readingStore = opts.store ?? world.store
-      const host = new Host({
+      const host = await Host.create({
         ...databaseModule,
         databaseCompletions: databaseModule.completions,
         store: readingStore,
@@ -521,7 +521,7 @@ export async function aGiverAndHelper() {
   const world = aServiceWorld()
   world.anAgent('giver', 'normal')
   world.anAgent('helper', 'normal')
-  const host = world.aHost({ servicesOn: false })
+  const host = await world.aHost({ servicesOn: false })
   const giver = await world.aPersonOpens(host, 'giver')
   return { world, host, giver }
 }
@@ -535,7 +535,7 @@ export async function aServiceAndCaller(world: AServiceWorld, opts: { auto?: boo
   world.anAgent('browser-driver')
   world.anAgent('caller', 'nothing kept')
   if (opts.auto === true) world.store.setDefaultApprovalMode('auto')
-  const host = world.aHost()
+  const host = await world.aHost()
   return { host, caller: await world.aPersonOpens(host, 'caller') }
 }
 

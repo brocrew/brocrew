@@ -21,12 +21,12 @@ const request = {
 describe('a helper’s work stays in the tree it was given in', () => {
   let world: AServiceWorld
   let host: RuntimeHost
-  beforeEach(() => {
+  beforeEach(async () => {
     world = aServiceWorld()
     world.anAgent('giver', 'normal')
     world.anAgent('helper', 'normal')
     world.anAgent('third', 'normal')
-    host = world.aHost()
+    host = await world.aHost()
   })
   afterEach(async () => {
     settled.clear()

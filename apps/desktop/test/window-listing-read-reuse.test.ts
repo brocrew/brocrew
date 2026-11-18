@@ -12,12 +12,12 @@ import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/windo
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 
 /** A host whose window reads go through `read`, over the world's own database file. */
-function aWorkerHost(
+async function aWorkerHost(
   world: ReturnType<typeof aServiceWorld>,
   engine: WindowReadEngine,
   read: (query: WindowReadQuery) => Promise<WindowReadResult>,
 ) {
-  return aLibraryHost(world.folder, {
+  return await aLibraryHost(world.folder, {
     store: world.store,
     windowReader: { read, close: async () => engine.close() },
     afterFirstWindowLoad: new Promise<void>(() => {}),
@@ -37,7 +37,7 @@ it('legacy listing callers share admission, warm reads and failures at the same 
   })
   const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
   const read = vi.fn(async (query: WindowReadQuery) => engine.read(query))
-  const host = aWorkerHost(world, engine, read)
+  const host = await aWorkerHost(world, engine, read)
   const listing = async () => {
     const result = await host.listConversations()
     if ('refused' in result) throw new Error(result.refused)
@@ -99,7 +99,7 @@ it('carries the last worker fold token across listing and routing reads', async 
     if (result.kind === 'listing' || result.kind === 'routes') tokens.push(result.cacheToken!)
     return result
   })
-  const host = aWorkerHost(world, engine, read)
+  const host = await aWorkerHost(world, engine, read)
   try {
     const first = await host.listConversations()
     expect('refused' in first).toBe(false)
@@ -163,7 +163,7 @@ it('passes the fold token of a read a writer overtook on to the next read', asyn
     )
     return result
   })
-  const host = aWorkerHost(world, engine, read)
+  const host = await aWorkerHost(world, engine, read)
   try {
     expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toEqual([])
     expect(read).toHaveBeenCalledTimes(2)

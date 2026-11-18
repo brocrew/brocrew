@@ -13,7 +13,7 @@ describe('a worker binding needs its complete current record', () => {
   })
 
   async function completed() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -69,7 +69,7 @@ describe('a worker binding needs its complete current record', () => {
   }
 
   it('keeps real in-flight reservations distinct while an ordinary give waits on the primary', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -147,7 +147,7 @@ describe('a worker binding needs its complete current record', () => {
     expect(world.store.workerLineage(worker)).toEqual([worker, successor])
     expect(world.store.workerInItsPlace(worker)).toBe(successor)
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     const ordinary = await world.gives(next, caller, 'document-reader')
     expect(ordinary).toMatchObject({ ok: true, owner: successor, found: successor })

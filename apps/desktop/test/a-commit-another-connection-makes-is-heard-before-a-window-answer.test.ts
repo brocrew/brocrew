@@ -58,7 +58,7 @@ describe('a commit another connection makes is heard before a window answer', ()
     world.anAgent('reader', 'normal')
     held = Promise.resolve()
     served = true
-    host = world.aHost({
+    host = await world.aHost({
       servicesOn: false,
       windowWriterStamp: () => stamp,
       windowReader: reader,

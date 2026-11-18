@@ -142,7 +142,7 @@ describe('538 · a name the app mints for itself', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = traceFixturePhase('user-data-temp', () =>
       mkdtempSync(join(tmpdir(), 'brobot2-538-')),
     )
@@ -153,10 +153,10 @@ describe('538 · a name the app mints for itself', () => {
     store = traceFixturePhase('store-create', () => createSessionStore(db, tick))
     counter = 0
     sessions = new FakeProviderSessions()
-    host = traceFixturePhase(
+    host = await traceFixturePhase(
       'host-create',
       () =>
-        new RuntimeHost(fixtureHostDeps({
+        RuntimeHost.create(fixtureHostDeps({
           store,
           ...neutralHostDeps(() => userData),
           createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

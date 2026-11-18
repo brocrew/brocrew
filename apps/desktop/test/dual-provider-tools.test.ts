@@ -12,7 +12,7 @@ describe('provider choices in the public tools', () => {
   afterEach(async () => world.cleanUp())
 
   async function setup() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },

@@ -17,7 +17,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     await world.cleanUp()
   })
   async function setup() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -75,7 +75,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(world.store.recordedOne('replacement-reader')).toBeNull()
     expect(world.kept(identity)?.workerPools).toEqual([survivor])
     await host.closeAll()
-    world.aHost()
+    await world.aHost()
     expect(world.kept(identity)?.workerPools).toEqual([survivor])
     expect(world.store.workersBorn()).toHaveLength(1)
   })
@@ -112,7 +112,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(world.kept(identity)).toEqual(before)
     deleting.mockRestore()
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     expect(world.kept(identity)).toEqual(before)
     expect(await next.deleteConversation(giver, ['records'])).toMatchObject({
       done: true,
@@ -137,7 +137,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(world.kept(identity)?.workerPools?.[0]?.removing).toBe(true)
     await host.closeAll()
     world.writesFail = 'none'
-    world.aHost()
+    await world.aHost()
     expect(world.kept(identity)?.workerPools).toEqual([])
     expect(world.store.workersBorn()).toEqual([])
   })
@@ -227,7 +227,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
   })
 
   it('refuses a giver delete while its unrecorded worker start is live, before a stop or write', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -265,7 +265,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const before = world.kept(identity)
     await host.closeAll()
     world.store.deleteTheTree(world.store.conversationTree(giver))
-    const next = world.aHost()
+    const next = await world.aHost()
     const other = await world.aPersonOpens(next, 'review-lead')
     expect(world.kept(identity)).toEqual(before)
     for (const parallel of [false, true])

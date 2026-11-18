@@ -109,7 +109,7 @@ it(
     const store = createSessionStore(db)
     let counter = 0
 
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => null,

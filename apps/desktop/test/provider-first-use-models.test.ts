@@ -24,7 +24,7 @@ describe('a model lookup before the first use of another provider', () => {
     ]
   }
   async function setup(): Promise<{ host: RuntimeHost; giver: string }> {
-    const host = world.aHost({ listProfiles: listedProfiles })
+    const host = await world.aHost({ listProfiles: listedProfiles })
     const giver = (
       await host.createSession(
         { profileId: 'review-lead', provider: 'claude', cwd: world.folder, approvalMode: 'auto' },

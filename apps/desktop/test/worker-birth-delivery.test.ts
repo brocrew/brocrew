@@ -13,7 +13,7 @@ describe('a first worker birth is bound before any brief can reach it', () => {
   })
 
   async function setup() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },

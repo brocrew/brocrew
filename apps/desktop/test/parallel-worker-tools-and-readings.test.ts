@@ -16,7 +16,7 @@ describe('parallel worker tools and conversation readings', () => {
     await world.cleanUp()
   })
   async function setup() {
-    const host = world.aHost()
+    const host = await world.aHost()
     const caller = (
       await host.createSession(
         { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -121,7 +121,7 @@ describe('parallel worker tools and conversation readings', () => {
   it('agent cards, list/status tools and both window populations carry stable metadata after restart without new worker database reads', async () => {
     const { host, caller, a, b } = await two()
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     const reads = ['workersBorn', 'workerLineage', 'workerInItsPlace', 'workerLedger'] as const
     const probes = reads.map((name) => vi.spyOn(world.store, name))
     try {
@@ -182,7 +182,7 @@ describe('parallel worker tools and conversation readings', () => {
     expect(ordinary.text).not.toContain('Worker:')
     world.anAgent('index-service', 'service')
     await host.closeAll()
-    const serviceHost = world.aHost()
+    const serviceHost = await world.aHost()
     await serviceHost.reopenForAPerson(caller, world.window, null)
     const service = await giveTool(serviceHost, caller).call({
       profile: 'index-service',
@@ -195,7 +195,7 @@ describe('parallel worker tools and conversation readings', () => {
     expect(service.text).not.toContain('Worker:')
     await serviceHost.closeAll()
     world.loseTheKept()
-    const unknown = world.aHost()
+    const unknown = await world.aHost()
     expect(
       unknown.agentCard(a.owner, { ownerId: agentCallerId(caller) }, caller)?.worker,
     ).toBeUndefined()
@@ -209,7 +209,7 @@ describe('parallel worker tools and conversation readings', () => {
     const { host, caller, b } = await two()
     await host.closeAll()
     world.resumesAreGoneFor = 'document-reader'
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     // The provider double refuses only resumes, so the ordinary recovery starts its replacement.
     const sent = await next.messageAgentNow(
@@ -234,7 +234,7 @@ describe('parallel worker tools and conversation readings', () => {
     ).toBe(2)
     await next.closeAll()
     world.resumesAreGoneFor = null
-    const restarted = world.aHost()
+    const restarted = await world.aHost()
     expect(
       restarted.agentCard(current, { ownerId: agentCallerId(caller) }, caller)?.worker,
     ).toEqual({ identity, giver: caller, number: 2, bornAs: b.owner })

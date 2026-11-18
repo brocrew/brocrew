@@ -150,7 +150,7 @@ it('measures window reads with 1960 conversations and nine live agents', async (
   const ready = new Promise<void>((resolve) => {
     release = resolve
   })
-  const host = world.aHost({
+  const host = await world.aHost({
     servicesOn: false,
     windowReader: {
       read: async (query, signal) => {

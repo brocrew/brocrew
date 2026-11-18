@@ -41,7 +41,7 @@ describe('the listing and the states are published under one stamp', () => {
     world.anAgent('helper', 'normal')
     announced = []
     pushed = []
-    host = world.aHost({
+    host = await world.aHost({
       servicesOn: false,
       announce: (message) => announced.push(message),
       statesMoved: (message) => pushed.push(message),

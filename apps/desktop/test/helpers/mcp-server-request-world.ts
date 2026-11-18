@@ -191,10 +191,10 @@ export function mcpRequestWorld() {
       servers.push(s)
       return s
     },
-    host(
+    async host(
       closeDrainTimeoutMs?: number,
       statesMoved?: RuntimeHostDeps['statesMoved'],
-    ): RuntimeHost {
+    ): Promise<RuntimeHost> {
       class RecordingRuntime extends FakeRuntime {
         private async note(
           kind: 'start' | 'resume',
@@ -240,7 +240,7 @@ export function mcpRequestWorld() {
         }
       }
       const module = admittedModule()
-      const host = new RuntimeHost({
+      const host = await RuntimeHost.create({
         ...module.database,
         databaseCompletions: module.database.completions,
         store,
@@ -279,14 +279,14 @@ export function mcpRequestWorld() {
     ledger(id: string) {
       return store.events(id).map((row) => row.event)
     },
-    crashSnapshot() {
+    async crashSnapshot() {
       const snapshot = join(folder, `crash-snapshot-${oldDatabases.length}.sqlite`)
       db.prepare('VACUUM INTO ?').run(snapshot)
       oldDatabases.push(db)
       db = openDatabase(snapshot)
       applyMigrations(db, migrations)
       store = createSessionStore(db, () => clock++)
-      return world.host()
+      return await world.host()
     },
     async closeDatabase() {
       const module = modules.get(db)
@@ -302,7 +302,7 @@ export function mcpRequestWorld() {
       db = openDatabase(join(folder, 'fixture.sqlite'))
       applyMigrations(db, migrations)
       store = createSessionStore(db, () => clock++)
-      return world.host()
+      return await world.host()
     },
     async cleanup() {
       releases.forEach((release) => release())

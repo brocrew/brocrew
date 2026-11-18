@@ -14,7 +14,7 @@ describe('worker metadata after a later replacement with an unread ordinary cach
 
   for (const fails of [false, true]) {
     it(`keeps complete terminal evidence with a failed replacement row: ${fails}`, async () => {
-      const first = world.aHost()
+      const first = await world.aHost()
       const caller = (
         await first.createSession(
           { provider: 'claude', profileId: 'review-lead', cwd: world.folder, approvalMode: 'auto' },
@@ -27,7 +27,7 @@ describe('worker metadata after a later replacement with an unread ordinary cach
       const birth = given.owner
       await first.closeAll()
       world.resumesAreGoneFor = 'document-reader'
-      const middle = world.aHost()
+      const middle = await world.aHost()
       await middle.reopenForAPerson(caller, world.window, null)
       expect(
         await middle.messageAgentNow(
@@ -43,7 +43,7 @@ describe('worker metadata after a later replacement with an unread ordinary cach
       const cacheFailure = vi.spyOn(world.store, 'replacements').mockImplementation(() => {
         throw new Error('fictional ordinary cache unavailable')
       })
-      const next = world.aHost()
+      const next = await world.aHost()
       cacheFailure.mockRestore()
       expect(
         next.resumableSessions().find((row) => row.sessionId === terminal)?.worker,

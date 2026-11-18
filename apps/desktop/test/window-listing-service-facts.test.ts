@@ -84,9 +84,9 @@ it('uses worker structural facts for listing service classification with canonic
       },
     },
   })
-  const canonical = world.aHost()
+  const canonical = await world.aHost()
   const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
-  const host = world.aHost({
+  const host = await world.aHost({
     windowReader: { read: async (query) => engine.read(query), close: async () => {} },
     windowWriterStamp: windowWriterSampler(world.db, () => true),
     limitsWriterStamp: limitsWriterSampler(world.db, () => true),

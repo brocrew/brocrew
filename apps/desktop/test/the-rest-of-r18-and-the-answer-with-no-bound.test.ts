@@ -89,8 +89,8 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -106,7 +106,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-676-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-676-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -118,7 +118,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     handed = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -675,7 +675,8 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       await host.close(one, window)
       plantTorn(one, 'message_queued', 90_000)
       // ⛔ **Until `676` this constructor RAISED** — the stranded-message sweep runs at launch.
-      expect(() => buildHost()).not.toThrow()
+      // Initialization now returns a promise; the same torn rows must not reject it.
+      await expect(buildHost()).resolves.toBeDefined()
     })
 
     it('⛔ B · a torn ENDING leaves the messages queued BEFORE it alone, settles one queued AFTER it, and a readable ledger is settled (control)', async () => {
@@ -709,7 +710,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       queue(later, 90_000, 'msg_before')
       plantTorn(later, 'message_unqueued', 90_001)
       queue(later, 90_002, 'msg_after')
-      buildHost()
+      await buildHost()
       const endings = (sessionId: string): number =>
         ledger(sessionId).filter((event) => event.type === 'message_unqueued').length
       // ⚑ The control: a stranded message with a readable ledger is settled at launch.

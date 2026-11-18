@@ -10,7 +10,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function waitingConversations(
+async function waitingConversations(
   count: number,
   deferred = true,
   seed?: (world: ReturnType<typeof filesLibraryFixture>) => void,
@@ -34,7 +34,7 @@ function waitingConversations(
   seed?.(world)
   const steps = world.store.settleStrandedMessagesInSteps.bind(world.store)
   const repair = vi.spyOn(world.store, 'settleStrandedMessagesInSteps')
-  const host = aLibraryHost(world.directory, {
+  const host = await aLibraryHost(world.directory, {
     store: world.store,
     deferStartupUntilListPaint: deferred,
     now: () => 100,
@@ -54,7 +54,7 @@ function waitingConversations(
 }
 
 it('returns its first list without repairing history, then yields between bounded batches', async () => {
-  const { ids, repair, host, abandoned } = waitingConversations(51)
+  const { ids, repair, host, abandoned } = await waitingConversations(51)
   const list = await host.listConversations()
   if ('refused' in list) throw new Error(list.refused)
   expect(list.resumable.length + list.unresumable.length).toBe(51)
@@ -79,7 +79,7 @@ it('returns its first list without repairing history, then yields between bounde
 })
 
 it('repairs the canonical earlier message prefix before opening, without applying it twice', async () => {
-  const { ids, repair, host, abandoned } = waitingConversations(26)
+  const { ids, repair, host, abandoned } = await waitingConversations(26)
   const opened = ids[25]!
   await host.look(opened, new RecordingSink('window'), false)
   expect(repair).toHaveBeenCalledTimes(1)
@@ -92,7 +92,7 @@ it('repairs the canonical earlier message prefix before opening, without applyin
 })
 
 it('keeps a foreground message added after paint while owner repairs remain', async () => {
-  const { ids, world, host, abandoned } = waitingConversations(51)
+  const { ids, world, host, abandoned } = await waitingConversations(51)
   const work = vi.spyOn(world.store, 'settleRestartedWork')
   const opened = ids[0]!
   host.firstListPainted()
@@ -123,7 +123,7 @@ it('keeps a foreground message added after paint while owner repairs remain', as
 })
 
 it('cancels the queued remainder before shutdown releases the store', async () => {
-  const { ids, repair, host, abandoned } = waitingConversations(51)
+  const { ids, repair, host, abandoned } = await waitingConversations(51)
   host.firstListPainted()
   for (let tick = 0; tick < 10 && abandoned(ids[0]!) === 0; tick += 1) await afterIO()
   const beforeClose = ids.map(abandoned)
@@ -139,7 +139,7 @@ it('cancels the queued remainder before shutdown releases the store', async () =
 })
 
 it('settles a foreground repair wait on shutdown without reading the closed store', async () => {
-  const { ids, host, world } = waitingConversations(51)
+  const { ids, host, world } = await waitingConversations(51)
   const pending = host.look(ids[50]!, new RecordingSink('window'), false)
   const rejected = expect(pending).rejects.toThrow('shut down before')
   await host.closeAll()
@@ -149,7 +149,7 @@ it('settles a foreground repair wait on shutdown without reading the closed stor
 })
 
 it('does not register a stale look after its window leaves during the repair prefix', async () => {
-  const { ids, host } = waitingConversations(51)
+  const { ids, host } = await waitingConversations(51)
   const sink = new RecordingSink('departed-window')
   const opening = host.look(ids[50]!, sink, false)
   const rejected = expect(opening).rejects.toThrow()
@@ -184,8 +184,8 @@ it('keeps canonical message, request and work repair results and their per-owner
       3,
     )
   }
-  const before = waitingConversations(2, false, seed)
-  const after = waitingConversations(2, true, seed)
+  const before = await waitingConversations(2, false, seed)
+  const after = await waitingConversations(2, true, seed)
   expect(after.repair).not.toHaveBeenCalled()
   after.host.firstListPainted()
   await afterIO()
@@ -251,10 +251,10 @@ it.each([
       }
     }
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const before = waitingConversations(3, false, seed)
+    const before = await waitingConversations(3, false, seed)
     const originalWarnings = warnings.mock.calls.map((args) => [...args])
     warnings.mockClear()
-    const after = waitingConversations(3, true, seed)
+    const after = await waitingConversations(3, true, seed)
     if (foreground) await after.host.look('conversation-0', new RecordingSink('window'), false)
     else {
       after.host.firstListPainted()
@@ -286,10 +286,10 @@ it('retains quit-preserved queues and torn endings with the same unread diagnost
       .run()
   }
   const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const before = waitingConversations(3, false, seed)
+  const before = await waitingConversations(3, false, seed)
   const originalWarnings = warnings.mock.calls.map((args) => [...args])
   warnings.mockClear()
-  const after = waitingConversations(3, true, seed)
+  const after = await waitingConversations(3, true, seed)
   expect(warnings).not.toHaveBeenCalled()
   after.host.firstListPainted()
   await afterIO()
@@ -300,7 +300,7 @@ it('retains quit-preserved queues and torn endings with the same unread diagnost
 })
 
 it('keeps a failed pre-use step pending and does not report a failed background sweep complete', async () => {
-  const { host, ids, repair, steps, abandoned, world } = waitingConversations(51)
+  const { host, ids, repair, steps, abandoned, world } = await waitingConversations(51)
   const owner = ids[0]!
   let fail = true
   repair.mockImplementation(function* (...args) {

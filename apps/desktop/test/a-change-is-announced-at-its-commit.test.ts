@@ -37,7 +37,7 @@ describe('a committed change is announced at its commit', () => {
   const said = (conversation: string) =>
     states.flatMap((message) => message.moved).filter((one) => one.conversation === conversation)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     announced = []
     states = []
     removal.held = null
@@ -45,7 +45,7 @@ describe('a committed change is announced at its commit', () => {
     world = aServiceWorld()
     world.anAgent('source', 'normal')
     world.anAgent('target', 'normal')
-    host = world.aHost({
+    host = await world.aHost({
       servicesOn: false,
       announce: (message) => announced.push(message.what),
       statesMoved: (message) => states.push(message),

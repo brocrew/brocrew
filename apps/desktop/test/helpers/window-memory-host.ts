@@ -7,7 +7,7 @@ import { windowWriterSampler } from '../../src/main/database/sqlite/lifecycle/wi
 import { limitsWriterSampler } from '../../src/main/db/fresh-limits-snapshot'
 import { aLibraryHost } from './files-library-fixture'
 
-export function windowMemoryHost(
+export async function windowMemoryHost(
   directory: string,
   db: AppDatabase,
   store: SessionStore,
@@ -16,7 +16,7 @@ export function windowMemoryHost(
   const onMain = vi.fn(() => {
     throw new Error('history fold on main')
   })
-  const host = aLibraryHost(directory, {
+  const host = await aLibraryHost(directory, {
     store: {
       ...store,
       routedRequestsOf: onMain,

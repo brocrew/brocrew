@@ -64,7 +64,7 @@ it('a window listing reads piece history off the writer connection', async () =>
            '{"type":"status","state":"idle"}', n + 1 FROM numbers`)
   const engine = new WindowReadEngine(file)
   const queries: string[] = []
-  const host = aLibraryHost(directory, {
+  const host = await aLibraryHost(directory, {
     store,
     windowReader: {
       read: async (query) => {

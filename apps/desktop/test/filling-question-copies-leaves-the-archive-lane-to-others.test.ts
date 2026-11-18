@@ -14,9 +14,9 @@ describe('filling question copies leaves the archive lane to others', () => {
     (host as unknown as { archives: { background<T>(work: () => Promise<T>): Promise<T> } })
       .archives
 
-  beforeEach(() => {
+  beforeEach(async () => {
     world = aServiceWorld()
-    host = world.aHost({ servicesOn: false })
+    host = await world.aHost({ servicesOn: false })
   })
   afterEach(async () => {
     vi.restoreAllMocks()

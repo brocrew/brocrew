@@ -474,7 +474,7 @@ it('🔴 402 · the agent lifecycle, performed', { timeout: 3_600_000 }, async (
   // seen it.
   const homeOf = (profileId: string): string => join(homes, profileId, PROVIDER)
 
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,

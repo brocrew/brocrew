@@ -26,14 +26,14 @@ export const libraryContext: LibraryReadContext = {
   hostRevision: '0',
 }
 
-type HostDeps = ConstructorParameters<typeof RuntimeHost>[0]
+type HostDeps = Parameters<typeof RuntimeHost.create>[0]
 
 /** A host over `directory` whose only provider is a fake Codex; `deps` adds store and library. */
-export function aLibraryHost(
+export async function aLibraryHost(
   directory: string,
   deps: Pick<HostDeps, 'store'> & Partial<HostDeps>,
-): RuntimeHost {
-  return new RuntimeHost(fixtureHostDeps({
+): Promise<RuntimeHost> {
+  return await RuntimeHost.create(fixtureHostDeps({
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => new FakeRuntime('codex'),
     resolveCwd: () => directory,

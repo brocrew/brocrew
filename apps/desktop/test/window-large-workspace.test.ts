@@ -99,7 +99,7 @@ it('reads a complete W4-sized routing snapshot once across 154 overlapping windo
   const onMain = vi.fn(() => {
     throw new Error('routing fold on the main thread')
   })
-  const host = aLibraryHost(directory, {
+  const host = await aLibraryHost(directory, {
     store: {
       ...store,
       routedRequestsOf: onMain,
@@ -147,7 +147,7 @@ it('never recomputes on main during 154 misses at a remembered failed revision',
   const read = vi.fn(async (): Promise<never> => {
     throw new WindowReadUnavailable('failed', 'reply')
   })
-  const host = aLibraryHost(directory, {
+  const host = await aLibraryHost(directory, {
     store,
     windowReader: { read, close: async () => {} },
     windowWriterStamp: windowWriterSampler(db, () => true),

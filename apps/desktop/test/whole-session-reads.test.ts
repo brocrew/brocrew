@@ -181,9 +181,9 @@ describe('a whole session is never held in memory (053)', () => {
 
   const discoverEverything = (): Promise<Discovery> => discoverEveryHomeIn(userData)
 
-  function buildHost(ownStore: SessionStore = store): RuntimeHost {
+  async function buildHost(ownStore: SessionStore = store): Promise<RuntimeHost> {
     let counter = 0
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store: ownStore,
       discoverSessions: discoverEverything,
       exportDirectory: () => join(dir, 'exports'),
@@ -233,7 +233,7 @@ describe('a whole session is never held in memory (053)', () => {
 
   /** Import the planted transcript through the host, and hand back the session it was recorded as. */
   async function imported(ownStore: SessionStore = store): Promise<string> {
-    await buildHost(ownStore).adoptSessions()
+    await (await buildHost(ownStore)).adoptSessions()
     return store.resumable()[0]?.sessionId ?? ''
   }
 
@@ -314,8 +314,8 @@ describe('a whole session is never held in memory (053)', () => {
       const sessionId = await imported()
       const spy = widestRead()
 
-      await buildHost(spy.store).exportSession({ sessionId: sessionId, exportKind: 'native' })
-      await buildHost(spy.store).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+      await (await buildHost(spy.store)).exportSession({ sessionId: sessionId, exportKind: 'native' })
+      await (await buildHost(spy.store)).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
 
       // ⚠️ THE assertion of this half. Before 053 the export called `events()`, which answers with
       // the entire session. It is wrapped above as well as the windowed one precisely so that going
@@ -325,7 +325,7 @@ describe('a whole session is never held in memory (053)', () => {
 
     it('writes the provider’s file byte for byte, streamed', async () => {
       const sessionId = await imported()
-      const written = await buildHost().exportSession({
+      const written = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'native',
       })
@@ -338,7 +338,7 @@ describe('a whole session is never held in memory (053)', () => {
       const sessionId = await imported()
       const row = store.find(sessionId)
       const frames = transcript.slice(0, -1).split('\n')
-      const written = await buildHost().exportSession({
+      const written = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -381,7 +381,7 @@ describe('a whole session is never held in memory (053)', () => {
         updatedAt: 1_800_000_000_000,
         createdAt: 1_800_000_000_000,
       })
-      const written = await buildHost().exportSession({
+      const written = await (await buildHost()).exportSession({
         sessionId: 'sess_bare',
         exportKind: 'bundle',
       })
@@ -433,7 +433,7 @@ describe('a whole session is never held in memory (053)', () => {
       })
 
       const row = store.find('sess_nasty')
-      const written = await buildHost().exportSession({
+      const written = await (await buildHost()).exportSession({
         sessionId: 'sess_nasty',
         exportKind: 'bundle',
       })
@@ -458,7 +458,7 @@ describe('a whole session is never held in memory (053)', () => {
       // bytes go out exactly as the provider's file holds them, control characters and all.
       expect(
         readFileSync(
-          (await buildHost().exportSession({ sessionId: 'sess_nasty', exportKind: 'native' })).path,
+          (await (await buildHost()).exportSession({ sessionId: 'sess_nasty', exportKind: 'native' })).path,
           'utf8',
         ),
       ).toBe(reassembleNativeFile(linesIn(nastyFile)))
@@ -481,7 +481,7 @@ describe('a whole session is never held in memory (053)', () => {
         victim,
       )
 
-      const written = await buildHost().exportSession({
+      const written = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -509,7 +509,7 @@ describe('a whole session is never held in memory (053)', () => {
       // state reachable at all — the whole-string version could only write everything or nothing —
       // so the writer removes what it wrote.
       await expect(
-        buildHost(exploding).exportSession({ sessionId: sessionId, exportKind: 'bundle' }),
+        (await buildHost(exploding)).exportSession({ sessionId: sessionId, exportKind: 'bundle' }),
       ).rejects.toThrow('the disk went away')
 
       // ⚠️ Asserted on the FILES, immediately, and not by exporting again afterwards: the successful
@@ -519,7 +519,7 @@ describe('a whole session is never held in memory (053)', () => {
       expect(readdirSync(join(dir, 'exports'), { recursive: true })).toEqual([])
 
       // …and the path is still usable afterwards, which is the other half of "no wreckage".
-      const again = await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+      const again = await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
       expect(JSON.parse(readFileSync(again.path, 'utf8'))).toMatchObject({
         bundleVersion: BUNDLE_VERSION,
       })
@@ -562,9 +562,9 @@ describe('a whole session is never held in memory (053)', () => {
      */
     const runtimes = new Map<string, FakeRuntime>()
 
-    function resumableHost(ownStore: SessionStore = store): RuntimeHost {
+    async function resumableHost(ownStore: SessionStore = store): Promise<RuntimeHost> {
       let counter = 0
-      const host = new RuntimeHost(fixtureHostDeps({
+      const host = await RuntimeHost.create(fixtureHostDeps({
         store: ownStore,
         discoverSessions: () => ({ found: [], skipped: [] }),
         exportDirectory: () => join(dir, 'exports'),
@@ -642,7 +642,7 @@ describe('a whole session is never held in memory (053)', () => {
       expect(whole.length).toBeGreaterThan(HISTORY_WINDOW_MAX_EVENTS)
 
       const spy = widestHistoryRead()
-      const page = (await buildHost(spy.store).look(sessionId, SINK, false)).history
+      const page = (await (await buildHost(spy.store)).look(sessionId, SINK, false)).history
 
       // ⚠️ THE assertion of this half. Before 054 the read was `store.events()`, so `widest` was
       // the whole ledger and `wholeLedgerReads` was 1.
@@ -665,7 +665,7 @@ describe('a whole session is never held in memory (053)', () => {
       // Created rather than adopted, because only a session the runtime ISSUED can be resumed — the
       // Fake refuses a ref it never handed out, exactly as the real adapters do. The ledger is then
       // fattened directly, which is the cheapest way to get a long history behind a real ref.
-      const created = await resumableHost().createSession({ provider: 'claude' }, SINK)
+      const created = await (await resumableHost()).createSession({ provider: 'claude' }, SINK)
       await vi.waitFor(() => expect(store.events(created.sessionId).some(({ event }) =>
         event.type === 'status' && event.state === 'idle')).toBe(true))
       const from = store.nextOrdinal(created.sessionId)
@@ -688,7 +688,7 @@ describe('a whole session is never held in memory (053)', () => {
       expect(whole.length).toBeGreaterThan(HISTORY_WINDOW_MAX_EVENTS)
 
       const spy = widestHistoryRead()
-      const host = resumableHost(spy.store)
+      const host = await resumableHost(spy.store)
       const resumed = await host.resumeSession(created.sessionId, SINK)
 
       expect(spy.widest()).toBeLessThanOrEqual(HISTORY_WINDOW_MAX_EVENTS)
@@ -702,7 +702,7 @@ describe('a whole session is never held in memory (053)', () => {
 
     it('opens at a prompt, so the top of the view is the start of a turn', async () => {
       const sessionId = await longConversation()
-      const page = (await buildHost().look(sessionId, SINK, false)).history
+      const page = (await (await buildHost()).look(sessionId, SINK, false)).history
 
       // The whole argument for paging by turns rather than by a count of events: a page that began
       // partway through somebody's work would be indistinguishable, to a reader, from a
@@ -719,7 +719,7 @@ describe('a whole session is never held in memory (053)', () => {
       plant(syntheticConversation(SESSION_ID, cwd, 1, HISTORY_WINDOW_MAX_EVENTS + 500))
       const sessionId = await imported()
 
-      const page = (await buildHost().look(sessionId, SINK, false)).history
+      const page = (await (await buildHost()).look(sessionId, SINK, false)).history
       expect(page.entries.length).toBeLessThanOrEqual(HISTORY_WINDOW_MAX_EVENTS)
       expect(page.turnAligned).toBe(false)
       expect(page.hasOlder).toBe(true)
@@ -730,7 +730,7 @@ describe('a whole session is never held in memory (053)', () => {
     it('pages back to the very beginning, covering every event exactly once', async () => {
       const sessionId = await longConversation()
       const whole = store.events(sessionId)
-      const host = buildHost()
+      const host = await buildHost()
 
       // Walk the cursor exactly as the renderer does, and assert the union — the equivalence half.
       let page = (await host.look(sessionId, SINK, false)).history
@@ -761,7 +761,7 @@ describe('a whole session is never held in memory (053)', () => {
       const whole = store.events(sessionId)
       expect(whole.length).toBeLessThan(HISTORY_WINDOW_MAX_EVENTS)
 
-      const page = (await buildHost().look(sessionId, SINK, false)).history
+      const page = (await (await buildHost()).look(sessionId, SINK, false)).history
       expect(page.entries.map((entry) => entry.ordinal)).toEqual(
         whole.map((entry) => entry.ordinal),
       )

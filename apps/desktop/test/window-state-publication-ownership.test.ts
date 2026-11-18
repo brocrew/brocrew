@@ -77,7 +77,7 @@ it('owns state and file marks through superseding notices, partial failures, del
     }
     return result
   }
-  const host = world.aHost({
+  const host = await world.aHost({
     servicesOn: false,
     windowReader: {
       read,

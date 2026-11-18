@@ -16,7 +16,7 @@ describe('parallel workers keep a folder for each piece', () => {
     await world.cleanUp()
   })
   const setup = async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const { sessionId: caller } = await host.createSession(
       { provider: 'claude', cwd: world.folder, profileId: 'review-lead', approvalMode: 'auto' },
       world.window,
@@ -84,7 +84,7 @@ describe('parallel workers keep a folder for each piece', () => {
     const folder = given.givenFolder.folder
     writeFileSync(join(folder, 'draft.md'), 'Fictional kept result')
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(caller, world.window, null)
     const change = (brief: string | null, close: boolean) =>
       next.updateWork(

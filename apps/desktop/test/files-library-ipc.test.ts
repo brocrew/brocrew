@@ -85,7 +85,7 @@ it('takes the command through a dedicated real worker with no main-thread legacy
   const afterFirstWindowLoad = new Promise<void>((resolve) => {
     releaseStartup = resolve
   })
-  const host = aLibraryHost(f.directory, {
+  const host = await aLibraryHost(f.directory, {
     store: { ...measuredStore, filesKept: forbidden, filesKeptTogether: forbidden },
     filesLibraries: libraries,
     filesLibraryRevision: () => '0',
@@ -184,7 +184,7 @@ it.each(['cancelled', 'changed'] as const)(
       () => new Promise<ReturnType<typeof libraryUnavailable>>((resolve) => pending.push(resolve)),
     )
     const libraries = new FilesLibraryWindows(() => ({ read, close: async () => {} }))
-    const host = aLibraryHost(f.directory, {
+    const host = await aLibraryHost(f.directory, {
       store: f.store,
       filesLibraries: libraries,
       filesLibraryRevision: () => revision,
@@ -219,7 +219,7 @@ it('shows a search and a task list as an earlier reading while a writer moves du
   const read = vi.fn(async (...args: Parameters<FilesLibraryReader['read']>) =>
     f.engine.read(...args),
   )
-  const host = aLibraryHost(f.directory, {
+  const host = await aLibraryHost(f.directory, {
     store: f.store,
     filesLibraries: new FilesLibraryWindows(() => ({ read, close: async () => {} })),
     filesLibraryRevision: () => String(writes++),

@@ -191,7 +191,7 @@ export function windowIncidentCases(
     expect(() => engine.read({ kind: 'incidents' }, () => true)).toThrow(WindowReadUnavailable)
   })
 
-  it('projects root-first open work while explicit readers and no-worker reads keep their semantics', () => {
+  it('projects root-first open work while explicit readers and no-worker reads keep their semantics', async () => {
     const { store, engine, row, directory, hosts } = fixture()
     const root = store.ensurePersonalRoot('alpha', 1)
     for (const [piece, label] of [
@@ -208,7 +208,7 @@ export function windowIncidentCases(
         brief: 'Never copied to work context',
       })
     row('alpha', 'work_closed', { type: 'work_closed', piece: 'closed-child' })
-    const host = aLibraryHost(directory, { store })
+    const host = await aLibraryHost(directory, { store })
     hosts.push(host)
     const context = host as unknown as {
       oneWorkReadPerAnswer(

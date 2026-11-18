@@ -160,18 +160,18 @@ function transcriptHolding(home: string, marker: string): string {
 }
 
 /** BroBot's host, wired as `main/index.ts` wires it, on this run's scratch folders. */
-function hostFor(args: {
+async function hostFor(args: {
   userData: string
   managedRoot: string
   runtime: AgentRuntime
   afterProvision?: (provider: Provider, home: string) => void
-}): { host: RuntimeHost; closeDatabase: () => void } {
+}): Promise<{ host: RuntimeHost; closeDatabase: () => void }> {
   const { userData, managedRoot } = args
   let counter = 0
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -367,7 +367,7 @@ it(
         mkdirSync(userData, { recursive: true })
         ensureWorkspace(userData)
         const managedRoot = join(rig.root, 'provider-homes')
-        const { host, closeDatabase } = hostFor({ userData, managedRoot, runtime: rig.runtime })
+        const { host, closeDatabase } = await hostFor({ userData, managedRoot, runtime: rig.runtime })
         closing.push(closeDatabase, () => host.closeAll())
         const window = new Window('webContents:1')
         const version = claudeVersionTheSdkShips() ?? 'unknown'
@@ -634,7 +634,7 @@ it(
         const managedRoot = join(scratch, 'provider-homes')
         mkdirSync(managedRoot, { recursive: true })
         let modelNow = ''
-        const { host, closeDatabase } = hostFor({
+        const { host, closeDatabase } = await hostFor({
           userData,
           managedRoot,
           runtime,

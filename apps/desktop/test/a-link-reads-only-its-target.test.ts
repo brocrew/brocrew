@@ -74,13 +74,13 @@ describe('a link reads only its target', () => {
   let world: AServiceWorld
   let host: RuntimeHost
   let sample: ReturnType<typeof windowWriterSampler>
-  beforeEach(() => {
+  beforeEach(async () => {
     world = aServiceWorld()
     world.anAgent('fictional', 'normal')
     world.anAgent('helper', 'normal')
     world.anAgent('service')
     sample = windowWriterSampler(world.db, () => world.store.canReadFreshSnapshot?.() === true)
-    host = world.aHost({
+    host = await world.aHost({
       windowWriterStamp: sample,
       limitsWriterStamp: limitsWriterSampler(
         world.db,

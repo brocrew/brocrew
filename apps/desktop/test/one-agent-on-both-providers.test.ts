@@ -39,7 +39,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
     ).sessionId
 
   it('keeps the current default and conversation when nothing chooses another provider', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const first = await world.gives(host, giver, 'draft-reader')
     expect(first.ok).toBe(true)
@@ -52,7 +52,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('creates and reuses separate conversations without changing the agent default or old row', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const claude = await world.gives(host, giver, 'draft-reader')
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
@@ -75,7 +75,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('routes a model from the other provider even when a default-provider conversation exists', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const first = await world.gives(host, giver, 'draft-reader')
     const named = await world.gives(host, giver, 'draft-reader', { model: 'fake-codex-a' })
@@ -105,7 +105,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
     )
     expect(written?.version).toBe(1)
     const seen: { provider: string; configured: string | null; path: string; text: string }[] = []
-    const host = world.aHost({
+    const host = await world.aHost({
       readInstructions: (provider, cwd, providerHome, context) => {
         const composed = profileBundleSpans(context, provider)
         const bundle = publishProfileBundle(provider, providerHome, composed.text)
@@ -183,7 +183,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
       }[] = []
       const starts = vi.spyOn(FakeRuntime.prototype, 'start')
       const resumes = vi.spyOn(FakeRuntime.prototype, 'resume')
-      const host = world.aHost({
+      const host = await world.aHost({
         readInstructions: (provider, cwd, providerHome, context) => {
           const bundle = profileBundleSpans(context, provider)
           const lead = thisConversationSpans(context, toolsToldInTextFor(provider), provider)
@@ -415,7 +415,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
     vi.spyOn(FakeRuntime.prototype, 'listModels').mockResolvedValue([
       { id: 'shared-fictional', label: 'Shared fictional', isDefault: true },
     ])
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const implicit = await world.gives(host, giver, 'draft-reader', { model: 'shared-fictional' })
     const explicit = await world.gives(host, giver, 'draft-reader', {
@@ -427,7 +427,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('checks a named model against an existing conversation when a legacy identity has two providers and no saved default', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     expect((await world.gives(host, giver, 'draft-reader')).ok).toBe(true)
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
@@ -437,7 +437,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
     vi.spyOn(FakeRuntime.prototype, 'listModels').mockResolvedValue([
       { id: 'shared-fictional', label: 'Shared fictional', isDefault: true },
     ])
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(giver, world.window, null)
     expect(
       await world.gives(next, giver, 'draft-reader', { model: 'shared-fictional' }),
@@ -445,7 +445,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('a person can start the other provider with a model while old conversations and the identity default stay put', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const original = await world.gives(host, giver, 'draft-reader')
     if (!original.ok) throw new Error('give refused')
@@ -466,7 +466,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('refuses an explicit provider/model mismatch before creating a conversation or native home', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const before = world.conversationsRecorded()
     const given = await world.gives(host, giver, 'draft-reader', {
@@ -482,7 +482,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('keeps reservations separate by provider and deduplicates a second give during a start', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     let release!: () => void
     world.startsWait = new Promise<void>((resolve) => {
@@ -508,7 +508,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('preserves global worker numbering while ordinary work selects the first worker on its provider', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const claude = await world.gives(host, giver, 'draft-reader', { parallel: true })
     const codex = await world.gives(host, giver, 'draft-reader', {
@@ -529,7 +529,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('distinguishes a full pool with no worker on the other provider from matching busy workers', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     for (let i = 0; i < MAX_NORMAL_WORKERS_PER_POOL; i += 1) {
       expect(
@@ -554,7 +554,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
 
   it('keeps a service on its single provider and permanently refuses a conflicting choice with its model list', async () => {
     world.anAgent('room-booker', 'service', 'claude')
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const first = await world.gives(host, giver, 'room-booker')
     const same = await world.gives(host, giver, 'room-booker', { provider: 'claude' })
@@ -576,7 +576,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('keeps both legacy conversations when parallel workers are added later and the host restarts', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const claude = await world.gives(host, giver, 'draft-reader')
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
@@ -590,7 +590,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
       owner: claude.owner,
     })
     await host.closeAll()
-    const next = world.aHost()
+    const next = await world.aHost()
     await next.reopenForAPerson(giver, world.window, null)
     expect(await world.gives(next, giver, 'draft-reader', { provider: 'codex' })).toMatchObject({
       ok: true,
@@ -603,7 +603,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   })
 
   it('keeps an older provider’s ordinary conversation while another provider has an unrecorded worker birth', async () => {
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     const claude = await world.gives(host, giver, 'draft-reader')
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
@@ -645,7 +645,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
     'refuses another service provider before its first birth: %j',
     async (choice) => {
       world.anAgent('room-booker', 'service', 'claude')
-      const host = world.aHost()
+      const host = await world.aHost()
       const giver = await caller(host)
       const before = world.conversationsRecorded()
       const refused = await world.gives(host, giver, 'room-booker', choice)
@@ -665,7 +665,7 @@ describe('one normal agent, one conversation per giver and provider', () => {
   it('does not choose a service’s first provider from an explicit give when no default exists', async () => {
     world.anAgent('room-booker', 'service', 'claude')
     expect(world.store.setAgentProvider('room-booker', null)).toBe(true)
-    const host = world.aHost()
+    const host = await world.aHost()
     const giver = await caller(host)
     expect(await world.gives(host, giver, 'room-booker', { provider: 'codex' })).toMatchObject({
       ok: false,

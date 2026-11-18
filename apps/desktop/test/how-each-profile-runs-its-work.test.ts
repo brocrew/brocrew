@@ -526,15 +526,15 @@ describe('the host takes the file as it starts', () => {
   let writes = 0
 
   /** A host over this data folder, with or without the file, and with writes that may fail. */
-  const aHost = (
+  const aHost = async (
     opts: {
       withTheFile?: boolean
       writesFail?: boolean | ((kept: KeptProfileExecution) => boolean)
       store?: SessionStore
       owned?: boolean
     } = {},
-  ): RuntimeHost => {
-    const host = new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> => {
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store: opts.store ?? store,
       ...neutralHostDeps(() => folder),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -612,7 +612,7 @@ describe('the host takes the file as it starts', () => {
   }
 
   describe('only the one app running on this data changes the file', () => {
-    it('a settle that would change it is not written, and the entries it would change are unknown', () => {
+    it('a settle that would change it is not written, and the entries it would change are unknown', async () => {
       const svc = anIdentity('browser-driver')
       const settledService = anIdentity('settled-service')
       anIdentity('writer')
@@ -630,7 +630,7 @@ describe('the host takes the file as it starts', () => {
       })
       const before = readProfileExecution(keptIn())
       writes = 0
-      const host = aHost({ owned: false })
+      const host = await aHost({ owned: false })
       expect(writes).toBe(0)
       expect(readProfileExecution(keptIn())).toEqual(before)
       expect(host.profileKindOf('browser-driver')).toBe('unknown')
@@ -638,19 +638,19 @@ describe('the host takes the file as it starts', () => {
       expect(host.profileKindOf('writer')).toBe('normal')
 
       // The control: the one app on this data settles it.
-      const owner = aHost()
+      const owner = await aHost()
       expect(writes).toBe(1)
       expect(kept(svc.id)?.serviceConversation).toBe('sess_browser')
       expect(owner.profileKindOf('browser-driver')).toBe('service')
     })
 
-    it('an agent with a kept entry is not removed, and one without is', () => {
+    it('an agent with a kept entry is not removed, and one without is', async () => {
       const svc = anIdentity('browser-driver')
       anIdentity('writer')
       writeProfileExecution(keptIn(), {
         profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
       })
-      const host = aHost({ owned: false })
+      const host = await aHost({ owned: false })
       expect(() => host.removeAgent('browser-driver')).toThrow(
         /^Not removed: the app may be open twice\.$/,
       )
@@ -660,12 +660,12 @@ describe('the host takes the file as it starts', () => {
   })
 
   describe('an identity removed and made again', () => {
-    it('at the same moment, through the door that removes it, is not the service it was', () => {
+    it('at the same moment, through the door that removes it, is not the service it was', async () => {
       const svc = anIdentity('browser-driver')
       writeProfileExecution(keptIn(), {
         profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
       })
-      const host = aHost()
+      const host = await aHost()
       expect(host.removeAgent('browser-driver')).toEqual({ ok: true, slug: 'browser-driver' })
       expect(kept(svc.id)).toBeUndefined()
 
@@ -673,16 +673,16 @@ describe('the host takes the file as it starts', () => {
       const again = anIdentity('browser-driver')
       expect(again).toEqual(svc)
       expect(host.profileKindOf('browser-driver')).toBe('normal')
-      expect(aHost().profileKindOf('browser-driver')).toBe('normal')
+      expect((await aHost()).profileKindOf('browser-driver')).toBe('normal')
     })
 
-    it('…and when its entry could not be dropped, the next start reads it unknown, never a service', () => {
+    it('…and when its entry could not be dropped, the next start reads it unknown, never a service', async () => {
       const svc = anIdentity('browser-driver')
       writeProfileExecution(keptIn(), {
         profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
       })
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = aHost({ writesFail: (written) => written.profiles[svc.id] === undefined })
+      const host = await aHost({ writesFail: (written) => written.profiles[svc.id] === undefined })
       expect(host.removeAgent('browser-driver')).toEqual({ ok: true, slug: 'browser-driver' })
       expect(kept(svc.id)).toEqual({
         kind: 'service',
@@ -694,10 +694,10 @@ describe('the host takes the file as it starts', () => {
       clock = svc.createdAt
       expect(anIdentity('browser-driver')).toEqual(svc)
       expect(host.profileKindOf('browser-driver')).toBe('normal')
-      expect(aHost().profileKindOf('browser-driver')).toBe('unknown')
+      expect((await aHost()).profileKindOf('browser-driver')).toBe('unknown')
     })
 
-    it('a removal the database does not make leaves the entry as it was', () => {
+    it('a removal the database does not make leaves the entry as it was', async () => {
       const svc = anIdentity('browser-driver')
       const entry = { kind: 'service', identityCreatedAt: svc.createdAt } as const
       writeProfileExecution(keptIn(), { profiles: { [svc.id]: entry } })
@@ -710,18 +710,18 @@ describe('the host takes the file as it starts', () => {
             : value
         },
       })
-      const host = aHost({ store: refusing })
+      const host = await aHost({ store: refusing })
       expect(host.removeAgent('browser-driver')).toEqual({ ok: false, rail: 'no-such-agent' })
       expect(kept(svc.id)).toEqual(entry)
       expect(host.profileKindOf('browser-driver')).toBe('service')
     })
 
-    it('is not removed while which agents are services can’t be read', () => {
+    it('is not removed while which agents are services can’t be read', async () => {
       anIdentity('writer')
       anIdentity('browser-driver')
       aServiceBornConversation('sess_browser', 'browser-driver')
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = aHost()
+      const host = await aHost()
       expect(() => host.removeAgent('writer')).toThrow(/^Not removed: services list unreadable\.$/)
       // Why is the log's, never the window's.
       expect(warned).toHaveBeenCalledWith(expect.stringContaining('it is missing'))
@@ -729,12 +729,12 @@ describe('the host takes the file as it starts', () => {
       warned.mockRestore()
     })
 
-    it('is not removed when its entry can’t be marked first, and the disk’s error goes to the log', () => {
+    it('is not removed when its entry can’t be marked first, and the disk’s error goes to the log', async () => {
       const svc = anIdentity('browser-driver')
       const entry = { kind: 'service', identityCreatedAt: svc.createdAt } as const
       writeProfileExecution(keptIn(), { profiles: { [svc.id]: entry } })
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const host = aHost({ writesFail: true })
+      const host = await aHost({ writesFail: true })
       expect(() => host.removeAgent('browser-driver')).toThrow(
         /^Not removed: services list not saved\.$/,
       )
@@ -749,7 +749,7 @@ describe('the host takes the file as it starts', () => {
   })
 
   describe('a missing file', () => {
-    it('with a service’s conversation in the database was lost: every kind is unknown, and it is not written', () => {
+    it('with a service’s conversation in the database was lost: every kind is unknown, and it is not written', async () => {
       anIdentity('browser-driver')
       anIdentity('writer')
       aServiceBornConversation('sess_browser', 'browser-driver')
@@ -784,7 +784,7 @@ describe('the host takes the file as it starts', () => {
       )
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       writes = 0
-      const host = aHost()
+      const host = await aHost()
       expect(host.profileKindOf('browser-driver')).toBe('unknown')
       expect(host.profileKindOf('writer')).toBe('unknown')
       expect(writes).toBe(0)
@@ -795,7 +795,7 @@ describe('the host takes the file as it starts', () => {
       warned.mockRestore()
     })
 
-    it('with only conversations people and agents started is a workspace with no services', () => {
+    it('with only conversations people and agents started is a workspace with no services', async () => {
       anIdentity('writer')
       anIdentity('helper')
       aConversation('sess_person', 'writer')
@@ -810,31 +810,31 @@ describe('the host takes the file as it starts', () => {
       })
       expect(store.rootOf('sess_helper')).toBeNull()
       writes = 0
-      const host = aHost()
+      const host = await aHost()
       expect(host.profileKindOf('writer')).toBe('normal')
       expect(host.profileKindOf('helper')).toBe('normal')
       expect(writes).toBe(0)
     })
   })
 
-  it('a service’s conversation its identity’s entry does not name leaves that kind unknown', () => {
+  it('a service’s conversation its identity’s entry does not name leaves that kind unknown', async () => {
     const svc = anIdentity('browser-driver')
     aServiceBornConversation('sess_browser', 'browser-driver')
     writeProfileExecution(keptIn(), {
       profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
     })
-    expect(aHost().profileKindOf('browser-driver')).toBe('unknown')
+    expect((await aHost()).profileKindOf('browser-driver')).toBe('unknown')
   })
 
-  it('with no file, every profile is normal, and nothing is written', () => {
+  it('with no file, every profile is normal, and nothing is written', async () => {
     anIdentity('writer')
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('writer')).toBe('normal')
     expect(host.profileKindOf('nobody-by-this-name')).toBe('normal')
     expect(readProfileExecution(keptIn())).toMatchObject({ absent: true })
   })
 
-  it('a service kept for an identity is a service, by any spelling of its name', () => {
+  it('a service kept for an identity is a service, by any spelling of its name', async () => {
     const svc = anIdentity('browser-driver')
     aConversation('sess_browser', 'browser-driver')
     writeProfileExecution(keptIn(), {
@@ -846,12 +846,12 @@ describe('the host takes the file as it starts', () => {
         },
       },
     })
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('browser-driver')).toBe('service')
     expect(host.profileKindOf('Browser-Driver')).toBe('service')
   })
 
-  it('a name deleted and made again does not inherit the service it had, and the file is settled', () => {
+  it('a name deleted and made again does not inherit the service it had, and the file is settled', async () => {
     const old = anIdentity('browser-driver')
     writeProfileExecution(keptIn(), {
       profiles: { [old.id]: { kind: 'service', identityCreatedAt: old.createdAt } },
@@ -862,12 +862,12 @@ describe('the host takes the file as it starts', () => {
     expect(remade.id).toBe(old.id)
     expect(remade.createdAt).not.toBe(old.createdAt)
 
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('browser-driver')).toBe('normal')
     expect(readProfileExecution(keptIn())).toEqual({ readable: true, kept: NO_PROFILE_EXECUTION })
   })
 
-  it('a reservation cut off before its conversation was made is dropped, and no conversation is made', () => {
+  it('a reservation cut off before its conversation was made is dropped, and no conversation is made', async () => {
     const svc = anIdentity('browser-driver')
     writeProfileExecution(keptIn(), {
       profiles: {
@@ -879,7 +879,7 @@ describe('the host takes the file as it starts', () => {
       },
     })
     const before = conversationsRecorded()
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('browser-driver')).toBe('service')
     expect(readProfileExecution(keptIn())).toEqual({
       readable: true,
@@ -889,7 +889,7 @@ describe('the host takes the file as it starts', () => {
     expect(store.recordedOne('sess_never_made')).toBeNull()
   })
 
-  it('a reservation cut off after its conversation was made is completed with that conversation', () => {
+  it('a reservation cut off after its conversation was made is completed with that conversation', async () => {
     const svc = anIdentity('browser-driver')
     aConversation('sess_browser', 'browser-driver')
     writeProfileExecution(keptIn(), {
@@ -898,7 +898,7 @@ describe('the host takes the file as it starts', () => {
       },
     })
     const before = conversationsRecorded()
-    aHost()
+    await aHost()
     expect(readProfileExecution(keptIn())).toEqual({
       readable: true,
       kept: {
@@ -914,7 +914,7 @@ describe('the host takes the file as it starts', () => {
     expect(conversationsRecorded()).toBe(before)
   })
 
-  it('a service whose conversation is not recorded is unknown, and no other conversation is made', () => {
+  it('a service whose conversation is not recorded is unknown, and no other conversation is made', async () => {
     const svc = anIdentity('browser-driver')
     const entry = {
       kind: 'service',
@@ -923,7 +923,7 @@ describe('the host takes the file as it starts', () => {
     } as const
     writeProfileExecution(keptIn(), { profiles: { [svc.id]: entry } })
     const before = conversationsRecorded()
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('browser-driver')).toBe('unknown')
     expect(readProfileExecution(keptIn())).toEqual({
       readable: true,
@@ -932,20 +932,20 @@ describe('the host takes the file as it starts', () => {
     expect(conversationsRecorded()).toBe(before)
   })
 
-  it('an old file that cannot be imported leaves every kind unknown, and is kept', () => {
+  it('an old file that cannot be imported leaves every kind unknown, and is kept', async () => {
     anIdentity('writer')
     const torn = '{"version": 1, "profiles": {"aid:browser-dri'
     writeFileSync(join(folder, PROFILE_EXECUTION_FILE), torn)
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     importProfileExecutionFile(keptIn(), folder)
-    const host = aHost()
+    const host = await aHost()
     expect(host.profileKindOf('writer')).toBe('unknown')
     expect(host.profileKindOf('nobody-by-this-name')).toBe('unknown')
     expect(readFileSync(join(folder, PROFILE_EXECUTION_FILE), 'utf8')).toBe(torn)
     warned.mockRestore()
   })
 
-  it('a settled file that cannot be written still settles this run, and says so', () => {
+  it('a settled file that cannot be written still settles this run, and says so', async () => {
     const svc = anIdentity('browser-driver')
     aConversation('sess_browser', 'browser-driver')
     writeProfileExecution(keptIn(), {
@@ -954,7 +954,7 @@ describe('the host takes the file as it starts', () => {
       },
     })
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = aHost({ writesFail: true })
+    const host = await aHost({ writesFail: true })
     expect(host.profileKindOf('browser-driver')).toBe('service')
     expect(warned).toHaveBeenCalledWith(
       'runtime host could not keep how its profiles run their work: the disk is full',
@@ -962,7 +962,7 @@ describe('the host takes the file as it starts', () => {
     warned.mockRestore()
   })
 
-  it('a database that fails while the file is settled leaves every kind unknown, and the file as it was', () => {
+  it('a database that fails while the file is settled leaves every kind unknown, and the file as it was', async () => {
     const svc = anIdentity('browser-driver')
     anIdentity('writer')
     writeProfileExecution(keptIn(), {
@@ -986,7 +986,7 @@ describe('the host takes the file as it starts', () => {
       },
     })
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = aHost({ store: failing })
+    const host = await aHost({ store: failing })
     expect(host.profileKindOf('browser-driver')).toBe('unknown')
     expect(host.profileKindOf('writer')).toBe('unknown')
     expect(readProfileExecution(keptIn())).toEqual(before)
@@ -996,8 +996,8 @@ describe('the host takes the file as it starts', () => {
     warned.mockRestore()
   })
 
-  it('a host given no file reads every profile as normal', () => {
+  it('a host given no file reads every profile as normal', async () => {
     anIdentity('writer')
-    expect(aHost({ withTheFile: false }).profileKindOf('writer')).toBe('normal')
+    expect((await aHost({ withTheFile: false })).profileKindOf('writer')).toBe('normal')
   })
 })
