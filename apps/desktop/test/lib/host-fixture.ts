@@ -32,45 +32,84 @@ import { createSqliteProviderCards } from '../../src/main/database/sqlite/ledger
 import { createSqliteHistoryPages } from '../../src/main/database/sqlite/ledger/history-pages'
 import { createSqliteDigestReader } from '../../src/main/database/sqlite/ledger/digest-reading'
 import { createSqliteAttachments } from '../../src/main/database/sqlite/ledger/attachments'
+import type { WorkspaceBooks } from '../../src/main/database/workspace'
 
-type FixtureDatabaseDeps = Pick<RuntimeHostDeps,
-  | 'attachments' | 'digest' | 'catalogue' | 'sessionModels' | 'sessionAdoption'
-  | 'ledger' | 'historyPages' | 'work' | 'notes' | 'databaseCompletions'
+type FixtureDatabaseDeps = Pick<
+  RuntimeHostDeps,
+  | 'attachments'
+  | 'digest'
+  | 'catalogue'
+  | 'sessionModels'
+  | 'sessionAdoption'
+  | 'ledger'
+  | 'historyPages'
+  | 'work'
+  | 'notes'
+  | 'databaseCompletions'
 >
-type FixtureHostInput = Omit<RuntimeHostDeps, keyof FixtureDatabaseDeps> & Partial<FixtureDatabaseDeps>
+type FixtureHostInput = Omit<RuntimeHostDeps, keyof FixtureDatabaseDeps> &
+  Partial<FixtureDatabaseDeps> & {
+    readonly workspace?: WorkspaceBooks
+  }
 
-const fixtureCompletionOrders = new WeakMap<
-  RuntimeHostDeps['store'], RuntimeHostDeps['databaseCompletions']
+const fixtureDatabaseBindings = new WeakMap<
+  RuntimeHostDeps['store'],
+  {
+    readonly completions: RuntimeHostDeps['databaseCompletions']
+    readonly workspace: WorkspaceBooks | undefined
+  }
 >()
 
 /** Bind real facets to a fixture's writer without replacing its supplied module or legacy seams. */
-export function fixtureHostDeps(input: FixtureHostInput): RuntimeHostDeps {
+export function fixtureHostDeps(
+  input: FixtureHostInput,
+): RuntimeHostDeps & { readonly workspace?: WorkspaceBooks } {
   const { store } = input
-  let databaseCompletions = fixtureCompletionOrders.get(store)
-  if (databaseCompletions === undefined) {
-    databaseCompletions = input.databaseCompletions ?? createDatabaseCompletionOrder()
-    fixtureCompletionOrders.set(store, databaseCompletions)
-  } else if (input.databaseCompletions !== undefined && input.databaseCompletions !== databaseCompletions) {
-    throw new Error('fixture hosts using the same store must share the database completion order')
+  let binding = fixtureDatabaseBindings.get(store)
+  if (binding === undefined) {
+    binding = {
+      completions: input.databaseCompletions ?? createDatabaseCompletionOrder(),
+      workspace: input.workspace,
+    }
+    fixtureDatabaseBindings.set(store, binding)
+  } else {
+    if (
+      input.databaseCompletions !== undefined &&
+      input.databaseCompletions !== binding.completions
+    )
+      throw new Error('fixture hosts using the same store must share the database completion order')
+    if (input.workspace !== binding.workspace)
+      throw new Error('fixture hosts using the same store must share the explicit workspace owner')
   }
   return {
     ...input,
+    ...(input.workspace === undefined
+      ? {}
+      : {
+          usageKept: input.usageKept ?? input.workspace.usageKept,
+          signInChanges: input.signInChanges ?? input.workspace.signInChanges,
+        }),
     attachments: input.attachments ?? createSqliteAttachments(store),
     digest: input.digest ?? createSqliteDigestReader(store),
     catalogue: input.catalogue ?? asyncCatalogue(store),
     sessionModels: input.sessionModels ?? asyncSessionModels(store),
-    sessionAdoption: input.sessionAdoption ?? createSqliteSessionAdoption(store, input.newSessionId),
+    sessionAdoption:
+      input.sessionAdoption ?? createSqliteSessionAdoption(store, input.newSessionId),
     ledger: input.ledger ?? {
       ...createSqliteLedgerPages(store),
-      async scheduleEvidenceRows(sessionId) { return store.scheduleEvidenceRows(sessionId) },
-      async lastStatusAt(sessionId) { return store.lastStatusAt(sessionId) },
+      async scheduleEvidenceRows(sessionId) {
+        return store.scheduleEvidenceRows(sessionId)
+      },
+      async lastStatusAt(sessionId) {
+        return store.lastStatusAt(sessionId)
+      },
       ...createSqliteWorkerTerminalReader(store),
       ...createSqliteProviderCards(store),
     },
     historyPages: input.historyPages ?? createSqliteHistoryPages(store),
     work: input.work ?? createSqliteWorkCommands(store, input.now),
     notes: input.notes ?? createSqliteAgentNotes(store),
-    databaseCompletions,
+    databaseCompletions: binding.completions,
   }
 }
 
