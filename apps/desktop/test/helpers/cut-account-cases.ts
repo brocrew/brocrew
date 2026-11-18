@@ -70,7 +70,7 @@ interface CutAccountContext {
   handles(): FakeSessionHandle[]
   window(): RuntimeEventSink
   aTurnRunsIn(stops?: Stops): Promise<string>
-  starts(moment: number, stops?: Stops): unknown
+  starts(moment: number, stops?: Stops): Promise<unknown>
   stateOf(id: string): CutState | undefined
   continuations(id: string): string[]
   waitFor(predicate: () => boolean, what: string): Promise<void>
@@ -147,7 +147,7 @@ export function registerLegacyCutIdentityCase({
     const imported = turnsTheAppCutIn(life().db).read()
     expect(imported.cuts[id]!.expected).toBeNull()
     expect(imported.lives[id]).toBeUndefined()
-    starts(SOON)
+    await starts(SOON)
     await waitFor(() => typeof stateOf(id) === 'object', 'the legacy cut to be left unknown')
     expect(continuations(id)).toEqual([])
     expect(stateOf(id)).toEqual({ ended: 'account-not-known' })
@@ -177,7 +177,7 @@ export function registerFrozenCutAccountCases({
     const id = await aTurnRunsIn({ account: 'ada' })
     await life().host.closeAll()
     const before = readKeptAccounts(providerAccountsFile(folder())).claude!
-    starts(CUT + 1000, { ...other, nobodyListens: true })
+    await starts(CUT + 1000, { ...other, nobodyListens: true })
     await life().host.createSession(
       { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root() },
       window(),
@@ -186,7 +186,7 @@ export function registerFrozenCutAccountCases({
     const intervening = readKeptAccounts(providerAccountsFile(folder())).claude!
     expect(intervening.id).not.toBe(before.id)
     await life().host.closeAll()
-    starts(SOON, { account: 'ada' })
+    await starts(SOON, { account: 'ada' })
     await waitFor(() => stateOf(id) === 'sent', 'A’s cut continuation after switching back')
     expect(readKeptAccounts(providerAccountsFile(folder())).claude!.id).toBe(before.id)
     expect(continuations(id)).toHaveLength(1)
@@ -232,7 +232,7 @@ export function registerFrozenCutAccountCases({
       expect.objectContaining({ window: 'five_hour', account: a.id, usedPercent: 12 }),
     ])
     expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBeNull()
-    starts(SOON, { account: 'ada' })
+    await starts(SOON, { account: 'ada' })
     await waitFor(() => typeof stateOf(id) === 'object', 'unknown cut decision')
     expect(stateOf(id)).toEqual({ ended: 'account-not-known' })
     expect(continuations(id)).toEqual([])
@@ -275,7 +275,7 @@ export function registerFrozenCutAccountCases({
     await life().host.closeAll()
     expect(readKeptAccounts(providerAccountsFile(folder()))).toEqual({})
     expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBeNull()
-    starts(SOON)
+    await starts(SOON)
     await waitFor(() => typeof stateOf(id) === 'object', 'unknown account cut')
     expect(continuations(id)).toEqual([])
     expect(stateOf(id)).toEqual({ ended: 'account-not-known' })
