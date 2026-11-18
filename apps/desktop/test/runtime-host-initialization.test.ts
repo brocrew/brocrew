@@ -212,3 +212,37 @@ it('warns and starts without old usage when the native usage read rejects', asyn
   )
   expect(f.database.open).toBe(true)
 })
+
+it('does not start reader teardown before earlier admitted database effects finish', async () => {
+  const f = fixture()
+  const closed = vi.fn()
+  const order: string[] = []
+  Reflect.set(f.deps, 'filesLibraries', {
+    close() {
+      closed()
+      order.push('reader closed')
+      return Promise.resolve()
+    },
+  })
+  const host = await RuntimeHost.create(f.deps)
+  hosts.push(host)
+  const prior = held()
+  const admitted = f.deps.databaseCompletions.accept(
+    () => prior.promise,
+    () => {
+      order.push('prior effects')
+      return undefined
+    },
+  )
+  const closing = host.closeAll()
+  try {
+    expect(closed).not.toHaveBeenCalled()
+    expect(f.database.open).toBe(true)
+  } finally {
+    prior.release()
+    await admitted
+    await closing
+  }
+  expect(order).toEqual(['prior effects', 'reader closed'])
+  expect(closed).toHaveBeenCalledOnce()
+})
