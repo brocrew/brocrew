@@ -72,6 +72,7 @@ import {
 } from './state-publication-inputs'
 import { WorkAncestryRead } from './work-ancestry'
 import type { RuntimeHostDeps } from './host-dependencies'
+import type { QuitSessionInput } from '../database/workspace'
 import { closeRuntimeHostReaders, HostInitializationCleanupFailed } from './host-initialization'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
@@ -5941,34 +5942,43 @@ export class RuntimeHost implements LiveHost {
    * quit's moment. Kept with the open list before any teardown wait. A quit cut short still
    * preserves these conversations. It never throws: nothing stops a quit.
    */
-  private keepTheTurnsTheQuitCuts(closing: readonly HostedSession[]): void {
+  private async keepTheTurnsTheQuitCuts(closing: readonly QuitSessionInput[]): Promise<void> {
     if (this.deps.turnsTheAppCut === undefined) return
     try {
-      const now = this.now()
       const cuts: Record<string, CutRecord> = { ...this.cutsKept.cuts }
       let found = false
       for (const session of closing) {
-        if (session.handle.status() !== 'working' || session.stopStillAsked !== null) continue
-        const turn = this.deps.store.theOpenTurn(session.id)
+        const turn = this.deps.store.theOpenTurn(session.conversation)
         if (turn === null || turn.blocked) continue
-        const asItStands = this.deps.store.howATurnEnded(session.id, turn.id)
-        cuts[session.id] = {
+        const asItStands = this.deps.store.howATurnEnded(session.conversation, turn.id)
+        cuts[session.conversation] = {
           turn: turn.id,
           generation: turn.generation,
           kind: 'quit',
-          cutAt: now,
-          inARow: continuationsInARow(cuts[session.id], asItStands?.aContinuation === true),
+          cutAt: session.at,
+          inARow: continuationsInARow(
+            cuts[session.conversation],
+            asItStands?.aContinuation === true,
+          ),
           provider: session.provider,
-          profile: session.profileId,
-          expected: this.identityKnown.get(session) ?? null,
+          profile: session.profile,
+          expected: session.expected,
           noticeId: newNoticeId(),
-          aPersonStartedIt: session.aPersonsWordsOpenedIt,
+          aPersonStartedIt: session.aPersonStartedIt,
           state: 'pending',
-          at: now,
+          at: session.at,
         }
         found = true
       }
-      if (found) this.keepTheCuts({ ...this.cutsKept, cuts })
+      if (found) {
+        const next = { ...this.cutsKept, cuts }
+        try {
+          await this.deps.turnsTheAppCut.write(next)
+          this.cutsKept = next
+        } catch (error) {
+          console.warn(`runtime host could not keep the turns it cut: ${errorMessage(error)}`)
+        }
+      }
     } catch (error) {
       console.warn(`runtime host could not keep the turns its quit cuts: ${errorMessage(error)}`)
     }
@@ -40977,17 +40987,48 @@ export class RuntimeHost implements LiveHost {
    * for the same reason admission is: nothing new can be admitted after this line, so the snapshot
    * is complete, and taking it late would race a session that finished early out of the picture.
    */
-  recordOpenForQuit(): void {
-    if (this.quitRecorded) return
-    this.quitRecorded = true
+  recordOpenForQuit(): Promise<void> {
+    if (this.quitRecorded !== undefined) return this.quitRecorded
     const closing = this.whatTheQuitCloses()
-    this.keepTheTurnsTheQuitCuts(closing)
-    this.recordWhatTheQuitClosed(closing)
-    this.keepTheUsage()
+    const at = this.now()
+    const cuts: QuitSessionInput[] = closing.flatMap((session) =>
+      session.handle.status() === 'working' && session.stopStillAsked === null
+        ? [
+            {
+              conversation: session.id,
+              provider: session.provider,
+              profile: session.profileId,
+              expected: this.identityKnown.get(session) ?? null,
+              aPersonStartedIt: session.aPersonsWordsOpenedIt,
+              at,
+            },
+          ]
+        : [],
+    )
+    const closed = closing.map((session) => session.id)
+    this.quitRecorded = this.deps.databaseCompletions.accept(
+      async () => {
+        const writes = [
+          () => this.keepTheTurnsTheQuitCuts(cuts),
+          () => this.recordWhatTheQuitClosed(closed, at),
+          () => this.keepTheUsage(),
+        ].map((write) => {
+          try {
+            return Promise.resolve(write())
+          } catch (error) {
+            return Promise.reject(error)
+          }
+        })
+        const results = await Promise.allSettled(writes)
+        for (const result of results) if (result.status === 'rejected') throw result.reason
+      },
+      () => undefined,
+    )
     this.launches.closeAdmission()
+    return this.quitRecorded
   }
 
-  private quitRecorded = false
+  private quitRecorded: Promise<void> | undefined
 
   private closingAll: Promise<void> | undefined
 
@@ -41030,8 +41071,11 @@ export class RuntimeHost implements LiveHost {
       this.startupStep = undefined
       this.startupRepairs.clear()
       this.finishStartup = undefined
-      if (purpose === 'quit') this.recordOpenForQuit()
-      else this.launches.closeAdmission()
+      if (purpose === 'quit') {
+        const result = await Promise.allSettled([this.recordOpenForQuit()])
+        for (const saved of result)
+          if (saved.status === 'rejected') failures.push(saved.reason)
+      } else this.launches.closeAdmission()
       await this.deps.databaseCompletions.drain()
       closeReaders()
       this.stopHearingCommits()
@@ -41131,11 +41175,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** Keep the quit's open-conversation list before asynchronous teardown can delay it. */
-  private recordWhatTheQuitClosed(closing: readonly HostedSession[]): void {
-    const closed = closing.map((session) => session.id)
+  private recordWhatTheQuitClosed(closed: readonly string[], at: number): void {
     if (closed.length === 0) return
     try {
-      this.deps.store.closedByTheQuit(closed, this.now())
+      this.deps.store.closedByTheQuit(closed, at)
     } catch (error) {
       console.warn(
         `runtime host could not record the ${closed.length} conversation(s) this quit closed — ` +

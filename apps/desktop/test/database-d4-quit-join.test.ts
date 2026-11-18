@@ -16,6 +16,7 @@ function setup() {
   const open = deferred()
   const usage = deferred()
   const prior = deferred()
+  const started = deferred()
   const order: string[] = []
   const completions = createDatabaseCompletionOrder()
   const admitted = completions.accept(
@@ -27,6 +28,7 @@ function setup() {
   )
   const recordCuts = vi.fn(() => {
     order.push('cuts')
+    started.resolve()
     return cuts.promise
   })
   const recordOpen = vi.fn(() => {
@@ -68,7 +70,7 @@ function setup() {
       }),
     },
   }) as RuntimeHost
-  return { host, cuts, open, usage, order, prior, admitted, recordCuts, recordOpen }
+  return { host, cuts, open, usage, order, prior, admitted, started, recordCuts, recordOpen }
 }
 
 describe('quit joins the already admitted final writes', () => {
@@ -85,6 +87,7 @@ describe('quit joins the already admitted final writes', () => {
     try {
       f.prior.resolve()
       await f.admitted
+      await f.started.promise
       expect(f.order).toEqual(['provider closed', 'prior effects', 'cuts', 'open', 'usage'])
       expect(f.recordCuts).toHaveBeenCalledWith([
         {
@@ -125,6 +128,8 @@ describe('quit joins the already admitted final writes', () => {
     try {
       f.prior.resolve()
       await f.admitted
+      await f.started.promise
+      expect(quit).toBeInstanceOf(Promise)
       expect(reentrant).toBe(quit)
     } finally {
       f.prior.resolve()
@@ -145,6 +150,7 @@ describe('quit joins the already admitted final writes', () => {
     })
     f.prior.resolve()
     await f.admitted
+    await f.started.promise
     f.usage.reject(new Error('usage failed'))
     await Promise.resolve()
     await Promise.resolve()
