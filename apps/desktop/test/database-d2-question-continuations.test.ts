@@ -113,8 +113,8 @@ describe('a question publishes its first row before admitting its routing row', 
       expect(spy).toHaveBeenCalledTimes(1)
       world.turnWait = null
       turn.release()
-      await vi.waitFor(() => expect(world.providerEvents.some(({ profile, event }) =>
-        profile === 'asker' && event.type === 'turn')).toBe(true))
+      // Fake auto mode queues its completed turn before send returns; observe the producer, not the ACK-blocked Host iterator.
+      await vi.waitFor(() => expect(world.handles.get('asker')!.status()).toBe('idle'))
       await new Promise<void>((resolve) => setImmediate(resolve))
       expect(world.ledger(owner).filter((event) => event.type === 'turn')).toEqual([])
       firstAck.release()
