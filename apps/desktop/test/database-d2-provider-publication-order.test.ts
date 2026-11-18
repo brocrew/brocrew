@@ -133,6 +133,10 @@ describe('provider rows join the same order as acknowledged work publications', 
       expect(previous).toBeDefined()
       expect(next).toBeDefined()
       expect(next!.ordinal).toBeGreaterThan(previous!.ordinal)
+      const priorIdle = rows.find((row) => row.ordinal > previous!.ordinal &&
+        row.event.type === 'status' && row.event.state === 'idle')
+      expect(priorIdle).toBeDefined()
+      expect(next!.ordinal).toBeGreaterThan(priorIdle!.ordinal)
     } finally {
       turn.release()
       held.ack.release()
