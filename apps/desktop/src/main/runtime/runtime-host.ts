@@ -43219,8 +43219,6 @@ export class RuntimeHost implements LiveHost {
     // on. Asking after every delta would be one ledger fold per token.
     if (event.type === 'turn' || event.type === 'status') {
       keepGoing(() => this.tellWhoeverGaveTheWork(session.id), undefined)
-      if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
-        keepGoing(() => this.reconcileWork(new Set([session.id])), undefined)
     }
     // ⚑ **D-033 · a `working` status before the words of a turn of ours**: they compare again.
     if (event.type === 'status' && event.state === 'working' && !session.turnOpened) {
@@ -43293,6 +43291,9 @@ export class RuntimeHost implements LiveHost {
       // `N+1` on the wire before `N`, which is the disorder `320` measured and closed.
       if (routed !== null) this.emit(session, routed)
     }
+    // Reconciliation can publish higher ordinals; this frame must reach its window first.
+    if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
+      keepGoing(() => this.reconcileWork(new Set([session.id])), undefined)
     for (const error of failures.splice(0)) this.showWriteFailure(session, error)
     // A queued message goes when the turn it was waiting behind ends (077).
     //
