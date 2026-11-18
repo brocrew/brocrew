@@ -20563,6 +20563,25 @@ export class RuntimeHost implements LiveHost {
     return sharedRoot ? { ...installed, sharedRoot } : installed
   }
 
+  private async confirmSkillHandover(
+    slot: SessionSlot,
+    handle: SessionHandle,
+    skills: PreparedBuiltInSkills,
+  ): Promise<void> {
+    if (this.whyNotOurs(slot) !== null) return
+    let current: boolean
+    try {
+      current = await this.ownWorkCommand(async () => skills.isCurrent())
+    } catch (error) {
+      await this.handBack(slot, handle)
+      throw error
+    }
+    if (!current && this.whyNotOurs(slot) === null) {
+      await this.handBack(slot, handle)
+      throw new Error(BUILT_IN_SKILLS_FAILURE)
+    }
+  }
+
   /** Whether a key is saved for a provider: then it is what a launch runs on, not the login. */
   private aKeyIsSaved(provider: Provider): boolean {
     return aKeyIsSaved(this.deps, provider)
@@ -20727,8 +20746,14 @@ export class RuntimeHost implements LiveHost {
     const handle = await this.awaitLaunch(
       slot,
       { provider: input.provider, kind: 'fresh' },
-      (startPhases) => {
-        if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
+      async (startPhases) => {
+        if (
+          builtInSkills &&
+          !(await this.ownWorkCommand(async () => builtInSkills.isCurrent()))
+        )
+          throw new Error(BUILT_IN_SKILLS_FAILURE)
+        if (slot.launch.signal.aborted || this.whyNotOurs(slot) !== null)
+          throw new SessionUnavailable('lost-its-place', `session ${id} lost its place`)
         const runtime = this.runtimeWithPlugins(rawRuntime, input.provider, profileId)
         return runtime.start({
           startPhases,
@@ -20775,6 +20800,8 @@ export class RuntimeHost implements LiveHost {
       },
     )
 
+    if (builtInSkills) await this.confirmSkillHandover(slot, handle, builtInSkills)
+
     // ⚠️ **Nothing may await between here and `register`.** See {@link SessionSlot}: a close that
     // lands in that gap would mark the slot and then wait for a start that had already registered.
     const refused = this.whyNotOurs(slot)
@@ -20786,10 +20813,6 @@ export class RuntimeHost implements LiveHost {
     // 🔴 **F093 · R2 — what this launch gave its agent**, kept on its `launched` row. ⚑ Read off the
     // one context builder again, for the grants and the build it was composed from; synchronous, so
     // nothing awaits before `register`.
-    if (builtInSkills && !builtInSkills.isCurrent()) {
-      await this.handBack(slot, handle)
-      throw new Error(BUILT_IN_SKILLS_FAILURE)
-    }
     const launchGave = this.whatALaunchGave(
       input.provider,
       id,
@@ -39210,7 +39233,13 @@ export class RuntimeHost implements LiveHost {
             AbortSignal.any([slot.launch.signal, leadsDone.signal]),
           ).catch(() => null)
         }
-        if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
+        if (
+          builtInSkills &&
+          !(await this.ownWorkCommand(async () => builtInSkills.isCurrent()))
+        )
+          throw new Error(BUILT_IN_SKILLS_FAILURE)
+        if (slot.launch.signal.aborted || this.whyNotOurs(slot) !== null)
+          throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
         const runtime = this.runtimeWithPlugins(rawRuntime, row.provider, row.profileId)
         return runtime.resume(row.ref, {
           startPhases,
@@ -39265,6 +39294,8 @@ export class RuntimeHost implements LiveHost {
     const reopenedThreadLeads = await this.withinTheLeadsGrace(leadsRead)
     leadsDone.abort()
 
+    if (builtInSkills) await this.confirmSkillHandover(slot, handle, builtInSkills)
+
     // The same synchronous handover `createSession` makes, and for the same reason. See
     // {@link SessionSlot}: nothing may await between this check and `register`.
     const refused = this.whyNotOurs(slot)
@@ -39274,10 +39305,6 @@ export class RuntimeHost implements LiveHost {
     }
 
     // 🔴 **F093 · R2 — what this launch gave its agent** — see `startSessionInProfile`'s own.
-    if (builtInSkills && !builtInSkills.isCurrent()) {
-      await this.handBack(slot, handle)
-      throw new Error(BUILT_IN_SKILLS_FAILURE)
-    }
     const launchGave = this.whatALaunchGave(
       row.provider,
       sessionId,

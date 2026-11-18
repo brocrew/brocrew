@@ -162,39 +162,40 @@ for (const opening of ['fresh', 'resume'] as const) {
 }
 
 for (const opening of ['fresh', 'resume'] as const) {
-  it(`${opening}: a close during final skill lookup returns the handle without registering it`, async () => {
-    const f = await fixture()
-    if (opening === 'resume') {
-      await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
-      await host.close('fictional-session', sink)
-    }
-    f.hold()
-    const pending =
-      opening === 'fresh'
-        ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
-        : host.resumeSession('fictional-session', sink)
-    const result = pending.then(
-      () => ({ accepted: true }),
-      (error: unknown) => ({ accepted: false, error }),
-    )
-    let closing: Promise<void> | undefined
-    try {
-      await Promise.race([
-        f.checking.promise,
-        result.then(() => {
-          throw new Error('launch settled before its final skill reading')
-        }),
-      ])
-      closing = host.close('fictional-session', sink)
-      expect(f.closed).not.toHaveBeenCalled()
-      f.gate.resolve(true)
-      expect((await result).accepted).toBe(false)
-      await closing
-      expect(f.closed).toHaveBeenCalledOnce()
-      expect(host.sessionIds).not.toContain('fictional-session')
-    } finally {
-      f.gate.resolve(true)
-      await Promise.allSettled([result, ...(closing === undefined ? [] : [closing])])
-    }
-  })
+  for (const closingKind of ['conversation', 'host'] as const)
+    it(`${opening}: ${closingKind} close during final skill lookup returns the handle without registering it`, async () => {
+      const f = await fixture()
+      if (opening === 'resume') {
+        await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
+        await host.close('fictional-session', sink)
+      }
+      f.hold()
+      const pending =
+        opening === 'fresh'
+          ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
+          : host.resumeSession('fictional-session', sink)
+      const result = pending.then(
+        () => ({ accepted: true }),
+        (error: unknown) => ({ accepted: false, error }),
+      )
+      let closing: Promise<void> | undefined
+      try {
+        await Promise.race([
+          f.checking.promise,
+          result.then(() => {
+            throw new Error('launch settled before its final skill reading')
+          }),
+        ])
+        closing = closingKind === 'host' ? host.closeAll() : host.close('fictional-session', sink)
+        expect(f.closed).not.toHaveBeenCalled()
+        f.gate.resolve(true)
+        expect((await result).accepted).toBe(false)
+        await closing
+        expect(f.closed).toHaveBeenCalledOnce()
+        expect(host.sessionIds).not.toContain('fictional-session')
+      } finally {
+        f.gate.resolve(true)
+        await Promise.allSettled([result, ...(closing === undefined ? [] : [closing])])
+      }
+    })
 }

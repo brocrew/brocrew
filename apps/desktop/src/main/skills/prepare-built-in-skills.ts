@@ -29,7 +29,7 @@ export interface PreparedBuiltInSkills {
   readonly context: BuiltInSkillsContext
   readonly reminder: string
   readonly version: string
-  readonly isCurrent: () => boolean
+  readonly isCurrent: () => boolean | Promise<boolean>
   readonly catalogueRevision?: number
   readonly versions?: readonly InstalledSkillVersion[]
 }
