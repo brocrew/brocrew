@@ -61,11 +61,11 @@ describe('477 · who did it', () => {
   let window: RecordingSink
   let ordinals: Map<string, number>
   /** ⚑ A second launch over the same store — the one moment at which nothing is running. */
-  let buildHost: () => RuntimeHost
+  let buildHost: () => Promise<RuntimeHost>
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-477-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-477-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -99,7 +99,7 @@ describe('477 · who did it', () => {
           files: [],
         }),
       }))
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:477')
   })
 

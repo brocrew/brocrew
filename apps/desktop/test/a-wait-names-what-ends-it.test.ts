@@ -57,10 +57,10 @@ describe('a wait names what will end it', () => {
   let counter: number
   let clock: number
   let window: RecordingSink
-  let buildHost: () => RuntimeHost
+  let buildHost: () => Promise<RuntimeHost>
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-wait-on-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-wait-on-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -89,7 +89,7 @@ describe('a wait names what will end it', () => {
         readProviderConfig: fixtureProviderConfig,
         statesMoved: () => undefined,
       }))
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -409,7 +409,7 @@ describe('a wait names what will end it', () => {
         { type: 'work_status_set', piece, line: 'until the designs land', by, waiting: true },
         markedAt,
       )
-      host = buildHost()
+      host = await buildHost()
       await waitFor(
         () => host.workIncidentsForAPerson().rows.some((one) => one.piece === piece),
         'the historical wait ladder',

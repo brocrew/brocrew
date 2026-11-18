@@ -101,9 +101,9 @@ describe('a launch says where it waited', () => {
   let buildHost: (bounds?: {
     launchTimeoutMs?: number
     resumeTimeouts?: Partial<Record<import('@brobot2/shared').Provider, number>>
-  }) => RuntimeHost
+  }) => Promise<RuntimeHost>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), 'brocrew-start-attempts-'))
     db = openDatabase(join(folder, 'fixture.sqlite'))
     applyMigrations(db, migrations)
@@ -154,7 +154,7 @@ describe('a launch says where it waited', () => {
         closeDrainTimeoutMs: 40,
         recordStartAttempt: (line) => lines.push(line),
       }))
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -194,7 +194,7 @@ describe('a launch says where it waited', () => {
     'a progressing %s launch can exceed its former %i ms total',
     async (opening, idleMs) => {
       await host.closeAll()
-      host = buildHost({})
+      host = await buildHost({})
       const sink = new Sink()
       const sessionId =
         opening === 'resume'
@@ -341,7 +341,7 @@ describe('a launch says where it waited', () => {
 
   it('a Codex resume can take twenty seconds, stays active, and records its sixty-second limit', async () => {
     await host.closeAll()
-    host = buildHost({})
+    host = await buildHost({})
     const sink = new Sink()
     const { sessionId } = await host.createSession({ provider: 'codex' }, sink)
     await host.close(sessionId, sink)
@@ -388,7 +388,7 @@ describe('a launch says where it waited', () => {
 
   it('a fresh Codex start still expires at fifteen seconds', async () => {
     await host.closeAll()
-    host = buildHost({})
+    host = await buildHost({})
     runtime.stallAfter = 'thread-sent'
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const started = host.createSession({ provider: 'codex' }, new Sink())
@@ -420,7 +420,7 @@ describe('a launch says where it waited', () => {
     async (provider, timeoutMs) => {
       await host.closeAll()
       runtime = new PhasedRuntime(provider, { sessions: new FakeProviderSessions() })
-      host = buildHost({})
+      host = await buildHost({})
       const sink = new Sink()
       const { sessionId } = await host.createSession({ provider }, sink)
       await host.close(sessionId, sink)

@@ -756,9 +756,10 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
   const ipc = code('shared/runtime-ipc.ts', read('shared/runtime-ipc.ts'))
   const mainIndex = code('main/index.ts', read('main/index.ts'))
   const preload = code('preload/index.ts', read('preload/index.ts'))
+  // The factory cleanup block indents this same callback two spaces farther.
   const mainSlice = sliceOf(
     'statesMoved: (message) =>',
-    '\n    readProcessMemory:',
+    '\n      readProcessMemory:',
     'main/index.ts',
     mainIndex,
   )

@@ -73,7 +73,7 @@ describe('a work wait is reconciled without a window', () => {
   let startGap: number
   let intervals: (() => void)[]
   let firstLoad: Promise<void> | undefined
-  let build: () => RuntimeHost
+  let build: () => Promise<RuntimeHost>
   let sqlReads: string[] | null
   let stampsAvailable: boolean
   const tick = () => (freezeClock ? clock : clock++)
@@ -123,7 +123,7 @@ describe('a work wait is reconciled without a window', () => {
       ...(on === undefined ? {} : { on }),
     } as TranscriptEvent)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot-reconcile-'))
     root = mkdtempSync(join(tmpdir(), 'brobot-reconcile-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -211,7 +211,7 @@ describe('a work wait is reconciled without a window', () => {
           files: [],
         }),
       }))
-    host = build()
+    host = await build()
   })
   afterEach(async () => {
     await host.closeAll()
@@ -231,7 +231,7 @@ describe('a work wait is reconciled without a window', () => {
     create,
     waiting,
     store: () => store,
-    build: () => build(),
+    build: async () => await build(),
   })
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
@@ -505,7 +505,7 @@ describe('a work wait is reconciled without a window', () => {
     try {
       store = createSessionStore(otherDb, tick)
       firstLoad = new Promise(() => {})
-      other = build()
+      other = await build()
       store = originalStore
       const writer = other as unknown as {
         keepReconciliation(owner: string, event: WorkReconciliationEvent): boolean
@@ -602,14 +602,14 @@ describe('a work wait is reconciled without a window', () => {
     const { owner, work } = await create()
     waiting(owner, work.piece, { kind: 'agent', piece: 'missing-fictional-piece', label: 'W99.1' })
     await host.closeAll()
-    host = build()
+    host = await build()
     await waitFor(() => notices(owner).length === 1, 'startup reminder without a window')
     await waitFor(
       () => receipts(owner, work.piece).some((one) => one.step === 'person'),
       'startup ladder ending',
     )
     await host.closeAll()
-    host = build()
+    host = await build()
     await settle()
     await cycle()
     expect(notices(owner)).toHaveLength(1)
@@ -746,7 +746,7 @@ describe('a work wait is reconciled without a window', () => {
         ...(resumesAt === null ? {} : { resetsAt: resumesAt }),
       }
       turnsTheAppCutIn(db).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
-      host = build()
+      host = await build()
       expect(host.workIncidentsForAPerson().rows).toEqual([])
       // Recovery metadata is visible only after this incident has reached the person.
       record(owner, {
@@ -790,7 +790,7 @@ describe('a work wait is reconciled without a window', () => {
         state: { ended },
       }
       turnsTheAppCutIn(db).write({ ...NO_CUTS_KEPT, cuts: { [owner]: cut } })
-      host = build()
+      host = await build()
       await cycle()
       expect(host.workIncidentsForAPerson().rows).toMatchObject([
         { piece: work.piece, kind, recovery: { because: 'program', resumesAt: null } },
@@ -813,7 +813,7 @@ describe('a work wait is reconciled without a window', () => {
       phase: 'pending',
     })
     await host.closeAll()
-    host = build()
+    host = await build()
     await cycle()
     expect(host.workIncidentsForAPerson().rows).toMatchObject([
       {
@@ -992,7 +992,7 @@ describe('a work wait is reconciled without a window', () => {
       expect(host.workIncidentsForAPerson().rows).toEqual([])
       if (ordinary) {
         await host.closeAll()
-        host = build()
+        host = await build()
         await settle()
         await cycle()
         expect(notices(owner)).toHaveLength(0)
@@ -1036,7 +1036,7 @@ describe('a work wait is reconciled without a window', () => {
     expect(notices(owner)).toHaveLength(1)
     if (ordinary) {
       await host.closeAll()
-      host = build()
+      host = await build()
       await settle()
       await cycle()
       await cycle()
@@ -1101,7 +1101,7 @@ describe('a work wait is reconciled without a window', () => {
       expect(receipts(holder, piece)).toEqual([])
       expect(notices(holder)).toHaveLength(0)
       await host.closeAll()
-      host = build()
+      host = await build()
       await cycle()
       await cycle()
       expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(true)
@@ -1279,7 +1279,7 @@ describe('a work wait is reconciled without a window', () => {
     ])
     expect(store.workReportedTo(owner).has(piece)).toBe(true)
     expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(false)
-    host = build()
+    host = await build()
     await cycle()
     expect([...new Set(receipts(holder, piece).map((one) => one.step))]).toEqual(['holder'])
     expect(notices(holder)).toHaveLength(1)
@@ -1328,7 +1328,7 @@ describe('a work wait is reconciled without a window', () => {
     const { owner, work } = await create()
     waiting(owner, work.piece)
     await host.closeAll()
-    host = build()
+    host = await build()
     failResume = true
     await waitFor(
       () => receipts(owner, work.piece).some((one) => one.step === 'person'),
@@ -1348,7 +1348,7 @@ describe('a work wait is reconciled without a window', () => {
   it('two already running holders take their reminders without the provider-start pacing gap', async () => {
     await host.closeAll()
     startGap = 5_000
-    host = build()
+    host = await build()
     const a = await create()
     const b = await create()
     waiting(a.owner, a.work.piece)
@@ -1557,7 +1557,7 @@ describe('a work wait is reconciled without a window', () => {
     firstLoad = new Promise<void>((resolve) => {
       loaded = resolve
     })
-    host = build()
+    host = await build()
     await settle()
     expect(notices(owner)).toHaveLength(0)
     loaded()
@@ -2561,7 +2561,7 @@ describe('a work wait is reconciled without a window', () => {
       })()
       expect(store.reconciliationReceiptsForOwner(owner)).toHaveLength(10000)
       firstLoad = new Promise<void>(() => {})
-      host = build()
+      host = await build()
       const engine = (
         host as unknown as { workReconciler: { run(owners?: ReadonlySet<string>): Promise<void> } }
       ).workReconciler

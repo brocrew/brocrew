@@ -1079,8 +1079,9 @@ describe('§6 · the composition root hands the reader this conversation’s tex
     expect(publishesBoth).not.toBe(source)
     expect(handsTheReaderThisConversationAndPublishesOnlyTheProfiles(publishesBoth)).toBe(false)
 
+    // Match the unchanged property inside the factory's new cleanup block.
     const hasNone = source.replace(
-      '        thisConversation: thisConversationSpans(\n          launchContext,\n          toolsToldInTextFor(provider),\n          provider,\n        ),\n',
+      '          thisConversation: thisConversationSpans(\n            launchContext,\n            toolsToldInTextFor(provider),\n            provider,\n          ),\n',
       '',
     )
     expect(hasNone).not.toBe(source)

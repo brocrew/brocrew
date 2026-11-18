@@ -55,7 +55,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let buildHost: () => RuntimeHost
+  let buildHost: () => Promise<RuntimeHost>
   let window: Window
   let counter: number
   let sequence: number
@@ -71,7 +71,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
     read: ReturnType<typeof readSessionInstructions>
   }[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'notes-launch-'))
     cwd = join(root, 'project')
     mkdirSync(cwd)
@@ -148,7 +148,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
           }
         },
       }))
-    host = buildHost()
+    host = await buildHost()
     window = new Window()
   })
   afterEach(async () => {
@@ -192,7 +192,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
         return prepared
       }
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       const me = await start(provider)
       expect(names).toHaveLength(1)
       expect(names.at(-1)).toContain('build-a-team')

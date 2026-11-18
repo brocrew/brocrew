@@ -150,7 +150,7 @@ class HostWorld {
     for (const dir of [this.userData, this.root]) rmSync(dir, { recursive: true, force: true })
   }
 
-  async private buildHost(): Promise<RuntimeHost> {
+  private async buildHost(): Promise<RuntimeHost> {
     const userData = this.userData
     const built = await RuntimeHost.create(fixtureHostDeps({
       store: this.store,
