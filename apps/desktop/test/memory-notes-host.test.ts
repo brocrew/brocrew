@@ -92,7 +92,7 @@ describe('318 · the host says what appeared while the turn ran', () => {
   let breakRecordingOn: ((event: TranscriptEvent) => boolean) | null
   let fakes: Map<string, FakeSessionHandle>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-memory-host-'))
     recorded = []
     breakRecordingOn = null
@@ -101,7 +101,7 @@ describe('318 · the host says what appeared while the turn ran', () => {
     // ⚑ The handle is what a test needs (it carries the simulate* controls) and nothing hands it
     // back, so it is captured on its way out of `start`.
     let pending: FakeSessionHandle | null = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       // ⚑ **A recording store rather than the null one**, because the most serious finding this
       // file covers is a row that reached the SINK and not the LEDGER. A test that only reads the
       // sink cannot tell those apart.

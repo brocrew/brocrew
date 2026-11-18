@@ -181,7 +181,7 @@ async function withHistoryPage(
     store.append('s', 1, { type: 'user_turn', text: 'Earlier' }, 1001)
     store.append('s', 2, { type: 'user_turn', text: 'This page' }, 1002)
     store.append('s', 3, { type: 'assistant_message', text: 'Answer' }, 1003)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => directory),
       createRuntime: () => new FakeRuntime(provider),

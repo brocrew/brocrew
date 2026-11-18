@@ -189,7 +189,7 @@ async function fixture(
     sendLiveness() {},
   }
   const lookedUp: SessionRef[] = []
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: (_provider, _home, ref) => {

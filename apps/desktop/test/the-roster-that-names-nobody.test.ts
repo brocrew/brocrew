@@ -101,7 +101,7 @@ describe('610 · the roster that names nobody', () => {
    */
   let holdTheHome: { released: Promise<void>; release: () => void } | null
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-610-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-610-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -111,7 +111,7 @@ describe('610 · the roster that names nobody', () => {
     counter = 0
     sessions = new FakeProviderSessions()
     holdTheHome = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

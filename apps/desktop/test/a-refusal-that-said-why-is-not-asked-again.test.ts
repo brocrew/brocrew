@@ -338,7 +338,7 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
   let homeFails: (() => Error) | undefined
   let window: Seat
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-725-refusal-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-725-refusal-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -348,7 +348,7 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
     gate = anOpenGate()
     homeFails = undefined
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createLedger(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

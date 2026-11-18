@@ -136,7 +136,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
   const ordinals = new Map<string, number>()
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d046-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d046-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -148,7 +148,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
     ordinals.clear()
     store = createSessionStore(db, tick)
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

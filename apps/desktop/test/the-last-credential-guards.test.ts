@@ -50,7 +50,7 @@ describe('§1 · a config file the Info panel lists opens like any other file (`
   let host: RuntimeHost
   const revealed: string[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-733-'))
     // ⚑ **The home is reached through a LINK** (review of `733`), so a door that reported the path
     // it resolved instead of the row's own is caught on every platform — not only where `/var` is
@@ -64,7 +64,7 @@ describe('§1 · a config file the Info panel lists opens like any other file (`
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),

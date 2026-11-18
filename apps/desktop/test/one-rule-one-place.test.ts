@@ -43,7 +43,7 @@ describe('one placement rule for kept resources, at both doors', () => {
   const tick = (): number => clock++
   const kept = (): string => resourcesRoot(userData)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-517-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-517-work-'))
     outside = mkdtempSync(join(tmpdir(), 'brobot2-517-outside-'))
@@ -53,11 +53,11 @@ describe('one placement rule for kept resources, at both doors', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(deps())
+    host = await RuntimeHost.create(deps())
     window = new RecordingSink('webContents:1')
   })
 
-  const deps = (): ConstructorParameters<typeof RuntimeHost>[0] =>
+  const deps = (): Parameters<typeof RuntimeHost.create>[0] =>
     fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
@@ -69,7 +69,7 @@ describe('one placement rule for kept resources, at both doors', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-    }) satisfies ConstructorParameters<typeof RuntimeHost>[0]
+    }) satisfies Parameters<typeof RuntimeHost.create>[0]
 
   afterEach(async () => {
     await host.closeAll()
@@ -238,7 +238,7 @@ describe('one placement rule for kept resources, at both doors', () => {
 
     it('a host this app gave no resources tree is its OWN word, and not `no-such-resource`', async () => {
       const real = await aResource('bytes that exist\n')
-      const rootless = new RuntimeHost({ ...deps(), resourcesRoot: undefined })
+      const rootless = await RuntimeHost.create({ ...deps(), resourcesRoot: undefined })
       const answered = rootless.readResource(real.resource)
       if (answered.ok) throw new Error('expected a refusal with no resources root')
       expect(answered.refusal.rail).toBe('resource-store-unavailable')

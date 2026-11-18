@@ -160,7 +160,7 @@ describe('696 §1–§5 · what a person reads about a model choice under R31', 
     applyMigrations(db, migrationsFolder)
     sessions = createSessionStore(db)
     folders = new Set(['brobot'])
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new CatalogueDouble(provider),
@@ -468,7 +468,7 @@ describe('696 §6 · D-042 — a default a stand-in’s list admitted is what it
   const window = new Window('webContents:1')
   const homes = (): string => join(userData, 'provider-homes')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-696-aside-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-696-aside-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -481,7 +481,7 @@ describe('696 §6 · D-042 — a default a stand-in’s list admitted is what it
     const gate = anOpenGate()
     // ⚑ BroBot's home offers `wide`; every other home only `narrow`.
     const lists = { 'brobot/codex': [WIDE, NARROW], 'brobot/claude': [WIDE, NARROW], '*': [NARROW] }
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

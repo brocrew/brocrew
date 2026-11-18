@@ -76,7 +76,7 @@ describe('618 · creation carries instructions', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-618-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-618-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -88,7 +88,7 @@ describe('618 · creation carries instructions', () => {
     seen = []
     bundles = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),

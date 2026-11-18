@@ -90,7 +90,7 @@ describe('681 · a starting child is already in its project', () => {
   const gatesMade: FakeLaunchGate[] = []
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-681-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-681-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -100,7 +100,7 @@ describe('681 · a starting child is already in its project', () => {
     counter = 0
     gate = null
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

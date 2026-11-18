@@ -94,7 +94,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
   let counter: number
   let clock: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-nobody-holds-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-nobody-holds-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -105,7 +105,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     counter = 0
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

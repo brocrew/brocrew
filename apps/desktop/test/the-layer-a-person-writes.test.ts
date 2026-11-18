@@ -79,7 +79,7 @@ describe('582 · the layer a person writes', () => {
   let window: PersonsWindow
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-582-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-582-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -91,7 +91,7 @@ describe('582 · the layer a person writes', () => {
     bundles = []
     reads = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),

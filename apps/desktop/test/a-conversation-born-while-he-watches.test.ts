@@ -97,7 +97,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       .sort(),
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-534-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -107,7 +107,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     said = []
     answeredWhenSaid = []
     swallowing = false
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => sharedRuntime(provider, sessions),
@@ -205,7 +205,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     it('⛔ a host wired without the dep spawns exactly the same conversation', async () => {
       // ⚠️ **Absence is a real answer** — every test host in this repo has no window. This is the
       // control for the whole file: the announcement is an addition, not a precondition.
-      const quiet = new RuntimeHost(fixtureHostDeps({
+      const quiet = await RuntimeHost.create(fixtureHostDeps({
         store: ledger,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => sharedRuntime(provider, sessions),

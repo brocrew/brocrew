@@ -94,13 +94,13 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
   let clock = 1_000
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-turn-host-edges-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsDir)
     store = createSessionStore(db, tick)
     nativeFile = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => nativeFile,

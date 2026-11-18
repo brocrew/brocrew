@@ -130,7 +130,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     return proxied
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-reopen-'))
     userData = join(dir, 'userData')
     mkdirSync(userData, { recursive: true })
@@ -142,7 +142,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     resumed = []
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -426,7 +426,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // other branch, the one that routes to `awaitArrival`.
     let asked = false
     const never = new Promise<never>(() => {})
-    const stuck = new RuntimeHost(fixtureHostDeps({
+    const stuck = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),

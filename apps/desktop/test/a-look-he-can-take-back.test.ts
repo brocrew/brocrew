@@ -136,7 +136,7 @@ describe('523 · a look he can take back', () => {
   const PLANNER = { ownerId: 'mcp:planner' }
   const handles = new Map<string, FakeSessionHandle>()
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-take-back-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -144,7 +144,7 @@ describe('523 · a look he can take back', () => {
     handles.clear()
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {

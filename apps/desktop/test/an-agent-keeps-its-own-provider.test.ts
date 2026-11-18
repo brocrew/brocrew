@@ -90,7 +90,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
   let prepared: string[]
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-its-provider-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-its-provider-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -103,7 +103,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     homeFails = () => null
     prepared = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

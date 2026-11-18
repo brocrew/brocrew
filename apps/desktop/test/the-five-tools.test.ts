@@ -124,7 +124,7 @@ describe('347 · the five tools', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-tools-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-tools-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -136,7 +136,7 @@ describe('347 · the five tools', () => {
     resumes = []
     sessions = new FakeProviderSessions()
     gate = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       // ⚑ A fresh adapter per launch sharing ONE session ledger — the shape a resume needs, and

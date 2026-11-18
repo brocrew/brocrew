@@ -128,7 +128,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       said as unknown as Parameters<typeof executeRuntimeCommand>[2],
     )
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'rules-policy-'))
     work = mkdtempSync(join(tmpdir(), 'rules-policy-work-'))
     db = openDatabase(join(root, 'app.sqlite'))
@@ -142,7 +142,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     store = createSessionStore(db, tick)
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'default', provider)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => root),
       createRuntime: (provider) => new ToolRuntime(provider, handed, launches, providerSessions),

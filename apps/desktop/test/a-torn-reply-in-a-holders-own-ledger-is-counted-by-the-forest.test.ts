@@ -58,7 +58,7 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-torn-reply-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-torn-reply-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -69,7 +69,7 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
     handed = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

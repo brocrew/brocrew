@@ -47,14 +47,14 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
   let window: RecordingSink
   let sessions: FakeProviderSessions
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-670-m2-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db, Date.now)
     sessions = new FakeProviderSessions()
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

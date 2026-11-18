@@ -693,9 +693,9 @@ describe('when the door shuts (273 §1)', () => {
   let userData: string
   let host: RuntimeHost
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-door-'))
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),

@@ -60,7 +60,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
   let window: PersonsWindow
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-477m9-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-477m9-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -69,7 +69,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
     store = createSessionStore(db, tick)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

@@ -94,7 +94,7 @@ describe('a conversation is found by its agent and not by its directory name', (
       }
     ).profile_id
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-by-identity-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-by-identity-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -102,7 +102,7 @@ describe('a conversation is found by its agent and not by its directory name', (
     clock = NOW
     ordinals = new Map()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

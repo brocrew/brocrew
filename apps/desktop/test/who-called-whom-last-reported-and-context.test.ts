@@ -72,7 +72,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-last-reported-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-last-reported-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -80,7 +80,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
     clock = NOW
     providerFile = null
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => providerFile,

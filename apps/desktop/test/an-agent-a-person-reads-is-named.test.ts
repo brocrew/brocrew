@@ -35,7 +35,7 @@ describe('an agent a person reads is named', () => {
   const START = Date.UTC(2030, 0, 1)
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-707-r41-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-707-r41-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -47,7 +47,7 @@ describe('an agent a person reads is named', () => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

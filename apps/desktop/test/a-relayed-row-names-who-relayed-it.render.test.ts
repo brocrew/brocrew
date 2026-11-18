@@ -291,7 +291,7 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-545-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-545-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -299,7 +299,7 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
     clock = 9_000_000
     counter = 0
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

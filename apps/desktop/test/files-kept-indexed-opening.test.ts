@@ -240,7 +240,7 @@ it('the paired worker snapshot equals both original scopes, including files adde
 })
 
 it('the opening IPC uses the native worker and never calls a main-thread file fold', async () => {
-  const original = new RuntimeHost(fixtureHostDeps({
+  const original = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => new FakeRuntime('codex'),
@@ -271,7 +271,7 @@ it('the opening IPC uses the native worker and never calls a main-thread file fo
     throw new Error('main-thread file fold')
   })
   const guarded = { ...store, filesKept: forbidden, filesKeptTogether: forbidden }
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: guarded,
     windowReader: reader,
     discoverSessions: NO_DISCOVERY,

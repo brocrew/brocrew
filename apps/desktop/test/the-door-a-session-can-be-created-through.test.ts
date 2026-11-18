@@ -123,7 +123,7 @@ describe('336 · a session created through a door no renderer opened', () => {
   let one: RecordingSink
   let two: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-the-door-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -131,7 +131,7 @@ describe('336 · a session created through a door no renderer opened', () => {
     handles.clear()
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       // ⚠️ **One runtime per provider, HELD**, so a test can reach the provider end of a session it

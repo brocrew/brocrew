@@ -81,7 +81,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d047-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d047-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -93,7 +93,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

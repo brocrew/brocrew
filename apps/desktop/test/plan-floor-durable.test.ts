@@ -136,7 +136,7 @@ describe('the plan phase a provider moved, written down (150 §0)', () => {
   /** ⚑ 740 · when set, the store's plan writes fail — a database that has just broken. */
   let planWritesFail: boolean
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-plan-durable-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -169,7 +169,7 @@ describe('the plan phase a provider moved, written down (150 §0)', () => {
         },
         async () => true,
       )
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime,

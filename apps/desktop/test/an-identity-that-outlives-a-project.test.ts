@@ -49,13 +49,13 @@ describe('an identity that outlives a project', () => {
     let folders: string[]
     let counter: number
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-identity-grant-'))
       folders = ['default']
       counter = 0
       migrated()
       store = createSessionStore(db)
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -145,7 +145,7 @@ describe('an identity that outlives a project', () => {
       const work = mkdtempSync(join(tmpdir(), 'brobot2-identity-person-work-'))
       migrated()
       let counter = 0
-      const host = new RuntimeHost(fixtureHostDeps({
+      const host = await RuntimeHost.create(fixtureHostDeps({
         store: createSessionStore(db),
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),

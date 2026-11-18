@@ -98,7 +98,7 @@ describe('710 · R51 — a spawn a person must fix', () => {
   let homeFails: (() => Error) | undefined
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-710-r51-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-710-r51-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -111,7 +111,7 @@ describe('710 · R51 — a spawn a person must fix', () => {
     gate = anOpenGate()
     homeFails = undefined
     armed.next = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

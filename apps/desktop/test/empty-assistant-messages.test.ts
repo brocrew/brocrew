@@ -142,7 +142,7 @@ describe('empty authoritative assistant messages', () => {
       const future = { ...legacy, provider: 'fictional-future-provider' }
       store.append('fictional-history', 2, future, 1002)
       const before = store.events('fictional-history')
-      const host = new RuntimeHost(fixtureHostDeps({
+      const host = await RuntimeHost.create(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         nativeTranscriptPath: () => null,
@@ -260,7 +260,7 @@ async function projectionHost(
     },
     sendLiveness: () => {},
   }
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,

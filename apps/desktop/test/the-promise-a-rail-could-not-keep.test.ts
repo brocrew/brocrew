@@ -95,7 +95,7 @@ describe('424 §B · what `agent-cannot-take-a-message` still answers for', () =
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-promises-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-promises-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -106,7 +106,7 @@ describe('424 §B · what `agent-cannot-take-a-message` still answers for', () =
     handles = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),

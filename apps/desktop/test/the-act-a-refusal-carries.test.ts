@@ -135,7 +135,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
   let counter: number
   let clock: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-685-act-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-685-act-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -144,7 +144,7 @@ describe('685 §2.1 · the act a refusal carries, on its notice', () => {
     store = createSessionStore(db, () => clock++)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

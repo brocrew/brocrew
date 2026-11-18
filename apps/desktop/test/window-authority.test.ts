@@ -58,7 +58,7 @@ describe('person-window commands preserve stream ownership', () => {
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),

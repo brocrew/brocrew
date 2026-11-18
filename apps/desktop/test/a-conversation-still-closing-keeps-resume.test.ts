@@ -84,7 +84,7 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
   let closeGate: { promise: Promise<void>; release: () => void } | null
   let counter: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-716-r62-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -92,7 +92,7 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
     const sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {

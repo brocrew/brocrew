@@ -104,7 +104,7 @@ describe('598 · the grant covers what it created', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-598-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-598-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -115,7 +115,7 @@ describe('598 · the grant covers what it created', () => {
     handed = []
     sessions = new FakeProviderSessions()
     window = new Sink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),

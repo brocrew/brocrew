@@ -134,7 +134,7 @@ describe('659 · the question every teardown asks', () => {
   let gate: FakeLaunchGate | undefined
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-659-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-659-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -144,7 +144,7 @@ describe('659 · the question every teardown asks', () => {
     counter = 0
     launches = []
     gate = undefined
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LeveredRuntime(provider, launches, gate),

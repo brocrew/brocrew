@@ -47,7 +47,7 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-brobot-cwd-'))
     // ⛔ **Outside `userData`** (`420`), because a project's folder is somebody's repository, not the
     // app's own data. (Until `726` a folder under `userData` was also REFUSED by the save, which
@@ -60,7 +60,7 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
     counter = 0
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),

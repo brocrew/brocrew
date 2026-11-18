@@ -148,7 +148,7 @@ describe('656 · a card that says idle while the door says closing', () => {
   let issued: Levers[]
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-656-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-656-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -157,7 +157,7 @@ describe('656 · a card that says idle while the door says closing', () => {
     store = createSessionStore(db, tick)
     counter = 0
     issued = []
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LeveredRuntime(provider, issued),

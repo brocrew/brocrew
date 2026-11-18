@@ -333,7 +333,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     moved = []
     counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       apiKeys: keys,
       providersMoved: (message) => moved.push(message),

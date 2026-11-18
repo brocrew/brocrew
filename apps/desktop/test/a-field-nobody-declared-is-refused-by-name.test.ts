@@ -107,7 +107,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
     readProviderConfig: fixtureProviderConfig,
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-strict-ipc-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-strict-ipc-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -116,7 +116,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
     counter = 0
     folders = []
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(depsOver())
+    host = await RuntimeHost.create(depsOver())
     window = new WindowSink('webContents:1')
   })
 

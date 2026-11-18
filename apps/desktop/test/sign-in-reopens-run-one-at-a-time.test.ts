@@ -48,7 +48,7 @@ describe('sign-in reopens share a yielding queue', () => {
   let workClock: number
   let costs: { close: number; resume: number; send: number; state: number }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), 'brobot2-sign-in-reopens-'))
     db = openDatabase(join(folder, 'test.sqlite'))
     applyMigrations(db, migrations)
@@ -115,7 +115,7 @@ describe('sign-in reopens share a yielding queue', () => {
       }
     }
 
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       mainThreadWork: timing,
       store: createSessionStore(db),
       ...neutralHostDeps(() => folder),

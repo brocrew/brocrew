@@ -46,7 +46,7 @@ describe('importing one conversation from a provider home', () => {
   let discoverHome: () => Promise<UserHomeDiscovery>
   let host: RuntimeHost
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-import-'))
     mkdirSync(join(dir, 'home'), { recursive: true })
     db = openDatabase(join(dir, 'db.sqlite'))
@@ -56,7 +56,7 @@ describe('importing one conversation from a provider home', () => {
     discoverHome = async () => discovery
 
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // The person's own file, wherever discovery found it — what a rebuild reads again.
@@ -376,7 +376,7 @@ describe('one row, without reading a provider home (119)', () => {
    */
   let readFails: (() => Error) | undefined
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-entry-'))
     mkdirSync(join(dir, 'home'), { recursive: true })
     db = openDatabase(join(dir, 'db.sqlite'))
@@ -386,7 +386,7 @@ describe('one row, without reading a provider home (119)', () => {
     readFails = undefined
 
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // ⚠️ The REAL one here, unlike the suite above: an import that cannot find the provider's

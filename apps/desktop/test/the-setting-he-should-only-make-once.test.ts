@@ -137,7 +137,7 @@ describe('500 · the setting he should only ever make once', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-500-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-500-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -148,7 +148,7 @@ describe('500 · the setting he should only ever make once', () => {
     launched = []
     handed = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

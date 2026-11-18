@@ -88,7 +88,7 @@ describe('510 · the id this app hands a person', () => {
   const tick = (): number => clock++
   const kept = (): string => resourcesRoot(userData)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-510-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-510-work-'))
     outside = mkdtempSync(join(tmpdir(), 'brobot2-510-outside-'))
@@ -98,7 +98,7 @@ describe('510 · the id this app hands a person', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -323,11 +323,11 @@ describe('510 · the id this app hands a person', () => {
       }
     })
 
-    it('⚠️ a host with no resources tree says so, rather than saying there is no such resource', () => {
+    it('⚠️ a host with no resources tree says so, rather than saying there is no such resource', async () => {
       // 🔴 **The distinction `readResource` words as a rail.** A person has nothing to enumerate
       // that is not already theirs, and *this app keeps no resources tree* is a different thing to
       // be told than *there is no such resource*.
-      const blind = new RuntimeHost(fixtureHostDeps({
+      const blind = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

@@ -516,14 +516,14 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
     sendLiveness: () => {},
   } as RuntimeEventSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-turn-as-sent-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsDir)
     store = createSessionStore(db, tick)
     nativeFile = null
     fileLife = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) =>
@@ -1137,7 +1137,7 @@ describe.sequential(
     let host: RuntimeHost
     let saved: Record<(typeof ENV_KEYS)[number], string | undefined>
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-turn-as-sent-theirs-'))
       theirs = mkdtempSync(join(tmpdir(), 'brobot2-their-home-'))
       saved = {
@@ -1153,7 +1153,7 @@ describe.sequential(
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsDir)
       store = createSessionStore(db)
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store,
         discoverSessions: NO_DISCOVERY,
         // ⚑ The real lookup: Codex's own state database names the rollout.

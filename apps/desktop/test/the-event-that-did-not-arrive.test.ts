@@ -73,7 +73,7 @@ describe('§1 · a refused call and its retry take contiguous ordinals', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-623-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-623-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -82,7 +82,7 @@ describe('§1 · a refused call and its retry take contiguous ordinals', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

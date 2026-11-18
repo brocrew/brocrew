@@ -77,7 +77,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
   let home: string
   const revealed: string[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-356-'))
     cwd = join(userData, 'work', 'checkout')
     home = join(userData, 'provider-homes', 'codex')
@@ -88,7 +88,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
     let counter = 0
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,
@@ -240,7 +240,7 @@ describe('356 · a row, resolved by the host that launched the session', () => {
   it('⚑ a host wired with no way to reveal still answers, and reveals nothing', async () => {
     // ⛔ The dep is optional for `openExternal`'s reason — a test host opens nothing — and the
     // absence must not turn a button press into an exception in the main process.
-    const blind = new RuntimeHost(fixtureHostDeps({
+    const blind = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,

@@ -96,7 +96,7 @@ describe('a person’s pick in a conversation, said against the list it was judg
       typeof executeRuntimeCommand
     >[2])) as T
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-pick-unread-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-pick-unread-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -104,7 +104,7 @@ describe('a person’s pick in a conversation, said against the list it was judg
     sessions = createSessionStore(db)
     refusing = false
     counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

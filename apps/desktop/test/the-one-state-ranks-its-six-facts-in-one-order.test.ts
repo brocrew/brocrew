@@ -275,7 +275,7 @@ describe('§2 · a live session’s levels reach the wire as the ONE state', () 
   let handles: FakeSessionHandle[]
   let window: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-1017-state-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-1017-state-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -284,7 +284,7 @@ describe('§2 · a live session’s levels reach the wire as the ONE state', () 
     handles = []
     let counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider, handles, issued),

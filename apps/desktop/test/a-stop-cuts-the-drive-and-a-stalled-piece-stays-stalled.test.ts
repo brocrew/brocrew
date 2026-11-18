@@ -596,7 +596,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
   let resumeHold: ResumeHold
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d016c-stop-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d016c-stop-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -608,7 +608,7 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
     launchTraceId = 0
     resumeHold = { held: null, entered: 0 }
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

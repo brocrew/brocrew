@@ -41,7 +41,7 @@ const calls = {
   renew: vi.fn(),
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'brocrew-clearing-launch-'))
   db = openDatabase(join(dir, 'fictional.sqlite'))
   applyMigrations(db, migrationsFolder)
@@ -89,7 +89,7 @@ beforeEach(() => {
   }
   let ids = 0
   let keySet = true
-  host = new RuntimeHost(fixtureHostDeps({
+  host = await RuntimeHost.create(fixtureHostDeps({
     store: createSessionStore(db),
     ...neutralHostDeps(() => dir),
     createRuntime: () => adapter,

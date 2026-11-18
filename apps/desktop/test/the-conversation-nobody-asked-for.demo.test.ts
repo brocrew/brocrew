@@ -106,14 +106,14 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
   let storeA: RendererStore
   let storeB: RendererStore
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-took-over-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     provider = new IssuedSessionRuntime('claude')
     ledger = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: () => provider,

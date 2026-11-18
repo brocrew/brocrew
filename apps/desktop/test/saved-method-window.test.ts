@@ -76,7 +76,7 @@ beforeEach(async () => {
     stage: stageKnowledgeFile,
     sweep: sweepKnowledgeStages,
   })
-  host = new RuntimeHost(fixtureHostDeps({
+  host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => root),
     createRuntime: (provider) => new FakeRuntime(provider),

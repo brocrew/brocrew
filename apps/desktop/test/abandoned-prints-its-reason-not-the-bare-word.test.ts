@@ -53,7 +53,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-675-m20-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-675-m20-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -63,7 +63,7 @@ describe('675 M20 · abandoned prints why it cannot come back', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       ...homesUnder(() => userData),

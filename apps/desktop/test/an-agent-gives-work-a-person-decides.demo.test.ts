@@ -99,14 +99,14 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
   let agent: RuntimeBridge
   let outsider: RuntimeBridge
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-commanded-demo-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     provider = new IssuedSessionRuntime('claude')
     ledger = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: () => provider,

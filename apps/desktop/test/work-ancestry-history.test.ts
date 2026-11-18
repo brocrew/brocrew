@@ -154,7 +154,7 @@ it('adds identity seeks to an existing ledger, restores out-of-page ancestry, an
     )
     expect(missing.missing).toContainEqual({ kind: 'dispatch', id: 'missing-dispatch' })
     expect(missing.truncated).toBe(false)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       createRuntime: () => new FakeRuntime('codex'),
       ...ancestryHostDeps(directory),
@@ -231,7 +231,7 @@ it('restores the off-page call when a bounded history page starts with a grandch
     ]
     for (const [ordinal, event] of events.entries())
       store.append('s', ordinal, event, 1000 + ordinal)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: {
         ...store,
         turnWindow: (id, options) => store.turnWindow(id, { ...options, maxEvents: 1 }),
@@ -283,7 +283,7 @@ it('publishes the updated core relationship before delivery without a live conte
   const directory = mkdtempSync(join(tmpdir(), 'work-ancestry-live-'))
   const runtime = new Runtime('codex')
   const ancestryContext = vi.fn(NULL_SESSION_STORE.ancestryContext)
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: { ...NULL_SESSION_STORE, ancestryContext },
     createRuntime: () => runtime,
     ...ancestryHostDeps(directory),
@@ -367,7 +367,7 @@ async function resumeFixture(gate?: FakeLaunchGate) {
     sessions,
     ...(gate === undefined ? {} : { gate }),
   })
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: { ...real, turnWindow, ancestryContext },
     createRuntime: () => runtime,
     ...ancestryHostDeps(directory),
@@ -564,7 +564,7 @@ it('delivers affected live facts through the host while preserving the adopted g
   const record = createSessionRecord('live-fictional')
   const messages: RuntimeEventMessage[] = []
   let received: ((message: RuntimeEventMessage) => void) | undefined
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     createRuntime: () => new StreamingRuntime(queue),
     ...ancestryHostDeps(directory),
@@ -664,7 +664,7 @@ it('keeps reused provider IDs in their reset epoch for off-page and spanning his
   const store = createSessionStore(db)
   const queue = new AsyncQueue<RuntimeEvent>()
   let cap = 100
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: {
       ...store,
       turnWindow: (sessionId, options) =>
@@ -814,7 +814,7 @@ it('restores a quiet off-page child for a fresh attach and keeps its original ob
   applyMigrations(db, migrations)
   const store = createSessionStore(db)
   const queue = new AsyncQueue<RuntimeEvent>()
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: {
       ...store,
       turnWindow: (id, options) => store.turnWindow(id, { ...options, maxEvents: 3 }),

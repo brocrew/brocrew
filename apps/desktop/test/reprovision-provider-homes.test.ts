@@ -56,7 +56,7 @@ describe('copying this install’s provider sign-ins', () => {
   const run = () =>
     executeRuntimeCommand(host, sink, { kind: 'reprovisionProviderHomes', provider: 'codex' })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'brocrew-recopy-'))
     db = openDatabase(join(root, 'test.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
@@ -102,7 +102,7 @@ describe('copying this install’s provider sign-ins', () => {
     }
     let counter = 0
     const runtime = new FakeRuntime('codex')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => root),
       connectionFor: (provider, connectionId) =>

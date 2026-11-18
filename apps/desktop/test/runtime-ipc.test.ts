@@ -73,9 +73,9 @@ describe('runtime IPC boundary', () => {
    * The deps the host under test is built from, kept so a test can build a SECOND host that differs
    * in one seam (167) instead of restating the whole wiring and drifting from it.
    */
-  let deps: ConstructorParameters<typeof RuntimeHost>[0]
+  let deps: Parameters<typeof RuntimeHost.create>[0]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-ipc-'))
     let counter = 0
     startOptions = []
@@ -105,7 +105,7 @@ describe('runtime IPC boundary', () => {
         files: [{ name: 'auth.json', path: join(home, 'auth.json'), exists: false, note: 'x' }],
       }),
     })
-    host = new RuntimeHost(deps)
+    host = await RuntimeHost.create(deps)
     sink = new RecordingSink()
   })
 
@@ -160,7 +160,7 @@ describe('runtime IPC boundary', () => {
     // with the Fake: the same launch on a host whose provider marks its default row `low` reaches
     // the adapter at `low`. Only the list-driven answer produces it — the paired negative the old
     // `toBeUndefined()` was, now that an absence no longer crosses.
-    const lowByDefault = new RuntimeHost({
+    const lowByDefault = await RuntimeHost.create({
       ...deps,
       createRuntime: (provider) => {
         const runtime = deps.createRuntime(provider)
@@ -533,7 +533,7 @@ describe('runtime IPC boundary', () => {
     const unread = vi.fn((): never => {
       throw new Error('A catalogue read cannot probe')
     })
-    const catalogueHost = new RuntimeHost({
+    const catalogueHost = await RuntimeHost.create({
       ...deps,
       createRuntime: unread,
       prepareProviderHome: unread,
@@ -572,7 +572,7 @@ describe('runtime IPC boundary', () => {
 
     // …and the answer really is the host's, rather than a constant this boundary made up. A host
     // wired to a real `listProfileIds` answers with what is on disk, and the command hands it over.
-    const wired = new RuntimeHost({ ...deps, listProfiles: () => ['default', 'developer'] })
+    const wired = await RuntimeHost.create({ ...deps, listProfiles: () => ['default', 'developer'] })
     await expect(executeRuntimeCommand(wired, sink, { kind: 'profiles' })).resolves.toEqual([
       'default',
       'developer',

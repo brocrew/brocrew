@@ -235,7 +235,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
     let keys: Map<Provider, number>
     const window = new RecordingSink(sinkOwnerId({ id: 1 }))
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-signin-walls-'))
       root = mkdtempSync(join(tmpdir(), 'brobot2-signin-walls-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -261,7 +261,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
         bringTheKeyToItsHomes: async () => null,
         replaceARefusedCopy: async () => 'not-tried',
       }
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -471,7 +471,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
     let machineLogin: string | null
     const sink = new RecordingSink(sinkOwnerId({ id: 1 }))
 
-    beforeEach(() => {
+    beforeEach(async () => {
       dir = mkdtempSync(join(tmpdir(), 'brobot2-signin-walls-door-'))
       cwd = join(dir, 'cwd')
       mkdirSync(cwd, { recursive: true })
@@ -482,7 +482,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       launches = []
       machineLogin = 'test-token-at-launch'
       let counter = 0
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store: ledger,
         ...neutralHostDeps(() => dir),
         createRuntime: () =>

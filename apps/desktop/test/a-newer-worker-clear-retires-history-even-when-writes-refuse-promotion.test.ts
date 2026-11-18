@@ -96,7 +96,7 @@ describe('canonical history withdrawal and current preparation are distinct host
   let lives: SessionLivenessMessage[]
   let window: RuntimeEventSink
   let other: Database.Database | null
-  beforeEach(() => {
+  beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'brobot-fictional-history-host-'))
     file = join(directory, 'fictional.sqlite')
     db = openDatabase(file)
@@ -131,7 +131,7 @@ describe('canonical history withdrawal and current preparation are distinct host
       send: (message) => events.push(message),
       sendLiveness: (message) => lives.push(message),
     }
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       limitsReader: new LimitsReaderLifetime(file, () => reader),
       limitsWriterStamp: limitsWriterSampler(

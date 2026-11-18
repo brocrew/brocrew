@@ -56,7 +56,7 @@ describe('477 M22 · the Events tab names who settled an instruction ask', () =>
   let window: PersonsWindow
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-477m22-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-477m22-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -65,7 +65,7 @@ describe('477 M22 · the Events tab names who settled an instruction ask', () =>
     store = createSessionStore(db, tick)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

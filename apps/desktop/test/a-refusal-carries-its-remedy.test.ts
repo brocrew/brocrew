@@ -257,7 +257,7 @@ describe('425 · a refusal carries its remedy', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-remedy-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-remedy-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -266,7 +266,7 @@ describe('425 · a refusal carries its remedy', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

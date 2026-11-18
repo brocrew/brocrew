@@ -138,7 +138,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
   /** ⚑ UI-012 · the picker's lists, over the same wire. */
   let lists: ModelLists
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-685-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -148,7 +148,7 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     refusing = false
     announced = []
     sent = []
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: sessions,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

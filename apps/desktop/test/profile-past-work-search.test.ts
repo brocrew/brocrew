@@ -317,7 +317,7 @@ it('exposes the real tool with archived results and rejects widened scope or mal
   w.append('fictional-target', { type: 'assistant_message', text: 'archivequartz' })
   const archived = archivedInMemory()
   archived.add(['fictional-target'], 1_800_000_000_000)
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: w.store,
     archived,
     createRuntime: (provider) => new FakeRuntime(provider),

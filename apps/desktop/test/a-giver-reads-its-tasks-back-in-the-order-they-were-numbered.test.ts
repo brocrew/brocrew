@@ -69,7 +69,7 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
   let window: Window
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d016a-order-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d016a-order-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -79,7 +79,7 @@ describe('D-016a · a giver reads its pieces back in the order they were numbere
     handed = []
     issued = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

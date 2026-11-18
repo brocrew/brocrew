@@ -91,7 +91,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-553-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-553-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -102,7 +102,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
     counter = 0
     handed = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

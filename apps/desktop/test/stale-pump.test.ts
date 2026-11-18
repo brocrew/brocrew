@@ -95,7 +95,7 @@ describe('293 §3 · a pump that outlived its life writes into nothing', () => {
   /** Only the FIRST handle gets the held iterator; the reopened life needs a working one. */
   let handedOut: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-stale-pump-'))
     userData = join(dir, 'userData')
     mkdirSync(userData, { recursive: true })
@@ -139,7 +139,7 @@ describe('293 §3 · a pump that outlived its life writes into nothing', () => {
 
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),

@@ -106,7 +106,7 @@ describe('179 — what a conversation can say about the model it is running', ()
   let sink: RecordingSink
   let runtime: Reporting
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-agent-rows-'))
     runtime = new Reporting('claude')
     let counter = 0
@@ -114,7 +114,7 @@ describe('179 — what a conversation can say about the model it is running', ()
     // so the null store would make every re-attach here vacuous (149's own note).
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,

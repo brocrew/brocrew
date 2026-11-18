@@ -92,7 +92,7 @@ describe('a to-do for a person', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-to-do-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-to-do-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -102,7 +102,7 @@ describe('a to-do for a person', () => {
     counter = 0
     handles = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

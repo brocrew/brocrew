@@ -180,7 +180,7 @@ describe.each(['claude', 'codex'] as const)(
     let watch: Watch
     let handles: FakeSessionHandle[]
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-signin-held-'))
       watch = new Watch()
       handles = []
@@ -188,7 +188,7 @@ describe.each(['claude', 'codex'] as const)(
       let counter = 0
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store: createSessionStore(db),
         ...neutralHostDeps(() => userData),
         createRuntime: (provider) => new WatchedRuntime(provider, watch, sessions, handles),

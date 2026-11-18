@@ -151,7 +151,7 @@ describe('486 · the doors our own verbs do not need', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-486-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-486-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -160,7 +160,7 @@ describe('486 · the doors our own verbs do not need', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),

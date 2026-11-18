@@ -270,7 +270,7 @@ it('the IPC host uses only the worker answer, and never falls back on failure', 
       imported: 'recipe-check-2',
     },
   ])
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     skillImports: imports,
     store,
     createRuntime: () => new FakeRuntime('codex'),

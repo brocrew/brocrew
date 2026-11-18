@@ -37,7 +37,7 @@ describe('one ledger, two hosts, one import', () => {
   /** Everything a host needs, minus the one seam each test wants to reach into. */
   const deps = (
     lookUp: typeof nativeTranscriptPath,
-  ): ConstructorParameters<typeof RuntimeHost>[0] => fixtureHostDeps({
+  ): Parameters<typeof RuntimeHost.create>[0] => fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: (provider, home, ref) => heldPath ?? lookUp(provider, home, ref),
@@ -59,7 +59,7 @@ describe('one ledger, two hosts, one import', () => {
   const homeOf = (provider: Provider, profileId: string): string =>
     join(dir, 'homes', profileId, provider)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-two-hosts-'))
     db = openDatabase(join(dir, 'db.sqlite'))
     applyMigrations(db, migrations)
@@ -69,13 +69,13 @@ describe('one ledger, two hosts, one import', () => {
     heldPath = undefined
 
     // Host B is built first so host A's seam can name it.
-    hostB = new RuntimeHost(
+    hostB = await RuntimeHost.create(
       deps((provider, home, ref) => {
         bReachedTheHome += 1
         return nativeTranscriptPath(provider, home, ref)
       }),
     )
-    hostA = new RuntimeHost(
+    hostA = await RuntimeHost.create(
       deps((provider, home, ref) => {
         // Inside A's import, after its claim and before it reads a byte, B presses Import.
         if (pressedByB === null) pressedByB = hostB.importRecordedSession(ID)
@@ -138,7 +138,7 @@ describe('one ledger, two hosts, one import', () => {
           join(projectDir, `${started.ref.sessionId}.jsonl`), readFileSync(CLAUDE_FIXTURE, 'utf8'),
         )
         await hostA.closeAll()
-        hostA = new RuntimeHost({
+        hostA = await RuntimeHost.create({
           ...deps((provider, home, ref) => {
             if (pressedByB === null) pressedByB = hostB.importRecordedSession(ID)
             return nativeTranscriptPath(provider, home, ref)

@@ -120,7 +120,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-708-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-708-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -130,7 +130,7 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

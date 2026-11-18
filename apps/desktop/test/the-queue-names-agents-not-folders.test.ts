@@ -123,7 +123,7 @@ describe('734 · the queue names agents, not folders', () => {
   let decorateNext: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-734-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -134,7 +134,7 @@ describe('734 · the queue names agents, not folders', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     decorateNext = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

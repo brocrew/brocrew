@@ -150,7 +150,7 @@ describe('handing the agent a path, through the host (216)', () => {
     store = createSessionStore(db)
     runtime = new RecordingRuntime()
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: () => runtime,

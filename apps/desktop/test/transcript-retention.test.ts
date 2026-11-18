@@ -635,7 +635,7 @@ it('a move held in staging setup cannot start after the deadline releases a real
     15_000,
   )
   const runtime = new FakeRuntime('codex')
-  const live = new RuntimeHost(fixtureHostDeps({
+  const live = await RuntimeHost.create(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => data),
     createRuntime: () => runtime,

@@ -140,7 +140,7 @@ describe('371 · a narrowing that means something', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-narrow-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-narrow-root-'))
     elsewhere = mkdtempSync(join(tmpdir(), 'brobot2-narrow-else-'))
@@ -152,7 +152,7 @@ describe('371 · a narrowing that means something', () => {
     counter = 0
     fsWatch.calls = []
     fsWatch.recording = false
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

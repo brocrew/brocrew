@@ -61,7 +61,7 @@ describe('441 M20 · a No is written down as a No', () => {
   let window: PersonsWindow
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-no-is-no-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-no-is-no-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -70,7 +70,7 @@ describe('441 M20 · a No is written down as a No', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),

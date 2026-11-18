@@ -58,7 +58,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-on-purpose-')
     root = fixtureFolder('brobot2-on-purpose-root-')
     db = fixtureDatabase(userData)
@@ -66,7 +66,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     store = createSessionStore(db, tick)
     counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

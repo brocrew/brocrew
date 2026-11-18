@@ -52,7 +52,7 @@ describe('the user_command breadcrumb (097)', () => {
   let host: RuntimeHost
   let sink: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-cmd-'))
     // ⚠️ **A REAL store, not the null one** (097 review, finding 1). The first version of this file
     // used `NULL_SESSION_STORE` and asserted only what reached the sink — which is why it could not
@@ -61,7 +61,7 @@ describe('the user_command breadcrumb (097)', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       newSessionId: () => `sess_${++counter}`,
       readProviderConfig: (provider, home) => ({
         home,

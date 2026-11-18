@@ -96,7 +96,7 @@ describe('the effort on record across a Claude conversation’s lives', () => {
   let counter: number
   let reporting: Reporting
 
-  beforeEach(() => {
+  beforeEach(async () => {
     scratch = mkdtempSync(join(tmpdir(), 'brobot2-effort-on-record-'))
     userData = join(scratch, 'userData')
     workspace = join(scratch, 'workspace')
@@ -109,7 +109,7 @@ describe('the effort on record across a Claude conversation’s lives', () => {
     counter = 0
     reporting = { info: undefined }
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

@@ -214,7 +214,7 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
   let seq: number
   let theWindow: AWindow
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-725-r71-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -222,7 +222,7 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
     const issued = new FakeProviderSessions()
     seq = 0
     theWindow = new AWindow('webContents:725')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),

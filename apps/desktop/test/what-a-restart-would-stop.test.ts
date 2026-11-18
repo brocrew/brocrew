@@ -76,7 +76,7 @@ describe('what a restart of this app would stop', () => {
   let counter: number
   const streams = new Map<string, (event: RuntimeEvent) => void>()
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-restart-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -84,7 +84,7 @@ describe('what a restart of this app would stop', () => {
     runtime = new FakeRuntime('claude')
     streams.clear()
     counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,

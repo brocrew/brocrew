@@ -51,7 +51,7 @@ describe('Windows-suite Codex delegation round trip', () => {
   let parentResumes: number
   let holdExit: boolean
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'birch-delegation-'))
     db = openDatabase(join(root, 'db.sqlite'))
     applyMigrations(db, migrations)
@@ -89,7 +89,7 @@ describe('Windows-suite Codex delegation round trip', () => {
       }
     }
     let next = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => root),
       resourcesRoot: () => resourcesRoot(root),

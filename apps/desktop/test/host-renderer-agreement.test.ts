@@ -131,13 +131,13 @@ describe('the host and the renderer cannot disagree about what is running (100)'
   let ledger: SessionStore
   let host: RuntimeHost
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-agreement-')))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     ledger = createLedger(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),

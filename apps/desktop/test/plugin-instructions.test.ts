@@ -255,7 +255,7 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
       send() {},
     }
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       newSessionId: () => `sess_fictional_${++serial}`,
       now: () => Date.now(),

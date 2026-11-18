@@ -184,7 +184,7 @@ describe('a session a dead process left mid-run', () => {
     for (const id of ['sess_a', 'sess_b', 'sess_c']) expect(statusOf(id)).toBe('idle')
   })
 
-  it('is what CONSTRUCTING the host does, not something a caller must remember', () => {
+  it('is what CONSTRUCTING the host does, not something a caller must remember', async () => {
     // ⚠️ The wiring is the fix. A correct `settleOrphanRuns` that nothing calls would leave the
     // reopen list exactly as 069 found it, and every assertion above would still pass — so this
     // starts a host the way the app does and asserts the row was repaired by that alone. It sits
@@ -192,7 +192,7 @@ describe('a session a dead process left mid-run', () => {
     crashedMidTurn('sess_crashed')
     expect(statusOf('sess_crashed')).toBe('working')
 
-    new RuntimeHost(fixtureHostDeps({
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),

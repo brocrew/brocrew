@@ -148,7 +148,7 @@ describe('an answer that never lands is bounded', () => {
     unhandled.push(reason)
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-742-'))
     root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-742-root-')))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -158,7 +158,7 @@ describe('an answer that never lands is bounded', () => {
     handles = []
     unhandled = []
     process.on('unhandledRejection', onUnhandled)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new CountingRuntime(provider, handles),

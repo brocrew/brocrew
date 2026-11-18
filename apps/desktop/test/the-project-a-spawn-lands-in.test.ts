@@ -61,7 +61,7 @@ describe('459 · the project a spawn lands in', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-place-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-place-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -69,7 +69,7 @@ describe('459 · the project a spawn lands in', () => {
     clock = 3_000_000
     store = createSessionStore(db, tick)
     counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

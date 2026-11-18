@@ -49,7 +49,7 @@ describe('what a request is about, and whose it is', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-474-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-474-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -58,7 +58,7 @@ describe('what a request is about, and whose it is', () => {
     counter = 0
     ordinals.clear()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

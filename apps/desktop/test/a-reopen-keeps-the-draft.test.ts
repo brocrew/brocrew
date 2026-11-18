@@ -103,7 +103,7 @@ describe('678 · R26 · a reopen keeps the draft', () => {
   let host: RuntimeHost
   const stops: (() => void)[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-678-draft-')))
     const userData = join(dir, 'userData')
     mkdirSync(userData, { recursive: true })
@@ -112,7 +112,7 @@ describe('678 · R26 · a reopen keeps the draft', () => {
     ledger = createLedger(db)
     const runtimes = new Map<string, FakeRuntime>()
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {

@@ -62,13 +62,13 @@ describe('answering from the overview', () => {
   let host: RuntimeHost
   let owner: ReturnType<typeof sinkNamed>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-overview-'))
     db = openDatabase(join(dir, 'db.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),

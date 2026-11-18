@@ -41,7 +41,7 @@ describe('two withdrawals — open what was scoped', () => {
   const tick = (): number => clock++
   const kept = (): string => resourcesRoot(userData)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-549-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-549-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -51,7 +51,7 @@ describe('two withdrawals — open what was scoped', () => {
     counter = 0
     handed = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

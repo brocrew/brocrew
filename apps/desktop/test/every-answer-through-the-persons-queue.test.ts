@@ -208,7 +208,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
   let counter: number
   let clock: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-every-answer-'))
     cwd = mkdtempSync(join(tmpdir(), 'brobot2-every-answer-cwd-'))
     db = openDatabase(join(dir, 'ledger.sqlite'))
@@ -219,7 +219,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     toolsets = []
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new WatchingRuntime(provider, sessions, handles, toolsets),

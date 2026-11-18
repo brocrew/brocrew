@@ -57,7 +57,7 @@ describe('§1 · which row raised it, read off the ledger', () => {
   const ordinals = new Map<string, number>()
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-602-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-602-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -66,7 +66,7 @@ describe('§1 · which row raised it, read off the ledger', () => {
     counter = 0
     ordinals.clear()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

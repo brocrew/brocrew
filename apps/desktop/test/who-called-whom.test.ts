@@ -49,7 +49,7 @@ describe('543 · who called whom', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-543-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-543-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -57,7 +57,7 @@ describe('543 · who called whom', () => {
     clock = NOW
     announced = []
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

@@ -263,13 +263,13 @@ describe('both readers answer through the real host', () => {
   let host: RuntimeHost
   let clock: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-queue-host-'))
     hostDb = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(hostDb, migrationsDir)
     clock = NOW
     hostStore = createSessionStore(hostDb, () => clock++)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: hostStore,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

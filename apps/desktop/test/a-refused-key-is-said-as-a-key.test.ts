@@ -238,13 +238,13 @@ describe('§5 · an import with no login and no key reads the files it already h
   const homeOf = (provider: Provider, profileId: string): string =>
     join(dir, 'homes', profileId, provider)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-no-credential-'))
     db = openDatabase(join(dir, 'db.sqlite'))
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     launchesAsked = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath,

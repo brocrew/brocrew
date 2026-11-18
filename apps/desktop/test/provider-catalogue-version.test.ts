@@ -42,7 +42,7 @@ it('a provider version refresh reaches the drawer, agent picker and launched ali
       resolvesTo: current ? 'fable-new' : 'fable-old',
     },
   ]
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     ...neutralHostDeps(() => folder),
     store: NULL_SESSION_STORE,
     readProviderConfig: fixtureProviderConfig,

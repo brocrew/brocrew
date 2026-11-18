@@ -80,7 +80,7 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-d016-number-')
     root = fixtureFolder('brobot2-d016-number-root-')
     db = fixtureDatabase(userData)
@@ -88,7 +88,7 @@ describe('D-016 · what a giver is told about a piece it gave, through the real 
     store = createSessionStore(db, tick)
     counter = 0
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),

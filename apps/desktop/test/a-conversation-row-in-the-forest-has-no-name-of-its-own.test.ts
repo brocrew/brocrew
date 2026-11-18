@@ -126,14 +126,14 @@ describe('a conversation row in the forest carries no name of its own', () => {
 
     const tick = (): number => clock++
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-forest-name-'))
       workspace = mkdtempSync(join(tmpdir(), 'brobot2-forest-name-cwd-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsDir)
       clock = 1_800_000_000_000
       store = createSessionStore(db, tick)
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),

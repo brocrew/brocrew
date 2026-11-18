@@ -123,7 +123,7 @@ describe('465 · a person who never answered', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-465-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-465-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -134,7 +134,7 @@ describe('465 · a person who never answered', () => {
     ordinals = new Map()
     const sessions = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),

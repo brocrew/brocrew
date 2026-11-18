@@ -103,7 +103,7 @@ describe('509 · the word the poll cannot say', () => {
   let nextStream: Stream
   let window1: WindowSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-509-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -112,7 +112,7 @@ describe('509 · the word the poll cannot say', () => {
     counter = 0
     nextStream = 'plain'
     window1 = new WindowSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {

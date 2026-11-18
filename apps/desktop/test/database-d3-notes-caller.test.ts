@@ -26,7 +26,7 @@ function barrier() {
   return { promise, release }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'fictional-notes-reader-'))
   db = openDatabase(':memory:')
   applyMigrations(db, migrations)
@@ -46,7 +46,7 @@ beforeEach(() => {
     },
     drainReaders: () => host.closeAll(),
   }, newSessionId)
-  host = new RuntimeHost(fixtureHostDeps({
+  host = await RuntimeHost.create(fixtureHostDeps({
     ...database,
     databaseCompletions: database.completions,
     store,

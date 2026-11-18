@@ -153,11 +153,11 @@ describe('the go-ahead reaches the provider and is signed by BroBot (278 §1)', 
   let sink: RecordingSink
   let runtimes: RecordingRuntime[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-authored-'))
     runtimes = []
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {

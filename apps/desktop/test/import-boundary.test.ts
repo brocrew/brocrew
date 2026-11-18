@@ -49,13 +49,13 @@ describe('import has one completion boundary (051)', () => {
   const countIn = (table: 'events') =>
     (db.prepare(`SELECT count(*) AS c FROM ${table}`).get() as { c: number }).c
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-import-boundary-'))
     db = openDatabase(join(dir, 'db.sqlite'))
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),

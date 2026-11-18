@@ -87,7 +87,7 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-705-r38-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-705-r38-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -99,7 +99,7 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

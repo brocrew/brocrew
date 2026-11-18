@@ -359,7 +359,7 @@ describe('through the host: a relative path is read from that conversation’s o
     sendLiveness(): void {}
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = join(root, 'user-data')
     const providerHome = join(userData, 'provider-homes', 'codex')
     mkdirSync(providerHome, { recursive: true })
@@ -368,7 +368,7 @@ describe('through the host: a relative path is read from that conversation’s o
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),

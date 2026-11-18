@@ -116,7 +116,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
       said as unknown as Parameters<typeof executeRuntimeCommand>[2],
     )
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'notes-policy-'))
     work = mkdtempSync(join(tmpdir(), 'notes-policy-work-'))
     db = openDatabase(join(root, 'app.sqlite'))
@@ -145,7 +145,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
     )
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'default', provider)
-    host = new RuntimeHost({
+    host = await RuntimeHost.create({
       ...databaseModule,
       databaseCompletions: databaseModule.completions,
       store,

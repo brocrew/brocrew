@@ -35,7 +35,7 @@ describe('what the Providers screen reads from the host', () => {
   let listed: number
   let counter = 0
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-providers-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -46,7 +46,7 @@ describe('what the Providers screen reads from the host', () => {
     listed = 0
     listing = async () => []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

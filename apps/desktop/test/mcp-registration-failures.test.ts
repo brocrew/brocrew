@@ -38,12 +38,12 @@ const sink: RuntimeEventSink = {
   sendLiveness: () => {},
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'brocrew-mcp-failure-'))
   db = openDatabase(join(folder, 'fictional.sqlite'))
   applyMigrations(db, join(import.meta.dirname, '../src/main/db/migrations'))
   const store = createSessionStore(db)
-  host = new RuntimeHost(fixtureHostDeps({
+  host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => folder),
     createRuntime: (provider) => new FakeRuntime(provider),

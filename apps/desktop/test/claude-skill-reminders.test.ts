@@ -55,7 +55,7 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
     }
     const reminder = 'fictional-guide — Read a fictional guide.'
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       createRuntime: (kind) => new ObservedRuntime(kind, { sessions }),
       newSessionId: () => `fictional-session-${++serial}`,

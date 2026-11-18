@@ -190,7 +190,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
     const PLANNER = { ownerId: 'mcp:planner' }
     const handles = new Map<string, FakeSessionHandle>()
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-a-look-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
@@ -200,7 +200,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       stops = []
       ledgerStore = createLedger(db)
       let counter = 0
-      host = new RuntimeHost(fixtureHostDeps({
+      host = await RuntimeHost.create(fixtureHostDeps({
         store: ledgerStore,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => {

@@ -89,7 +89,7 @@ beforeEach(async () => {
       files: [],
     }),
   }
-  host = new RuntimeHost(fixtureHostDeps(deps))
+  host = await RuntimeHost.create(fixtureHostDeps(deps))
 })
 afterEach(async () => {
   await host.closeAll()

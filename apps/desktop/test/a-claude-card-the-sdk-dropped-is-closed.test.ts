@@ -101,7 +101,7 @@ describe('a Claude card the SDK aborts while it waits is closed in the record', 
   let fq: FakeQuery
   let canUseTool: NonNullable<Options['canUseTool']> | null
 
-  beforeEach(() => {
+  beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), 'brocrew-dropped-card-'))
     db = openDatabase(join(folder, 'fixture.sqlite'))
     applyMigrations(db, migrations)
@@ -110,7 +110,7 @@ describe('a Claude card the SDK aborts while it waits is closed in the record', 
     fq = new FakeQuery()
     canUseTool = null
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => folder),
       createRuntime: () =>

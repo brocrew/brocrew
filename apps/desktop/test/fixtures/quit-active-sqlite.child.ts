@@ -135,7 +135,7 @@ async function main() {
   const outstanding = reader.read({}, {})
   await iterating
   let sessionSequence = 0
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => root),
     createRuntime: (provider) => new FakeRuntime(provider),

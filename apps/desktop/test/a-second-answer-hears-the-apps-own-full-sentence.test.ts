@@ -58,7 +58,7 @@ describe('M77 · a second answer to an already-answered question', () => {
 
   const handed: AgentToolset[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-second-answer-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-second-answer-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -67,7 +67,7 @@ describe('M77 · a second answer to an already-answered question', () => {
     store = createSessionStore(db, tick)
     counter = 0
     handed.length = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

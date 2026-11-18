@@ -424,7 +424,7 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d026-titles-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d026-titles-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -436,7 +436,7 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

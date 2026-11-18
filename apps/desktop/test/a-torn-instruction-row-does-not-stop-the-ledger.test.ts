@@ -183,7 +183,7 @@ describe('a torn instruction row does not stop the ledger · §3 nothing withdra
   }
 
   /** Everything a host needs — `two-hosts-import.test.ts`'s minimal shape, no `readInstructions`. */
-  const deps = (): ConstructorParameters<typeof RuntimeHost>[0] => fixtureHostDeps({
+  const deps = (): Parameters<typeof RuntimeHost.create>[0] => fixtureHostDeps({
     store,
     ...neutralHostDeps(() => dir),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -204,12 +204,12 @@ describe('a torn instruction row does not stop the ledger · §3 nothing withdra
     }),
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-torn-instruction-relaunch-'))
     db = openDatabase(join(dir, 'db.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
-    hostA = new RuntimeHost(deps())
+    hostA = await RuntimeHost.create(deps())
   })
 
   afterEach(() => {
@@ -259,7 +259,7 @@ describe('a torn instruction row does not stop the ledger · §3 nothing withdra
     // 🚩 **"The next launch"**: a second `RuntimeHost` over the SAME store/db. `RuntimeHost`'s own
     // constructor is where every stranded-work sweep runs, and none of them is about an
     // instruction ask.
-    const hostB = new RuntimeHost(deps())
+    const hostB = await RuntimeHost.create(deps())
 
     const now = hostB.agentInstructions('worker')
     expect(now.waiting).toHaveLength(1)

@@ -35,7 +35,7 @@ describe('two verbs, one sentence', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-456-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-456-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -45,7 +45,7 @@ describe('two verbs, one sentence', () => {
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),

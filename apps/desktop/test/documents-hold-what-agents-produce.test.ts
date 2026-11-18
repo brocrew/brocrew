@@ -75,7 +75,7 @@ describe('635 · the store widens, and viewing never executes', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-635-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-635-work-'))
     db = fixtureDatabase(userData)
@@ -83,7 +83,7 @@ describe('635 · the store widens, and viewing never executes', () => {
     store = createSessionStore(db, tick)
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

@@ -150,7 +150,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
   let sink: RecordingSink
   let watch: Watch
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-signin-'))
     watch = new Watch()
     const sessions = new FakeProviderSessions()
@@ -161,7 +161,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
     // finds nothing. With it, the 148 H5 tests would have passed over an attach that never happened.
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new WatchedRuntime(provider, watch, sessions),
@@ -549,7 +549,7 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
   it('an adapter with no credential watch at all is unaffected (Codex, scoped out)', async () => {
     // Codex's profile `auth.json` is a copy made once and follows nothing, so it reports nothing —
     // and a host that treated "no answer" as "superseded" would refuse every Codex turn.
-    const plain = new RuntimeHost(fixtureHostDeps({
+    const plain = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),

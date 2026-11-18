@@ -505,7 +505,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
   let launched: { provider: Provider; options: StartOptions }[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-677-door-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -515,7 +515,7 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
     refusing = false
     announced = []
     launched = []
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

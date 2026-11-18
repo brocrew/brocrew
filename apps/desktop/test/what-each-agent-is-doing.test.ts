@@ -131,7 +131,7 @@ describe('what each agent is doing', () => {
   let storeCalls: string[]
   const streams = new Map<string, (event: RuntimeEvent) => void>()
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-doing-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -150,7 +150,7 @@ describe('what each agent is doing', () => {
         }
       },
     }) as SessionStore
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {

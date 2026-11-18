@@ -360,7 +360,7 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
     return wrapped as unknown as SessionStore
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d026-door-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d026-door-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -375,7 +375,7 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: faultingStore(store),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

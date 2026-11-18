@@ -43,7 +43,7 @@ describe('D-024 · a profile reads across its own conversations', () => {
   const tick = (): number => clock++
   const shaOf = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d024-reads-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d024-reads-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -55,7 +55,7 @@ describe('D-024 · a profile reads across its own conversations', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

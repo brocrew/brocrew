@@ -64,7 +64,7 @@ describe('the model an older conversation’s own transcript records', () => {
   const homeOf = (provider: Provider, profileId: string): string =>
     join(userData, 'provider-homes', profileId, provider)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-cwd-'))
     outside = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-outside-'))
@@ -73,7 +73,7 @@ describe('the model an older conversation’s own transcript records', () => {
     clock = NOW
     transcripts = new Map()
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,

@@ -207,7 +207,7 @@ describe('core-supplied retry endings across old and current recordings', () => 
         join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'),
       )
       const store = createSessionStore(db)
-      const host = new RuntimeHost(fixtureHostDeps({
+      const host = await RuntimeHost.create(fixtureHostDeps({
         store,
         createRuntime: () => new FakeRuntime('claude'),
         discoverSessions: NO_DISCOVERY,

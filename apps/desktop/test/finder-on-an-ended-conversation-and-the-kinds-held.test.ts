@@ -47,7 +47,7 @@ describe('§1 · an ended conversation’s paths are revealed from its ledger ro
   let host: RuntimeHost
   const revealed: string[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-736-'))
     home = join(userData, 'provider-homes', 'codex')
     mkdirSync(home, { recursive: true })
@@ -56,7 +56,7 @@ describe('§1 · an ended conversation’s paths are revealed from its ledger ro
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new FakeRuntime(provider),

@@ -93,7 +93,7 @@ async function hostDeps(
     closeWaitMs?: number
     closeGate?: Promise<void>
   } = {},
-): Promise<ConstructorParameters<typeof RuntimeHost>[0]> {
+): Promise<Parameters<typeof RuntimeHost.create>[0]> {
   const store = options.store ?? createSessionStore(db)
   const memoryKnowledge = await createMemoryService({
     store,
@@ -163,7 +163,7 @@ beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'brobot2-memory-door-'))
   db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
-  host = new RuntimeHost(await hostDeps())
+  host = await RuntimeHost.create(await hostDeps())
   sink = new RecordingSink()
 })
 
@@ -310,7 +310,7 @@ describe('§2 · 🔴 the act and its record land together', () => {
     identity('brobot')
     const { note } = plantTheNight('brobot')
     const store = createSessionStore(db)
-    const refusing = new RuntimeHost({
+    const refusing = await RuntimeHost.create({
       ...(await hostDeps({ store: { ...store, settleMemoryAmendment: () => false } })),
     })
     try {
@@ -585,7 +585,7 @@ describe('durable memory operations through the person window doors', () => {
     identity('lark')
     const { note } = plantTheNight('lark')
     const store = createSessionStore(db)
-    const racing = new RuntimeHost(
+    const racing = await RuntimeHost.create(
       await hostDeps({
         store: {
           ...store,
@@ -633,7 +633,7 @@ describe('durable memory operations through the person window doors', () => {
     })
     const store = createSessionStore(db)
     const reads = vi.fn(store.memoryAmendmentsOf)
-    const quitting = new RuntimeHost(
+    const quitting = await RuntimeHost.create(
       await hostDeps({
         store: { ...store, memoryAmendmentsOf: reads },
         closeWaitMs: 0,
@@ -680,7 +680,7 @@ describe('memory shutdown and missing-service boundaries', () => {
     const gate = new Promise<void>((yes) => {
       release = yes
     })
-    const gated = new RuntimeHost(await hostDeps({ closeWaitMs: 0, closeGate: gate }))
+    const gated = await RuntimeHost.create(await hostDeps({ closeWaitMs: 0, closeGate: gate }))
     const failure = new Error('Fictional session close failure')
     let sessionId: string | undefined
     let closing: Promise<void> | undefined
@@ -734,7 +734,7 @@ describe('memory shutdown and missing-service boundaries', () => {
     identity('lark')
     const { note } = plantTheNight('lark')
     const deps = await hostDeps()
-    const unbound = new RuntimeHost({ ...deps, memoryKnowledge: undefined })
+    const unbound = await RuntimeHost.create({ ...deps, memoryKnowledge: undefined })
     try {
       expect(
         await unbound.amendAgentMemory(

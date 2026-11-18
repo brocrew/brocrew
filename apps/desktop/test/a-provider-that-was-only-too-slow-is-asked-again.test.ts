@@ -53,12 +53,12 @@ describe('a provider that was only too slow is asked again', () => {
   /** What preparing a profile's home meets before any list is asked: nothing, or a failure. */
   let homes: () => Error | null
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-too-slow-'))
     lists = () => A_LIST
     homes = () => null
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ListDouble(provider, () => lists()),

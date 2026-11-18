@@ -59,7 +59,7 @@ describe('F080 · a giver reads its child’s wake', () => {
   let counter: number
   let window: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-f080-wake-')
     root = fixtureFolder('brobot2-f080-wake-root-')
     db = fixtureDatabase(userData)
@@ -67,7 +67,7 @@ describe('F080 · a giver reads its child’s wake', () => {
     counter = 0
     order = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),

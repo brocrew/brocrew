@@ -167,7 +167,7 @@ describe('679 · a question is known by who asked it', () => {
   let families: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-679-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-679-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -177,7 +177,7 @@ describe('679 · a question is known by who asked it', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

@@ -29,7 +29,7 @@ describe('indexed human answer history', () => {
   let store: SessionStore
   let ordinal: number
   let host: RuntimeHost
-  beforeEach(() => {
+  beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'fictional-human-answer-'))
     db = openDatabase(join(directory, 'fictional.sqlite'))
     applyMigrations(db, migrations)
@@ -42,7 +42,7 @@ describe('indexed human answer history', () => {
       profileId: 'fictional',
     })
     ordinal = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       createRuntime: () => new FakeRuntime('codex'),
       discoverSessions: NO_DISCOVERY,

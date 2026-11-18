@@ -60,7 +60,7 @@ describe('ten stopped agents woken at once', () => {
   let counter = 0
   let clock = 8_000_000
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-mass-wake-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -71,7 +71,7 @@ describe('ten stopped agents woken at once', () => {
     store = timedMethods({ ...stored, turnWindow }, 'store', work)
     announced = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

@@ -54,7 +54,7 @@ beforeAll(async () => {
       ),
   )
   const runtime = new FakeRuntime('codex', { sessions: new FakeProviderSessions() })
-  host = new RuntimeHost(fixtureHostDeps({
+  host = await RuntimeHost.create(fixtureHostDeps({
     store,
     discoverSessions: NO_DISCOVERY,
     createRuntime: () => runtime,

@@ -43,7 +43,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
     throw new Error('native completion must not start another browser flow')
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), 'fictional-setup-readiness-'))
     revision = 0
     signedIn = true
@@ -80,7 +80,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
       },
       seen: { claude: [], codex: [] },
     }
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => folder),
       createRuntime: (provider) => new ScriptedRuntime(provider),

@@ -91,7 +91,7 @@ describe('what a person reads at the door', () => {
   let stall: Promise<never> | null
   let counter: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-716-f5-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -99,7 +99,7 @@ describe('what a person reads at the door', () => {
     stall = null
     counter = 0
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider): AgentRuntime => {

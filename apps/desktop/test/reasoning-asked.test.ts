@@ -123,13 +123,13 @@ describe('274 · the header reads what the launcher asked for, and nothing more'
   let sink: RecordingSink
   let runtime: Answering
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-reasoning-asked-'))
     runtime = new Answering('claude')
     let counter = 0
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => runtime,

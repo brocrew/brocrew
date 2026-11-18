@@ -95,7 +95,7 @@ describe('590 · a folder approved that no agent can work in', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-590-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-590-ws-'))
     repo = mkdtempSync(join(tmpdir(), 'brobot2-590-repo-'))
@@ -104,7 +104,7 @@ describe('590 · a folder approved that no agent can work in', () => {
     clock = 4_000_000
     store = createSessionStore(db, tick)
     counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

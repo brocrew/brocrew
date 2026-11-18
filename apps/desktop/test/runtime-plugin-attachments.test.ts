@@ -60,7 +60,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
       return handle
     })
     let servers: { name: string; url: string; capability: string }[] = []
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => root),
       createRuntime: () => raw,
@@ -197,7 +197,7 @@ for (const provider of ['claude', 'codex'] as const)
     const close = vi.fn(async () => {})
     const agent = vi.fn(() => ({ read, close }))
     let counter = 0
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       closeDrainTimeoutMs: 50,
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => root),

@@ -81,7 +81,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-632-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-632-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -90,7 +90,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

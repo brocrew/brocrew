@@ -108,7 +108,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
   let window2: WindowSink
   let counter: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-421-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -116,7 +116,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
     sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
