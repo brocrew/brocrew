@@ -111,7 +111,7 @@ describe('650 · a refusal that clears on its own', () => {
     hold = { gate, release: () => release(), fail: () => fail() }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-650-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-650-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -121,7 +121,7 @@ describe('650 · a refusal that clears on its own', () => {
     counter = 0
     sessions = new FakeProviderSessions()
     hold = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

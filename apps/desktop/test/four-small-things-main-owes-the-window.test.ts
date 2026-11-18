@@ -117,8 +117,8 @@ describe('689 · four small things main owes the window', () => {
    * sweep needs to see a held message as stranded — `live-hosts.ts` knows a ledger by its object
    * (`687` §5, `a-next-launch-test-needs-its-own-store-object`).
    */
-  function buildHost(over: SessionStore): RuntimeHost {
-    const built = new RuntimeHost(fixtureHostDeps({
+  async function buildHost(over: SessionStore): Promise<RuntimeHost> {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),
@@ -158,7 +158,7 @@ describe('689 · four small things main owes the window', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-689-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-689-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -175,7 +175,7 @@ describe('689 · four small things main owes the window', () => {
     listed = []
     failing = new Set()
     hosts = []
-    host = buildHost(store)
+    host = await buildHost(store)
     window = new RecordingSink('webContents:1')
   })
 
@@ -386,7 +386,7 @@ describe('689 · four small things main owes the window', () => {
       expect(heldSaying(without, 'nothing attached')).not.toHaveProperty('attachments')
 
       // ⚑ **The next launch** — a second host over a SECOND store object (see `buildHost`).
-      buildHost(createSessionStore(db, tick))
+      await buildHost(createSessionStore(db, tick))
 
       const ending = endingSaying(withFiles, 'read these')
       expect(ending?.reason).toBe('abandoned')

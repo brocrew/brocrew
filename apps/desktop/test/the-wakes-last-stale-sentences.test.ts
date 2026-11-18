@@ -62,8 +62,8 @@ describe('698 · the wake’s last stale sentences', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -78,7 +78,7 @@ describe('698 · the wake’s last stale sentences', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-698-')
     root = fixtureFolder('brobot2-698-root-')
     db = fixtureDatabase(userData)
@@ -89,7 +89,7 @@ describe('698 · the wake’s last stale sentences', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

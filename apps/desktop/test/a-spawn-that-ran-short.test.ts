@@ -87,8 +87,8 @@ describe('707 · R39, extended — a spawn that ran short', () => {
   let homeFails: (() => Error) | undefined
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -108,7 +108,7 @@ describe('707 · R39, extended — a spawn that ran short', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-707-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-707-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -120,7 +120,7 @@ describe('707 · R39, extended — a spawn that ran short', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     armed.next = null
     homeFails = undefined

@@ -81,8 +81,8 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -97,7 +97,7 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d034-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d034-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -107,7 +107,7 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

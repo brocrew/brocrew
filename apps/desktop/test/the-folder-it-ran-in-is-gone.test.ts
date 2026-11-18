@@ -79,7 +79,7 @@ describe('724 · `717` F-2 — the folder it ran in is gone', () => {
   let window: RecordingSink
   let gate: ResumeGate
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-724-gone-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-724-gone-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -89,7 +89,7 @@ describe('724 · `717` F-2 — the folder it ran in is gone', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

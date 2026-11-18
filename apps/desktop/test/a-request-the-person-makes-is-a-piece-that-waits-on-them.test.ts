@@ -330,7 +330,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
   const toolOwners = new WeakMap<AgentToolset, string>()
   const tick = (): number => clockNow++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-takeon-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-takeon-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -341,7 +341,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     handles = []
     claimed = new Set()
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

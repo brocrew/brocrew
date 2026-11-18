@@ -185,8 +185,8 @@ describe('484 · state a supervisor can trust', () => {
   let decorateNextHandle: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -208,7 +208,7 @@ describe('484 · state a supervisor can trust', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-trust-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-trust-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -219,7 +219,7 @@ describe('484 · state a supervisor can trust', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0

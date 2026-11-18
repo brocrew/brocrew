@@ -61,11 +61,14 @@ function declineTurnEndReminders(host: ProductRuntimeHost): void {
 }
 
 /** Ordinary stall fixtures decline the holder reminder before exercising the giver step. */
-export class RuntimeHost extends ProductRuntimeHost {
-  constructor(...args: ConstructorParameters<typeof ProductRuntimeHost>) {
-    super(...args)
-    declineTurnEndReminders(this)
-  }
+export type RuntimeHost = ProductRuntimeHost
+
+export const RuntimeHost = {
+  async create(...args: Parameters<typeof ProductRuntimeHost.create>): Promise<ProductRuntimeHost> {
+    const host = await ProductRuntimeHost.create(...args)
+    declineTurnEndReminders(host)
+    return host
+  },
 }
 
 /** Both the existing stall notice and the serial ladder tell the giver its work needs attention. */

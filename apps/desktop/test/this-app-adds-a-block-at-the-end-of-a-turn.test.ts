@@ -145,8 +145,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   /** The text pack each launch handed its skills, in launch order. */
   let packsGivenToSkills: unknown[] = []
 
-  const buildHost = (withSkills = false, extra: Partial<RuntimeHostDeps> = {}): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (withSkills = false, extra: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -188,7 +188,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     heldReturn = null
     launchContexts = []
     userData = mkdtempSync(join(tmpdir(), 'brobot2-stop-questions-'))
@@ -204,7 +204,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     started = []
     issued = new FakeProviderSessions()
     packsGivenToSkills = []
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -389,7 +389,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const seeded = await personOpens('worker')
       await waitFor(() => store.find(seeded)?.ref != null, 'seeded provider identity')
       await host.closeAll()
-      host = buildHost(true)
+      host = await buildHost(true)
       let release!: () => void
       const held = {
         opening,
@@ -431,10 +431,10 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     })
   }
 
-  function selectedHost(beforeInstructions?: () => void) {
+  async function selectedHost(beforeInstructions?: () => void) {
     const source = readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills'))
     const catalogue = new SqliteSkillCatalogue(db, source)
-    host = buildHost(false, {
+    host = await buildHost(false, {
       readSelectedSkills: launchSkillSelections(db, () => source),
       prepareBuiltInSkills: ({ pack, ...input }) =>
         prepareBuiltInSkills({
@@ -476,7 +476,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     async (provider) => {
       await personOpens('worker', provider)
       await host.closeAll()
-      selectedHost()
+      await selectedHost()
       const sessionId = await personOpens('new-recipe-writer', provider)
       const skills = launchContexts.at(-1)?.context?.skills
       expect(skills?.length).toBeGreaterThanOrEqual(6)
@@ -496,7 +496,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     async (provider) => {
       const seeded = await personOpens('worker', provider)
       await host.closeAll()
-      const { catalogue, identity, revision, draft } = selectedHost()
+      const { catalogue, identity, revision, draft } = await selectedHost()
       for (const skill of catalogue.list().items)
         catalogue.select(identity, skill.id, 'off', revision())
       const worker = await personOpens('worker', provider)
@@ -549,7 +549,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       it(`${provider} ${opening} refuses registration after cancellation`, async () => {
         const seeded = await personOpens('worker', provider)
         await host.closeAll()
-        selectedHost()
+        await selectedHost()
         let release!: () => void
         const held = {
           opening,
@@ -613,13 +613,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         }
       },
     }
-    host = buildHost(true, extra)
+    host = await buildHost(true, extra)
     const worker = await personOpens('worker')
     expect(readings).toHaveLength(1)
     expect(packsGivenToSkills[0]).toBe(readings[0])
     expect(toInstructions[0]).toBe(readings[0])
     await host.closeAll()
-    host = buildHost(true, extra)
+    host = await buildHost(true, extra)
     await host.resumeSession(worker, window)
     expect(readings).toHaveLength(2)
     expect(packsGivenToSkills[1]).toBe(readings[1])
@@ -629,7 +629,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   it.each(['claude', 'codex'] as const)(
     '%s carries installed reminders on briefs, people, notices and resumed turns',
     async (provider) => {
-      host = buildHost(true)
+      host = await buildHost(true)
       const { worker, surface } = await aWorkerBetweenTurns(provider)
       await itsTurnEnds(worker, surface)
       const expected = builtInSkillReminders(
@@ -644,7 +644,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(notice).toContain('build-a-team — ')
       expect(notice).toContain('add-a-capability — ')
       await host.closeAll()
-      host = buildHost(true)
+      host = await buildHost(true)
       await host.resumeSession(worker, surface)
       await host.send(worker, 'Fictional resumed request.', surface)
       await waitFor(
@@ -1539,7 +1539,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       await host.closeAll()
 
       // A life that continues the recording knows it: its first turn, of this app's words, says so.
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(worker, surface)
       await host.send(worker, 'a note after a restart', THE_APP_ITSELF)
       await waitFor(
@@ -1818,7 +1818,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       )
 
       // Hold the independent startup scan while isolating the turn's naming read.
-      host = buildHost(false, { afterFirstWindowLoad: new Promise<void>(() => {}) })
+      host = await buildHost(false, { afterFirstWindowLoad: new Promise<void>(() => {}) })
       await host.resumeSession(worker, surface)
       theWindowLooks()
       // The window's reads may keep the stranger's pieces; a row since leaves them out of date.

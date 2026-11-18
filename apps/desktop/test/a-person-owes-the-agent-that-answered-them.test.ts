@@ -136,7 +136,7 @@ describe('F097 · a person owes the agent that answered them', () => {
   let pushed: RuntimeStatesMessage[]
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f097-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-f097-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -148,7 +148,7 @@ describe('F097 · a person owes the agent that answered them', () => {
     pushed = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

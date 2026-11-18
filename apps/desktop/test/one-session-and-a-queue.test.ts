@@ -43,8 +43,8 @@ describe('one session, and the callers who wait', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -59,7 +59,7 @@ describe('one session, and the callers who wait', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-queue-')
     root = fixtureFolder('brobot2-queue-root-')
     db = fixtureDatabase(userData)
@@ -69,7 +69,7 @@ describe('one session, and the callers who wait', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })
@@ -371,7 +371,7 @@ describe('one session, and the callers who wait', () => {
       ])
       expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toEqual([null, null])
 
-      host = buildHost()
+      host = await buildHost()
       claimed.clear()
       const before = saidToProvider(worker).length
       await host.resumeSession(worker, window)

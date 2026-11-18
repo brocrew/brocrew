@@ -53,8 +53,8 @@ describe('400 · never close what you did not see finish', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -70,7 +70,7 @@ describe('400 · never close what you did not see finish', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-undriven-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-undriven-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -82,7 +82,7 @@ describe('400 · never close what you did not see finish', () => {
     handles = []
     claimed = new Set()
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -257,7 +257,7 @@ describe('400 · never close what you did not see finish', () => {
     window.alive = false
   }
 
-  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(db, tick))
+  const relaunchAfterACrash = async (): Promise<RuntimeHost> => await buildHost(createSessionStore(db, tick))
 
   describe('one word for “nothing is driving this”, and the two vocabularies stay two', () => {
     it('`silent` is gone and `stalled` survives', () => {
@@ -488,7 +488,7 @@ describe('400 · never close what you did not see finish', () => {
       expect(stateOf(worker, task)).toBe('working')
       expect(events(worker).some((event) => event.type === 'work_restarted')).toBe(false)
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         expect(events(worker).filter((event) => event.type === 'work_restarted')).toHaveLength(1)
         expect(taskOf(worker, task)).toMatchObject({
@@ -510,11 +510,11 @@ describe('400 · never close what you did not see finish', () => {
       )
       await cardOn(worker)
 
-      const alongside = buildHost()
+      const alongside = await buildHost()
       try {
         expect(events(worker).filter((event) => event.type === 'work_restarted')).toEqual([])
         expect(stateOf(worker, task)).toBe('working')
-        const blind = relaunchAfterACrash()
+        const blind = await relaunchAfterACrash()
         try {
           expect(events(worker).filter((event) => event.type === 'work_restarted')).toHaveLength(1)
         } finally {
@@ -529,10 +529,10 @@ describe('400 · never close what you did not see finish', () => {
       const { worker } = await aPmAndItsWorker()
       await cardOn(worker)
 
-      const first = relaunchAfterACrash()
+      const first = await relaunchAfterACrash()
       await first.closeAll()
       expect(events(worker).filter((event) => event.type === 'work_restarted')).toHaveLength(1)
-      const second = relaunchAfterACrash()
+      const second = await relaunchAfterACrash()
       try {
         expect(events(worker).filter((event) => event.type === 'work_restarted')).toHaveLength(1)
       } finally {
@@ -548,7 +548,7 @@ describe('400 · never close what you did not see finish', () => {
       await waitFor(() => noticesTo(pm, label).length === 1, 'the first notice')
 
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await host.resumeSession(worker, window)
       expect(taskOf(worker, task)).toMatchObject({ state: 'stalled', endedAt: null })
@@ -580,7 +580,7 @@ describe('400 · never close what you did not see finish', () => {
       await host.close(other.worker, window)
       await waitFor(() => noticesTo(pm, other.label).length === 1, 'the control notice')
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         await waitFor(() => stateOf(worker, waiting) === 'stalled', 'the held work to stall')
 
@@ -605,7 +605,7 @@ describe('400 · never close what you did not see finish', () => {
       })
       expect(answered.outcome, JSON.stringify(answered)).toBe('ok')
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         expect(events(worker).filter((event) => event.type === 'work_restarted')).toEqual([])
         expect(stateOf(worker, task)).toBe('answered')
@@ -625,7 +625,7 @@ describe('400 · never close what you did not see finish', () => {
         stalledBecause: 'turn_interrupted',
         endedAt: null,
       })
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         expect(events(worker).filter((event) => event.type === 'work_restarted')).toEqual([])
       } finally {
@@ -642,7 +642,7 @@ describe('400 · never close what you did not see finish', () => {
       const waiting = held.piece
       expect(stateOf(worker, waiting)).toBe('waiting')
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         const ending = events(worker).filter((event) => event.type === 'message_unqueued')
         expect(ending).toHaveLength(1)
@@ -681,7 +681,7 @@ describe('400 · never close what you did not see finish', () => {
       const { worker, task, request } = await aChildHoldingWorkAndAQuestion()
       expect(taskOf(worker, task)?.questionLostAtRestart).toBe(false)
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         const row = store.routedRequestsOf(worker).find((one) => one.requestId === request)
         expect(row?.state).toBe('stranded')
@@ -703,7 +703,7 @@ describe('400 · never close what you did not see finish', () => {
       })
       expect(answered.outcome, JSON.stringify(answered)).toBe('ok')
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         expect(store.routedRequestsOf(worker).find((one) => one.requestId === request)?.state).toBe(
           'answered',
@@ -717,7 +717,7 @@ describe('400 · never close what you did not see finish', () => {
 
     it('⛔ it is a LATCH: the answer outlives the ending, unlike the cause', async () => {
       const { worker, task } = await aChildHoldingWorkAndAQuestion()
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         expect(taskOf(worker, task)?.questionLostAtRestart).toBe(true)
         await next.resumeSession(worker, window)
@@ -739,7 +739,7 @@ describe('400 · never close what you did not see finish', () => {
 
     it('⛔ a model reads both, and the words are the ones the push uses', async () => {
       const { pm, task } = await aChildHoldingWorkAndAQuestion()
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       try {
         await next.resumeSession(pm, window)
         const seen = (await callOn(agentToolsFor(next, pm), 'list_tasks', {})).you_gave as {
@@ -782,7 +782,7 @@ describe('400 · never close what you did not see finish', () => {
         await cardOn(other.worker)
         expect(stateOf(other.worker, second)).toBe('working')
 
-        const next = relaunchAfterACrash()
+        const next = await relaunchAfterACrash()
         try {
           expect(taskOf(other.worker, second)).toMatchObject({
             state: 'stalled',

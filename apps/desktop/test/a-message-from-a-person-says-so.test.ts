@@ -116,8 +116,8 @@ describe('607 · a message from a person says so', () => {
   let heardBefore: Map<string, number>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -133,7 +133,7 @@ describe('607 · a message from a person says so', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-607-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-607-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -144,7 +144,7 @@ describe('607 · a message from a person says so', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     pairs = 0
     heardBefore = new Map()

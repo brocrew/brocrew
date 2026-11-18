@@ -202,7 +202,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     }
   }
 
-  const starts = (moment: number, stops: Stops = {}, deferred = false, paint = deferred): Life => {
+  const starts = async (moment: number, stops: Stops = {}, deferred = false, paint = deferred): Promise<Life> => {
     clock = moment
     const folder = userData
     const db = fixtureDatabase(folder)
@@ -215,7 +215,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       stops,
       asked,
       startedAt,
-      host: new RuntimeHost(fixtureHostDeps({
+      host: await RuntimeHost.create(fixtureHostDeps({
         store,
         deferStartupUntilListPaint: deferred,
         ...fixtureHostPaths(() => folder),
@@ -351,7 +351,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
   /** A conversation whose turn is running when the life ends. */
   const aTurnRunsIn = async (stops: Stops = {}): Promise<string> => {
-    starts(CUT - 60_000, { turnsStayOpen: true, ...stops })
+    await starts(CUT - 60_000, { turnsStayOpen: true, ...stops })
     const { sessionId } = await now.host.createSession(
       {
         provider: stops.provider ?? 'claude',
@@ -389,7 +389,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   it('does not continue a cut overtaken after pre-use repair but before deferred activation', async () => {
     const conversation = await aTurnRunsIn()
     await now.host.closeAll()
-    starts(SOON, {}, true, false)
+    await starts(SOON, {}, true, false)
     await now.host.look(conversation, window, false)
     expect(stateOf(conversation)).toBe('pending')
     now.store.append(
@@ -415,7 +415,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         await now.host.closeAll()
         expect(stateOf(a)).toBe('pending')
 
-        starts(SOON, {}, deferred)
+        await starts(SOON, {}, deferred)
         await waitFor(() => continuations(a).length === 1, 'the continuation')
         await settle()
         expect(askedFor(now, a)).toBe(1)
@@ -424,7 +424,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
         // ⛔ …and once: a further launch does nothing more.
         await now.host.closeAll()
-        starts(SOON + 60_000, {}, deferred)
+        await starts(SOON + 60_000, {}, deferred)
         await settle()
         expect(askedFor(now, a)).toBe(0)
         expect(continuations(a)).toHaveLength(1)
@@ -432,7 +432,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     )
 
     it('an idle conversation at the quit has no cut', async () => {
-      starts(CUT - 60_000)
+      await starts(CUT - 60_000)
       const { sessionId } = await now.host.createSession(
         { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root },
         window,
@@ -441,7 +441,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       await now.host.closeAll()
       expect(stateOf(sessionId)).toBeUndefined()
-      starts(SOON)
+      await starts(SOON)
       await settle()
       expect(askedFor(now, sessionId)).toBe(0)
     })
@@ -449,7 +449,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ more than an hour later, it is not continued', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
-      starts(TOO_LATE)
+      await starts(TOO_LATE)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'too-old' })
@@ -460,7 +460,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       async (deferred) => {
         const a = await aTurnRunsIn()
         await now.host.closeAll()
-        starts(SOON, { account: 'bea' }, deferred)
+        await starts(SOON, { account: 'bea' }, deferred)
         await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
         await settle()
         expect(askedFor(now, a)).toBe(1)
@@ -476,13 +476,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ with an account that does not answer in time, it is not continued and not tried again', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
-      starts(SOON, { account: 'never' })
+      await starts(SOON, { account: 'never' })
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
       await now.host.closeAll()
-      starts(SOON + 60_000)
+      await starts(SOON + 60_000)
       await settle()
       expect(askedFor(now, a)).toBe(0)
     })
@@ -491,13 +491,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aTurnRunsIn()
       await now.host.closeAll()
       // A life that continues nothing, in which a person writes and the turn ends.
-      starts(SOON, { nobodyListens: true })
+      await starts(SOON, { nobodyListens: true })
       const sent = await now.host.startAndSend(a, 'where were we?', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await settle()
       await now.host.closeAll()
       expect(stateOf(a)).toBe('pending')
-      starts(SOON + 60_000)
+      await starts(SOON + 60_000)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(askedFor(now, a)).toBe(0)
@@ -509,12 +509,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aTurnRunsIn()
       await now.host.closeAll()
       const taken = held('the words are never taken')
-      starts(SOON, { beforeTheWordsAreTaken: taken })
+      await starts(SOON, { beforeTheWordsAreTaken: taken })
       await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
       await settle()
       await now.host.closeAll()
       expect(stateOf(a)).toEqual({ ended: 'handover-uncertain' })
-      starts(SOON + 60_000)
+      await starts(SOON + 60_000)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(continuations(a)).toEqual([])
@@ -523,7 +523,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ a person who writes first takes the conversation: no stale continuation follows', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
-      starts(SOON, { account: 'never' })
+      await starts(SOON, { account: 'never' })
       const sent = await now.host.startAndSend(a, 'where were we?', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
@@ -543,7 +543,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       // The quit keeps what it is about to cut, then dies before any close.
       host.keepTheTurnsTheQuitCuts(host.whatTheQuitCloses())
       expect(stateOf(a)).toBe('pending')
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       expect(continuations(a)).toEqual([aTurnTheAppCutText('quit', CUT, clock, 'claude')])
     })
@@ -555,14 +555,14 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('a key without a confirmed account cannot authorize automatic continuation', async () => {
       const a = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
       await now.host.closeAll()
-      starts(SOON, { account: 'none', tag: 'key-b' })
+      await starts(SOON, { account: 'none', tag: 'key-b' })
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
       expect(continuations(a)).toEqual([])
 
       const b = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
       await now.host.closeAll()
-      starts(SOON + 120_000, { account: 'none', tag: 'key-a' })
+      await starts(SOON + 120_000, { account: 'none', tag: 'key-a' })
       await waitFor(() => typeof stateOf(b) === 'object', 'the unknown account decision')
       expect(stateOf(b)).toEqual({ ended: 'account-not-known' })
       expect(continuations(b)).toEqual([])
@@ -570,7 +570,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a crash in a life whose account was never known does not take an earlier life’s', async () => {
       // The first life's account is known, and its turn ends.
-      starts(CUT - 120_000)
+      await starts(CUT - 120_000)
       const { sessionId: a } = await now.host.createSession(
         { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root },
         window,
@@ -579,11 +579,11 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       await now.host.closeAll()
       // The next life never learns its account, and crashes in a turn.
-      starts(CUT - 60_000, { account: 'never', turnsStayOpen: true })
+      await starts(CUT - 60_000, { account: 'never', turnsStayOpen: true })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await settle()
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(askedFor(now, a)).toBe(0)
@@ -592,7 +592,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     /** A first life on Ada whose turn ends, then a quit: its account is kept for the conversation. */
     const aFirstLifeOnAda = async (): Promise<string> => {
-      starts(CUT - 120_000)
+      await starts(CUT - 120_000)
       const { sessionId } = await now.host.createSession(
         { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root },
         window,
@@ -607,12 +607,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aFirstLifeOnAda()
       expect(turnsTheAppCutIn(now.db).read().lives[a]).toBeDefined()
       // Nothing can be written in this life, and its account is never learned; it crashes in a turn.
-      starts(CUT - 60_000, { account: 'never', turnsStayOpen: true, cutsCannotBeKept: true })
+      await starts(CUT - 60_000, { account: 'never', turnsStayOpen: true, cutsCannotBeKept: true })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await settle()
       // The next launch can write again, on the first life's account.
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(askedFor(now, a)).toBe(0)
@@ -623,7 +623,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aFirstLifeOnAda()
       const earlier = turnsTheAppCutIn(now.db).read().lives[a]
       if (earlier === undefined) throw new Error('the first life kept no account')
-      starts(CUT - 60_000, { account: 'never', turnsStayOpen: true })
+      await starts(CUT - 60_000, { account: 'never', turnsStayOpen: true })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await settle()
@@ -636,7 +636,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         ...kept,
         lives: { ...kept.lives, [a]: { ...earlier, since } },
       })
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(askedFor(now, a)).toBe(0)
@@ -650,7 +650,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         'the account to be kept',
       )
       expect(turnsTheAppCutIn(now.db).read().lives[a]?.launched).toBe(itsNewestLaunch(a))
-      starts(SOON, { accountAfterMs: 120 })
+      await starts(SOON, { accountAfterMs: 120 })
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(stateOf(a)).toBe('sent')
@@ -658,14 +658,14 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('…and so in a reopened life', async () => {
       const a = await aFirstLifeOnAda()
-      starts(CUT - 60_000, { turnsStayOpen: true, accountAfterMs: 120 })
+      await starts(CUT - 60_000, { turnsStayOpen: true, accountAfterMs: 120 })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(
         () => turnsTheAppCutIn(now.db).read().lives[a]?.launched === itsNewestLaunch(a),
         'the reopened life’s account to be kept',
       )
-      starts(SOON, { accountAfterMs: 120 })
+      await starts(SOON, { accountAfterMs: 120 })
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(stateOf(a)).toBe('sent')
@@ -673,12 +673,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('a crash in a reopened life is continued on that life’s own account', async () => {
       const a = await aFirstLifeOnAda()
-      starts(CUT - 60_000, { turnsStayOpen: true })
+      await starts(CUT - 60_000, { turnsStayOpen: true })
       const sent = await now.host.startAndSend(a, 'build the thing', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await settle()
       expect(turnsTheAppCutIn(now.db).read().lives[a]?.launched).toBe(itsNewestLaunch(a))
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(askedFor(now, a)).toBe(1)
@@ -696,7 +696,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       await now.host.closeAll()
       // The next life's account read names no email: only its launch credential's tag is known.
-      starts(SOON, { account: 'none', tag: 'key-a' })
+      await starts(SOON, { account: 'none', tag: 'key-a' })
       await waitFor(
         () => typeof stateOf(a) === 'object' && typeof stateOf(b) === 'object',
         'both cuts to end',
@@ -719,7 +719,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await now.host.send(b, 'the other thing', window)
       await settle()
       await now.host.closeAll()
-      starts(SOON, { account: 'bea' })
+      await starts(SOON, { account: 'bea' })
       await waitFor(
         () => typeof stateOf(a) === 'object' && typeof stateOf(b) === 'object',
         'both cuts to end',
@@ -739,7 +739,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
           at: number
         }
       ).at
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(continuations(a)).toEqual([aTurnTheAppCutText('crash', lastAt, clock, 'claude')])
@@ -750,7 +750,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aTurnRunsIn()
       await now.host.interrupt(a, window)
       await settle()
-      starts(SOON)
+      await starts(SOON)
       await settle()
       expect(continuations(a)).toEqual([])
     })
@@ -763,7 +763,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         { type: 'user_decision', requestId: 'req_1', outcome: 'cancel' } as TranscriptEvent,
         CUT,
       )
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
       expect(askedFor(now, a)).toBe(0)
@@ -771,14 +771,14 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     })
 
     it('⛔ a turn waiting on a person is not continued, though the repair cleared its block', async () => {
-      starts(CUT - 60_000)
+      await starts(CUT - 60_000)
       const { sessionId } = await now.host.createSession(
         { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
         window,
       )
       await now.host.send(sessionId, 'needs a yes', window)
       await settle()
-      starts(SOON)
+      await starts(SOON)
       await settle()
       expect(askedFor(now, sessionId)).toBe(0)
       expect(stateOf(sessionId)).toEqual({ ended: 'blocked' })
@@ -786,13 +786,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('a continuation that is cut again is continued once more, and a third cut waits for a person', async () => {
       const a = await aTurnRunsIn()
-      starts(SOON, { turnsStayOpen: true })
+      await starts(SOON, { turnsStayOpen: true })
       await waitFor(() => continuations(a).length === 1, 'the first continuation')
       await settle()
-      starts(SOON + 5 * 60_000, { turnsStayOpen: true })
+      await starts(SOON + 5 * 60_000, { turnsStayOpen: true })
       await waitFor(() => continuations(a).length === 2, 'the second continuation')
       await settle()
-      starts(SOON + 10 * 60_000)
+      await starts(SOON + 10 * 60_000)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(continuations(a)).toHaveLength(2)
@@ -802,9 +802,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ a start kept as begun, then a crash before its provider is up: never started again', async () => {
       const a = await aTurnRunsIn()
       const up = held('the provider never comes up')
-      starts(SOON, { beforeTheProviderIsUp: up })
+      await starts(SOON, { beforeTheProviderIsUp: up })
       await waitFor(() => stateOf(a) === 'starting', 'the start to be kept as begun')
-      starts(SOON + 60_000)
+      await starts(SOON + 60_000)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'start-uncertain' })
@@ -814,10 +814,10 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ words held, then a crash before they are taken: never sent again', async () => {
       const a = await aTurnRunsIn()
       const taken = held('the words are never taken')
-      starts(SOON, { beforeTheWordsAreTaken: taken })
+      await starts(SOON, { beforeTheWordsAreTaken: taken })
       await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
       await settle()
-      starts(SOON + 60_000)
+      await starts(SOON + 60_000)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'handover-uncertain' })
@@ -826,7 +826,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ when the cut cannot be kept, nothing is continued', async () => {
       const a = await aTurnRunsIn()
-      starts(SOON, { cutsCannotBeKept: true })
+      await starts(SOON, { cutsCannotBeKept: true })
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(continuations(a)).toEqual([])
@@ -839,7 +839,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aTurnRunsIn()
       await now.host.closeAll()
       const gate = aGate()
-      starts(SOON, { signInGate: gate })
+      await starts(SOON, { signInGate: gate })
       await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
       await settle()
       expect(continuations(a)).toEqual([])
@@ -901,7 +901,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         CUT - 5_000,
       )
       const gate = aGate()
-      starts(SOON, { signInGate: gate })
+      await starts(SOON, { signInGate: gate })
       await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
       await settle()
       const handle = handles.at(-1)
@@ -934,7 +934,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ a usage limit already standing at the launch: no words are held, and its life is stopped again', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
-      starts(SOON)
+      await starts(SOON)
       theLimitIsReached()
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
@@ -958,7 +958,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     const aGivenPieceIsCut = async (
       how: 'quit' | 'crash',
     ): Promise<{ lead: string; worker: string }> => {
-      starts(CUT - 60_000, { turnsStayOpen: true })
+      await starts(CUT - 60_000, { turnsStayOpen: true })
       const { sessionId: lead } = await now.host.createSession(
         { provider: 'claude', profileId: 'lead', approvalMode: 'auto', cwd: root },
         window,
@@ -997,7 +997,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('after a crash, the launch says nothing of the work its continuation drives, and nobody is told it stopped', async () => {
       const { lead, worker } = await aGivenPieceIsCut('crash')
-      starts(SOON, { turnsStayOpen: true })
+      await starts(SOON, { turnsStayOpen: true })
       expect(restarted(worker)).toBe(0)
       await waitFor(() => continuations(worker).length === 1, 'the continuation')
       await settle()
@@ -1007,7 +1007,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('after a quit, a giver that starts while the continuation is coming is not told its work stopped', async () => {
       const { lead, worker } = await aGivenPieceIsCut('quit')
-      starts(SOON, { turnsStayOpen: true })
+      await starts(SOON, { turnsStayOpen: true })
       const sent = await now.host.startAndSend(lead, 'how is it going?', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
       await waitFor(() => continuations(worker).length === 1, 'the continuation')
@@ -1029,7 +1029,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       one: string
       two: string
     }> => {
-      starts(CUT - 70_000, { services: true })
+      await starts(CUT - 70_000, { services: true })
       const svc = now.store.createAgentIdentity(
         { slug: 'browser-driver', displayName: null, provider: 'claude' },
         { by: 'a-person' },
@@ -1039,7 +1039,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         profiles: { [svc.id]: { kind: 'service', identityCreatedAt: svc.createdAt } },
       })
       if (opts.ask !== true) now.store.setDefaultApprovalMode('auto')
-      starts(CUT - 60_000, { turnsStayOpen: opts.ask !== true, services: true })
+      await starts(CUT - 60_000, { turnsStayOpen: opts.ask !== true, services: true })
       const opened = async (profileId: string): Promise<string> =>
         (
           await now.host.createSession(
@@ -1095,7 +1095,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('a service’s cut is continued once on the piece it was on, and its queue keeps its place', async () => {
       const { lead, other, service } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, turnsStayOpen: true })
+      await starts(SOON, { services: true, turnsStayOpen: true })
       await waitFor(() => continuations(service).length === 1, 'the continuation')
       await settle()
       expect(stateOf(service)).toBe('sent')
@@ -1108,13 +1108,13 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(toldItStalled(other)).toBe(false)
       // ⚑ …a crash in the continued turn is continued once more, on the same piece…
       clock = SOON + 30_000
-      starts(SOON + 60_000, { services: true, turnsStayOpen: true })
+      await starts(SOON + 60_000, { services: true, turnsStayOpen: true })
       await waitFor(() => continuations(service).length === 2, 'the second continuation')
       await waitFor(() => stateOf(service) === 'sent', 'the second continuation sent')
       await settle()
       // ⛔ …and a third cut waits for a person, and stalls only One.
       clock = SOON + 90_000
-      starts(SOON + 120_000, { services: true })
+      await starts(SOON + 120_000, { services: true })
       await waitFor(() => typeof stateOf(service) === 'object', 'the third cut to end')
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'continued-twice' })
@@ -1129,7 +1129,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const { service } = await aServicesPieceIsCut()
       await now.host.closeAll()
       expect(stateOf(service)).toBe('pending')
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await waitFor(() => continuations(service).length === 1, 'the continuation')
       await settle()
       expect(stateOf(service)).toBe('sent')
@@ -1144,7 +1144,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         summary: 'Booked.',
       })
       expect(answered['outcome'], JSON.stringify(answered)).toBe('ok')
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await waitFor(() => typeof stateOf(service) === 'object', 'the cut to end')
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'a-service' })
@@ -1156,7 +1156,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s continuation whose piece is taken back while its account is asked is dropped, and never attached to the next', async () => {
       const { lead, service, one } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400 })
+      await starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, service), 'the service to start for its cut')
       const taken = await callOn(lead, 'withdraw_task', { piece: one })
       expect(taken['outcome'], JSON.stringify(taken)).toBe('ok')
@@ -1169,7 +1169,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s continuation whose piece is answered while its account is asked is dropped', async () => {
       const { other, service, one, two } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400 })
+      await starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, service), 'the service to start for its cut')
       // Nothing waits behind it, so no next brief can overtake the continuation first.
       expect((await callOn(other, 'withdraw_task', { piece: two }))['outcome']).toBe('ok')
@@ -1190,7 +1190,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('⛔ a service’s continuation whose piece is answered as its words wait to go is never sent', async () => {
       const { other, service, one, two } = await aServicesPieceIsCut()
       const gate = aGate()
-      starts(SOON, { services: true, signInGate: gate })
+      await starts(SOON, { services: true, signInGate: gate })
       await waitFor(() => stateOf(service) === 'queued', 'the continuation to be held')
       // Nothing waits behind it, so nothing else needs the life started for the cut.
       expect((await callOn(other, 'withdraw_task', { piece: two }))['outcome']).toBe('ok')
@@ -1213,7 +1213,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s continuation that does not go stalls only the piece it was on, and tells only that piece’s caller', async () => {
       const { lead, other, service } = await aServicesPieceIsCut()
-      starts(SOON, { services: true, account: 'bea' })
+      await starts(SOON, { services: true, account: 'bea' })
       await waitFor(() => typeof stateOf(service) === 'object', 'the cut to end')
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'not-same-account' })
@@ -1283,7 +1283,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(toldCount(other)).toBe(0)
       }
       await asItStands()
-      starts(SOON + 120_000, { services: true })
+      await starts(SOON + 120_000, { services: true })
       await settle()
       expect(stateOf(service)).toEqual({ ended: why })
       expect(askedFor(now, service)).toBe(0)
@@ -1292,19 +1292,19 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s cut whose start fails goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true, startsFailFor: 'browser-driver' })
+      await starts(SOON, { services: true, startsFailFor: 'browser-driver' })
       await itGoesNowhere(cut, 'start-failed', true)
     })
 
     it('⛔ a service’s cut turn waiting on a person’s approval goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut({ ask: true })
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'blocked', true)
     })
 
     it('⛔ a service a person archives before its cut’s start goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       expect(running(now, cut.service)).toBe(false)
       await now.host.archiveConversation(cut.service)
       await itGoesNowhere(cut, 'kept-stopped', true)
@@ -1312,7 +1312,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service a person stops while its cut’s account is asked goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400 })
+      await starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, cut.service), 'the service to start for its cut')
       await now.host.claimSession(cut.service, window)
       await now.host.close(cut.service, window)
@@ -1321,7 +1321,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service whose provider runs a turn of its own while its cut’s account is asked goes nowhere', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true, accountAfterMs: 400 })
+      await starts(SOON, { services: true, accountAfterMs: 400 })
       await waitFor(() => running(now, cut.service), 'the service to start for its cut')
       const machine = itsMachine()
       machine.noteProviderWork()
@@ -1336,7 +1336,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s cut at its provider’s usage limit goes nowhere, at this launch or the next', async () => {
       const cut = await aServicesPieceIsCut()
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       theLimitIsReached()
       await itGoesNowhere(cut, 'limited', true)
     })
@@ -1361,7 +1361,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       now.db
         .prepare("UPDATE events SET payload = '{not json' WHERE session_id = ? AND ordinal = ?")
         .run(cut.service, ordinal)
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'a-service', true)
     })
 
@@ -1386,7 +1386,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await waitFor(() => toldCount(cut.lead) === 1, 'One’s caller to be told it stalled')
       await settle()
       clock = CUT
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'a-service', true)
     })
 
@@ -1428,7 +1428,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service whose cut turn named other work beside its piece goes on with nothing, at this launch or the next', async () => {
       const cut = await aCutOfTheCallersWords(['its-own-work', 'its-piece'])
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'a-service', true)
     })
 
@@ -1452,7 +1452,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       )
       await settle()
       clock = CUT
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'a-service', true)
     })
 
@@ -1463,7 +1463,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
           "UPDATE events SET payload = '{not json' WHERE session_id = ? AND type = 'user_turn'",
         )
         .run(cut.service)
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await itGoesNowhere(cut, 'a-service', true)
     })
 
@@ -1474,7 +1474,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       'a service’s cut turn whose words name %s is continued on that piece',
       async (_named, about) => {
         const { service } = await aCutOfTheCallersWords(about)
-        starts(SOON, { services: true })
+        await starts(SOON, { services: true })
         await waitFor(() => continuations(service).length === 1, 'the continuation')
         await settle()
         expect(stateOf(service)).toBe('sent')
@@ -1499,11 +1499,11 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         { type: 'message_unqueued', messageId: two.messageId, reason: 'sent' } as TranscriptEvent,
         CUT,
       )
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       await waitFor(() => typeof stateOf(service) === 'object', 'the cut to end')
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'a-service' })
-      starts(SOON + 120_000, { services: true })
+      await starts(SOON + 120_000, { services: true })
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'a-service' })
       expect(askedFor(now, service)).toBe(0)
@@ -1525,7 +1525,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s piece taken back before its cut’s start: the start is made, the cut dropped, and the next piece goes on its own', async () => {
       const { lead, service, one } = await aServicesPieceIsCut()
-      starts(SOON, { services: true })
+      await starts(SOON, { services: true })
       expect(running(now, service)).toBe(false)
       expect((await callOn(lead, 'withdraw_task', { piece: one }))['outcome']).toBe('ok')
       await waitFor(() => typeof stateOf(service) === 'object', 'the cut to end')
@@ -1541,7 +1541,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       // ⚑ The start it waited for is still made, once: what it drops is its words.
       expect(askedFor(now, service)).toBe(1)
       // …and the next launch, after a crash, continues nothing.
-      starts(SOON + 120_000, { services: true })
+      await starts(SOON + 120_000, { services: true })
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'overtaken' })
       expect(continuations(service)).toEqual([])
@@ -1549,7 +1549,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ when a crash’s continuation does not go, the work stalls then, and its giver is told as it starts', async () => {
       const { lead, worker } = await aGivenPieceIsCut('crash')
-      starts(SOON, { account: 'bea' })
+      await starts(SOON, { account: 'bea' })
       expect(restarted(worker)).toBe(0)
       await waitFor(() => typeof stateOf(worker) === 'object', 'the cut to end')
       await settle()
@@ -1573,7 +1573,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         state: 'waiting-on-purpose',
         parkedOver: 'working',
       })
-      starts(SOON, { account: 'bea' })
+      await starts(SOON, { account: 'bea' })
       await waitFor(() => typeof stateOf(worker) === 'object', 'the cut to end')
       await settle()
       expect(stateOf(worker)).toEqual({ ended: 'not-same-account' })
@@ -1602,7 +1602,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       await now.host.send(b, 'the other thing', window)
       await settle()
-      starts(SOON)
+      await starts(SOON)
       await waitFor(
         () => continuations(a).length === 1 && continuations(b).length === 1,
         'both continuations',
@@ -1625,7 +1625,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         } as unknown as TranscriptEvent,
         CUT - 5_000,
       )
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => stateOf(a) === 'sent', 'the continuation to be sent')
       await settle()
       expect(askedFor(now, a)).toBe(1)
@@ -1695,7 +1695,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       async (kind) => {
         const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
         if (kind === 'quit') await now.host.closeAll()
-        starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
+        await starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
         await waitFor(() => typeof stateOf(a) === 'object', 'the unknown account decision')
         expect(continuations(a)).toEqual([])
         expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
@@ -1705,7 +1705,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
     it('does not continue a Codex saved-key cut on a replacement key revision', async () => {
       const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
       await now.host.closeAll()
-      starts(SOON, { provider: 'codex', savedKeyRevision: 18 })
+      await starts(SOON, { provider: 'codex', savedKeyRevision: 18 })
       await settle()
       expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
@@ -1887,7 +1887,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await waitFor(() => !running(now, a), 'the conversation to end')
       await now.host.closeAll()
       expect(stateOf(a)).toBe('pending')
-      starts(SOON)
+      await starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
       expect(askedFor(now, a)).toBe(1)
@@ -1899,7 +1899,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       itsProgramStops(a)
       await waitFor(() => !running(now, a), 'the conversation to end')
       await now.host.closeAll()
-      starts(TOO_LATE)
+      await starts(TOO_LATE)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'too-old' })
@@ -2180,7 +2180,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const resetsAt = itsTurnMeetsTheLimit(a, anHour)
       await settle()
       await now.host.closeAll()
-      starts(clock + 60_000, limited)
+      await starts(clock + 60_000, limited)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toBe('pending')
@@ -2196,7 +2196,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const resetsAt = itsTurnMeetsTheLimit(a, anHour)
       await settle()
       await now.host.closeAll()
-      starts(resetsAt + anHour + 60_000, limited)
+      await starts(resetsAt + anHour + 60_000, limited)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'too-old' })

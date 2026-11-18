@@ -129,8 +129,8 @@ describe('379 · a task you can see', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -146,7 +146,7 @@ describe('379 · a task you can see', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-task-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-task-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -158,7 +158,7 @@ describe('379 · a task you can see', () => {
     handed = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
     claimed = new Set<string>()
@@ -927,7 +927,7 @@ describe('379 · a task you can see', () => {
       // database file are two ledgers as far as this directory is concerned"* — so a host built on
       // the same store would find this session in `workRunningElsewhere` and skip it. That is an
       // exclusion, not a crash: after a real one nothing is alive.
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       try {
         const ending = ledger(worker).filter((event) => event.type === 'message_unqueued')
         expect(ending).toHaveLength(1)
@@ -960,7 +960,7 @@ describe('379 · a task you can see', () => {
       // running; a second host over the SAME store finds the session held elsewhere and must not
       // write an ending for a message that is about to be sent.
       const { worker, piece } = await aPieceLeftWaiting()
-      const alongside = buildHost()
+      const alongside = await buildHost()
       try {
         expect(ledger(worker).filter((event) => event.type === 'message_unqueued')).toEqual([])
         expect(stateOf(worker, piece)).toBe('waiting')
@@ -975,7 +975,7 @@ describe('379 · a task you can see', () => {
       const { worker } = await aPmAndItsWorker('the work')
       const ordinal = store.nextOrdinal(worker)
       store.append(worker, ordinal, { type: 'message_queued', text: 'from an older build' }, tick())
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       try {
         expect(ledger(worker).filter((event) => event.type === 'message_unqueued')).toEqual([])
       } finally {
@@ -1097,7 +1097,7 @@ describe('379 · a task you can see', () => {
       expect(whileEnded).toEqual(before)
       expect(before[0]?.stalledBecause).toBe('turn_ended')
 
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(worker, secondWindow)
 
       // 🔴 **And the resume moves nothing either.** ⛔ `646` F1 measured a parent reading *the
@@ -1140,7 +1140,7 @@ describe('379 · a task you can see', () => {
         endedAt: null,
       })
 
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(worker, secondWindow)
       // ⚠️ **The STATE does not move, and since D-016c neither does the CAUSE**: a start moves no
       // piece. 🔴 **Nothing re-arms and nothing re-opens** — which is what this test is about, and it

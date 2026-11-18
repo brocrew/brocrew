@@ -139,7 +139,7 @@ describe('732 · a retry that works, and names, not folders', () => {
   let releaseTheHeldResume: () => void
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-732-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -151,7 +151,7 @@ describe('732 · a retry that works, and names, not folders', () => {
     gate = anOpenGate()
     decorateNext = null
     releaseTheHeldResume = () => {}
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

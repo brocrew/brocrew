@@ -85,7 +85,7 @@ describe('two sessions of one agent', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-two-sessions-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-two-sessions-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -95,7 +95,7 @@ describe('two sessions of one agent', () => {
     sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       // Use the provider requested by the reproduction, allowing `codex` rather than

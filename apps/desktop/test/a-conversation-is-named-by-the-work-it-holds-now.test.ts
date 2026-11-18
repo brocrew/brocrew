@@ -70,8 +70,8 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   let atAnnouncement: ((what: string) => void) | null
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -93,7 +93,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-label-')
     root = fixtureFolder('brobot2-label-root-')
     db = fixtureDatabase(userData)
@@ -106,7 +106,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     atAnnouncement = null
     resumeGate = { hold: null, entered: 0 }
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

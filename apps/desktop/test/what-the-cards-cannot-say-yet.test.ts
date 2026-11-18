@@ -158,7 +158,7 @@ describe('687 · what the cards cannot say yet', () => {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-687-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-687-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -173,7 +173,7 @@ describe('687 · what the cards cannot say yet', () => {
     planReached = latch()
     parkedPlans = []
     hosts = []
-    host = buildHost(store)
+    host = await buildHost(store)
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     answered = new Set<string>()
@@ -185,8 +185,8 @@ describe('687 · what the cards cannot say yet', () => {
    * so a host on the same store finds the session running elsewhere and leaves it alone
    * (`a-task-you-can-see.test.ts` states the same).
    */
-  function buildHost(over: SessionStore): RuntimeHost {
-    const built = new RuntimeHost(fixtureHostDeps({
+  async function buildHost(over: SessionStore): Promise<RuntimeHost> {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),
@@ -804,7 +804,7 @@ describe('687 · what the cards cannot say yet', () => {
       expect((await host.queueMessage(pm, 'mine, held', window)).outcome).toBe('queued')
 
       // ⚑ **The next launch** — a second host over a SECOND store object (see `buildHost`).
-      buildHost(createSessionStore(db, tick))
+      await buildHost(createSessionStore(db, tick))
 
       const theirs = endingSaying(worker, 'now build it')
       expect(theirs?.reason).toBe('abandoned')

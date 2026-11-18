@@ -56,7 +56,7 @@ describe('663 M33 · a store that failed is not dressed as a word', () => {
   let window: RecordingSink
   let gate: ResumeGate
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-663-m33-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -65,7 +65,7 @@ describe('663 M33 · a store that failed is not dressed as a word', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

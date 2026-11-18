@@ -51,8 +51,8 @@ describe('396 · nothing waits on somebody looking', () => {
    * exclusion, not a crash. ⚑ §2 uses BOTH, because the difference between them is the thing the
    * `running` half of the sweep is for.
    */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -68,7 +68,7 @@ describe('396 · nothing waits on somebody looking', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-looking-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-looking-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -79,7 +79,7 @@ describe('396 · nothing waits on somebody looking', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0
@@ -358,7 +358,7 @@ describe('396 · nothing waits on somebody looking', () => {
       // ⛔ **A SECOND store object is what makes this a crash**: `live-hosts.ts` compares ledgers by
       // object identity, so this host believes nothing is running — which is what a fresh process
       // believes, and the reason the sweep is safe there.
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       expect(next.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['stranded'])
 
@@ -393,7 +393,7 @@ describe('396 · nothing waits on somebody looking', () => {
       // ⚠️ **Constructed and NOT resumed into.** `reserve` refuses a session another live host is
       // running — which is `265`'s rail doing its job — and the sweep is a constructor act, so the
       // construction is the whole of what this test needs.
-      const beside = buildHost()
+      const beside = await buildHost()
       // ⛔ **Still `open`** — the first host is running it, so this launch left it exactly as it was.
       expect(beside.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['open'])
       expect(ledger(worker).some((event) => event.type === 'request_stranded')).toBe(false)
@@ -413,12 +413,12 @@ describe('396 · nothing waits on somebody looking', () => {
     it('a second launch writes nothing more — the sweep is idempotent', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await childAsks(worker, workerHandle)
-      const first = buildHost(createSessionStore(db, tick))
+      const first = await buildHost(createSessionStore(db, tick))
       await first.resumeSession(pm, window)
       const afterOne = ledger(worker).filter((event) => event.type === 'request_stranded').length
       expect(afterOne).toBe(1)
       // The second launch folds the row the first wrote and finds the request closed.
-      buildHost(createSessionStore(db, tick))
+      await buildHost(createSessionStore(db, tick))
       expect(ledger(worker).filter((event) => event.type === 'request_stranded').length).toBe(1)
     })
 
@@ -431,7 +431,7 @@ describe('396 · nothing waits on somebody looking', () => {
       const second = await childAsks(worker, workerHandle, 'which region?', ['eu', 'us'])
       expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open', 'open'])
 
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       expect(next.questionsVisibleTo(pm).map((one) => one.requestId)).toEqual([first.id, second.id])
       expect(next.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['stranded', 'stranded'])
@@ -454,7 +454,7 @@ describe('396 · nothing waits on somebody looking', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await childAsks(worker, workerHandle)
 
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       expect(ledger(alone).some((event) => event.type === 'request_stranded')).toBe(false)
       expect(ledger(worker).filter((event) => event.type === 'request_stranded').length).toBe(1)
       expect(next.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['stranded'])
@@ -609,7 +609,7 @@ describe('396 · nothing waits on somebody looking', () => {
       // child had gone away, which is the wrong thing to do about a conversation it can ask again.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await childAsks(worker, workerHandle)
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       const tool = agentToolsFor(next, pm).tools.find((one) => one.name === 'list_questions')
       const answered = await tool!.call({ state: 'all' })
@@ -649,7 +649,7 @@ describe('396 · nothing waits on somebody looking', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const before = await childAsks(worker, workerHandle, 'which branch?', ['main', 'dev'])
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await host.resumeSession(worker, window)
       const after = await childAsks(worker, latestHandle(), 'which region?', ['eu', 'us'])
@@ -688,13 +688,13 @@ describe('396 · nothing waits on somebody looking', () => {
     it('the stranding survives a relaunch, because it is a ROW rather than a decision', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await childAsks(worker, workerHandle)
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       const atTheStranding = next.questionsVisibleTo(pm)
       expect(atTheStranding.map((one) => one.state)).toEqual(['stranded'])
 
       // Derived again from the ledger alone, by a third host.
-      const third = buildHost(createSessionStore(db, tick))
+      const third = await buildHost(createSessionStore(db, tick))
       await third.resumeSession(pm, window)
       expect(third.questionsVisibleTo(pm)).toEqual(atTheStranding)
       // …and the fold agrees when it is handed the raw ledger, which is the replayed path.
@@ -715,13 +715,13 @@ describe('396 · nothing waits on somebody looking', () => {
 
       // The constructor's sweep finds nothing to repair: the message already ended as `sent`,
       // not the `abandoned` a crash writes.
-      buildHost(createSessionStore(db, tick))
+      await buildHost(createSessionStore(db, tick))
       expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toEqual(['sent'])
     })
 
     it('a question answered through `list_questions` reads `answered` to the next launch', async () => {
       const { pm, worker } = await askedThenAnswered()
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       expect(next.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['answered'])
       // …and the launch did not strand it: an answered request is not open.

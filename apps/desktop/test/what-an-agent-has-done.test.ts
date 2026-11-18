@@ -101,8 +101,8 @@ describe('F009 · what an agent has done, read on demand', () => {
   let window: RecordingSink
   const tick = (): number => (clock += 1_000)
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -120,7 +120,7 @@ describe('F009 · what an agent has done, read on demand', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-record-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-record-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -131,7 +131,7 @@ describe('F009 · what an agent has done, read on demand', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -515,7 +515,7 @@ describe('F009 · what an agent has done, read on demand', () => {
       ).run(given.holder)
       // ⚑ Read by a host started on that record — a launch's — so no fold of it is remembered.
       store = createSessionStore(db, tick)
-      const after = buildHost()
+      const after = await buildHost()
       const record = await theRecordOf(agentToolsFor(after, brobot), 'tester')
       expect(record.structured, record.text).toMatchObject({
         outcome: 'ok',

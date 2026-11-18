@@ -144,8 +144,8 @@ describe('621 · the conversation that is waiting', () => {
   let holdNextClose: Promise<void> | null
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -160,7 +160,7 @@ describe('621 · the conversation that is waiting', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-621-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-621-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -172,7 +172,7 @@ describe('621 · the conversation that is waiting', () => {
     handed = []
     issued = new FakeProviderSessions()
     holdNextClose = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -565,7 +565,7 @@ describe('621 · the conversation that is waiting', () => {
           }
         },
       }) as SessionStore
-      const counted = new RuntimeHost(fixtureHostDeps({
+      const counted = await RuntimeHost.create(fixtureHostDeps({
         store: counting,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

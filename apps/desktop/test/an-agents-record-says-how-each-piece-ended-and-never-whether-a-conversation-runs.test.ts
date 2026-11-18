@@ -71,7 +71,7 @@ describe('an agent’s record — the cases beyond what-an-agent-has-done', () =
   let window: RecordingSink
   const tick = (): number => (clock += 1_000)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-record-gaps-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-record-gaps-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -82,7 +82,7 @@ describe('an agent’s record — the cases beyond what-an-agent-has-done', () =
     handles = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

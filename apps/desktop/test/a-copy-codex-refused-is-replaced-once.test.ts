@@ -271,7 +271,7 @@ describe('a copy of a Codex sign-in that Codex refused is replaced once, by the 
     })
     writer = { reached: 0, answered: 0 }
     aSignIn = () => Promise.reject(new Error('no sign-in is staged'))
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: (store = createSessionStore(db)),
       pluginAttachments: {
         agent(occupied) {

@@ -239,7 +239,7 @@ describe("463 · a night's backlog, rehearsed", () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-463-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-463-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -251,7 +251,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     ordinals = new Map()
     store = createSessionStore(db, tick)
     // ⛔ Construct before planting open work: the host's launch repair is itself an ending writer.
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

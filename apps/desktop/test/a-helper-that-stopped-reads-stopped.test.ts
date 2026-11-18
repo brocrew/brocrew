@@ -125,7 +125,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-stopped-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-stopped-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -152,7 +152,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
       },
       newSessionId,
     )
-    host = new RuntimeHost({
+    host = await RuntimeHost.create({
       ...databaseModule,
       databaseCompletions: databaseModule.completions,
       store,

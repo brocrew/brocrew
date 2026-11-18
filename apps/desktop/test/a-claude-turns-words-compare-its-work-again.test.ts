@@ -215,7 +215,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
   const stateOf = (worker: string, label: string): string | undefined =>
     store.piecesOwnedBy(worker).find((one) => one.label === label)?.state
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d033-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d033-words-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -230,7 +230,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
     held = []
     watched = null
     said = []
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

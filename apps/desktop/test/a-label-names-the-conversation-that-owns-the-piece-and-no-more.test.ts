@@ -92,8 +92,8 @@ describe('a label names the conversation that owns the piece, and no more', () =
   let atAnnouncement: ((what: string) => void) | null
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -115,7 +115,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-label-')
     root = fixtureFolder('brobot2-label-root-')
     db = fixtureDatabase(userData)
@@ -128,7 +128,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     atAnnouncement = null
     resumeGate = { hold: null, entered: 0 }
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

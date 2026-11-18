@@ -81,8 +81,8 @@ describe('642 · who can I talk to', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -97,7 +97,7 @@ describe('642 · who can I talk to', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-talk-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-talk-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -109,7 +109,7 @@ describe('642 · who can I talk to', () => {
     handed = []
     issued = new FakeProviderSessions()
     STARTED.length = 0
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -237,7 +237,7 @@ describe('642 · who can I talk to', () => {
     // `a-next-launch-test-needs-its-own-store-object`: a launch sharing the live host's store
     // measures that host's exclusion from the startup repairs, which a crash never leaves behind.
     store = createSessionStore(db, tick)
-    const next = buildHost()
+    const next = await buildHost()
     host = next
     const brobotAgain = await personOpens(DEFAULT_PROFILE_ID)
     const tools = theToolsetJustHandedOut()
@@ -279,7 +279,7 @@ describe('642 · who can I talk to', () => {
     expect(await idsListedBy(brobotTools)).toEqual([seeded, brobot, child, other].sort())
 
     await host.closeAll()
-    host = buildHost()
+    host = await buildHost()
     await host.resumeSession(brobot, window)
 
     // ⚑ **Its own child, open and running nothing** — its message starts it. ⚑ **And `other`**, a
@@ -518,7 +518,7 @@ describe('642 · who can I talk to', () => {
 
       // ⛔ No `closeAll`: the quit never ran. ⚠️ Its own store object, for §1.3's reason.
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(parent, window)
 
       // ⚑ **D-017 · R2 — neither is a child that left**: a message starts both, so both are cards

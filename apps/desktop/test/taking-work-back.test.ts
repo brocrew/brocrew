@@ -179,8 +179,8 @@ describe('429 · taking work back', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -196,7 +196,7 @@ describe('429 · taking work back', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-429-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-429-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -208,7 +208,7 @@ describe('429 · taking work back', () => {
     handed = []
     gate = new SendGate()
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })

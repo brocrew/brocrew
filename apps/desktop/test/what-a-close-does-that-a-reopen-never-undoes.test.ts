@@ -55,12 +55,12 @@ describe('what a close does that a reopen never undoes', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (
+  const buildHost = async (
     over: SessionStore = store,
     runtime: (provider: Provider) => FakeRuntime = (provider) =>
       new ProviderDouble(provider, handles, issued, gate),
-  ): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -75,7 +75,7 @@ describe('what a close does that a reopen never undoes', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-close-reopen-')
     root = fixtureFolder('brobot2-close-reopen-root-')
     db = fixtureDatabase(userData)
@@ -86,7 +86,7 @@ describe('what a close does that a reopen never undoes', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = { held: null, entered: 0, silentUntilItsFirstTurn: false }
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
   })
@@ -100,7 +100,7 @@ describe('what a close does that a reopen never undoes', () => {
   /** A restart: the next host gets its own SessionStore object over the same database. */
   const relaunch = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    host = await buildHost(createSessionStore(db, tick))
   }
 
   const events = (sessionId: string): TranscriptEvent[] =>
@@ -600,8 +600,8 @@ describe('what a close does that a reopen never undoes', () => {
         })
       }
     }
-    const aHostWhoseStreamsCanFail = (): RuntimeHost =>
-      buildHost(store, (provider) => new ADoubleWhoseStreamCanFail(provider, handles, issued, gate))
+    const aHostWhoseStreamsCanFail = async (): Promise<RuntimeHost> =>
+      await buildHost(store, (provider) => new ADoubleWhoseStreamCanFail(provider, handles, issued, gate))
 
     /** The stream under the last conversation started fails, and the host takes it down. */
     const itsStreamFails = async (sessionId: string): Promise<void> => {
@@ -619,7 +619,7 @@ describe('what a close does that a reopen never undoes', () => {
     }
 
     it('a question THIS APP raised is not “gone” when its stream fails — the answer is taken, and starts the asker', async () => {
-      host = aHostWhoseStreamsCanFail()
+      host = await aHostWhoseStreamsCanFail()
       const { pm, worker, requestId } = await aWorkerAskingItsParent()
       await itsStreamFails(worker)
       expect(REQUEST_IS_OPEN[theQuestionOf(worker).state as keyof typeof REQUEST_IS_OPEN]).toBe(
@@ -637,7 +637,7 @@ describe('what a close does that a reopen never undoes', () => {
     })
 
     it('THE CONTROL — a question the PROVIDER raised dies with the stream, and there “never” is true', async () => {
-      host = aHostWhoseStreamsCanFail()
+      host = await aHostWhoseStreamsCanFail()
       const { pm, worker } = await aPmAndItsWorker()
       const raised = handles.at(-1)!.simulateUserInput('which branch?', ['main', 'dev'], false, {})
       await waitFor(

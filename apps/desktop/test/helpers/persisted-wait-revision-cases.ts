@@ -45,7 +45,7 @@ interface WaitRevisionContext {
   create(): Promise<{ owner: string; work: { piece: string } }>
   waiting(owner: string, piece: string, on?: Record<string, unknown>): void
   store(): SessionStore
-  build(): RuntimeHost
+  build(): Promise<RuntimeHost>
 }
 
 export function registerPersistedWaitRevisionCase({
@@ -75,7 +75,7 @@ export function registerPersistedWaitRevisionCase({
       `${owner}:${store().theActiveGeneration(owner)}:${store().rootLines(work.piece).statusLine!.revision}`,
     )
     await host().closeAll()
-    replaceHost(build())
+    replaceHost(await build())
     vi.spyOn(host() as unknown as Reading, 'reconcileWork').mockImplementation(() => {})
     expect(key()).toBe(first)
     const at = store().rootLines(work.piece).statusLine!.at

@@ -82,8 +82,8 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -98,7 +98,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-root-titled-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-root-titled-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -110,7 +110,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

@@ -157,7 +157,7 @@ describe('the giver’s list_tasks row says what held words wait for', () => {
   let handles: FakeSessionHandle[]
   let store: ReturnType<typeof createSessionStore>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-held-row-'))
     watch = new Watch()
     handles = []
@@ -166,7 +166,7 @@ describe('the giver’s list_tasks row says what held words wait for', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => new WatchedRuntime(provider, watch, sessions, handles),

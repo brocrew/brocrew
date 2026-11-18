@@ -131,8 +131,8 @@ describe('415 · a question is not work', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -147,7 +147,7 @@ describe('415 · a question is not work', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-415-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-415-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -159,7 +159,7 @@ describe('415 · a question is not work', () => {
     handed = []
     issued = new FakeProviderSessions()
     ToolWatchingRuntime.nextResumeThrows = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })

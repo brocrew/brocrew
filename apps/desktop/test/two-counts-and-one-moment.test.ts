@@ -46,7 +46,7 @@ describe('the workspace reading', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-reading-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-reading-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -54,7 +54,7 @@ describe('the workspace reading', () => {
     clock = NOW
     announced = []
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -252,8 +252,8 @@ describe('the workspace reading', () => {
     expect(read.readAt).not.toBe(NOW)
   })
 
-  it('a store with no database omits the count and zeroes nothing', () => {
-    const blind = new RuntimeHost(fixtureHostDeps({
+  it('a store with no database omits the count and zeroes nothing', async () => {
+    const blind = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),

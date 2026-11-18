@@ -90,7 +90,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d016c-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d016c-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -102,7 +102,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

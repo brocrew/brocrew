@@ -153,8 +153,8 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
   }
 
   /** A host over the shared database. The idle delay is the dep when given, the default when not. */
-  const buildHost = (idleStopAfterMs?: number): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (idleStopAfterMs?: number): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: wrappedStore(store),
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -180,7 +180,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-idle-stop-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-idle-stop-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -201,7 +201,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = buildHost(IDLE)
+    host = await buildHost(IDLE)
     window = new RecordingSink('webContents:1')
   })
 
@@ -518,7 +518,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     // harness's: nothing has armed one yet.
     expect(liveAt(ONE_MINUTE)).toEqual([])
 
-    const second = buildHost()
+    const second = await buildHost()
     const y = await opens('agent-y', second)
     await settle()
 
@@ -542,7 +542,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
   })
 
   it('at the one-minute default, background work still keeps a conversation uncounted', async () => {
-    const byDefault = buildHost()
+    const byDefault = await buildHost()
     const b = await opens('agent-b', byDefault)
     await settle()
     expect(liveAt(ONE_MINUTE)).toHaveLength(1)

@@ -120,8 +120,8 @@ describe('648 · a task row that lies about its holder', () => {
   let hosts: RuntimeHost[]
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -137,7 +137,7 @@ describe('648 · a task row that lies about its holder', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-648-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-648-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -149,7 +149,7 @@ describe('648 · a task row that lies about its holder', () => {
     hosts = []
     issued = new FakeProviderSessions()
     credentialGeneration = 0
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

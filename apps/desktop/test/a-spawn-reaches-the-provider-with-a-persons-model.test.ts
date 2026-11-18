@@ -240,7 +240,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
   const homeOf = (provider: Provider, profileId: string): string =>
     join(userData, 'provider-homes', profileId, provider)
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-677-reach-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -280,7 +280,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
         },
       })
     }
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -574,7 +574,7 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
   const window = new Window('webContents:1')
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-677-wake-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-677-wake-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -587,7 +587,7 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     resumed = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

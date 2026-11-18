@@ -77,7 +77,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d016-one-open-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-d016-one-open-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -86,7 +86,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),

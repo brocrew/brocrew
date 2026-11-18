@@ -130,8 +130,8 @@ describe('652 · a resume that needs no window', () => {
   let reads: Array<{ provider: Provider; cwd: string }>
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -165,7 +165,7 @@ describe('652 · a resume that needs no window', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-652-')
     root = fixtureFolder('brobot2-652-root-')
     db = fixtureDatabase(userData)
@@ -177,7 +177,7 @@ describe('652 · a resume that needs no window', () => {
     issued = new FakeProviderSessions()
     credentialGeneration = 0
     reads = []
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
   })
@@ -195,7 +195,7 @@ describe('652 · a resume that needs no window', () => {
    */
   const relaunch = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    host = await buildHost(createSessionStore(db, tick))
   }
 
   const ledger = (sessionId: string): TranscriptEvent[] =>

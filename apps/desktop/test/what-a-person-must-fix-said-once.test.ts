@@ -80,7 +80,7 @@ describe('what a person must fix, said once', () => {
   /** ⚑ The HOST's own step failing — `prepareProviderHome`, which every launch and reopen runs. */
   let homeFails: (() => Error) | undefined
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-716-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-716-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -91,7 +91,7 @@ describe('what a person must fix, said once', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     homeFails = undefined
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

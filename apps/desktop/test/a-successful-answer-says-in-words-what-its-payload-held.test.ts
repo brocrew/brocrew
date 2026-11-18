@@ -141,7 +141,7 @@ describe('a successful answer says in words what its payload held', () => {
   let decorateNextHandle: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-answer-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-answer-words-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -153,7 +153,7 @@ describe('a successful answer says in words what its payload held', () => {
     decorateNextHandle = null
     nextResumeThrows = null
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

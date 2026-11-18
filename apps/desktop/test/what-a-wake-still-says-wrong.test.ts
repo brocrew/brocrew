@@ -41,8 +41,8 @@ describe('what a wake still says wrong', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -57,7 +57,7 @@ describe('what a wake still says wrong', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-673-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-673-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -69,7 +69,7 @@ describe('what a wake still says wrong', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -82,7 +82,7 @@ describe('what a wake still says wrong', () => {
   /** ⛔ `646` §2's restart — a new host over a new `SessionStore` object on the same database. */
   const relaunch = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    host = await buildHost(createSessionStore(db, tick))
   }
 
   const events = (sessionId: string): TranscriptEvent[] =>

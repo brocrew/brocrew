@@ -181,7 +181,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
   const tick = (): number => clock++
   const homes = (): string => join(userData, 'provider-homes')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-682-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-682-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -201,7 +201,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

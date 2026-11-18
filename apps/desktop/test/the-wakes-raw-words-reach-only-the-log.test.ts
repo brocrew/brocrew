@@ -53,7 +53,7 @@ describe('663 M50 · a wake refused logs the host’s own words and keeps them o
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-663-m50-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-663-m50-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -64,7 +64,7 @@ describe('663 M50 · a wake refused logs the host’s own words and keeps them o
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

@@ -65,8 +65,8 @@ describe('671 · what main hands the cards', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -87,7 +87,7 @@ describe('671 · what main hands the cards', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-671-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-671-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -98,7 +98,7 @@ describe('671 · what main hands the cards', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })
@@ -687,7 +687,7 @@ describe('671 · what main hands the cards', () => {
       // Read by a host started on that record, as a launch reads it: a row rewritten in place is
       // not a ledger growing, so a running store keeps the fold it read before.
       store = createSessionStore(db, tick)
-      const torn = buildHost().stalledWorkForAPerson()
+      const torn = (await buildHost()).stalledWorkForAPerson()
       expect(torn.rows).toHaveLength(1)
       expect(torn.rowsUnread).toBe(1)
     })

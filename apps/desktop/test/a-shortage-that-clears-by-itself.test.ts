@@ -87,8 +87,8 @@ describe('705 · R39 — a shortage that clears by itself', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -103,7 +103,7 @@ describe('705 · R39 — a shortage that clears by itself', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-705-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-705-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -115,7 +115,7 @@ describe('705 · R39 — a shortage that clears by itself', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     armed.next = null
   })

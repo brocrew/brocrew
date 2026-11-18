@@ -72,8 +72,8 @@ describe('711 · a notice that cannot be true is replaced', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -88,7 +88,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-711-')
     root = fixtureFolder('brobot2-711-root-')
     db = fixtureDatabase(userData)
@@ -99,7 +99,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -113,7 +113,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
   const quitAndRelaunch = async (): Promise<void> => {
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   }
 
   const events = (sessionId: string): TranscriptEvent[] =>

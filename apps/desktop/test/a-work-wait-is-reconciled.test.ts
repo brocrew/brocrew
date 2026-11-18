@@ -231,7 +231,7 @@ describe('a work wait is reconciled without a window', () => {
     create,
     waiting,
     store: () => store,
-    build: async () => await build(),
+    build: () => build(),
   })
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {

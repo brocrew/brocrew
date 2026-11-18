@@ -263,7 +263,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
   let handles: FakeSessionHandle[]
   let window: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d013-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
@@ -272,7 +272,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
     handles = []
     let counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider, order, handles, issued),

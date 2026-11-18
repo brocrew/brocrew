@@ -328,7 +328,7 @@ class KeptHandles extends FakeRuntime {
   }
 }
 
-type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
+type HostOptions = Parameters<typeof RuntimeHost.create>[0]
 
 interface Harness {
   host: RuntimeHost
@@ -340,18 +340,18 @@ interface Harness {
 }
 
 /** ⚑ One app: its own store and folders, and the runtime a test chooses for each provider. */
-function anApp(
+async function anApp(
   createRuntime: (provider: Provider) => AgentRuntime,
   cleanup: (() => Promise<void> | void)[],
   more: Partial<HostOptions> = {},
-): Harness {
+): Promise<Harness> {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-d039-'))
   const root = mkdtempSync(join(tmpdir(), 'brobot2-d039-root-'))
   const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
   let counter = 0
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     ...homesUnder(() => userData),
@@ -440,10 +440,10 @@ describe('§1 · the namespace Codex is handed', () => {
   let transports: ScriptedCodex[]
   let script: Script
 
-  beforeEach(() => {
+  beforeEach(async () => {
     transports = []
     script = aScript()
-    app = anApp(
+    app = await anApp(
       () =>
         new CodexRuntime((launch: CodexLaunchContext) => {
           const transport = new ScriptedCodex(launch.providerHome, script)
@@ -613,9 +613,9 @@ describe('§3 · the lead a Codex life carries', () => {
   })
 
   /** ⚑ A Codex conversation on the scripted app-server, and a Claude one on the double. */
-  const anAppWith = (more: Partial<HostOptions>): Harness => {
+  const anAppWith = async (more: Partial<HostOptions>): Promise<Harness> => {
     const sessions = new FakeProviderSessions()
-    return anApp(
+    return await anApp(
       (provider) =>
         provider === 'claude'
           ? new KeptHandles('claude', claudes, sessions)
@@ -653,7 +653,7 @@ describe('§3 · the lead a Codex life carries', () => {
     cleanup.push(() => rmSync(home, { recursive: true, force: true }))
     // ⚑ **A copy of `main/index.ts`'s call**, with the composition root's own decision about the tools:
     // the profile's text alone is published, this conversation's rides the launch.
-    const app = anAppWith({
+    const app = await anAppWith({
       readInstructions: (provider, cwd, providerHome, ctx) => {
         const composed = profileBundleSpans(ctx)
         const bundle = publishProfileBundle(provider, providerHome, composed.text)
@@ -709,7 +709,7 @@ describe('§3 · the lead a Codex life carries', () => {
   })
 
   it('a compaction owes a Codex life its lead again; a life that was never compacted does not', async () => {
-    const app = anAppWith({ readInstructions: owesALead })
+    const app = await anAppWith({ readInstructions: owesALead })
     // ⚑ Conversation A: never compacted.
     const a = await aCodexConversation(app)
     await saying(app, a.id, 'hello')
@@ -737,7 +737,7 @@ describe('§3 · the lead a Codex life carries', () => {
   })
 
   it('a turn this app failed (the provider never began it) owes the lead again; a turn the provider failed does not', async () => {
-    const app = anAppWith({ readInstructions: owesALead })
+    const app = await anAppWith({ readInstructions: owesALead })
     // ⚑ The first `turn/start` is refused: the adapter fails the turn and the word is this app's.
     script.rejectTurnStarts = 1
     const a = await aCodexConversation(app)
@@ -854,10 +854,10 @@ describe('§5 · Codex’s own launch failures, as the app reads them', () => {
     let transports: ScriptedCodex[]
     let script: Script
 
-    beforeEach(() => {
+    beforeEach(async () => {
       transports = []
       script = aScript()
-      app = anApp(
+      app = await anApp(
         () =>
           new CodexRuntime((launch: CodexLaunchContext) => {
             const transport = new ScriptedCodex(launch.providerHome, script)
@@ -1057,7 +1057,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
   let window: RecordingSink
   let gate: ResumeGate
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d039-doors-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d039-doors-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -1067,7 +1067,7 @@ describe('§6 to §8 · what a failed start says at each door', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new GatedDouble(provider, handles, issued, gate),

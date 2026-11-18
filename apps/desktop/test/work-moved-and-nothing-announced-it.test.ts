@@ -49,7 +49,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-638-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-638-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -62,7 +62,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     sawWhenAnnounced = []
     watching = null
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

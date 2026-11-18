@@ -116,7 +116,7 @@ describe('§1 · announcements per act, through the real host', () => {
   let counter: number
   let clock: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-678-acts-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-678-acts-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -129,7 +129,7 @@ describe('§1 · announcements per act, through the real host', () => {
     heard = []
     act = 'setup'
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

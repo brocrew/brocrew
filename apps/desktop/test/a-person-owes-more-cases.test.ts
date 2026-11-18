@@ -126,7 +126,7 @@ describe('F097 · a person owes the agent that answered them — more cases', ()
   let pushed: RuntimeStatesMessage[]
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-f097-more-')
     root = fixtureFolder('brobot2-f097-more-root-')
     db = fixtureDatabase(userData)
@@ -137,7 +137,7 @@ describe('F097 · a person owes the agent that answered them — more cases', ()
     pushed = []
     turnEnds = { held: null, release: () => undefined }
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

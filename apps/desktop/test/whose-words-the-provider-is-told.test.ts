@@ -166,7 +166,7 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
   const homeOf = (profileId: string): string =>
     join(userData, 'provider-homes', profileId, 'claude')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-whose-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-whose-words-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -176,7 +176,7 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
     counter = 0
     queries = new Map()
     let launched = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -508,11 +508,11 @@ describe('662 · the plan go-ahead hands the seam no stamp', () => {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-go-ahead-'))
     handles = []
     let counter = 0
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Recording(provider),

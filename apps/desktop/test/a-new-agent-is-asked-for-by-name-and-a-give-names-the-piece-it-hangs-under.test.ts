@@ -78,7 +78,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
   let counter: number
   let window: RecordingSink
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-d016-new-')
     root = fixtureFolder('brobot2-d016-new-root-')
     db = fixtureDatabase(userData)
@@ -86,7 +86,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     counter = 0
     order = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),

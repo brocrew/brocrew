@@ -131,7 +131,7 @@ describe('the idle stop and what is on its way into a conversation that needs yo
   let infoSpy: MockInstance<typeof console.info>
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-idle-arrival-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-idle-arrival-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -150,7 +150,7 @@ describe('the idle stop and what is on its way into a conversation that needs yo
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

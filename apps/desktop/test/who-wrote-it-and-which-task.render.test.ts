@@ -229,7 +229,7 @@ describe('688 · draw who wrote it, and which task', () => {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-688-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-688-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -245,7 +245,7 @@ describe('688 · draw who wrote it, and which task', () => {
     parkedPlans = []
     failTheGoAhead = false
     created = new Map()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new Watching(provider),

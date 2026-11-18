@@ -131,8 +131,8 @@ describe('393 · a reply, and its absence', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -148,7 +148,7 @@ describe('393 · a reply, and its absence', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-reply-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-reply-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -160,7 +160,7 @@ describe('393 · a reply, and its absence', () => {
     handed = []
     issued = new FakeProviderSessions()
     ToolWatchingRuntime.nextResumeThrows = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
     claimed = new Set<string>()
@@ -1289,7 +1289,7 @@ describe('393 · a reply, and its absence', () => {
       const whileEnded = store.piecesOwnedBy(worker)
       expect(whileEnded).toEqual(before)
 
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, secondWindow)
       await host.resumeSession(worker, secondWindow)
 
@@ -1322,7 +1322,7 @@ describe('393 · a reply, and its absence', () => {
       const { pm, worker, task } = await workWasGiven()
       await letTheTurnFinish(worker)
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, secondWindow)
       await host.resumeSession(worker, secondWindow)
       await reply(worker, { piece: task, outcome: 'blocked', summary: 'after the quit' })
@@ -1352,7 +1352,7 @@ describe('393 · a reply, and its absence', () => {
       expect(taskOf(worker, task)?.state).toBe('working')
 
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, secondWindow)
       await host.resumeSession(worker, secondWindow)
 

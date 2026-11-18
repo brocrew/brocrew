@@ -183,8 +183,8 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
       : `${last.type}${last.state === undefined ? '' : `:${last.state}`}`
   }
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -213,7 +213,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d033-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d033-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -227,7 +227,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
     watched = null
     issued = new FakeProviderSessions()
     decorateNextHandle = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -702,7 +702,7 @@ describe('D-033 · a turn that moves a piece of work is heard by every window at
       await first.closeAll()
       hosts = hosts.filter((one) => one !== first)
 
-      host = buildHost()
+      host = await buildHost()
       announced = []
       await host.resumeSession(w.worker, window)
       const reopened = handles.at(-1) as FakeSessionHandle

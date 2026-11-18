@@ -48,7 +48,7 @@ describe('a helper stopped on a person’s approval', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-stopped-')
     root = fixtureFolder('brobot2-stopped-root-')
     db = fixtureDatabase(userData)
@@ -57,7 +57,7 @@ describe('a helper stopped on a person’s approval', () => {
     counter = 0
     handles = []
     const sessions = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),

@@ -82,7 +82,7 @@ describe('stall deliveries read limits only for automatic mail', () => {
   let clock: number
   let limits: MockInstance<SessionStore['providerLimitsSeen']>
 
-  beforeEach(() => {
+  beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'brobot-stall-limit-read-'))
     db = openDatabase(join(directory, 'ledger.sqlite'))
     applyMigrations(db, migrations)
@@ -93,7 +93,7 @@ describe('stall deliveries read limits only for automatic mail', () => {
     store = createSessionStore(db, () => clock++, work)
     limits = vi.spyOn(store, 'providerLimitsSeen')
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => directory),
       resourcesRoot: () => resourcesRoot(directory),

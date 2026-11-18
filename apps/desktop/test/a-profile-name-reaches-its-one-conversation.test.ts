@@ -73,7 +73,7 @@ describe('a profile name reaches its one conversation', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-profile-name-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-profile-name-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -83,7 +83,7 @@ describe('a profile name reaches its one conversation', () => {
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

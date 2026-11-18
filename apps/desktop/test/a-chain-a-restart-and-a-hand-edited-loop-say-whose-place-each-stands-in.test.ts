@@ -65,8 +65,8 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -81,7 +81,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d034-chain-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d034-chain-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -91,7 +91,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -223,7 +223,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
   /** ⚑ Every host stopped, and a new one on the same database: what a restart is. */
   const restart = async (): Promise<RuntimeHost> => {
     for (const built of hosts) await built.closeAll()
-    return buildHost()
+    return await buildHost()
   }
 
   it('D · a chain: the worker replaced twice — the end of the chain stands in for both, and both name the end', async () => {

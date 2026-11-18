@@ -131,8 +131,8 @@ describe('414 · the origin a model is told', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -152,7 +152,7 @@ describe('414 · the origin a model is told', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-origin-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-origin-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -163,7 +163,7 @@ describe('414 · the origin a model is told', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     pairs = 0
   })

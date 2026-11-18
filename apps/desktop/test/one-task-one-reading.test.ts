@@ -41,7 +41,7 @@ describe('one task, one reading, in every place it is drawn', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-664-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-664-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -51,7 +51,7 @@ describe('one task, one reading, in every place it is drawn', () => {
     counter = 0
     handed = []
     issued = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),

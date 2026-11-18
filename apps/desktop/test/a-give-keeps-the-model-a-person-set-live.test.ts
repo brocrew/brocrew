@@ -140,7 +140,7 @@ describe('D-042 · F1 — a give naming another pair keeps the one a person set 
   const tick = (): number => clock++
   const homes = (): string => join(userData, 'provider-homes')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-m27-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-m27-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -159,7 +159,7 @@ describe('D-042 · F1 — a give naming another pair keeps the one a person set 
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>

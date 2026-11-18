@@ -49,7 +49,7 @@ describe('690 · the wake says only what is true', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-690-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-690-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -61,7 +61,7 @@ describe('690 · the wake says only what is true', () => {
     handles = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),

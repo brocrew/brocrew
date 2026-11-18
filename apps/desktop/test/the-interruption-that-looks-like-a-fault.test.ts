@@ -128,8 +128,8 @@ describe('395 · the interruption that looks like a provider fault', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -149,7 +149,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-interrupt-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-interrupt-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -160,7 +160,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0
@@ -1304,7 +1304,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // handle is gone, and the reading is not: it is a fold over rows that were written before the
       // provider was ever touched.
       await host.closeAll()
-      const next = buildHost()
+      const next = await buildHost()
       const nextStore = createSessionStore(db, tick)
       expect(howWorkStopped(nextStore.events(worker))).toEqual(before)
       // ⚑ **484 · `toMatchObject`, because the reading now carries two fields the raw fold does

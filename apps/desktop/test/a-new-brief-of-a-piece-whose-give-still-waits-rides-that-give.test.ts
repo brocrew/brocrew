@@ -87,7 +87,7 @@ describe('D-022 · a giver’s correction reaches the owner, and the verbs say w
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d022-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d022-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -99,7 +99,7 @@ describe('D-022 · a giver’s correction reaches the owner, and the verbs say w
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
