@@ -1,4 +1,5 @@
 import { neutralHostDeps, fixtureHostDeps } from './host-fixture'
+import { sqliteWorkspaceBooksForFixture } from './workspace-fixture'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -287,10 +288,17 @@ export async function waitFor(predicate: () => boolean, what: string): Promise<v
 export async function aHostOverScriptedCodex(
   userData: string,
   deps: { interruptWaitMs?: number } = {},
-): Promise<{ host: RuntimeHost; db: AppDatabase; store: SessionStore; servers: ScriptedAppServer[] }> {
+): Promise<{
+  host: RuntimeHost
+  db: AppDatabase
+  store: SessionStore
+  servers: ScriptedAppServer[]
+}> {
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
+  const now = Date.now
+  const workspace = sqliteWorkspaceBooksForFixture(db, userData, store, now)
   const servers: ScriptedAppServer[] = []
   let counter = 0
   const createRuntime = (provider: Provider): AgentRuntime => {
@@ -301,26 +309,30 @@ export async function aHostOverScriptedCodex(
       return server
     })
   }
-  const host = await RuntimeHost.create(fixtureHostDeps({
-    store,
-    ...neutralHostDeps(() => userData),
-    createRuntime,
-    prepareProviderHome: (provider: Provider, profileId?: string) => {
-      const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
-      mkdirSync(home, { recursive: true })
-      return home
-    },
-    providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-    newSessionId: () => `sess_${++counter}`,
-    ...(deps.interruptWaitMs === undefined ? {} : { interruptWaitMs: deps.interruptWaitMs }),
-    readProviderConfig: (_provider, home) => ({
-      home,
-      homeEnv: 'CODEX_HOME',
-      model: 'm',
-      authNote: null,
-      files: [],
+  const host = await RuntimeHost.create(
+    fixtureHostDeps({
+      store,
+      now,
+      workspace,
+      ...neutralHostDeps(() => userData),
+      createRuntime,
+      prepareProviderHome: (provider: Provider, profileId?: string) => {
+        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      newSessionId: () => `sess_${++counter}`,
+      ...(deps.interruptWaitMs === undefined ? {} : { interruptWaitMs: deps.interruptWaitMs }),
+      readProviderConfig: (_provider, home) => ({
+        home,
+        homeEnv: 'CODEX_HOME',
+        model: 'm',
+        authNote: null,
+        files: [],
+      }),
     }),
-  }))
+  )
   return { host, db, store, servers }
 }

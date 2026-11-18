@@ -1,4 +1,5 @@
 import { neutralHostDeps, fixtureHostDeps } from './host-fixture'
+import { sqliteWorkspaceBooksForFixture } from './workspace-fixture'
 import type { LaunchedEvent, TranscriptEvent } from '../../src/shared/conversation-events'
 import type { UserTurnEvent } from '../../src/shared/human-answer-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -143,12 +144,16 @@ export class F093World {
   private readonly sessions = new FakeProviderSessions()
   private readonly hosts: RuntimeHost[] = []
   private counter = 0
+  private readingTime: () => number = Date.now
+  private readonly now = () => this.readingTime()
+  private readonly workspace: ReturnType<typeof sqliteWorkspaceBooksForFixture>
 
   constructor() {
     mkdirSync(this.project, { recursive: true })
     this.db = openDatabase(join(this.userData, 'brobot2.sqlite'))
     applyMigrations(this.db, migrationsFolder)
     this.store = createSessionStore(this.db)
+    this.workspace = sqliteWorkspaceBooksForFixture(this.db, this.userData, this.store, this.now)
     ensureWorkspace(this.userData)
   }
 
@@ -161,61 +166,70 @@ export class F093World {
     return join(this.root(), profileId, provider)
   }
 
-  async buildHost(withInstructions = true, extra: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> {
+  async buildHost(
+    withInstructions = true,
+    extra: Partial<RuntimeHostDeps> = {},
+  ): Promise<RuntimeHost> {
     const userData = this.userData
-    const built = await RuntimeHost.create(fixtureHostDeps({
-      store: this.store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new CapturingRuntime(provider, this.sessions, this.end),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = this.homeOf(provider, profileId ?? 'default')
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider, profileId: string) => this.homeOf(provider, profileId),
-      providerHomesRoot: () => this.root(),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++this.counter)}`,
-      commandListWaitMs: 200,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
+    this.readingTime = extra.now ?? Date.now
+    const built = await RuntimeHost.create(
+      fixtureHostDeps({
+        store: this.store,
+        workspace: this.workspace,
+        ...neutralHostDeps(() => userData),
+        resourcesRoot: () => resourcesRoot(userData),
+        createRuntime: (provider: Provider) =>
+          new CapturingRuntime(provider, this.sessions, this.end),
+        prepareProviderHome: (provider: Provider, profileId?: string) => {
+          const home = this.homeOf(provider, profileId ?? 'default')
+          mkdirSync(home, { recursive: true })
+          return home
+        },
+        providerHomePath: (provider: Provider, profileId: string) =>
+          this.homeOf(provider, profileId),
+        providerHomesRoot: () => this.root(),
+        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        newSessionId: () => `sess_${String(++this.counter)}`,
+        commandListWaitMs: 200,
+        readProviderConfig: (provider, home) => ({
+          home,
+          homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+          model: 'm',
+          authNote: null,
+          files: [],
+        }),
+        whichBuild: () => ({ id: 'abc1234', commit: 'abc1234def', dirty: false, schema: 7 }),
+        ...(withInstructions
+          ? {
+              readInstructions: (provider, cwd, providerHome, context) => {
+                const composed = profileBundleSpans(context)
+                const bundle = publishProfileBundle(provider, providerHome, composed.text)
+                const read = readSessionInstructions({
+                  provider,
+                  cwd,
+                  providerHome,
+                  bundle,
+                  bundleComposed: composed,
+                  thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider)),
+                  workspaceFile: join(brobotWorkspace(userData), CLAUDE_INSTRUCTIONS_FILE),
+                  workspaceOwnFiles: workspaceOwnFilesIn(userData),
+                  home: userData,
+                })
+                return {
+                  instructions: read.instructions,
+                  systemHint: read.systemHint ?? undefined,
+                  ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
+                  memoryLoaded: read.memoryLoaded,
+                  profileFile: read.profileFile,
+                  context,
+                }
+              },
+            }
+          : {}),
+        ...extra,
+        now: this.now,
       }),
-      whichBuild: () => ({ id: 'abc1234', commit: 'abc1234def', dirty: false, schema: 7 }),
-      ...(withInstructions
-        ? {
-            readInstructions: (provider, cwd, providerHome, context) => {
-              const composed = profileBundleSpans(context)
-              const bundle = publishProfileBundle(provider, providerHome, composed.text)
-              const read = readSessionInstructions({
-                provider,
-                cwd,
-                providerHome,
-                bundle,
-                bundleComposed: composed,
-                thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider)),
-                workspaceFile: join(brobotWorkspace(userData), CLAUDE_INSTRUCTIONS_FILE),
-                workspaceOwnFiles: workspaceOwnFilesIn(userData),
-                home: userData,
-              })
-              return {
-                instructions: read.instructions,
-                systemHint: read.systemHint ?? undefined,
-                ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-                memoryLoaded: read.memoryLoaded,
-                profileFile: read.profileFile,
-                context,
-              }
-            },
-          }
-        : {}),
-      ...extra,
-    }))
+    )
     this.hosts.push(built)
     return built
   }
