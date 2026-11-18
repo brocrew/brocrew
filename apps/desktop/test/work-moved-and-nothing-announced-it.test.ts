@@ -21,7 +21,9 @@ import {
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
-  neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
+  neutralHostDeps,
+  fixtureHostDeps,
+} from './lib/host-fixture'
 
 /**
  * An act that moves work announces `work`, so a window re-reads without waiting for its poll.
@@ -62,31 +64,34 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     sawWhenAnnounced = []
     watching = null
     issued = new FakeProviderSessions()
-    host = await RuntimeHost.create(fixtureHostDeps({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-      announce: (message) => {
-        announced.push(message)
-        // ⛔ **§3's measurement, taken INSIDE the announcement** — what a window would have read
-        // had it re-read the instant it was told. ⚑ Taken here and not after, because *after* is
-        // exactly the moment that cannot tell an announcement before the write from one after it.
-        if (watching !== null) {
-          sawWhenAnnounced.push({
-            what: message.what,
-            open: store.piecesGivenBy(watching).filter((one) => TASK_IS_OPEN[one.state]).length,
-            // ⚑ **D-033 · §4's** — how many of them were already stalled at that moment.
-            stalled: store.piecesGivenBy(watching).filter((one) => one.state === 'stalled').length,
-          })
-        }
-      },
-    }))
+    host = await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        ...neutralHostDeps(() => userData),
+        createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
+        prepareProviderHome: syntheticProviderHome(() => userData),
+        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        newSessionId: () => `sess_${++counter}`,
+        now: tick,
+        readProviderConfig: fixtureProviderConfig,
+        announce: (message) => {
+          announced.push(message)
+          // ⛔ **§3's measurement, taken INSIDE the announcement** — what a window would have read
+          // had it re-read the instant it was told. ⚑ Taken here and not after, because *after* is
+          // exactly the moment that cannot tell an announcement before the write from one after it.
+          if (watching !== null) {
+            sawWhenAnnounced.push({
+              what: message.what,
+              open: store.piecesGivenBy(watching).filter((one) => TASK_IS_OPEN[one.state]).length,
+              // ⚑ **D-033 · §4's** — how many of them were already stalled at that moment.
+              stalled: store.piecesGivenBy(watching).filter((one) => one.state === 'stalled')
+                .length,
+            })
+          }
+        },
+      }),
+    )
     window = new RecordingSink('webContents:1')
   })
 
@@ -365,6 +370,11 @@ describe('638 · a change to a conversation’s work announces itself', () => {
           .reconciliationReceiptsForOwner(worker)
           .filter((row) => row.step === 'giver' && row.outcome === 'delivered'),
       ).toHaveLength(1)
+      const arrivals = surface.messages
+        .filter((message) => message.sessionId === worker)
+        .map(({ ordinal, event }) => ({ ordinal, type: event.type }))
+      const ordinals = arrivals.map(({ ordinal }) => ordinal)
+      expect(ordinals, JSON.stringify(arrivals)).toEqual([...ordinals].sort((a, b) => a - b))
     })
   })
 })
