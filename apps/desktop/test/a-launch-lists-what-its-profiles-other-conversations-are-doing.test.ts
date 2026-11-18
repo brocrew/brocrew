@@ -339,8 +339,8 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
   let window: Sink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -378,7 +378,7 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d024-launch-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d024-launch-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -393,7 +393,7 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
     seen = []
     neverResumable = new Set()
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -485,7 +485,7 @@ describe('§3 · a launch lists the profile’s other conversations', () => {
   const quitAndRelaunch = async (): Promise<void> => {
     for (const built of hosts) await built.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     seen = []
   }
 

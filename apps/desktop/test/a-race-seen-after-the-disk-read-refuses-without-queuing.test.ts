@@ -39,8 +39,8 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
   let issued: FakeProviderSessions
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -52,7 +52,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-735-m4-'))
     // ⚑ Real path: a handed attachment is refused when the path it names and the path it resolves
     // to differ, and macOS hands out `/var/…` for `/private/var/…`.
@@ -63,7 +63,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
     store = createSessionStore(db, tick)
     counter = 0
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:1')
   })
 
@@ -87,7 +87,7 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
     )
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:2')
     expect(listed(sessionId).running, 'the premise: the quit left it open').toBe('not-running')
     return sessionId

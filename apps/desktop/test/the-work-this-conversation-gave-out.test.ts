@@ -110,8 +110,8 @@ describe('508 · the work this conversation gave out', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -126,7 +126,7 @@ describe('508 · the work this conversation gave out', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-508-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-508-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -137,7 +137,7 @@ describe('508 · the work this conversation gave out', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

@@ -164,8 +164,8 @@ describe('692 · a restart keeps what was open', () => {
   let announced: RuntimeChangeMessage[]
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -194,7 +194,7 @@ describe('692 · a restart keeps what was open', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-692-'))
     // ⚑ Real path: macOS hands out `/var/…`, which is `/private/var/…`, and a handed attachment is
     // refused when the path it names and the path it resolves to differ.
@@ -212,7 +212,7 @@ describe('692 · a restart keeps what was open', () => {
     announced = []
     CountingRuntime.failTheNextResume = null
     CountingRuntime.theNextResumeThrows = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -235,13 +235,13 @@ describe('692 · a restart keeps what was open', () => {
   const quitAndRelaunch = async (): Promise<void> => {
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   }
 
   /** ⛔ A crash or a kill: the next launch happens and the quit never ran. */
-  const crashAndRelaunch = (): void => {
+  const crashAndRelaunch = async (): Promise<void> => {
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   }
 
   /** ⚑ The TEXT a model reads, beside the payload `callOn` returns. */
@@ -804,7 +804,7 @@ describe('692 · a restart keeps what was open', () => {
       expect(listed(sessionId)).toEqual({ running: 'not-running' })
       // ⛔ **Held inside the launch**, so the quit finds a reservation with no provider behind it.
       gate = new FakeLaunchGate()
-      host = buildHost()
+      host = await buildHost()
       const reopening = host.resumeSession(sessionId, window).catch(() => 'refused')
       await waitFor(() => (gate?.held ?? 0) > 0, 'the reopen to be inside its launch')
       await quitAndRelaunch()
@@ -1040,7 +1040,7 @@ describe('692 · a restart keeps what was open', () => {
     // running, and the rail says the same of each.
     it('⚑ R34c · a crash records nothing, and the next launch lists all four with nothing running them', async () => {
       const { lead, children } = await theFourOpen()
-      crashAndRelaunch()
+      await crashAndRelaunch()
       for (const id of [lead, ...children]) {
         expect(listed(id), id).toEqual({ running: 'not-running' })
       }
@@ -1067,7 +1067,7 @@ describe('692 · a restart keeps what was open', () => {
       const { lead, children } = await theFourOpen()
       await quitAndRelaunch()
       await personPresses(lead)
-      crashAndRelaunch()
+      await crashAndRelaunch()
       expect(listed(lead)).toEqual({ running: 'not-running' })
       for (const id of children) {
         expect(listed(id), id).toEqual({ running: 'not-running' })
@@ -1420,7 +1420,7 @@ describe('692 · a restart keeps what was open', () => {
       // passes over a task already `stalled` — and the rail lists the holder with nothing running
       // it. ⚑ **D-016c** — `699`'s live fact, which a crash-closed holder carried, went with the
       // kept-open family: whether a process runs is never part of the row.
-      crashAndRelaunch()
+      await crashAndRelaunch()
       expect(workTabRow(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
       expect(listed(children[0])).toEqual({ running: 'not-running' })
       expect(workTabRow(lead, children[0])).not.toHaveProperty('holderKeptOpen')
@@ -1484,7 +1484,7 @@ describe('692 · a restart keeps what was open', () => {
      */
     it('🔴 F-l, D-017b · after a CRASH or a quit that did not finish, every row is listed as any other — no word says why', async () => {
       const { lead, children } = await theFourOpen()
-      crashAndRelaunch()
+      await crashAndRelaunch()
       for (const id of [lead, ...children]) {
         expect(listed(id), id).toEqual({ running: 'not-running' })
       }

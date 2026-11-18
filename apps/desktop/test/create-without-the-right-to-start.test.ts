@@ -66,8 +66,8 @@ describe('573 · the grant prose scopes its own claim', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -87,7 +87,7 @@ describe('573 · the grant prose scopes its own claim', () => {
       },
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-573-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-573-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -98,7 +98,7 @@ describe('573 · the grant prose scopes its own claim', () => {
     handed = []
     seen = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

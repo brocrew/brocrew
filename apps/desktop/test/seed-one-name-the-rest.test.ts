@@ -91,8 +91,8 @@ describe('584 · seed one identity, and generate the names', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new HandingRuntime(provider, handed, sessions),
@@ -111,7 +111,7 @@ describe('584 · seed one identity, and generate the names', () => {
       },
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-584-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-584-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -121,7 +121,7 @@ describe('584 · seed one identity, and generate the names', () => {
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -326,7 +326,7 @@ describe('584 · seed one identity, and generate the names', () => {
 
       await host.closeAll()
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       await personOpens('archivist')
 
       expect(nameColumn('archivist'), 'a launch re-granted a name the person removed').toBeNull()

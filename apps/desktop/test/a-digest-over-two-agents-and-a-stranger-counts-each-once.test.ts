@@ -98,10 +98,10 @@ function tornRow(id: string, sessionId: string, when: number): void {
   ).run(id, sessionId, next, 'turn', '{"type":"tur', when, null, 0)
 }
 
-function aHost(): RuntimeHost {
+async function aHost(): Promise<RuntimeHost> {
   const sessions = new FakeProviderSessions()
   let counter = 0
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -163,7 +163,7 @@ describe('§1 · the host reads every agent’s conversations as one list', () =
 
   it('🔴 one digest reads every agent’s conversations as ONE list, counts each covered conversation once, and counts a conversation no agent holds only as held by no agent', async () => {
     seedTwoAgents()
-    const host = aHost()
+    const host = await aHost()
 
     const before = await host.digest(FROM, TO)
     pinsOneList(before)
@@ -204,7 +204,7 @@ describe('§2 · a row the digest could not read', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     conversation('sess_a', 'agent-a')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
-    const host = aHost()
+    const host = await aHost()
 
     // ⚑ **The paired positive, BEFORE the row is planted**: a whole record draws no such gap and
     // the card says what happened, so the words below are the tear's and no default's.

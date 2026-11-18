@@ -53,8 +53,8 @@ describe('a pre-profile Codex row still finds its generated images (168 M6)', ()
     }),
   ]
 
-  const host = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const host = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -83,9 +83,9 @@ describe('a pre-profile Codex row still finds its generated images (168 M6)', ()
   }
 
   /** The private pass `adoptSessions` and `importRecordedSession` both reach (as `import-codex`). */
-  const importTranscript = (id: string): Promise<unknown> =>
+  const importTranscript = async (id: string): Promise<unknown> =>
     (
-      host() as unknown as {
+      await host() as unknown as {
         importTranscript(
           id: string,
           p: 'codex',

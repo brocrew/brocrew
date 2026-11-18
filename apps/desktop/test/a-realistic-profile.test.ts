@@ -17,8 +17,8 @@ import {
   type RealisticProfile,
 } from './fixtures/a-realistic-profile'
 
-function aHostOver(store: SessionStore, profile: RealisticProfile, folder: string): RuntimeHost {
-  return new RuntimeHost(fixtureHostDeps({
+async function aHostOver(store: SessionStore, profile: RealisticProfile, folder: string): Promise<RuntimeHost> {
+  return await RuntimeHost.create(fixtureHostDeps({
     store,
     archived: profile.archive(),
     ...neutralHostDeps(() => folder),
@@ -65,14 +65,14 @@ describe('a realistic profile', () => {
     expect(profile.counts['question_asked']).toBe(size.questions)
   })
 
-  it('writes every conversation as one that has started and can be resumed', () => {
+  it('writes every conversation as one that has started and can be resumed', async () => {
     expect(store.resumable().length).toBe(profile.live.length + profile.expected.archived.length)
     expect(store.unresumable()).toEqual([])
     // A host settles what its start finds open, so it reads its own copy of the same profile.
     const copy = aRealisticProfile(join(directory, 'host.sqlite'), size, 7)
     const other = openDatabase(copy.file)
     try {
-      const host = aHostOver(createSessionStore(other), copy, directory)
+      const host = await aHostOver(createSessionStore(other), copy, directory)
       expect(
         host
           .resumableSessions()
@@ -84,12 +84,12 @@ describe('a realistic profile', () => {
     }
   })
 
-  it('at the extreme size, a host lists only the live conversations while the archived ones keep their routed history', () => {
+  it('at the extreme size, a host lists only the live conversations while the archived ones keep their routed history', async () => {
     const extreme = aRealisticProfile(join(directory, 'extreme.sqlite'), scaled(EXTREME, 0.02), 3)
     const other = openDatabase(extreme.file)
     try {
       const its = createSessionStore(other)
-      const host = aHostOver(its, extreme, directory)
+      const host = await aHostOver(its, extreme, directory)
       expect(extreme.expected.archived.length).toBeGreaterThan(0)
       expect(
         host

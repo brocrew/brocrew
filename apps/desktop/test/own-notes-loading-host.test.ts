@@ -102,8 +102,8 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
     }
     const home = (provider: Provider, profile?: string | null) =>
       join(root, 'homes', profile ?? 'brobot', provider)
-    buildHost = () =>
-      new RuntimeHost(fixtureHostDeps({
+    buildHost = async () =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         prepareBuiltInSkills: skillPreparation,
         ...neutralHostDeps(() => root),

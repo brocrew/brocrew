@@ -104,8 +104,8 @@ describe('496 · the card a third party was holding', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -121,7 +121,7 @@ describe('496 · the card a third party was holding', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-card-')
     root = fixtureFolder('brobot2-card-root-')
     db = fixtureDatabase(userData)
@@ -131,7 +131,7 @@ describe('496 · the card a third party was holding', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })

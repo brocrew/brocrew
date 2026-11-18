@@ -123,10 +123,10 @@ describe('transcript import from the provider’s own file', () => {
 
   let counter = 0
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     const providerHome = (provider: string, profileId: string) =>
       join(userData, 'provider-homes', 'default', profileId, provider)
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: discoverEverything,
       exportDirectory: () => join(userData, 'exports'),
@@ -171,7 +171,7 @@ describe('transcript import from the provider’s own file', () => {
 
   it('reads every line of the provider’s own file', async () => {
     plantFixture()
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const [session] = store.resumable()
     expect(store.ledgerStatus(session?.sessionId ?? '').derivedThrough).toBe(fixture.lines.length)
   })
@@ -183,7 +183,7 @@ describe('transcript import from the provider’s own file', () => {
     const path = plantFixture()
     writeFileSync(path, readFileSync(path, 'utf8').replace('\n', '\n\n'))
 
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const [session] = store.resumable()
     expect(store.ledgerStatus(session?.sessionId ?? '').derivedThrough).toBe(
       fixture.lines.length + 1,
@@ -196,7 +196,7 @@ describe('transcript import from the provider’s own file', () => {
     // holding its own quit open on gigabytes of projection nobody is waiting for. Staged at the
     // derive's first question: the quit is signalled from inside the store.
     plantFixture()
-    const host = buildHost({
+    const host = await buildHost({
       store: {
         ...store,
         ledgerStatus: (id) => {
@@ -218,7 +218,7 @@ describe('transcript import from the provider’s own file', () => {
 
   it('reads the conversation into a ledger, and shows it on reopen', async () => {
     plantFixture()
-    const host = buildHost()
+    const host = await buildHost()
     const report = await host.adoptSessions()
     expect(report.imported).toBe(1)
 
@@ -254,7 +254,7 @@ describe('transcript import from the provider’s own file', () => {
 
   it('imports once, and never over a session that already has a conversation', async () => {
     plantFixture()
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     const id = store.resumable()[0]?.sessionId ?? ''
     const imported = store.events(id).length
@@ -265,7 +265,7 @@ describe('transcript import from the provider’s own file', () => {
 
     // …and a session this app ran itself is never imported over, even though its file is right
     // there beside the adopted one: its ledger is the live record.
-    const live = buildHost()
+    const live = await buildHost()
     const sink = new NullSink()
     const created = await live.createSession({ provider: 'claude', cwd: fixture.cwd }, sink)
     await live.close(created.sessionId, sink)
@@ -278,7 +278,7 @@ describe('transcript import from the provider’s own file', () => {
 
   it('does not import a session while it is still being written to', async () => {
     // Its ledger is the recording, and its provider is still appending to its file.
-    const host = buildHost({ discoverSessions: NO_DISCOVERY })
+    const host = await buildHost({ discoverSessions: NO_DISCOVERY })
     const created = await host.createSession({ provider: 'claude' }, new NullSink())
     expect((await host.adoptSessions()).imported).toBe(0)
     expect(store.ledgerStatus(created.sessionId).derived).toBeNull()

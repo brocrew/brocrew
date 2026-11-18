@@ -48,8 +48,8 @@ describe('D-017 · a stop is not an ending', () => {
     let window: RecordingSink
     const tick = (): number => clock++
 
-    const buildHost = (): RuntimeHost => {
-      const built = new RuntimeHost(fixtureHostDeps({
+    const buildHost = async (): Promise<RuntimeHost> => {
+      const built = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -68,7 +68,7 @@ describe('D-017 · a stop is not an ending', () => {
       return built
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-stop1-'))
       root = mkdtempSync(join(tmpdir(), 'brobot2-stop1-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -78,7 +78,7 @@ describe('D-017 · a stop is not an ending', () => {
       counter = 0
       hosts = []
       issued = new FakeProviderSessions()
-      host = buildHost()
+      host = await buildHost()
       window = new RecordingSink('webContents:1')
     })
 
@@ -145,7 +145,7 @@ describe('D-017 · a stop is not an ending', () => {
 
       // ⚑ Generation 1: a fresh store object and a fresh host, over the SAME db file.
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(child, window)
       // 🔴 **The premise `resumeSession`'s own write makes true**: a SECOND `launched` row, one per
       // generation — {@link M66} strips this call, which would leave this at 1.
@@ -175,7 +175,7 @@ describe('D-017 · a stop is not an ending', () => {
 
       // ⚑ Generation 2: a THIRD store object, so the read below is off the ledger alone.
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       expect(ledgerEvents(child, 'launched')).toHaveLength(2)
       // 🔴 **The assertion this test is about**: generation 1's own question outlives generation 1's
       // own stop — never `abandoned` by the terminal `status` row that stop wrote.
@@ -195,8 +195,8 @@ describe('D-017 · a stop is not an ending', () => {
     let window: RecordingSink
     const tick = (): number => clock++
 
-    const buildHost = (): RuntimeHost =>
-      new RuntimeHost(fixtureHostDeps({
+    const buildHost = async (): Promise<RuntimeHost> =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -212,7 +212,7 @@ describe('D-017 · a stop is not an ending', () => {
         readProviderConfig: fixtureProviderConfig,
       }))
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-stop2-'))
       root = mkdtempSync(join(tmpdir(), 'brobot2-stop2-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -221,7 +221,7 @@ describe('D-017 · a stop is not an ending', () => {
       store = createSessionStore(db, tick)
       counter = 0
       issued = new FakeProviderSessions()
-      host = buildHost()
+      host = await buildHost()
       window = new RecordingSink('webContents:2')
     })
 

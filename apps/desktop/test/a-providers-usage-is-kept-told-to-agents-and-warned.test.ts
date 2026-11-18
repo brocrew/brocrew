@@ -195,9 +195,9 @@ describe('§2–§4 · on a host', () => {
   let writes: number
   let counter = 0
 
-  const hostOn = (): RuntimeHost => {
+  const hostOn = async (): Promise<RuntimeHost> => {
     const issued = new FakeProviderSessions()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -218,7 +218,7 @@ describe('§2–§4 · on a host', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-usage-host-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -227,7 +227,7 @@ describe('§2–§4 · on a host', () => {
     handles = []
     clock = Date.UTC(2026, 9, 5, 2, 11)
     writes = 0
-    host = hostOn()
+    host = await hostOn()
   })
 
   afterEach(async () => {
@@ -264,7 +264,7 @@ describe('§2–§4 · on a host', () => {
 
       // ⚑ The restart: a new host over the same data folder. The reading is there with its moment,
       // and marked: no conversation of this run has said whose sign-in it is yet (§6).
-      const restarted = hostOn()
+      const restarted = await hostOn()
       try {
         expect(restarted.providerUsage()).toEqual({
           claude: [
@@ -307,7 +307,7 @@ describe('§2–§4 · on a host', () => {
       ])
       expect(kept()).toEqual(stored)
       await host.closeAll()
-      const restarted = hostOn()
+      const restarted = await hostOn()
       try {
         expect(restarted.providerUsage().codex).toEqual(
           stored.codex.map((one, i) => ({
@@ -480,7 +480,7 @@ describe('§2–§4 · on a host', () => {
       expect(await host.readLimitsForWindow()).toEqual(walk)
       expect(errors()).toEqual(raw)
       await host.closeAll()
-      const restarted = hostOn()
+      const restarted = await hostOn()
       try {
         const [retained] = providerConditions(restarted.limitsForAPerson().rows, clock)
         expect(retained).toEqual(current)
@@ -634,7 +634,7 @@ describe('§2–§4 · on a host', () => {
       expect(keptSeen().claude.map((one) => one.window)).toEqual(['five_hour', 'seven_day'])
 
       await host.closeAll()
-      const restarted = hostOn()
+      const restarted = await hostOn()
       try {
         expect(restarted.usageWindowsSeen().claude).toEqual([
           { window: 'five_hour', first, last: clock },
@@ -722,7 +722,7 @@ describe('§2–§4 · on a host', () => {
     const restart = async (): Promise<void> => {
       await host.closeAll()
       clock += 25 * 60_000
-      host = hostOn()
+      host = await hostOn()
     }
 
     it('🔴 kept across a restart, it is shown with its moment and raises no warning', async () => {

@@ -97,10 +97,10 @@ describe('332 · the row that says how the conversation opened', () => {
   /** Held across `build()` calls, so a session survives a host that is torn down and rebuilt. */
   let runtimes: Map<Provider, FakeRuntime>
 
-  function build(over: { now?: () => number } = {}): RuntimeHost {
+  async function build(over: { now?: () => number } = {}): Promise<RuntimeHost> {
     let counter = 0
     const store = createSessionStore(db)
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       ...(over.now === undefined ? {} : { now: over.now }),
       store: {
         ...store,
@@ -143,7 +143,7 @@ describe('332 · the row that says how the conversation opened', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-memory-loaded-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -151,7 +151,7 @@ describe('332 · the row that says how the conversation opened', () => {
     stamps = []
     runtimes = new Map()
     launchFact = LAUNCH
-    host = build()
+    host = await build()
     sink = new RecordingSink()
   })
 
@@ -208,7 +208,7 @@ describe('332 · the row that says how the conversation opened', () => {
    */
   it("🔴 604 · `lookedAt` is the READER's clock and `at` is the LEDGER's — never the same number", async () => {
     await host.closeAll()
-    host = build({ now: () => PUBLISHED_AT })
+    host = await build({ now: () => PUBLISHED_AT })
     launchFact = { ...LAUNCH, lookedAt: LOOKED_AT }
 
     const created = await host.createSession({ provider: 'claude' }, sink)
@@ -231,7 +231,7 @@ describe('332 · the row that says how the conversation opened', () => {
 
   it('⚠️ …and nothing downstream INVENTS one when the reader took none', async () => {
     await host.closeAll()
-    host = build({ now: () => PUBLISHED_AT })
+    host = await build({ now: () => PUBLISHED_AT })
     launchFact = LAUNCH
 
     await host.createSession({ provider: 'claude' }, sink)

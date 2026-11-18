@@ -48,17 +48,17 @@ describe('the setup steps name the Claude Code BroBot found', () => {
   let db: AppDatabase
   let host: RuntimeHost
 
-  const hostWith = (
+  const hostWith = async (
     claudeProgramFound?: () => string | null,
     login?: { renew: () => Promise<ClaudeLoginRenewal>; refused: boolean },
-  ): RuntimeHost => {
+  ): Promise<RuntimeHost> => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-setup-command-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     let made = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -126,7 +126,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  it('keeps a fictional program receiver and reads its current path only when setup asks', () => {
+  it('keeps a fictional program receiver and reads its current path only when setup asks', async () => {
     const failure = new Error('Fictional program lookup failed')
     const program = {
       path: null as string | null,
@@ -137,7 +137,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
       }),
     }
     const f = programPaths(program)
-    host = hostWith(f.paths.claude)
+    host = await hostWith(f.paths.claude)
     expect(program.installedPath).not.toHaveBeenCalled()
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
     program.path = '/fictional/tools/fern'
@@ -150,22 +150,22 @@ describe('the setup steps name the Claude Code BroBot found', () => {
     expect(f.unread).not.toHaveBeenCalled()
   })
 
-  it.each([undefined, {}])('keeps an absent installed-path service optional (%j)', (program) => {
+  it.each([undefined, {}])('keeps an absent installed-path service optional (%j)', async (program) => {
     const f = programPaths(program)
     expect(f.paths.claude).toBeUndefined()
     expect(f.paths.codex).toBeUndefined()
-    host = hostWith(f.paths.claude)
+    host = await hostWith(f.paths.claude)
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
     expect(host.providerSetup().codex).toBeNull()
     expect(f.unread).not.toHaveBeenCalled()
   })
 
-  it('🔴 the program found, by its full path, as this computer’s shell runs it', () => {
+  it('🔴 the program found, by its full path, as this computer’s shell runs it', async () => {
     const program =
       process.platform === 'win32'
         ? 'C:\\Users\\Jo Example\\.local\\bin\\claude.exe'
         : '/Users/some one/.local/bin/claude'
-    host = hostWith(() => program)
+    host = await hostWith(() => program)
     expect(host.providerSetup().claude).toMatchObject({
       signInCommand: claudeCommandIn(program, process.platform),
       shell: process.platform === 'win32' ? 'PowerShell' : 'Terminal',
@@ -174,19 +174,19 @@ describe('the setup steps name the Claude Code BroBot found', () => {
   })
 
   it('⚑ none found, or nobody asked: `claude`, as the installer’s own steps say', async () => {
-    host = hostWith(() => null)
+    host = await hostWith(() => null)
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
     await host.closeAll()
     db.close()
     rmSync(userData, { recursive: true, force: true })
-    host = hostWith()
+    host = await hostWith()
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
   })
 
   it('🔴 a start whose login could not be renewed says to run the program found', async () => {
     const program = '/Users/some one/.local/bin/claude'
     let asked = 0
-    host = hostWith(
+    host = await hostWith(
       () => {
         asked += 1
         return program
@@ -201,7 +201,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
 
   it('⚑ a start on a login that is fine does not look for the program', async () => {
     let asked = 0
-    host = hostWith(
+    host = await hostWith(
       () => {
         asked += 1
         return '/x/claude'
@@ -212,9 +212,9 @@ describe('the setup steps name the Claude Code BroBot found', () => {
     expect(asked).toBe(0)
   })
 
-  it('⚑ the program is looked for when asked, so one installed meanwhile is named', () => {
+  it('⚑ the program is looked for when asked, so one installed meanwhile is named', async () => {
     let found: string | null = null
-    host = hostWith(() => found)
+    host = await hostWith(() => found)
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
     found = '/Users/someone/.local/bin/claude'
     expect(host.providerSetup().claude?.signInCommand).toContain(found)

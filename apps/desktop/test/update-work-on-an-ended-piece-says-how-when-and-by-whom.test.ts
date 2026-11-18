@@ -183,8 +183,8 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -200,7 +200,7 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f059-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-f059-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -210,7 +210,7 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })

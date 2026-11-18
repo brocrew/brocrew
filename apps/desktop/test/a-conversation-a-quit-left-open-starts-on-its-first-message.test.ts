@@ -207,8 +207,8 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
   const tick = (): number => clock++
 
   let holdReaderClose: (() => Promise<void>) | undefined
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       memoryKnowledge:
         holdReaderClose === undefined
@@ -236,7 +236,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-701-'))
     root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-701-root-')))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -250,7 +250,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     handed = []
     issued = new FakeProviderSessions()
     announced = []
-    host = buildHost()
+    host = await buildHost()
     win = new AWindow(host)
     windows = [win]
   })
@@ -268,7 +268,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
       release = resolve
     })
     holdReaderClose = () => held
-    host = buildHost()
+    host = await buildHost()
     const created = await host.createSession({ provider: 'claude', cwd: root }, win.sink)
     const kept = vi.spyOn(ledger, 'closedByTheQuit')
     const closing = host.closeAll()
@@ -297,7 +297,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     await host.closeAll()
     for (const stop of stops.splice(0)) stop()
     ledger = createLedger(db, tick)
-    host = buildHost()
+    host = await buildHost()
     win = new AWindow(host)
     windows = [win]
     return launched.length

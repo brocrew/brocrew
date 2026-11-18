@@ -39,8 +39,8 @@ describe('D-017 · one list, newest activity first, wherever it is read', () => 
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -55,7 +55,7 @@ describe('D-017 · one list, newest activity first, wherever it is read', () => 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-onelist-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-onelist-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -67,7 +67,7 @@ describe('D-017 · one list, newest activity first, wherever it is read', () => 
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

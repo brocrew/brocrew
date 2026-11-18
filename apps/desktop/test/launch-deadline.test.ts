@@ -200,13 +200,13 @@ class StallingRuntime implements AgentRuntime {
 }
 
 /** A host over no ledger whose only provider is `runtime`, launching into `userData`. */
-function aLaunchHost(
+async function aLaunchHost(
   userData: string,
   runtime: AgentRuntime,
   launchTimeoutMs: number,
-): RuntimeHost {
+): Promise<RuntimeHost> {
   let counter = 0
-  return new RuntimeHost(fixtureHostDeps({
+  return await RuntimeHost.create(fixtureHostDeps({
     store: NULL_SESSION_STORE,
     ...neutralHostDeps(() => userData),
     createRuntime: () => runtime,
@@ -245,7 +245,7 @@ describe('a launch that cannot complete (102)', () => {
 
   // Short, so the wedge is reproduced rather than waited out. The value under test is the
   // BEHAVIOUR at expiry; the fifteen seconds the app ships is argued from the latency probe.
-  const buildHost = (runtime: AgentRuntime): RuntimeHost => aLaunchHost(userData, runtime, 40)
+  const buildHost = async (runtime: AgentRuntime): Promise<RuntimeHost> => await aLaunchHost(userData, runtime, 40)
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-launch-'))
@@ -262,7 +262,7 @@ describe('a launch that cannot complete (102)', () => {
     async (ending) => {
       const exit = new FakeProcessExit()
       const runtime = new StallingRuntime('arrives-anyway', undefined, exit)
-      const host = aLaunchHost(userData, runtime, 80)
+      const host = await aLaunchHost(userData, runtime, 80)
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const launching = host.createSession({ provider: 'codex', launchKey: 'progress' }, sink)
       const failure = launching.catch((error: unknown) => error)
@@ -314,7 +314,7 @@ describe('a launch that cannot complete (102)', () => {
 
   it('ends by itself, saying what it waited for and how long — with no id in the sentence', async () => {
     const runtime = new StallingRuntime('tears-down')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const failure = await host.createSession({ provider: 'codex' }, sink).catch((e: Error) => e)
 
@@ -338,7 +338,7 @@ describe('a launch that cannot complete (102)', () => {
 
   it('…while an ordinary launch, on the same bound, still opens', async () => {
     // The pair. Without it the test above passes against a host that cannot start anything.
-    const host = buildHost(new FakeRuntime('codex'))
+    const host = await buildHost(new FakeRuntime('codex'))
 
     const created = await host.createSession({ provider: 'codex' }, sink)
 
@@ -352,7 +352,7 @@ describe('a launch that cannot complete (102)', () => {
     // the LAUNCH is handed its own aftermath, so `reserve` keeps refusing until the process is
     // really down. Without it the retry lands while the first provider is still alive.
     const runtime = new StallingRuntime('slow-to-die')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     await host.createSession({ provider: 'codex' }, sink).catch(() => undefined)
     await waitFor(() => runtime.aborted, 'the launch to be aborted')
@@ -376,7 +376,7 @@ describe('a launch that cannot complete (102)', () => {
     // answers one millisecond late hands back a live provider nobody is awaiting. Nothing else in
     // this app would ever close it: the caller has already been told the launch failed.
     const runtime = new StallingRuntime('arrives-anyway')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const failure = await host.createSession({ provider: 'codex' }, sink).catch((e: Error) => e)
     expect((failure as Error).message).toContain('BroCrew observed no further launch progress')
@@ -403,7 +403,7 @@ describe('a launch that cannot complete (102)', () => {
   it('233 · keeps owning the late provider against its PROCESS, not against its close()', async () => {
     const exit = new FakeProcessExit()
     const runtime = new StallingRuntime('arrives-anyway', undefined, exit)
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const failure = await host.createSession({ provider: 'codex' }, sink).catch((e: Error) => e)
     expect((failure as Error).message).toContain('BroCrew observed no further launch progress')
@@ -428,7 +428,7 @@ describe('a launch that cannot complete (102)', () => {
     // that was given up on must not appear there, or the rail offers a conversation with nothing
     // behind it.
     const runtime = new StallingRuntime('tears-down')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     await host.createSession({ provider: 'codex' }, sink).catch(() => undefined)
 
@@ -444,7 +444,7 @@ describe('cancelling a launch (102)', () => {
   let sink: RecordingSink
 
   // Long enough that nothing here can be the deadline firing: every ending below is a Cancel.
-  const buildHost = (runtime: AgentRuntime): RuntimeHost => aLaunchHost(userData, runtime, 30_000)
+  const buildHost = async (runtime: AgentRuntime): Promise<RuntimeHost> => await aLaunchHost(userData, runtime, 30_000)
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-cancel-'))
@@ -464,7 +464,7 @@ describe('cancelling a launch (102)', () => {
     // the host tests call `host.createSession` directly and the store tests use a fake bridge.
     // Nothing crossed the line, so nothing saw the line drop something.
     const runtime = new StallingRuntime('tears-down')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const launching = executeRuntimeCommand(host, sink, {
       kind: 'createSession',
@@ -485,7 +485,7 @@ describe('cancelling a launch (102)', () => {
 
   it('releases the slot AND confirms the provider stopped', async () => {
     const runtime = new StallingRuntime('tears-down')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const launching = host.createSession({ provider: 'codex', launchKey: 'k1' }, sink)
     const failure = launching.catch((e: Error) => e)
@@ -515,7 +515,7 @@ describe('cancelling a launch (102)', () => {
     const runtime = new StallingRuntime('tears-down')
     const real = new FakeRuntime('codex')
     let useReal = false
-    const host = buildHost({
+    const host = await buildHost({
       provider: 'codex',
       listModels: (context) => real.listModels(context),
       start: (options) => (useReal ? real.start(options) : runtime.start(options)),
@@ -543,7 +543,7 @@ describe('cancelling a launch (102)', () => {
     // being refused for exactly as long as we do not know.
     const closing = deferred()
     const runtime = new StallingRuntime('arrives-anyway', closing.promise)
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const launching = host.createSession({ provider: 'codex', launchKey: 'k1' }, sink)
     const failure = launching.catch((e: Error) => e)
@@ -568,7 +568,7 @@ describe('cancelling a launch (102)', () => {
 
   it("will not let one window cancel another window's launch", async () => {
     const runtime = new StallingRuntime('tears-down')
-    const host = buildHost(runtime)
+    const host = await buildHost(runtime)
 
     const launching = host.createSession({ provider: 'codex', launchKey: 'k1' }, sink)
     const failure = launching.catch((e: Error) => e)
@@ -588,7 +588,7 @@ describe('cancelling a launch (102)', () => {
   it('says there was nothing to cancel, and leaves a session that already opened alone', async () => {
     // The race a press cannot avoid: the launch completes between the click and the command. A
     // cancel that reached into a LIVE session would end a conversation the user is now looking at.
-    const host = buildHost(new FakeRuntime('codex'))
+    const host = await buildHost(new FakeRuntime('codex'))
 
     const created = await host.createSession({ provider: 'codex', launchKey: 'k1' }, sink)
 

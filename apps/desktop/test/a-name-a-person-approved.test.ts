@@ -38,8 +38,8 @@ describe('639 · a name a person creates, and what creating it writes', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -51,7 +51,7 @@ describe('639 · a name a person creates, and what creating it writes', () => {
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-639-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -59,7 +59,7 @@ describe('639 · a name a person creates, and what creating it writes', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {

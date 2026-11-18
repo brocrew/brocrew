@@ -75,8 +75,8 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
   /** Every live handle, so a test can make the provider do something to a session it is running. */
   let handles: { simulateConversationReset(sessionId?: string): void; ref: SessionRef }[]
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
-    return new RuntimeHost(fixtureHostDeps({
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (which) => {
@@ -149,7 +149,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
   }
 
   it('⛔ a resume after a `/clear` reopens the POST-reset conversation, with the turns typed into it', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'claude' }, sink)
     await waitFor(() => handles.length === 1, 'the session to be running')
@@ -184,7 +184,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
     // Quit and relaunch: a brand-new host, a brand-new runtime object, the provider's own record
     // intact.
     handles = []
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
 
     // ⛔ **The claim.** It reopened the post-reset conversation…
@@ -209,7 +209,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
    * flow with no reset in it, and the ref must not move at all.
    */
   it('…while an ordinary session’s ref does not move across the same flow', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'claude' }, sink)
     await waitFor(() => handles.length === 1, 'the session to be running')
@@ -222,7 +222,7 @@ describe('a conversation reset moves what a resume reopens (199)', () => {
     expect(refOf(created.sessionId)).toEqual(first)
 
     handles = []
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     await relaunched.resumeSession(created.sessionId, new NullSink())
     expect(handles[0]?.ref.sessionId).toBe(first.sessionId)
     await relaunched.closeAll()

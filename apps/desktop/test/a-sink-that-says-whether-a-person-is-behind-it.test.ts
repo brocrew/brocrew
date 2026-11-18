@@ -128,8 +128,8 @@ describe('349 · a sink that says whether a person is behind it', () => {
   let anAgentsSink: Surface
   let counter: number
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -154,14 +154,14 @@ describe('349 · a sink that says whether a person is behind it', () => {
       }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-person-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     runtimes = new Map()
     store = createSessionStore(db)
     counter = 0
-    host = buildHost()
+    host = await buildHost()
     aWindow = new Surface('webContents:1', true)
     anotherWindow = new Surface('webContents:2', true)
     anAgentsSink = new Surface('mcp:planner', false)
@@ -521,7 +521,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
         'the commanded turn to land in the ledger',
       )
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       const resumed = await host.resumeSession(sessionId, aWindow)
       expect(resumed.hasACommander).toBe(false)
       // ⚑ …and it is a person's conversation in the other sense too, which is what makes the line

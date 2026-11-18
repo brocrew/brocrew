@@ -103,8 +103,8 @@ describe('an answer a quit cannot lose', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -120,7 +120,7 @@ describe('an answer a quit cannot lose', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-answer-quit-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-answer-quit-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -133,7 +133,7 @@ describe('an answer a quit cannot lose', () => {
     handed = []
     issued = new FakeProviderSessions()
     CountingRuntime.failTheNextResume = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -301,7 +301,7 @@ describe('an answer a quit cannot lose', () => {
         answer: 'left',
       })
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(asker, stranger)
       await waitFor(
         () =>

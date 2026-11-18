@@ -34,8 +34,8 @@ describe('an answer to an asker the quit left open really starts it', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
@@ -50,7 +50,7 @@ describe('an answer to an asker the quit left open really starts it', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-quit-asker-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-quit-asker-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -60,7 +60,7 @@ describe('an answer to an asker the quit left open really starts it', () => {
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -114,7 +114,7 @@ describe('an answer to an asker the quit left open really starts it', () => {
     // The quit, then the next launch with its own store object.
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
 
     expect(host.sessionIds).not.toContain(ada)
     expect(host.sessionIds).not.toContain(bo)

@@ -136,8 +136,8 @@ describe('340 · a session an agent may drive and may not decide for', () => {
   let two: RecordingSink
   let counter: number
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -156,7 +156,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-commanded-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -164,7 +164,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
     handles.clear()
     store = createSessionStore(db)
     counter = 0
-    host = buildHost()
+    host = await buildHost()
     one = new RecordingSink('webContents:1', true)
     two = new RecordingSink('webContents:2', true)
   })
@@ -652,7 +652,7 @@ describe('340 · a session an agent may drive and may not decide for', () => {
 
       // ⛔ **What a restart is, from this host's point of view**: the ledger survives and the slots
       // do not. `commandedBy` lives on a slot and `db/` has never held an owner of any kind.
-      const afterRestart = buildHost()
+      const afterRestart = await buildHost()
       try {
         expect(afterRestart.sessionIds).toEqual([])
         expect(afterRestart.unclaimedSessions()).toEqual([])

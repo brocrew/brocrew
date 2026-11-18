@@ -262,7 +262,7 @@ class ScriptedCodex implements CodexTransport {
   exited: Promise<void> | undefined
 }
 
-type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
+type HostOptions = Parameters<typeof RuntimeHost.create>[0]
 type Reader = NonNullable<HostOptions['readInstructions']>
 
 /** A lead that does not open with this conversation's line — the D-039 file's reader. */
@@ -320,7 +320,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
    */
   type LeadsAnswer = 'at-once' | 'never' | 'fails' | { readonly afterMs: number }
 
-  const anApp = (reader?: Reader, leads?: LeadsAnswer): App => {
+  const anApp = async (reader?: Reader, leads?: LeadsAnswer): Promise<App> => {
     const userData = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-'))
     const root = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-root-'))
     const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -350,7 +350,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
         profileFile: read.profileFile,
       }
     }
-    const host = new RuntimeHost(fixtureHostDeps({
+    const host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -473,7 +473,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   // ── §1 ───────────────────────────────────────────────────────────────────
 
   it('🔴 §1 · ⛔ after a reopen that owed only what changed, a turn this app failed owes the WHOLE again and its row says whole — ⚑ the reopen’s own first message said what-changed', async () => {
-    const app = anApp()
+    const app = await anApp()
     const c1 = await aCodexConversation(app)
     await saying(app, c1, 'one')
     // ⚑ A second conversation of the same profile: c1's next launch lists it, so c1's
@@ -501,7 +501,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   // ── §2 ───────────────────────────────────────────────────────────────────
 
   it('🔴 §2 · ⛔ a life whose only lead went with a turn this app failed leaves the thread holding none: the reopen sends the whole — ⚑ the same life with its turn completed does not', async () => {
-    const failing = anApp()
+    const failing = await anApp()
     const a = await aCodexConversation(failing)
     script.rejectTurnStarts = 1
     await saying(failing, a, 'hello')
@@ -523,7 +523,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(againA?.event.lead).toEqual({ is: 'whole', chars: blockA.length })
 
     // ⚑ The control, one fact over: the turn completed, so the thread holds the lead.
-    const completing = anApp()
+    const completing = await anApp()
     const b = await aCodexConversation(completing)
     await saying(completing, b, 'hello')
     expect(turnRows(completing, b)).toMatchObject([{ type: 'turn', state: 'completed' }])
@@ -536,7 +536,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   })
 
   it('🔴 §2 · ⛔ a life whose history a /compact rewrote leaves the thread holding none: the reopen sends the whole — ⚑ the same life with no compaction does not', async () => {
-    const compacted = anApp()
+    const compacted = await anApp()
     const a = await aCodexConversation(compacted)
     await saying(compacted, a, 'hello')
     await saying(compacted, a, '/compact')
@@ -552,7 +552,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(againA?.event.lead).toEqual({ is: 'whole', chars: blockA.length })
 
     // ⚑ The control: the same life, no compaction.
-    const kept = anApp()
+    const kept = await anApp()
     const b = await aCodexConversation(kept)
     await saying(kept, b, 'hello')
     expect(ledger(kept, b).some((event) => event.type === 'compaction')).toBe(false)
@@ -567,7 +567,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   // ── §3 ───────────────────────────────────────────────────────────────────
 
   it('§3 · ⛔ a lead that does not open with this conversation’s line is not recorded as one — ⚑ the product’s own lead is, with its length', async () => {
-    const owing = anApp(owesALead)
+    const owing = await anApp(owesALead)
     const a = await aCodexConversation(owing)
     await saying(owing, a, 'hello')
     const [row] = messagesAfter(owing, a, -1)
@@ -577,7 +577,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(row?.event.lead).toBeUndefined()
 
     // ⚑ The control: the product's own reader. Its lead is recorded, whole, at its length.
-    const product = anApp()
+    const product = await anApp()
     const b = await aCodexConversation(product)
     await saying(product, b, 'hello')
     const [own] = messagesAfter(product, b, -1)
@@ -589,7 +589,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   it.each(['BroBot', 'BroCrew'] as const)(
     'reads a stored %s whole lead through the store, message view and reopen',
     async (name) => {
-      const app = anApp()
+      const app = await anApp()
       const id = await aCodexConversation(app)
       const launch = newestLaunch(app, id)
       const composed = launch.event.given?.thisConversation
@@ -645,7 +645,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   it.each(['BroBot', 'BroCrew'] as const)(
     'retains a stored %s changed lead beside the earlier whole lead',
     async (name) => {
-      const app = anApp()
+      const app = await anApp()
       const id = await aCodexConversation(app)
       const given = newestLaunch(app, id).event.given
       const composed = given?.thisConversation
@@ -730,7 +730,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   it.each(['BroBot', 'BroCrew'] as const)(
     'recognizes a stored %s whole lead without lead metadata',
     async (name) => {
-      const app = anApp()
+      const app = await anApp()
       const id = await aCodexConversation(app)
       const composed = newestLaunch(app, id).event.given?.thisConversation
       if (composed === undefined || composed === null) throw new Error('no recorded composition')
@@ -762,7 +762,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   it.each(['Broom', 'BroCrewX'])(
     'does not treat the unrelated %s prefix as a held lead, even with metadata',
     async (name) => {
-      const app = anApp()
+      const app = await anApp()
       const id = await aCodexConversation(app)
       const composed = newestLaunch(app, id).event.given?.thisConversation
       if (composed === undefined || composed === null) throw new Error('no recorded composition')
@@ -841,7 +841,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   it('the saved-methods index reaches the model on a start and a reopen, and its rows keep the same lines', async () => {
     // The app-server reflects each turn's input back, as it does, so its echo is recorded too.
     script.echoInput = true
-    const app = anApp(withSavedMethods)
+    const app = await anApp(withSavedMethods)
     const folder = join(app.userData, 'provider-homes', 'ali', 'runbooks')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'rotate.md'), '# A fictional method\n')
@@ -924,7 +924,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   }
 
   it('§5 · a leads read answered at once still owes only what changed', async () => {
-    const app = anApp(undefined, 'at-once')
+    const app = await anApp(undefined, 'at-once')
     const { c1, two } = await aReopenThatOwesWhatChanged(app)
     expect(leadsAsked).toContain(c1)
     expect(two?.event.lead?.is).toBe('what-changed')
@@ -932,7 +932,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   })
 
   it('§5 · a leads read that never answers does not hold the reopen: the whole text is owed', async () => {
-    const app = anApp(undefined, 'never')
+    const app = await anApp(undefined, 'never')
     const { c1, tookMs, two, block } = await aReopenThatOwesWhatChanged(app)
     expect(leadsAsked).toContain(c1)
     // The reopen waited out the grace (60 ms here), not the read.
@@ -942,7 +942,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   })
 
   it('§5 · a leads read that answers after its grace is dropped, and no later turn takes it', async () => {
-    const app = anApp(undefined, { afterMs: 300 })
+    const app = await anApp(undefined, { afterMs: 300 })
     const { c1, reopened, two, block } = await aReopenThatOwesWhatChanged(app)
     expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
     // The late answer arrives; the next message carries no lead at all.
@@ -955,14 +955,14 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   })
 
   it('§5 · a leads read that fails owes the whole text, as before', async () => {
-    const app = anApp(undefined, 'fails')
+    const app = await anApp(undefined, 'fails')
     const { two, block } = await aReopenThatOwesWhatChanged(app)
     expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
   })
 
   it('with saved methods and a leads read that never answers, the model gets the lines and its rows keep them', async () => {
     script.echoInput = true
-    const app = anApp(withSavedMethods, 'never')
+    const app = await anApp(withSavedMethods, 'never')
     const folder = join(app.userData, 'provider-homes', 'ali', 'runbooks')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'rotate.md'), '# A fictional method\n')

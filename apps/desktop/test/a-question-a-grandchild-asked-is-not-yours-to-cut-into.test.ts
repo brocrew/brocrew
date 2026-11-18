@@ -73,8 +73,8 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
   let chains: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -93,7 +93,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-grandchild-ask-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-grandchild-ask-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -105,7 +105,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
     handles = []
     chains = 0
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

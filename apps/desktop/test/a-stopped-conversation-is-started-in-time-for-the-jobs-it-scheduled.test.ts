@@ -323,7 +323,7 @@ interface ProviderControl {
   keys?: FakeKeys
 }
 
-type KeyDeps = NonNullable<ConstructorParameters<typeof RuntimeHost>[0]['apiKeys']>
+type KeyDeps = NonNullable<Parameters<typeof RuntimeHost.create>[0]['apiKeys']>
 const UNREADABLE_KEY = 'BroCrew can’t read the API key saved for Claude on this computer.'
 
 /** A saved key that cannot be read until it is saved again, and how often it was read. */
@@ -514,8 +514,8 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
    * A host over the shared database and the shared file of attempts. `listening` is what main
    * hands every window: without it the host has nobody to tell, and arms nothing on its own.
    */
-  const buildHost = (idleStopAfterMs: number, listening = true): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (idleStopAfterMs: number, listening = true): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -555,7 +555,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-wakeup-host-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-wakeup-host-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -573,7 +573,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = buildHost(IDLE)
+    host = await buildHost(IDLE)
     window = new RecordingSink('webContents:1')
   })
 
@@ -701,9 +701,9 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     return made
   }
   /** The app starts again at this moment: a new host over the same database. */
-  const restartsAt = (moment: number, listening = true): RuntimeHost => {
+  const restartsAt = async (moment: number, listening = true): Promise<RuntimeHost> => {
     clock = moment
-    host = buildHost(IDLE, listening)
+    host = await buildHost(IDLE, listening)
     return host
   }
   const DUE_WHILE_STOPPED =
@@ -748,14 +748,14 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handles.length
 
     // The control: the same ledger, a host nobody listens to — it arms nothing.
-    const quiet = restartsAt(local(9, 28, 12, 0), false)
+    const quiet = await restartsAt(local(9, 28, 12, 0), false)
     expect(wakeUpsOf(quiet).size).toBe(0)
     expect(stateOf(quiet, a)).toEqual({ is: 'idle' })
     expect(handles.length).toBe(before)
     await quiet.closeAll()
 
     // The same ledger, a host that is listened to.
-    const listening = restartsAt(local(9, 28, 12, 0))
+    const listening = await restartsAt(local(9, 28, 12, 0))
     expect([...wakeUpsOf(listening).keys()]).toEqual([a])
     const wake = wakeUpsOf(listening).get(a)
     if (wake === undefined) throw new Error('A holds no wake-up')
@@ -805,7 +805,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
 
     // A's 14:45 has passed; E's 16:15 has not.
-    restartsAt(local(9, 28, 15, 0))
+    await restartsAt(local(9, 28, 15, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started')
 
     // A was told once, held in its ledger, in words that claim only what is known.
@@ -847,7 +847,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     expect(ended.changes).toBeGreaterThan(0)
     const before = handlesOf(a).length
 
-    restartsAt(local(9, 28, 15, 0))
+    await restartsAt(local(9, 28, 15, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started')
     expect(heldNotices(a)).toHaveLength(1)
     expect(heldNotices(a)[0]?.text).toBe(theHeldNotice(DUE))
@@ -858,7 +858,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
 
-    restartsAt(local(9, 28, 15, 0))
+    await restartsAt(local(9, 28, 15, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started')
     await waitFor(
       () => ledger(a).some((event) => event.type === 'user_turn'),
@@ -872,7 +872,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // The app starts again ten minutes on: the same job, the same passed minute — nothing is told
     // again, and nothing is started again.
-    restartsAt(local(9, 28, 15, 10))
+    await restartsAt(local(9, 28, 15, 10))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -882,7 +882,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     // ⚑ The control: without what was kept, the same launch starts it again — so the kept attempts
     // are what held it back.
     scheduleAttemptsIn(db).write({ conversations: {} })
-    restartsAt(local(9, 28, 15, 20))
+    await restartsAt(local(9, 28, 15, 20))
     await waitFor(() => handlesOf(a).length === before + 2, 'A to be started without the file')
   })
 
@@ -895,7 +895,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   }
   /** A person starts it, its provider lists no job, and the app is quit with it still up. */
   const aLifeThatListsNothingAt = async (id: string, moment: number): Promise<void> => {
-    restartsAt(moment)
+    await restartsAt(moment)
     await settle()
     await host.startAndSend(id, 'hello', window)
     await settle()
@@ -904,7 +904,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   }
   /** The same, but the conversation stops with the app still up: its jobs are planned then. */
   const aLifeThatStopsAt = async (id: string, moment: number): Promise<void> => {
-    restartsAt(moment)
+    await restartsAt(moment)
     await settle()
     await host.startAndSend(id, 'hello', window)
     await settle()
@@ -950,13 +950,13 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     await aLifeThatListsNothingAt(a, local(9, 28, 12, 0))
 
     // ⚑ A launch plans only for a conversation whose newest level holds a job: nothing yet.
-    restartsAt(local(10, 1, 12, 0))
+    await restartsAt(local(10, 1, 12, 0))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(noticesIn(a)).toEqual([])
     await host.closeAll()
 
-    restartsAt(local(10, 1, 12, 5))
+    await restartsAt(local(10, 1, 12, 5))
     await settle()
     await host.startAndSend(a, 'hello', window)
     await settle()
@@ -987,7 +987,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
 
-    restartsAt(LATE)
+    await restartsAt(LATE)
     // The wake-up's own look at the plan passes; the look made as the start begins finds none.
     const planning = host as unknown as { planItsWake: (id: string, now: number) => unknown }
     const really = planning.planItsWake.bind(host)
@@ -1017,7 +1017,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const lists_ = vi.spyOn(store, 'newestScheduleLevels')
     const lastStatus = vi.spyOn(store, 'lastStatusAt')
     const began = performance.now()
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     const tookMs = performance.now() - began
     await settle()
     expect(lists_).toHaveBeenCalledTimes(1)
@@ -1035,7 +1035,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const [a] = await aFirstLife(async ([first]) => lists(first!, NIGHTLY), 'agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started, once')
     await settle()
     // Told it cannot be timed, its agent makes it again: a call this app sees, so its time is known.
@@ -1060,7 +1060,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     )
     if (a === undefined || b === undefined || c === undefined) throw new Error('three were opened')
     const handlesBefore = handles.length
-    restartsAt(local(9, 28, 14, 40))
+    await restartsAt(local(9, 28, 14, 40))
     // A and B are due at once; C, at its job's lead.
     await waitFor(() => handles.length === handlesBefore + 1, 'the first start at once')
     clock = DUE - LEAD
@@ -1078,7 +1078,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const send = vi
       .spyOn(FakeSessionHandle.prototype, 'send')
       .mockRejectedValueOnce(new Error('the provider went away'))
-    restartsAt(local(9, 28, 15, 0))
+    await restartsAt(local(9, 28, 15, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started')
     await settle()
     const told = (): boolean =>
@@ -1108,7 +1108,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // A start that fails: what was kept is put back, so the start is asked for again.
     control.failResume = true
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => wakeUpsOf(host).get(a)?.failed === 1, 'the start to fail')
     expect(attemptedIn()).toBe(false)
 
@@ -1124,7 +1124,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     expect(attemptedIn()).toBe(true)
     // …so a host that starts meanwhile, from the file, makes no second start.
     const first = host
-    restartsAt(clock + 1_000)
+    await restartsAt(clock + 1_000)
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     control.holdResume = undefined
@@ -1154,7 +1154,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     control.holdResume = new Promise<void>((resolve) => {
       release = resolve
     })
-    restartsAt(LATE)
+    await restartsAt(LATE)
     // The last look before the start is made a minute on: LATER's start has come due meanwhile.
     const looking = host as unknown as { judgeItsWakeUpAgain(id: string): boolean }
     const look = looking.judgeItsWakeUpAgain.bind(host)
@@ -1174,7 +1174,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     // starts nothing for either.
     await host.close(a, THE_APP_ITSELF)
     await host.closeAll()
-    restartsAt(local(9, 28, 14, 45, 40))
+    await restartsAt(local(9, 28, 14, 45, 40))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -1190,7 +1190,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const [a] = await aFirstLife(async ([first]) => makes(first!, ONE_SHOT_A, LATER), 'agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
-    restartsAt(LATE)
+    await restartsAt(LATE)
     const looking = host as unknown as { judgeItsWakeUpAgain(id: string): boolean }
     const look = looking.judgeItsWakeUpAgain.bind(host)
     vi.spyOn(looking, 'judgeItsWakeUpAgain').mockImplementation((id) => {
@@ -1209,7 +1209,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
     control.failResume = true
     control.diskFillsOnResume = true
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => wakeUpsOf(host).get(a)?.failed === 1, 'the start to fail')
     expect(warnSpy.mock.calls.some(([line]) => String(line).includes('stays kept as made'))).toBe(
       true,
@@ -1228,7 +1228,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     control.diskFillsOnResume = false
     control.attemptsCannotBeKept = false
     await host.closeAll()
-    restartsAt(LATE + 5_000)
+    await restartsAt(LATE + 5_000)
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before)
@@ -1240,7 +1240,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
     const keys = fakeKeys()
     control.keys = keys
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(
       () => wakeUpsOf(host).get(a)?.waitingForItsKey === 'claude',
       'A to wait for its key',
@@ -1256,7 +1256,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     await host.closeAll()
     // A new process knows nothing of the read before it.
     keys.knownUnreadable = false
-    restartsAt(LATE + 1_000)
+    await restartsAt(LATE + 1_000)
     await waitFor(() => wakeUpsOf(host).get(a)?.waitingForItsKey === 'claude', 'A to wait again')
     expect(keys.reads).toBe(2)
     expect(wakeUpsOf(host).get(a)?.timer).toBeNull()
@@ -1278,7 +1278,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const keys = fakeKeys()
     control.keys = keys
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(
       () => wakeUpsOf(host).get(a)?.waitingForItsKey === 'claude',
       'A to wait for its key',
@@ -1294,7 +1294,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const [f] = await aFirstLife(async ([first]) => makes(first!, NIGHTLY), 'agent-f')
     if (f === undefined) throw new Error('a conversation was opened')
     // Started for its run…
-    restartsAt(local(9, 29, 2, 59, 30))
+    await restartsAt(local(9, 29, 2, 59, 30))
     await waitFor(() => handlesOf(f).length === 2, 'F to be started for its run')
     await settle()
     // A second window has it open, read only; a third has something else open.
@@ -1343,7 +1343,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
   it('🔴 a window that moved from a stopped conversation to another is shown none of its later rows, while a window still on it is shown each, as its ledger holds it', async () => {
     const [f] = await aFirstLife(async ([first]) => makes(first!, NIGHTLY), 'agent-f')
     if (f === undefined) throw new Error('a conversation was opened')
-    restartsAt(local(9, 29, 2, 59, 30))
+    await restartsAt(local(9, 29, 2, 59, 30))
     await waitFor(() => handlesOf(f).length === 2, 'F to be started for its run')
     await settle()
     // Two windows have it open, read only. Then one moves to another conversation, and its store
@@ -1526,7 +1526,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     await settle()
     expect(wakeUpsOf(host).has(f)).toBe(false)
     await host.closeAll()
-    restartsAt(local(9, 28, 13, 0))
+    await restartsAt(local(9, 28, 13, 0))
     await settle()
     expect(wakeUpsOf(host).has(f)).toBe(false)
     expect(handlesOf(f)).toHaveLength(1)
@@ -1561,7 +1561,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     failing.mockRestore()
     await host.closeAll()
-    restartsAt(local(9, 28, 13, 0))
+    await restartsAt(local(9, 28, 13, 0))
     await settle()
     expect(wakeUpsOf(host).has(f)).toBe(false)
     expect(handlesOf(f)).toHaveLength(1)
@@ -1573,7 +1573,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     aLongStretchOfWork(a, local(9, 28, 11, 55))
     const before = handlesOf(a).length
 
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before)
@@ -1605,7 +1605,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const [a] = await aFirstLife(async ([first]) => makes(first!, ONE_SHOT_A), 'agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started once')
     await settle()
     // A long stretch of work, then its provider lists the job: the level is read, the making not.
@@ -1613,7 +1613,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     await lists(a, ONE_SHOT_A)
     await host.closeAll()
 
-    restartsAt(clock + 5_000)
+    await restartsAt(clock + 5_000)
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -1628,7 +1628,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
 
     control.attemptsCannotBeKept = true
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => wakeUpsOf(host).get(a)?.failed === 1, 'the start to be put off')
     expect(handlesOf(a)).toHaveLength(before)
     expect(warnSpy.mock.calls.some(([line]) => String(line).includes('cannot be kept'))).toBe(true)
@@ -1645,7 +1645,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
 
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     // ⛔ No time is shown that is not known.
     expect(stateOf(host, a)).toEqual({ is: 'scheduled', dueAt: null })
     expect(wakeUpsOf(host).get(a)?.startAt).toBeLessThanOrEqual(clock)
@@ -1658,7 +1658,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     await host.closeAll()
 
     // The next launch finds the same job, unchanged, and a start already made for it: none again.
-    restartsAt(local(9, 28, 12, 30))
+    await restartsAt(local(9, 28, 12, 30))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -1675,7 +1675,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined) throw new Error('a conversation was opened')
     const before = handlesOf(a).length
 
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started, once')
     await settle()
     // Its provider lists the same job in the new life: still no call seen, still no known time.
@@ -1690,7 +1690,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // …and a restart finds the same: nothing about the job changed, so nothing is started.
     await host.closeAll()
-    restartsAt(local(9, 28, 13, 0))
+    await restartsAt(local(9, 28, 13, 0))
     await settle()
     expect(wakeUpsOf(host).has(a)).toBe(false)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -1711,7 +1711,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
       'agent-c',
     )
     control.resumedAt = []
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => control.resumedAt.length === made.length, 'all three to be started')
     const [first, second, third] = control.resumedAt as [number, number, number]
     // ⚑ Each was due at once, so each waits out four pauses after the one before it ended — the
@@ -1750,7 +1750,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
 
     // Inside the lead: the start is owed at once.
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started for its job')
     // The provider says nothing; the life reads what its wake-up held.
     expect(stateOf(host, a)).toEqual({ is: 'scheduled', dueAt: DUE })
@@ -1803,7 +1803,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined || b === undefined) throw new Error('two conversations were opened')
     const before = { a: handlesOf(a).length, b: handlesOf(b).length }
 
-    restartsAt(LATE)
+    await restartsAt(LATE)
     await waitFor(
       () => handlesOf(a).length === before.a + 1 && handlesOf(b).length === before.b + 1,
       'both to be started for their jobs',
@@ -1832,7 +1832,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const before = handlesOf(a).length
 
     // A run passed while it was stopped: that is told, at once.
-    restartsAt(local(9, 29, 12, 0))
+    await restartsAt(local(9, 29, 12, 0))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started to be told')
     await settle()
     // ⚑ That start was made long before the next run, so it is not that run's: stopped now, it is
@@ -1874,7 +1874,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // Ten minutes after its minute, inside the half hour it may still run in: one start, to tell
     // it that a run may have been missed.
-    restartsAt(local(9, 29, 3, 10))
+    await restartsAt(local(9, 29, 3, 10))
     await waitFor(() => handlesOf(a).length === before + 1, 'A to be started to be told')
     await settle()
     // Its provider lists the job in that life, and the life stops: the start owed is the next
@@ -1886,7 +1886,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // …and the same at a restart, still inside that half hour.
     await host.closeAll()
-    restartsAt(local(9, 29, 3, 20))
+    await restartsAt(local(9, 29, 3, 20))
     await settle()
     expect(wakeUpsOf(host).get(a)?.startAt).toBe(local(9, 30, 3, 0) - LEAD)
     expect(handlesOf(a)).toHaveLength(before + 1)
@@ -1944,7 +1944,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     )
     // …and a restart finds the same.
     await host.closeAll()
-    restartsAt(local(9, 28, 13, 0))
+    await restartsAt(local(9, 28, 13, 0))
     await settle()
     expect(wakeUpsOf(host).has(f)).toBe(false)
     expect(handlesOf(f)).toHaveLength(1)
@@ -2019,7 +2019,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     const handlesBefore = handles.length
 
     // The job has passed, so a notice is held and the wake-up is due at once.
-    restartsAt(local(9, 28, 15, 0))
+    await restartsAt(local(9, 28, 15, 0))
     await waitFor(
       () => ledger(a).some((event) => event.type === 'message_unqueued'),
       "A's held words to be ended",
@@ -2062,7 +2062,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
     if (a === undefined || b === undefined) throw new Error('two conversations were opened')
 
     // Both armed at noon, neither started.
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     expect([...wakeUpsOf(host).keys()].sort()).toEqual([a, b].sort())
     expect(noticesIn(a)).toEqual([])
 
@@ -2127,7 +2127,7 @@ describe('D-029 · the host starts a stopped conversation in time for the jobs i
 
     // The machine cannot spawn a process; this morning's 03:00 has passed, so a start is owed.
     control.failResume = true
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     const wake = wakeUpsOf(host).get(a)
     if (wake === undefined) throw new Error('A holds no wake-up')
     expect(wake.startAt).toBeLessThanOrEqual(clock)

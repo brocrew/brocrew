@@ -21,13 +21,13 @@ const sink = {
   send() {},
   sendLiveness() {},
 }
-function hostFor(
+async function hostFor(
   f: ReturnType<typeof graphFixture>,
   graphs: TeamProfileGraphWindows,
   revision: () => string | null,
-  extra: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {},
+  extra: Partial<Parameters<typeof RuntimeHost.create>[0]> = {},
 ) {
-  return new RuntimeHost(fixtureHostDeps({
+  return await RuntimeHost.create(fixtureHostDeps({
     store: createSessionStore(f.db),
     teamProfileGraphs: graphs,
     teamProfileGraphRevision: revision,
@@ -56,7 +56,7 @@ it.each(['budget', 'worker', 'metadata'] as const)(
       read = vi.fn(async () => graphUnavailable(cause)),
       close = vi.fn(async () => {})
     const graphs = new TeamProfileGraphWindows(() => ({ read, close }))
-    const host = hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
+    const host = await hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
     try {
       expect(await host.teamProfileGraphForWindow({ operation: 'snapshot' }, sink)).toMatchObject({
         type: 'unavailable',
@@ -147,7 +147,7 @@ it('reads through the real graph worker with no main event fold and marks a conc
       failure,
     )
   })
-  const host = hostFor(f, graphs, () => String(stamp++), {
+  const host = await hostFor(f, graphs, () => String(stamp++), {
     store: { ...store, events: fold },
     afterFirstWindowLoad: new Promise<void>((r) => {
       releaseStartup = r
@@ -190,7 +190,7 @@ it('refuses agent, quit and unavailable-metadata reads while release still drain
     close = vi.fn(async () => {}),
     graphs = new TeamProfileGraphWindows(() => ({ read, close }))
   let revision: string | null = '0'
-  const host = hostFor(f, graphs, () => revision, { afterFirstWindowLoad: new Promise(() => {}) })
+  const host = await hostFor(f, graphs, () => revision, { afterFirstWindowLoad: new Promise(() => {}) })
   try {
     expect(
       await host.teamProfileGraphForWindow(
@@ -233,7 +233,7 @@ it('window closure cancels an in-flight reading through admission without consul
       finish(fictionalGraph(1).header)
     },
   }))
-  const host = hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
+  const host = await hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
   const delivery = {
     ...sink,
     get alive(): boolean {
@@ -256,7 +256,7 @@ it('refuses a native graph command from a destroyed sender before allocating its
   const read = vi.fn(async () => fictionalGraph(1).header)
   const start = vi.fn(() => ({ read, close: async () => {} }))
   const graphs = new TeamProfileGraphWindows(start)
-  const host = hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
+  const host = await hostFor(f, graphs, () => '0', { afterFirstWindowLoad: new Promise(() => {}) })
   const sinkFor = vi.fn(() => sink)
   let destroyed = true
   let invoke!: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown

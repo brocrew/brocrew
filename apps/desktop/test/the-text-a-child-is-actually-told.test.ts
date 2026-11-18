@@ -811,8 +811,8 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
   let window: Sink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ContextWatchingRuntime(provider, handed, issued),
@@ -849,7 +849,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-377-host-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-377-host-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -861,7 +861,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     handed = []
     seen = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -977,7 +977,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     expect(atLaunch.startedBy).not.toContain(pm)
 
     for (const built of hosts) await built.closeAll()
-    host = buildHost()
+    host = await buildHost()
     seen = []
     await host.resumeSession(child, new Sink('webContents:2'))
     const atResume = seen.at(-1) as InstructionContext
@@ -1029,7 +1029,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     expect(host.nameByItsWork(worker)).not.toBe(byThePieceItGaveFrom)
 
     for (const built of hosts) await built.closeAll()
-    host = buildHost()
+    host = await buildHost()
     seen = []
     await host.resumeSession(helper, new Sink('webContents:2'))
     const atResume = seen.at(-1) as InstructionContext

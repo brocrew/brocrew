@@ -96,8 +96,8 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -112,7 +112,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-named-piece-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-named-piece-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -123,7 +123,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })
@@ -620,7 +620,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
       // The quit, and the next launch: its own store object over the same database.
       await host.closeAll()
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       claimed.clear()
       await host.resumeSession(made.helper, window)
       // ⚑ The resume opened it in this window: it is held here already.

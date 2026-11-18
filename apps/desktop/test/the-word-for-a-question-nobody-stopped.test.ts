@@ -100,8 +100,8 @@ describe('397 · the word for a question nobody stopped', () => {
   const tick = (): number => clock++
 
   /** `396`'s builder — `over` is what makes a CRASH and an exclusion two different tests (§5). */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -117,7 +117,7 @@ describe('397 · the word for a question nobody stopped', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-word-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-word-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -128,7 +128,7 @@ describe('397 · the word for a question nobody stopped', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0
@@ -621,7 +621,7 @@ describe('397 · the word for a question nobody stopped', () => {
       await host.closeAll()
 
       const afterQuit = rowFor(worker, asked.id)
-      const next = buildHost()
+      const next = await buildHost()
       const rebuilt = rowFor(worker, asked.id)
       expect(rebuilt).toEqual(afterQuit)
       expect(rebuilt.state).toBe('interrupted')
@@ -644,7 +644,7 @@ describe('397 · the word for a question nobody stopped', () => {
       const asked = await childAsks(worker, workerHandle)
       expect(rowFor(worker, asked.id).state).toBe('open')
       const fresh = createSessionStore(db, tick)
-      buildHost(fresh)
+      await buildHost(fresh)
       expect(fresh.routedRequestsOf(worker).find((one) => one.requestId === asked.id)?.state).toBe(
         'stranded',
       )

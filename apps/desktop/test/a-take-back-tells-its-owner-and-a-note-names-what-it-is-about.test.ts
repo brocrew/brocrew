@@ -96,8 +96,8 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -118,7 +118,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-takeback-notes-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-takeback-notes-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -129,7 +129,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })
@@ -889,7 +889,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     // The quit, and the next launch: its own store object, over the same database.
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     await host.resumeSession(worker, window)
     const turn = await theTurnCarrying(worker, 'noted for later')
     expect(turn).toContain(

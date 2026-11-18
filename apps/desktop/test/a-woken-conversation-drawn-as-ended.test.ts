@@ -209,8 +209,8 @@ describe('653 · a woken conversation drawn as ended', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -226,7 +226,7 @@ describe('653 · a woken conversation drawn as ended', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-653-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-653-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -240,7 +240,7 @@ describe('653 · a woken conversation drawn as ended', () => {
     crash = { crashed: false }
     control = { pause: null, renameIds: true }
     releaseTheTurn = () => {}
-    host = buildHost(ledger)
+    host = await buildHost(ledger)
   })
 
   afterEach(async () => {
@@ -274,7 +274,7 @@ describe('653 · a woken conversation drawn as ended', () => {
   /** ⛔ The app quits and launches again — the next process opens its own store over the file. */
   const relaunch = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    host = await buildHost(createSessionStore(db, tick))
   }
 
   /** A window on the running host, and the renderer store the app builds in it. */

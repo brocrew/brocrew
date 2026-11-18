@@ -86,8 +86,8 @@ describe('354 · the message that has no name', () => {
    * after the process that wrote it is gone, and a store whose `find` returns null would let every
    * one of those assertions pass over a write that never happened (149).
    */
-  const buildHost = (over: SessionStore = store): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider, { sessions: providerSessions }),
@@ -104,13 +104,13 @@ describe('354 · the message that has no name', () => {
       }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-354-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrations)
     store = createSessionStore(db)
     providerSessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 
@@ -257,7 +257,7 @@ describe('354 · the message that has no name', () => {
       // after one, nothing is alive, and the session IS in scope for the repair. Handing the new
       // host its own store reproduces that, which is the difference between measuring the repair
       // and measuring an exclusion.
-      const next = buildHost(createSessionStore(db))
+      const next = await buildHost(createSessionStore(db))
       try {
         // 🔴 **THIS ASSERTION WAS FLIPPED BY `379`, and the text it replaced is kept here verbatim
         // so the change is visible rather than merely absent:**
@@ -308,7 +308,7 @@ describe('354 · the message that has no name', () => {
       expect(ledgerEvents(id, 'message_queued').map((event) => event.messageId)).toEqual([held])
       expect(ledgerEvents(id, 'message_unqueued')).toEqual([])
 
-      host = buildHost()
+      host = await buildHost()
       const reopened = new RecordingSink('owner:2')
       await host.resumeSession(id, reopened)
       await waitFor(
@@ -339,12 +339,12 @@ describe('354 · the message that has no name', () => {
    * ⚑ **Armed explicitly**, because the session's FIRST turn goes through `handle.send` too — a gate
    * installed for the whole life of the host would park the setup instead of the flush.
    */
-  function gatedFlushHost(): {
+  async function gatedFlushHost(): Promise<{
     runtime: RuntimeHost
     arm: () => void
     release: () => void
     reachedSend: Promise<void>
-  } {
+  }> {
     const latch = (): { promise: Promise<void>; open: () => void } => {
       let open = (): void => {}
       const promise = new Promise<void>((resolve) => {
@@ -359,7 +359,7 @@ describe('354 · the message that has no name', () => {
       const value = Reflect.get(target, prop) as unknown
       return typeof value === 'function' ? value.bind(target) : value
     }
-    const runtime = new RuntimeHost(fixtureHostDeps({
+    const runtime = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -453,7 +453,7 @@ describe('354 · the message that has no name', () => {
       // ⚑ **All three are collected in one place**, which needs the gated host: the too-late answer
       // exists only while a flush is in flight, and a vocabulary walk missing a member is how `340`
       // let one reason answer with another reason's sentence.
-      const gated = gatedFlushHost()
+      const gated = await gatedFlushHost()
       const said = async (run: () => Promise<void>): Promise<string> => {
         try {
           await run()
@@ -509,7 +509,7 @@ describe('354 · the message that has no name', () => {
       // check is the only one that can speak; here both can, and the identity check has to go first
       // or a cancel naming a message this session never held is answered *"that message is already
       // being sent"* — `340`'s finding (a reason answering with another reason's sentence).
-      const gated = gatedFlushHost()
+      const gated = await gatedFlushHost()
       try {
         const created = await gated.runtime.createSession({ provider: 'claude' }, sink)
         const id = created.sessionId

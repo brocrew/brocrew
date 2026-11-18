@@ -94,8 +94,8 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (workSearchReader?: WorkSearchReader): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (workSearchReader?: WorkSearchReader): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       workSearchReader,
       ...neutralHostDeps(() => userData),
@@ -112,7 +112,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-keeps-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-keeps-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -122,7 +122,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -235,7 +235,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
       const event = ledger(worker).find((one) => one.type === 'work_replied')
       expect(event).toMatchObject({ resources: ids, resultDocument: ids[1] })
       expect(taskOf(worker, task)?.resultDocument).toBe(ids[1])
-      const files = buildHost().filesKept({ scope: 'piece', piece: task })
+      const files = (await buildHost()).filesKept({ scope: 'piece', piece: task })
       expect(files.ok).toBe(true)
       if (!files.ok) throw new Error('no files')
       expect(files.files.map((file) => [file.resourceId, file.mainResult ?? false]).sort()).toEqual(
@@ -462,7 +462,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
       ).toBe(1)
       expect(new Set(files.files.map((file) => file.resourceId)).size).toBe(4)
       expect(taskOf(worker, task)?.resources).toEqual(landed.resources)
-      const reopenedHost = buildHost()
+      const reopenedHost = await buildHost()
       const reread = reopenedHost.filesKept({ scope: 'piece', piece: task })
       expect(reread).toEqual(files)
     })
@@ -609,7 +609,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
           read: vi.fn().mockResolvedValue({ ok: true, page }),
           close: async () => undefined,
         }
-        const withSearch = buildHost(reader)
+        const withSearch = await buildHost(reader)
         const before = db.prepare('SELECT total_changes() AS count').get()
         const tool = agentToolsFor(withSearch, worker).tools.find(
           (one) => one.name === 'search_work',

@@ -83,8 +83,8 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -100,7 +100,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-d009-')
     root = fixtureFolder('brobot2-d009-root-')
     db = fixtureDatabase(userData)
@@ -110,7 +110,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
     hosts = []
     order = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -583,7 +583,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
       await host.closeAll()
       // ⚑ The next launch, with its own store object (`a-next-launch-test-needs-its-own-store-object`).
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       // ⛔ **The quit was not the recipient's ending**, and it did not close the asker's question.
       expect(questionOf(ada.id, id)?.state).toBe('open')
       expect(REQUEST_IS_OPEN[questionOf(ada.id, id)?.state ?? 'answered']).toBe(true)

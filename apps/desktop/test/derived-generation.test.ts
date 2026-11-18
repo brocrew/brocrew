@@ -839,13 +839,13 @@ describe('the derived-generation contract (065)', () => {
       return path
     }
 
-    const buildHost = (
+    const buildHost = async (
       announced?: string[],
       lookUp: () => string | null | Promise<string | null> = () =>
         (held.length === 0 ? null : providerFile()),
       runtime?: FakeRuntime,
-    ): RuntimeHost => {
-      const host = new RuntimeHost(fixtureHostDeps({
+    ): Promise<RuntimeHost> => {
+      const host = await RuntimeHost.create(fixtureHostDeps({
         store,
         ...(announced === undefined ? {} : { announce: ({ what }) => void announced.push(what) }),
         discoverSessions: NO_DISCOVERY,
@@ -897,7 +897,7 @@ describe('the derived-generation contract (065)', () => {
           acknowledge = yes
           reject = no
         })
-        const host = buildHost(undefined, () => heldLookup ? pendingPath : path, runtime)
+        const host = await buildHost(undefined, () => heldLookup ? pendingPath : path, runtime)
         const rebuilding = host.rebuildLedger(SESSION)
         let settled = false
         void rebuilding.then(
@@ -974,7 +974,7 @@ describe('the derived-generation contract (065)', () => {
       await derive()
       held.push(...claudeFrames(6, 4))
 
-      const result = await buildHost().rebuildLedger(SESSION)
+      const result = await (await buildHost()).rebuildLedger(SESSION)
       expect(result.outcome).toBe('imported')
       expect(result.status?.derived).toBe('current')
       expect(result.status?.derivedThrough).toBe(10)
@@ -986,7 +986,7 @@ describe('the derived-generation contract (065)', () => {
       held.push(...claudeFrames(6, 4))
       const announced: string[] = []
 
-      const result = await buildHost(announced).rebuildLedger(SESSION)
+      const result = await (await buildHost(announced)).rebuildLedger(SESSION)
       expect(result.outcome).toBe('imported')
       expect(announced).toContain('conversations')
       expect(announced).toContain('work')
@@ -998,7 +998,7 @@ describe('the derived-generation contract (065)', () => {
       held.push(...claudeFrames(6, 4))
       const before = store.events(SESSION)
 
-      const host = buildHost()
+      const host = await buildHost()
       host.stopSweeping()
 
       const result = await host.rebuildLedger(SESSION)
@@ -1010,7 +1010,7 @@ describe('the derived-generation contract (065)', () => {
     })
 
     it('refuses a session that is open right now', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const created = await host.createSession({ provider: 'claude', cwd: dir }, SINK)
       const result = await host.rebuildLedger(created.sessionId)
       // Its ledger is being RECORDED, not projected, and its provider is still writing its file.
@@ -1024,7 +1024,7 @@ describe('the derived-generation contract (065)', () => {
      * `unknown-session` about it. Planted the way it happens: the provider ref column is NULL.
      */
     it('🔴 answers a closed conversation with NO provider ref as the recording it is — and a stranger as a stranger', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const created = await host.createSession({ provider: 'claude', cwd: dir }, SINK)
       await host.close(created.sessionId, SINK)
       db.prepare('UPDATE provider_session SET external_ref = NULL WHERE id = ?').run(
@@ -1058,7 +1058,7 @@ describe('the derived-generation contract (065)', () => {
       expect(store.ledgerStatus(SESSION).derived).toBe('rebuilding')
 
       // A fresh host is a fresh run of the app.
-      buildHost()
+      await buildHost()
 
       const status = store.ledgerStatus(SESSION)
       expect(status.derived).not.toBe('rebuilding')
@@ -1073,7 +1073,7 @@ describe('the derived-generation contract (065)', () => {
       // are our session machine's, not its. Re-deriving that from the file would replace a richer
       // record with a poorer one and call it a repair, which is the one way this feature could
       // destroy something.
-      const host = buildHost()
+      const host = await buildHost()
       const created = await host.createSession({ provider: 'claude', cwd: dir }, SINK)
       await host.close(created.sessionId, SINK)
       const before = store.events(created.sessionId)

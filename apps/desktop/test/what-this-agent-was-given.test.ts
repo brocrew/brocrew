@@ -116,11 +116,11 @@ describe('what an agent was given', () => {
   const homeOf = (provider: Provider, profileId: string): string =>
     join(userData, 'provider-homes', profileId, provider)
 
-  const buildHost = (withInstructions = true): RuntimeHost => {
+  const buildHost = async (withInstructions = true): Promise<RuntimeHost> => {
     // One fake per provider, so a conversation closed here can be resumed by the runtime that
     // issued it.
     const byProvider = new Map<Provider, CapturingRuntime>()
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => nativeFile,
@@ -252,7 +252,7 @@ describe('what an agent was given', () => {
   it.each(['claude', 'codex'] as const)(
     'keeps role-specific tool counts and fingerprints on %s, including stopped reads',
     async (provider) => {
-      const host = buildHost()
+      const host = await buildHost()
       const primary = await open(host, provider, DEFAULT_PROFILE_ID)
       const primaryTools = runtimes.at(-1)?.handed.at(-1)
       const ordinary = await open(host, provider, 'wren')
@@ -292,7 +292,7 @@ describe('what an agent was given', () => {
   )
 
   it('preserves a full pre-filter launch record while showing the current ordinary toolset', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const ordinary = await open(host, 'claude', 'wren')
     await host.close(ordinary, window)
     const given = launchesOf(ordinary)[0]?.given
@@ -323,7 +323,7 @@ describe('what an agent was given', () => {
   })
 
   it('omits the direct writer for stopped adopted or unknown profiles and an unrecorded id', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const id = await open(host, 'claude', 'wren')
     await host.close(id, window)
     const row = store.recordedOne(id)
@@ -356,7 +356,7 @@ describe('what an agent was given', () => {
 
   it('a Claude launch keeps every text it gave in full, and a turn keeps the whole text it was handed', async () => {
     seedClaudeMemory('lead', 2)
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead', true)
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
@@ -391,7 +391,7 @@ describe('what an agent was given', () => {
 
   it('the one read: files with origin and sections, tools in full, memory read now, the provider’s own parts for its model, and sizes', async () => {
     seedClaudeMemory('lead', 2)
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead', true, 'opus')
     const read = await host.whatThisAgentWasGiven(lead)
 
@@ -462,7 +462,7 @@ describe('what an agent was given', () => {
   })
 
   it('the own instructions say which version a launch used, who wrote it and when — and that a newer one waits for the next start', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     await host.close(await open(host, 'claude', 'worker'), window)
     expect(host.instructAgent('worker', 'Keep each note to one line.', undefined, window)).not.toBe(
       null,
@@ -483,7 +483,7 @@ describe('what an agent was given', () => {
   })
 
   it('Codex: the first turn is handed with this conversation’s lead in front, and the profile file’s text comes with the launch', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
@@ -523,7 +523,7 @@ describe('what an agent was given', () => {
   }
 
   it('Codex’s tools come with the sentence they are declared under: the one its thread started with where the ledger says, this build’s where it does not; Claude has none', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     // No start on the ledger: this build's sentence, and the read says so.
     const now = await host.whatThisAgentWasGiven(lead)
@@ -552,7 +552,7 @@ describe('what an agent was given', () => {
   })
 
   it('a Codex conversation whose ledger holds only resumes shows this build’s sentence, and says so', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     codexToolList(lead, 'thread/resume', CODEX_TOOLS_DESCRIPTION)
     const read = await host.whatThisAgentWasGiven(lead)
@@ -560,7 +560,7 @@ describe('what an agent was given', () => {
   })
 
   it('a start sentence the tool list may have cut is never shown as the thread’s: this build’s is, and says so', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     // Longer than the list keeps, and within the 1024 a thread could start with.
     const long = 'The tools this app gives you, and what each is for. '.repeat(15)
@@ -583,7 +583,7 @@ describe('what an agent was given', () => {
   })
 
   it('a closed conversation reads its last launch off the ledger; one launched before the record is composed now, and says so', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     await host.close(lead, window)
     const closed = await host.whatThisAgentWasGiven(lead)
@@ -591,7 +591,7 @@ describe('what an agent was given', () => {
     expect(closed.files[0]?.textIs).toBe('as-launched')
 
     // A launch with no instruction reader keeps no record, as older launches did.
-    const bare = buildHost(false)
+    const bare = await buildHost(false)
     const old = await open(bare, 'claude', 'elder')
     await bare.close(old, window)
     expect(launchesOf(old)[0]?.given).toBeUndefined()
@@ -601,8 +601,8 @@ describe('what an agent was given', () => {
   })
 
   it('a launch this app holds no record of: the read composes one now, and every line and the paragraph in it say they are this build’s, on both providers', async () => {
-    const host = buildHost()
-    const bare = buildHost(false)
+    const host = await buildHost()
+    const bare = await buildHost(false)
     for (const provider of ['claude', 'codex'] as const) {
       const old = await open(bare, provider, `elder-${provider}`, true)
       await bare.close(old, window)
@@ -622,7 +622,7 @@ describe('what an agent was given', () => {
 
   it('each line BroBot composed says where it came from: its launch’s, where the launch kept it, else this build’s; memory is the launch’s until it changes', async () => {
     seedClaudeMemory('lead', 1)
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead', true)
     const [launched] = launchesOf(lead)
     const given = launched?.given
@@ -708,7 +708,7 @@ describe('what an agent was given', () => {
   })
 
   it('the launch keeps the settings its adapter launched with, and the read gives them beside where the conversation stands now; the copy says the mode it was captured in', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     const handle = runtimes.find((one) => one.provider === 'claude')?.issued.at(-1)
     if (handle === undefined) throw new Error('no Claude handle was issued')
@@ -772,7 +772,7 @@ describe('what an agent was given', () => {
   })
 
   it('an agent’s skills as its provider listed them since its launch: Codex’s with their files, none yet, none at all, a cut description; Claude loads no skill files', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     const list = (commands: unknown[]): void =>
       store.append(
@@ -877,7 +877,7 @@ describe('what an agent was given', () => {
   })
 
   it('BroBot’s tool names as the provider itself listed them, and when; none on Codex', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     expect((await host.whatThisAgentWasGiven(lead)).tools.listedByTheProvider).toBeNull()
     const ours = agentToolsFor(host, lead).tools.map((one) => `mcp__brobot__${one.name}`)
@@ -900,7 +900,7 @@ describe('what an agent was given', () => {
 
   it('a repository’s own file is kept with its text, and still shown as launched after it changes', async () => {
     writeFileSync(join(project, 'CLAUDE.md'), 'Repository rule: tabs, never spaces.\n')
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     const given = launchesOf(lead)[0]?.given
     const kept = given?.files.find((one) => one.path === join(project, 'CLAUDE.md'))
@@ -935,7 +935,7 @@ describe('what an agent was given', () => {
       writeFileSync(join(deep, 'CLAUDE.md'), level)
       writeFileSync(join(deep, '.claude', 'CLAUDE.md'), level)
     }
-    const host = buildHost()
+    const host = await buildHost()
     const { sessionId: lead } = await host.createSession(
       { provider: 'claude', profileId: 'lead', approvalMode: 'auto', cwd: deep },
       window,
@@ -979,7 +979,7 @@ describe('what an agent was given', () => {
         size.memoryInEveryRequest,
         size.provider,
       ].filter((one): one is PartSize => one !== null && one !== undefined)
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
 
     // Before Claude has said how it hands the tools over, they are counted in full.
@@ -1035,7 +1035,7 @@ describe('what an agent was given', () => {
 
   it('memory pages past the twenty a launch lists, with the total and where the next page starts', async () => {
     seedClaudeMemory('lead', 25)
-    const host = buildHost()
+    const host = await buildHost()
     const first = host.agentMemoryPage('lead', 0, 20)
     const claude = first.stores.find((one) => one.provider === 'claude')
     expect(claude?.total).toBe(26)
@@ -1057,7 +1057,7 @@ describe('what an agent was given', () => {
   })
 
   it('the latest context reading rides on what is being done, and gives the read its share of the window', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     const atWork = host.whatIsBeingDone().conversations.find((one) => one.conversation === lead)
     expect(atWork?.context).toBeNull()
@@ -1094,7 +1094,7 @@ describe('what an agent was given', () => {
   }
 
   it('a Claude message as the model got it: BroBot’s instructions, files and this conversation in the system prompt, then the message as handed over', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead', true)
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
@@ -1143,7 +1143,7 @@ describe('what an agent was given', () => {
   it('joined with the provider’s own record: the turn as Claude Code kept it, read from a recorded transcript', async () => {
     // The words the recorded transcript's probe sent, so it holds this turn.
     const first = 'W4157-PERSON Please plan the next release.'
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     await host.send(lead, first, window)
     await waitFor(() => ledger(lead).some((event) => event.type === 'turn'), 'the turn to end')
@@ -1229,7 +1229,7 @@ describe('what an agent was given', () => {
   })
 
   it('Codex: its files in the first message, and this conversation’s lead split off the message it rode', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
@@ -1285,7 +1285,7 @@ describe('what an agent was given', () => {
   })
 
   it('a message names the launch it was handed over in: across a close and a reopen, the thread holds the first lead and the reopen sends only what changed', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'codex', 'lead')
     await host.send(lead, 'in the first life', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the first turn')
@@ -1335,7 +1335,7 @@ describe('what an agent was given', () => {
   })
 
   it('the store’s newest row of a type, before a place: a launch, a message, a tool list', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     await host.send(lead, 'one', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the first turn')
@@ -1364,7 +1364,7 @@ describe('what an agent was given', () => {
 
   it('a launch that kept no record says so for each part it cannot give', async () => {
     // A launch with no instruction reader keeps no record, as older launches did.
-    const bare = buildHost(false)
+    const bare = await buildHost(false)
     const elder = await open(bare, 'claude', 'elder')
     await bare.send(elder, 'an older message', window)
     await waitFor(() => turnsOf(elder).length > 0, 'the turn')
@@ -1382,7 +1382,7 @@ describe('what an agent was given', () => {
   })
 
   it('both reads are a person’s doors: refused on a channel with no person behind it, answered on a window', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const lead = await open(host, 'claude', 'lead')
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
@@ -1404,7 +1404,7 @@ describe('what an agent was given', () => {
   })
 
   it('refused, in plain words: a conversation not held, a place with no row, and a place before any message', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     await expect(host.whatTheModelGot('sess_nobody', 0)).rejects.toThrow(/no record/)
     await expect(host.whatThisAgentWasGiven('sess_nobody')).rejects.toThrow(/no record/)
     const lead = await open(host, 'claude', 'lead')

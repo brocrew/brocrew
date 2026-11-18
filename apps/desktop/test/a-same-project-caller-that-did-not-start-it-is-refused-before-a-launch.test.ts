@@ -72,8 +72,8 @@ describe('D-017 · M141 · a caller whose reach does not cover it is refused bef
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider): FakeRuntime =>
@@ -89,7 +89,7 @@ describe('D-017 · M141 · a caller whose reach does not cover it is refused bef
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-m141-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-m141-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -101,7 +101,7 @@ describe('D-017 · M141 · a caller whose reach does not cover it is refused bef
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

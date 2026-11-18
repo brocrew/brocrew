@@ -87,9 +87,9 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
   /** What the host asks of a give's folder; a test may swap it for one that throws. */
   let placeOf: (folder: string) => ProtectedPlaceNotice | null
 
-  const build = (): RuntimeHost => {
+  const build = async (): Promise<RuntimeHost> => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -103,7 +103,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     scratch = mkdtempSync(join(tmpdir(), 'brobot2-grant-holder-'))
     userData = join(scratch, 'userData')
     workspace = join(scratch, 'workspace')
@@ -129,7 +129,7 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
     store = createSessionStore(db)
     handles = []
     counter = 0
-    host = build()
+    host = await build()
     window = new Window('webContents:1')
   })
 

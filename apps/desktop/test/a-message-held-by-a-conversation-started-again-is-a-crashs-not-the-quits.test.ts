@@ -66,8 +66,8 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
@@ -82,7 +82,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-692-crash-'))
     root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-692-crash-root-')))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -92,7 +92,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
     counter = 0
     hosts = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -109,13 +109,13 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
   const quitAndRelaunch = async (): Promise<void> => {
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   }
 
   /** ⛔ A crash or a kill: the next launch happens and the quit never ran. */
-  const crashAndRelaunch = (): void => {
+  const crashAndRelaunch = async (): Promise<void> => {
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   }
 
   const parkedOnACard = (sessionId: string): number =>
@@ -173,7 +173,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
       true,
     )
 
-    crashAndRelaunch()
+    await crashAndRelaunch()
 
     // ⚑ **Settled by the launch, in a crash's words** — nothing wrote a stamp for this life.
     expect(endingsOf(sessionId, 'third, held')).toEqual([
@@ -186,7 +186,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
     const sessionId = await holdingOne('holder-two', 'second, held')
     await quitAndRelaunch()
     // ⚑ Nothing pressed the row. The stamp is the last true thing about it, so a kill leaves it.
-    crashAndRelaunch()
+    await crashAndRelaunch()
     expect(
       endingsOf(sessionId, 'second, held'),
       'a crash ended a message the quit was keeping',
@@ -196,7 +196,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
 
   it('⚑ control · no quit at all — a crash alone settles a held message, so the settling above is the launch’s own', async () => {
     const sessionId = await holdingOne('holder-three', 'second, held')
-    crashAndRelaunch()
+    await crashAndRelaunch()
     expect(endingsOf(sessionId, 'second, held')).toEqual([
       expect.objectContaining({ reason: 'abandoned', detail: THE_CRASHS_WORDS }),
     ])

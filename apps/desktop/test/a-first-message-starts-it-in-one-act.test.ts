@@ -132,8 +132,8 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
   let watched: string | null
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -166,7 +166,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-735-'))
     // ⚑ Real path: a handed attachment is refused when the path it names and the path it resolves
     // to differ, and macOS hands out `/var/…` for `/private/var/…`.
@@ -183,7 +183,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     announced = []
     watched = null
     LaunchCountingRuntime.nextResumeThrows = null
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:1')
   })
 
@@ -219,7 +219,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     )
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:2')
     expect(listed(sessionId), 'the premise: nothing runs it after the restart').toEqual(
       NOTHING_RUNS_IT,
@@ -338,7 +338,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     it('⚑ a second first message while the first is starting it is answered `already-starting` — one start', async () => {
       const id = await aConversationTheQuitStopped()
       gate = new FakeLaunchGate()
-      host = buildHost()
+      host = await buildHost()
       const before = launches.length
       const first = host.startAndSend(id, 'one', window)
       await waitFor(() => (gate?.held ?? 0) > 0, 'the first to be inside its launch')
@@ -669,7 +669,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     it('⛔ a start another window makes while the attachment is read is seen — not raced', async () => {
       const id = await aConversationTheQuitStopped()
       gate = new FakeLaunchGate()
-      host = buildHost()
+      host = await buildHost()
       const notes = attached('notes.md')
       const before = launches.length
       const answering = host.startAndSend(id, 'hello', window, [notes])
@@ -774,7 +774,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     it('⚑ the launch key reaches the start — the pane’s Cancel stops it, and nothing is left running', async () => {
       const id = await aConversationTheQuitStopped()
       gate = new FakeLaunchGate()
-      host = buildHost()
+      host = await buildHost()
       const answering = executeRuntimeCommand(host, window, {
         kind: 'startAndSend',
         sessionId: id,

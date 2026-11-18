@@ -52,14 +52,14 @@ interface Spy {
   onInput?: () => ChildInputOutcome
 }
 
-function hostFor(
+async function hostFor(
   provider: Provider,
   store: Partial<SessionStore>,
   spy: Spy | null,
-): { host: RuntimeHost; owner: Sink; stranger: Sink; open: () => Promise<void> } {
+): Promise<{ host: RuntimeHost; owner: Sink; stranger: Sink; open: () => Promise<void> }> {
   const owner = new Sink('webContents:1')
   const stranger = new Sink('webContents:2')
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: { ...NULL_SESSION_STORE, ...store },
     discoverSessions: NO_DISCOVERY,
     nativeTranscriptPath: () => null,
@@ -119,7 +119,7 @@ describe('296 · what the host refuses, and in which order', () => {
     // meant the 203 refusal never fired AND the answer itself disclosed whether that agent belongs
     // to this conversation. Two rules broken by one line of ordering.
     const spy: Spy = { state: idle, said: [] }
-    const { host, stranger, open } = hostFor(
+    const { host, stranger, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => false },
       spy,
@@ -135,7 +135,7 @@ describe('296 · what the host refuses, and in which order', () => {
 
   it('⚑ …and the OWNER is not refused by that check — the paired positive', async () => {
     const spy: Spy = { state: idle, said: [] }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       spy,
@@ -147,7 +147,7 @@ describe('296 · what the host refuses, and in which order', () => {
 
   it('⛔ an agent this session never reported is `unknown-agent`, and nothing is asked of the provider', async () => {
     const spy: Spy = { state: idle, said: [] }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => false },
       spy,
@@ -169,7 +169,7 @@ describe('296 · what the host refuses, and in which order', () => {
     // ⛔ **The ordering that surprises, and the reason it is this way round.** A Claude child in a
     // closed session could honestly be told `not-live` or `unsupported`; only the second is still
     // true tomorrow when the session is running. The stable answer wins.
-    const { host, owner } = hostFor(
+    const { host, owner } = await hostFor(
       'claude',
       { find: () => rowFor('claude'), reportedSubAgent: () => true },
       null,
@@ -184,7 +184,7 @@ describe('296 · what the host refuses, and in which order', () => {
   it('a session that is not running is `not-live` — a different word, and a different next step', async () => {
     // Nothing is opened, so there is no slot: this is the recording case, and `not-live` is what
     // sends a person to reopen the conversation rather than to give up on the feature.
-    const { host, owner } = hostFor(
+    const { host, owner } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       null,
@@ -200,7 +200,7 @@ describe('296 · what the host refuses, and in which order', () => {
     // The backstop behind the capability table. `conformance.test.ts` pins the two together; this is
     // what happens if that pin is ever wrong — a refusal rather than a `TypeError` on a person's
     // screen. `spy: null` gives a plain FakeRuntime, whose handle really has neither member.
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       null,
@@ -217,7 +217,7 @@ describe('296 · what the host refuses, and in which order', () => {
 describe('296 · the working-child ruling, at the host', () => {
   it('🔴 refuses a working child, says WHICH fact refused it, and writes nothing', async () => {
     const spy: Spy = { state: working, said: [] }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       spy,
@@ -233,7 +233,7 @@ describe('296 · the working-child ruling, at the host', () => {
 
   it('⚑ …and sends to an idle one — the paired positive', async () => {
     const spy: Spy = { state: idle, said: [] }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       spy,
@@ -257,7 +257,7 @@ describe('296 · the working-child ruling, at the host', () => {
       said: [],
       onInput: () => ({ ok: false, reason: 'working', state: working }),
     }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       spy,
@@ -280,7 +280,7 @@ describe('296 · the working-child ruling, at the host', () => {
         throw new Error('the app-server went away')
       },
     }
-    const { host, owner, open } = hostFor(
+    const { host, owner, open } = await hostFor(
       'codex',
       { find: () => rowFor('codex'), reportedSubAgent: () => true },
       spy,

@@ -99,8 +99,8 @@ describe('F046 · titleTheOlderFiles', () => {
       },
     })
 
-  const buildHost = (withResources: boolean): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (withResources: boolean): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store: watched(store),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
@@ -114,7 +114,7 @@ describe('F046 · titleTheOlderFiles', () => {
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f046-pass-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -128,7 +128,7 @@ describe('F046 · titleTheOlderFiles', () => {
     limits = []
     beforeTitle = null
     mostPages = 20
-    host = buildHost(true)
+    host = await buildHost(true)
     // ⚑ A conversation a person started owns a root: the piece every file below was kept on.
     store.create({
       id: 'sess_keeper',
@@ -250,7 +250,7 @@ describe('F046 · titleTheOlderFiles', () => {
 
   it('a host with no resources tree titles nothing; the same rows with one are titled', async () => {
     const id = keptUntitled('findings.md', '# Findings\n').id
-    const bare = buildHost(false)
+    const bare = await buildHost(false)
     try {
       expect(await bare.titleTheOlderFiles()).toEqual({ titled: 0, retitled: 0 })
       expect(titleOf(id)).toBeNull()
@@ -367,7 +367,7 @@ describe('F046 · titleTheOlderFiles', () => {
 
     // ⚑ The paired positive, on the next launch: a fresh host over the same store titles the rest.
     await host.closeAll()
-    host = buildHost(true)
+    host = await buildHost(true)
     pages = []
     beforeTitle = null
     said = []

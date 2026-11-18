@@ -72,9 +72,9 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
   let revealed: string[]
   const tick = (): number => clock++
 
-  const hostOver = (withResources: boolean): RuntimeHost => {
+  const hostOver = async (withResources: boolean): Promise<RuntimeHost> => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       ...(withResources ? { resourcesRoot: () => resourcesRoot(userData) } : {}),
@@ -89,7 +89,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d032-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-d032-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -98,7 +98,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
     store = createSessionStore(db, tick)
     counter = 0
     revealed = []
-    host = hostOver(true)
+    host = await hostOver(true)
     window = new Window('webContents:1')
   })
 
@@ -241,7 +241,7 @@ describe('D-032 · a person draws a kept picture or PDF, and finds any kept file
         ok: false,
         reason: 'no-such-resource',
       })
-      const rootless = hostOver(false)
+      const rootless = await hostOver(false)
       try {
         expect(rootless.drawResourceForAPerson('res_anything')).toEqual({
           ok: false,

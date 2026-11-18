@@ -63,8 +63,8 @@ describe('433 §A · the provider a person can change', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -79,7 +79,7 @@ describe('433 §A · the provider a person can change', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-provider-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-provider-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -90,7 +90,7 @@ describe('433 §A · the provider a person can change', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -329,7 +329,7 @@ describe('433 §A · the provider a person can change', () => {
       expect(providerColumn(DEFAULT_PROFILE_ID)).toBeNull()
 
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       await personOpens(DEFAULT_PROFILE_ID, 'codex')
       expect(providerColumn(DEFAULT_PROFILE_ID)).toBeNull()
     })

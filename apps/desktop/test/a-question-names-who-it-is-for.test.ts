@@ -118,8 +118,8 @@ describe('611 · a question names who it is for', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -140,7 +140,7 @@ describe('611 · a question names who it is for', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-611-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-611-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -151,7 +151,7 @@ describe('611 · a question names who it is for', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

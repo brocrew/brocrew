@@ -155,9 +155,9 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   let authChanges: unknown[]
   let launchBarrier: (() => Promise<void>) | undefined
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     const renewForThisHost = renewal
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...(authOps === undefined ? {} : { providerAuth: authOps }),
       providersMoved: (change) => {
@@ -294,7 +294,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     record: () => SessionRecord
     sessionId: string
   }> {
-    const host = buildHost()
+    const host = await buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
     const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
@@ -570,7 +570,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         })
       },
     })
-    const host = buildHost()
+    const host = await buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
     const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
@@ -761,7 +761,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   it.each(['idle', 'stopped'] as const)(
     'one message to an old %s conversation resumes it on the current login',
     async (state) => {
-      const host = buildHost()
+      const host = await buildHost()
       const window = new Window(host)
       const { sessionId } = await host.createSession(
         { provider: 'claude', cwd: join(dir, 'cwd') },
@@ -1274,7 +1274,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       machineLogin = 'test-token-renewed-by-claude-code'
       return 'renewed'
     }
-    const host = buildHost()
+    const host = await buildHost()
     const window = new Window(host)
     const renderer = createRendererStore(window.bridge())
     const sessionId = await renderer.create({ provider: 'claude', cwd: join(dir, 'cwd') })
@@ -1293,7 +1293,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       renewals++
       return 'renewed'
     }
-    const host = buildHost()
+    const host = await buildHost()
     const list = await host.modelList('claude')
     expect(renewals).toBe(0)
     expect(JSON.stringify(list)).toContain('the login has expired (this test’s sentence)')

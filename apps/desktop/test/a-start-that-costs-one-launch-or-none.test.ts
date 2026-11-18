@@ -54,12 +54,12 @@ describe('D-017 · a start that costs one launch or none', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (
+  const buildHost = async (
     over: SessionStore = store,
     runtime: (provider: Provider) => FakeRuntime = (provider) =>
       new ProviderDouble(provider, handles, issued, gate),
-  ): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -74,7 +74,7 @@ describe('D-017 · a start that costs one launch or none', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-d017-launch-')
     root = fixtureFolder('brobot2-d017-launch-root-')
     db = fixtureDatabase(userData)
@@ -85,7 +85,7 @@ describe('D-017 · a start that costs one launch or none', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

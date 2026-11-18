@@ -40,8 +40,8 @@ describe('an answer an agent passes down says when a person decided it', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
@@ -56,7 +56,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-passed-down-')
     root = fixtureFolder('brobot2-passed-down-root-')
     db = fixtureDatabase(userData)
@@ -66,7 +66,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     hosts = []
     order = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

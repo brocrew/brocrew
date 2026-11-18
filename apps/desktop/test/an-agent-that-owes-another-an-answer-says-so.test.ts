@@ -120,8 +120,8 @@ describe('the host says who a conversation owes an answer to, and moves the word
   let fired: Set<ReturnType<typeof setTimeout>>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -144,7 +144,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-owes-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-owes-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -163,7 +163,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     // Call-through: the host still gets real timers, the test gets to read what it armed.
     setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

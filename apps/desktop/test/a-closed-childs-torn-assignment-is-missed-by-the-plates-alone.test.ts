@@ -77,8 +77,8 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -97,7 +97,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-m13-')
     root = fixtureFolder('brobot2-m13-root-')
     db = fixtureDatabase(userData)
@@ -107,7 +107,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

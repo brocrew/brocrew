@@ -328,7 +328,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
     let handles: FakeSessionHandle[]
     const window = new RecordingSink(sinkOwnerId({ id: 1 }))
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-f074-'))
       root = mkdtempSync(join(tmpdir(), 'brobot2-f074-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -337,7 +337,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       handles = []
       issued = new FakeProviderSessions()
       counter = 0
-      host = aHost()
+      host = await aHost()
     })
 
     let issued: FakeProviderSessions
@@ -346,8 +346,8 @@ describe('F074 · a usage limit is named, and what the app would start waits for
      * ⚑ This test's host on this test's store — again after a restart (W4.172), with the moments the
      * sign-in changed kept in its data folder, as `main/index.ts` keeps them.
      */
-    function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost(fixtureHostDeps({
+    async function aHost(more: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}): Promise<RuntimeHost> {
+      return await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -442,7 +442,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
           return handle
         }
       }
-      host = aHost({
+      host = await aHost({
         createRuntime: (provider) => new AccountRuntime(provider, handles, issued, anOpenGate()),
       })
       const { sessionId: a } = await host.createSession(
@@ -799,7 +799,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(kept.has('codex')).toBe(false)
       // ⚑ The app restarts: every life of the next run starts on the current sign-in.
       await host.closeAll()
-      host = aHost()
+      host = await aHost()
       expect(host.limitsForAPerson().rows).toEqual([])
       const fresh = await anIdleConversation()
       expect(
@@ -827,7 +827,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       await aMoment()
       await host.closeAll()
       signInChangesIn(db).write(new Map())
-      host = aHost()
+      host = await aHost()
       expect(host.limitsForAPerson().rows).toHaveLength(1)
       // ⚑ …as a switch made while the app was closed is: every life now starts on the current
       // sign-in, so none can find it — and the receipt promises only what a life can find.
@@ -844,13 +844,13 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       await host.closeAll()
       signInChangesIn(db).write(new Map([['claude', Date.now() + 86_400_000]]))
       anotherWall(claudeWall(Date.now() + 60_000))
-      host = aHost()
+      host = await aHost()
       expect(host.limitsForAPerson().rows).toHaveLength(1)
     })
 
     it('🔴 W4.172 · a switch made while everything waits for a limit is noticed at the next look, though nothing new is sent', async () => {
       await host.closeAll()
-      host = aHost({ lookAtTheLimitAgainMs: 60 })
+      host = await aHost({ lookAtTheLimitAgainMs: 60 })
       const held = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))
       expect(
@@ -867,7 +867,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
 
     it('🔴 W4.172 · the look asks the oldest conversation, whatever it holds: a switch is found though only a conversation begun after it holds words', async () => {
       await host.closeAll()
-      host = aHost({ lookAtTheLimitAgainMs: 60 })
+      host = await aHost({ lookAtTheLimitAgainMs: 60 })
       const idle = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))
       await aMoment()
@@ -915,7 +915,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
 
     it('🔴 W4.172 · held behind a turn at a limit, the receipt says it waits for both — and the reset is armed though the conversation is busy', async () => {
       await host.closeAll()
-      host = aHost({ lookAtTheLimitAgainMs: 60 })
+      host = await aHost({ lookAtTheLimitAgainMs: 60 })
       const { sessionId: parked } = await host.createSession(
         { provider: 'claude', approvalMode: 'ask', cwd: root },
         window,
@@ -1034,7 +1034,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       const ahead = { ms: 0 }
       const hours = (count: number): number => count * 3_600_000
       await host.closeAll()
-      host = aHost({
+      host = await aHost({
         lookAtTheLimitAgainMs: 60,
         now: () => Date.now() + ahead.ms,
         createRuntime: (provider: Provider) =>

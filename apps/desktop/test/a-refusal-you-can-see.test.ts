@@ -96,7 +96,7 @@ describe('405 · a refusal you can see', () => {
   let clock: number
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-refusal-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-refusal-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -105,13 +105,13 @@ describe('405 · a refusal you can see', () => {
     store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = aHostOn(store)
+    host = await aHostOn(store)
     window = new RecordingSink('webContents:1')
   })
 
   /** A host on one store, as the app builds it at a launch. */
-  const aHostOn = (on: SessionStore): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const aHostOn = async (on: SessionStore): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store: on,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => join(userData, 'resources'),
@@ -738,7 +738,7 @@ describe('405 · a refusal you can see', () => {
       db.close()
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       store = createSessionStore(db, tick)
-      host = aHostOn(store)
+      host = await aHostOn(store)
       expect(theRefusalIn(pm).told).toEqual({ text: sentence, dropped: 0 })
       // ⚑ …and it is in the page a window is handed when it opens the conversation.
       const opened = await host.look(pm, new RecordingSink('webContents:2'), false)

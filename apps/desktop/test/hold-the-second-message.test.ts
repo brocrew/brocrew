@@ -82,8 +82,8 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ **D-016** — the cards a person has allowed already, so a later turn's card is told apart. */
   let answeredCards: Set<string>
 
-  const buildHost = (deliveryWaitMs?: number): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (deliveryWaitMs?: number): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -155,7 +155,7 @@ describe('657 · hold the second message instead of refusing it', () => {
       ...(deliveryWaitMs === undefined ? {} : { deliveryWaitMs }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-657-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -172,7 +172,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     signInReached = latch()
     homeHold = null
     answeredCards = new Set()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -538,7 +538,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   })
 
   it('§2.1 and the wait is bounded: a handover that never ends does not hang the loser', async () => {
-    host = buildHost(40)
+    host = await buildHost(40)
     const { child, call } = await aParentAndItsIdleChild()
     sendGate = latch()
     const first = call('give_work', {

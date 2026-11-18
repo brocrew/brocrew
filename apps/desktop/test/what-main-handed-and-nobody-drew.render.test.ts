@@ -127,7 +127,7 @@ class HostWorld {
   private counter = 0
   private readonly tick = (): number => this.clock++
 
-  boot(): void {
+  async boot(): Promise<void> {
     this.userData = mkdtempSync(join(tmpdir(), 'brobot2-drew-'))
     // macOS hands out `/var/…`, which is `/private/var/…`.
     this.root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-drew-root-')))
@@ -140,7 +140,7 @@ class HostWorld {
     this.handed = []
     // One registry, so a relaunch resumes what the last launch's provider issued.
     this.issued = new FakeProviderSessions()
-    this.host = this.buildHost()
+    this.host = await this.buildHost()
     this.window = new RecordingSink('webContents:1')
   }
 
@@ -150,9 +150,9 @@ class HostWorld {
     for (const dir of [this.userData, this.root]) rmSync(dir, { recursive: true, force: true })
   }
 
-  private buildHost(): RuntimeHost {
+  async private buildHost(): Promise<RuntimeHost> {
     const userData = this.userData
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: this.store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -173,7 +173,7 @@ class HostWorld {
   async quitAndRelaunch(): Promise<void> {
     await this.host.closeAll()
     this.store = createSessionStore(this.db, this.tick)
-    this.host = this.buildHost()
+    this.host = await this.buildHost()
   }
 
   ledger(sessionId: string): TranscriptEvent[] {
@@ -256,8 +256,8 @@ class HostWorld {
 
 function realHost(): HostWorld {
   const world = new HostWorld()
-  beforeEach(() => {
-    world.boot()
+  beforeEach(async () => {
+    await world.boot()
   })
   afterEach(async () => {
     await world.shutdown()

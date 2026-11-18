@@ -144,8 +144,8 @@ describe('what is scheduled is said as it changes', () => {
   let setTimeoutSpy: MockInstance<typeof setTimeout>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -167,7 +167,7 @@ describe('what is scheduled is said as it changes', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f035-host-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-f035-host-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -183,7 +183,7 @@ describe('what is scheduled is said as it changes', () => {
     setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -440,7 +440,7 @@ describe('what is scheduled is said as it changes', () => {
     // The app starts again: the ledger is read afresh, and the cancelled job is not back.
     await host.closeAll()
     clock = local(9, 28, 12, 30)
-    host = buildHost()
+    host = await buildHost()
     expect(
       wakeUpsOf(host)
         .get(a)
@@ -508,7 +508,7 @@ describe('what is scheduled is said as it changes', () => {
 
     // The app starts again, and a person writes to it before the job's time.
     clock = local(9, 28, 12, 30)
-    host = buildHost()
+    host = await buildHost()
     const sent = await host.startAndSend(a, 'hello', window)
     expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
     await waitFor(() => handlesOf(a).length === 2, 'A to be started by the message')

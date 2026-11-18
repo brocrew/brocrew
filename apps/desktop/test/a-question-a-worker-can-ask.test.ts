@@ -112,8 +112,8 @@ describe('437 · a question a worker can ask its parent', () => {
   /** ⚠️ **Read at construction**, so a section that wants a short bound sets it before `buildHost`. */
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -128,7 +128,7 @@ describe('437 · a question a worker can ask its parent', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-437-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-437-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -143,7 +143,7 @@ describe('437 · a question a worker can ask its parent', () => {
     // seconds rather than minutes** (HO-084 §4). ⛔ **There is no bound**: `ask_parent` returns as
     // soon as its three durable writes are made, so a question nobody answers costs nothing at
     // all and §5 no longer builds a host of its own to provoke one.
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

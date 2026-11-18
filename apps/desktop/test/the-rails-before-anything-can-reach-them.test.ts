@@ -95,8 +95,8 @@ describe('341 · the rails, before anything can reach them', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -115,7 +115,7 @@ describe('341 · the rails, before anything can reach them', () => {
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-rails-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-rails-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -123,7 +123,7 @@ describe('341 · the rails, before anything can reach them', () => {
     clock = 1_000_000
     store = createSessionStore(db, tick)
     counter = 0
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

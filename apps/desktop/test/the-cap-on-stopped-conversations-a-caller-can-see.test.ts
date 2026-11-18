@@ -55,8 +55,8 @@ describe('D-017 · the cap on the conversations a caller can see', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -71,7 +71,7 @@ describe('D-017 · the cap on the conversations a caller can see', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-cap-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-cap-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -82,7 +82,7 @@ describe('D-017 · the cap on the conversations a caller can see', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

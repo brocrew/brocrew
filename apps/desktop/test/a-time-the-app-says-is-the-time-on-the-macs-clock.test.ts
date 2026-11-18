@@ -1314,8 +1314,8 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
   }
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -1341,7 +1341,7 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-macclock-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-macclock-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -1354,7 +1354,7 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
     handles = []
     pushed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

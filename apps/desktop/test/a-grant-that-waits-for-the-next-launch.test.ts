@@ -138,8 +138,8 @@ describe('470 · a grant that waits for the next launch', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new WatchingRuntime('claude', launches, sessions),
@@ -173,7 +173,7 @@ describe('470 · a grant that waits for the next launch', () => {
       },
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-470-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-470-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -183,7 +183,7 @@ describe('470 · a grant that waits for the next launch', () => {
     counter = 0
     launches = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

@@ -171,9 +171,9 @@ describe('the whole round, through the host', () => {
   const homeOf = (provider: string, profileId: string): string =>
     join(userData, 'provider-homes', 'default', profileId, provider)
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       exportDirectory: () => join(dir, 'exports'),
@@ -200,7 +200,7 @@ describe('the whole round, through the host', () => {
     named: string
     recorded: string
   }> {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'claude', cwd: join(dir, 'work') }, sink)
     const ref = created.ref

@@ -163,8 +163,8 @@ describe('one local server, one identity', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new WatchingRuntime(provider, launches, sessions),
@@ -182,7 +182,7 @@ describe('one local server, one identity', () => {
       },
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-516-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-516-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -193,7 +193,7 @@ describe('one local server, one identity', () => {
     launches = []
     seen = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -578,7 +578,7 @@ describe('one local server, one identity', () => {
       // (`a-next-launch-test-needs-its-own-store-object`).
       await host.closeAll()
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
 
       expect(registeredNames()).toEqual(['jira'])
       expect(grantedTo('worker')).toEqual([row.id])

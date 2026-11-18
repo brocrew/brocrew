@@ -639,8 +639,8 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
   let pushed: RuntimeStatesMessage[]
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -662,7 +662,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-holders-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-holders-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -675,7 +675,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     pushed = []
     startGate = { hold: null, release: () => undefined, entered: 0 }
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -1237,7 +1237,7 @@ describe('D-018 · D-036 · a giver waiting on its helpers is counted and stoppe
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-holders-stop-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-holders-stop-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -1256,7 +1256,7 @@ describe('D-018 · D-036 · a giver waiting on its helpers is counted and stoppe
     clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     vi.spyOn(console, 'info').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

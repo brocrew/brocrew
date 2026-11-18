@@ -52,9 +52,9 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
     let writes: number
     let counter = 0
 
-    const hostOn = (): RuntimeHost => {
+    const hostOn = async (): Promise<RuntimeHost> => {
       const issued = new FakeProviderSessions()
-      return new RuntimeHost(fixtureHostDeps({
+      return await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) =>
@@ -85,7 +85,7 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       }))
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-usage-edges-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
@@ -94,7 +94,7 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       handles = []
       clock = Date.UTC(2026, 9, 5, 2, 11)
       writes = 0
-      host = hostOn()
+      host = await hostOn()
     })
 
     afterEach(async () => {

@@ -150,14 +150,14 @@ describe('D-017 · the instruction-ask ledger', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-asks-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-asks-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsDir)
     clock = NOW
     store = createSessionStore(db, tick)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -308,8 +308,8 @@ describe("D-017 · the launch sweep's own sentence", () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -324,7 +324,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-sweep-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsDir)
@@ -333,7 +333,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
     hosts = []
     // ⚑ **The first launch** — nothing has happened yet, standing for the run that will hand out
     // the work below and then die without a graceful quit.
-    buildHost()
+    await buildHost()
   })
 
   afterEach(async () => {
@@ -342,7 +342,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  it("the launch sweep's line for an ordinary settle carries no skipped-ledger suffix", () => {
+  it("the launch sweep's line for an ordinary settle carries no skipped-ledger suffix", async () => {
     // ⛔ **Planted directly, bypassing every host** — exactly the state a crash leaves: a
     // conversation nobody is running, still holding a given, undriven piece. ⚑ D-016 · the piece
     // is a `work` row beside its `work_given`, written together as a give writes them, hung under
@@ -386,7 +386,7 @@ describe("D-017 · the launch sweep's own sentence", () => {
     try {
       // ⚑ **The restart** — a second host over the same store/db, never told about the first
       // conversation as one it is running.
-      buildHost()
+      await buildHost()
       expect(info).toHaveBeenCalledWith(
         'pieces: 1 conversation(s) held work a previous run did not finish',
       )
@@ -494,8 +494,8 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -510,7 +510,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-record-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-bad-row-record-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -521,7 +521,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

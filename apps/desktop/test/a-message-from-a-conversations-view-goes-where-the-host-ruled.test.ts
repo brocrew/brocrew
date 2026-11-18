@@ -211,8 +211,8 @@ describe('D-017b · a message from a conversation’s view goes where the host r
   const stops: (() => void)[] = []
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -237,7 +237,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d017b-send-'))
     // A real path: a handed attachment is refused when the path it names and the path it resolves
     // to differ, and macOS hands out `/var/...` for `/private/var/...`.
@@ -253,7 +253,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
     gate = undefined
     LaunchCountingRuntime.nextResumeThrows = null
     LaunchCountingRuntime.everySignInMoves = false
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:1', () => host)
     windows = [window]
   })
@@ -290,7 +290,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
     )
     await host.closeAll()
     ledger = createLedger(db, tick)
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:2', () => host)
     windows = [window]
     expect(listed(sessionId), 'the premise: nothing runs it after the restart').toEqual(
@@ -385,7 +385,7 @@ describe('D-017b · a message from a conversation’s view goes where the host r
     for (const stop of stops.splice(0)) stop()
     ledger = createLedger(db, tick)
     gate = gated ? new FakeLaunchGate() : undefined
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:2', () => host)
     windows = [window]
     return launches.length

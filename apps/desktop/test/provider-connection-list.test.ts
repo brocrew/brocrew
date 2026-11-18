@@ -31,7 +31,7 @@ afterEach(async () => {
   db.close()
 })
 
-function fixture(read?: () => readonly ProviderConnection[]) {
+async function fixture(read?: () => readonly ProviderConnection[]) {
   const prepare = vi.fn(() => {
     throw new Error('metadata must not prepare a home')
   })
@@ -68,7 +68,7 @@ function fixture(read?: () => readonly ProviderConnection[]) {
     }),
   }
   Reflect.set(deps, 'listConnections', list)
-  host = new RuntimeHost(fixtureHostDeps(deps))
+  host = await RuntimeHost.create(fixtureHostDeps(deps))
   return { prepare, create, list }
 }
 const read = () =>
@@ -76,7 +76,7 @@ const read = () =>
 
 it('lists existing compatibility metadata for both providers without opening anything', async () => {
   for (const provider of ['claude', 'codex'] as const) saved.add(provider)
-  const f = fixture()
+  const f = await fixture()
   const expected = [
     ...listProviderConnections(db, 'claude', saved.has('claude')),
     ...listProviderConnections(db, 'codex', saved.has('codex')),
@@ -90,7 +90,7 @@ it('lists existing compatibility metadata for both providers without opening any
 })
 
 it('does not invent a saved-key connection or retain one after its key is removed', async () => {
-  fixture()
+  await fixture()
   expect(await read()).toEqual([
     ...listProviderConnections(db, 'claude', saved.has('claude')),
     ...listProviderConnections(db, 'codex', saved.has('codex')),
@@ -105,7 +105,7 @@ it('does not invent a saved-key connection or retain one after its key is remove
 })
 
 it('does not expose an extra endpoint or a changed compatibility endpoint', async () => {
-  fixture()
+  await fixture()
   db.prepare(
     'INSERT INTO provider_connection(id,provider,name,auth_method,credential_source,base_url) VALUES(?,?,?,?,?,?)',
   ).run(
@@ -125,12 +125,12 @@ it('does not expose an extra endpoint or a changed compatibility endpoint', asyn
 
 it('returns only declared metadata fields even if a module seam contains an extra value', async () => {
   const row = listProviderConnections(db, 'claude', saved.has('claude'))[0]!
-  fixture(() => [{ ...row, fictionalSecret: 'never-render-this-fictional-value' }])
+  await fixture(() => [{ ...row, fictionalSecret: 'never-render-this-fictional-value' }])
   expect(await read()).toEqual([row])
 })
 
 it('refuses a metadata database read once the host is quitting', async () => {
-  const f = fixture()
+  const f = await fixture()
   await host.closeAll()
   await expect(read()).rejects.toThrow()
   expect(f.list).not.toHaveBeenCalled()

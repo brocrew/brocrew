@@ -59,9 +59,9 @@ describe('when each event happened', () => {
   let runtimes: Map<string, FakeRuntime>
   let fixture: { sessionId: string; cwd: string; text: string }
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: () => discoverEveryHomeIn(userData),
       // A pinned clock, so "the wire and the ledger agree" is an equality rather than a
@@ -133,7 +133,7 @@ describe('when each event happened', () => {
   })
 
   it('tells the renderer the same moment it writes to the ledger', async () => {
-    const host = buildHost({ discoverSessions: NO_DISCOVERY })
+    const host = await buildHost({ discoverSessions: NO_DISCOVERY })
     const sink = new RecordingSink()
     const created = await host.createSession({ provider: 'claude' }, sink)
     await waitFor(() => sink.messages.length >= 2, 'the opening events')
@@ -151,7 +151,7 @@ describe('when each event happened', () => {
   })
 
   it('replays the time it happened, not the time it was reopened', async () => {
-    const first = buildHost({ discoverSessions: NO_DISCOVERY })
+    const first = await buildHost({ discoverSessions: NO_DISCOVERY })
     const sink = new RecordingSink()
     const created = await first.createSession({ provider: 'codex' }, sink)
     await waitFor(() => sink.messages.length >= 2, 'the opening events')
@@ -160,7 +160,7 @@ describe('when each event happened', () => {
 
     // Time passes, the app is quit and restarted, and the conversation is reopened.
     clock = 1_900_000_000_000
-    const relaunched = buildHost({ discoverSessions: NO_DISCOVERY })
+    const relaunched = await buildHost({ discoverSessions: NO_DISCOVERY })
     const resumed = await relaunched.resumeSession(created.sessionId, new RecordingSink())
 
     expect(resumed.history.entries.length).toBe(recorded.length)
@@ -181,7 +181,7 @@ describe('when each event happened', () => {
     // Against the real transcript: its own records carry ISO-8601 timestamps, and those are what
     // the conversation should read as having happened at.
     plantFixture()
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     const sessionId = store.resumable()[0]?.sessionId ?? ''
     const rows = eventRows(sessionId)
     expect(rows.length).toBeGreaterThan(5)
@@ -236,7 +236,7 @@ describe('when each event happened', () => {
 
   it('keeps the times through an export and back in again', async () => {
     plantFixture()
-    const host = buildHost()
+    const host = await buildHost()
     await host.adoptSessions()
     const sessionId = store.resumable()[0]?.sessionId ?? ''
     const before = store.events(sessionId)
@@ -250,7 +250,7 @@ describe('when each event happened', () => {
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
     clock = 1_900_000_000_000
-    const { sessionId: restored } = buildHost({ store: elsewhere }).importBundle(bundle)
+    const { sessionId: restored } = (await buildHost({ store: elsewhere })).importBundle(bundle)
 
     expect(elsewhere.events(restored).map((entry) => entry.at)).toEqual(
       before.map((entry) => entry.at),

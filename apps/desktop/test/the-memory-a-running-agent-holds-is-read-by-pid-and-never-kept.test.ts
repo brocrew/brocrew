@@ -123,7 +123,7 @@ interface Rig {
 }
 
 /** A host over a real SQLite ledger and the Fake provider, with a `ps` reader only when handed one. */
-function buildRig(reader: Reader | null): Rig {
+async function buildRig(reader: Reader | null): Promise<Rig> {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-d018-memory-'))
   const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
@@ -133,7 +133,7 @@ function buildRig(reader: Reader | null): Rig {
   let counter = 0
   let nextPid: number | undefined
   let nextGate: Promise<void> | null = null
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: ledger,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => {
@@ -280,8 +280,8 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   /** The reader every rig built by `aRig` has; a test replaces it when it wants another. */
   let reader: Reader = async (pids) => answerFrom(pids)
 
-  const aRig = (): Rig => {
-    const rig = buildRig((pids) => reader(pids))
+  const aRig = async (): Promise<Rig> => {
+    const rig = await buildRig((pids) => reader(pids))
     rigs.push(rig)
     return rig
   }
@@ -306,7 +306,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it("§2 · asks `ps` for exactly the pids of the conversations this app is running, and answers each one's own bytes", async () => {
-    const { host, open } = aRig()
+    const { host, open } = await aRig()
     const unwatched = await open(4101, null)
     const inAWindow = await open(4102, new WindowSink('webContents:1'))
     const noPid = await open(undefined, null)
@@ -327,7 +327,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it('§2 · a conversation on its way out and one that has stopped are not read; the one still running is', async () => {
-    const { host, ledger, open } = aRig()
+    const { host, ledger, open } = await aRig()
     const hold = deferred()
     const closing = await open(4101, null, hold)
     const running = await open(4102, null)
@@ -358,7 +358,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it('§2 · a process that is gone is absent from the answer, never 0 MB', async () => {
-    const { host, open } = aRig()
+    const { host, open } = await aRig()
     const gone = await open(4101, null)
     const alive = await open(4102, null)
 
@@ -382,7 +382,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it('§2 · nothing running forks nothing, and a host with no reader answers none', async () => {
-    const rig = aRig()
+    const rig = await aRig()
 
     // (a) a reader, and no conversation: the reader is never called.
     expect(await rig.host.processMemory()).toEqual({ conversations: [] })
@@ -397,7 +397,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
     expect(asked).toEqual([[4101]])
 
     // (c) a host built without a reader, holding a running conversation with a pid.
-    const bare = buildRig(null)
+    const bare = await buildRig(null)
     rigs.push(bare)
     const held = await bare.open(4101, null)
     expect(bare.host.sessionIds).toContain(held)
@@ -407,7 +407,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it('§2 · askers while a read is out share it; the next ask reads afresh; a failed read is said and not kept', async () => {
-    const { host, open } = aRig()
+    const { host, open } = await aRig()
     const first = await open(4101, null)
     const second = await open(4102, null)
 
@@ -468,7 +468,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it("§2 · the window door answers the host's own reading, and a pid a renderer names is never read", async () => {
-    const { host, open } = aRig()
+    const { host, open } = await aRig()
     const person = new WindowSink('webContents:1')
     const first = await open(4101, null)
     const second = await open(4102, null)

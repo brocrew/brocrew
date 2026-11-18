@@ -75,9 +75,9 @@ describe('session profile', () => {
     return home
   }
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -117,7 +117,7 @@ describe('session profile', () => {
   })
 
   it('shares one home between sessions in the same profile, and separates different ones', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const first = await host.createSession({ provider: 'codex', profileId: 'work' }, new NullSink())
     const second = await host.createSession(
       { provider: 'codex', profileId: 'work' },
@@ -141,7 +141,7 @@ describe('session profile', () => {
     // An omitted profile resolves to {@link DEFAULT_PROFILE_ID}, and both assertion halves
     // derive from that constant. Legacy rows can still use `default/default`; their location
     // does not define the fresh-install default.
-    const host = buildHost()
+    const host = await buildHost()
     const created = await host.createSession({ provider: 'claude' }, new NullSink())
 
     expect(created.profileId).toBe(DEFAULT_PROFILE_ID)
@@ -152,7 +152,7 @@ describe('session profile', () => {
   })
 
   it('records the profile, and hands it back with the session', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const created = await host.createSession(
       { provider: 'codex', profileId: 'work' },
       new NullSink(),
@@ -170,13 +170,13 @@ describe('session profile', () => {
     // The whole reason the column exists. A resume that provisioned `default` would hand the
     // provider a home with no trace of the conversation, and the session would come back as
     // "not found" — a failure that looks like data loss rather than a wrong path.
-    const first = buildHost()
+    const first = await buildHost()
     const sink = new NullSink()
     const created = await first.createSession({ provider: 'codex', profileId: 'work' }, sink)
     await first.close(created.sessionId, sink)
     homes.length = 0
 
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
 
     expect(resumed.profileId).toBe('work')
@@ -186,7 +186,7 @@ describe('session profile', () => {
   })
 
   it('resumes a row recorded before profiles existed as the default one', async () => {
-    const first = buildHost()
+    const first = await buildHost()
     const sink = new NullSink()
     const created = await first.createSession({ provider: 'codex' }, sink)
     await first.close(created.sessionId, sink)
@@ -194,7 +194,7 @@ describe('session profile', () => {
     db.prepare('UPDATE provider_session SET profile_id = NULL WHERE id = ?').run(created.sessionId)
     homes.length = 0
 
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
 
     // The seeded profile is not a guess here — it is where that session really ran.
@@ -227,10 +227,10 @@ describe('session profile', () => {
     }
   })
 
-  it('applies the same rule when the path is derived, not only at the boundary', () => {
+  it('applies the same rule when the path is derived, not only at the boundary', async () => {
     // Belt and braces on purpose: the boundary is the only door today, but a future caller
     // that reaches the host directly must not be able to spell its way out of the root.
-    const host = buildHost()
+    const host = await buildHost()
     return expect(
       host.createSession({ provider: 'codex', profileId: '../escape' }, new NullSink()),
     ).rejects.toThrow('invalid profileId')
@@ -265,8 +265,8 @@ describe('session profile', () => {
      * by whatever is in the machine's own home directory — the walk stops at home-or-above, and a
      * test that read the developer's `~/CLAUDE.md` would pass or fail by accident.
      */
-    function hostWithInstructions() {
-      return buildHost({
+    async function hostWithInstructions() {
+      return await buildHost({
         readInstructions: (provider, cwd, providerHome) => {
           const read = readSessionInstructions({ provider, cwd, providerHome, home: dir })
           return {
@@ -281,7 +281,7 @@ describe('session profile', () => {
     it('⛔ gives a session the memory and the CLAUDE.md of the profile it was started in', async () => {
       const alpha = furnish('alpha', 'BROBOT-167-ALPHA')
       furnish('beta', 'BROBOT-167-BETA')
-      const host = hostWithInstructions()
+      const host = await hostWithInstructions()
 
       const created = await host.createSession(
         { provider: 'claude', profileId: 'alpha' },
@@ -313,7 +313,7 @@ describe('session profile', () => {
       // for every profile — which is exactly what a broken path would look like.
       const brobot = furnish(DEFAULT_PROFILE_ID, 'BROBOT-167-DEFAULT')
       furnish('alpha', 'BROBOT-167-ALPHA')
-      const host = hostWithInstructions()
+      const host = await hostWithInstructions()
 
       const created = await host.createSession({ provider: 'claude' }, new NullSink())
 
@@ -330,13 +330,13 @@ describe('session profile', () => {
       // remembering somebody else's work, which is worse than coming back empty.
       const alpha = furnish('alpha', 'BROBOT-167-ALPHA')
       furnish(DEFAULT_PROFILE_ID, 'BROBOT-167-DEFAULT')
-      const first = hostWithInstructions()
+      const first = await hostWithInstructions()
       const sink = new NullSink()
       const created = await first.createSession({ provider: 'claude', profileId: 'alpha' }, sink)
       await first.close(created.sessionId, sink)
       await first.closeAll()
 
-      const relaunched = hostWithInstructions()
+      const relaunched = await hostWithInstructions()
       const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
 
       expect(resumed.profileId).toBe('alpha')
@@ -355,14 +355,14 @@ describe('session profile', () => {
       // the FILES rather than about a value copied at creation. If the hint were replayed from the
       // row, this would come back with the old text and the test above would still pass.
       const alpha = furnish('alpha', 'BROBOT-167-ALPHA')
-      const first = hostWithInstructions()
+      const first = await hostWithInstructions()
       const sink = new NullSink()
       const created = await first.createSession({ provider: 'claude', profileId: 'alpha' }, sink)
       await first.close(created.sessionId, sink)
       await first.closeAll()
 
       writeFileSync(alpha.memoryIndex, '# Memory Index\n\n- BROBOT-167-EDITED\n')
-      const relaunched = hostWithInstructions()
+      const relaunched = await hostWithInstructions()
       const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
 
       expect(resumed.instructions.agentMemory[0]?.text).toContain('BROBOT-167-EDITED')

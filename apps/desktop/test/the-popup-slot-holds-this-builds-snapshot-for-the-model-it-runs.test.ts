@@ -108,12 +108,12 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     return snapshotFor(provider, model)
   }
 
-  const buildHost = (shape: HostShape = {}): RuntimeHost => {
+  const buildHost = async (shape: HostShape = {}): Promise<RuntimeHost> => {
     const seam = shape.seam === undefined ? watched : shape.seam
     const commit = shape.commit ?? 'abc1234def'
     const versions = shape.versions
     const runtimes = new Map<Provider, FakeRuntime>()
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -221,7 +221,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
 
   describe('§1 · the model the snapshot is looked up by', () => {
     it('🔴 the model the provider reported running comes first, and the first one captured ends the lookup', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, 'sonnet', 'opus')
       const { given, lookups } = await read(host, lead)
@@ -238,7 +238,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('🔴 a reported model this build did not capture: the one selected, asked second', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, 'claude-nonesuch-9', 'opus')
       const { given, lookups } = await read(host, lead)
@@ -251,7 +251,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⛔ neither captured: the reported one’s why, no snapshot, and nothing counted for the provider', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, 'claude-nonesuch-9', 'claude-nonesuch-8')
       const { given, lookups } = await read(host, lead)
@@ -266,7 +266,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⚑ the same name reported and selected is asked once; an empty report is no name', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, 'opus', 'opus')
       expect((await read(host, lead)).lookups).toEqual([['claude', 'opus']])
@@ -275,7 +275,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⚑ the id the provider told its model finds the menu’s model; the slot keeps the name it was looked up by', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, 'claude-opus-5-5[1m]', null)
       const { given } = await read(host, lead)
@@ -284,7 +284,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⚑ no model named at all: asked once with none, and the provider’s own default answers', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, null, null)
       const { given, lookups } = await read(host, lead)
@@ -295,7 +295,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⛔ a Codex conversation is looked up under Codex: a Claude model there is not captured, its own is', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'codex', 'gpt-5.5')
       runsOn(lead, 'opus', 'gpt-5.5')
       const { given, lookups } = await read(host, lead)
@@ -319,7 +319,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('🔴 the slot holds the snapshot exactly as the window’s own channel answers it', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'codex', 'gpt-6.1-sol')
       runsOn(lead, null, 'gpt-6.1-sol')
       const { given } = await read(host, lead)
@@ -332,7 +332,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
   describe('§2 · ⛔ a host that carries no snapshots', () => {
     it('⛔ says so in the provider’s own name, shows no model, and counts nothing for the provider', async () => {
       for (const provider of ['claude', 'codex'] as const) {
-        const host = buildHost({ seam: null })
+        const host = await buildHost({ seam: null })
         const lead = await open(host, provider)
         const given = await host.whatThisAgentWasGiven(lead)
         const name = provider === 'claude' ? 'Claude Code' : 'Codex'
@@ -349,7 +349,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
 
   describe('§3 · what the provider’s parts add to the total', () => {
     it('🔴 `size.provider` is the snapshot’s own total — its parts but those loaded on demand', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const lead = await open(host, 'claude', 'opus')
       runsOn(lead, null, 'opus')
       const { given } = await read(host, lead)
@@ -409,7 +409,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
         texts: { h1: prompt, h2: loadedOnDemand },
       }
       let carried = true
-      const host = buildHost({
+      const host = await buildHost({
         seam: (provider, model) => {
           asked.push([provider, model])
           return carried
@@ -444,7 +444,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
 
   describe('§4 · how a snapshot may differ from what this conversation was sent', () => {
     it('🔴 another provider version than the app runs: said, and the snapshot still shown', async () => {
-      const host = buildHost({
+      const host = await buildHost({
         versions: {
           claude: saidVersion('0.0.1'),
           codex: saidVersion(SNAPSHOT_FILES.codex.version),
@@ -469,7 +469,7 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⚑ a version that cannot be read claims no difference', async () => {
-      const host = buildHost({
+      const host = await buildHost({
         versions: {
           claude: { version: null, reason: 'unreadable here' },
           codex: { version: null, reason: 'unreadable here' },
@@ -486,18 +486,18 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     it('🔴 a launch another build made: said, in the provider’s name — and not by the build that made it', async () => {
       for (const provider of ['claude', 'codex'] as const) {
         const model = provider === 'claude' ? 'opus' : 'gpt-5.5'
-        const first = buildHost({ commit: 'aaaaaaa1111' })
+        const first = await buildHost({ commit: 'aaaaaaa1111' })
         const lead = await open(first, provider, model)
         await first.close(lead, window)
         runsOn(lead, null, model)
 
         // ⚑ The control: the build that made the launch reads it as its own.
-        const same = buildHost({ commit: 'aaaaaaa1111' })
+        const same = await buildHost({ commit: 'aaaaaaa1111' })
         const own = (await read(same, lead)).given
         expect(own.launch, provider).toMatchObject({ recorded: true, thisBuild: true })
         expect(own.providerParts.why, provider).toBeNull()
 
-        const other = buildHost({ commit: 'bbbbbbb2222' })
+        const other = await buildHost({ commit: 'bbbbbbb2222' })
         const theirs = (await read(other, lead)).given
         expect(theirs.launch, provider).toMatchObject({ recorded: true, thisBuild: false })
         const name = provider === 'claude' ? 'Claude Code' : 'Codex'
@@ -509,11 +509,11 @@ describe('F093 · R3 · the popup’s provider slot', () => {
     })
 
     it('⚑ both true: the version is said, as the first of the two', async () => {
-      const first = buildHost({ commit: 'aaaaaaa1111' })
+      const first = await buildHost({ commit: 'aaaaaaa1111' })
       const lead = await open(first, 'claude', 'opus')
       await first.close(lead, window)
       runsOn(lead, null, 'opus')
-      const other = buildHost({
+      const other = await buildHost({
         commit: 'bbbbbbb2222',
         versions: { claude: saidVersion('0.0.1'), codex: saidVersion('0.0.1') },
       })

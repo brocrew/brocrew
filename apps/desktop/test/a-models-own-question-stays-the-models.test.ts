@@ -110,8 +110,8 @@ describe('D-009 · a model’s own question stays the model’s', () => {
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
@@ -126,7 +126,7 @@ describe('D-009 · a model’s own question stays the model’s', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d009-own-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-d009-own-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -137,7 +137,7 @@ describe('D-009 · a model’s own question stays the model’s', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -253,7 +253,7 @@ describe('D-009 · a model’s own question stays the model’s', () => {
     ])
     // ⚑ The next launch, with its own store object.
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     expect(questionOf(child.id, ours)?.state).toBe('open')
     // ⛔ **The provider that held it is gone**: nothing could ever answer it, so it stays ended.
     expect(questionOf(child.id, raised.id)?.state).toBe('abandoned')

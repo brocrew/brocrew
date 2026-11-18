@@ -99,8 +99,8 @@ describe('558 · every identity he has', () => {
     throw new Error(`timed out waiting for ${what}`)
   }
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -132,7 +132,7 @@ describe('558 · every identity he has', () => {
       }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-558-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-558-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -143,7 +143,7 @@ describe('558 · every identity he has', () => {
     sessions = new FakeProviderSessions()
     said = []
     gate = null
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -809,11 +809,11 @@ describe('558 · every identity he has', () => {
      * (`a-guard-that-only-a-live-run-can-trip-is-dark-by-default`), and reporting `ok` for a write
      * that moved no row is the one way this door can lie.
      */
-    it('⚠️ a delete that moved no row is not reported as a removal', () => {
+    it('⚠️ a delete that moved no row is not reported as a removal', async () => {
       host.createAgent({ slug: 'free', displayName: null, provider: null })
       const wroteNothing: SessionStore = { ...store, removeAgentIdentity: () => false }
       store = wroteNothing
-      const deaf = buildHost()
+      const deaf = await buildHost()
       // ⚑ The creation above announced; this test is about what the REMOVAL announces.
       said.length = 0
       // ⚑ The premise: this host can see the identity, so the refusal below is about the WRITE.

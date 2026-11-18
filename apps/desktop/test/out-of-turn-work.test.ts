@@ -220,7 +220,7 @@ describe('the provider working outside a turn (123)', () => {
   let fq: FakeQuery
   let canUseTool: NonNullable<Options['canUseTool']> | null
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
     const createRuntime = (): AgentRuntime =>
       new ClaudeRuntime(
@@ -231,7 +231,7 @@ describe('the provider working outside a turn (123)', () => {
         },
         async () => true,
       )
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -249,11 +249,11 @@ describe('the provider working outside a turn (123)', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-out-of-turn-'))
     fq = new FakeQuery()
     canUseTool = null
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 
@@ -632,9 +632,9 @@ describe('a conversation whose ledger ends on a phantom `working` (123 §4)', ()
   let store: SessionStore
   let runtimes: Map<string, FakeRuntime>
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -672,7 +672,7 @@ describe('a conversation whose ledger ends on a phantom `working` (123 §4)', ()
   })
 
   it('is usable again when it is reopened', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new RecordingSink()
     const created = await host.createSession({ provider: 'codex' }, sink)
     await host.send(created.sessionId, 'run the wide fan-out thing', sink)
@@ -713,7 +713,7 @@ describe('a conversation whose ledger ends on a phantom `working` (123 §4)', ()
     await host.close(created.sessionId, sink)
 
     // A brand-new host, as if the app had been quit and relaunched on a build with 123.
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const live = new RecordingSink()
     const resumed = await relaunched.resumeSession(created.sessionId, live)
 

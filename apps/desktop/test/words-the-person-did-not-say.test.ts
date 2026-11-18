@@ -86,8 +86,8 @@ describe('413 · words the person did not say', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (withStore: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (withStore: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: withStore,
       ...neutralHostDeps(() => userData),
       ...homesUnder(() => userData),
@@ -102,7 +102,7 @@ describe('413 · words the person did not say', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-words-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -113,7 +113,7 @@ describe('413 · words the person did not say', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     pairs = 0
   })
@@ -608,7 +608,7 @@ describe('413 · words the person did not say', () => {
       // ⚑ The ledger is all a restart has, so an authorship that was re-derived at construction
       // rather than recorded at the door would show up here and nowhere else.
       const next = createSessionStore(db, tick)
-      buildHost(next)
+      await buildHost(next)
       const replayed = next
         .events(pm)
         .map((entry) => entry.event)

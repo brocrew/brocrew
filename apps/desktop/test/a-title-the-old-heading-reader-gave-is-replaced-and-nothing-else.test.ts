@@ -75,8 +75,8 @@ describe('F046 · a title the old heading reader gave is replaced — and nothin
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -93,7 +93,7 @@ describe('F046 · a title the old heading reader gave is replaced — and nothin
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f046-cas-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-f046-cas-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -105,7 +105,7 @@ describe('F046 · a title the old heading reader gave is replaced — and nothin
     handles = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = buildHost(store)
+    host = await buildHost(store)
   })
 
   afterEach(async () => {
@@ -316,7 +316,7 @@ describe('F046 · a title the old heading reader gave is replaced — and nothin
         return Reflect.get(target, key, receiver) as unknown
       },
     })
-    const racer = buildHost(racing)
+    const racer = await buildHost(racing)
 
     expect(await racer.titleTheOlderFiles()).toEqual({ titled: 0, retitled: 1 })
     expect(titleOf(raced), 'written since it was read: kept').toBe('Named by Ana')

@@ -113,8 +113,8 @@ describe('403 · a decision only a person can make', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -130,7 +130,7 @@ describe('403 · a decision only a person can make', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-decision-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-decision-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -141,7 +141,7 @@ describe('403 · a decision only a person can make', () => {
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0

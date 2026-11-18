@@ -34,8 +34,8 @@ describe('importing a Codex rollout', () => {
 
   const SESSION = 'sess_codex_import'
 
-  const host = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const host = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -77,9 +77,9 @@ describe('importing a Codex rollout', () => {
    * cancellation predicate it is now required to carry (073, 068 finding 6). "Carry on" is what the
    * coordinator answers while the gate is open, which is the state this pass runs in.
    */
-  const importTranscript = (id: string, path: string): Promise<unknown> =>
+  const importTranscript = async (id: string, path: string): Promise<unknown> =>
     (
-      host() as unknown as {
+      await host() as unknown as {
         importTranscript(
           id: string,
           p: 'codex',

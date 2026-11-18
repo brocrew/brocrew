@@ -64,8 +64,8 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -80,7 +80,7 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-663-')
     root = fixtureFolder('brobot2-663-root-')
     db = fixtureDatabase(userData)
@@ -91,7 +91,7 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -108,7 +108,7 @@ describe('663 · wake one conversation: its parent’s message carries it on', (
    */
   const relaunch = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    host = await buildHost(createSessionStore(db, tick))
   }
 
   const events = (sessionId: string): TranscriptEvent[] =>

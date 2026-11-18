@@ -76,8 +76,8 @@ describe('477 · who did it', () => {
     ordinals = new Map()
     const sessions = new FakeProviderSessions()
     store = createSessionStore(db, tick)
-    buildHost = () =>
-      new RuntimeHost(fixtureHostDeps({
+    buildHost = async () =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) =>

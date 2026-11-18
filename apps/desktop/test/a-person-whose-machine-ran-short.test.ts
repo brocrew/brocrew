@@ -194,7 +194,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
   let codexSource: string
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-710-r52-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-710-r52-root-'))
     // ⛔ A temp file standing where a credential would — never `~/.codex/auth.json`.
@@ -216,7 +216,7 @@ describe('710 · R52 — a person whose machine ran short', () => {
     armed.keychainAsked = 0
     armed.unarmed = 0
     armed.readFails = null
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -759,8 +759,8 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
   })
 
   /** A host whose re-copy fails the way `recopyFails` says — the door, over a fake credential op. */
-  const aHostWhoseRecopy = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const aHostWhoseRecopy = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db),
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -829,7 +829,7 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     recopyFails = () =>
       Object.assign(new Error(`${code}: open '/x/codex.lock'`), { code, syscall: 'open' })
-    const host = aHostWhoseRecopy()
+    const host = await aHostWhoseRecopy()
     const failure = await host.reprovisionProviderAuth('codex', 'work').catch((e: Error) => e)
     expect((failure as Error).message).toBe(said)
     expect(((failure as Error).cause as { code?: unknown }).code).toBe(code)
@@ -838,7 +838,7 @@ describe('716 · `710` F-4 — a re-copy the machine ran short for', () => {
 
   it('⚑ control — anything else reaches the window as its own words', async () => {
     recopyFails = () => new Error('providerHome is a symlink: /x')
-    const host = aHostWhoseRecopy()
+    const host = await aHostWhoseRecopy()
     await expect(host.reprovisionProviderAuth('codex', 'work')).rejects.toThrow(
       'providerHome is a symlink: /x',
     )

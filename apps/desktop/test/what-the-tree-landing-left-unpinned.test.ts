@@ -58,11 +58,11 @@ interface Mounted {
   dispose(): Promise<void>
 }
 
-const mount = (
+const mount = async (
   tag: string,
   clockStart: number,
   makeRuntime: (provider: Provider, issued: FakeProviderSessions) => FakeRuntime,
-): Mounted => {
+): Promise<Mounted> => {
   const userData = mkdtempSync(join(tmpdir(), `brobot2-${tag}-`))
   const root = mkdtempSync(join(tmpdir(), `brobot2-${tag}-root-`))
   const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -72,7 +72,7 @@ const mount = (
   const store = createSessionStore(db, tick)
   let counter = 0
   const issued = new FakeProviderSessions()
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => makeRuntime(provider, issued),
@@ -144,8 +144,8 @@ const plainFake = (provider: Provider, issued: FakeProviderSessions): FakeRuntim
 describe('the Work tab row carries the piece’s title', () => {
   let rig: Mounted
 
-  beforeEach(() => {
-    rig = mount('508', 5_080_000, plainFake)
+  beforeEach(async () => {
+    rig = await mount('508', 5_080_000, plainFake)
   })
 
   afterEach(async () => {
@@ -185,8 +185,8 @@ describe('the Work tab row carries the piece’s title', () => {
 describe('a question is routed by the task edge, not the spawn edge', () => {
   let rig: Mounted
 
-  beforeEach(() => {
-    rig = mount('437', 4_370_000, plainFake)
+  beforeEach(async () => {
+    rig = await mount('437', 4_370_000, plainFake)
   })
 
   afterEach(async () => {

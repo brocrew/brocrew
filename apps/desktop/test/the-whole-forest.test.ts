@@ -101,7 +101,7 @@ describe('637 · the whole forest, from the person down', () => {
 
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-637-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-637-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -110,12 +110,12 @@ describe('637 · the whole forest, from the person down', () => {
     announced = []
     store = createSessionStore(db, tick)
     archived = archivedInMemory()
-    host = aHost()
+    host = await aHost()
   })
 
   /** A host over this test's store: a second one is this app after a restart. */
-  const aHost = (): RuntimeHost => {
-    const made = new RuntimeHost(fixtureHostDeps({
+  const aHost = async (): Promise<RuntimeHost> => {
+    const made = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
@@ -214,9 +214,9 @@ describe('637 · the whole forest, from the person down', () => {
     ...reading.behind,
   ]
   /** Records that `standIn` took `old`'s place, and reads it as this app does after a restart. */
-  const replace = (old: string, standIn: string): void => {
+  const replace = async (old: string, standIn: string): Promise<void> => {
     store.append(old, nextOrdinal(old), { type: 'replaced_by', sessionId: standIn }, tick())
-    host = aHost()
+    host = await aHost()
   }
 
   /* ═══════════════════ §1 · the shape of the tree ═══════════════════ */
@@ -597,7 +597,7 @@ describe('637 · the whole forest, from the person down', () => {
       const pm = conversation('sess_pm', 'project-manager')
       const old = conversation('sess_old', 'worker', { parent: pm })
       const standIn = conversation('sess_new', 'worker', { parent: pm })
-      replace(old, standIn)
+      await replace(old, standIn)
 
       const reading = await read(windowOf('all'))
       expect(reading.counts?.all).toBe(2)
@@ -702,7 +702,7 @@ describe('637 · the whole forest, from the person down', () => {
       const oldHelper = conversation('sess_old_helper', 'worker', { parent: old })
       const standIn = conversation('sess_new', 'brobot')
       const newHelper = conversation('sess_new_helper', 'worker', { parent: standIn })
-      replace(old, standIn)
+      await replace(old, standIn)
 
       for (const asked of [standIn, old, oldHelper, newHelper]) {
         const reading = await read(treeOf(asked))
@@ -720,7 +720,7 @@ describe('637 · the whole forest, from the person down', () => {
       const oldHelper = conversation('sess_old_helper', 'worker', { parent: old })
       const standIn = conversation('sess_new', 'project-manager', { parent: top })
       const newHelper = conversation('sess_new_helper', 'worker', { parent: standIn })
-      replace(old, standIn)
+      await replace(old, standIn)
 
       for (const asked of [standIn, old, oldHelper]) {
         const reading = await read(treeOf(asked))
@@ -736,7 +736,7 @@ describe('637 · the whole forest, from the person down', () => {
       const top = conversation('sess_top', 'brobot')
       const old = conversation('sess_old', 'project-manager', { parent: top })
       const standIn = conversation('sess_new', 'project-manager', { parent: old })
-      replace(old, standIn)
+      await replace(old, standIn)
 
       const reading = await read(treeOf(standIn))
       expect(reading.root).toBe(top)

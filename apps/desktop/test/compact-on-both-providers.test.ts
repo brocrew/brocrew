@@ -286,17 +286,17 @@ interface Harness {
 }
 
 /** ⚑ One app: its own store and folders, and the runtime a test chooses for each provider. */
-function anApp(
+async function anApp(
   createRuntime: (provider: Provider) => AgentRuntime,
   cleanup: (() => Promise<void> | void)[],
-): Harness {
+): Promise<Harness> {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-713-'))
   const root = mkdtempSync(join(tmpdir(), 'brobot2-713-root-'))
   const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
   let counter = 0
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime,
@@ -355,11 +355,11 @@ describe('713 §1 · R59 — the host, over the REAL Codex adapter', () => {
   let transports: ScriptedCodex[]
   let claudes: FakeSessionHandle[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     transports = []
     claudes = []
     const sessions = new FakeProviderSessions()
-    app = anApp((provider) => {
+    app = await anApp((provider) => {
       if (provider === 'claude') return new ProviderDouble('claude', claudes, sessions)
       return new CodexRuntime((context: CodexLaunchContext) => {
         const transport = new ScriptedCodex(context.providerHome)
@@ -502,10 +502,10 @@ describe('713 §2 · R59 at every door, on a double that compacts on request', (
   let app: Harness
   let handles: FakeSessionHandle[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     handles = []
     const sessions = new FakeProviderSessions()
-    app = anApp((provider) => new ProviderDouble(provider, handles, sessions), cleanup)
+    app = await anApp((provider) => new ProviderDouble(provider, handles, sessions), cleanup)
   })
 
   afterEach(async () => {

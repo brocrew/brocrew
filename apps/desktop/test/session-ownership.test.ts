@@ -166,8 +166,8 @@ describe('one finalizer owns the end of a session (051)', () => {
   let handle: ScriptedHandle
 
   /** The host, wired to one scripted provider. `highWaterMark` is the queue's, for the overflow. */
-  function buildHost(options: { highWaterMark?: number; closeDrainTimeoutMs?: number } = {}) {
-    const built = new RuntimeHost(fixtureHostDeps({
+  async function buildHost(options: { highWaterMark?: number; closeDrainTimeoutMs?: number } = {}) {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider: Provider): AgentRuntime => ({
@@ -225,12 +225,12 @@ describe('one finalizer owns the end of a session (051)', () => {
   const row = (id: string) =>
     db.prepare('SELECT status FROM provider_session WHERE id = ?').get(id) as { status: string }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-ownership-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 
@@ -290,7 +290,7 @@ describe('one finalizer owns the end of a session (051)', () => {
   })
 
   it('finalizes a session whose stream never drains, instead of only forgetting it', async () => {
-    host = buildHost({ closeDrainTimeoutMs: 40 })
+    host = await buildHost({ closeDrainTimeoutMs: 40 })
     const id = await openSessionMidTurn()
     // A provider that acknowledges the close and then never ends its stream. `close()` used to
     // delete the map entry here and stop — no terminal state, no turn closed, liveness still armed.
@@ -315,7 +315,7 @@ describe('one finalizer owns the end of a session (051)', () => {
   })
 
   it('does not let a provider that will not stop hang the quit', async () => {
-    host = buildHost({ closeDrainTimeoutMs: 40 })
+    host = await buildHost({ closeDrainTimeoutMs: 40 })
     const id = await openSessionMidTurn()
     handle.closeDelayMs = 5_000
 
@@ -330,7 +330,7 @@ describe('one finalizer owns the end of a session (051)', () => {
     // The real bound, made small. An overflow is the queue failing ITSELF because the producer
     // outran the consumer; nothing tells the adapter, so before 051 the Claude query or the Codex
     // child carried on running while the app let go of the only handle that could stop it.
-    host = buildHost({ highWaterMark: 2 })
+    host = await buildHost({ highWaterMark: 2 })
     const id = await openSessionMidTurn()
     handle.flood(6)
 
@@ -384,7 +384,7 @@ describe('one finalizer owns the end of a session (051)', () => {
         return createSessionStore(db).terminate(sessionId, status, reason, at)
       },
     }
-    host = buildHost()
+    host = await buildHost()
     const id = await openSessionMidTurn()
 
     await Promise.all([host.close(id, sink), host.close(id, sink), host.closeAll()])

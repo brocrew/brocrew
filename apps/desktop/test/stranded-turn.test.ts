@@ -154,7 +154,7 @@ describe('a provider that goes on working after its turn ended (122)', () => {
    */
   let canUseTool: NonNullable<Options['canUseTool']> | null
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
     const createRuntime = (): AgentRuntime =>
       new ClaudeRuntime(
@@ -165,7 +165,7 @@ describe('a provider that goes on working after its turn ended (122)', () => {
         },
         async () => true,
       )
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -183,11 +183,11 @@ describe('a provider that goes on working after its turn ended (122)', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-stranded-'))
     fq = new FakeQuery()
     canUseTool = null
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 

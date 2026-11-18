@@ -91,11 +91,11 @@ describe('a profile name is unique at the boundary — since 417, the only place
     )
   }
 
-  function buildHost(
-    overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {},
-  ): RuntimeHost {
+  async function buildHost(
+    overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {},
+  ): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       // ⚠️ One adapter per provider for the whole test, not one per host: a resume asks the
@@ -171,7 +171,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
 
   describe('through the IPC path, with no renderer involved', () => {
     it('refuses a case variant of a profile that exists, names it, and creates nothing on retry', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       await launch(host, 'developer')
       expect(listProfileIds(userData)).toEqual([DEFAULT_PROFILE_ID, 'developer'])
 
@@ -186,7 +186,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
     })
 
     it('the paired positive — the same spelling lands in the one home, and a new name is created', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       await launch(host, 'developer')
       await launch(host, 'developer')
 
@@ -201,7 +201,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // The default is in `listProfileIds`'s answer whether or not anything has been written for it,
       // so this collision exists before the first launch — and it is the one that would have split
       // BroBot's own identity in two.
-      const host = buildHost()
+      const host = await buildHost()
       await expect(launch(host, A_LOUD_SPELLING_OF_IT)).rejects.toThrow(/spelled differently/)
       await host.closeAll()
     })
@@ -249,7 +249,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
 
     it('🔴 a case variant asked for while the first creation waits on its home is refused', async () => {
       const gate = heldHome()
-      const host = buildHost({ prepareProviderHome: gate.prepareProviderHome })
+      const host = await buildHost({ prepareProviderHome: gate.prepareProviderHome })
       const creating = launch(host, 'developer')
 
       // ⚠️ **Non-vacuity, and it is the whole mechanism.** The first creation really is suspended,
@@ -271,7 +271,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // Without this, the refusal above is satisfied by a host that serialized every creation — and
       // two conversations starting in one profile at once is the ordinary case, not a collision.
       const gate = heldHome()
-      const host = buildHost({ prepareProviderHome: gate.prepareProviderHome })
+      const host = await buildHost({ prepareProviderHome: gate.prepareProviderHome })
       const creating = launch(host, 'developer')
       const beside = launch(host, 'developer')
 
@@ -285,12 +285,12 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // The claim is held across an await and dropped in a `finally`. A version that released only
       // on success would make one failed launch refuse that profile for the rest of the session —
       // 149's stranded conversation, arriving through the fix for a race.
-      const host = buildHost({
+      const host = await buildHost({
         prepareProviderHome: () => Promise.reject(new Error('the home could not be prepared')),
       })
       await expect(launch(host, 'developer')).rejects.toThrow(/could not be prepared/)
 
-      const second = buildHost()
+      const second = await buildHost()
       await launch(second, 'developer')
       expect(listProfileIds(userData)).toEqual([DEFAULT_PROFILE_ID, 'developer'])
       await host.closeAll()
@@ -305,7 +305,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // which is what stops this being an assertion that cannot fail — the home has just been
       // created, so an unfiltered list answers with us every time.
       let landed = false
-      const host = buildHost({
+      const host = await buildHost({
         prepareProviderHome: async (provider, profileId) => {
           const home = await realHome(provider, profileId)
           landed = true
@@ -326,7 +326,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // revalidation that asked its question against the whole list would refuse a launch into
       // EITHER spelling, permanently, on a tree the app itself may have written. So it asks only
       // about spellings that APPEARED while the home was being prepared.
-      const host = buildHost({ listProfiles: () => [DEFAULT_PROFILE_ID, 'dev', 'Dev'] })
+      const host = await buildHost({ listProfiles: () => [DEFAULT_PROFILE_ID, 'dev', 'Dev'] })
       await launch(host, 'dev')
       await launch(host, 'Dev')
       await host.closeAll()
@@ -404,7 +404,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
     })
 
     it('⛔ …and on a case variant of a REAL profile, which is the two-homes half', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       await launch(host, 'developer')
       await host.closeAll()
 
@@ -425,7 +425,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // Without this, "refuse everything" would pass every test above. A gesture against a profile
       // that exists must still reach the provider: this one gets past the rule and dies on the
       // deliberately absent binary, having created the home it was asked about.
-      const host = buildHost()
+      const host = await buildHost()
       await launch(host, 'developer') // a Claude launch: the codex home does not exist yet
       await host.closeAll()
       expect(existsSync(join(userData, 'provider-homes', HOME_FOLDER, 'developer', 'codex'))).toBe(
@@ -446,7 +446,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       // every throw into *"Could not ask codex about this profile's sign-in"* — true of a spawn
       // that hung, and false of this, where the app declined to ask and knows exactly why. Still
       // `unknown`, because we genuinely did not ask; the sentence is what differs.
-      const host = buildHost({ providerAuth: ops() })
+      const host = await buildHost({ providerAuth: ops() })
       const said = await host.checkProviderAuth('codex', A_LOUD_SPELLING_OF_IT)
       expect(said.state).toBe('unknown')
       const reason = said.state === 'usable' ? '' : said.reason
@@ -484,7 +484,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
       try {
         applyMigrations(db, join(here, '../src/main/db/migrations'))
         const store = createSessionStore(db)
-        const host = buildHost({ store })
+        const host = await buildHost({ store })
         // Launched under `Developer` while the rule did not exist — which is exactly what 168 M5
         // describes happening, and what the create boundary refuses today.
         const sink = new NullSink()
@@ -501,7 +501,7 @@ describe('a profile name is unique at the boundary — since 417, the only place
         renameSync(join(homes, 'Developer'), join(homes, 'developer'))
         expect(listProfileIds(userData)).toEqual([DEFAULT_PROFILE_ID, 'developer'])
 
-        const relaunched = buildHost({ store })
+        const relaunched = await buildHost({ store })
         const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
         expect(resumed.sessionId).toBe(created.sessionId)
         // ⚑ …and it landed in the folder it already ran in, rather than making a second one.

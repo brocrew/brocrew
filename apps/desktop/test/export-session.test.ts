@@ -69,12 +69,12 @@ describe('exporting a session', () => {
     return path
   }
 
-  function buildHost(
-    overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {},
+  async function buildHost(
+    overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {},
     ownStore: SessionStore = store,
   ) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: ownStore,
       discoverSessions: () => discoverEveryHomeIn(userData),
       exportDirectory: () => join(dir, 'exports'),
@@ -100,7 +100,7 @@ describe('exporting a session', () => {
   /** Import the real transcript and hand back the session it was recorded as. */
   async function archivedSession(): Promise<string> {
     plantFixture()
-    await buildHost().adoptSessions()
+    await (await buildHost()).adoptSessions()
     return store.resumable()[0]?.sessionId ?? ''
   }
 
@@ -144,7 +144,7 @@ describe('exporting a session', () => {
       acknowledge = yes
       reject = no
     })
-    const host = buildHost({ nativeTranscriptPath: () => heldLookup ? pendingPath : path })
+    const host = await buildHost({ nativeTranscriptPath: () => heldLookup ? pendingPath : path })
     const exporting = host.exportSession({ sessionId, exportKind })
     let settled = false
     void exporting.then(
@@ -211,7 +211,7 @@ describe('exporting a session', () => {
     const cause = new Error('fictional export lookup failed during quit')
     let reject!: (cause: unknown) => void
     const pending = new Promise<string | null>((_resolve, no) => { reject = no })
-    const host = buildHost({ nativeTranscriptPath: () => pending })
+    const host = await buildHost({ nativeTranscriptPath: () => pending })
     const exporting = host.exportSession({ sessionId, exportKind: 'bundle' })
     const rejected = expect(exporting).rejects.toBe(cause)
     let closed = false
@@ -242,7 +242,7 @@ describe('exporting a session', () => {
     // bytes, key order and whitespace included.
     const sessionId = await archivedSession()
 
-    const exported = await buildHost().exportSession({ sessionId: sessionId, exportKind: 'native' })
+    const exported = await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'native' })
 
     expect(readFileSync(exported.path, 'utf8')).toBe(fixture.text)
     expect(exported.frames).toBeGreaterThan(20)
@@ -254,7 +254,7 @@ describe('exporting a session', () => {
     const sessionId = await archivedSession()
     const targetHome = join(dir, 'a-different-home')
 
-    const exported = await buildHost({ exportDirectory: () => targetHome }).exportSession({
+    const exported = await (await buildHost({ exportDirectory: () => targetHome })).exportSession({
       sessionId: sessionId,
       exportKind: 'native',
     })
@@ -296,7 +296,7 @@ describe('exporting a session', () => {
     // A rollout the provider would have written, where the host finds it.
     const rollout = join(dir, 'rollout.jsonl')
     writeFileSync(rollout, '{"type":"session_meta"}\n')
-    const host = buildHost({ nativeTranscriptPath: () => rollout })
+    const host = await buildHost({ nativeTranscriptPath: () => rollout })
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'codex', cwd: join(dir, 'work') }, sink)
     await host.close(created.sessionId, sink)
@@ -331,7 +331,7 @@ describe('exporting a session', () => {
         createdAt: 1,
         updatedAt: 1,
       })
-      const host = buildHost({ discoverSessions: NO_DISCOVERY, nativeTranscriptPath: () => source })
+      const host = await buildHost({ discoverSessions: NO_DISCOVERY, nativeTranscriptPath: () => source })
       const good = await host.exportSession({ sessionId: 'sess_empty', exportKind: 'native' })
       const bytes = readFileSync(good.path)
       writeFileSync(source, '')
@@ -363,7 +363,7 @@ describe('exporting a session', () => {
     // The line reader does not keep whether the original ended with its final newline — reading
     // `"a\nb"` and `"a\nb\n"` gives the same lines. So the export is newline-terminated, which
     // is what both providers write, and this pins the one case where that is not the input.
-    const host = buildHost({ discoverSessions: NO_DISCOVERY })
+    const host = await buildHost({ discoverSessions: NO_DISCOVERY })
     store.adopt({
       id: 'sess_truncated',
       provider: 'claude',
@@ -391,7 +391,7 @@ describe('exporting a session', () => {
   })
 
   it('refuses to export a session whose provider file is gone, and names the provider', async () => {
-    const host = buildHost({ discoverSessions: NO_DISCOVERY })
+    const host = await buildHost({ discoverSessions: NO_DISCOVERY })
     store.adopt({
       id: 'sess_bare',
       provider: 'claude',
@@ -420,7 +420,7 @@ describe('exporting a session', () => {
       row: store.find(sessionId),
     }
 
-    const exported = await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+    const exported = await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
     const bundle = JSON.parse(readFileSync(exported.path, 'utf8')) as SessionBundle
 
     expect(bundle.bundleVersion).toBe(2)
@@ -434,7 +434,7 @@ describe('exporting a session', () => {
     const elsewhereDb = openDatabase(join(dir, 'elsewhere.sqlite'))
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
-    const host = buildHost({ store: elsewhere }, elsewhere)
+    const host = await buildHost({ store: elsewhere }, elsewhere)
 
     const { sessionId: restored } = host.importBundle(bundle, 'transferred')
 
@@ -465,13 +465,13 @@ describe('exporting a session', () => {
    */
   it('keeps an explicit null profile, and defaults only a bundle that does not say', async () => {
     const sessionId = await archivedSession()
-    const exported = await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+    const exported = await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
     const bundle = JSON.parse(readFileSync(exported.path, 'utf8')) as SessionBundle
 
     const elsewhereDb = openDatabase(join(dir, 'null-profile.sqlite'))
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
-    const host = buildHost({ store: elsewhere }, elsewhere)
+    const host = await buildHost({ store: elsewhere }, elsewhere)
 
     // ⚠️ Each variant gets its own provider ref: `importBundle` is idempotent BY that ref, so three
     // bundles sharing one would all resolve to the first row and the last two would prove nothing.
@@ -514,7 +514,7 @@ describe('exporting a session', () => {
     const sessionId = await archivedSession()
     const current = JSON.parse(
       readFileSync(
-        (await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })).path,
+        (await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })).path,
         'utf8',
       ),
     ) as SessionBundle
@@ -527,7 +527,7 @@ describe('exporting a session', () => {
     const elsewhereDb = openDatabase(join(dir, 'old-bundle.sqlite'))
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
-    const { sessionId: restored } = buildHost({ store: elsewhere }, elsewhere).importBundle(
+    const { sessionId: restored } = (await buildHost({ store: elsewhere }, elsewhere)).importBundle(
       asWrittenBefore,
     )
 
@@ -549,7 +549,7 @@ describe('exporting a session', () => {
    */
   describe('706 · a conversation its provider never named', () => {
     const aConversationNeverNamed = async (): Promise<{ host: RuntimeHost; sessionId: string }> => {
-      const host = buildHost({ discoverSessions: NO_DISCOVERY })
+      const host = await buildHost({ discoverSessions: NO_DISCOVERY })
       const cwd = join(dir, 'never-named')
       mkdirSync(cwd, { recursive: true })
       const { sessionId } = await host.createSession({ provider: 'claude', cwd }, new NullSink())
@@ -583,7 +583,7 @@ describe('exporting a session', () => {
     })
 
     it('⚑ THE CONTROL — an id no row carries is still nobody, for every kind', async () => {
-      const host = buildHost({ discoverSessions: NO_DISCOVERY })
+      const host = await buildHost({ discoverSessions: NO_DISCOVERY })
       for (const said of [
         { sessionId: 'sess_nobody', exportKind: 'native' },
         { sessionId: 'sess_nobody', exportKind: 'bundle' },
@@ -597,7 +597,7 @@ describe('exporting a session', () => {
   it('leaves the provider’s file alone — exporting is a read', async () => {
     const sessionId = await archivedSession()
     const path = plantFixture()
-    const host = buildHost()
+    const host = await buildHost()
 
     await host.exportSession({ sessionId: sessionId, exportKind: 'native' })
     await host.exportSession({ sessionId: sessionId, exportKind: 'bundle' })
@@ -623,7 +623,7 @@ describe('exporting a session', () => {
 
     it('⛔ the previous export survives, byte for byte, when the next one fails', async () => {
       const sessionId = await archivedSession()
-      const good = await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+      const good = await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
       const bytes = readFileSync(good.path, 'utf8')
 
       await expect(
@@ -644,7 +644,7 @@ describe('exporting a session', () => {
       // The paired positive. A fix that made the second export a no-op would pass the test above
       // and break the feature — and a rename that never happened would leave the old bytes there.
       const sessionId = await archivedSession()
-      const host = buildHost()
+      const host = await buildHost()
       const first = await host.exportSession({ sessionId: sessionId, exportKind: 'bundle' })
       writeFileSync(first.path, 'not a bundle at all')
 
@@ -708,16 +708,16 @@ describe('exporting a session', () => {
    */
   describe('214 §1 · a bundle exported by this app can be brought back', () => {
     /** A second database, standing in for the other machine. */
-    const otherMachine = (
+    const otherMachine = async (
       name: string,
-    ): { store: SessionStore; host: RuntimeHost; close: () => void } => {
+    ): Promise<{ store: SessionStore; host: RuntimeHost; close: () => void }> => {
       const otherDb = openDatabase(join(dir, name))
       importedDatabases.push(otherDb)
       applyMigrations(otherDb, migrations)
       const other = createSessionStore(otherDb)
       return {
         store: other,
-        host: buildHost({ store: other }, other),
+        host: await buildHost({ store: other }, other),
         close: () => otherDb.close(),
       }
     }
@@ -725,7 +725,7 @@ describe('exporting a session', () => {
     it('🔴 the whole conversation comes back, from the PATH — not from a value we handed ourselves', async () => {
       const sessionId = await archivedSession()
       const before = { ledger: store.events(sessionId) }
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -733,7 +733,7 @@ describe('exporting a session', () => {
       // the thing the return path is given.
       expect(exported.note).toContain('self-contained copy')
 
-      const away = otherMachine('round-trip.sqlite')
+      const away = await otherMachine('round-trip.sqlite')
       const result = away.host.importBundleFile(exported.path)
 
       expect(result.ok, result.ok ? '' : result.reason).toBe(true)
@@ -747,11 +747,11 @@ describe('exporting a session', () => {
 
     it('🔴 …and the restored conversation is VISIBLE, placed as an adopted one (154)', async () => {
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
-      const away = otherMachine('placed.sqlite')
+      const away = await otherMachine('placed.sqlite')
       const result = away.host.importBundleFile(exported.path)
       if (!result.ok) throw new Error(result.reason)
 
@@ -774,11 +774,11 @@ describe('exporting a session', () => {
        * no production caller. Wiring the door without this would have shipped it.
        */
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
-      const away = otherMachine('no-resume.sqlite')
+      const away = await otherMachine('no-resume.sqlite')
       const result = away.host.importBundleFile(exported.path)
       if (!result.ok) throw new Error(result.reason)
 
@@ -810,11 +810,11 @@ describe('exporting a session', () => {
        * link or a smoke step pressing by id all arrive here holding an id.
        */
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
-      const away = otherMachine('reopen-boundary.sqlite')
+      const away = await otherMachine('reopen-boundary.sqlite')
       const restored = away.host.importBundleFile(exported.path)
       if (!restored.ok) throw new Error(restored.reason)
 
@@ -840,8 +840,8 @@ describe('exporting a session', () => {
       away.close()
     })
 
-    it('🔴 a malformed or foreign file is REFUSED with a reason, and nothing is half-imported', () => {
-      const away = otherMachine('refusals.sqlite')
+    it('🔴 a malformed or foreign file is REFUSED with a reason, and nothing is half-imported', async () => {
+      const away = await otherMachine('refusals.sqlite')
       const write = (name: string, body: string): string => {
         const path = join(dir, name)
         mkdirSync(dirname(path), { recursive: true })
@@ -892,12 +892,12 @@ describe('exporting a session', () => {
        * belongs at is what `071` and `203` exist to refuse.
        */
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
       const original = JSON.parse(readFileSync(exported.path, 'utf8')) as SessionBundle
-      const away = otherMachine('bad-profile.sqlite')
+      const away = await otherMachine('bad-profile.sqlite')
 
       for (const profileId of ['../../../../tmp/pwned', 'a/b', '..']) {
         const path = join(dir, `profile-${profileId.replace(/[^a-z]/gi, '_')}.json`)
@@ -935,7 +935,7 @@ describe('exporting a session', () => {
       // `appendTx` calls `serializeSessionRef(event.ref)` and `.parse()`s it — so a malformed
       // `session` entry threw a raw Zod dump that the Sessions page printed verbatim.
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -951,7 +951,7 @@ describe('exporting a session', () => {
         }),
       )
 
-      const away = otherMachine('bad-ref.sqlite')
+      const away = await otherMachine('bad-ref.sqlite')
       const result = away.host.importBundleFile(path)
 
       expect(result.ok).toBe(false)
@@ -977,7 +977,7 @@ describe('exporting a session', () => {
        * stops being listed. `194` M2's family, arriving through the door 214 opened.
        */
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -1009,7 +1009,7 @@ describe('exporting a session', () => {
         }),
       )
 
-      const away = otherMachine('self-contradicting.sqlite')
+      const away = await otherMachine('self-contradicting.sqlite')
       const result = away.host.importBundleFile(headerOnly)
 
       expect(result.ok).toBe(false)
@@ -1040,7 +1040,7 @@ describe('exporting a session', () => {
       // Non-vacuity for the guard: an adopted or derived session carries no `session` event of ours,
       // and a rule that refused those would refuse most of the library.
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -1060,7 +1060,7 @@ describe('exporting a session', () => {
         }),
       )
 
-      const away = otherMachine('no-session-events.sqlite')
+      const away = await otherMachine('no-session-events.sqlite')
       const result = away.host.importBundleFile(noSessionEvents)
 
       expect(result.ok, result.ok ? '' : result.reason).toBe(true)
@@ -1073,7 +1073,7 @@ describe('exporting a session', () => {
       // *"BroBot has the whole conversation and can show it"* about a row holding none of it is the
       // sentence `086` exists to stop.
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
@@ -1086,7 +1086,7 @@ describe('exporting a session', () => {
           .join('th_empty'),
       )
 
-      const away = otherMachine('empty-ledger.sqlite')
+      const away = await otherMachine('empty-ledger.sqlite')
       const restored = away.host.importBundleFile(empty)
       if (!restored.ok) throw new Error(restored.reason)
 
@@ -1117,8 +1117,8 @@ describe('exporting a session', () => {
       away.close()
     })
 
-    it('⚠️ a bundle from a NEWER BroBot is refused by version, in its own words', () => {
-      const away = otherMachine('future.sqlite')
+    it('⚠️ a bundle from a NEWER BroBot is refused by version, in its own words', async () => {
+      const away = await otherMachine('future.sqlite')
       const path = join(dir, 'future.brobot-session.json')
       writeFileSync(
         path,
@@ -1153,11 +1153,11 @@ describe('exporting a session', () => {
       // ⛔ The ordinary re-import: the same file, so the copy we hold is not behind it and there is
       // nothing to say beyond "already here". `236` §1 is the case where that was NOT true.
       const sessionId = await archivedSession()
-      const exported = await buildHost().exportSession({
+      const exported = await (await buildHost()).exportSession({
         sessionId: sessionId,
         exportKind: 'bundle',
       })
-      const away = otherMachine('twice.sqlite')
+      const away = await otherMachine('twice.sqlite')
 
       const first = away.host.importBundleFile(exported.path)
       const second = away.host.importBundleFile(exported.path)
@@ -1197,11 +1197,11 @@ describe('exporting a session', () => {
         // conversation, so the second export OVERWRITES the first — the test's own first pass
         // measured 30 entries in the file it called "older" and said so.
         const first = (
-          await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+          await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
         ).path
         const older = join(dir, `older-${basename(first)}`)
         copyFileSync(first, older)
-        const away = otherMachine('second-life.sqlite')
+        const away = await otherMachine('second-life.sqlite')
         const landed = away.host.importBundleFile(older)
         if (!landed.ok) throw new Error(landed.reason)
         // ⛑ The conversation goes on HERE, on the machine that ran it — three more entries — and is
@@ -1216,7 +1216,7 @@ describe('exporting a session', () => {
           )
         }
         const newer = (
-          await buildHost().exportSession({ sessionId: sessionId, exportKind: 'bundle' })
+          await (await buildHost()).exportSession({ sessionId: sessionId, exportKind: 'bundle' })
         ).path
         return { away, older, newer, entries }
       }
@@ -1269,7 +1269,7 @@ describe('exporting a session', () => {
         // same length, so a comparison that reported on "different" rather than "further on" would
         // still have passed. Here the row holds THIRTY and the file holds twenty-seven.
         const { away, older, newer } = await secondLife()
-        const fresh = otherMachine('behind-the-row.sqlite')
+        const fresh = await otherMachine('behind-the-row.sqlite')
         const landed = fresh.host.importBundleFile(newer)
         if (!landed.ok) throw new Error(landed.reason)
         expect(fresh.store.events(landed.sessionId).length).toBeGreaterThan(
@@ -1288,11 +1288,11 @@ describe('exporting a session', () => {
         // against the copy of itself just made and answer "the same" — or, worse, answer it about a
         // row that did not exist a line earlier.
         const sessionId = await archivedSession()
-        const exported = await buildHost().exportSession({
+        const exported = await (await buildHost()).exportSession({
           sessionId: sessionId,
           exportKind: 'bundle',
         })
-        const away = otherMachine('first-import.sqlite')
+        const away = await otherMachine('first-import.sqlite')
 
         const result = away.host.importBundleFile(exported.path)
 

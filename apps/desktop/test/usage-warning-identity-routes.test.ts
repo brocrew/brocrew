@@ -35,9 +35,9 @@ let handles: FakeSessionHandle[]
 let next: number
 const engines: LimitsReadEngine[] = []
 
-function makeHost(): RuntimeHost {
+async function makeHost(): Promise<RuntimeHost> {
   const issued = new FakeProviderSessions()
-  return new RuntimeHost(fixtureHostDeps({
+  return await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => directory),
     createRuntime: (provider) => new ProviderDouble(provider, handles, issued, anOpenGate()),
@@ -51,7 +51,7 @@ function makeHost(): RuntimeHost {
   }))
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'fictional-warning-identity-'))
   file = join(directory, 'fictional.sqlite')
   db = openDatabase(file)
@@ -59,7 +59,7 @@ beforeEach(() => {
   store = createSessionStore(db, () => NOW)
   handles = []
   next = 0
-  host = makeHost()
+  host = await makeHost()
 })
 afterEach(async () => {
   for (const engine of engines.splice(0)) engine.close()
@@ -94,7 +94,7 @@ it.each(['codex', 'claude'] as const)(
     )
     expect(kept.readings[provider].every((row) => !Object.hasOwn(row, 'warningWindow'))).toBe(true)
     await host.closeAll()
-    host = makeHost()
+    host = await makeHost()
     expect(
       host
         .providerUsage()

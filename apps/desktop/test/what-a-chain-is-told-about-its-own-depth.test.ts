@@ -92,7 +92,7 @@ describe('what a chain is told about its own depth', () => {
   let window: Sink
   const tick = (): number => clock++
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-544-'))
     /** Its own folder, outside `userData` (which `checkSessionCwd` refused until `726` · R92). */
     work = mkdtempSync(join(tmpdir(), 'brobot2-544-work-'))
@@ -106,11 +106,11 @@ describe('what a chain is told about its own depth', () => {
     issued = new FakeProviderSessions()
     window = new Sink('webContents:1')
     hosts = []
-    host = buildHost()
+    host = await buildHost()
   })
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -373,7 +373,7 @@ describe('what a chain is told about its own depth', () => {
       // `close`, because a person's window does not command a conversation an agent started and
       // `assertMayControl` refuses it — which is `340`'s rule doing its job, one door over.
       for (const built of hosts) await built.closeAll()
-      host = buildHost()
+      host = await buildHost()
       // ⚑ **D-024 · R1 — read off `ResumeOptions.systemHint`**: the block is composed again for this
       // launch, and nothing of it was left on disk for a reopen to find.
       await host.resumeSession(deepest, new Sink('webContents:2'))

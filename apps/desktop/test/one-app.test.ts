@@ -141,8 +141,8 @@ describe('one app per data folder', () => {
       sendLiveness: () => {},
     }
 
-    const buildHost = (over: Partial<RuntimeHostDeps> = {}): RuntimeHost =>
-      new RuntimeHost(fixtureHostDeps({
+    const buildHost = async (over: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => dir),
         createRuntime: (provider) => new FakeRuntime(provider),
@@ -207,31 +207,31 @@ describe('one app per data folder', () => {
       })
     }
 
-    it('is left exactly as it is when a second host is constructed', () => {
+    it('is left exactly as it is when a second host is constructed', async () => {
       crashedMidTurn('sess_live')
       anotherHostRunning('sess_live')
 
-      buildHost()
+      await buildHost()
 
       expect(statusOf('sess_live')).toBe('working')
       expect(store.turns('sess_live')[0]?.endReason).toBeNull()
     })
 
-    it('…and the paired positive: the SAME construction settles one nobody is running', () => {
+    it('…and the paired positive: the SAME construction settles one nobody is running', async () => {
       // Without this beside it, the test above is satisfied by a repair that does nothing at all.
       crashedMidTurn('sess_stranded')
 
-      buildHost()
+      await buildHost()
 
       expect(statusOf('sess_stranded')).toBe('idle')
       expect(store.turns('sess_stranded')[0]?.endReason).toBe('unknown')
     })
 
-    it('…and a host over ANOTHER database holds nothing here, whatever it calls its sessions', () => {
+    it('…and a host over ANOTHER database holds nothing here, whatever it calls its sessions', async () => {
       crashedMidTurn('sess_stranded')
       anotherLedgerRunning('sess_stranded')
 
-      buildHost()
+      await buildHost()
 
       expect(statusOf('sess_stranded')).toBe('idle')
     })
@@ -248,14 +248,14 @@ describe('one app per data folder', () => {
       expect(statusOf('sess_stranded')).toBe('idle')
     })
 
-    it("⛔ leaves another host's rebuild marker alone, and clears the one nobody holds", () => {
+    it("⛔ leaves another host's rebuild marker alone, and clears the one nobody holds", async () => {
       adopted('sess_building')
       adopted('sess_abandoned')
       expect(store.beginGeneration('sess_building')).toBeGreaterThan(0)
       expect(store.beginGeneration('sess_abandoned')).toBeGreaterThan(0)
       anotherHostRunning('sess_building')
 
-      buildHost()
+      await buildHost()
 
       expect(store.ledgerStatus('sess_building').derived).toBe('rebuilding')
       expect(store.ledgerStatus('sess_abandoned').derived).not.toBe('rebuilding')
@@ -269,7 +269,7 @@ describe('one app per data folder', () => {
       store.beginGeneration('sess_building')
       store.beginGeneration('sess_abandoned')
       anotherHostRunning('sess_live', 'sess_building')
-      const host = buildHost({ deferStartupUntilListPaint: true })
+      const host = await buildHost({ deferStartupUntilListPaint: true })
       try {
         expect(statusOf('sess_stranded')).toBe('working')
         host.firstListPainted()
@@ -286,7 +286,7 @@ describe('one app per data folder', () => {
     })
 
     it('a live host says a session in a slot is work in flight', async () => {
-      const host = buildHost()
+      const host = await buildHost()
       const created = await host.createSession({ provider: 'claude', cwd: dir }, SINK)
 
       expect([...host.workInFlight()]).toContain(created.sessionId)
@@ -296,7 +296,7 @@ describe('one app per data folder', () => {
     })
 
     it('…and one that is only RESERVED, whose provider has not arrived', async () => {
-      const host = buildHost({
+      const host = await buildHost({
         createRuntime: () => new NeverArrives(),
         newSessionId: () => 'sess_reserved',
         launchTimeoutMs: 500,
@@ -319,7 +319,7 @@ describe('one app per data folder', () => {
       adopted('sess_rebuilding')
       const path = join(dir, 'fictional-rebuild.jsonl')
       writeFileSync(path, '{"type":"user","message":{"role":"user","content":"fictional"}}\n')
-      const host = buildHost({ nativeTranscriptPath: () => path })
+      const host = await buildHost({ nativeTranscriptPath: () => path })
 
       const pending = host.rebuildLedger('sess_rebuilding')
       // Synchronous on purpose: the count is taken before the first suspension, which is the window
@@ -334,7 +334,7 @@ describe('one app per data folder', () => {
       // A host that counted its own work would refuse to repair anything it happened to be running,
       // which at construction is nothing — but the day it is not, the guard would be silently
       // permanent rather than about other hosts.
-      const host = buildHost()
+      const host = await buildHost()
       const created = await host.createSession({ provider: 'claude', cwd: dir }, SINK)
 
       expect([...workRunningElsewhere(host)]).not.toContain(created.sessionId)
@@ -345,7 +345,7 @@ describe('one app per data folder', () => {
     it('refuses to resume a conversation another live host is running', async () => {
       crashedMidTurn('sess_contested')
       anotherHostRunning('sess_contested')
-      const host = buildHost()
+      const host = await buildHost()
 
       const refusal = await host
         .resumeSession('sess_contested', SINK)
@@ -360,7 +360,7 @@ describe('one app per data folder', () => {
       adopted('sess_contested_build')
       anotherHostRunning('sess_contested_build')
 
-      const refused = await buildHost().rebuildLedger('sess_contested_build')
+      const refused = await (await buildHost()).rebuildLedger('sess_contested_build')
 
       expect(refused.outcome).toBe('in-use')
     })
@@ -369,7 +369,7 @@ describe('one app per data folder', () => {
       // Without this, the test above is satisfied by a `rebuildLedger` that refuses everything.
       adopted('sess_free_build')
 
-      const allowed = await buildHost().rebuildLedger('sess_free_build')
+      const allowed = await (await buildHost()).rebuildLedger('sess_free_build')
 
       expect(allowed.outcome).not.toBe('in-use')
     })
@@ -379,7 +379,7 @@ describe('one app per data folder', () => {
       const sessions = new FakeProviderSessions()
       const createRuntime = (provider: 'claude' | 'codex'): AgentRuntime =>
         new FakeRuntime(provider, { exit, sessions })
-      const first = buildHost({ createRuntime, newSessionId: () => 'sess_tail' })
+      const first = await buildHost({ createRuntime, newSessionId: () => 'sess_tail' })
       await first.createSession({ provider: 'claude', cwd: dir }, SINK)
       await first.close('sess_tail', SINK)
 
@@ -387,7 +387,7 @@ describe('one app per data folder', () => {
       expect(exit.isConfirmed, 'and nothing confirmed the process died').toBe(false)
       expect([...first.workInFlight()], 'so the host still advertises it').toContain('sess_tail')
 
-      const second = buildHost({ createRuntime })
+      const second = await buildHost({ createRuntime })
       const refusal = await second.resumeSession('sess_tail', SINK).catch((error: unknown) => error)
       expect(errorText(refusal)).toBe(describeUnavailable('run-by-another-host'))
       expect(errorText(refusal)).not.toContain('sess_tail')
@@ -404,7 +404,7 @@ describe('one app per data folder', () => {
     })
 
     it('a host that has closed everything stops holding its work — by closing it', async () => {
-      const first = buildHost()
+      const first = await buildHost()
       const created = await first.createSession({ provider: 'claude', cwd: dir }, SINK)
       expect([...first.workInFlight()]).toContain(created.sessionId)
 
@@ -414,7 +414,7 @@ describe('one app per data folder', () => {
 
       // The guard must not be permanent: an app that quit and relaunched in one process — which is
       // what a test file is — has to repair the row the previous host left.
-      buildHost()
+      await buildHost()
 
       expect(statusOf('sess_handover')).toBe('idle')
     })

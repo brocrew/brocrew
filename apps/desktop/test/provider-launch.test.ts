@@ -216,11 +216,11 @@ describe('the existing runtime transport supplies launch decisions', () => {
     await host?.closeAll()
   })
 
-  function fixture(overrides: Partial<RuntimeHostDeps> = {}): RuntimeHost {
+  async function fixture(overrides: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> {
     const forbidden = vi.fn((): never => {
       throw new Error('No native operation belongs to this fixture')
     })
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       ...neutralHostDeps(() => '/fictional/fern'),
       store: NULL_SESSION_STORE,
       createRuntime: forbidden,
@@ -237,7 +237,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
   }
 
   it('replaces one list read, preserves profile identity and never asks versions or manual auth', async () => {
-    const host = fixture()
+    const host = await fixture()
     const held = list({ standIn: 'brobot' })
     const modelRead = vi.spyOn(host, 'modelList').mockResolvedValue(held)
     const authRead = vi.spyOn(host, 'checkProviderAuth').mockResolvedValue(unknown)
@@ -258,7 +258,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     const listing = vi
       .spyOn(runtime, 'listModels')
       .mockResolvedValue([{ id: 'fern', label: 'Fern', isDefault: true }])
-    const host = fixture({
+    const host = await fixture({
       createRuntime: () => runtime,
       prepareProviderHome: () => '/fictional/fern',
       listProfiles: () => ['fern'],
@@ -275,7 +275,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
   })
 
   it('carries typed setup failures from the original home-preparation catch', async () => {
-    const host = fixture({
+    const host = await fixture({
       listProfiles: () => ['fern'],
       prepareProviderHome: () => {
         throw new AuthUnavailableError('codex', 'Fictional home sign-in refusal')
@@ -292,7 +292,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
   })
 
   it('reads auth after a model read settles, retaining a sign-in change during that read', async () => {
-    const host = fixture()
+    const host = await fixture()
     let settle!: (answer: ModelList) => void
     vi.spyOn(host, 'modelList').mockImplementation(
       () =>
@@ -311,7 +311,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
   })
 
   it('carries the original explicit programme standing through the no-probe IPC decision', async () => {
-    const host = fixture()
+    const host = await fixture()
     const forbidden = (): never => {
       throw new Error('A programme observation must not trigger a probe')
     }
@@ -336,7 +336,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
   })
 
   it('resolves a supplied snapshot with no list/auth/version/program read', async () => {
-    const host = fixture()
+    const host = await fixture()
     const forbidden = (): never => {
       throw new Error('Selection must not probe')
     }

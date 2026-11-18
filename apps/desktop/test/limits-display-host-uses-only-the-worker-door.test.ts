@@ -62,14 +62,14 @@ const drain = async () => {
   for (let n = 0; n < 8; n++) await new Promise<void>((resolve) => setImmediate(resolve))
 }
 
-function fixture(runtime = new FakeRuntime('claude')) {
+async function fixture(runtime = new FakeRuntime('claude')) {
   const reader = new Reader()
   const lifetime = new LimitsReaderLifetime('fictional.sqlite', () => reader)
   const canonical = vi.fn(() => {
     throw new Error('a display call must not read the writer')
   })
   let clock = 10
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: { ...NULL_SESSION_STORE, providerLimitsSeen: canonical },
     limitsReader: lifetime,
     now: () => ++clock,
@@ -109,7 +109,7 @@ describe('the window display door is independent of current and admission facts'
       Object.defineProperty(handle, 'signInTag', { value: () => 'fern-account' })
       return handle
     })
-    const { host, reader, sink, canonical } = fixture(runtime)
+    const { host, reader, sink, canonical } = await fixture(runtime)
     const { sessionId } = await host.createSession({ provider: 'codex' }, sink)
     const answer = host.readLimitsDisplay()
     await drain()
@@ -124,7 +124,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('projects worker display diagnostics after validation without changing canonical rows', async () => {
-    const { host, reader, canonical, sink } = fixture()
+    const { host, reader, canonical, sink } = await fixture()
     const wall = {
       provider: 'claude' as const,
       window: 'seven_day',
@@ -157,7 +157,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('the legacy limits IPC also awaits the worker without reading its writer', async () => {
-    const { host, reader, sink, canonical } = fixture()
+    const { host, reader, sink, canonical } = await fixture()
     const answer = executeRuntimeCommand(host, sink, { kind: 'limitsForAPerson' })
     await drain()
     expect(reader.calls).toHaveLength(1)
@@ -173,7 +173,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('the actual IPC door remains pending without opening the writer and returns dated evidence', async () => {
-    const { host, reader, canonical, sink } = fixture()
+    const { host, reader, canonical, sink } = await fixture()
     let settled = false
     const answer = executeRuntimeCommand(host, sink, { kind: 'readLimitsDisplay' }).then(
       (value) => {
@@ -200,7 +200,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('coalesced callers carry the actual selected operation and capture time', async () => {
-    const { host, reader } = fixture()
+    const { host, reader } = await fixture()
     const first = host.readLimitsDisplay()
     await drain()
     const second = host.readLimitsDisplay()
@@ -216,7 +216,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('sign-in changes refuse old replies and the following read uses the new scope', async () => {
-    const { host, reader, lifetime, canonical } = fixture()
+    const { host, reader, lifetime, canonical } = await fixture()
     const old = host.readLimitsDisplay()
     await drain()
     lifetime.signInChanged()
@@ -231,7 +231,7 @@ describe('the window display door is independent of current and admission facts'
   })
 
   it('quit owns worker exit and the public display door is refused afterwards', async () => {
-    const { host, reader, sink } = fixture()
+    const { host, reader, sink } = await fixture()
     const stop = vi.spyOn(reader, 'stop')
     const read = host.readLimitsDisplay()
     await drain()

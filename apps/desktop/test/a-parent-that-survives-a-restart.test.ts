@@ -151,8 +151,8 @@ describe('373 · a parent that survives a restart', () => {
   let secondWindow: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -168,7 +168,7 @@ describe('373 · a parent that survives a restart', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-restart-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-restart-root-'))
     mkdirSync(join(root, 'pkg', 'sub'), { recursive: true })
@@ -182,7 +182,7 @@ describe('373 · a parent that survives a restart', () => {
     launches = []
     issued = new FakeProviderSessions()
     credentialGeneration = 0
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
   })
@@ -232,7 +232,7 @@ describe('373 · a parent that survives a restart', () => {
   /** What a restart is, from this host's point of view: the ledger survives and the slots do not. */
   const restart = async (): Promise<void> => {
     await host.closeAll()
-    host = buildHost()
+    host = await buildHost()
   }
 
   /** A person reopens a recorded conversation, and this is what the app hands it. */
@@ -516,7 +516,7 @@ describe('373 · a parent that survives a restart', () => {
       // host this process still holds would be refused as *run by another host*, which a crash
       // never leaves behind.
       store = createSessionStore(db, tick)
-      host = buildHost()
+      host = await buildHost()
       const { toolset } = await reopen(pm, window)
       expect(host.sessionIds).not.toContain(worker)
 

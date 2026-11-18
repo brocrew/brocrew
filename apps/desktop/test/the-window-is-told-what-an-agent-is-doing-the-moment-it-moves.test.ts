@@ -186,8 +186,8 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
     return wrapped as unknown as SessionStore
   }
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: countingStore(store),
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -208,7 +208,7 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-states-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-states-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -222,7 +222,7 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
     calls = new Map()
     fault = null
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

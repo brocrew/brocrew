@@ -83,12 +83,12 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
    *  drain finally gives up and the reopen runs, `resume`. Only launch 1's stream hangs. */
   let launches: number
 
-  const buildHost = (
+  const buildHost = async (
     closeDrainTimeoutMs: number,
     retiring?: { pending: boolean; wait: Promise<void> },
     replacement?: { pending: boolean; wait: Promise<void> },
-  ): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
@@ -196,7 +196,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   }
 
   it('a message whose handover lands the instant a Close begins — before finalize — waits out the stop and is delivered again, never told the conversation "is not active"', async () => {
-    host = buildHost(40)
+    host = await buildHost(40)
     const { sessionId } = await host.createSession(
       { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
       window,
@@ -240,7 +240,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
   })
 
   it('control: the same words, sent with nothing closing, go straight out with no reopen at all', async () => {
-    host = buildHost(40)
+    host = await buildHost(40)
     const { sessionId } = await host.createSession(
       { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
       window,
@@ -262,7 +262,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
         release = resolve
       }),
     }
-    host = buildHost(1_000, retiring)
+    host = await buildHost(1_000, retiring)
     const { sessionId } = await host.createSession(
       { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
       window,
@@ -299,7 +299,7 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     }
     const original = heldRetirement()
     const replacement = heldRetirement()
-    host = buildHost(1_000, original.state, replacement.state)
+    host = await buildHost(1_000, original.state, replacement.state)
     const { sessionId } = await host.createSession(
       { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
       window,

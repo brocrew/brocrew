@@ -181,7 +181,7 @@ describe('scheduled jobs across a crash', () => {
   }
 
   /** The app starts at this moment: a new life over the same database file. */
-  const starts = (moment: number, stops: Stops = {}, deferred = false, paint = deferred): Life => {
+  const starts = async (moment: number, stops: Stops = {}, deferred = false, paint = deferred): Promise<Life> => {
     clock = moment
     // ⚠️ Its own folder, taken now: a life left behind may still write when a timer of its fires.
     const folder = userData
@@ -195,7 +195,7 @@ describe('scheduled jobs across a crash', () => {
       store,
       stops,
       asked,
-      host: new RuntimeHost(fixtureHostDeps({
+      host: await RuntimeHost.create(fixtureHostDeps({
         store,
         deferStartupUntilListPaint: deferred,
         ...neutralHostDeps(() => folder),
@@ -313,7 +313,7 @@ describe('scheduled jobs across a crash', () => {
 
   /** A conversation is opened, its provider schedules as given, and the app quits. */
   const aConversationWith = async (schedule: (id: string) => Promise<void>): Promise<string> => {
-    starts(LISTED)
+    await starts(LISTED)
     const { sessionId } = await now.host.createSession(
       { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
       window,
@@ -386,7 +386,7 @@ describe('scheduled jobs across a crash', () => {
 
   it('reads a cancellation made after pre-use repair before activating deferred jobs', async () => {
     const conversation = await aConversationWith((id) => makes(id, ONE_SHOT))
-    starts(AFTER_DUE, {}, true, false)
+    await starts(AFTER_DUE, {}, true, false)
     await now.host.look(conversation, window, false)
     now.store.append(
       conversation,
@@ -408,13 +408,13 @@ describe('scheduled jobs across a crash', () => {
         async (deferred) => {
           const a = await aConversationWith(schedule)
           // The file cannot be written, so the start is never kept as made, and never made.
-          const crashed = starts(at, { attemptsCannotBeKept: true }, deferred)
+          const crashed = await starts(at, { attemptsCannotBeKept: true }, deferred)
           await waitFor(() => heldWords(a).length === 1, 'the words to be held')
           await settle()
           expect(askedFor(crashed, a)).toBe(0)
           expect(keptAsMade(a)).toBe(false)
 
-          starts(at + 60_000, {}, deferred)
+          await starts(at + 60_000, {}, deferred)
           await waitFor(() => saidWords(a).length === 1, 'the words to be said')
           await settle()
           expect(askedFor(now, a)).toBe(1)
@@ -425,7 +425,7 @@ describe('scheduled jobs across a crash', () => {
           expect(kept(a)?.told).toHaveLength(1)
           await now.host.closeAll()
 
-          starts(at + 3_600_000, {}, deferred)
+          await starts(at + 3_600_000, {}, deferred)
           await settle()
           expect(askedFor(now, a)).toBe(0)
           expect(saidWords(a)).toHaveLength(1)
@@ -435,7 +435,7 @@ describe('scheduled jobs across a crash', () => {
 
       it('🔴 after the start is kept as made and before its provider is up: no second start is ever made, and the words stay held until anyone starts it, said once', async () => {
         const a = await aConversationWith(schedule)
-        const crashed = starts(at, {
+        const crashed = await starts(at, {
           beforeTheProviderIsUp: held('the app died before its provider came up'),
         })
         await waitFor(() => askedFor(crashed, a) === 1, 'its provider to be asked')
@@ -443,7 +443,7 @@ describe('scheduled jobs across a crash', () => {
         expect(saidWords(a)).toEqual([])
 
         // ⛔ Kept as made, so the start this app owed is never made: once, at most.
-        starts(at + 60_000)
+        await starts(at + 60_000)
         await settle()
         expect(askedFor(now, a)).toBe(0)
         expect(wakeUpOf(a)).toBeUndefined()
@@ -464,7 +464,7 @@ describe('scheduled jobs across a crash', () => {
         expect(saidWords(a)).toEqual(heldWords(a))
         await now.host.closeAll()
 
-        starts(at + 3_600_000)
+        await starts(at + 3_600_000)
         await settle()
         expect(askedFor(now, a)).toBe(0)
         expect(saidWords(a)).toHaveLength(1)
@@ -474,7 +474,7 @@ describe('scheduled jobs across a crash', () => {
       it('after its provider is up and before the words are taken: no second start is made, its ledger says the words were not sent, and the next start says them', async () => {
         const a = await aConversationWith(schedule)
         const launchedBefore = ledger(a).filter((event) => event.type === 'launched').length
-        const crashed = starts(at, {
+        const crashed = await starts(at, {
           beforeTheWordsAreTaken: held('the app died before the words were taken'),
         })
         await waitFor(() => askedFor(crashed, a) === 1, 'its provider to be asked')
@@ -487,7 +487,7 @@ describe('scheduled jobs across a crash', () => {
         await settle()
         expect(saidWords(a)).toEqual([])
 
-        starts(at + 60_000)
+        await starts(at + 60_000)
         await settle()
         expect(askedFor(now, a)).toBe(0)
         expect(wakeUpOf(a)).toBeUndefined()
@@ -512,13 +512,13 @@ describe('scheduled jobs across a crash', () => {
 
       it('after the words are said and before the turn ends: nothing is said or started again', async () => {
         const a = await aConversationWith(schedule)
-        const crashed = starts(at)
+        const crashed = await starts(at)
         await waitFor(() => saidWords(a).length === 1, 'the words to be said')
         await settle()
         expect(askedFor(crashed, a)).toBe(1)
 
         // No quit: its turn was still open when the app died.
-        starts(at + 60_000)
+        await starts(at + 60_000)
         await settle()
         // ⚑ Said, so the launch's crash repair does not end them as not sent.
         expect(
@@ -535,7 +535,7 @@ describe('scheduled jobs across a crash', () => {
         expect(ownLevels(a).at(-1)).toEqual([notStarted])
         await now.host.closeAll()
 
-        starts(at + 3_600_000)
+        await starts(at + 3_600_000)
         await settle()
         expect(askedFor(now, a)).toBe(0)
         expect(saidWords(a)).toHaveLength(1)
@@ -551,7 +551,7 @@ describe('scheduled jobs across a crash', () => {
     it('🔴 it is never started for its minute; its own row says at once that it is not started for, the words wait, and once its minute has passed a launch starts it once to say so', async () => {
       const a = await aConversationWith((id) => makes(id, ONE_SHOT))
       // Twenty-five seconds before its minute: inside the lead, so the start is made now.
-      const crashed = starts(local(9, 28, 14, 44, 35), {
+      const crashed = await starts(local(9, 28, 14, 44, 35), {
         beforeTheProviderIsUp: held('the app died before its provider came up'),
       })
       await waitFor(() => askedFor(crashed, a) === 1, 'its provider to be asked')
@@ -559,7 +559,7 @@ describe('scheduled jobs across a crash', () => {
       expect(heldWords(a)).toEqual([])
 
       // Back fifteen seconds on, ten before its minute: the start is kept as made, so none is.
-      starts(local(9, 28, 14, 44, 50))
+      await starts(local(9, 28, 14, 44, 50))
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(wakeUpOf(a)).toBeUndefined()
@@ -576,14 +576,14 @@ describe('scheduled jobs across a crash', () => {
 
       // Its minute passed with the conversation stopped. The next launch tells it so, with one
       // start.
-      starts(AFTER_DUE)
+      await starts(AFTER_DUE)
       await waitFor(() => askedFor(now, a) === 1, 'the start that tells it')
       await waitFor(() => saidWords(a).length === 1, 'the words to be said')
       await settle()
       expect(saidWords(a)[0]).toContain('was due while this conversation was stopped')
       await now.host.closeAll()
 
-      starts(local(9, 28, 16, 0))
+      await starts(local(9, 28, 16, 0))
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(saidWords(a)).toHaveLength(1)
@@ -594,7 +594,7 @@ describe('scheduled jobs across a crash', () => {
     /** The app made its one start for a job of unknown time; the conversation is still up. */
     const startedOnce = async (): Promise<{ a: string; life: Life }> => {
       const a = await aConversationWith((id) => lists(id, NIGHTLY))
-      const life = starts(local(9, 28, 12, 0))
+      const life = await starts(local(9, 28, 12, 0))
       await waitFor(() => askedFor(life, a) === 1, 'its one start')
       await settle()
       return { a, life }
@@ -613,7 +613,7 @@ describe('scheduled jobs across a crash', () => {
 
       const rows: number[] = []
       for (const at of [local(9, 28, 12, 30), local(9, 28, 13, 0), local(9, 28, 13, 30)]) {
-        starts(at)
+        await starts(at)
         await settle()
         rows.push(notStartedRows(a))
         expect(askedFor(now, a)).toBe(0)
@@ -631,7 +631,7 @@ describe('scheduled jobs across a crash', () => {
       await life.host.closeAll()
       const rows: number[] = []
       for (const at of [local(9, 28, 12, 30), local(9, 28, 13, 0), local(9, 28, 13, 30)]) {
-        starts(at, { attemptsCannotBeKept: true })
+        await starts(at, { attemptsCannotBeKept: true })
         await settle()
         rows.push(notStartedRows(a))
         await now.host.closeAll()
@@ -646,7 +646,7 @@ describe('scheduled jobs across a crash', () => {
         const a = await aConversationWith(schedule)
         const rowsBefore = levelRows(a).length
         for (const offset of [0, 60_000, 120_000]) {
-          const life = starts(at + offset, { attemptsCannotBeKept: true })
+          const life = await starts(at + offset, { attemptsCannotBeKept: true })
           await settle()
           expect(askedFor(life, a)).toBe(0)
           expect(heldWords(a)).toHaveLength(1)
@@ -657,7 +657,7 @@ describe('scheduled jobs across a crash', () => {
         }
         expect(warned().filter((line) => line.includes('cannot be kept'))).toHaveLength(3)
 
-        starts(at + 180_000)
+        await starts(at + 180_000)
         await waitFor(() => saidWords(a).length === 1, 'the words to be said')
         await settle()
         expect(askedFor(now, a)).toBe(1)
@@ -669,7 +669,7 @@ describe('scheduled jobs across a crash', () => {
       const a = await aConversationWith((id) => makes(id, ONE_SHOT))
       now.db.exec(`CREATE TRIGGER full BEFORE INSERT ON schedule_attempt
         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`)
-      const refused = starts(AFTER_DUE)
+      const refused = await starts(AFTER_DUE)
       await waitFor(() => heldWords(a).length === 1, 'the words to be held')
       await settle()
       expect(askedFor(refused, a)).toBe(0)
@@ -677,7 +677,7 @@ describe('scheduled jobs across a crash', () => {
       await refused.host.closeAll()
 
       refused.db.exec('DROP TRIGGER full')
-      starts(AFTER_DUE + 60_000)
+      await starts(AFTER_DUE + 60_000)
       await waitFor(() => saidWords(a).length === 1, 'the words to be said')
       await settle()
       expect(askedFor(now, a)).toBe(1)
@@ -691,7 +691,7 @@ describe('scheduled jobs across a crash', () => {
     at: number,
   ): Promise<string> => {
     const a = await aConversationWith(schedule)
-    starts(at)
+    await starts(at)
     await waitFor(() => saidWords(a).length === 1, 'the words to be said')
     await settle()
     await now.host.closeAll()
@@ -724,7 +724,7 @@ describe('scheduled jobs across a crash', () => {
         )
         .run(a, clock)
 
-      starts(local(9, 28, 12, 30))
+      await starts(local(9, 28, 12, 30))
       await settle()
       expect(now.store.scheduleEvidenceRows(a).rows).toEqual(read)
       expect(askedFor(now, a)).toBe(0)
@@ -774,7 +774,7 @@ describe('scheduled jobs across a crash', () => {
       expect(levelsRead).toEqual([['other']])
 
       // The plan follows it: one start, for the job the newest generation lists.
-      starts(local(9, 28, 12, 0))
+      await starts(local(9, 28, 12, 0))
       await waitFor(() => saidWords(a).length === 1, 'the words to be said')
       expect(saidWords(a)[0]).toContain('another job')
       expect(saidWords(a)[0]).not.toContain(NIGHTLY.prompt)
@@ -785,7 +785,7 @@ describe('scheduled jobs across a crash', () => {
       aLongStretchOfWork(a, local(9, 28, 11, 55))
       // A person starts it. Its provider lists the job, then cancels it, and the app dies before
       // the turn ends.
-      starts(local(9, 28, 12, 0))
+      await starts(local(9, 28, 12, 0))
       await aPersonStarts(a)
       await lists(a, ONE_SHOT)
       expect(listedNow(a)).toEqual([ONE_SHOT.id])
@@ -806,7 +806,7 @@ describe('scheduled jobs across a crash', () => {
       expect(listedNow(a)).toEqual([])
 
       // Its minute passes with the conversation stopped: a job that was cancelled is owed nothing.
-      starts(AFTER_DUE)
+      await starts(AFTER_DUE)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(wakeUpOf(a)).toBeUndefined()
@@ -815,7 +815,7 @@ describe('scheduled jobs across a crash', () => {
     })
 
     it('⛔ a life whose end is read and whose start is past the rows read: nothing is started on it, and the job it held says why', async () => {
-      starts(LISTED)
+      await starts(LISTED)
       const { sessionId: a } = await now.host.createSession(
         { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
         window,
@@ -839,7 +839,7 @@ describe('scheduled jobs across a crash', () => {
       expect(read.cut).toBe(true)
       expect(read.rows.map((row) => row.rowType)).toEqual(['status'])
 
-      starts(AFTER_DUE)
+      await starts(AFTER_DUE)
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(wakeUpOf(a)).toBeUndefined()

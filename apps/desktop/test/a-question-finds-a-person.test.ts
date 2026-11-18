@@ -137,8 +137,8 @@ describe('394 · a question finds a person, and a permission never travels', () 
    * find every session in `workRunningElsewhere` and exclude it from the startup repair — which is
    * an exclusion, not a crash. A crash leaves nothing alive.
    */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -154,7 +154,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-question-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-question-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -166,7 +166,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
     handed = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0
@@ -504,7 +504,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       // underneath it, exactly as `354`'s own §3 does.
       const atTheCrash = mailboxOf(entries(pm))
       expect(atTheCrash.map((one) => one.ending)).toEqual([null, null])
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       try {
         const box = mailboxOf(entries(pm))
         expect(box.map((one) => one.ending)).toEqual(['abandoned', 'abandoned'])
@@ -1005,7 +1005,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       await host.closeAll()
       const atTheQuit = store.routedRequestsOf(worker)
 
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await host.resumeSession(worker, window)
 
@@ -1027,7 +1027,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       const asked = await childAsks(worker, workerHandle)
       await host.closeAll()
 
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await host.resumeSession(worker, window)
 
@@ -1060,7 +1060,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const before = await childAsks(worker, workerHandle)
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await host.resumeSession(worker, window)
       const after = await childAsks(worker, latestHandle(), 'which region?', ['eu', 'us'])
@@ -1105,7 +1105,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       // ⛔ **A SECOND store object, which is what makes this a crash rather than a second window.**
       // `LiveHost.ledger` is compared by object identity, so this host believes nothing is running —
       // exactly what a fresh process believes, and the reason the sweep is safe there.
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       const pmTools = agentToolsFor(next, pm)
       const tool = pmTools.tools.find((one) => one.name === 'answer_question')

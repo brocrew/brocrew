@@ -43,7 +43,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function fixture() {
+async function fixture() {
   const store = createSessionStore(db)
   const sessions = new FakeProviderSessions()
   const state: {
@@ -98,7 +98,7 @@ function fixture() {
     }),
   )
   Reflect.set(deps, 'prepareProviderLaunch', prepared)
-  host = new RuntimeHost(fixtureHostDeps(deps))
+  host = await RuntimeHost.create(fixtureHostDeps(deps))
   return { store, prepare, create, connectionFor, revision, state, deps, rawRuntimes, prepared }
 }
 
@@ -111,7 +111,7 @@ function deferred() {
 }
 
 it('Codex home preparation uses the once-selected method instead of a newly saved key', async () => {
-  const f = fixture()
+  const f = await fixture()
   const keys = new ApiKeys(dir)
   f.state.revisionOf = (provider) => keys.revision(provider)
   let applied: string | undefined
@@ -166,7 +166,7 @@ it('Codex home preparation uses the once-selected method instead of a newly save
 for (const provider of ['claude', 'codex'] as const) {
   for (const opening of ['fresh', 'bound resume', 'legacy resume', 'models'] as const) {
     it(`${provider}: a changed-back generation during the final ${opening} wait does not replace the chosen route`, async () => {
-      const f = fixture()
+      const f = await fixture()
       let sessionId: string | undefined
       if (opening !== 'fresh') {
         const created = await host.createSession(
@@ -237,7 +237,7 @@ for (const provider of ['claude', 'codex'] as const) {
   }
 
   it(`${provider}: records successful new launches on the admitted connection and per-agent home`, async () => {
-    const f = fixture()
+    const f = await fixture()
     const created = await host.createSession({ provider, profileId: 'fern', cwd: dir }, sink)
     expect(f.connectionFor).toHaveBeenCalledWith(provider)
     expect(f.prepared).toHaveBeenCalledWith(
@@ -250,7 +250,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: rejects a disabled connection before preparing a home or creating a runtime`, async () => {
-    const f = fixture()
+    const f = await fixture()
     db.prepare('UPDATE provider_connection SET enabled=0 WHERE id=?').run(`${provider}:sign-in`)
     await expect(host.createSession({ provider, profileId: 'fern' }, sink)).rejects.toThrow()
     expect(f.prepare).not.toHaveBeenCalled()
@@ -259,7 +259,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: model admission refuses a disabled connection before preparing its home`, async () => {
-    const f = fixture()
+    const f = await fixture()
     db.prepare('UPDATE provider_connection SET enabled=0 WHERE id=?').run(`${provider}:sign-in`)
     expect(await host.providerModels('fern', provider)).toMatchObject({ ok: false })
     expect(f.prepare).not.toHaveBeenCalled()
@@ -267,7 +267,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: a generation changed during preparation does not refuse the native launch`, async () => {
-    const f = fixture()
+    const f = await fixture()
     const prepare = f.prepare.getMockImplementation()!
     f.prepare.mockImplementation((kind, profile) => {
       f.state.revision += 2
@@ -280,7 +280,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: resume retains a recorded binding instead of choosing a newly saved key`, async () => {
-    const f = fixture()
+    const f = await fixture()
     const created = await host.createSession({ provider, profileId: 'fern' }, sink)
     await host.close(created.sessionId, sink)
     db.prepare('UPDATE provider_session SET connection_id=? WHERE id=?').run(
@@ -297,7 +297,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 
   it(`${provider}: reopening legacy NULL chooses dynamically without backfilling`, async () => {
-    const f = fixture()
+    const f = await fixture()
     const created = await host.createSession({ provider, profileId: 'fern' }, sink)
     await host.close(created.sessionId, sink)
     db.prepare('UPDATE provider_session SET connection_id=NULL WHERE id=?').run(created.sessionId)
@@ -315,7 +315,7 @@ for (const provider of ['claude', 'codex'] as const) {
 }
 
 it('uses the prepared adapter runtime for a start', async () => {
-  const f = fixture()
+  const f = await fixture()
   const started = await host.createSession({ provider: 'claude', cwd: dir }, sink)
   expect(started.sessionId).toBeTruthy()
   expect(f.prepared).toHaveBeenCalled()

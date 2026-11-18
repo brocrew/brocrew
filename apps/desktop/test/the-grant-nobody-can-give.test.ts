@@ -123,9 +123,9 @@ describe('355 · the grant nobody can give', () => {
     ...over,
   })
 
-  const buildHost = (): RuntimeHost => new RuntimeHost(depsOver())
+  const buildHost = async (): Promise<RuntimeHost> => await RuntimeHost.create(depsOver())
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-grant-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-grant-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -134,7 +134,7 @@ describe('355 · the grant nobody can give', () => {
     counter = 0
     folders = []
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     window = new WindowSink('webContents:1')
   })
 
@@ -274,8 +274,8 @@ describe('355 · the grant nobody can give', () => {
      * {@link NULL_SESSION_STORE} is where they diverge: the write goes nowhere and `spawnPolicy`
      * answers `false` — *"a kill switch whose broken state is on is not a kill switch"*.
      */
-    it('🔴 a store that cannot write answers OFF, however the switch was asked for', () => {
-      const deaf = new RuntimeHost(depsOver({ store: NULL_SESSION_STORE }))
+    it('🔴 a store that cannot write answers OFF, however the switch was asked for', async () => {
+      const deaf = await RuntimeHost.create(depsOver({ store: NULL_SESSION_STORE }))
       expect(deaf.setSpawningEnabled(true)).toEqual({ spawningEnabled: false })
       // ⚑ The pair, at the same moment: the real store DOES move, so the above is about the deaf
       // one rather than about a method that always says no.

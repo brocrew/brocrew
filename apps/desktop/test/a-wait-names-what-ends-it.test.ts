@@ -70,8 +70,8 @@ describe('a wait names what will end it', () => {
     counter = 0
     handles = []
     const issued = new FakeProviderSessions()
-    buildHost = () =>
-      new RuntimeHost(fixtureHostDeps({
+    buildHost = async () =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),

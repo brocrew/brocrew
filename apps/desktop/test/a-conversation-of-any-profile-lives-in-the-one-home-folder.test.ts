@@ -128,9 +128,9 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
    * `providerHomePath` to something that ignores which profile it is asked about, which is exactly
    * what would let "every ended conversation reads the default profile's home" pass unseen.
    */
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -183,7 +183,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
     const workHome = furnish('work')
     const clientHome = furnish('client')
 
-    const first = buildHost()
+    const first = await buildHost()
     const sink = new NullSink()
     const work = await first.createSession({ provider: 'codex', profileId: 'work' }, sink)
     const client = await first.createSession({ provider: 'codex', profileId: 'client' }, sink)
@@ -198,7 +198,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
     // ⚑ A host that holds no slot at all: the only branch left is the ended one, which reads the
     // home off the LEDGER ROW. A host that still held the live session would answer from the
     // session's own home and never ask the row.
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     asked.length = 0
 
     const workRead = relaunched.readConfigFile(work.sessionId, 'config.toml')
@@ -223,7 +223,7 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
     // is `default/brobot`, the profile, and not `default/default`, the folder said twice.
     db.prepare('UPDATE provider_session SET profile_id = NULL WHERE id = ?').run(client.sessionId)
     const defaultHome = furnish(DEFAULT_PROFILE_ID)
-    const reopened = buildHost()
+    const reopened = await buildHost()
     asked.length = 0
 
     const defaultRead = reopened.readConfigFile(client.sessionId, 'config.toml')

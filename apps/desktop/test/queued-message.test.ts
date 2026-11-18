@@ -111,10 +111,10 @@ describe('a message sent while a turn is running (077)', () => {
    */
   let sessions = 0
 
-  function buildHost(
+  async function buildHost(
     createRuntime: (provider: Provider) => AgentRuntime = (provider) => new FakeRuntime(provider),
-  ): RuntimeHost {
-    return new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> {
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime,
@@ -132,9 +132,9 @@ describe('a message sent while a turn is running (077)', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-queue-'))
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink()
   })
 
@@ -208,7 +208,7 @@ describe('a message sent while a turn is running (077)', () => {
    * message (`arm`, gated on the send's resumption, not the call), or before the handover
    * (`armGate`, inside `checkSignIn`). Each `reached…` promise is a handshake, never a sleep.
    */
-  function gatedSendHost(): {
+  async function gatedSendHost(): Promise<{
     runtime: RuntimeHost
     arm: () => void
     release: () => void
@@ -222,7 +222,7 @@ describe('a message sent while a turn is running (077)', () => {
     failSends: () => void
     /** Resolves a macrotask after that throw, i.e. once `runFlush` has finished unwinding. */
     sendFailed: Promise<void>
-  } {
+  }> {
     const latch = (): { promise: Promise<void>; open: () => void } => {
       let open = (): void => {}
       const promise = new Promise<void>((resolve) => {
@@ -239,7 +239,7 @@ describe('a message sent while a turn is running (077)', () => {
     let armed = false
     let gateArmed = false
     let failing = false
-    const runtime = buildHost(
+    const runtime = await buildHost(
       fakeWithHandles((h, p) => {
         if (p === 'send') {
           return async (text: string) => {
@@ -405,7 +405,7 @@ describe('a message sent while a turn is running (077)', () => {
     // emitted while a card is open. Here the handle reports a non-idle status at the moment the
     // `status: idle` event is delivered, which is the only way to reach that guard from outside.
     const pin: { value: SessionStatus | null } = { value: null }
-    const pinned = buildHost(
+    const pinned = await buildHost(
       fakeWithHandles((h, p) => (p === 'status' ? () => pin.value ?? h.status() : undefined)),
     )
 
@@ -459,7 +459,7 @@ describe('a message sent while a turn is running (077)', () => {
     // The real Claude adapter terminalizes the turn synchronously inside `interrupt()`, so its
     // `status: idle` lands before `sendInterrupting` resumes. `FakeRuntime` only sets a flag, so
     // `interrupt()` is held open here until the terminal has been delivered.
-    const claudeOrdering = buildHost(
+    const claudeOrdering = await buildHost(
       fakeWithHandles((h, p) =>
         p === 'interrupt'
           ? async () => {
@@ -511,7 +511,7 @@ describe('a message sent while a turn is running (077)', () => {
       eventsOfType('user_command').filter((row) => row.command === 'interrupted').length
 
     it('takes the word back, stops the turn, and the word never goes', async () => {
-      const gated = gatedSendHost()
+      const gated = await gatedSendHost()
       try {
         const created = await gated.runtime.createSession({ provider: 'claude' }, sink)
         await gated.runtime.send(created.sessionId, 'the first thing', sink)
@@ -533,7 +533,7 @@ describe('a message sent while a turn is running (077)', () => {
     })
 
     it('when the turn ends first and its flush has taken the word, it says so and stops nothing', async () => {
-      const gated = gatedSendHost()
+      const gated = await gatedSendHost()
       try {
         // The flush is under way and held before the handover: the word has not reached the
         // provider yet, and nothing can take it back any more.
@@ -560,7 +560,7 @@ describe('a message sent while a turn is running (077)', () => {
     })
 
     it('pressed in the same instant the turn ends, the word is taken back before any flush', async () => {
-      const gated = gatedSendHost()
+      const gated = await gatedSendHost()
       try {
         const created = await gated.runtime.createSession({ provider: 'claude' }, sink)
         await gated.runtime.send(created.sessionId, 'the first thing', sink)
@@ -592,7 +592,7 @@ describe('a message sent while a turn is running (077)', () => {
     // suspends on `handle.send`; clearing `session.queued` from underneath it does NOT stop it. The
     // transcript ended up holding `cancelled` AND `sent` for one message, with a turn row open for a
     // message the user had just taken back and the provider already answering it.
-    const gated = gatedSendHost()
+    const gated = await gatedSendHost()
     try {
       const id = await flushInFlight(gated, 'racing the flush')
 
@@ -631,7 +631,7 @@ describe('a message sent while a turn is running (077)', () => {
    * measured (nothing at all, greenly).
    */
   it('🔴 a teardown inside the handover records ONE ending, not `abandoned` and `sent` (234 §1)', async () => {
-    const gated = gatedSendHost()
+    const gated = await gatedSendHost()
     try {
       const id = await flushInFlight(gated, 'the one that is mid-flight')
 
@@ -671,7 +671,7 @@ describe('a message sent while a turn is running (077)', () => {
    */
   it('🔴 mid-handover is abandoned and says it may have left; mid-GATE and never-flushed are handed on, not ended', async () => {
     // 1 · after the handover — the message really is with the provider, and we say so.
-    const afterSend = gatedSendHost()
+    const afterSend = await gatedSendHost()
     try {
       const id = await flushInFlight(afterSend, 'mid-flight')
       await afterSend.runtime.close(id, sink)
@@ -690,7 +690,7 @@ describe('a message sent while a turn is running (077)', () => {
     //     claiming it may have reached the agent would be a sentence about something that did not
     //     happen, and it would be the ONLY ending the reader gets.
     sink.messages.length = 0
-    const midGate = gatedSendHost()
+    const midGate = await gatedSendHost()
     try {
       const id = await queueThenEndTurn(midGate.runtime, 'still at the gate', midGate.armGate)
       await midGate.reachedGate
@@ -769,7 +769,7 @@ describe('a message sent while a turn is running (077)', () => {
    * right to.
    */
   it('🔴 a send that threw leaves the message queued, and a Close then hands it on rather than abandoning it (234 §1)', async () => {
-    const failing = gatedSendHost()
+    const failing = await gatedSendHost()
     try {
       const id = await queueThenEndTurn(failing.runtime, 'the one that would not go', () =>
         failing.failSends(),

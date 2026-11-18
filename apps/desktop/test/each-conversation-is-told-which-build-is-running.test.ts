@@ -93,8 +93,8 @@ describe('each launch reads the build, and a build it cannot read costs only the
   let asked: number
   const tick = (): number => clock++
 
-  const buildHost = (wired: { whichBuild: boolean } = { whichBuild: true }): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (wired: { whichBuild: boolean } = { whichBuild: true }): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LaunchWatchingRuntime(provider, launches, issued),
@@ -140,7 +140,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-f006-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-f006-root-'))
     mkdirSync(join(userData, 'home'), { recursive: true })
@@ -155,7 +155,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
     issued = new FakeProviderSessions()
     theBuild = STAMPED
     asked = 0
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 
@@ -191,7 +191,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
   const quitAndRelaunch = async (): Promise<void> => {
     for (const built of hosts) await built.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     seen = []
   }
 
@@ -269,7 +269,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
 
   it('a host wired with no whichBuild tells nobody a build, and launches all the same', async () => {
     for (const built of hosts) await built.closeAll()
-    host = buildHost({ whichBuild: false })
+    host = await buildHost({ whichBuild: false })
     const id = await personOpens('ali')
     expect(store.find(id)).not.toBeNull()
     expect(asked).toBe(0)

@@ -70,9 +70,9 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   let counter: number
   let places: ThePlaces
 
-  const build = (): RuntimeHost => {
+  const build = async (): Promise<RuntimeHost> => {
     const sessions = new FakeProviderSessions()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -86,7 +86,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     scratch = mkdtempSync(join(tmpdir(), 'brobot2-w4189-'))
     userData = join(scratch, 'userData')
     workspace = join(scratch, 'workspace')
@@ -111,7 +111,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     store = createSessionStore(db)
     handles = []
     counter = 0
-    host = build()
+    host = await build()
     window = new Window('webContents:1')
   })
 

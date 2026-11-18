@@ -93,8 +93,8 @@ describe('a restart wakes what it stopped in the background', () => {
   let warnSpy: MockInstance<typeof console.warn>
   const tick = (): number => clock++
 
-  const buildHost = (listening = true, deferred = false): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (listening = true, deferred = false): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       deferStartupUntilListPaint: deferred,
       ...fixtureHostPaths(() => userData),
@@ -112,7 +112,7 @@ describe('a restart wakes what it stopped in the background', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-restart-wake-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-restart-wake-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -128,7 +128,7 @@ describe('a restart wakes what it stopped in the background', () => {
     setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     vi.spyOn(console, 'info').mockImplementation(() => {})
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -193,9 +193,9 @@ describe('a restart wakes what it stopped in the background', () => {
       local(9, 28, 11, 30),
     )
   }
-  const restartsAt = (moment: number, listening = true, deferred = false): RuntimeHost => {
+  const restartsAt = async (moment: number, listening = true, deferred = false): Promise<RuntimeHost> => {
     clock = moment
-    host = buildHost(listening, deferred)
+    host = await buildHost(listening, deferred)
     if (deferred) host.firstListPainted()
     return host
   }
@@ -208,7 +208,7 @@ describe('a restart wakes what it stopped in the background', () => {
       runsInTheBackground(a, 'Run the full live test')
       const before = { a: handlesOf(a).length, b: handlesOf(b).length }
 
-      restartsAt(local(9, 28, 12, 0), true, deferred)
+      await restartsAt(local(9, 28, 12, 0), true, deferred)
       if (deferred) {
         expect(noticesIn(a)).toHaveLength(0)
         await afterIO()
@@ -244,7 +244,7 @@ describe('a restart wakes what it stopped in the background', () => {
       const [a] = await aFirstLife('agent-a')
       if (a === undefined) throw new Error('a conversation was opened')
       runsInTheBackground(a, 'Run the full live test')
-      restartsAt(local(9, 28, 12, 0), false, deferred)
+      await restartsAt(local(9, 28, 12, 0), false, deferred)
       await settle()
       expect(noticesIn(a)).toEqual([])
       expect(spacings()).toHaveLength(0)
@@ -257,7 +257,7 @@ describe('a restart wakes what it stopped in the background', () => {
       const [a] = await aFirstLife('agent-a')
       if (a === undefined) throw new Error('a conversation was opened')
       runsInTheBackground(a, 'Run the full live test')
-      restartsAt(local(9, 30, 12, 0), true, deferred)
+      await restartsAt(local(9, 30, 12, 0), true, deferred)
       await settle()
       expect(noticesIn(a)).toEqual([])
       expect(spacings()).toHaveLength(0)
@@ -271,7 +271,7 @@ describe('a restart wakes what it stopped in the background', () => {
     runsInTheBackground(b, 'second job')
     const before = { a: handlesOf(a).length, b: handlesOf(b).length }
 
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     // Both are told, but only one spacing is armed: the line is serial.
     expect(noticesIn(a)).toHaveLength(1)
     expect(noticesIn(b)).toHaveLength(1)
@@ -291,7 +291,7 @@ describe('a restart wakes what it stopped in the background', () => {
     const [a] = await aFirstLife('agent-a')
     if (a === undefined) throw new Error('a conversation was opened')
     runsInTheBackground(a, 'Run the full live test')
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     expect(noticesIn(a)).toHaveLength(1)
 
     control.failResume = true
@@ -320,7 +320,7 @@ describe('a restart wakes what it stopped in the background', () => {
     if (a === undefined) throw new Error('a conversation was opened')
     runsInTheBackground(a, 'Run the full live test')
     const before = handlesOf(a).length
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await waitFor(() => spacings().length === 1, 'the spacing to be armed')
 
     expect(await host.archiveConversation(a)).toMatchObject({ done: true })
@@ -342,7 +342,7 @@ describe('a restart wakes what it stopped in the background', () => {
     const before = handlesOf(a).length
     const gate = new FakeLaunchGate()
     control.gate = gate
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await waitFor(() => spacings().length === 1, 'the spacing to be armed')
     spacings()[0]?.()
     await waitFor(() => gate.held === 1, 'its start to be under way')
@@ -368,7 +368,7 @@ describe('a restart wakes what it stopped in the background', () => {
     runsInTheBackground(a, 'Run the full live test')
     runsInTheBackground(b, 'Build the report')
     const issued = handles.length
-    restartsAt(local(9, 28, 12, 0))
+    await restartsAt(local(9, 28, 12, 0))
     await waitFor(() => spacings().length === 1, 'the first spacing to be armed')
 
     expect(await host.deleteConversation(a, ['records'])).toMatchObject({

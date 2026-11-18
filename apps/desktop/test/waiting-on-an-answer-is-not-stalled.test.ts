@@ -60,8 +60,8 @@ describe('603 · waiting on an answer is not stalled', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -76,7 +76,7 @@ describe('603 · waiting on an answer is not stalled', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-603-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-603-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -91,7 +91,7 @@ describe('603 · waiting on an answer is not stalled', () => {
     // inside a test** (HO-084 §4). ⛔ **There is no bound to shorten**: `ask_parent` returns as
     // soon as its rows are written, so §3's sequence is now the ordinary one rather than one this
     // file had to provoke — which is the whole of what `608` did to `603`'s subject.
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
   })

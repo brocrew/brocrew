@@ -79,12 +79,12 @@ class CatalogueOnly extends FakeRuntime {
   }
 }
 
-function catalogueHost(
+async function catalogueHost(
   userData: string,
   store: SessionStore,
   listProfiles: () => string[],
-): RuntimeHost {
-  return new RuntimeHost(fixtureHostDeps({
+): Promise<RuntimeHost> {
+  return await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new CatalogueOnly(provider),
@@ -135,7 +135,7 @@ describe('the provider control says what its press will clear, before it', () =>
     applyMigrations(db, migrationsFolder)
     const sessions = createSessionStore(db)
     folders = new Set([DEFAULT_PROFILE_ID])
-    host = catalogueHost(userData, sessions, () => [...folders])
+    host = await catalogueHost(userData, sessions, () => [...folders])
     const run = runOn(host)
     const bridge: Partial<RuntimeBridge> = {
       agentIdentities: () => run('agentIdentities'),
@@ -322,11 +322,11 @@ describe('every identity a person reads is named, never by slug', () => {
     const LOCKED = 'the ledger is locked by another process'
     const rereadFailedSays = readableError(new Error(LOCKED))
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-712-create-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
-      host = catalogueHost(userData, createSessionStore(db), () => [DEFAULT_PROFILE_ID])
+      host = await catalogueHost(userData, createSessionStore(db), () => [DEFAULT_PROFILE_ID])
     })
 
     afterEach(async () => {

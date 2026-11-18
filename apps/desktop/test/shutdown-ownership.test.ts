@@ -185,9 +185,9 @@ describe('a quit waits for the import in flight, and closes the database after i
     return path
   }
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       // The session's provider file, which an import reads.
@@ -257,12 +257,12 @@ describe('a quit waits for the import in flight, and closes the database after i
     return { db: reopened, store: createSessionStore(reopened) }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-shutdown-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
-    host = buildHost()
+    host = await buildHost()
     found = []
     transcript = plantLong('long')
   })
@@ -289,7 +289,7 @@ describe('a quit waits for the import in flight, and closes the database after i
         if (++batches === 1) quitting = quit(order)
       },
     }
-    host = buildHost({ store: watched })
+    host = await buildHost({ store: watched })
     found = [
       {
         provider: 'claude',
@@ -349,7 +349,7 @@ describe('a quit waits for the import in flight, and closes the database after i
     // The quit lands after the first batch, part-way through the file.
     const real = store
     let batches = 0
-    host = buildHost({
+    host = await buildHost({
       store: {
         ...real,
         appendGeneration: (sessionId, generation, entries) => {
@@ -365,7 +365,7 @@ describe('a quit waits for the import in flight, and closes the database after i
     expect(store.ledgerStatus('sess_adopted').present).toBe(false)
 
     // …and the conversation is deferred, not lost: a later pass reads the file and derives it.
-    const later = buildHost()
+    const later = await buildHost()
     await later.adoptSessions()
     expect(store.ledgerStatus('sess_adopted').present).toBe(true)
   })
@@ -384,11 +384,11 @@ describe('a provider that is still starting is owned (062)', () => {
    * A runtime whose `start()` can be held open, so a test can stand inside the interval this task
    * is about — the provider spawned, the handle not yet in anyone's hands.
    */
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
     const handles: SessionHandle[] = []
     const runtimes = new Map<string, AgentRuntime>()
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       // One runtime per provider, memoized: `FakeRuntime` validates resume against the refs IT
@@ -434,7 +434,7 @@ describe('a provider that is still starting is owned (062)', () => {
     return { host: built, handles }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-starting-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -442,7 +442,7 @@ describe('a provider that is still starting is owned (062)', () => {
     starts = 0
     resumes = 0
     held = null
-    host = buildHost().host
+    host = (await buildHost()).host
   })
 
   afterEach(async () => {
@@ -453,7 +453,7 @@ describe('a provider that is still starting is owned (062)', () => {
   })
 
   it('closes a provider that arrives after the quit, instead of registering it', async () => {
-    const built = buildHost()
+    const built = await buildHost()
     host = built.host
     held = deferred()
     const sink = new RecordingSink()
@@ -482,7 +482,7 @@ describe('a provider that is still starting is owned (062)', () => {
     // provider stops being invisible — and waiting on it UNBOUNDED would mean one spawn that never
     // settles hangs the quit, which is worse for the user than the orphan it prevents. So the wait
     // is bounded on the same clock `stopProvider` already uses, and the app carries on.
-    const built = buildHost({ closeDrainTimeoutMs: 40 })
+    const built = await buildHost({ closeDrainTimeoutMs: 40 })
     host = built.host
     held = deferred() // never resolved by this test — the provider simply never turns up
 
@@ -512,7 +512,7 @@ describe('a provider that is still starting is owned (062)', () => {
   })
 
   it('takes a starting session with the window that asked for it, not just the registered ones', async () => {
-    const built = buildHost()
+    const built = await buildHost()
     host = built.host
     held = deferred()
     const theirs = new RecordingSink('owner:2')

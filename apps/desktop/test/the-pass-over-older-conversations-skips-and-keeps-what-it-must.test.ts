@@ -59,8 +59,8 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
   const homeOf = (provider: Provider, profileId: string): string =>
     join(userData, 'provider-homes', profileId, provider)
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
@@ -78,7 +78,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
       readProviderConfig: fixtureProviderConfig,
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-older-ones-'))
     workspace = mkdtempSync(join(tmpdir(), 'brobot2-older-ones-cwd-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -86,7 +86,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     clock = NOW
     transcripts = new Map()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -232,7 +232,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
 
     // ⚑ The next launch, with its own store object, records it.
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     expect(await host.recordWhatTheOlderOnesRan()).toEqual({ recorded: 1, noRecordLeft: 0 })
     expect(store.whatItRunsOn(plain)).toMatchObject({ reportedModel: 'm1' })
   })

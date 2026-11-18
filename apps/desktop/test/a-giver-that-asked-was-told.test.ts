@@ -83,8 +83,8 @@ describe('719 · a giver that asked was told', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -99,7 +99,7 @@ describe('719 · a giver that asked was told', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-719-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-719-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -111,7 +111,7 @@ describe('719 · a giver that asked was told', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

@@ -46,7 +46,7 @@ interface Rig {
   dispose(): Promise<void>
 }
 
-function buildRig(): Rig {
+async function buildRig(): Promise<Rig> {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-whose-agents-'))
   const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
@@ -54,7 +54,7 @@ function buildRig(): Rig {
   const sessions = new FakeProviderSessions()
   let counter = 0
   let nextPid: number | undefined
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store: ledger,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => {
@@ -103,8 +103,8 @@ function buildRig(): Rig {
 describe("whoseAgentsAre names the agents the memory line names, by their provider's pid", () => {
   let rig: Rig
 
-  beforeEach(() => {
-    rig = buildRig()
+  beforeEach(async () => {
+    rig = await buildRig()
   })
 
   afterEach(async () => {

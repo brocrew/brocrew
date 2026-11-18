@@ -365,8 +365,8 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -382,7 +382,7 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-ended-piece-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-ended-piece-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -392,7 +392,7 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })

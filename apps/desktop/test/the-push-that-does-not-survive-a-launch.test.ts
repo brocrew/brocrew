@@ -125,8 +125,8 @@ describe('404 · the push that does not survive a launch', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -142,7 +142,7 @@ describe('404 · the push that does not survive a launch', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-pushed-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-pushed-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -154,7 +154,7 @@ describe('404 · the push that does not survive a launch', () => {
     handles = []
     claimed = new Set()
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -375,7 +375,7 @@ describe('404 · the push that does not survive a launch', () => {
    * unchanged): `live-hosts.ts` identifies a ledger by object, so a host built on the same store
    * would find the session held elsewhere and leave it exactly as it is.
    */
-  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(db, tick))
+  const relaunchAfterACrash = async (): Promise<RuntimeHost> => await buildHost(createSessionStore(db, tick))
 
   /**
    * 🔴 **The shape every test in §1 to §3 is about**: a PM that gave work out, a worker that was
@@ -409,7 +409,7 @@ describe('404 · the push that does not survive a launch', () => {
     await host.close(pm, window)
     const sawBefore = window.messages.length
     unplugTheWindow()
-    return { pm, worker, task, next: relaunchAfterACrash(), sawBefore }
+    return { pm, worker, task, next: await relaunchAfterACrash(), sawBefore }
   }
 
   // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -487,7 +487,7 @@ describe('404 · the push that does not survive a launch', () => {
       await host.close(pm, window)
       unplugTheWindow()
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       await next.resumeSession(pm, window)
       await waitFor(() => noticesTo(pm, unfinished).length === 1, 'the control notice')
 
@@ -509,7 +509,7 @@ describe('404 · the push that does not survive a launch', () => {
       await host.close(second.pm, window)
       unplugTheWindow()
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       await next.resumeSession(first.pm, window)
       await waitFor(() => noticesTo(first.pm, mine).length === 1, 'the first PM to be told')
 
@@ -562,7 +562,7 @@ describe('404 · the push that does not survive a launch', () => {
       expect(host.stalledWorkForAPerson().rows.map((row) => row.piece)).not.toContain(task)
       expect(taskOf(worker, task)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
       await host.closeAll()
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       await waitFor(
         () => store.reconciliationReceipts(worker, task).at(-1)?.step === 'person',
@@ -598,7 +598,7 @@ describe('404 · the push that does not survive a launch', () => {
 
       // ⚠️ **A second launch over the same database**, with a slot that has never heard of this task.
       await next.closeAll()
-      const third = buildHost(createSessionStore(db, tick))
+      const third = await buildHost(createSessionStore(db, tick))
       await third.resumeSession(pm, window)
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(noticesTo(pm, task)).toHaveLength(1)
@@ -630,7 +630,7 @@ describe('404 · the push that does not survive a launch', () => {
       // parent's next start and goes first, so its receipt stands — the paired positive's shape),
       // and the next launch's sweep is what still settles a message nothing is holding.
       // ⚠️ `relaunchAfterACrash`'s second store object is what makes the sweep see it.
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       expect(
         events(pm).some(
           (event) =>
@@ -657,7 +657,7 @@ describe('404 · the push that does not survive a launch', () => {
 
       await next.closeAll()
       expect(store.workReportedTo(pm).has(task)).toBe(true)
-      const third = buildHost(createSessionStore(db, tick))
+      const third = await buildHost(createSessionStore(db, tick))
       await third.resumeSession(pm, window)
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(noticesTo(pm, task)).toHaveLength(1)
@@ -685,7 +685,7 @@ describe('404 · the push that does not survive a launch', () => {
       await host.close(pm, window)
       unplugTheWindow()
 
-      const next = relaunchAfterACrash()
+      const next = await relaunchAfterACrash()
       expect(taskOf(worker, waiting)).toMatchObject({
         state: 'stalled',
         stalledBecause: 'message_never_sent',
@@ -714,7 +714,7 @@ describe('404 · the push that does not survive a launch', () => {
       // closing, and a message queued into one is a message the same teardown abandons.
       expect(noticesTo(pm, task)).toEqual([])
 
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the parent to be told')
       // 🔴 **Told — and told the turn's cause, the one sentence a stalled piece has for it.** ⚑ The
@@ -817,7 +817,7 @@ describe('404 · the push that does not survive a launch', () => {
       const beforeTheLaunch = toldAboutTheDriven()
       expect(beforeTheLaunch).toBeGreaterThan(0)
       await host.closeAll()
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       await next.resumeSession(pm, window)
       // ⚑ **And the launch says nothing MORE**, which is the receipt doing its job from the other
       // direction: the parent has been told once and a second launch does not tell it again.

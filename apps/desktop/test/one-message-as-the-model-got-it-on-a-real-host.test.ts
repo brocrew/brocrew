@@ -55,10 +55,10 @@ describe('one message as the model got it, on a real host', () => {
   let hosts: RuntimeHost[]
   let counter: number
 
-  const buildHost = (): RuntimeHost => {
+  const buildHost = async (): Promise<RuntimeHost> => {
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -106,7 +106,7 @@ describe('one message as the model got it, on a real host', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-c9d-'))
     root = join(userData, 'project')
     mkdirSync(root, { recursive: true })
@@ -117,7 +117,7 @@ describe('one message as the model got it, on a real host', () => {
     hosts = []
     counter = 0
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {

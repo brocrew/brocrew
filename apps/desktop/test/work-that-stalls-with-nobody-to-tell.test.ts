@@ -47,8 +47,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       ...homesUnder(() => userData),
@@ -62,7 +62,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-557-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-557-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -74,7 +74,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     handles = []
     claimed = new Set()
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -388,7 +388,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       await host.close(pm, window)
       window.alive = false
 
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       const restarted = store.piecesOwnedBy(worker)[0]
       expect(restarted).toMatchObject({ state: 'stalled', stalledBecause: 'app_restarted' })
 
@@ -421,7 +421,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const unfinished = store.piecesOwnedBy(worker)[1]?.piece ?? ''
       await host.close(pm, window)
       window.alive = false
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
 
       expect(idsNamedToAPerson(next)).toEqual([unfinished])
     })

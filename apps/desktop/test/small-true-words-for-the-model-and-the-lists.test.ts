@@ -58,8 +58,8 @@ describe('724 · small true words, for the model and the lists', () => {
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
@@ -74,7 +74,7 @@ describe('724 · small true words, for the model and the lists', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-724-')
     root = fixtureFolder('brobot2-724-root-')
     db = fixtureDatabase(userData)
@@ -85,7 +85,7 @@ describe('724 · small true words, for the model and the lists', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

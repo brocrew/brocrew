@@ -116,8 +116,8 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     return frame({ type: 'system', subtype: 'init', session_id: id, cwd })
   }
 
-  function buildHost(): RuntimeHost {
-    return new RuntimeHost(fixtureHostDeps({
+  async function buildHost(): Promise<RuntimeHost> {
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: () =>
@@ -167,7 +167,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   })
 
   it('🔴 a conversation that was /clear’d, ended and reopened resumes the conversation the /clear began', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'claude' }, sink)
     const cwd = join(dir, 'cwd')
@@ -193,7 +193,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     expect(refOf(created.sessionId).sessionId).toBe('sess_B')
 
     // Quit and relaunch: a brand-new host over the same store and the same provider record.
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     // ⛔ **On `main` this REJECTS** — *"session not found: sess_R"* — and the host closes the
     // conversation for good (`forgetTheQuitOf`).
     await relaunched.resumeSession(created.sessionId, new NullSink())
@@ -203,7 +203,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
   })
 
   it('⚑ CONTROL — with no /clear, the row names the conversation it opened, and that reopens', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const sink = new NullSink()
     const created = await host.createSession({ provider: 'claude' }, sink)
     const cwd = join(dir, 'cwd')
@@ -213,7 +213,7 @@ describe('721 · R75 — a /clear’d conversation reopens on the conversation t
     await waitFor(() => sink.messages.some((m) => m.event.type === 'turn'), 'the turn')
     await host.close(created.sessionId, sink)
     expect(refOf(created.sessionId).sessionId).toBe('sess_A')
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     await relaunched.resumeSession(created.sessionId, new NullSink())
     expect(launches[1]?.options.resume).toBe('sess_A')
     await relaunched.closeAll()

@@ -200,12 +200,12 @@ describe('provider facts use existing reads and existing live carriers', () => {
   let serial: number
   let native: DeferredLimitsReader | undefined
 
-  function anotherHost(withReader = false, extra: Partial<RuntimeHostDeps> = {}): RuntimeHost {
+  async function anotherHost(withReader = false, extra: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> {
     const issued = new FakeProviderSessions()
     const file = join(directory, 'ledger.sqlite')
     if (withReader) native = new DeferredLimitsReader(new LimitsReadEngine(file, () => ++clock))
     const selected = native
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...(withReader && selected !== undefined
         ? {
@@ -246,7 +246,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'brobot-limit-facts-'))
     db = openDatabase(join(directory, 'ledger.sqlite'))
     applyMigrations(db, migrations)
@@ -257,7 +257,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     states = []
     window = new Watching()
     store = createSessionStore(db, () => clock)
-    host = anotherHost()
+    host = await anotherHost()
   })
 
   afterEach(async () => {
@@ -300,7 +300,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     let kept = NO_CUTS_KEPT
     let accounts: KeptAccounts = {}
     const issued = new FakeProviderSessions()
-    host = anotherHost(true, {
+    host = await anotherHost(true, {
       createRuntime: (provider) => {
         const runtime = new ProviderDouble(provider, handles, issued, anOpenGate())
         const start = runtime.start.bind(runtime)
@@ -375,7 +375,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
       providerBlock: null,
     })
     await host.closeAll()
-    host = anotherHost(true)
+    host = await anotherHost(true)
     const reads = vi.spyOn(store, 'providerLimitsSeen')
     const recorded = host.resumableSessions().find((row) => row.sessionId === a.id)
     expect(recorded).toMatchObject({
@@ -597,7 +597,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     'prepares asynchronously once for %i rows, with zero writer reads on list/state/liveness projections',
     async (count) => {
       await host.closeAll()
-      host = anotherHost(true)
+      host = await anotherHost(true)
       const ids = []
       for (let n = 0; n < count; n++) ids.push((await live()).id)
       const reads = vi.spyOn(store, 'providerLimitsSeen')
@@ -696,7 +696,7 @@ describe('provider facts use existing reads and existing live carriers', () => {
     await eventually(() => window.events.some((row) => row.event.type === 'error'))
     host.limitsForAPerson()
     await host.closeAll()
-    host = anotherHost(true)
+    host = await anotherHost(true)
     const reads = vi.spyOn(store, 'providerLimitsSeen')
     const [recorded] = host.resumableSessions()
     expect(recorded).toMatchObject({

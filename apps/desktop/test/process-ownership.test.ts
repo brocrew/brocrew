@@ -248,12 +248,12 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
    * transport exists before the awaited handshake. `tornDown` is the child; the signal is the only
    * thing that can reach it, because no handle ever leaves this function.
    */
-  function buildHost(
+  async function buildHost(
     seen: { tornDown: string[]; signals: (AbortSignal | undefined)[] },
     alsoOnLaunch?: (signal: AbortSignal | undefined) => void,
   ) {
     const never = deferred()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => ({
@@ -292,7 +292,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
 
   it('a quit TERMINATES a start whose handshake never answers, instead of walking past it', async () => {
     const seen = { tornDown: [] as string[], signals: [] as (AbortSignal | undefined)[] }
-    host = buildHost(seen)
+    host = await buildHost(seen)
     const creating = host.createSession({ provider: 'codex', cwd: dir }, new RecordingSink())
     void creating.catch(() => {})
     await waitFor(() => seen.signals.length === 1, 'the provider to be asked for')
@@ -311,7 +311,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
 
   it('still returns within its bound while it does it', async () => {
     const seen = { tornDown: [] as string[], signals: [] as (AbortSignal | undefined)[] }
-    host = buildHost(seen)
+    host = await buildHost(seen)
     void host.createSession({ provider: 'codex', cwd: dir }, new RecordingSink()).catch(() => {})
     await waitFor(() => seen.signals.length === 1, 'the provider to be asked for')
 
@@ -328,7 +328,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
 
   it('cancels ONE session when one window closes, without touching the others', async () => {
     const seen = { tornDown: [] as string[], signals: [] as (AbortSignal | undefined)[] }
-    host = buildHost(seen)
+    host = await buildHost(seen)
     void host
       .createSession({ provider: 'codex', cwd: dir }, new RecordingSink('owner:1'))
       .catch(() => {})
@@ -360,9 +360,9 @@ describe('hand-back keeps the id until the provider is really gone (070, from 06
   let closeAttempts: number
   let gated: { handle: SessionHandle; closed: () => boolean } | null
 
-  function buildHost() {
+  async function buildHost() {
     const runtimes = new Map<string, AgentRuntime>()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {
@@ -391,7 +391,7 @@ describe('hand-back keeps the id until the provider is really gone (070, from 06
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-handback-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -401,7 +401,7 @@ describe('hand-back keeps the id until the provider is really gone (070, from 06
     resumes = 0
     closeAttempts = 0
     gated = null
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -572,8 +572,8 @@ describe('a provider the host could not confirm stopped (070)', () => {
   let host: RuntimeHost
   let closing: { promise: Promise<void>; resolve: () => void }
 
-  function buildHost() {
-    return new RuntimeHost(fixtureHostDeps({
+  async function buildHost() {
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => {
@@ -593,13 +593,13 @@ describe('a provider the host could not confirm stopped (070)', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-unconfirmed-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     store = createSessionStore(db)
     closing = deferred()
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -693,7 +693,7 @@ describe('051 is unchanged by 070', () => {
   let transcript: string
   let order: string[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-unchanged-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -701,7 +701,7 @@ describe('051 is unchanged by 070', () => {
     order = []
     transcript = join(dir, 'rollout.jsonl')
     writeFileSync(transcript, `${JSON.stringify({ type: 'a' })}\n`)
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => {
@@ -773,8 +773,8 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
       host.providerModels(DEFAULT_PROFILE_ID, 'codex'),
     ])
 
-  function buildHost() {
-    return new RuntimeHost(fixtureHostDeps({
+  async function buildHost() {
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider): AgentRuntime => ({
@@ -804,7 +804,7 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-probe-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -812,7 +812,7 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
     probes = []
     answering = deferred()
     finished = []
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(() => {
@@ -908,8 +908,8 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
   let warnings: string[]
   let realWarn: typeof console.warn
 
-  function buildHost(): RuntimeHost {
-    return new RuntimeHost(fixtureHostDeps({
+  async function buildHost(): Promise<RuntimeHost> {
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       // The plain double with a process: `close()` resolves on its own, as Claude's does, and only
@@ -920,7 +920,7 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-terminated-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -930,7 +930,7 @@ describe('233 · a close that resolves is not a process that exited (from 229 H1
     warnings = []
     realWarn = console.warn
     console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -1084,7 +1084,7 @@ describe('233 · a launch handed back while starting is owned against the proces
   let arriving: { promise: Promise<void>; resolve: () => void }
   let starts: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-handback-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -1093,7 +1093,7 @@ describe('233 · a launch handed back while starting is owned against the proces
     arriving = deferred()
     starts = 0
     const provider = new FakeProviderSessions()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (which): AgentRuntime => {

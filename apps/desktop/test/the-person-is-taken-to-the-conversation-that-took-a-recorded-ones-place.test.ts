@@ -154,8 +154,8 @@ describe('the person is taken to the conversation that took a recorded one’s p
   const stops: (() => void)[] = []
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: ledger,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ResumeFailingRuntime(provider, issued),
@@ -173,7 +173,7 @@ describe('the person is taken to the conversation that took a recorded one’s p
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-d017b-place-'))
     root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-d017b-place-root-')))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -184,7 +184,7 @@ describe('the person is taken to the conversation that took a recorded one’s p
     hosts = []
     issued = new FakeProviderSessions()
     ResumeFailingRuntime.nextResumeThrows = null
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:1', () => host)
     windows = [window]
   })
@@ -220,7 +220,7 @@ describe('the person is taken to the conversation that took a recorded one’s p
     await host.closeAll()
     for (const stop of stops.splice(0)) stop()
     ledger = createLedger(db, tick)
-    host = buildHost()
+    host = await buildHost()
     window = new AWindow('webContents:2', () => host)
     windows = [window]
     return id

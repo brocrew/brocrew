@@ -117,8 +117,8 @@ describe('F095 · W4.172’s rest', () => {
     const window = new RecordingSink(sinkOwnerId({ id: 1 }))
 
     /** ⚑ This test's host on this test's store, the moments kept in its data folder. */
-    function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
-      return new RuntimeHost(fixtureHostDeps({
+    async function aHost(more: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}): Promise<RuntimeHost> {
+      return await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => userData),
         resourcesRoot: () => resourcesRoot(userData),
@@ -146,7 +146,7 @@ describe('F095 · W4.172’s rest', () => {
       }))
     }
 
-    beforeEach(() => {
+    beforeEach(async () => {
       userData = mkdtempSync(join(tmpdir(), 'brobot2-f095-'))
       root = mkdtempSync(join(tmpdir(), 'brobot2-f095-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -155,7 +155,7 @@ describe('F095 · W4.172’s rest', () => {
       handles = []
       issued = new FakeProviderSessions()
       counter = 0
-      host = aHost()
+      host = await aHost()
     })
 
     afterEach(async () => {
@@ -279,7 +279,7 @@ describe('F095 · W4.172’s rest', () => {
       anotherWall(claudeWall(Date.now() + 60_000))
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
-        host = aHost()
+        host = await aHost()
       } finally {
         warned.mockRestore()
       }
@@ -296,7 +296,7 @@ describe('F095 · W4.172’s rest', () => {
 
     it('⛔ §3 · the look never asks a life older than the last change noted — it asks the newer one, which finds the switch', async () => {
       await host.closeAll()
-      host = aHost({ lookAtTheLimitAgainMs: 60 })
+      host = await aHost({ lookAtTheLimitAgainMs: 60 })
       // ⚑ A and B begin on the first sign-in; the switch is reported by B, and noted.
       const a = await anIdleConversationAndItsHandle()
       const b = await anIdleConversationAndItsHandle()
@@ -335,7 +335,7 @@ describe('F095 · W4.172’s rest', () => {
       const lives = { reads: shared }
       const hours = (count: number): number => count * 3_600_000
       await host.closeAll()
-      host = aHost({
+      host = await aHost({
         lookAtTheLimitAgainMs: 60,
         createRuntime: (provider: Provider) =>
           eachLifeReadsAsItsStartSays(
@@ -409,7 +409,7 @@ describe('F095 · W4.172’s rest', () => {
     /** ⚑ What the receipt says for the app's words held at a limit, on a host looking every `ms`. */
     async function theReceiptOnALookOf(ms: number): Promise<string> {
       await host.closeAll()
-      host = aHost({ lookAtTheLimitAgainMs: ms })
+      host = await aHost({ lookAtTheLimitAgainMs: ms })
       const { id } = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))
       expect((await host.queueMessage(id, 'the app has news for it', THE_APP_ITSELF)).outcome).toBe(

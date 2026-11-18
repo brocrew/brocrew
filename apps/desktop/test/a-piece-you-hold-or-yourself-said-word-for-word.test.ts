@@ -77,8 +77,8 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
   let window: RecordingSink
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -93,7 +93,7 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-held-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-held-words-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -104,7 +104,7 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
     hosts = []
     handed = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 

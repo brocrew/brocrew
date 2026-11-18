@@ -70,9 +70,9 @@ describe('session persistence', () => {
   let sink: RecordingSink
   let calls: string[]
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => new FakeRuntime(provider),
@@ -101,13 +101,13 @@ describe('session persistence', () => {
       .prepare('SELECT * FROM events WHERE session_id = ? ORDER BY ordinal')
       .all(sessionId) as Record<string, unknown>[]
 
-  beforeEach(() => {
+  beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'brobot2-persist-'))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     calls = []
     store = createSessionStore(db)
-    host = buildHost()
+    host = await buildHost()
     sink = new RecordingSink(sinkOwnerId({ id: 1 }), calls)
   })
 
@@ -365,7 +365,7 @@ describe('session persistence', () => {
   it('does not record a turn the runtime refused', async () => {
     // An append-only ledger cannot take a row back, so the turn is recorded only after
     // the send is accepted. A refused one leaves no trace and no hole in the ordinals.
-    const refusing = buildHost({
+    const refusing = await buildHost({
       createRuntime: (provider) => {
         const runtime = new FakeRuntime(provider)
         const refuser: AgentRuntime = {
@@ -412,7 +412,7 @@ describe('session persistence', () => {
     // The interleaving is the assertion: every event is in the ledger before the
     // renderer hears about it, so anything the UI showed is already recoverable.
     const ordering: string[] = []
-    const watched = buildHost({
+    const watched = await buildHost({
       store: {
         ...store,
         create: (record) => {
@@ -763,7 +763,7 @@ describe('session persistence', () => {
   it('fails one unsaved send visibly and records the next operation without reopening', async () => {
     let fail = false
     const recorded: string[] = []
-    const broken = buildHost({
+    const broken = await buildHost({
       store: {
         ...NULL_SESSION_STORE,
         append: (_id, _ordinal, event) => {
@@ -804,9 +804,9 @@ describe('resume', () => {
 
   const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
-  function buildHost(overrides: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}) {
+  async function buildHost(overrides: Partial<Parameters<typeof RuntimeHost.create>[0]> = {}) {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => dir),
       createRuntime: (provider) => {
@@ -854,7 +854,7 @@ describe('resume', () => {
     planMode?: boolean,
   ) {
     const nth = ++recorded
-    const host = buildHost({ newSessionId: () => `sess_${nth}` })
+    const host = await buildHost({ newSessionId: () => `sess_${nth}` })
     const created = await host.createSession(
       {
         provider: 'codex',
@@ -894,7 +894,7 @@ describe('resume', () => {
     const { created, before } = await recordASession()
 
     // A brand-new host, as if the app had been quit and relaunched.
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const resumed = await relaunched.resumeSession(created.sessionId, new RecordingSink())
 
     expect(resumed.sessionId).toBe(created.sessionId)
@@ -931,7 +931,7 @@ describe('resume', () => {
     const { created, before } = await recordASession()
     const seam = before.length
 
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     const liveSink = new RecordingSink()
     await relaunched.resumeSession(created.sessionId, liveSink)
     await waitFor(() => liveSink.messages.length > 0, 'the resumed session to emit')
@@ -953,7 +953,7 @@ describe('resume', () => {
     const asked = await recordASession('ask')
 
     const modes: ('ask' | 'auto' | undefined)[] = []
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider)!
         const spy: AgentRuntime = {
@@ -998,7 +998,7 @@ describe('resume', () => {
     store.aPersonPicked('codex', { model: 'fake-codex-a', effort: 'low' }, Date.now())
 
     const efforts: (string | undefined)[] = []
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider)!
         const spy: AgentRuntime = {
@@ -1045,7 +1045,7 @@ describe('resume', () => {
     store.aPersonPicked('codex', { model: 'fake-codex-b', effort: null }, Date.now())
 
     const models: (string | undefined)[] = []
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider)!
         const spy: AgentRuntime = {
@@ -1097,7 +1097,7 @@ describe('resume', () => {
     )
     expect(store.turns(created.sessionId).at(-1)?.endReason, 'open before resume').toBeNull()
 
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     await relaunched.resumeSession(created.sessionId, new RecordingSink())
 
     const last = store.turns(created.sessionId).at(-1)
@@ -1126,7 +1126,7 @@ describe('resume', () => {
     const never = await recordASession('ask')
 
     const modes: (boolean | undefined)[] = []
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider)!
         const spy: AgentRuntime = {
@@ -1161,7 +1161,7 @@ describe('resume', () => {
     // means it would genuinely still be in plan mode, with the bar gone and nothing to say why.
     // ⚑ **741 · the go-ahead is given while the conversation is LIVE** — since R99 (corrected) a
     // reopened conversation is no longer planning, so there is no plan left to release after one.
-    const live = buildHost({ newSessionId: () => 'sess_goahead' })
+    const live = await buildHost({ newSessionId: () => 'sess_goahead' })
     const created = await live.createSession(
       { provider: 'codex', approvalMode: 'ask', planMode: true },
       sink,
@@ -1179,7 +1179,7 @@ describe('resume', () => {
     const untouched = await recordASession('ask', undefined, undefined, true)
 
     const seen: { planMode?: boolean; ended?: boolean }[] = []
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider)!
         return {
@@ -1248,14 +1248,14 @@ describe('resume', () => {
   })
 
   it('refuses to resume what it cannot resume, rather than starting something new', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     await expect(host.resumeSession('sess_nope', sink)).rejects.toThrow(
       'There is no record of this conversation here.',
     )
 
     // A provider that cannot find the conversation surfaces as a rejection…
     const { created } = await recordASession()
-    const failing = buildHost({
+    const failing = await buildHost({
       createRuntime: () =>
         ({
           provider: 'codex' as const,
@@ -1287,7 +1287,7 @@ describe('resume', () => {
     // Counted at the RUNTIME, which is the only witness that cannot be satisfied by the host
     // merely tidying up after itself: if a second provider is asked for, this goes to 2.
     let resumesAsked = 0
-    const relaunched = buildHost({
+    const relaunched = await buildHost({
       createRuntime: (provider) => {
         const runtime = runtimes.get(provider) ?? new FakeRuntime(provider)
         runtimes.set(provider, runtime)
@@ -1322,7 +1322,7 @@ describe('resume', () => {
     // 062's rule, and the line the attach above must not have crossed: joining a second window onto
     // a live session would send its events to somebody else's sink.
     const { created } = await recordASession()
-    const relaunched = buildHost()
+    const relaunched = await buildHost()
     await relaunched.resumeSession(created.sessionId, sink)
 
     await expect(
@@ -1347,8 +1347,8 @@ describe('resume', () => {
    */
   describe('the max-effort mode is asked for once and never restored (106)', () => {
     /** A host whose adapter records what `start` and `resume` were actually handed. */
-    function spyingHost(seen: { starts: unknown[]; resumes: unknown[] }, nth?: number) {
-      return buildHost({
+    async function spyingHost(seen: { starts: unknown[]; resumes: unknown[] }, nth?: number) {
+      return await buildHost({
         ...(nth === undefined ? {} : { newSessionId: () => `sess_${nth}` }),
         createRuntime: (provider) => {
           // The same get-or-create the default `buildHost` does. The resume tests above can assume
@@ -1380,7 +1380,7 @@ describe('resume', () => {
 
     it('reaches the adapter on the launch that asked for it', async () => {
       const seen = { starts: [] as unknown[], resumes: [] as unknown[] }
-      const asking = spyingHost(seen)
+      const asking = await spyingHost(seen)
       await asking.createSession({ provider: 'claude', ultracode: true }, sink)
       // The A/B: the same host, one launch that asked and one that did not, so "it arrives" and
       // "the field is always there" are distinguishable.
@@ -1394,7 +1394,7 @@ describe('resume', () => {
     })
 
     it('is not written to the session row, so a reopen has nothing to read', async () => {
-      const host2 = buildHost({ newSessionId: () => 'sess_ultra' })
+      const host2 = await buildHost({ newSessionId: () => 'sess_ultra' })
       await host2.createSession({ provider: 'claude', ultracode: true }, sink)
 
       const row = db.prepare('SELECT * FROM provider_session WHERE id = ?').get('sess_ultra') as
@@ -1417,7 +1417,7 @@ describe('resume', () => {
       const { created } = await recordASession('auto', 'high', 'some-model', true)
 
       const seen = { starts: [] as unknown[], resumes: [] as unknown[] }
-      const relaunched = spyingHost(seen)
+      const relaunched = await spyingHost(seen)
       await relaunched.resumeSession(created.sessionId, new RecordingSink())
 
       expect(seen.resumes).toHaveLength(1)

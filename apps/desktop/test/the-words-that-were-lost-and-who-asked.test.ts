@@ -135,8 +135,8 @@ describe('729 · the words that were lost, and who asked', () => {
   let decorateNext: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (over: SessionStore = store): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -156,7 +156,7 @@ describe('729 · the words that were lost, and who asked', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-729-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-729-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -169,7 +169,7 @@ describe('729 · the words that were lost, and who asked', () => {
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     decorateNext = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -443,7 +443,7 @@ describe('729 · the words that were lost, and who asked', () => {
       const { pm, worker, piece } = await aBusyGiverHoldingTheAnswer()
       await host.closeAll()
       expect(endingsOfTheAnswer(pm)).toEqual([])
-      const next = buildHost()
+      const next = await buildHost()
       expect(lostRecords(worker, piece)).toEqual([])
       const [row] = await youGaveOut(pm, next)
       expect(row).toMatchObject({ piece, state: 'answered' })
@@ -460,7 +460,7 @@ describe('729 · the words that were lost, and who asked', () => {
     it('§1.5 a crash, repaired at the next launch', async () => {
       const { pm, worker, piece } = await aBusyGiverHoldingTheAnswer()
       expect(endingsOfTheAnswer(pm)).toEqual([])
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       expect(endingsOfTheAnswer(pm)).toMatchObject([
         {
           reason: 'abandoned',
@@ -677,7 +677,7 @@ describe('729 · the words that were lost, and who asked', () => {
         warned.push(said.map(String).join(' '))
       })
       try {
-        const next = buildHost(createSessionStore(db, tick))
+        const next = await buildHost(createSessionStore(db, tick))
         expect(next).toBeDefined()
       } finally {
         warn.mockRestore()
@@ -708,7 +708,7 @@ describe('729 · the words that were lost, and who asked', () => {
         { type: 'reply_undelivered', piece, parent: pm, because: 'held-then-lost' },
         tick(),
       )
-      const next = buildHost(createSessionStore(db, tick))
+      const next = await buildHost(createSessionStore(db, tick))
       expect(endingsOfTheAnswer(pm)).toMatchObject([{ reason: 'abandoned' }])
       await theWordsRideOnTheRow(pm, worker, piece, next)
     })

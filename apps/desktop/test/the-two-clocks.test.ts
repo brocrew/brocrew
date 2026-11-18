@@ -142,14 +142,14 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (
+  const buildHost = async (
     over: SessionStore = store,
     // ⚑ **612 · `escalate` stood here and is GONE with the deadline** (HO-088 §3.1), and `616`
     // took `proposal` with the hold (HO-093 §2). ⚠️ **There is no window of this kind left to
     // inject**, so the parameter is gone rather than left empty — see §9, which no longer has a
     // sign guard to re-aim.
-  ): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  ): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: over,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -169,7 +169,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-clocks-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-clocks-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -180,7 +180,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
     hosts = []
     handles = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -344,7 +344,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
 
       // A crash, and five windows pass with nothing running.
       waitOutMs(ESCALATE_WINDOW * 5)
-      buildHost(createSessionStore(db, tick))
+      await buildHost(createSessionStore(db, tick))
 
       const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
       // ⛔ **`stranded`, not `open` and not escalated** — the launch wrote the ending, and there was
@@ -741,7 +741,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
      * somebody left armed is exactly what this is looking for.
      */
     it('🔴 an unanswered question escalates NEVER, and the pass-up is the control', async () => {
-      const on = buildHost(store)
+      const on = await buildHost(store)
       const { pm, worker, workerHandle } = await aPmAndItsWorker('claude', on)
       const raised = workerHandle.simulateUserInput('which region?', ['eu', 'us'], false)
       await waitFor(

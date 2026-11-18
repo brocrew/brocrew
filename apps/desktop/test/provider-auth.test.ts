@@ -250,8 +250,8 @@ describe('the credential commands, at the boundary that validates them (098)', (
    * over the same `FakeAuthOps`, which is the only way to reach a claim that has to cross hosts.
    * Everything else about it is what `beforeEach` always built.
    */
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -297,12 +297,12 @@ describe('the credential commands, at the boundary that validates them (098)', (
     expect(auth.signals[0]?.aborted).toBe(true)
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-auth-'))
     auth = new FakeAuthOps()
     opened = []
     prepared = []
-    host = buildHost()
+    host = await buildHost()
   })
 
   afterEach(async () => {
@@ -725,7 +725,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
   })
 
   it('a host with no credential seam says `unknown`, never that the credential is fine', async () => {
-    const bare = new RuntimeHost(fixtureHostDeps({
+    const bare = await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: () => {
@@ -948,7 +948,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
       // ⚠️ **Two real hosts, because the reviewer says a single-host test cannot see this** — the
       // maps were per instance, so host B's were empty however carefully host A guarded its own.
       // `live-hosts.ts` records at length why a second `RuntimeHost` in one process is reachable.
-      const other = buildHost()
+      const other = await buildHost()
       const started = auth.started()
       const signingIn = run({ kind: 'signInProvider', provider: 'codex' })
       await started
@@ -980,7 +980,7 @@ describe('the credential commands, at the boundary that validates them (098)', (
       // Both orderings, because the reviewer names both — *"B can return `replaced`, then A lands
       // its OAuth credential; reversing the last writer makes A's successful account report false
       // instead"*. One direction guarded is one direction still wrong.
-      const other = buildHost()
+      const other = await buildHost()
       auth.holdReprovision = true
       const copying = auth.reprovisioning()
       const recopy = executeRuntimeCommand(other, SINK, {

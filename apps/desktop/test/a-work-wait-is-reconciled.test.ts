@@ -183,8 +183,8 @@ describe('a work wait is reconciled without a window', () => {
         return this.fit(await super.resume(ref, options))
       }
     }
-    build = () =>
-      new RuntimeHost(fixtureHostDeps({
+    build = async () =>
+      await RuntimeHost.create(fixtureHostDeps({
         afterFirstWindowLoad: firstLoad,
         turnsTheAppCut: turnsTheAppCutIn(db),
         store,

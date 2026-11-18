@@ -77,8 +77,8 @@ describe('657 · a launch that did not start', () => {
   let homeFails: Error | null
   const gatesMade: FakeLaunchGate[] = []
 
-  const buildHost = (launchTimeoutMs?: number): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (launchTimeoutMs?: number): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -103,7 +103,7 @@ describe('657 · a launch that did not start', () => {
       ...(launchTimeoutMs === undefined ? {} : { launchTimeoutMs }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-launch-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-657-launch-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -114,7 +114,7 @@ describe('657 · a launch that did not start', () => {
     sessions = new FakeProviderSessions()
     gate = null
     homeFails = null
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -185,7 +185,7 @@ describe('657 · a launch that did not start', () => {
   }
 
   it('§1 a provider that did not answer in time is ANSWERED, retryably, and the same call then starts', async () => {
-    host = buildHost(40)
+    host = await buildHost(40)
     const call = await aParentThatMaySpawn()
     holdTheNextLaunch()
 
@@ -308,7 +308,7 @@ describe('657 · a launch that did not start', () => {
   })
 
   it('§5 the host keeps the class as `cause`, and the sentence a person reads is unchanged', async () => {
-    host = buildHost(40)
+    host = await buildHost(40)
     holdTheNextLaunch()
     const failed = await host
       .createSession({ provider: 'claude', profileId: 'worker', cwd: work }, window)

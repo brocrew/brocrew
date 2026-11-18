@@ -69,9 +69,9 @@ describe('a usage reading belongs to the account it was read on', () => {
     read: () => readKeptAccounts(providerAccountsFile(userData)),
     write: (accounts: KeptAccounts) => writeKeptAccounts(providerAccountsFile(userData), accounts),
   })
-  const hostOn = (accountsKept = keptAccounts()): RuntimeHost => {
+  const hostOn = async (accountsKept = keptAccounts()): Promise<RuntimeHost> => {
     const issued = new FakeProviderSessions()
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
@@ -93,7 +93,7 @@ describe('a usage reading belongs to the account it was read on', () => {
     }))
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-usage-account-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -101,7 +101,7 @@ describe('a usage reading belongs to the account it was read on', () => {
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     handles = []
     clock = Date.UTC(2026, 9, 7, 21, 0)
-    host = hostOn()
+    host = await hostOn()
   })
 
   afterEach(async () => {
@@ -144,7 +144,7 @@ describe('a usage reading belongs to the account it was read on', () => {
   const restart = async (): Promise<void> => {
     await host.closeAll()
     clock += 25 * 60_000
-    host = hostOn()
+    host = await hostOn()
   }
 
   describe('§1 · the account decides before the login', () => {
@@ -404,7 +404,7 @@ describe('a usage reading belongs to the account it was read on', () => {
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
       try {
         await host.closeAll()
-        host = hostOn({
+        host = await hostOn({
           read: () => ({}),
           write: () => {
             throw new Error('the disk is full')
@@ -430,7 +430,7 @@ describe('a usage reading belongs to the account it was read on', () => {
       rmSync(providerAccountsFile(userData))
       usageKeptIn(db).write(NO_USAGE_KEPT)
       clock += 25 * 60_000
-      host = hostOn()
+      host = await hostOn()
       await reading(await openOn(ONE, ACCOUNT_A), weekly(82))
       const second = readKeptAccounts(providerAccountsFile(userData)).claude?.id
       expect(second).toMatch(AN_ACCOUNT_ID)

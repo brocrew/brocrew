@@ -85,8 +85,8 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     return at
   }
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
@@ -101,7 +101,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-stop-questions-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-stop-questions-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -114,7 +114,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     handed = []
     started = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -331,7 +331,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
 
     // The app quits and starts again; a person writes to the conversation.
     await host.closeAll()
-    host = buildHost()
+    host = await buildHost()
     const before = handedOver(worker).length
     const sent = await host.startAndSend(worker, 'hello again', window)
     expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
@@ -346,7 +346,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     // ⚠️ A limit: a turn of this app's words that its provider never began counts as one too, so a
     // restart straight after such a turn owes nothing, though the line was never taken.
     await host.closeAll()
-    host = buildHost()
+    host = await buildHost()
     const again = await host.startAndSend(worker, 'and once more', window)
     expect('notSent' in again, JSON.stringify(again)).toBe(false)
     await waitFor(
@@ -373,7 +373,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     const versions = store.routedRequestsOf(worker).filter((one) => one.requestId === later)
     expect(versions.map((one) => REQUEST_IS_OPEN[one.state])).toEqual([false, true])
 
-    host = buildHost()
+    host = await buildHost()
     const before = handedOver(worker).length
     const sent = await host.startAndSend(worker, 'hello again', window)
     expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
@@ -420,7 +420,7 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
 
       step = 1
       await host.closeAll()
-      host = buildHost()
+      host = await buildHost()
       const before = handedOver(worker).length
       const sent = await host.startAndSend(worker, 'hello again', window)
       expect('notSent' in sent, JSON.stringify(sent)).toBe(false)

@@ -96,8 +96,8 @@ describe('406 · finished, and finished with a question', () => {
   let pairs: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> => {
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
@@ -113,7 +113,7 @@ describe('406 · finished, and finished with a question', () => {
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = fixtureFolder('brobot2-finished-')
     root = fixtureFolder('brobot2-finished-root-')
     db = fixtureDatabase(userData)
@@ -123,7 +123,7 @@ describe('406 · finished, and finished with a question', () => {
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
   })
@@ -653,7 +653,7 @@ describe('406 · finished, and finished with a question', () => {
       ).toEqual([])
 
       // ⚑ **The next launch, and the next start** — the held reply goes first.
-      host = buildHost()
+      host = await buildHost()
       await host.resumeSession(pm, window)
       await waitFor(
         () => turnsIn(pm).some((turn) => turn.text.includes('held when the app went away')),

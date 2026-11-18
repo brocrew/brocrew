@@ -113,8 +113,8 @@ describe('a launch says where it waited', () => {
     leadRead = undefined
     runtime = new PhasedRuntime('codex', { sessions: new FakeProviderSessions() })
     let counter = 0
-    buildHost = (bounds = { launchTimeoutMs: 80 }) =>
-      new RuntimeHost(fixtureHostDeps({
+    buildHost = async (bounds = { launchTimeoutMs: 80 }) =>
+      await RuntimeHost.create(fixtureHostDeps({
         store,
         ...neutralHostDeps(() => folder),
         createRuntime: () => runtime,
@@ -579,7 +579,7 @@ describe('a launch says where it waited', () => {
 
   it('a timing line that cannot be written does not stop the launch', async () => {
     await host.closeAll()
-    host = new RuntimeHost(fixtureHostDeps({
+    host = await RuntimeHost.create(fixtureHostDeps({
       store: createSessionStore(db, () => Date.now()),
       ...neutralHostDeps(() => folder),
       createRuntime: () => runtime,

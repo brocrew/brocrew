@@ -103,8 +103,8 @@ describe('419 · creating an agent, and the provider it runs on', () => {
   let clock: number
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost =>
-    new RuntimeHost(fixtureHostDeps({
+  const buildHost = async (): Promise<RuntimeHost> =>
+    await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
@@ -125,7 +125,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
       }),
     }))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-419-'))
     work = mkdtempSync(join(tmpdir(), 'brobot2-419-work-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -135,7 +135,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
-    host = buildHost()
+    host = await buildHost()
     window = new Sink('webContents:1')
   })
 

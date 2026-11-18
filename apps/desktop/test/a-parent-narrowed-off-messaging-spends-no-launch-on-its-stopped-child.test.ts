@@ -62,10 +62,10 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
   let gate: ResumeGate
   const tick = (): number => clock++
 
-  const buildHost = (): RuntimeHost => {
+  const buildHost = async (): Promise<RuntimeHost> => {
     const runtime = (provider: Provider): FakeRuntime =>
       new ProviderDouble(provider, handles, issued, gate)
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store,
       ...neutralHostDeps(() => userData),
       createRuntime: runtime,
@@ -80,7 +80,7 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
     return built
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-m14-wall-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-m14-wall-root-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -92,7 +92,7 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     hosts = []
-    host = buildHost()
+    host = await buildHost()
     window = new RecordingSink('webContents:1')
   })
 
@@ -153,7 +153,7 @@ describe('D-016a · a commander narrowed off messaging spends no launch on its s
     )
     await host.closeAll()
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = await buildHost()
     await host.resumeSession(lead, window)
     return { lead, child }
   }

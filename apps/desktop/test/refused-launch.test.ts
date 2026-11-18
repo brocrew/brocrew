@@ -64,9 +64,9 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     )
   }
 
-  function buildHost(): RuntimeHost {
+  async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
-    return new RuntimeHost(fixtureHostDeps({
+    return await RuntimeHost.create(fixtureHostDeps({
       store: NULL_SESSION_STORE,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider) => {
@@ -122,7 +122,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
   })
 
   it('⛔ leaves no home and no credential when the folder does not exist', async () => {
-    const host = buildHost()
+    const host = await buildHost()
     const missing = join(work, 'typo')
     expect(existsSync(missing), 'the fixture folder must really be missing').toBe(false)
 
@@ -140,7 +140,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
 
   it('…and the SAME launch with a folder that exists provisions its home and the shared catalogue home', async () => {
     // The pairing. Without it, a host that refused every launch would pass the test above.
-    const host = buildHost()
+    const host = await buildHost()
     const created = await launch(host, 'painter', work)
     expect((created as { cwd: string }).cwd).toBe(work)
 
@@ -160,7 +160,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
     // rollback. A provider that refuses AFTER the home is provisioned still leaves it, exactly as
     // before — `provider-homes.ts`'s "nothing rolls it back" is still true of everything downstream
     // of the swap. Asserting it here is what stops the response doc claiming more than was done.
-    const host = buildHost()
+    const host = await buildHost()
     runtimes.set(
       'codex',
       Object.assign(new FakeRuntime('codex'), {
@@ -182,7 +182,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
       // The anti-drift pairing, and the reason `checkCwd` calls `resolveCwd` rather than sharing a
       // function with it: this asserts the two agree on every case, so a launcher that lights Send
       // over a folder the launch refuses is a failing test rather than a report.
-      const host = buildHost()
+      const host = await buildHost()
       // ⚑ `726` · R92 removed the app-data refusal, so the corpus lost its
       // `<userData>/provider-homes` case: it is accepted now, by both.
       const corpus = [
@@ -210,7 +210,7 @@ describe('203 · a refused launch provisions nothing (195 H4)', () => {
       // `resolveCwd`'s blank branch calls `ensureWorkspace`, which CREATES it. `checkCwd`
       // short-circuits above that for exactly this reason: the box is blank for most of its life,
       // and every check of it would otherwise be a write.
-      const host = buildHost()
+      const host = await buildHost()
       const verdict = await check(host, '   ')
       expect(verdict).toEqual({ ok: true, path: '' })
       expect(existsSync(brobotWorkspace(userData))).toBe(false)
