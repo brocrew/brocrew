@@ -233,7 +233,7 @@ export interface RuntimeHostDeps {
    * readings are forgotten. Optional: without it the readings live for this run only, as before.
    */
   usageKept?: {
-    read(): KeptUsage
+    read(): KeptUsage | Promise<KeptUsage>
     write(usage: KeptUsage): void
   }
   /**

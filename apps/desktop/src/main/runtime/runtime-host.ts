@@ -5043,7 +5043,7 @@ export class RuntimeHost implements LiveHost {
       await deps.databaseCompletions.accept(
         async () => {
           signal?.throwIfAborted()
-          initializing.initialize()
+          await initializing.initialize()
           signal?.throwIfAborted()
         },
         () => undefined,
@@ -5224,7 +5224,7 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  private initialize(): void {
+  private async initialize(): Promise<void> {
     const deps = this.deps
     deps.limitsReader?.observeReads({
       before: () => ({
@@ -5239,7 +5239,7 @@ export class RuntimeHost implements LiveHost {
       },
     })
     // ⚑ **F096 — the readings a run before this one kept** ({@link RuntimeHostDeps.usageKept}).
-    this.takeTheKeptUsage()
+    await this.takeTheKeptUsage()
     // …and what it had already done about each stopped conversation's scheduled jobs.
     this.takeTheKeptAttempts()
     // …and how each profile runs its work.
@@ -31435,12 +31435,12 @@ export class RuntimeHost implements LiveHost {
    * window, `at` when they were received then. ⛔ A store that cannot be read leaves none, said in
    * the log: the provider's next frame says them again.
    */
-  private takeTheKeptUsage(): void {
+  private async takeTheKeptUsage(): Promise<void> {
     const kept = this.deps.usageKept
     if (kept === undefined) return
     let read: KeptUsage
     try {
-      read = kept.read()
+      read = await kept.read()
     } catch (error) {
       console.warn(`runtime host could not read the kept usage readings: ${errorMessage(error)}`)
       return
