@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { FakeRuntime } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -245,10 +246,12 @@ it('joins a native sign-in change acknowledgment before the noting operation ret
   })
   hosts.push(host)
   let returned = false
-  const noting = Reflect.apply(Reflect.get(host, 'noteASignInChange'), host, [
+  const pending = Reflect.apply(Reflect.get(host, 'noteASignInChange'), host, [
     'claude',
     Date.now(),
-  ]).then((moved: boolean) => {
+  ])
+  assert(pending instanceof Promise, 'sign-in noting must return its actual completion')
+  const noting = pending.then((moved: boolean) => {
     returned = true
     return moved
   })
