@@ -6297,6 +6297,8 @@ export class RuntimeHost implements LiveHost {
         return
       }
       const identity = await this.identityOf(session)
+      // Let already-arrived words pass their existing admission before deciding to continue.
+      await this.arrivals.get(conversation)
       const record = this.cutsKept.cuts[conversation]
       // ⚑ A newer cut of the conversation is not this one's to settle.
       if (record === undefined || record.noticeId !== noticeId || isFinal(record.state)) return
