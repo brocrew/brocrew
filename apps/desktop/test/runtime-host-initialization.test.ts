@@ -6,6 +6,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { HostInitializationCleanupFailed } from '../src/main/runtime/host-initialization'
 import { createSqliteUsageKept } from '../src/main/database/sqlite/workspace/provider-usage'
 import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import {
   fixtureDatabase,
   fixtureFolder,
@@ -46,7 +47,7 @@ function fixture() {
     readProviderConfig: fixtureProviderConfig,
     newSessionId: () => `fictional-initialization-${++id}`,
   })
-  return { database, store, deps }
+  return { database, store, deps, folder }
 }
 
 it('does not run startup repairs or expose a host before the prior admitted effects finish', async () => {
@@ -145,51 +146,74 @@ it.each(['initialization fails', 'aborted before admission', 'reader close fails
   },
 )
 
-it('does not expose a host or run startup repairs before its native usage read settles', async () => {
-  const f = fixture()
-  const usage = createSqliteUsageKept(f.database)
-  const seen = [{ window: 'seven_day', first: 1, last: 2 }]
-  await usage.write({ ...NO_USAGE_KEPT, seen: { claude: seen, codex: [] } })
-  const entered = held()
-  const reading = held()
-  const repair = vi.spyOn(f.store, 'clearOrphanBuilds')
-  let finished = false
-  const starting = RuntimeHost.create({
-    ...f.deps,
-    usageKept: {
-      ...usage,
-      async read() {
-        entered.release()
-        await reading.promise
-        return usage.read()
+it.each(['usage', 'cut turns'] as const)(
+  'does not expose a host or run startup repairs before its native %s read settles',
+  async (kind) => {
+    const f = fixture()
+    const { usageKept: usage, turnsTheAppCut: cuts } = createSqliteWorkspaceBooks(
+      f.database,
+      f.folder,
+      f.store,
+      Date.now,
+    )
+    const seen = [{ window: 'seven_day', first: 1, last: 2 }]
+    await usage.write({ ...NO_USAGE_KEPT, seen: { claude: seen, codex: [] } })
+    const entered = held()
+    const reading = held()
+    const repair = vi.spyOn(f.store, 'clearOrphanBuilds')
+    let finished = false
+    const starting = RuntimeHost.create({
+      ...f.deps,
+      usageKept:
+        kind === 'usage'
+          ? {
+              ...usage,
+              async read() {
+                entered.release()
+                await reading.promise
+                return usage.read()
+              },
+            }
+          : usage,
+      ...(kind === 'cut turns'
+        ? {
+            turnsTheAppCut: {
+              ...cuts,
+              async read() {
+                entered.release()
+                await reading.promise
+                return cuts.read()
+              },
+            },
+          }
+        : {}),
+    }).then(
+      (host) => {
+        finished = true
+        hosts.push(host)
+        return host
       },
-    },
-  }).then(
-    (host) => {
-      finished = true
-      hosts.push(host)
-      return host
-    },
-    (error: unknown) => {
-      finished = true
-      throw error
-    },
-  )
-  // Observe a rejected construction even while the genuine input read is held.
-  void starting.catch(() => {})
-  try {
-    await entered.promise
-    await Promise.resolve()
-    expect(finished).toBe(false)
-    expect(repair).not.toHaveBeenCalled()
-    expect(f.database.open).toBe(true)
-  } finally {
-    reading.release()
-  }
-  const host = await starting
-  expect(host.usageWindowsSeen().claude).toEqual(seen)
-  expect(repair).toHaveBeenCalledOnce()
-})
+      (error: unknown) => {
+        finished = true
+        throw error
+      },
+    )
+    // Observe a rejected construction even while the genuine input read is held.
+    void starting.catch(() => {})
+    try {
+      await entered.promise
+      await Promise.resolve()
+      expect(finished).toBe(false)
+      expect(repair).not.toHaveBeenCalled()
+      expect(f.database.open).toBe(true)
+    } finally {
+      reading.release()
+    }
+    const host = await starting
+    expect(host.usageWindowsSeen().claude).toEqual(seen)
+    expect(repair).toHaveBeenCalledOnce()
+  },
+)
 
 it('warns and starts without old usage when the native usage read rejects', async () => {
   const f = fixture()
