@@ -68,10 +68,10 @@ describe('an interrupt Codex never answers still gives interrupt-and-send back',
   const turnEndings = (id: string): string[] =>
     ledgerOf(id).flatMap((event) => (event.type === 'turn' ? [event.state] : []))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-709-interrupt-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-709-interrupt-root-'))
-    ;({ host, db, store, servers } = aHostOverScriptedCodex(userData, {
+    ;({ host, db, store, servers } = await aHostOverScriptedCodex(userData, {
       interruptWaitMs: INTERRUPT_WAIT_MS,
     }))
   })
@@ -208,10 +208,10 @@ describe('the ask’s own bound is patience too', () => {
   let servers: ScriptedAppServer[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-709-patience-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-709-patience-root-'))
-    ;({ host, db, servers } = aHostOverScriptedCodex(userData))
+    ;({ host, db, servers } = await aHostOverScriptedCodex(userData))
   })
 
   afterEach(async () => {

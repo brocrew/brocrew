@@ -86,7 +86,7 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
   it('handles a failed detached unanswered-stop record and attempts the next write', async () => {
     const root = join(world.folder, 'scripted-stop')
     mkdirSync(root)
-    const rig = aHostOverScriptedCodex(root, { interruptWaitMs: 40 })
+    const rig = await aHostOverScriptedCodex(root, { interruptWaitMs: 40 })
     const window = new Window('webContents:scripted-stop')
     try {
       const { sessionId: id } = await rig.host.createSession(

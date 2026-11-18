@@ -54,11 +54,11 @@ describe('723 · R83 — a Stop the provider does not answer is said', () => {
   let servers: ScriptedAppServer[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-723-stop-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-723-stop-root-'))
     window.messages.length = 0
-    ;({ host, db, store, servers } = aHostOverScriptedCodex(userData, {
+    ;({ host, db, store, servers } = await aHostOverScriptedCodex(userData, {
       interruptWaitMs: INTERRUPT_WAIT_MS,
     }))
   })

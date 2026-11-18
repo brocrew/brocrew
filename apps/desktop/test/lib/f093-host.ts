@@ -161,9 +161,9 @@ export class F093World {
     return join(this.root(), profileId, provider)
   }
 
-  buildHost(withInstructions = true, extra: Partial<RuntimeHostDeps> = {}): RuntimeHost {
+  async buildHost(withInstructions = true, extra: Partial<RuntimeHostDeps> = {}): Promise<RuntimeHost> {
     const userData = this.userData
-    const built = new RuntimeHost(fixtureHostDeps({
+    const built = await RuntimeHost.create(fixtureHostDeps({
       store: this.store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),

@@ -78,11 +78,11 @@ describe('723 · a press that stops nothing says so, and R80’s card reaches th
   let servers: ScriptedAppServer[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-723-press-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-723-press-root-'))
     window.messages.length = 0
-    ;({ host, db, store, servers } = aHostOverScriptedCodex(userData, { interruptWaitMs: 40 }))
+    ;({ host, db, store, servers } = await aHostOverScriptedCodex(userData, { interruptWaitMs: 40 }))
   })
 
   afterEach(async () => {

@@ -8,7 +8,7 @@ it.each(['recorded', 'attach', 'resume-attached', 'resume-stopped'] as const)(
   'carries actual core history facts through session-store %s adoption',
   async (mode) => {
     const world = new F093World()
-    const host = world.buildHost(false)
+    const host = await world.buildHost(false)
     const sentence = 'The fictional model cannot run on this account.'
     const envelope = JSON.stringify({ error: { message: sentence } })
     const diagnostics = [envelope, `turn failed: ${envelope}`, 'turn failed']

@@ -56,9 +56,9 @@ describe('a compaction is the context’s newest size', () => {
     let world: F093World
     let host: RuntimeHost
 
-    beforeEach(() => {
+    beforeEach(async () => {
       world = new F093World()
-      host = world.buildHost()
+      host = await world.buildHost()
     })
 
     afterEach(async () => {

@@ -63,11 +63,11 @@ describe('740 · R99 F-6 — a failed keep is said as a failed keep', () => {
   let servers: ScriptedAppServer[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-740-keep-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-740-keep-root-'))
     window.messages.length = 0
-    ;({ host, db, store, servers } = aHostOverScriptedCodex(userData))
+    ;({ host, db, store, servers } = await aHostOverScriptedCodex(userData))
   })
 
   afterEach(async () => {

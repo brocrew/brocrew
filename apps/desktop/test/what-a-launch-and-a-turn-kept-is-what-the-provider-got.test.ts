@@ -57,7 +57,7 @@ describe('kept as the provider got it', () => {
     const index = seedClaudeMemory('lead')
     const repository = join(world.project, 'CLAUDE.md')
     writeFileSync(repository, 'Repository rule: tabs, never spaces.\n')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const handed = world.end.newest()
     const hint = hintOf(handed)
@@ -113,7 +113,7 @@ describe('kept as the provider got it', () => {
     const chosen = await classifyHandedPath(join(world.project, 'notes.md'), world.project)
     if (!('handed' in chosen)) throw new Error('the fixture path did not classify')
     const file: HandedPath = chosen.handed
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const handed = world.end.newest()
 
@@ -135,7 +135,7 @@ describe('kept as the provider got it', () => {
   })
 
   it('a turn of several held messages keeps the one text that carried them all', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead', { approvalMode: 'ask' })
     const handed = world.end.newest()
     const cards = (): string[] =>
@@ -164,7 +164,7 @@ describe('kept as the provider got it', () => {
   })
 
   it('Codex: the first turn keeps the lead the launch recorded, exactly; the next keeps no lead; the profile file is the one Codex reads', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     const handed = world.end.newest()
     const given = givenOf(lead)
@@ -194,7 +194,7 @@ describe('kept as the provider got it', () => {
 
   it('Codex: a person’s /compact hands over no words, so its row keeps no `sent`; the next turn keeps its own', async () => {
     world.end.compactsOnCodex = true
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     const handed = world.end.newest()
 
@@ -213,7 +213,7 @@ describe('kept as the provider got it', () => {
   })
 
   it('a reopened conversation’s launch keeps its own record, and it is what the resumed provider was handed', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     await host.close(lead, world.window)
     await host.resumeSession(lead, world.window)

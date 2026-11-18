@@ -65,7 +65,7 @@ describe('registered launch keys across live and kept records', () => {
       take(provider, handle, options)
       Object.defineProperty(handle, 'launchSettings', { value: settings })
     })
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const session = await world.open(host, 'claude', 'fern')
     const live = (await host.whatThisAgentWasGiven(session)).launchSettings
     expect(live?.settings).toEqual([
@@ -74,7 +74,7 @@ describe('registered launch keys across live and kept records', () => {
     ])
     expect(world.launchesOf(session).at(-1)?.given?.settings).toEqual(settings)
     await host.closeAll()
-    expect((await world.buildHost().whatThisAgentWasGiven(session)).launchSettings).toEqual(live)
+    expect((await (await world.buildHost()).whatThisAgentWasGiven(session)).launchSettings).toEqual(live)
     expect(settings).toEqual([
       { key: 'fern-files', value: ['fern.ini'] },
       { key: 'fern-plan', value: 'default' },

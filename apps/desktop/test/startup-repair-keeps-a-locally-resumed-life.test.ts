@@ -25,12 +25,12 @@ it('delivers the restart background notice on a life resumed locally before the 
   const world = new F093World()
   worlds.push(world)
   let clock = Date.UTC(2026, 9, 10, 12)
-  const original = world.buildHost(false, { now: () => clock })
+  const original = await world.buildHost(false, { now: () => clock })
   const owner = await world.open(original, 'claude', 'local-owner')
   await original.closeAll()
   backgroundWork(world, owner, clock)
   clock += 1_000
-  const host = world.buildHost(false, {
+  const host = await world.buildHost(false, {
     now: () => clock,
     statesMoved: () => {},
     deferStartupUntilListPaint: true,
@@ -63,7 +63,7 @@ it.each([false, true])(
     const world = new F093World()
     worlds.push(world)
     const at = Date.UTC(2026, 9, 10, 13)
-    const original = world.buildHost(false, { now: () => at })
+    const original = await world.buildHost(false, { now: () => at })
     const owner = await world.open(original, 'claude', 'cut-owner')
     await original.closeAll()
     world.store.append(
@@ -94,7 +94,7 @@ it.each([false, true])(
         },
       },
     })
-    const host = world.buildHost(false, {
+    const host = await world.buildHost(false, {
       now: () => at + 1_000,
       statesMoved: () => {},
       deferStartupUntilListPaint: true,
@@ -128,7 +128,7 @@ it('does not promote an older quit after the newest owner resumes before the rem
   const world = new F093World()
   worlds.push(world)
   const at = Date.UTC(2026, 9, 10, 14)
-  const original = world.buildHost(false, { now: () => at })
+  const original = await world.buildHost(false, { now: () => at })
   const newest = await world.open(original, 'claude', 'newest-quit')
   const older = await world.open(original, 'claude', 'older-quit')
   await original.closeAll()
@@ -136,7 +136,7 @@ it('does not promote an older quit after the newest owner resumes before the rem
   world.store.closedByTheQuit([newest], at)
   backgroundWork(world, newest, at)
   backgroundWork(world, older, at)
-  const host = world.buildHost(false, {
+  const host = await world.buildHost(false, {
     now: () => at + 1_000,
     statesMoved: () => {},
     deferStartupUntilListPaint: true,

@@ -23,9 +23,9 @@ describe('F093 · memory pages, through the window’s door', () => {
   let world: F093World
   let host: RuntimeHost
 
-  beforeEach(() => {
+  beforeEach(async () => {
     world = new F093World()
-    host = world.buildHost()
+    host = await world.buildHost()
   })
 
   afterEach(async () => {

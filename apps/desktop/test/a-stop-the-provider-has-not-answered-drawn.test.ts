@@ -130,11 +130,11 @@ describe('§0 · what the host writes for a Stop Codex never answers, folded thr
   let servers: ScriptedAppServer[]
   const window = new Window('webContents:1')
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-730-stop-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-730-stop-root-'))
     window.messages.length = 0
-    ;({ host, db, servers } = aHostOverScriptedCodex(userData, {
+    ;({ host, db, servers } = await aHostOverScriptedCodex(userData, {
       interruptWaitMs: INTERRUPT_WAIT_MS,
     }))
   })

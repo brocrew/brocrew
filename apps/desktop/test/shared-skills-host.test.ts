@@ -14,7 +14,7 @@ it.each(['claude', 'codex'] as const)(
     const root = join(world.userData, 'skills')
     const beforeSkillDiscovery = async () => {}
     const lifetimes: { until: Promise<void>; settled: boolean }[] = []
-    const host = world.buildHost(false, {
+    const host = await world.buildHost(false, {
       sharedSkillsRoot: async () => root,
       prepareSharedSkills: async () => {},
       beforeSkillDiscovery,

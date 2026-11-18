@@ -16,7 +16,7 @@ describe('provider launch-setting display at the read', () => {
 
   it('the actual host read supplies words alongside unchanged kept launch values', async () => {
     world = new F093World()
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const session = await world.open(host, 'claude', 'fern')
     const read = await host.whatThisAgentWasGiven(session)
     expect(read.launchSettings).toEqual({

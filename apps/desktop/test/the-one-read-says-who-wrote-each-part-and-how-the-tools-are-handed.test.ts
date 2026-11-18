@@ -51,7 +51,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     const home = world.homeOf('claude', 'lead')
     mkdirSync(home, { recursive: true })
     writeFileSync(join(home, 'CLAUDE.md'), 'Profile memory: keep it brief.\n')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const read = await host.whatThisAgentWasGiven(lead)
 
@@ -82,7 +82,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     writeFileSync(repository, 'Repository rule: tabs.\n')
     writeFileSync(workspace, '# Workspace notes\nWritten here.\n')
     world.end.reportedSources = [profilePath, repository, workspace]
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
 
     const given = world.launchesOf(lead)[0]?.given
@@ -125,7 +125,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     const legacy = legacyWorkspaceFiles().find((one) => one.name === CODEX_INSTRUCTIONS_FILE)
     if (legacy === undefined) throw new Error('the legacy AGENTS fixture is missing')
     const path = join(brobotWorkspace(world.userData), legacy.name)
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     const given = world.launchesOf(lead)[0]?.given
     if (given === undefined) throw new Error('the launch record is missing')
@@ -167,7 +167,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     writeFileSync(join(memories, 'memory_summary.md'), 'Summary: prefers tabs.\n')
     writeFileSync(join(memories, 'MEMORY.md'), 'Handbook: the long version.\n')
     writeFileSync(join(notes, 'note-a.md'), 'A note the agent kept.\n')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     const read = await host.whatThisAgentWasGiven(lead)
 
@@ -193,7 +193,7 @@ describe('the one read: origins, deferrals, and its door', () => {
 
   it('Claude: unknown until a tool list comes, names-until-loaded with ToolSearch, in-every-request without — and the total follows', async () => {
     registerDocs()
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const handle = world.end.newest().handle
 
@@ -268,7 +268,7 @@ describe('the one read: origins, deferrals, and its door', () => {
 
   it('Codex: BroBot’s tools in every request; an external server’s are found by search', async () => {
     registerDocs()
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     const read = await host.whatThisAgentWasGiven(lead)
     expect(read.tools.deferral.kind).toBe('in-every-request')
@@ -283,7 +283,7 @@ describe('the one read: origins, deferrals, and its door', () => {
   })
 
   it('the window’s door: a person’s read answers; a channel no person is behind is refused; an unknown id is refused', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const answer = (await executeRuntimeCommand(host, world.window, {
       kind: 'whatThisAgentWasGiven',

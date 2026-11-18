@@ -44,7 +44,7 @@ it('keeps supplied event/sign-in identity and raw fallback while core facts own 
 
 it('projects actual host live errors and old SQLite history through windows, refolds and export', async () => {
   const world = new F093World()
-  const host = world.buildHost(false)
+  const host = await world.buildHost(false)
   try {
     const { sessionId } = await host.createSession(
       { provider: 'codex', cwd: world.project, approvalMode: 'auto' },

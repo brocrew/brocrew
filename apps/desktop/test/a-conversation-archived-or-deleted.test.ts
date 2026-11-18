@@ -20,9 +20,9 @@ import { F093World, waitFor } from './lib/f093-host'
 let world: F093World
 let host: RuntimeHost
 
-beforeEach(() => {
+beforeEach(async () => {
   world = new F093World()
-  host = world.buildHost(false)
+  host = await world.buildHost(false)
 })
 
 afterEach(async () => {

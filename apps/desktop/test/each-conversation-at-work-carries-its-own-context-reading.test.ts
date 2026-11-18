@@ -17,9 +17,9 @@ describe('F093 · each conversation at work carries its own context reading', ()
   let world: F093World
   let host: RuntimeHost
 
-  beforeEach(() => {
+  beforeEach(async () => {
     world = new F093World()
-    host = world.buildHost()
+    host = await world.buildHost()
   })
 
   afterEach(async () => {

@@ -126,7 +126,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
 
   it('⛔ Codex: a look and the one read leave the person’s ~/.codex exactly as it was — no AGENTS.override.md', async () => {
     const codexHome = theirFolder('codex')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     adoptTheirs('sess_theirs', 'codex')
     const before = treeOf(theirs)
 
@@ -147,7 +147,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
 
   it('⛔ Claude: a look and the one read leave the person’s ~/.claude exactly as it was — no brobot-instructions.md', async () => {
     const claudeHome = theirFolder('claude')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     adoptTheirs('sess_theirs_claude', 'claude')
     const before = treeOf(theirs)
 
@@ -170,7 +170,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
     writeFileSync(join(beside, 'AGENTS.md'), 'Their own rule.\n')
     process.env['CODEX_HOME'] = beside
     expect(theirFolder('codex')).toBe(beside)
-    const host = world.buildHost()
+    const host = await world.buildHost()
     adoptTheirs('sess_beside', 'codex')
     const before = treeOf(beside)
 
@@ -183,7 +183,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
 
   it('⚑ the pair: a conversation adopted from a home BroBot made IS composed there, and the person’s folder is still untouched', async () => {
     theirFolder('codex')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const managed = world.homeOf('codex', 'lead')
     mkdirSync(managed, { recursive: true })
     adoptTheirs('sess_ours', 'codex', 'lead')

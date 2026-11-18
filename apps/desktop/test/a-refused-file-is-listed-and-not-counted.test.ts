@@ -45,7 +45,7 @@ describe('F093 · a refused file is listed and not counted', () => {
     const home = world.homeOf('claude', 'held')
     mkdirSync(home, { recursive: true })
     writeFileSync(join(home, BUNDLE_LEAF.claude), 'A person’s own file, not BroBot’s.\n')
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const held = await world.open(host, 'claude', 'held')
     const hint = world.end.newest().handle.systemHint ?? ''
 
@@ -69,7 +69,7 @@ describe('F093 · a refused file is listed and not counted', () => {
   })
 
   it('⚑ the pair: with no file in the way the profile file reached the model, and is counted', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const sent = await world.open(host, 'claude', 'sent')
     const read = await host.whatThisAgentWasGiven(sent)
     const profile = read.files[0]

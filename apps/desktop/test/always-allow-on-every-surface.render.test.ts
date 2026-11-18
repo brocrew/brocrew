@@ -157,7 +157,7 @@ beforeAll(async () => {
   const userData = mkdtempSync(join(tmpdir(), 'brobot2-739-always-'))
   const root = mkdtempSync(join(tmpdir(), 'brobot2-739-always-root-'))
   const window = new Window('webContents:1')
-  const { host, db, servers } = aHostOverScriptedCodex(userData, { interruptWaitMs: 40 })
+  const { host, db, servers } = await aHostOverScriptedCodex(userData, { interruptWaitMs: 40 })
   const cardsOf = (sessionId: string): PermissionRequest[] =>
     window.messages
       .filter((message) => message.sessionId === sessionId)

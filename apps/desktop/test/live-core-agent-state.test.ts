@@ -18,7 +18,7 @@ it('carries the actual host state through the live store, including an equal-sta
   const messages: RuntimeEventMessage[] = []
   const states: RuntimeStatesMessage[] = []
   let receive: ((message: RuntimeEventMessage) => void) | undefined
-  const host = world.buildHost(false, {
+  const host = await world.buildHost(false, {
     statesMoved(message) {
       states.push(message)
       client?.hearProviderStates(message)
@@ -168,13 +168,13 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function liveStateWorld() {
+async function liveStateWorld() {
   const world = new F093World()
   const states: RuntimeStatesMessage[] = []
   let receive: ((message: RuntimeEventMessage) => void) | undefined
   let client: ReturnType<typeof createSessionStore> | undefined
   let refusePush = false
-  const host = world.buildHost(false, {
+  const host = await world.buildHost(false, {
     statesMoved(message) {
       if (refusePush) throw new Error('Fictional window delivery failed')
       states.push(message)
@@ -227,7 +227,7 @@ function liveStateWorld() {
 it.each(['read', 'publication'] as const)(
   'recovers a failed host %s through a later successful listing without another provider event',
   async (failure) => {
-    const fixture = liveStateWorld()
+    const fixture = await liveStateWorld()
     const client = fixture.connect()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     let restoreRoster: (() => void) | undefined
@@ -292,7 +292,7 @@ it.each(['read', 'publication'] as const)(
 it.each(['epoch', 'listing'] as const)(
   'recovers an initial failed %s read on a later host publication and retains transcript delivery',
   async (failure) => {
-    const fixture = liveStateWorld()
+    const fixture = await liveStateWorld()
     const { sessionId: id } = await fixture.host.createSession(
       { provider: 'claude', cwd: fixture.world.project, approvalMode: 'auto' },
       fixture.sink,
@@ -354,7 +354,7 @@ it.each(['epoch', 'listing'] as const)(
 )
 
 it('recovers a failed reconnect handshake on adoption after an actual close and reopen', async () => {
-  const fixture = liveStateWorld()
+  const fixture = await liveStateWorld()
   const client = fixture.connect()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
@@ -392,7 +392,7 @@ it('recovers a failed reconnect handshake on adoption after an actual close and 
 })
 
 it('disposes a publication-triggered retry without reading a listing or reviving its records', async () => {
-  const fixture = liveStateWorld()
+  const fixture = await liveStateWorld()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   fixture.epoch.mockRejectedValueOnce(new Error('Fictional initial epoch failure'))
   const client = fixture.connect()
@@ -470,7 +470,7 @@ it('keeps content while the epoch is unconfirmed, and disposes a delayed handsha
 it('rejects older publications and old runs after the reconnect handshake', async () => {
   const world = new F093World()
   let receive!: (message: RuntimeEventMessage) => void
-  const host = world.buildHost(false, {
+  const host = await world.buildHost(false, {
     statesMoved: (message) => client?.hearProviderStates(message),
   })
   let epoch = host.currentEpoch()

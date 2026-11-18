@@ -40,7 +40,7 @@ describe('W4.184 · other servers’ tools in the total, on each provider', () =
   }
 
   it('⚑ Codex with a server granted: nothing in every request, and why — ⚑ with none, nothing and no why', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'codex', 'lead')
     // ⚑ The control: no other server, nothing to say.
     const none = await host.whatThisAgentWasGiven(lead)
@@ -61,7 +61,7 @@ describe('W4.184 · other servers’ tools in the total, on each provider', () =
   })
 
   it('⛔ Claude before its tool list, with a server granted: can’t count, and why — ⚑ with none, nothing and no why', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     // ⚑ The control: no other server, so there is nothing to count, tool list or not.
     const none = await host.whatThisAgentWasGiven(lead)
@@ -80,7 +80,7 @@ describe('W4.184 · other servers’ tools in the total, on each provider', () =
   })
 
   it('⚑ Claude in full with no other server in its list: nothing, and no why — ⛔ with one: can’t count, and why', async () => {
-    const host = world.buildHost()
+    const host = await world.buildHost()
     const lead = await world.open(host, 'claude', 'lead')
     const handle = world.end.newest().handle
 

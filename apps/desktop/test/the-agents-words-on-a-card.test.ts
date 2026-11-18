@@ -96,10 +96,10 @@ describe('709 · R44 §2-§3 — the real adapter, the real host, the window and
   let servers: ScriptedAppServer[]
   let window: Window
 
-  beforeEach(() => {
+  beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-709-agents-words-'))
     root = mkdtempSync(join(tmpdir(), 'brobot2-709-agents-words-root-'))
-    ;({ host, db, store, servers } = aHostOverScriptedCodex(userData))
+    ;({ host, db, store, servers } = await aHostOverScriptedCodex(userData))
     window = new Window('webContents:1')
   })
 

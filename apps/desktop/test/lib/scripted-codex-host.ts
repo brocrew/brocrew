@@ -284,10 +284,10 @@ export async function waitFor(predicate: () => boolean, what: string): Promise<v
  * starts — so the probe's server comes first and `servers.at(-1)` is still the conversation's. ⛔ A
  * test that wants the conversation's server reads `servers.at(-1)`, never `servers[0]`.
  */
-export function aHostOverScriptedCodex(
+export async function aHostOverScriptedCodex(
   userData: string,
   deps: { interruptWaitMs?: number } = {},
-): { host: RuntimeHost; db: AppDatabase; store: SessionStore; servers: ScriptedAppServer[] } {
+): Promise<{ host: RuntimeHost; db: AppDatabase; store: SessionStore; servers: ScriptedAppServer[] }> {
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
   const store = createSessionStore(db)
@@ -301,7 +301,7 @@ export function aHostOverScriptedCodex(
       return server
     })
   }
-  const host = new RuntimeHost(fixtureHostDeps({
+  const host = await RuntimeHost.create(fixtureHostDeps({
     store,
     ...neutralHostDeps(() => userData),
     createRuntime,
