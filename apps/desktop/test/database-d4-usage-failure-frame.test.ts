@@ -73,7 +73,9 @@ it('reports a separate failed command immediately while a committed usage acknow
   await accepted
   let followingCompleted = false
   const following = hostDatabase.completions.accept(
-    async () => { followingCompleted = true },
+    async () => {
+      followingCompleted = true
+    },
     () => undefined,
   )
   try {

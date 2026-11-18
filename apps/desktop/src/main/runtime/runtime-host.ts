@@ -31230,7 +31230,7 @@ export class RuntimeHost implements LiveHost {
    * A reading belongs to its confirmed account when known. Codex's native account tag survives
    * token renewals. An unknown account cannot confirm readings kept by an earlier run.
    */
-  private takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void {
+  private async takeTheUsage(session: HostedSession, event: ProviderUsageEvent): Promise<void> {
     const { provider } = session
     const named = this.accountOf(session)
     const by = {
@@ -31315,7 +31315,7 @@ export class RuntimeHost implements LiveHost {
     // Claude's sign-in moving is kept too, so the file never names an older one; Codex's moves
     // between its profiles' sign-ins, and is kept with the next number or at the quit.
     if (moved || (tagMoved && !providerDescriptor(provider).signIn.profileScoped))
-      this.keepTheUsage()
+      await this.keepTheUsage()
     if (moved) this.providersMoved({ what: 'usage', provider })
   }
 
@@ -31353,8 +31353,8 @@ export class RuntimeHost implements LiveHost {
    * ⚑ **F096 — a window seen for the first time is kept now**, unless the readings were kept since
    * it was seen: one write for a frame, however many things it changed.
    */
-  private keepAWindowFirstSeen(): void {
-    if (this.aWindowFirstSeenUnkept) this.keepTheUsage()
+  private keepAWindowFirstSeen(): Promise<void> | undefined {
+    if (this.aWindowFirstSeenUnkept) return this.keepTheUsage()
   }
 
   /**
@@ -31474,12 +31474,12 @@ export class RuntimeHost implements LiveHost {
    * ⛔ A write that fails is said in the log and changes nothing in this run: the readings are still
    * held, and the next move writes them again.
    */
-  private keepTheUsage(): void {
+  private async keepTheUsage(): Promise<void> {
     this.aWindowFirstSeenUnkept = false
     const kept = this.deps.usageKept
     if (kept === undefined) return
     try {
-      kept.write({
+      await kept.write({
         readings: this.usageAsHeld(),
         seen: this.usageWindowsSeen(),
         ...(this.usageReadOn.size === 0
@@ -42794,12 +42794,16 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private deliver(session: HostedSession, given: RuntimeEvent, recording?: Promise<unknown>): void {
+  private deliver(
+    session: HostedSession,
+    given: RuntimeEvent,
+    recording?: Promise<unknown>,
+  ): void | Promise<void> {
     const previous = this.deliveryFailures
     const errors: RecordWriteFailed[] = []
     this.deliveryFailures = { session, errors }
     try {
-      this.deliverEvent(session, given, errors, recording)
+      return this.deliverEvent(session, given, errors, recording)
     } finally {
       this.deliveryFailures = previous
       if (previous?.session === session) previous.errors.push(...errors)
@@ -42812,7 +42816,7 @@ export class RuntimeHost implements LiveHost {
     given: RuntimeEvent,
     failures: RecordWriteFailed[],
     recording?: Promise<unknown>,
-  ): void {
+  ): void | Promise<void> {
     const keepGoing = <T>(step: () => T, fallback: T): T => {
       try {
         return step()
@@ -42875,9 +42879,9 @@ export class RuntimeHost implements LiveHost {
       // ⚑ F096 — which windows arrive is noted from every life, an older login's too: it is a
       // record of what the provider sends, not of the account's figures.
       this.noteTheWindowsSeen(session.provider, event)
-      if (!this.readsAnOlderLogin(session)) this.takeTheUsage(session, event)
-      this.keepAWindowFirstSeen()
-      return
+      if (!this.readsAnOlderLogin(session))
+        return this.takeTheUsage(session, event).then(() => this.keepAWindowFirstSeen())
+      return this.keepAWindowFirstSeen()
     }
     if (event.type === 'turn' && event.state === 'completed' && session.itRetriedRejectedLogin) {
       delete session.itRetriedRejectedLogin

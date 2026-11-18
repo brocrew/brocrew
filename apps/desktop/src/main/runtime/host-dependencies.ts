@@ -234,7 +234,7 @@ export interface RuntimeHostDeps {
    */
   usageKept?: {
     read(): KeptUsage | Promise<KeptUsage>
-    write(usage: KeptUsage): void
+    write(usage: KeptUsage): void | Promise<void>
   }
   /**
    * Where what this app has done about each stopped conversation's scheduled jobs is kept across a
