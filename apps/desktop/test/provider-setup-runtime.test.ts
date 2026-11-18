@@ -29,6 +29,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
   let folder: string, host: RuntimeHost, service: ClaudeSetupService, child: FakeChild
   let stopBridge: () => Promise<void>
   let setupCompletion: Promise<void> | undefined
+  let modelProbeStarted: (() => void) | undefined
   let revision: number, signedIn: boolean, installed: boolean
   let holdNext: Promise<void> | null
   let releaseHeld: (() => void) | null
@@ -52,6 +53,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
     holdNext = null
     releaseHeld = null
     setupCompletion = undefined
+    modelProbeStarted = undefined
     listed.length = 0
     moved.mockClear()
     kept.mockClear()
@@ -60,6 +62,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
     class ScriptedRuntime extends FakeRuntime {
       override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
         listed.push({ provider: this.provider, home: context.providerHome })
+        modelProbeStarted?.()
         const answerRevision = revision
         const held = holdNext
         holdNext = null
@@ -226,9 +229,9 @@ describe('native setup completion reaches existing runtime readiness notificatio
       release = resolve
       releaseHeld = resolve
     })
+    const probeStarted = new Promise<void>((resolve) => { modelProbeStarted = resolve })
     const before = host.providerModels('cedar', 'claude')
-    await Promise.resolve()
-    await Promise.resolve()
+    await probeStarted
     expect(listed).toHaveLength(1)
     service.signIn()
     revision = 1
