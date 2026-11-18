@@ -32,6 +32,22 @@ const run: RunOwed = { job: 'job', making: 'making', runAt: 5, startAt: 1, unans
 const words = [{ id: 'notice', of: 'making', said: true }] as const
 
 describe('the one schedule book owner', () => {
+  it.each(['memory', 'sqlite'] as const)(
+    '%s keeps an explicit replacement when later commands read the book',
+    async (backend) => {
+      const owner = backend === 'memory' ? scheduleAttemptsInMemory() : setup().owner
+      await owner.recordTold('first', words, 1)
+      const replacement = await owner.read()
+      await owner.write(replacement)
+      expect(await owner.read()).toEqual(replacement)
+      await owner.markResetUnrecorded('second', 2)
+      expect((await owner.of('first')).told).toEqual(words)
+      expect((await owner.of('second')).resetUnmarkedAt).toBe(2)
+      if (backend === 'memory')
+        expect((await scheduleAttemptsInMemory().read()).conversations).toEqual({})
+    },
+  )
+
   it('admits independent starts together without losing the first conversation', async () => {
     const { database, owner } = setup()
     const first = owner.reserveStart('first', admission, [run], 2)
