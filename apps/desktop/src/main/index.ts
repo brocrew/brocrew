@@ -781,8 +781,8 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
           )
         },
         drainReaders: async () => {
-          const started = await startingRuntimeHost
-          await started?.closeAll()
+          const started = await startingThisHost
+          await started.closeAll()
         },
       },
       newProviderSessionId,
@@ -1071,10 +1071,11 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     }
     recoveryCaptureAbort.signal.throwIfAborted()
     readersTransferred = true
-    const runtimeHost = (madeHost = await RuntimeHost.create(
+    const startingThisHost = RuntimeHost.create(
       runtimeDeps,
       AbortSignal.any([recoveryCaptureAbort.signal, stopProviderServices.signal]),
-    ))
+    )
+    const runtimeHost = (madeHost = await startingThisHost)
     workspaceDatabase = databaseModule
     knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
     runtimeHost.fillQuestionCopies()
