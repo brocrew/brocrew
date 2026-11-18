@@ -5061,7 +5061,9 @@ export class RuntimeHost implements LiveHost {
             result.status === 'rejected' ? [result.reason] : [],
           )
           if (failures.length)
-            throw new AggregateError(failures, 'Runtime construction resources did not close')
+            throw new AggregateError(failures, 'Runtime construction resources did not close', {
+              cause,
+            })
         } else await (host.closingAll ??= host.closeAllOwned('failed-initialization'))
       } catch (cleanup) {
         throw new HostInitializationCleanupFailed(cause, cleanup)
@@ -14542,7 +14544,7 @@ export class RuntimeHost implements LiveHost {
     participants: Set<HostedSession>,
   ): Promise<void> {
     let ownerLife = this.slots.get(owner)?.session ?? null
-    let lives: readonly (HostedSession | null)[] = []
+    let lives: readonly (HostedSession | null)[]
     let entries: readonly WorkPublicationEntry[]
     try {
       const target = this.workRowTarget(owner, row.type)
