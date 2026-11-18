@@ -4,7 +4,14 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { composeSqliteHostDatabase } from '../src/main/database/sqlite/host-composition'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { ProviderDouble } from './lib/provider-double'
-import { closeHostFixture, fixtureDatabase, fixtureFolder, fixtureHostPaths, fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
+import {
+  closeHostFixture,
+  fixtureDatabase,
+  fixtureFolder,
+  fixtureHostPaths,
+  fixtureProviderConfig,
+  RecordingSink,
+} from './lib/host-fixture'
 
 let host: RuntimeHost
 let database: ReturnType<typeof fixtureDatabase>
@@ -37,13 +44,21 @@ it('reports a separate failed command immediately while a committed usage acknow
   const sessions = new FakeProviderSessions()
   let entered!: () => void
   let release!: () => void
-  const accepted = new Promise<void>((resolve) => { entered = resolve })
-  const acknowledgment = new Promise<void>((resolve) => { release = resolve })
+  const accepted = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const acknowledgment = new Promise<void>((resolve) => {
+    release = resolve
+  })
   const sink = new RecordingSink('fictional-window')
   host = await RuntimeHost.create({
-    ...fixtureHostPaths(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
+    ...fixtureHostPaths(() => root),
+    ...hostDatabase,
+    store,
+    databaseCompletions: hostDatabase.completions,
     createRuntime: (provider) => new ProviderDouble(provider, handles, sessions),
-    newSessionId, readProviderConfig: fixtureProviderConfig,
+    newSessionId,
+    readProviderConfig: fixtureProviderConfig,
     usageKept: {
       read: () => hostDatabase.workspace.usageKept.read(),
       async write(packet) {
@@ -60,15 +75,23 @@ it('reports a separate failed command immediately while a committed usage acknow
     database.exec(`CREATE TRIGGER reject_command BEFORE INSERT ON events
       WHEN NEW.type = 'user_command'
       BEGIN SELECT RAISE(ABORT, 'fictional command write failed'); END`)
-    await expect(Promise.resolve().then(() => host.noteUserCommand(created.sessionId, 'closed', sink))).rejects.toThrow('could not save')
+    await expect(
+      Promise.resolve().then(() => host.noteUserCommand(created.sessionId, 'closed', sink)),
+    ).rejects.toThrow('could not save')
     const shown = sink.messages.filter((message) => message.event.type === 'error')
     expect(shown).toHaveLength(1)
-    expect(shown[0]).toMatchObject({ sessionId: created.sessionId,
-      event: { type: 'error', fatal: false, message: expect.stringContaining('could not save') } })
-    expect(database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get()).toEqual({ n: 0 })
+    expect(shown[0]).toMatchObject({
+      sessionId: created.sessionId,
+      event: { type: 'error', fatal: false, message: expect.stringContaining('could not save') },
+    })
+    expect(
+      database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get(),
+    ).toEqual({ n: 0 })
     database.exec('DROP TRIGGER reject_command')
     await host.noteUserCommand(created.sessionId, 'closed', sink)
-    expect(database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get()).toEqual({ n: 1 })
+    expect(
+      database.prepare("SELECT count(*) AS n FROM events WHERE type = 'user_command'").get(),
+    ).toEqual({ n: 1 })
     expect(host.sessionIds).toContain(created.sessionId)
   } finally {
     release()
