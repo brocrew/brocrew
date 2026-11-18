@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -327,6 +327,43 @@ describe('638 · a change to a conversation’s work announces itself', () => {
   })
 
   describe('§4 · a turn’s stall announces once, and never per provider event', () => {
+    it.each(['send', 'sendLiveness'] as const)(
+      'a failed %s cannot skip the ending frame’s reconciliation or replace its error',
+      async (method) => {
+        const id = await personOpens(DEFAULT_PROFILE_ID)
+        const internals = host as unknown as {
+          slots: Map<string, { session: { lastAgentInfo: string } }>
+          deliver(session: unknown, event: { type: 'status'; state: 'idle' }): void
+          reconcileWork(holders?: ReadonlySet<string>): void
+        }
+        const session = internals.slots.get(id)!.session
+        session.lastAgentInfo = 'a different fictional agent configuration'
+        const cause = new Error('fictional surface failure')
+        const order: string[] = []
+        const reconcile = internals.reconcileWork.bind(host)
+        const reconciliation = vi
+          .spyOn(internals, 'reconcileWork')
+          .mockImplementation((holders) => {
+            order.push('reconciliation')
+            reconcile(holders)
+          })
+        const surface = vi.spyOn(window, method).mockImplementation(() => {
+          order.push('surface failure')
+          throw cause
+        })
+        try {
+          expect(() => internals.deliver(session, { type: 'status', state: 'idle' })).toThrow(cause)
+          expect(surface).toHaveBeenCalledOnce()
+          expect(reconciliation).toHaveBeenCalledExactlyOnceWith(new Set([id]))
+          expect(order).toEqual(['surface failure', 'reconciliation'])
+          expect(ledger(id).at(-1)).toMatchObject({ type: 'status', state: 'idle' })
+        } finally {
+          surface.mockRestore()
+          reconciliation.mockRestore()
+        }
+      },
+    )
+
     it('🔴 a TURN ENDING moves rows to `stalled` and announces `work` once', async () => {
       const { pm, worker, surface, card } = await aWorkerParkedOnItsCard()
       const mine = theOpenPieceOf(worker)
