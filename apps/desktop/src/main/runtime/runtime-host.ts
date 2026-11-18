@@ -5255,7 +5255,7 @@ export class RuntimeHost implements LiveHost {
     try {
       const now = this.now()
       let setAside = false
-      for (const [provider, at] of deps.signInChanges?.read() ?? []) {
+      for (const [provider, at] of (await deps.signInChanges?.read()) ?? []) {
         if (at > now) {
           console.warn(
             `runtime host set aside the ${provider} sign-in change kept for ${new Date(at).toISOString()}, which is still ahead of this clock`,
@@ -5267,7 +5267,7 @@ export class RuntimeHost implements LiveHost {
       }
       if (setAside) {
         try {
-          deps.signInChanges?.write(this.signInChangedAt)
+          await deps.signInChanges?.write(this.signInChangedAt)
         } catch (error) {
           console.warn(`runtime host could not keep the sign-in changes: ${errorMessage(error)}`)
         }
@@ -28567,7 +28567,7 @@ export class RuntimeHost implements LiveHost {
     this.wallsForTheHold = null
     this.invalidateProviderLimitFacts()
     try {
-      this.deps.signInChanges?.write(this.signInChangedAt)
+      await this.deps.signInChanges?.write(this.signInChangedAt)
     } catch (error) {
       console.warn(`runtime host could not keep the sign-in change: ${errorMessage(error)}`)
     }

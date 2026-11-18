@@ -299,7 +299,6 @@ import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
 import { takeUpdateWorkspaces, updateSettingsOf, updateWorkspacesToReopen } from './update-settings'
 import { startProviderSnapshots } from './provider-snapshots'
-import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
 import {
   defaultDataFolder,
@@ -873,7 +872,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
             'window provider broadcast',
           ),
       )),
-      signInChanges: signInChangesIn(database),
+      signInChanges: databaseModule.workspace.signInChanges,
       archived: archivedConversationsIn(database),
       protectedPlaceOf: (folder) => {
         const places = thePlacesOnThisComputer({
