@@ -1,4 +1,7 @@
-import { MigrationFailed, prepareSqliteWorkspace } from './database/sqlite/lifecycle/workspace-startup'
+import {
+  MigrationFailed,
+  prepareSqliteWorkspace,
+} from './database/sqlite/lifecycle/workspace-startup'
 import { composeSqliteHostDatabase } from './database/sqlite/host-composition'
 import type { EventRetention } from './database/lifecycle'
 import { closeDatabase } from './db/close-database'
@@ -255,6 +258,11 @@ import { themeProblem } from './themes/words'
 import { THEMES_CHANNELS } from '../shared/theme-library'
 import { installCspHeaders, rendererCsp } from '../shared/content-security-policy'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
+import {
+  closeRuntimeHostReaders,
+  HostInitializationCleanupFailed,
+  type RuntimeHostReaders,
+} from './runtime/host-initialization'
 import { appMenuTemplate } from './app-menu'
 import { nativeTitleBarOptions, updateNativeTitleBar } from './native-title-bar'
 import { checkSessionCwd, resolveSessionCwd } from './runtime/scratch-cwd'
@@ -435,6 +443,9 @@ let thisBuildsMigrations: readonly BuildMigration[] | null = null
  * tear it down before quit so no provider child outlives the window.
  */
 let host: RuntimeHost | null = null
+let startingRuntimeHost: Promise<RuntimeHost> | undefined
+let stopRuntimeHostServices: (() => Promise<void>) | undefined
+let hostInitializationCleanupFailure: HostInitializationCleanupFailed | undefined
 const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let transcriptRetention: TranscriptRetentionHost | undefined
@@ -557,25 +568,28 @@ function migrationsAppliedOrNull(): number | null {
 async function readAppInfo(): Promise<AppInfo> {
   const opened = workspaceDatabase
   if (opened === undefined) throw new Error('Database not initialised')
-  return opened.completions.accept(async () => {
-    const counts = await opened.facts.counts()
-    const dataFolder = otherDataFolder(
-      app.getPath('userData'),
-      defaultDataFolder(app.getPath('appData')),
-    )
-    return appInfoSchema.parse({
-      name: 'BroCrew',
-      windowTitle: windowTitleFor(presentation, dataFolder),
-      workspace: workspaceOf(app.getPath('userData'), dataFolder === null),
-      version: shownVersion(app.getVersion(), app.isPackaged),
-      step: 'Step 0',
-      build: { ...buildIdentity(), branches: buildBranches() },
-      db: {
-        migrationsApplied: counts.migrationsApplied ?? 0,
-        providerSessionCount: counts.providerSessionCount,
-      },
-    })
-  }, () => undefined)
+  return opened.completions.accept(
+    async () => {
+      const counts = await opened.facts.counts()
+      const dataFolder = otherDataFolder(
+        app.getPath('userData'),
+        defaultDataFolder(app.getPath('appData')),
+      )
+      return appInfoSchema.parse({
+        name: 'BroCrew',
+        windowTitle: windowTitleFor(presentation, dataFolder),
+        workspace: workspaceOf(app.getPath('userData'), dataFolder === null),
+        version: shownVersion(app.getVersion(), app.isPackaged),
+        step: 'Step 0',
+        build: { ...buildIdentity(), branches: buildBranches() },
+        db: {
+          migrationsApplied: counts.migrationsApplied ?? 0,
+          providerSessionCount: counts.providerSessionCount,
+        },
+      })
+    },
+    () => undefined,
+  )
 }
 
 function builtInSkillsResources(): string {
@@ -587,444 +601,513 @@ function builtInSkillsResources(): string {
 const pluginController = productionPluginController()
 
 async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
-  const shippedSkills = keptShippedSkills(builtInSkillsResources())
-  const shippedVersion = (): string | null => {
-    try {
-      return shippedSkills().catalogue.version
-    } catch {
-      return null
-    }
-  }
-  const userData = app.getPath('userData')
-  const sharedSkills = new SharedSkillLibrary(userData)
-  const skillsReady = firstWindowLoad.then(() => convertSharedSkills(userData, database))
-  void skillsReady.catch(() => console.warn('Skills could not be read.'))
-  try {
-    ensureWorkspace(userData)
-  } catch (error) {
-    console.warn(
-      `the BroCrew workspace could not be prepared: ${error instanceof Error ? error.message : String(error)}`,
-    )
-  }
-  keepDraftedPastes(database, userData, Date.now())
-  void sweepPastedImages(pastedImagesRoot(userData), Date.now()).catch(() => 0)
-
-  const originalStore = createSessionStore(database, Date.now, mainThreadWork)
-  const committed = committedChangesOf(database)
-  const writeLog = createDatabaseWriteLog()
-  const stopWriteLog = committed.listen((change) => {
-    if (!change.resync && change.write) writeLog.record(change.write, change.tables)
-  })
-  app.once('will-quit', () => {
-    stopWriteLog()
-    writeLog.stop()
-  })
-  const store = timedMethods(originalStore, 'store', mainThreadWork, (name, call) =>
-    committed.withWriter(name, call),
-  )
-  const sharedDiscovery = new SharedSkillDiscovery(
-    userData,
-    skillsReady,
-    shippedSkills,
-    undefined,
-    (profileId) => profileSkillAccess(store, profileId),
-  )
-  let wallsAheadFailed = false
-  const readTheWallsAhead = (): void => {
-    if (!database.open) return
-    let whole = true
-    try {
-      whole = store.readAheadProviderWalls(Date.now(), 15)
-    } catch (error) {
-      if (!wallsAheadFailed)
-        console.warn(
-          `the provider limits could not be read ahead: ${error instanceof Error ? error.message : String(error)}`,
-        )
-      wallsAheadFailed = true
-    }
-    setTimeout(readTheWallsAhead, whole ? 5_000 : 0).unref()
-  }
-  setTimeout(readTheWallsAhead, 0).unref()
-  const ruleFolders = (): string[] => {
-    const records = store.recorded()
-    return SUPPORTED_PROVIDERS.flatMap((provider) =>
-      providerKnowledge[provider].keptRules.projectFolders(records),
-    )
-  }
-  const locations = settingsLocations(locateOffTheMainThread)
-  const whereRulesAreKept = (): WhereRulesAreKept => {
-    const records = store.recorded()
-    return {
-      projectFiles: providerRecord((provider) =>
-        locations.known(providerKnowledge[provider].keptRules.projectFolders(records)),
-      ),
-      homes: listProviderHomes(userData).map((home) => ({
-        provider: home.provider,
-        path: home.path,
-      })),
-      personsOwn: SUPPORTED_PROVIDERS.map((provider) => userProviderHomePath(provider)),
-    }
-  }
-  const apiKeys = new ApiKeys(userData, Date.now, store)
+  const acquiredReaders: RuntimeHostReaders = {}
   const stopProviderServices = new AbortController()
-  app.once('will-quit', () => stopProviderServices.abort())
-  recordedConversation = (sessionId) => db === null || store.recordedOne(sessionId) !== null
-  const retention = (transcriptRetention ??= new TranscriptRetentionHost(
-    userData,
-    providerProcessesAreInFlight,
-    Date.now,
-    transcriptStartupWasInterrupted(store),
-  ))
-  setImmediate(() => retention.start())
-  let knowledgeChanged: (slug: string) => void = () => {}
-  const methodKnowledge = await createSavedMethodService({
-    homesRoot: providerHomesRoot(userData),
-    folderOf: (slug) => savedMethodsFolder(userData, slug),
-    identities: () => store.agentIdentities(),
-    changes: createMethodChangeStore(database, Date.now),
-    now: Date.now,
-    stage: stageKnowledgeFile,
-    sweep: sweepKnowledgeStages,
-    changed: (slug) => knowledgeChanged(slug),
-  })
-  const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
-    providerHomePath: (provider, profileId) =>
-      deriveProviderHome(userData, { profileId, provider }),
+  let skillsConversion: Promise<void> | undefined
+  let closeSharedSkills: (() => void) | undefined
+  let readersTransferred = false
+  let madeHost: RuntimeHost | undefined
+  const stopServices = async () => {
+    stopProviderServices.abort()
+    if (skillsConversion !== undefined) await Promise.allSettled([skillsConversion])
   }
-  const memoryKnowledge = await createMemoryService({
-    store,
-    inputsOf: (slug) => ({
-      profileId: slug,
+  stopRuntimeHostServices = stopServices
+  try {
+    const shippedSkills = keptShippedSkills(builtInSkillsResources())
+    const shippedVersion = (): string | null => {
+      try {
+        return shippedSkills().catalogue.version
+      } catch {
+        return null
+      }
+    }
+    const userData = app.getPath('userData')
+    const sharedSkills = new SharedSkillLibrary(userData)
+    const skillsReady = firstWindowLoad.then(() => {
+      if (stopProviderServices.signal.aborted) return
+      return (skillsConversion = convertSharedSkills(userData, database))
+    })
+    void skillsReady.catch(() => console.warn('Skills could not be read.'))
+    try {
+      ensureWorkspace(userData)
+    } catch (error) {
+      console.warn(
+        `the BroCrew workspace could not be prepared: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    keepDraftedPastes(database, userData, Date.now())
+    void sweepPastedImages(pastedImagesRoot(userData), Date.now()).catch(() => 0)
+
+    const originalStore = createSessionStore(database, Date.now, mainThreadWork)
+    const committed = committedChangesOf(database)
+    const writeLog = createDatabaseWriteLog()
+    const stopWriteLog = committed.listen((change) => {
+      if (!change.resync && change.write) writeLog.record(change.write, change.tables)
+    })
+    app.once('will-quit', () => {
+      stopWriteLog()
+      writeLog.stop()
+    })
+    const store = timedMethods(originalStore, 'store', mainThreadWork, (name, call) =>
+      committed.withWriter(name, call),
+    )
+    const sharedDiscovery = new SharedSkillDiscovery(
+      userData,
+      skillsReady,
+      shippedSkills,
+      undefined,
+      (profileId) => profileSkillAccess(store, profileId),
+    )
+    closeSharedSkills = () => sharedDiscovery.close()
+    let wallsAheadFailed = false
+    const readTheWallsAhead = (): void => {
+      if (stopProviderServices.signal.aborted || !database.open) return
+      let whole = true
+      try {
+        whole = store.readAheadProviderWalls(Date.now(), 15)
+      } catch (error) {
+        if (!wallsAheadFailed)
+          console.warn(
+            `the provider limits could not be read ahead: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        wallsAheadFailed = true
+      }
+      setTimeout(readTheWallsAhead, whole ? 5_000 : 0).unref()
+    }
+    setTimeout(readTheWallsAhead, 0).unref()
+    const ruleFolders = (): string[] => {
+      const records = store.recorded()
+      return SUPPORTED_PROVIDERS.flatMap((provider) =>
+        providerKnowledge[provider].keptRules.projectFolders(records),
+      )
+    }
+    const locations = settingsLocations(locateOffTheMainThread)
+    const whereRulesAreKept = (): WhereRulesAreKept => {
+      const records = store.recorded()
+      return {
+        projectFiles: providerRecord((provider) =>
+          locations.known(providerKnowledge[provider].keptRules.projectFolders(records)),
+        ),
+        homes: listProviderHomes(userData).map((home) => ({
+          provider: home.provider,
+          path: home.path,
+        })),
+        personsOwn: SUPPORTED_PROVIDERS.map((provider) => userProviderHomePath(provider)),
+      }
+    }
+    const apiKeys = new ApiKeys(userData, Date.now, store)
+    app.once('will-quit', () => stopProviderServices.abort())
+    recordedConversation = (sessionId) => db === null || store.recordedOne(sessionId) !== null
+    const retention = (transcriptRetention ??= new TranscriptRetentionHost(
+      userData,
+      providerProcessesAreInFlight,
+      Date.now,
+      transcriptStartupWasInterrupted(store),
+    ))
+    setImmediate(() => retention.start())
+    let knowledgeChanged: (slug: string) => void = () => {}
+    const methodKnowledge = await createSavedMethodService({
       homesRoot: providerHomesRoot(userData),
-      homeOf: (provider) => providerHomePaths.providerHomePath(provider, slug),
-    }),
-    now: Date.now,
-    reconcile: createMemoryAmendmentObserver(database, Date.now).reconcile,
-    changed: (slug) => knowledgeChanged(slug),
-  })
-  const providerModules = createProviderModules(
-    (provider) => homePathsForProvider(userData, provider),
-    desktopProviderInputs({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      platform: process.platform,
-      arch: process.arch,
-      managedRoot: providerHomesRoot(userData),
-      signal: stopProviderServices.signal,
-      commandLine: app.commandLine,
-      keys: {
-        read: (provider) => apiKeys.read(provider),
-        current: (provider) => apiKeys.current(provider),
-        status: (provider) => apiKeys.status(provider),
+      folderOf: (slug) => savedMethodsFolder(userData, slug),
+      identities: () => store.agentIdentities(),
+      changes: createMethodChangeStore(database, Date.now),
+      now: Date.now,
+      stage: stageKnowledgeFile,
+      sweep: sweepKnowledgeStages,
+      changed: (slug) => knowledgeChanged(slug),
+    })
+    const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
+      providerHomePath: (provider, profileId) =>
+        deriveProviderHome(userData, { profileId, provider }),
+    }
+    const memoryKnowledge = (acquiredReaders.memoryKnowledge = await createMemoryService({
+      store,
+      inputsOf: (slug) => ({
+        profileId: slug,
+        homesRoot: providerHomesRoot(userData),
+        homeOf: (provider) => providerHomePaths.providerHomePath(provider, slug),
+      }),
+      now: Date.now,
+      reconcile: createMemoryAmendmentObserver(database, Date.now).reconcile,
+      changed: (slug) => knowledgeChanged(slug),
+    }))
+    const providerModules = createProviderModules(
+      (provider) => homePathsForProvider(userData, provider),
+      desktopProviderInputs({
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        platform: process.platform,
+        arch: process.arch,
+        managedRoot: providerHomesRoot(userData),
+        signal: stopProviderServices.signal,
+        commandLine: app.commandLine,
+        keys: {
+          read: (provider) => apiKeys.read(provider),
+          current: (provider) => apiKeys.current(provider),
+          status: (provider) => apiKeys.status(provider),
+        },
+      }),
+      (provider) => ({
+        list: () => listProviderConnections(database, provider, apiKeys.status(provider).set),
+        resolve: (connectionId) =>
+          resolveProviderConnection(database, {
+            provider,
+            connectionId,
+            keySaved: apiKeys.status(provider).set,
+          }),
+      }),
+    )
+    const providerAuth = providerAuthFromModules(providerModules)
+    const databaseModule = composeSqliteHostDatabase(
+      database,
+      store,
+      userData,
+      Date.now,
+      {
+        startEventRetention: () => {
+          return startEventRetention(
+            database,
+            () =>
+              startStorageWorker({
+                workerData: {
+                  maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
+                },
+                resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+              }),
+            async (result) => {
+              if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
+            },
+            (error) => console.warn('BroCrew could not trim old event history:', error),
+          )
+        },
+        drainReaders: async () => {
+          const started = await startingRuntimeHost
+          await started?.closeAll()
+        },
       },
-    }),
-    (provider) => ({
-      list: () => listProviderConnections(database, provider, apiKeys.status(provider).set),
-      resolve: (connectionId) =>
-        resolveProviderConnection(database, {
-          provider,
-          connectionId,
-          keySaved: apiKeys.status(provider).set,
-        }),
-    }),
-  )
-  const providerAuth = providerAuthFromModules(providerModules)
-  const databaseModule = composeSqliteHostDatabase(
-    database,
-    store,
-    userData,
-    Date.now,
-    {
-      startEventRetention: () => {
-        return startEventRetention(
-          database,
-          () =>
-            startStorageWorker({
-              workerData: {
-                maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
-              },
-              resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-            }),
-          async (result) => {
-            if (result.removed > 0) console.info('BroCrew trimmed old event history:', result)
-          },
-          (error) => console.warn('BroCrew could not trim old event history:', error),
-        )
+      newProviderSessionId,
+    )
+    recoveryCaptureAbort.signal.throwIfAborted()
+    const runtimeDeps: RuntimeHostDeps = {
+      plugins: pluginController,
+      pluginAttachments: {
+        agent: (occupied) =>
+          new WorkspacePluginAttachments(
+            pluginSupervisor,
+            pluginWorkspaceIdentity(app.getPath('userData')),
+          ).agent(occupied),
       },
-      drainReaders: () => runtimeHost.closeAll(),
-    },
-    newProviderSessionId,
-  )
-  recoveryCaptureAbort.signal.throwIfAborted()
-  const runtimeHost = new RuntimeHost({
-    plugins: pluginController,
-    pluginAttachments: {
-      agent: (occupied) =>
-        new WorkspacePluginAttachments(
-          pluginSupervisor,
-          pluginWorkspaceIdentity(app.getPath('userData')),
-        ).agent(occupied),
-    },
-    skillImports: (from, to) => sharedSkills.recentImports(from, to),
-    sharedSkillsRoot: () => sharedDiscovery.root(),
-    prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
-    beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
-    closeSharedSkills: () => sharedDiscovery.close(),
-    skillsForAPerson: sharedDiscovery.window,
-    savedMethods: methodKnowledge,
-    memoryKnowledge,
-    afterFirstWindowLoad: firstWindowLoad,
-    deferStartupUntilListPaint: true,
-    transcriptsCleared: (from, to) => transcriptRetention?.recent(from, to) ?? Promise.resolve([]),
-    workSearchReader: startWorkSearch(database.name),
-    pastWorkSearchReader: startPastWorkSearch(),
-    windowReader: startWindowReader(database.name),
-    filesLibraries: new FilesLibraryWindows(() => startFilesLibrary(database.name)),
-    filesLibraryRevision: () => {
-      if (store.canReadFreshSnapshot?.() !== true) return null
-      const stamp = database
-        .prepare(
-          'SELECT total_changes() AS writes, data_version AS version FROM pragma_data_version',
-        )
-        .get()
-      return JSON.stringify(stamp)
-    },
-    teamProfileGraphs: new TeamProfileGraphWindows((admission, failure) =>
-      startTeamProfileGraph(database.name, admission, failure),
-    ),
-    teamProfileGraphRevision: () => {
-      if (store.canReadFreshSnapshot?.() !== true) return null
-      return JSON.stringify(
-        database
+      skillImports: (from, to) => sharedSkills.recentImports(from, to),
+      sharedSkillsRoot: () => sharedDiscovery.root(),
+      prepareSharedSkills: () => sharedDiscovery.prepareLaunch(),
+      beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
+      closeSharedSkills: () => sharedDiscovery.close(),
+      skillsForAPerson: sharedDiscovery.window,
+      savedMethods: methodKnowledge,
+      memoryKnowledge,
+      afterFirstWindowLoad: firstWindowLoad,
+      deferStartupUntilListPaint: true,
+      transcriptsCleared: (from, to) =>
+        transcriptRetention?.recent(from, to) ?? Promise.resolve([]),
+      workSearchReader: (acquiredReaders.workSearchReader = startWorkSearch(database.name)),
+      pastWorkSearchReader: (acquiredReaders.pastWorkSearchReader = startPastWorkSearch()),
+      windowReader: (acquiredReaders.windowReader = startWindowReader(database.name)),
+      filesLibraries: (acquiredReaders.filesLibraries = new FilesLibraryWindows(() =>
+        startFilesLibrary(database.name),
+      )),
+      filesLibraryRevision: () => {
+        if (store.canReadFreshSnapshot?.() !== true) return null
+        const stamp = database
           .prepare(
             'SELECT total_changes() AS writes, data_version AS version FROM pragma_data_version',
           )
-          .get(),
-      )
-    },
-    themes: themes ?? undefined,
-    mainThreadWork,
-    store,
-    databaseCompletions: databaseModule.completions,
-    work: databaseModule.work,
-    notes: databaseModule.notes,
-    catalogue: databaseModule.catalogue,
-    sessionModels: databaseModule.sessionModels,
-    sessionAdoption: databaseModule.sessionAdoption,
-    attachments: databaseModule.attachments,
-    ledger: databaseModule.ledger,
-    historyPages: databaseModule.historyPages,
-    digest: databaseModule.digest,
-    limitsWriterStamp: limitsWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),
-    windowWriterStamp: windowWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),
-    limitsReader: new LimitsReaderLifetime(database.name, startLimitsReader, (message) =>
-      broadcastRuntime(
-        () => BrowserWindow.getAllWindows(),
-        LIMITS_DISPLAY_CHANGED_CHANNEL,
-        message,
-        (error) =>
-          console.error('BroCrew could not tell a window its limits reading changed:', error),
-        mainThreadWork,
-        'window provider broadcast',
-      ),
-    ),
-    signInChanges: signInChangesIn(database),
-    archived: archivedConversationsIn(database),
-    protectedPlaceOf: (folder) => {
-      const places = thePlacesOnThisComputer({
-        userData,
-        providerHomesRoot: providerHomesRoot(userData),
-        workspaceList: workspaceListFile({
-          appData: app.getPath('appData'),
-          userData,
-          hidden: presentation.hidden,
-          packaged: app.isPackaged,
-        }),
-        workspaceOf: brobotWorkspace,
-      })
-      return aProtectedPlace(folder, places)
-    },
-    createRuntime: (provider) => providerModules[provider].createRuntime(),
-    prepareProviderLaunch: (provider, profileId, connection) => {
-      transcriptRetention?.beforeLaunch()
-      return providerModules[provider].prepareLaunch(profileId, connection)
-    },
-    connectionFor: (provider, connectionId) => {
-      const connections = providerModules[provider].connections
-      if (!connections) throw new Error('Provider connection services were not bound')
-      return connections.resolve(connectionId)
-    },
-    listConnections: () =>
-      Object.values(providerModules).flatMap((module) => module.connections?.list() ?? []),
-    beforeProviderLaunch: async () => {
-      transcriptRetention?.beforeLaunch()
-    },
-    prepareProviderHome: async (provider, profileId) => {
-      transcriptRetention?.beforeLaunch()
-      return providerModules[provider].home.prepare(profileId)
-    },
-    prepareBuiltInSkills: ({ pack, ...input }) =>
-      prepareBuiltInSkills({
-        ...input,
-        managedRoot: providerHomesRoot(userData),
-        shipped: shippedSkills,
-        ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
-      }),
-    readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
-    recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
-    ...providerHomePaths,
-    listProfiles: (provider) => listProfileIds(userData, provider),
-    providerAuth,
-    apiKeys,
-    loginRenewal: providerAuth.loginRenewal,
-    programFound: providerProgramPathsFromModules(providerModules),
-    askTheProvider: (provider, key) => askTheProvider(provider, key),
-    providerVersions: providerVersionsFromModules(providerModules),
-    keptRules: async () => {
-      const folders = ruleFolders()
-      await locations.refresh(folders)
-      const unfound = locations.unfound(folders).length
-      if (unfound > 0) {
-        throw new Error(
-          `where ${String(unfound)} folders keep their rules could not be found just now`,
+          .get()
+        return JSON.stringify(stamp)
+      },
+      teamProfileGraphs: (acquiredReaders.teamProfileGraphs = new TeamProfileGraphWindows(
+        (admission, failure) => startTeamProfileGraph(database.name, admission, failure),
+      )),
+      teamProfileGraphRevision: () => {
+        if (store.canReadFreshSnapshot?.() !== true) return null
+        return JSON.stringify(
+          database
+            .prepare(
+              'SELECT total_changes() AS writes, data_version AS version FROM pragma_data_version',
+            )
+            .get(),
         )
-      }
-      return readKeptRules(whereRulesAreKept())
-    },
-    removeKeptRule: (input) => removeKeptRule(whereRulesAreKept(), input),
-    listProcesses,
-    usageKept: usageKeptIn(database),
-    profileExecution: {
-      read: () => readProfileExecutionIn(database, userData),
-      write: (kept) => writeProfileExecution(database, kept),
-      owned: soleAtThisLaunch,
-    },
-    scheduleAttempts: scheduleAttemptsIn(database),
-    turnsTheAppCut: turnsTheAppCutIn(database),
-    accountsKept: {
-      read: () => readKeptAccounts(providerAccountsFile(userData)),
-      write: (accounts) => writeKeptAccounts(providerAccountsFile(userData), accounts),
-    },
-    providersMoved: (message) =>
-      broadcastRuntime(
-        () => BrowserWindow.getAllWindows(),
-        PROVIDERS_CHANGED_CHANNEL,
-        message,
-        (error) => console.error('BroCrew could not tell a window a provider fact moved:', error),
-        mainThreadWork,
-        'window provider broadcast',
+      },
+      themes: themes ?? undefined,
+      mainThreadWork,
+      store,
+      databaseCompletions: databaseModule.completions,
+      work: databaseModule.work,
+      notes: databaseModule.notes,
+      catalogue: databaseModule.catalogue,
+      sessionModels: databaseModule.sessionModels,
+      sessionAdoption: databaseModule.sessionAdoption,
+      attachments: databaseModule.attachments,
+      ledger: databaseModule.ledger,
+      historyPages: databaseModule.historyPages,
+      digest: databaseModule.digest,
+      limitsWriterStamp: limitsWriterSampler(
+        database,
+        () => store.canReadFreshSnapshot?.() === true,
       ),
-    openExternal: async (url) => {
-      await shell.openExternal(url)
-    },
-    revealPath: (path) => {
-      shell.showItemInFolder(path)
-    },
-    openPath: (path) => shell.openPath(path),
-    providerHomesRoot: () => providerHomesRoot(userData),
-    resourcesRoot: () => resourcesRoot(userData),
-    makeWorkerPieceFolder: (piece) => makeWorkerPieceFolder(userData, piece),
-    whichBuild: () => ({ ...buildIdentity(), schema: migrationsAppliedOrNull() }),
-    providerSnapshot: (provider, model) => snapshotFor(provider, model),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-    readInstructions: (provider, cwd, providerHome, context, launchPack) => {
-      const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
-      const savedMethods =
-        context.profileSlug === null
-          ? undefined
-          : readSavedMethods(savedMethodsFolder(userData, context.profileSlug), Date.now())
-      const launchContext = savedMethods === undefined ? context : { ...context, savedMethods }
-      const composed = profileBundleSpans(
-        pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
-        provider,
-      )
-      const bundle = publishProfileBundle(provider, providerHome, composed.text)
-      const read = readSessionInstructions({
-        provider,
-        identity: { profileSlug: context.profileSlug, displayName: context.displayName },
-        cwd,
-        providerHome,
-        bundle,
-        bundleComposed: composed,
-        thisConversation: thisConversationSpans(
-          launchContext,
-          toolsToldInTextFor(provider),
-          provider,
-        ),
-        workspaceFile: providerKnowledge[provider].instructions.workspaceFile?.(
-          brobotWorkspace(userData),
-        ),
-        workspaceOwnFiles: workspaceOwnFilesIn(userData),
-      })
-      return {
-        instructions: read.instructions,
-        systemHint: read.systemHint ?? undefined,
-        ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-        memoryLoaded: read.memoryLoaded,
-        profileFile: read.profileFile,
-        ...(savedMethods === undefined ? {} : { savedMethods: savedMethodsUseOf(savedMethods) }),
-        ...(pack.kind === 'none'
-          ? {}
-          : {
-              textPack:
-                pack.kind === 'read'
-                  ? { folder: pack.pack.folder, refused: null }
-                  : { folder: pack.folder, refused: pack.refusal },
-            }),
-        context,
-      }
-    },
-    exportDirectory: () => join(userData, 'exports'),
-    newSessionId: newProviderSessionId,
-    nativeTranscriptPath,
-    userHomeSessions: () => discoverUserHomeSessions(),
-    indexedDescriptions: () => indexedHomeDescriptions(),
-    discoverSessions: async () => {
-      const parts = []
-      for (const home of listProviderHomes(userData)) {
-        parts.push(await discoverSessionsIn(home.provider, home.path, home.profileId))
-      }
-      return {
-        found: parts.flatMap((part) => part.found),
-        skipped: parts.flatMap((part) => part.skipped),
-      }
-    },
-    readProviderConfig,
-    liveness: { windowMs: readSilenceWindowMs() },
-    announce: (change) => windowChangeNotices.announce(change),
-    statesMoved: (message) =>
-      broadcastRuntime(
-        () => BrowserWindow.getAllWindows(),
-        RUNTIME_STATES_CHANNEL,
-        message,
-        (error) => console.error('BroCrew could not tell a window what moved:', error),
-        mainThreadWork,
-        'window state broadcast',
+      windowWriterStamp: windowWriterSampler(
+        database,
+        () => store.canReadFreshSnapshot?.() === true,
       ),
-    readProcessMemory: (pids: readonly number[]) =>
-      process.platform === 'win32'
-        ? listProcesses().then((rows) => memoryOf(pids, rows))
-        : withDeadline(
-            new Promise<ReadonlyMap<number, number>>((resolve, reject) => {
-              execFile(
-                'ps',
-                psArgsFor(pids),
-                { encoding: 'utf8', timeout: PS_TIMEOUT_MS, killSignal: 'SIGKILL' },
-                (error, listing) => {
-                  const sizes = residentSizesIn(error, listing)
-                  if (sizes === null) reject(error)
-                  else resolve(sizes)
-                },
-              )
-            }),
-            PS_READ_DEADLINE_MS,
-            'the process memory read',
+      limitsReader: (acquiredReaders.limitsReader = new LimitsReaderLifetime(
+        database.name,
+        startLimitsReader,
+        (message) =>
+          broadcastRuntime(
+            () => BrowserWindow.getAllWindows(),
+            LIMITS_DISPLAY_CHANGED_CHANNEL,
+            message,
+            (error) =>
+              console.error('BroCrew could not tell a window its limits reading changed:', error),
+            mainThreadWork,
+            'window provider broadcast',
           ),
-  })
-  workspaceDatabase = databaseModule
-  knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
-  runtimeHost.fillQuestionCopies()
-  return runtimeHost
+      )),
+      signInChanges: signInChangesIn(database),
+      archived: archivedConversationsIn(database),
+      protectedPlaceOf: (folder) => {
+        const places = thePlacesOnThisComputer({
+          userData,
+          providerHomesRoot: providerHomesRoot(userData),
+          workspaceList: workspaceListFile({
+            appData: app.getPath('appData'),
+            userData,
+            hidden: presentation.hidden,
+            packaged: app.isPackaged,
+          }),
+          workspaceOf: brobotWorkspace,
+        })
+        return aProtectedPlace(folder, places)
+      },
+      createRuntime: (provider) => providerModules[provider].createRuntime(),
+      prepareProviderLaunch: (provider, profileId, connection) => {
+        transcriptRetention?.beforeLaunch()
+        return providerModules[provider].prepareLaunch(profileId, connection)
+      },
+      connectionFor: (provider, connectionId) => {
+        const connections = providerModules[provider].connections
+        if (!connections) throw new Error('Provider connection services were not bound')
+        return connections.resolve(connectionId)
+      },
+      listConnections: () =>
+        Object.values(providerModules).flatMap((module) => module.connections?.list() ?? []),
+      beforeProviderLaunch: async () => {
+        transcriptRetention?.beforeLaunch()
+      },
+      prepareProviderHome: async (provider, profileId) => {
+        transcriptRetention?.beforeLaunch()
+        return providerModules[provider].home.prepare(profileId)
+      },
+      prepareBuiltInSkills: ({ pack, ...input }) =>
+        prepareBuiltInSkills({
+          ...input,
+          managedRoot: providerHomesRoot(userData),
+          shipped: shippedSkills,
+          ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
+        }),
+      readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
+      recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
+      ...providerHomePaths,
+      listProfiles: (provider) => listProfileIds(userData, provider),
+      providerAuth,
+      apiKeys,
+      loginRenewal: providerAuth.loginRenewal,
+      programFound: providerProgramPathsFromModules(providerModules),
+      askTheProvider: (provider, key) => askTheProvider(provider, key),
+      providerVersions: providerVersionsFromModules(providerModules),
+      keptRules: async () => {
+        const folders = ruleFolders()
+        await locations.refresh(folders)
+        const unfound = locations.unfound(folders).length
+        if (unfound > 0) {
+          throw new Error(
+            `where ${String(unfound)} folders keep their rules could not be found just now`,
+          )
+        }
+        return readKeptRules(whereRulesAreKept())
+      },
+      removeKeptRule: (input) => removeKeptRule(whereRulesAreKept(), input),
+      listProcesses,
+      usageKept: usageKeptIn(database),
+      profileExecution: {
+        read: () => readProfileExecutionIn(database, userData),
+        write: (kept) => writeProfileExecution(database, kept),
+        owned: soleAtThisLaunch,
+      },
+      scheduleAttempts: scheduleAttemptsIn(database),
+      turnsTheAppCut: turnsTheAppCutIn(database),
+      accountsKept: {
+        read: () => readKeptAccounts(providerAccountsFile(userData)),
+        write: (accounts) => writeKeptAccounts(providerAccountsFile(userData), accounts),
+      },
+      providersMoved: (message) =>
+        broadcastRuntime(
+          () => BrowserWindow.getAllWindows(),
+          PROVIDERS_CHANGED_CHANNEL,
+          message,
+          (error) => console.error('BroCrew could not tell a window a provider fact moved:', error),
+          mainThreadWork,
+          'window provider broadcast',
+        ),
+      openExternal: async (url) => {
+        await shell.openExternal(url)
+      },
+      revealPath: (path) => {
+        shell.showItemInFolder(path)
+      },
+      openPath: (path) => shell.openPath(path),
+      providerHomesRoot: () => providerHomesRoot(userData),
+      resourcesRoot: () => resourcesRoot(userData),
+      makeWorkerPieceFolder: (piece) => makeWorkerPieceFolder(userData, piece),
+      whichBuild: () => ({ ...buildIdentity(), schema: migrationsAppliedOrNull() }),
+      providerSnapshot: (provider, model) => snapshotFor(provider, model),
+      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      readInstructions: (provider, cwd, providerHome, context, launchPack) => {
+        const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
+        const savedMethods =
+          context.profileSlug === null
+            ? undefined
+            : readSavedMethods(savedMethodsFolder(userData, context.profileSlug), Date.now())
+        const launchContext = savedMethods === undefined ? context : { ...context, savedMethods }
+        const composed = profileBundleSpans(
+          pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
+          provider,
+        )
+        const bundle = publishProfileBundle(provider, providerHome, composed.text)
+        const read = readSessionInstructions({
+          provider,
+          identity: { profileSlug: context.profileSlug, displayName: context.displayName },
+          cwd,
+          providerHome,
+          bundle,
+          bundleComposed: composed,
+          thisConversation: thisConversationSpans(
+            launchContext,
+            toolsToldInTextFor(provider),
+            provider,
+          ),
+          workspaceFile: providerKnowledge[provider].instructions.workspaceFile?.(
+            brobotWorkspace(userData),
+          ),
+          workspaceOwnFiles: workspaceOwnFilesIn(userData),
+        })
+        return {
+          instructions: read.instructions,
+          systemHint: read.systemHint ?? undefined,
+          ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
+          memoryLoaded: read.memoryLoaded,
+          profileFile: read.profileFile,
+          ...(savedMethods === undefined ? {} : { savedMethods: savedMethodsUseOf(savedMethods) }),
+          ...(pack.kind === 'none'
+            ? {}
+            : {
+                textPack:
+                  pack.kind === 'read'
+                    ? { folder: pack.pack.folder, refused: null }
+                    : { folder: pack.folder, refused: pack.refusal },
+              }),
+          context,
+        }
+      },
+      exportDirectory: () => join(userData, 'exports'),
+      newSessionId: newProviderSessionId,
+      nativeTranscriptPath,
+      userHomeSessions: () => discoverUserHomeSessions(),
+      indexedDescriptions: () => indexedHomeDescriptions(),
+      discoverSessions: async () => {
+        const parts = []
+        for (const home of listProviderHomes(userData)) {
+          parts.push(await discoverSessionsIn(home.provider, home.path, home.profileId))
+        }
+        return {
+          found: parts.flatMap((part) => part.found),
+          skipped: parts.flatMap((part) => part.skipped),
+        }
+      },
+      readProviderConfig,
+      liveness: { windowMs: readSilenceWindowMs() },
+      announce: (change) => windowChangeNotices.announce(change),
+      statesMoved: (message) =>
+        broadcastRuntime(
+          () => BrowserWindow.getAllWindows(),
+          RUNTIME_STATES_CHANNEL,
+          message,
+          (error) => console.error('BroCrew could not tell a window what moved:', error),
+          mainThreadWork,
+          'window state broadcast',
+        ),
+      readProcessMemory: (pids: readonly number[]) =>
+        process.platform === 'win32'
+          ? listProcesses().then((rows) => memoryOf(pids, rows))
+          : withDeadline(
+              new Promise<ReadonlyMap<number, number>>((resolve, reject) => {
+                execFile(
+                  'ps',
+                  psArgsFor(pids),
+                  { encoding: 'utf8', timeout: PS_TIMEOUT_MS, killSignal: 'SIGKILL' },
+                  (error, listing) => {
+                    const sizes = residentSizesIn(error, listing)
+                    if (sizes === null) reject(error)
+                    else resolve(sizes)
+                  },
+                )
+              }),
+              PS_READ_DEADLINE_MS,
+              'the process memory read',
+            ),
+    }
+    recoveryCaptureAbort.signal.throwIfAborted()
+    readersTransferred = true
+    const runtimeHost = (madeHost = await RuntimeHost.create(
+      runtimeDeps,
+      AbortSignal.any([recoveryCaptureAbort.signal, stopProviderServices.signal]),
+    ))
+    workspaceDatabase = databaseModule
+    knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
+    runtimeHost.fillQuestionCopies()
+    return runtimeHost
+  } catch (cause) {
+    await stopServices()
+    const cleanup: unknown[] = []
+    if (madeHost !== undefined) {
+      try {
+        await madeHost.closeAll()
+      } catch (error) {
+        cleanup.push(error)
+      }
+      try {
+        await madeHost.drainArchiveWork()
+      } catch (error) {
+        cleanup.push(error)
+      }
+    }
+    if (!readersTransferred) {
+      try {
+        await closeRuntimeHostReaders(acquiredReaders)
+      } catch (error) {
+        cleanup.push(error)
+      }
+      try {
+        closeSharedSkills?.()
+      } catch (error) {
+        cleanup.push(error)
+      }
+    }
+    const failure =
+      cleanup.length === 0 ? cause : new HostInitializationCleanupFailed(cause, cleanup)
+    if (failure instanceof HostInitializationCleanupFailed)
+      hostInitializationCleanupFailure = failure
+    throw failure
+  }
 }
 
 function readSilenceWindowMs(): number {
@@ -1730,6 +1813,7 @@ async function whatAFailedStartEndsOn(
 
 function stopWhatTheStartStarted(): Promise<void> {
   stoppingTheStart ??= (async () => {
+    await stopRuntimeHostServices?.()
     await stopProviderSetup?.()
     await transcriptRetention?.stop()
     stopThemeIpc?.()
@@ -1740,6 +1824,13 @@ function stopWhatTheStartStarted(): Promise<void> {
     stopVoiceIpc = undefined
     void dockLabel?.then((label) => label.stop())
     await themes?.close().catch(() => undefined)
+    if (startingRuntimeHost !== undefined) {
+      try {
+        await startingRuntimeHost
+      } catch (error) {
+        if (error instanceof HostInitializationCleanupFailed) throw error
+      }
+    }
     const started = host
     if (started === null) {
       await pluginController.close()
@@ -2125,7 +2216,8 @@ function start(ownership: HostGateVerdict): void {
           }
         }
       })
-      host = await createRuntimeHost(initDatabase())
+      startingRuntimeHost = createRuntimeHost(initDatabase())
+      host = await startingRuntimeHost
       if (recoveryCaptureAbort.signal.aborted) {
         await stopWhatTheStartStarted()
         return
@@ -2290,7 +2382,10 @@ function start(ownership: HostGateVerdict): void {
 
 const lifetime = createAppLifetime({
   holdQuit: () => updates?.workspaceUpdates.holdQuit() ?? false,
-  recordOpenSessions: () => host?.recordOpenForQuit(),
+  recordOpenSessions: async () => {
+    if (startingRuntimeHost !== undefined) await startingRuntimeHost.catch(() => undefined)
+    await host?.recordOpenForQuit()
+  },
   announceClosing: () => {
     for (const window of BrowserWindow.getAllWindows()) {
       try {
@@ -2304,6 +2399,8 @@ const lifetime = createAppLifetime({
   },
   closeAllSessions: async () => {
     try {
+      await stopRuntimeHostServices?.()
+      if (startingRuntimeHost !== undefined) await startingRuntimeHost.catch(() => undefined)
       await (stoppingTheStart ?? host?.closeAll() ?? Promise.resolve())
     } finally {
       await pluginController.close()
@@ -2337,6 +2434,9 @@ const lifetime = createAppLifetime({
     await themes?.close()
   },
   closeDatabase: async () => {
+    await stopRuntimeHostServices?.()
+    if (startingRuntimeHost !== undefined) await startingRuntimeHost.catch(() => undefined)
+    if (hostInitializationCleanupFailure !== undefined) throw hostInitializationCleanupFailure
     await recordingOlderModels
     const opened = workspaceDatabase
     if (opened === undefined) {

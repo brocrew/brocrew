@@ -72,6 +72,7 @@ import {
 } from './state-publication-inputs'
 import { WorkAncestryRead } from './work-ancestry'
 import type { RuntimeHostDeps } from './host-dependencies'
+import { closeRuntimeHostReaders, HostInitializationCleanupFailed } from './host-initialization'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../connections/catalogues'
@@ -4350,7 +4351,7 @@ export class RuntimeHost implements LiveHost {
    * ⚑ **D-017 · R1 — when this host came up, after the launch's repairs**: a stall from before it is
    * not an in-run one.
    */
-  private readonly upSince: number
+  private upSince!: number
 
   private readonly startupRepairs = new Set<string>()
   private startupSteps: Iterator<() => void> | undefined
@@ -5033,7 +5034,42 @@ export class RuntimeHost implements LiveHost {
   private readonly workReads: WorkReads
   private readonly schedulePlanning: SchedulePlanning
 
-  constructor(private readonly deps: RuntimeHostDeps) {
+  static async create(deps: RuntimeHostDeps, signal?: AbortSignal): Promise<RuntimeHost> {
+    let host: RuntimeHost | undefined
+    try {
+      signal?.throwIfAborted()
+      host = new RuntimeHost(deps)
+      const initializing = host
+      await deps.databaseCompletions.accept(
+        async () => {
+          signal?.throwIfAborted()
+          initializing.initialize()
+          signal?.throwIfAborted()
+        },
+        () => undefined,
+      )
+      return host
+    } catch (cause) {
+      try {
+        if (host === undefined) {
+          const closed = await Promise.allSettled([
+            closeRuntimeHostReaders(deps),
+            Promise.resolve().then(() => deps.closeSharedSkills?.()),
+          ])
+          const failures = closed.flatMap((result) =>
+            result.status === 'rejected' ? [result.reason] : [],
+          )
+          if (failures.length)
+            throw new AggregateError(failures, 'Runtime construction resources did not close')
+        } else await (host.closingAll ??= host.closeAllOwned('failed-initialization'))
+      } catch (cleanup) {
+        throw new HostInitializationCleanupFailed(cause, cleanup)
+      }
+      throw cause
+    }
+  }
+
+  private constructor(private readonly deps: RuntimeHostDeps) {
     this.ledgerIdentity = deps.store
     this.deps = {
       ...deps,
@@ -5186,6 +5222,10 @@ export class RuntimeHost implements LiveHost {
       () => this.theWorldMoved('agents'),
       errorMessage,
     )
+  }
+
+  private initialize(): void {
+    const deps = this.deps
     deps.limitsReader?.observeReads({
       before: () => ({
         epoch: this.providerLimitEpoch,
@@ -40924,17 +40964,10 @@ export class RuntimeHost implements LiveHost {
     return (this.closingAll ??= this.closeAllOwned())
   }
 
-  private async closeAllOwned(): Promise<void> {
-    const readersClosed = Promise.allSettled(
-      [
-        () => this.deps.memoryKnowledge?.close(),
-        () => this.deps.limitsReader?.close(),
-        () => this.deps.workSearchReader?.close(),
-        () => this.deps.pastWorkSearchReader?.close(),
-        () => this.deps.windowReader?.close(),
-        () => this.deps.filesLibraries?.close(),
-        () => this.deps.teamProfileGraphs?.close(),
-      ].map((close) => Promise.resolve().then(close)),
+  private async closeAllOwned(purpose: 'quit' | 'failed-initialization' = 'quit'): Promise<void> {
+    const readersClosed = closeRuntimeHostReaders(this.deps).then(
+      () => [] as unknown[],
+      (error: unknown) => error instanceof AggregateError ? error.errors : [error],
     )
     const failures: unknown[] = []
     let confirmed = false
@@ -40943,7 +40976,8 @@ export class RuntimeHost implements LiveHost {
       this.startupStep = undefined
       this.startupRepairs.clear()
       this.finishStartup = undefined
-      this.recordOpenForQuit()
+      if (purpose === 'quit') this.recordOpenForQuit()
+      else this.launches.closeAdmission()
       await this.deps.databaseCompletions.drain()
       this.stopHearingCommits()
       this.deps.store.closePastWorkSearch?.()
@@ -40988,8 +41022,7 @@ export class RuntimeHost implements LiveHost {
         if (result.status === 'rejected') failures.push(result.reason)
       for (const result of await Promise.allSettled([...this.mcpServerRequestsBeingDecided.values()]))
         if (result.status === 'rejected') failures.push(result.reason)
-      for (const result of await readersClosed)
-        if (result.status === 'rejected') failures.push(result.reason)
+      failures.push(...await readersClosed)
       await this.flushInFlight
     }
     if (failures.length) throw new AggregateError(failures, 'Runtime shutdown did not finish')

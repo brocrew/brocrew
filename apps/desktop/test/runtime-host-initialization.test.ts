@@ -1,0 +1,144 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { rmSync } from 'node:fs'
+import { FakeRuntime } from '@brobot2/runtime'
+import { createSessionStore } from '../src/main/db/session-store'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { HostInitializationCleanupFailed } from '../src/main/runtime/host-initialization'
+import {
+  fixtureDatabase,
+  fixtureFolder,
+  fixtureHostDeps,
+  fixtureHostPaths,
+  fixtureProviderConfig,
+} from './lib/host-fixture'
+
+const folders: string[] = []
+const databases: ReturnType<typeof fixtureDatabase>[] = []
+const hosts: RuntimeHost[] = []
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.closeAll()))
+  for (const database of databases.splice(0)) if (database.open) database.close()
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+  vi.restoreAllMocks()
+})
+
+function held() {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+function fixture() {
+  const folder = fixtureFolder('brocrew-host-initialization-')
+  folders.push(folder)
+  const database = fixtureDatabase(folder)
+  databases.push(database)
+  const store = createSessionStore(database)
+  let id = 0
+  const deps = fixtureHostDeps({
+    ...fixtureHostPaths(() => folder),
+    store,
+    createRuntime: (provider) => new FakeRuntime(provider),
+    readProviderConfig: fixtureProviderConfig,
+    newSessionId: () => `fictional-initialization-${++id}`,
+  })
+  return { database, store, deps }
+}
+
+it('does not run startup repairs or expose a host before the prior admitted effects finish', async () => {
+  const f = fixture()
+  const prior = held()
+  const effects: string[] = []
+  const repair = vi.spyOn(f.store, 'clearOrphanBuilds')
+  const admitted = f.deps.databaseCompletions.accept(
+    () => prior.promise,
+    () => {
+      effects.push('prior effects')
+      return undefined
+    },
+  )
+  let ready = false
+  const starting = RuntimeHost.create(f.deps).then((host) => {
+    ready = true
+    hosts.push(host)
+    return host
+  })
+  try {
+    await Promise.resolve()
+    expect(repair).not.toHaveBeenCalled()
+    expect(ready).toBe(false)
+  } finally {
+    prior.release()
+  }
+  await admitted
+  await starting
+  expect(effects).toEqual(['prior effects'])
+  expect(repair).toHaveBeenCalledOnce()
+})
+
+it.each(['initialization fails', 'aborted before admission', 'reader close fails'])(
+  '%s: joins all seven acquired readers without recording an uninitialized quit',
+  async (mode) => {
+    const f = fixture()
+    const entered = held()
+    const closed: string[] = []
+    const joins = Array.from({ length: 7 }, held)
+    const readers = [
+      'memoryKnowledge',
+      'limitsReader',
+      'workSearchReader',
+      'pastWorkSearchReader',
+      'windowReader',
+      'filesLibraries',
+      'teamProfileGraphs',
+    ]
+    let closing = 0
+    for (const [index, name] of readers.entries()) {
+      Reflect.set(f.deps, name, {
+        observeReads() {},
+        close() {
+          closing++
+          if (closing === readers.length) entered.release()
+          return joins[index].promise.then(() => {
+            closed.push(name)
+            if (mode === 'reader close fails' && name === 'windowReader')
+              throw new Error('fictional reader did not exit')
+          })
+        },
+      })
+    }
+    const failure = new Error('fictional startup repair failed')
+    vi.spyOn(f.store, 'clearOrphanBuilds').mockImplementation(() => {
+      throw failure
+    })
+    const saveQuit = vi.spyOn(f.store, 'closedByTheQuit')
+    const abort = new AbortController()
+    if (mode === 'aborted before admission') abort.abort(failure)
+    let finished = false
+    const starting = RuntimeHost.create(f.deps, abort.signal).catch((error: unknown) => {
+      finished = true
+      return error
+    })
+    await entered.promise
+    try {
+      for (const join of joins.slice(0, -1)) join.release()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(finished).toBe(false)
+      expect(saveQuit).not.toHaveBeenCalled()
+      expect(f.database.open).toBe(true)
+    } finally {
+      for (const join of joins) join.release()
+    }
+    const result = await starting
+    expect(closed).toEqual(readers)
+    expect(saveQuit).not.toHaveBeenCalled()
+    expect(f.database.open).toBe(true)
+    if (mode === 'reader close fails') {
+      expect(result).toBeInstanceOf(HostInitializationCleanupFailed)
+      expect((result as HostInitializationCleanupFailed).cause).toBe(failure)
+    } else expect(result).toBe(failure)
+  },
+)
