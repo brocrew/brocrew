@@ -4,6 +4,8 @@ import { FakeRuntime } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { HostInitializationCleanupFailed } from '../src/main/runtime/host-initialization'
+import { createSqliteUsageKept } from '../src/main/database/sqlite/workspace/provider-usage'
+import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
 import {
   fixtureDatabase,
   fixtureFolder,
@@ -142,3 +144,71 @@ it.each(['initialization fails', 'aborted before admission', 'reader close fails
     } else expect(result).toBe(failure)
   },
 )
+
+it('does not expose a host or run startup repairs before its native usage read settles', async () => {
+  const f = fixture()
+  const usage = createSqliteUsageKept(f.database)
+  const seen = [{ window: 'seven_day', first: 1, last: 2 }]
+  await usage.write({ ...NO_USAGE_KEPT, seen: { claude: seen, codex: [] } })
+  const entered = held()
+  const reading = held()
+  const repair = vi.spyOn(f.store, 'clearOrphanBuilds')
+  let finished = false
+  const starting = RuntimeHost.create({
+    ...f.deps,
+    usageKept: {
+      ...usage,
+      async read() {
+        entered.release()
+        await reading.promise
+        return usage.read()
+      },
+    },
+  }).then(
+    (host) => {
+      finished = true
+      hosts.push(host)
+      return host
+    },
+    (error: unknown) => {
+      finished = true
+      throw error
+    },
+  )
+  // Observe a rejected construction even while the genuine input read is held.
+  void starting.catch(() => {})
+  try {
+    await entered.promise
+    await Promise.resolve()
+    expect(finished).toBe(false)
+    expect(repair).not.toHaveBeenCalled()
+    expect(f.database.open).toBe(true)
+  } finally {
+    reading.release()
+  }
+  const host = await starting
+  expect(host.usageWindowsSeen().claude).toEqual(seen)
+  expect(repair).toHaveBeenCalledOnce()
+})
+
+it('warns and starts without old usage when the native usage read rejects', async () => {
+  const f = fixture()
+  const usage = createSqliteUsageKept(f.database)
+  const failure = new Error('fictional usage read failed')
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const host = await RuntimeHost.create({
+    ...f.deps,
+    usageKept: {
+      ...usage,
+      async read() {
+        throw failure
+      },
+    },
+  })
+  hosts.push(host)
+  expect(host.usageWindowsSeen()).toEqual(NO_USAGE_KEPT.seen)
+  expect(warning).toHaveBeenCalledWith(
+    'runtime host could not read the kept usage readings: fictional usage read failed',
+  )
+  expect(f.database.open).toBe(true)
+})
