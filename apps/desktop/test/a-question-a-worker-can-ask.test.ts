@@ -25,7 +25,12 @@ import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { stillHeld } from '../src/shared/mailbox'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { syntheticProviderHome, fixtureProviderConfig, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
+import {
+  syntheticProviderHome,
+  fixtureProviderConfig,
+  neutralHostDeps,
+  fixtureHostDeps,
+} from './lib/host-fixture'
 
 /**
  * 🔴 **437 · the question a worker can ask its parent** — criterion 29, HO-019 §1.
@@ -113,17 +118,19 @@ describe('437 · a question a worker can ask its parent', () => {
   const tick = (): number => clock++
 
   const buildHost = async (): Promise<RuntimeHost> => {
-    const built = await RuntimeHost.create(fixtureHostDeps({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    }))
+    const built = await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        ...neutralHostDeps(() => userData),
+        createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
+        prepareProviderHome: syntheticProviderHome(() => userData),
+        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
+        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+        newSessionId: () => `sess_${++counter}`,
+        now: tick,
+        readProviderConfig: fixtureProviderConfig,
+      }),
+    )
     hosts.push(built)
     return built
   }
@@ -160,10 +167,8 @@ describe('437 · a question a worker can ask its parent', () => {
     await host.close(id, window)
   }
 
-  /**
-   * ⛔ **Started and NOT awaited**, because this verb holds the turn open — awaiting it before the
-   * answer is sent is a deadlock, and that is the mechanism rather than a quirk of the double.
-   */
+  /** The command acknowledges registration; a later answer arrives independently. */
+  // question-routing.ts joins raiseAQuestion before returning; row readers must join this command.
   const startAsking = (
     toolset: AgentToolset,
     args: Record<string, unknown>,
@@ -455,7 +460,7 @@ describe('437 · a question a worker can ask its parent', () => {
       expect([...TASK_STATES]).toContain('waiting-on-an-answer')
       expect(TASK_IS_OPEN['waiting-on-an-answer']).toBe(true)
       const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
-      const asking = startAsking(workerTools, { piece, question: 'which one?' })
+      const asking = await startAsking(workerTools, { piece, question: 'which one?' })
       expect(stateOf(worker, piece)).toBe('working')
       const { requestId, part } = theQuestionWaitingOn(pm)
       await host.answerQuestion(
@@ -550,7 +555,7 @@ describe('437 · a question a worker can ask its parent', () => {
       }
       // ⚑ **The non-vacuity control**: the same call with no addressee is admitted, so the six
       // refusals above are about the KEY and not about the call being malformed some other way.
-      const asking = startAsking(workerTools, { piece, question: 'which one?' })
+      const asking = await startAsking(workerTools, { piece, question: 'which one?' })
       // ⚠️ **`because === null` filters out the spawn's own permission routing**, which is a
       // different question with a different answerer — see `theQuestionWaitingOn`.
       expect(
@@ -598,7 +603,7 @@ describe('437 · a question a worker can ask its parent', () => {
 
     it('⚑ the question reaches the parent as words naming the id to quote, and mints no task', async () => {
       const { pm, workerTools, piece } = await aWorkerHoldingWork()
-      const asking = startAsking(workerTools, {
+      const asking = await startAsking(workerTools, {
         piece,
         question: 'postgres or sqlite?',
         options: ['postgres', 'sqlite'],
@@ -1090,7 +1095,7 @@ describe('437 · a question a worker can ask its parent', () => {
   describe('§7 · the question row carries its own words', () => {
     it('⛔ a question this APP raised is found by the same reader a provider-raised one is', async () => {
       const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
-      const asking = startAsking(workerTools, {
+      const asking = await startAsking(workerTools, {
         piece,
         question: 'postgres or sqlite?',
         options: ['postgres', 'sqlite'],
