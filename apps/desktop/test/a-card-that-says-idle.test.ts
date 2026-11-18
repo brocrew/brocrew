@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import {
   fixtureProviderConfig,
   RecordingSink,
@@ -139,6 +140,7 @@ class LeveredRuntime extends FakeRuntime {
 describe('656 · a card that says idle while the door says closing', () => {
   let db: AppDatabase
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let userData: string
   let root: string
@@ -155,10 +157,12 @@ describe('656 · a card that says idle while the door says closing', () => {
     applyMigrations(db, migrationsFolder)
     clock = 5_000_000
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     issued = []
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace: workspaceBooks,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LeveredRuntime(provider, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),

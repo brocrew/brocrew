@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { forestOf, THE_WHOLE_WORKSPACE } from './lib/forest-of-host'
@@ -63,6 +64,7 @@ describe('a conversation is found by its agent and not by its directory name', (
   let workspace: string
   let db: AppDatabase
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let clock: number
   let ordinals: Map<string, number>
@@ -102,8 +104,10 @@ describe('a conversation is found by its agent and not by its directory name', (
     clock = NOW
     ordinals = new Map()
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace: workspaceBooks,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),

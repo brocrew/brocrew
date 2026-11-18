@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureHostDeps } from './lib/host-fixture'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -82,6 +83,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
   let work: string
   let db: AppDatabase
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let window: WindowSink
   let counter: number
@@ -92,6 +94,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
 
   const depsOver = (): RuntimeHostDeps => fixtureHostDeps({
     store,
+    workspace: workspaceBooks,
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider),
     listProfiles: () => folders,
@@ -116,6 +119,7 @@ describe('D-020 · a field nobody declared is refused by name', () => {
     counter = 0
     folders = []
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     host = await RuntimeHost.create(depsOver())
     window = new WindowSink('webContents:1')
   })

@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -190,6 +191,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
@@ -222,6 +224,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
     applyMigrations(db, migrationsFolder)
     clock = 9_033_000
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
@@ -232,6 +235,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
     said = []
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace: workspaceBooks,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
         new DecoratingDouble(provider, handles, issued, gate, () => {

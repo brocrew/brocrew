@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { closeHostFixture, fixtureHostDeps } from './lib/host-fixture'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -121,6 +122,7 @@ describe('a conversation row in the forest carries no name of its own', () => {
     let workspace: string
     let db: AppDatabase
     let store: SessionStore
+    let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
     let host: RuntimeHost
     let clock: number
 
@@ -133,8 +135,10 @@ describe('a conversation row in the forest carries no name of its own', () => {
       applyMigrations(db, migrationsDir)
       clock = 1_800_000_000_000
       store = createSessionStore(db, tick)
+      workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
       host = await RuntimeHost.create(fixtureHostDeps({
         store,
+        workspace: workspaceBooks,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider),
         prepareProviderHome: (provider: Provider, profileId?: string) => {

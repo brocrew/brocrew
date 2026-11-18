@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { forestOf } from './lib/forest-of-host'
@@ -57,6 +58,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let issued: FakeProviderSessions
@@ -68,6 +70,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
   const buildHost = async (): Promise<RuntimeHost> => {
     const built = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace: workspaceBooks,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -88,6 +91,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_100_000
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()

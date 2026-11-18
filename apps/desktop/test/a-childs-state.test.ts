@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -75,6 +76,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
   let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
+  let workspaceBooks: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let sessions: FakeProviderSessions
   let counter: number
   let window: Window
@@ -88,10 +90,12 @@ describe('632 · a child avatar shows what the child is doing', () => {
     applyMigrations(db, migrationsFolder)
     clock = 1_800_000_000_000
     store = createSessionStore(db, tick)
+    workspaceBooks = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     sessions = new FakeProviderSessions()
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace: workspaceBooks,
       ...neutralHostDeps(() => userData),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
       prepareProviderHome: syntheticProviderHome(() => userData),
