@@ -440,22 +440,40 @@ describe('a stop ends only the questions its turn asked, and tells the asker', (
     const surface = new RecordingSink('webContents:8')
     await host.claimSession(worker, surface)
     await waitFor(() => cardsRaised(worker) === 1, 'its first turn to wait on its card')
-    await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)
-    await waitFor(() => turnsEnded(worker) === 1, 'its first turn to end')
-    // No turn runs: the question is asked by what the first turn left running.
-    const between = await asks(workerTools, piece, EARLIER)
-    await host.send(worker, 'also start the other one', surface)
-    await waitFor(() => cardsRaised(worker) === 2, 'its second turn to wait on its card')
-    await host.interrupt(worker, surface)
-    await waitFor(() => turnsEnded(worker) === 2, 'the stopped turn to end')
-    expect(stateOf(worker, between)).toBe('interrupted')
-    // …and it is not silent: the next words say so.
-    const before = handedOver(worker).length
-    await host.send(worker, 'go on', surface)
-    await waitFor(() => handedOver(worker).length === before + 1, 'its next words')
-    expect(handedOver(worker).at(-1)).toContain(
-      theQuestionsAStopEnded([{ id: between, prompt: EARLIER }]),
-    )
+    const background = started.at(-1)
+    if (background === undefined) throw new Error('the give started no helper')
+    // The scenario promises work left running; declare it before the first ending instead of suppressing its attention notice.
+    background.simulateBackgroundWork({ running: [{ id: 'between-turn-work', kind: 'local_bash' }] })
+    await waitFor(() => ledger(worker).some((event) => event.type === 'background_work' &&
+      event.running?.some(({ id }) => id === 'between-turn-work')), 'the fixture background work to be reported')
+    expect(ledger(worker).some((event) => event.type === 'background_work' &&
+      event.running?.some(({ id }) => id === 'between-turn-work'))).toBe(true)
+    try {
+      await host.respondPermission(worker, theCardItWaitsOn(worker), { outcome: 'allow' }, surface)
+      await waitFor(() => turnsEnded(worker) === 1, 'its first turn to end')
+      // No turn runs: the question is asked by what the first turn left running.
+      const between = await asks(workerTools, piece, EARLIER)
+      await host.send(worker, 'also start the other one', surface)
+      await waitFor(() => cardsRaised(worker) === 2, 'its second turn to wait on its card')
+      await host.interrupt(worker, surface)
+      await waitFor(() => turnsEnded(worker) === 2, 'the stopped turn to end')
+      expect(stateOf(worker, between)).toBe('interrupted')
+      // …and it is not silent: the next words say so.
+      const before = handedOver(worker).length
+      await host.send(worker, 'go on', surface)
+      await waitFor(() => handedOver(worker).length === before + 1, 'its next words')
+      expect(handedOver(worker).at(-1)).toContain(
+        theQuestionsAStopEnded([{ id: between, prompt: EARLIER }]),
+      )
+    } finally {
+      background.simulateBackgroundWork({ running: undefined, ended: { id: 'between-turn-work', outcome: 'completed' } })
+      background.simulateBackgroundWork({ running: [] })
+      await waitFor(() => {
+        const level = ledger(worker).filter((event) => event.type === 'background_work' &&
+          event.running !== undefined).at(-1)
+        return level?.type === 'background_work' && level.running?.length === 0
+      }, 'the fixture background lifecycle to finish')
+    }
   })
 
   it('⚑ a stop of a turn that asked nothing ends only its provider’s card, and says nothing of questions', async () => {

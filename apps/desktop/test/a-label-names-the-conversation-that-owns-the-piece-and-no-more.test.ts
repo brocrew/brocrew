@@ -872,9 +872,17 @@ describe('a label names the conversation that owns the piece, and no more', () =
         it(`${tool} lists the visible ${ended ? 'ended' : 'ongoing'} helper without sending or asking it`, async () => {
           const { brobot, brobotTools, ada } = await settledFamily()
           if (ended) {
+            const turnsBeforeClose = ledger(ada).filter((event) => event.type === 'turn').length
             expect(
               await callOn(brobotTools, 'update_work', { piece: 'W1.1', close: true }),
             ).toMatchObject({ outcome: 'ok' })
+            // Closing hands over a notice (runtime-host.ts:tellItsOwnerItWasClosed); its Fake output precedes this refusal baseline.
+            await waitFor(() => {
+              const events = ledger(ada)
+              const last = events.at(-1)
+              return events.filter((event) => event.type === 'turn').length > turnsBeforeClose &&
+                last?.type === 'status' && last.state === 'idle'
+            }, 'the fixture close notice to finish')
           }
           const before = acts(ledger(ada))
           const beforeCaller = ledger(brobot).filter((row) => row.type === 'tool_refused').length

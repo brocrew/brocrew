@@ -235,7 +235,14 @@ describe('591 · a question does not expire on a clock', () => {
     if (card === undefined) throw new Error('the worker is not parked on anything')
     const surface = new RecordingSink('webContents:7')
     await host.claimSession(worker, surface)
+    const before = store.events(worker).at(-1)!.ordinal
     await host.respondPermission(worker, card.id, { outcome: 'allow' }, surface)
+    // A permission ACK is not turn completion (runtime-host.ts:respondPermission); observe this Fake turn's own idle.
+    await waitFor(
+      () => store.events(worker).some(({ ordinal, event }) =>
+        ordinal > before && event.type === 'status' && event.state === 'idle'),
+      'the fixture worker’s answered turn to end',
+    )
   }
 
   /**

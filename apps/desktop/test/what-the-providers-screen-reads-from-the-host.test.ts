@@ -99,6 +99,9 @@ describe('what the Providers screen reads from the host', () => {
 
     it('🔴 a reading is kept with the moment it arrived, told once, and never recorded or sent as a row', async () => {
       const handle = await open()
+      // createSession starts the stream; this usage-only row-count baseline follows the Fake's own initial idle.
+      await vi.waitFor(() => expect(window.messages.some(({ event }) =>
+        event.type === 'status' && event.state === 'idle')).toBe(true))
       const rows = window.messages.length
       await reading(handle, [{ window: 'five_hour', usedPercent: 40, resetsAt: 5_000 }])
       expect(host.providerUsage().claude).toEqual([
