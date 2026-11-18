@@ -233,7 +233,6 @@ import {
 } from './runtime/agent-memory'
 import { ApiKeys, askTheProvider } from './runtime/api-keys'
 import { listProcesses, memoryOf } from './runtime/process-listing'
-import { usageKeptIn } from './provider-usage-file'
 import { scheduleAttemptsIn } from './schedule-attempts-file'
 import { readProfileExecutionIn, writeProfileExecution } from './profile-execution-file'
 import { turnsTheAppCutIn } from './turns-the-app-cut-file'
@@ -942,7 +941,7 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
       },
       removeKeptRule: (input) => removeKeptRule(whereRulesAreKept(), input),
       listProcesses,
-      usageKept: usageKeptIn(database),
+      usageKept: databaseModule.workspace.usageKept,
       profileExecution: {
         read: () => readProfileExecutionIn(database, userData),
         write: (kept) => writeProfileExecution(database, kept),

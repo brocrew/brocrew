@@ -273,6 +273,8 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
     const kept = vi.spyOn(ledger, 'closedByTheQuit')
     const closing = host.closeAll()
     try {
+      // The admitted quit save precedes the held reader close; its callback is asynchronous.
+      await host.recordOpenForQuit()
       expect(kept).toHaveBeenCalledWith([created.sessionId], expect.any(Number))
     } finally {
       release()

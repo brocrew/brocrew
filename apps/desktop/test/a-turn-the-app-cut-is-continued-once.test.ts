@@ -536,12 +536,8 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   describe('a quit cut short', () => {
     it('the turns it was cutting, kept before the first close, are continued with the quit’s words', async () => {
       const a = await aTurnRunsIn()
-      const host = now.host as unknown as {
-        whatTheQuitCloses(): unknown[]
-        keepTheTurnsTheQuitCuts(closing: unknown[]): void
-      }
       // The quit keeps what it is about to cut, then dies before any close.
-      host.keepTheTurnsTheQuitCuts(host.whatTheQuitCloses())
+      await now.host.recordOpenForQuit()
       expect(stateOf(a)).toBe('pending')
       await starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')

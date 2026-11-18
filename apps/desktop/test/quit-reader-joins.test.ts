@@ -7,6 +7,10 @@ it.each(['success', 'sign-in failure', 'session failure', 'reader failure'])(
   async (mode) => {
     const finished: string[] = []
     const release: Array<() => void> = []
+    let readersEntered!: () => void
+    const readersAdmitted = new Promise<void>((resolve) => {
+      readersEntered = resolve
+    })
     let finishSession!: () => void
     let sessionStarted!: () => void
     const sessionActive = new Promise<void>((resolve) => {
@@ -30,14 +34,15 @@ it.each(['success', 'sign-in failure', 'session failure', 'reader failure'])(
         name,
         {
           close: () =>
-            new Promise<void>((resolve, reject) =>
+            new Promise<void>((resolve, reject) => {
               release.push(() => {
                 finished.push(name)
                 if (mode === 'reader failure' && name === 'windowReader')
                   reject(new Error('fictional reader failed to exit'))
                 else resolve()
-              }),
-            ),
+              })
+              if (release.length === names.length) readersEntered()
+            }),
         },
       ]),
     )
@@ -47,7 +52,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'reader failure'])(
       workCommandsInFlight: new Set<Promise<unknown>>(),
       mcpServerRequestsBeingDecided: new Map<string, Promise<unknown>>(),
       startupRepairs: new Set<string>(),
-      recordOpenForQuit() {},
+      async recordOpenForQuit() {},
       stopHearingCommits() {},
       windowIncidentReads: { invalidate() {} },
       launches: { closeAdmission() {}, pending: () => Promise.resolve(), size: 0 },
@@ -86,9 +91,8 @@ it.each(['success', 'sign-in failure', 'session failure', 'reader failure'])(
         settled = true
       })
     expect(host.closeAll()).toBe(closing)
-    // All readers are admitted in the next microtask, without a scheduling sleep.
-    await Promise.resolve()
-    await Promise.resolve()
+    // Observe actual reader admission after the joined final-save frontier.
+    await readersAdmitted
     expect(release).toHaveLength(names.length)
     expect(settled).toBe(false)
     for (const finish of release.slice(0, -1)) finish()
