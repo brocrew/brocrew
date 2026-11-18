@@ -5,10 +5,8 @@ import { FakeRuntime } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { HostInitializationCleanupFailed } from '../src/main/runtime/host-initialization'
-import { createSqliteUsageKept } from '../src/main/database/sqlite/workspace/provider-usage'
-import { createSqliteSignInChanges } from '../src/main/database/sqlite/workspace/sign-in-changes'
 import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
-import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import {
   fixtureDatabase,
   fixtureFolder,
@@ -41,15 +39,19 @@ function fixture() {
   const database = fixtureDatabase(folder)
   databases.push(database)
   const store = createSessionStore(database)
+  const now = Date.now
+  const workspace = sqliteWorkspaceBooksForFixture(database, folder, store, now)
   let id = 0
   const deps = fixtureHostDeps({
     ...fixtureHostPaths(() => folder),
     store,
+    now,
+    workspace,
     createRuntime: (provider) => new FakeRuntime(provider),
     readProviderConfig: fixtureProviderConfig,
     newSessionId: () => `fictional-initialization-${++id}`,
   })
-  return { database, store, deps, folder }
+  return { database, store, deps, folder, workspace }
 }
 
 it('does not run startup repairs or expose a host before the prior admitted effects finish', async () => {
@@ -152,11 +154,7 @@ it.each(['usage', 'cut turns', 'sign-in changes'] as const)(
   'does not expose a host or run startup repairs before its native %s read settles',
   async (kind) => {
     const f = fixture()
-    const {
-      usageKept: usage,
-      turnsTheAppCut: cuts,
-      signInChanges,
-    } = createSqliteWorkspaceBooks(f.database, f.folder, f.store, Date.now)
+    const { usageKept: usage, turnsTheAppCut: cuts, signInChanges } = f.workspace
     const seen = [{ window: 'seven_day', first: 1, last: 2 }]
     await usage.write({ ...NO_USAGE_KEPT, seen: { claude: seen, codex: [] } })
     const entered = held()
@@ -230,13 +228,13 @@ it.each(['usage', 'cut turns', 'sign-in changes'] as const)(
 
 it('joins a native sign-in change acknowledgment before the noting operation returns', async () => {
   const f = fixture()
-  const changes = createSqliteSignInChanges(f.database)
+  const changes = f.workspace.signInChanges
   const entered = held()
   const acknowledgment = held()
   const host = await RuntimeHost.create({
     ...f.deps,
     signInChanges: {
-      read: () => new Map(),
+      read: () => changes.read(),
       async write(packet) {
         await changes.write(packet)
         entered.release()
@@ -268,7 +266,7 @@ it('joins a native sign-in change acknowledgment before the noting operation ret
 
 it('warns and starts without old usage when the native usage read rejects', async () => {
   const f = fixture()
-  const usage = createSqliteUsageKept(f.database)
+  const usage = f.workspace.usageKept
   const failure = new Error('fictional usage read failed')
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const host = await RuntimeHost.create({
@@ -292,7 +290,7 @@ it('does not start reader teardown before earlier effects and the final native u
   const f = fixture()
   const closed = vi.fn()
   const order: string[] = []
-  const usage = createSqliteUsageKept(f.database)
+  const usage = f.workspace.usageKept
   const saved = held()
   const saving = held()
   f.deps.usageKept = {
