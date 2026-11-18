@@ -207,9 +207,9 @@ describe('632 · a child avatar shows what the child is doing', () => {
     let caught: WhatIsBeingDone | null = null
     await vi.waitFor(() => {
       const reading = host.whatIsBeingDone()
-      expect(reading.conversations.find((one) => one.conversation === child)?.told.said).not.toBe(
-        'nothing',
-      )
+      // The card draws streaming replies before a provider names a tool or another activity.
+      const current = reading.conversations.find((one) => one.conversation === child)
+      expect(current?.streaming === true || current?.told.said === 'an-activity').toBe(true)
       caught = reading
     })
     if (caught === null) throw new Error('the wait succeeded and captured nothing')
