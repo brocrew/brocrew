@@ -27936,7 +27936,7 @@ export class RuntimeHost implements LiveHost {
         // ⛔ **The loop guard, decided now** ({@link HostedSession.reopenedForWhatWaited}): no
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
-      } else if (this.noteASignInChange(provider, session.lifeSince, session.profileId)) {
+      } else if (await this.noteASignInChange(provider, session.lifeSince, session.profileId)) {
         // ⚑ **W4.172 · noted now**, so what this delivery answers reads the limits without the old
         // ones; ⚑ what waited goes in a microtask, so this life is marked moved on and published
         // first: its own flush is refused, not sent.
@@ -28487,8 +28487,12 @@ export class RuntimeHost implements LiveHost {
    * with the sign-in it was read on, and a reading from a conversation on another one replaces them
    * ({@link takeTheUsage}); kept across a restart, they raise no warning until one arrives.
    */
-  private aSignInChanged(provider: Provider, lifeSince: number, profileId?: string): void {
-    if (this.noteASignInChange(provider, lifeSince, profileId)) {
+  private async aSignInChanged(
+    provider: Provider,
+    lifeSince: number,
+    profileId?: string,
+  ): Promise<void> {
+    if (await this.noteASignInChange(provider, lifeSince, profileId)) {
       this.whatWaitedForTheSignInBeforeGoes(provider)
     }
   }
@@ -28500,7 +28504,11 @@ export class RuntimeHost implements LiveHost {
    * otherwise hold until a turn completed after it. ⚠️ A moment that cannot be written is this run's
    * only, and said so.
    */
-  private noteASignInChange(provider: Provider, lifeSince: number, profileId?: string): boolean {
+  private async noteASignInChange(
+    provider: Provider,
+    lifeSince: number,
+    profileId?: string,
+  ): Promise<boolean> {
     this.deps.limitsReader?.signInChanged()
     // ⚑ A sign-in that belongs to one profile (Codex's) moves that profile's conversations only, and
     // no moment for the whole provider: the other profiles' accounts, limits and usage are as they were.
@@ -28545,7 +28553,7 @@ export class RuntimeHost implements LiveHost {
     this.signInChangedAt.set(provider, this.now())
     // ⚑ **F096 — the readings may be the account before's**: they are forgotten, or held in doubt
     // when they carry the account this computer was last seen on ({@link doubtTheUsage}).
-    this.doubtTheUsage(provider)
+    await this.doubtTheUsage(provider)
     this.wallsForTheHold = null
     this.invalidateProviderLimitFacts()
     try {
@@ -30988,7 +30996,7 @@ export class RuntimeHost implements LiveHost {
     this.keyChanges.set(provider, (this.keyChanges.get(provider) ?? 0) + 1)
     this.keyRefusedForBilling.delete(provider)
     const notice = await this.bringTheKeyToItsHomes(provider)
-    this.providerLoginChanged(provider)
+    await this.providerLoginChanged(provider)
     this.letTheWakeUpsWaitingForItsKeyGo(provider)
     return notice === null ? keys.status(provider) : { ...keys.status(provider), notice }
   }
@@ -31004,7 +31012,7 @@ export class RuntimeHost implements LiveHost {
     this.keyChanges.set(provider, (this.keyChanges.get(provider) ?? 0) + 1)
     this.keyRefusedForBilling.delete(provider)
     const notice = await this.bringTheKeyToItsHomes(provider)
-    this.providerLoginChanged(provider)
+    await this.providerLoginChanged(provider)
     this.letTheWakeUpsWaitingForItsKeyGo(provider)
     return notice === null ? keys.status(provider) : { ...keys.status(provider), notice }
   }
@@ -31498,7 +31506,7 @@ export class RuntimeHost implements LiveHost {
    * ⚑ A conversation already running keeps what it started with, so what it reads from now on is
    * an older login's and is not kept ({@link HostedSession.runsOnAnOlderLogin}).
    */
-  private providerLoginChanged(provider: Provider, profileId?: string): void {
+  private async providerLoginChanged(provider: Provider, profileId?: string): Promise<void> {
     this.deps.limitsReader?.signInChanged()
     this.providerLimitFacts.retireHistory()
     this.publishProviderLimitFactsSoon()
@@ -31512,15 +31520,22 @@ export class RuntimeHost implements LiveHost {
         session.runsOnAnOlderLogin = true
       }
     }
-    this.forgetTheUsage(provider)
+    await this.forgetTheUsage(provider)
     this.providersMoved({ what: 'login', provider })
   }
 
   /** A successful native setup changes what future launches can use; windows must ask again. */
-  providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): void {
-    if (kind === 'signIn') this.rejectedMachineLogins.delete(provider)
-    this.modelCatalogues.forgetProviderModels(provider)
-    this.providerLoginChanged(provider)
+  providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): Promise<void> {
+    return this.ownWorkCommand(() =>
+      this.deps.databaseCompletions.accept(
+        async () => {
+          if (kind === 'signIn') this.rejectedMachineLogins.delete(provider)
+          this.modelCatalogues.forgetProviderModels(provider)
+          await this.providerLoginChanged(provider)
+        },
+        () => undefined,
+      ),
+    )
   }
 
   /**
@@ -31540,10 +31555,10 @@ export class RuntimeHost implements LiveHost {
    * raise no warning until the next reading's account settles them, as after a restart
    * ({@link takeTheUsage}). Otherwise they are forgotten ({@link forgetTheUsage}).
    */
-  private doubtTheUsage(provider: Provider): void {
+  private async doubtTheUsage(provider: Provider): Promise<void> {
     const held = this.oneAccountHeld(provider)
     if (held === undefined || held !== this.knownAccount?.id) {
-      this.forgetTheUsage(provider)
+      await this.forgetTheUsage(provider)
       return
     }
     if (this.usageUnconfirmed.has(provider)) return
@@ -31557,11 +31572,11 @@ export class RuntimeHost implements LiveHost {
    * told. ⚑ For a login this app changed ({@link providerLoginChanged}) and for one the Mac moved
    * under it (F096, {@link aSignInChanged}).
    */
-  private forgetTheUsage(provider: Provider): void {
+  private async forgetTheUsage(provider: Provider): Promise<void> {
     this.usageUnconfirmed.delete(provider)
     this.usageReadOn.delete(provider)
     if (!this.usage.delete(provider)) return
-    this.keepTheUsage()
+    await this.keepTheUsage()
     this.providersMoved({ what: 'usage', provider })
   }
 
@@ -31959,7 +31974,7 @@ export class RuntimeHost implements LiveHost {
       )
     } finally {
       // ⚑ The login in this home may have moved, as the copy's own menu drop says ({@link recopy}).
-      this.providerLoginChanged(provider, profileId)
+      await this.providerLoginChanged(provider, profileId)
     }
   }
 
@@ -32221,7 +32236,7 @@ export class RuntimeHost implements LiveHost {
       // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
       // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
       // what it left.
-      this.providerLoginChanged(provider, profileId)
+      await this.providerLoginChanged(provider, profileId)
     }
   }
 
@@ -42071,7 +42086,7 @@ export class RuntimeHost implements LiveHost {
           this.providersMoved({ what: 'login', provider: session.provider })
         }
         // ⚑ The machine's login moved: the limits the login before reached stop applying.
-        this.aSignInChanged(session.provider, session.lifeSince, session.profileId)
+        await this.aSignInChanged(session.provider, session.lifeSince, session.profileId)
       }
       // Deleted while its login was renewed or read: nothing is left to hold words for or reopen.
       if (!this.aReopenIsBeingDecidedFor.has(session.id)) return
