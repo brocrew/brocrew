@@ -237,10 +237,22 @@ it('warns and starts without old usage when the native usage read rejects', asyn
   expect(f.database.open).toBe(true)
 })
 
-it('does not start reader teardown before earlier admitted database effects finish', async () => {
+it('does not start reader teardown before earlier effects and the final native usage ACK finish', async () => {
   const f = fixture()
   const closed = vi.fn()
   const order: string[] = []
+  const usage = createSqliteUsageKept(f.database)
+  const saved = held()
+  const saving = held()
+  f.deps.usageKept = {
+    ...usage,
+    async write(packet) {
+      await usage.write(packet)
+      saving.release()
+      await saved.promise
+      order.push('final usage saved')
+    },
+  }
   Reflect.set(f.deps, 'filesLibraries', {
     close() {
       closed()
@@ -260,13 +272,20 @@ it('does not start reader teardown before earlier admitted database effects fini
   )
   const closing = host.closeAll()
   try {
+    expect(host.closing).toBe(true)
+    expect(closed).not.toHaveBeenCalled()
+    expect(f.database.open).toBe(true)
+    prior.release()
+    await admitted
+    await saving.promise
     expect(closed).not.toHaveBeenCalled()
     expect(f.database.open).toBe(true)
   } finally {
     prior.release()
+    saved.release()
     await admitted
     await closing
   }
-  expect(order).toEqual(['prior effects', 'reader closed'])
+  expect(order).toEqual(['prior effects', 'final usage saved', 'reader closed'])
   expect(closed).toHaveBeenCalledOnce()
 })
