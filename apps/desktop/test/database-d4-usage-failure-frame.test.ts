@@ -71,7 +71,14 @@ it('reports a separate failed command immediately while a committed usage acknow
   const created = await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
   handles.at(-1)!.simulateProviderUsage([{ window: 'seven_day', usedPercent: 11, resetsAt: null }])
   await accepted
+  let followingCompleted = false
+  const following = hostDatabase.completions.accept(
+    async () => { followingCompleted = true },
+    () => undefined,
+  )
   try {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(followingCompleted).toBe(false)
     database.exec(`CREATE TRIGGER reject_command BEFORE INSERT ON events
       WHEN NEW.type = 'user_command'
       BEGIN SELECT RAISE(ABORT, 'fictional command write failed'); END`)
@@ -95,5 +102,7 @@ it('reports a separate failed command immediately while a committed usage acknow
     expect(host.sessionIds).toContain(created.sessionId)
   } finally {
     release()
+    await following
   }
+  expect(followingCompleted).toBe(true)
 })
