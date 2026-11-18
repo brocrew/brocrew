@@ -1,7 +1,9 @@
-import { join } from 'node:path'
-import { existsSync } from 'node:fs'
-import type Database from 'better-sqlite3'
-import { importSideFile, objectIn } from './db/side-file-import'
+export {
+  readProfileExecution,
+  readProfileExecutionIn,
+  writeProfileExecution,
+  importProfileExecutionFile,
+} from './database/sqlite/workspace/profile-execution'
 
 /**
  * How each profile runs its work, kept across a restart: one `profile_execution` row per identity.
@@ -88,9 +90,6 @@ export type ProfileExecutionRead =
     }
   | { readonly readable: false; readonly why: string }
 
-/** The old file's versions the import reads. */
-const PROFILE_EXECUTION_VERSIONS = [1, 2]
-
 export const MAX_NORMAL_WORKER_POOLS = 128
 export const MAX_NORMAL_WORKERS_PER_POOL = 64
 
@@ -109,74 +108,6 @@ export function entryWithout(
 
 /** The file older builds kept this in, imported once. */
 export const PROFILE_EXECUTION_FILE = 'profile-execution.json'
-
-/** What `database` keeps; the graph worker reads it in its own snapshot. */
-export function readProfileExecution(database: Database.Database): ProfileExecutionRead {
-  const state = database
-    .prepare('SELECT services_off AS off FROM profile_execution_state WHERE id = 1')
-    .get() as { off: number } | undefined
-  if (state === undefined) return { readable: true, kept: NO_PROFILE_EXECUTION, absent: true }
-  const rows = database.prepare('SELECT identity_id AS id, entry FROM profile_execution').all() as {
-    id: string
-    entry: string
-  }[]
-  const profiles = Object.fromEntries(
-    rows.map(({ id, entry }) => [id, JSON.parse(entry) as ProfileExecution]),
-  )
-  return { readable: true, kept: state.off === 1 ? { servicesOff: true, profiles } : { profiles } }
-}
-
-/**
- * What the host reads: as {@link readProfileExecution}, except that an older build's file still
- * waiting to be imported is unreadable, so every kind is unknown rather than normal.
- */
-export function readProfileExecutionIn(
-  database: Database.Database,
-  userData: string,
-): ProfileExecutionRead {
-  const imported =
-    database
-      .prepare('SELECT 1 FROM imported_side_file WHERE name = ?')
-      .get(PROFILE_EXECUTION_FILE) !== undefined
-  if (!imported && existsSync(join(userData, PROFILE_EXECUTION_FILE)))
-    return { readable: false, why: `${PROFILE_EXECUTION_FILE} could not be imported` }
-  return readProfileExecution(database)
-}
-
-/** Keep `kept`, replacing what was kept, in one transaction. */
-export function writeProfileExecution(
-  database: Database.Database,
-  kept: KeptProfileExecution,
-): void {
-  database.transaction(() => replaceProfileExecution(database, kept))()
-}
-
-function replaceProfileExecution(database: Database.Database, kept: KeptProfileExecution): void {
-  database.prepare('DELETE FROM profile_execution').run()
-  const insert = database.prepare(
-    'INSERT INTO profile_execution (identity_id, entry) VALUES (?, ?)',
-  )
-  for (const [id, entry] of Object.entries(kept.profiles)) insert.run(id, JSON.stringify(entry))
-  database
-    .prepare(
-      `INSERT INTO profile_execution_state (id, services_off) VALUES (1, ?)
-       ON CONFLICT(id) DO UPDATE SET services_off = excluded.services_off`,
-    )
-    .run(kept.servicesOff === true ? 1 : 0)
-}
-
-/** Imports `profile-execution.json` (v1 or v2) from `userData` once, each entry as written. */
-export function importProfileExecutionFile(database: Database.Database, userData: string): void {
-  importSideFile(database, join(userData, PROFILE_EXECUTION_FILE), (said) => {
-    const whole = objectIn(said)
-    if (!PROFILE_EXECUTION_VERSIONS.includes(whole['version'] as number))
-      throw new Error('it is not a version this build imports')
-    replaceProfileExecution(database, {
-      profiles: objectIn(whole['profiles']) as Record<string, ProfileExecution>,
-      ...(whole['servicesOff'] === true ? { servicesOff: true } : {}),
-    })
-  })
-}
 
 /** A conversation only a service's start makes: no parent, and no root. */
 export interface ServiceBorn {
