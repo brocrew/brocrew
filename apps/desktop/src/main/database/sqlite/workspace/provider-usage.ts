@@ -5,6 +5,8 @@ import type { ProviderUsageReading, UsageWindowSeen } from '../../../../shared/r
 import type { AppDatabase } from '../lifecycle/connection'
 import { importSideFile, objectIn } from './side-file-import'
 import { isRecordedAccountTag } from '../../../providers/index'
+import type { KeptReading, KeptUsage, UsageKept } from '../../workspace'
+import type { UsageKept as LegacyUsageKept } from '../../../provider-usage-file'
 
 /** Existing opaque identities plus legacy tags, which remain distinct from new namespaces. */
 const opaqueTag = (tag: unknown): tag is string =>
@@ -15,9 +17,19 @@ const opaqueTag = (tag: unknown): tag is string =>
 /** The file older builds kept these readings in, imported once into the `provider_usage_*` tables. */
 export const PROVIDER_USAGE_FILE = 'provider-usage.json'
 
-import type { KeptReading, KeptUsage, UsageKept } from '../../workspace'
-
 export function createSqliteUsageKept(database: AppDatabase): UsageKept {
+  const kept = usageKeptIn(database)
+  return {
+    async read() {
+      return kept.read()
+    },
+    async write(usage) {
+      kept.write(usage)
+    },
+  }
+}
+
+export function usageKeptIn(database: AppDatabase): LegacyUsageKept {
   const readings = database.prepare(
     `SELECT provider, "window", used_percent AS usedPercent, resets_at AS resetsAt, at, account
      FROM provider_usage_reading ORDER BY provider, position`,
@@ -26,9 +38,8 @@ export function createSqliteUsageKept(database: AppDatabase): UsageKept {
     'SELECT provider, "window", "first", "last" FROM provider_usage_window_seen ORDER BY provider, position',
   )
   const readOn = database.prepare('SELECT provider, tag FROM provider_usage_read_on')
-  const write = database.transaction((usage: KeptUsage) => replaceUsage(database, usage))
   return {
-    async read() {
+    read() {
       const held = providerRecord((): KeptReading[] => [])
       for (const { provider, account, ...row } of readings.all() as (KeptReading & {
         provider: Provider
@@ -48,9 +59,7 @@ export function createSqliteUsageKept(database: AppDatabase): UsageKept {
           : { readOn: Object.fromEntries(tags.map(({ provider, tag }) => [provider, tag])) }),
       }
     },
-    async write(usage) {
-      write(usage)
-    },
+    write: database.transaction((usage: KeptUsage) => replaceUsage(database, usage)),
   }
 }
 
