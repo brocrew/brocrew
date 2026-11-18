@@ -68,6 +68,7 @@ async function fixture() {
     prepareProviderHome: prepare,
     createRuntime: create,
     providerHomePath: () => root,
+    listProfiles: () => ['fern'],
     resolveCwd: () => root,
     newSessionId,
     readProviderConfig: fixtureProviderConfig,
