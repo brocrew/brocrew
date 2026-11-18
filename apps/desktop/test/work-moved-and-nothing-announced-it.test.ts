@@ -10,6 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
@@ -58,6 +59,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
     store = createSessionStore(db, tick)
+    const workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     handed = []
     announced = []
@@ -67,6 +69,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
     host = await RuntimeHost.create(
       fixtureHostDeps({
         store,
+        workspace,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
         prepareProviderHome: syntheticProviderHome(() => userData),

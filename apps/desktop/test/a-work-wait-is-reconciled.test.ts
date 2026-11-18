@@ -23,6 +23,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { windowWriterSampler } from '../src/main/database/sqlite/lifecycle/window-writer-stamp'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
@@ -63,6 +64,7 @@ describe('a work wait is reconciled without a window', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let clock: number
@@ -133,6 +135,7 @@ describe('a work wait is reconciled without a window', () => {
     clock = 1_800_000_000_000
     freezeClock = false
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     stampsAvailable = true
     const contentStamp = limitsWriterSampler(
       db,
@@ -188,6 +191,7 @@ describe('a work wait is reconciled without a window', () => {
         afterFirstWindowLoad: firstLoad,
         turnsTheAppCut: turnsTheAppCutIn(db),
         store,
+        workspace,
         limitsWriterStamp: () => (stampsAvailable ? contentStamp() : null),
         windowWriterStamp: (query) => (stampsAvailable ? windowStamp(query) : null),
         ...neutralHostDeps(() => userData),
@@ -493,6 +497,7 @@ describe('a work wait is reconciled without a window', () => {
     await host.send(owner, 'A fictional held turn.', window)
     await waitFor(() => store.theOpenTurn(owner) !== null, 'the held turn')
     const originalStore = store
+    const originalWorkspace = workspace
     const otherDb = openDatabase(join(userData, 'brobot2.sqlite'))
     let other: RuntimeHost | undefined
     const engine = host as unknown as {
@@ -504,9 +509,11 @@ describe('a work wait is reconciled without a window', () => {
     const reserved = session.ordinal
     try {
       store = createSessionStore(otherDb, tick)
+      workspace = createSqliteWorkspaceBooks(otherDb, userData, store, tick)
       firstLoad = new Promise(() => {})
       other = await build()
       store = originalStore
+      workspace = originalWorkspace
       const writer = other as unknown as {
         keepReconciliation(owner: string, event: WorkReconciliationEvent): boolean
       }
@@ -542,6 +549,7 @@ describe('a work wait is reconciled without a window', () => {
       expect(new Set(entries.map((one) => one.ordinal)).size).toBe(entries.length)
     } finally {
       store = originalStore
+      workspace = originalWorkspace
       firstLoad = undefined
       await other?.closeAll()
       otherDb.close()
