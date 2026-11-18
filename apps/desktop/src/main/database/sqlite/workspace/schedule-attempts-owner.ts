@@ -144,5 +144,11 @@ export function createScheduleAttemptsOwner(
 }
 
 export function scheduleAttemptsInMemory(): AttemptsKept {
-  return createScheduleAttemptsOwner(() => NO_ATTEMPTS_KEPT, () => {})
+  let stored = NO_ATTEMPTS_KEPT
+  return createScheduleAttemptsOwner(
+    () => stored,
+    (next) => {
+      stored = next
+    },
+  )
 }
