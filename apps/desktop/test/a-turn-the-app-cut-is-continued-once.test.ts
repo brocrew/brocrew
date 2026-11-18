@@ -1527,6 +1527,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const { lead, service, one } = await aServicesPieceIsCut()
       // The before-start premise uses deferred activation; a reserved launch is correctly refused.
       await starts(SOON, { services: true }, true, false)
+      await now.host.look(service, window, false)
       expect(stateOf(service)).toBe('pending')
       expect(running(now, service)).toBe(false)
       expect((await callOn(lead, 'withdraw_task', { piece: one }))['outcome']).toBe('ok')
