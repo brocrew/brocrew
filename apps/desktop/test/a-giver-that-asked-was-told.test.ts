@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -73,6 +74,7 @@ describe('719 · a giver that asked was told', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
@@ -86,6 +88,7 @@ describe('719 · a giver that asked was told', () => {
   const buildHost = async (): Promise<RuntimeHost> => {
     const built = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -106,6 +109,7 @@ describe('719 · a giver that asked was told', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_190_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     hosts = []
     handles = []

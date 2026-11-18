@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { waitFor } from './lib/f093-host'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { rmSync } from 'node:fs'
@@ -52,6 +53,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let counter: number
   let clock: number
@@ -64,10 +66,12 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     const issued = new FakeProviderSessions()
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),

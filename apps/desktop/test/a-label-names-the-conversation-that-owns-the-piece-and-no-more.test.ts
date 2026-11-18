@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { didIt, type ActedBy } from '../src/shared/who-did-it'
@@ -78,6 +79,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
@@ -95,6 +97,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const buildHost = async (): Promise<RuntimeHost> => {
     const built = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) =>
@@ -121,6 +124,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     hosts = []
     handles = []

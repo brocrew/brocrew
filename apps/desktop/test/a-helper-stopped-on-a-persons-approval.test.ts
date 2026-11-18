@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { StartHandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -41,6 +42,7 @@ describe('a helper stopped on a person’s approval', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let counter: number
@@ -54,11 +56,13 @@ describe('a helper stopped on a person’s approval', () => {
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     handles = []
     const sessions = new FakeProviderSessions()
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),

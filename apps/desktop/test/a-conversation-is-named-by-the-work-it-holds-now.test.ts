@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
@@ -56,6 +57,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
@@ -73,6 +75,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   const buildHost = async (): Promise<RuntimeHost> => {
     const built = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) =>
@@ -99,6 +102,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     db = fixtureDatabase(userData)
     clock = 9_000_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     hosts = []
     handles = []

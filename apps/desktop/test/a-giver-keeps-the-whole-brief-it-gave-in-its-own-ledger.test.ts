@@ -1,3 +1,4 @@
+import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { WorkGivenEvent } from '../src/shared/task-contracts'
@@ -72,6 +73,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof createSqliteWorkspaceBooks>
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
@@ -88,6 +90,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
     applyMigrations(db, migrationsFolder)
     clock = 9_470_000
     store = createSessionStore(db, tick)
+    workspace = createSqliteWorkspaceBooks(db, userData, store, tick)
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
@@ -95,6 +98,7 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
     window = new RecordingSink('webContents:1')
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
