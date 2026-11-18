@@ -1,17 +1,15 @@
+import type { AttemptsKept as AttemptsStorage } from '../../../schedule-attempts-file'
 import { join } from 'node:path'
 import type { AppDatabase } from '../lifecycle/connection'
 import { importSideFile, objectIn } from './side-file-import'
 import { createScheduleAttemptsOwner } from './schedule-attempts-owner'
-import {
-  MAX_ATTEMPT_CONVERSATIONS,
-  SCHEDULE_ATTEMPTS_FILE,
-} from '../../../schedule-attempts-file'
+import { MAX_ATTEMPT_CONVERSATIONS, SCHEDULE_ATTEMPTS_FILE } from '../../../schedule-attempts-file'
 import type { AttemptsKept, ConversationAttempts, KeptAttempts } from '../../workspace'
 
-export function createSqliteScheduleAttempts(database: AppDatabase): AttemptsKept {
+export function scheduleAttemptsIn(database: AppDatabase): AttemptsStorage {
   const all = database.prepare('SELECT conversation_id AS id, record, at FROM schedule_attempt')
-  return createScheduleAttemptsOwner(
-    () => ({
+  return {
+    read: () => ({
       conversations: Object.fromEntries(
         (all.all() as { id: string; record: string; at: number }[]).map(({ id, record, at }) => [
           id,
@@ -19,8 +17,13 @@ export function createSqliteScheduleAttempts(database: AppDatabase): AttemptsKep
         ]),
       ),
     }),
-    database.transaction((kept: KeptAttempts) => replaceAttempts(database, kept)),
-  )
+    write: database.transaction((kept: KeptAttempts) => replaceAttempts(database, kept)),
+  }
+}
+
+export function createSqliteScheduleAttempts(database: AppDatabase): AttemptsKept {
+  const storage = scheduleAttemptsIn(database)
+  return createScheduleAttemptsOwner(storage.read, storage.write)
 }
 
 function replaceAttempts(database: AppDatabase, kept: KeptAttempts): void {

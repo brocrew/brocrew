@@ -1,18 +1,24 @@
+import type { CutsKept as CutStorage } from '../../../turns-the-app-cut-file'
 import type { WorkspaceServiceRead } from './service-read'
 import { createCutsOwner, type CutOwnerStore } from './cuts-owner'
 import { join } from 'node:path'
 import { providerSchema } from '@brobot2/shared'
 import type { AppDatabase } from '../lifecycle/connection'
-import { MAX_CUT_CONVERSATIONS, NOT_CONTINUED_BECAUSE, TURNS_THE_APP_CUT_FILE } from '../../../turns-the-app-cut-file'
-import type { CutRecord, CutsKept, KeptCuts, LifeRecord, NotContinuedBecause } from '../../workspace'
+import {
+  MAX_CUT_CONVERSATIONS,
+  NOT_CONTINUED_BECAUSE,
+  TURNS_THE_APP_CUT_FILE,
+} from '../../../turns-the-app-cut-file'
+import type {
+  CutRecord,
+  CutsKept,
+  KeptCuts,
+  LifeRecord,
+  NotContinuedBecause,
+} from '../../workspace'
 import { importSideFile, objectIn } from './side-file-import'
 
-export function createSqliteTurnsTheAppCut(
-  database: AppDatabase,
-  store: CutOwnerStore,
-  services: Pick<WorkspaceServiceRead, 'pieceToContinue'>,
-  now: () => number,
-): CutsKept {
+export function turnsTheAppCutIn(database: AppDatabase): CutStorage {
   const cuts = database.prepare('SELECT id, record FROM cut_turn')
   const lives = database.prepare('SELECT conversation_id AS id, record FROM cut_life')
   const rows = (statement: typeof cuts) =>
@@ -22,17 +28,23 @@ export function createSqliteTurnsTheAppCut(
         JSON.parse(record) as unknown,
       ]),
     )
-  const write = database.transaction((kept: KeptCuts) => replaceCuts(database, kept))
-  return createCutsOwner(
-    () => ({
+  return {
+    read: () => ({
       lives: rows(lives) as Record<string, LifeRecord>,
       cuts: rows(cuts) as Record<string, CutRecord>,
     }),
-    write,
-    store,
-    services,
-    now,
-  )
+    write: database.transaction((kept: KeptCuts) => replaceCuts(database, kept)),
+  }
+}
+
+export function createSqliteTurnsTheAppCut(
+  database: AppDatabase,
+  store: CutOwnerStore,
+  services: Pick<WorkspaceServiceRead, 'pieceToContinue'>,
+  now: () => number,
+): CutsKept {
+  const storage = turnsTheAppCutIn(database)
+  return createCutsOwner(storage.read, storage.write, store, services, now)
 }
 
 function replaceCuts(database: AppDatabase, kept: KeptCuts): void {
