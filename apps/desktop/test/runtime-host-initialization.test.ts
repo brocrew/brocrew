@@ -5,6 +5,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { HostInitializationCleanupFailed } from '../src/main/runtime/host-initialization'
 import { createSqliteUsageKept } from '../src/main/database/sqlite/workspace/provider-usage'
+import { createSqliteSignInChanges } from '../src/main/database/sqlite/workspace/sign-in-changes'
 import { NO_USAGE_KEPT } from '../src/main/provider-usage-file'
 import { createSqliteWorkspaceBooks } from '../src/main/database/sqlite/workspace/books'
 import {
@@ -146,16 +147,15 @@ it.each(['initialization fails', 'aborted before admission', 'reader close fails
   },
 )
 
-it.each(['usage', 'cut turns'] as const)(
+it.each(['usage', 'cut turns', 'sign-in changes'] as const)(
   'does not expose a host or run startup repairs before its native %s read settles',
   async (kind) => {
     const f = fixture()
-    const { usageKept: usage, turnsTheAppCut: cuts } = createSqliteWorkspaceBooks(
-      f.database,
-      f.folder,
-      f.store,
-      Date.now,
-    )
+    const {
+      usageKept: usage,
+      turnsTheAppCut: cuts,
+      signInChanges,
+    } = createSqliteWorkspaceBooks(f.database, f.folder, f.store, Date.now)
     const seen = [{ window: 'seven_day', first: 1, last: 2 }]
     await usage.write({ ...NO_USAGE_KEPT, seen: { claude: seen, codex: [] } })
     const entered = held()
@@ -187,6 +187,18 @@ it.each(['usage', 'cut turns'] as const)(
             },
           }
         : {}),
+      ...(kind === 'sign-in changes'
+        ? {
+            signInChanges: {
+              ...signInChanges,
+              async read() {
+                entered.release()
+                await reading.promise
+                return signInChanges.read()
+              },
+            },
+          }
+        : {}),
     }).then(
       (host) => {
         finished = true
@@ -214,6 +226,42 @@ it.each(['usage', 'cut turns'] as const)(
     expect(repair).toHaveBeenCalledOnce()
   },
 )
+
+it('joins a native sign-in change acknowledgment before the noting operation returns', async () => {
+  const f = fixture()
+  const changes = createSqliteSignInChanges(f.database)
+  const entered = held()
+  const acknowledgment = held()
+  const host = await RuntimeHost.create({
+    ...f.deps,
+    signInChanges: {
+      read: () => new Map(),
+      async write(packet) {
+        await changes.write(packet)
+        entered.release()
+        await acknowledgment.promise
+      },
+    },
+  })
+  hosts.push(host)
+  let returned = false
+  const noting = Reflect.apply(Reflect.get(host, 'noteASignInChange'), host, [
+    'claude',
+    Date.now(),
+  ]).then((moved: boolean) => {
+    returned = true
+    return moved
+  })
+  await entered.promise
+  try {
+    expect((await changes.read()).has('claude')).toBe(true)
+    expect(returned).toBe(false)
+  } finally {
+    acknowledgment.release()
+    await noting
+  }
+  expect(await noting).toBe(true)
+})
 
 it('warns and starts without old usage when the native usage read rejects', async () => {
   const f = fixture()

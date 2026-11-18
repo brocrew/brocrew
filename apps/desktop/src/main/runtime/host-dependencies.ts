@@ -34,6 +34,7 @@ import type { ProviderAuthOps } from '../providers/auth-operations'
 import type { ApiKeys } from './api-keys'
 import type { ProtectedPlaceNotice } from '../../shared/work-folders'
 import type { SignInChanges } from '../sign-in-changes'
+import type { WorkspaceBooks } from '../database/workspace'
 import type { ListedProcess } from './process-listing'
 import type {
   RuntimeChangeMessage,
@@ -542,7 +543,7 @@ export interface RuntimeHostDeps {
    * restart** (`main/sign-in-changes.ts`) — see {@link RuntimeHost.aSignInChanged}. ⚠️ Absent: this
    * run's memory only.
    */
-  signInChanges?: SignInChanges
+  signInChanges?: SignInChanges | WorkspaceBooks['signInChanges']
   /**
    * The conversations a person archived (`archived-file.ts`): left out of the rail, Team and the
    * person's queue, and kept stopped. A host given none keeps an empty set nowhere.
