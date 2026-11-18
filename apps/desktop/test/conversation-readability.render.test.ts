@@ -155,15 +155,8 @@ describe('the sub-agent card is a card in both places it appears', () => {
     expect(await render(SubAgentEntry, { card: agent })).toContain('data-placement="transcript"')
   })
 
-  it("an agent's own agent stays BEHIND the fold, like the rest of the body (035)", async () => {
-    // 029 closed the card by default so a running sub-agent could not shove the conversation around
-    // as it worked. A nested grandchild is the strongest test of that rule — it is a whole second
-    // card — and it must be no more visible than the tool rows it sits among until asked for.
-    //
-    // That the grandchild renders INSIDE its dispatching call rather than after the list is a claim
-    // about the OPEN card, which SSR cannot produce: `open` is a ref and the body is `v-if`. The
-    // structure is pinned at the fold instead (`transcript.test.ts`, "an agent's own agent"), and
-    // the rendered nesting is asserted by the live smoke, which can click.
+  it("an agent's own agent stays in the transcript popup", async () => {
+    // Child output stays behind the transcript action, including nested agents.
     const withGrandchild: SubAgentCard = {
       ...agent,
       body: [
@@ -181,21 +174,19 @@ describe('the sub-agent card is a card in both places it appears', () => {
     const html = await render(SubAgentEntry, { card: withGrandchild, placement: 'transcript' })
     expect(html.match(/data-cy="subagent-entry"/g), 'one card until opened').toHaveLength(1)
     expect(html).not.toContain('data-agent-id="agent-2"')
-    // …but it IS a disclosure, so the grandchild is reachable rather than lost.
-    expect(html).toContain('aria-expanded="false"')
+    // The parent transcript action remains available.
+    expect(html).toContain('subagent-open-transcript')
+    expect(html).not.toContain('aria-expanded')
   })
 
-  it('a CLOSED card names no body, because there is no body to name (034 review)', async () => {
-    // The same dangling reference the permission card had, here since 029 and found by the same
-    // review. A card with a body is closed to begin with, so this was every sub-agent card on
-    // arrival: a button announcing that it controls an element the document does not have.
+  it('a compact card has no disclosure or inline body', async () => {
     const withBody: SubAgentCard = { ...agent, summary: 'read four files' }
     const closed = await render(SubAgentEntry, { card: withBody, placement: 'transcript' })
-    expect(closed, 'still announced as a disclosure').toContain('aria-expanded="false"')
+    expect(closed).toContain('subagent-open-transcript')
+    expect(closed).not.toContain('aria-expanded')
     expect(closed).not.toContain('aria-controls')
 
-    // A card with nothing behind it is not a disclosure at all — neither half of the pair, and not
-    // even a button. That has always been right and must stay right.
+    // A card with no body has the same compact presentation.
     const bodiless = await render(SubAgentEntry, { card: agent, placement: 'transcript' })
     expect(bodiless).not.toContain('aria-expanded')
     expect(bodiless).not.toContain('aria-controls')

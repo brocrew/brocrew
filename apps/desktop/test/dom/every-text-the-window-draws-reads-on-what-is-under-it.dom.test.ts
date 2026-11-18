@@ -14,10 +14,9 @@ import { validateTheme } from '../../src/shared/themes/validate'
 import { settle } from '../../look/fixtures/window'
 import { wearTheme } from '../../look/fixtures/themes'
 import { ACTIVITY_NOW, ACTIVITY_WINDOW, EVERY_CARD } from '../../look/fixtures/recent-activity'
-import DEFINED_FILE from '../../resources/themes/defined/theme.json'
+import { definedTheme as BASE } from './defined-theme.fixture'
 import {
   openAChildsWork,
-  openEverySubAgent,
   pointAtTheWorkflow,
   press,
   stackingWindow,
@@ -47,16 +46,6 @@ import { paintedReadings, pictures } from './what-is-painted-under'
  * measure; it is held to the same floor with the exceptions named in KNOWN_IN_CLASSIC and the one
  * drawing named in CLASSIC_LIFTED. Every other theme is read with all it draws.
  */
-
-const BASE = (() => {
-  const read = validateTheme(DEFINED_FILE, {
-    assets: new Map(),
-    builtIns: new Map(),
-    builtIn: true,
-  })
-  if (!read.ok) throw new Error(JSON.stringify(read.problems))
-  return read.theme
-})()
 
 const WHITE = { waiting: '#ffffff', success: '#ffffff', danger: '#ffffff', auto: '#ffffff' }
 
@@ -162,16 +151,14 @@ const STATES: readonly [string, () => Promise<Element>][] = [
     'docked, a workflow under the pointer',
     async () => {
       const m = await stackingWindow()
-      await openEverySubAgent(m)
       await pointAtTheWorkflow(m)
       return m.host
     },
   ],
   [
-    'sub-agents nested three deep',
+    'a compact sub-agent card',
     async () => {
       const m = await stackingWindow()
-      await openEverySubAgent(m)
       const cards = m.host.querySelectorAll<HTMLElement>('.subagent')
       cards[cards.length - 1]?.scrollIntoView({ block: 'center' })
       await pause()
@@ -371,7 +358,7 @@ const PROOF: Record<string, Proof> = {
   'docked, a workflow under the pointer': {
     read: ['[data-cy="workflow-head"]:hover', '.rail-item.active [data-place]'],
   },
-  'sub-agents nested three deep': { read: ['.subagent .subagent .subagent'] },
+  'a compact sub-agent card': { read: ['.subagent [data-cy="subagent-head"]'] },
   'the right-hand panel floating': { read: ['.session-drawer.fit-overlay'] },
   'turns before the last compaction, scrolled into view': { read: ['.summarised-out'] },
   'a dialog open': { read: ['.overlay-host .list-dialog'] },

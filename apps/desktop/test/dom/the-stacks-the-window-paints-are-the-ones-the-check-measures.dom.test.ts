@@ -3,25 +3,14 @@ import { page } from 'vitest/browser'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { resolveTheme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
-import DEFINED_FILE from '../../resources/themes/defined/theme.json'
+import { definedTheme as BASE } from './defined-theme.fixture'
 import {
   openAChildsWork,
-  openEverySubAgent,
   pointAtTheWorkflow,
   stackingWindow,
 } from './a-window-with-a-workflow-and-nested-agents'
 import { unmountAll } from './harness'
-import { readsAt, see, shownUnder } from './what-is-painted-under'
-
-const BASE = (() => {
-  const read = validateTheme(DEFINED_FILE, {
-    assets: new Map(),
-    builtIns: new Map(),
-    builtIn: true,
-  })
-  if (!read.ok) throw new Error(JSON.stringify(read.problems))
-  return read.theme
-})()
+import { readsAt, see } from './what-is-painted-under'
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 afterEach(async () => {
@@ -74,23 +63,5 @@ describe('the stacks the window paints', () => {
     const reading = await readsAt(part!)
     expect(reading.is).toBe('read')
     if (reading.is === 'read') expect(reading.ratio).toBeLessThan(4.5)
-  })
-
-  it('a sub-agent nested three deep stands on the outermost card’s one wash', async () => {
-    const read = wear({ shared: FLAT, tokens: { content: { 'accent-2-text': '#6b6b6b' } } })
-    expect(read.ok, 'the check accepts it').toBe(true)
-    const m = await stackingWindow()
-    await openEverySubAgent(m)
-    const cards = [...m.host.querySelectorAll<HTMLElement>('.subagent')]
-    expect(cards.length, 'three nested cards').toBeGreaterThanOrEqual(3)
-    const outer = cards[0]!
-    const deepest = cards[cards.length - 1]!
-    expect(deepest.parentElement!.closest('.subagent'), 'the last card is nested').not.toBeNull()
-    deepest.scrollIntoView({ block: 'center' })
-    const deep = await shownUnder(deepest)
-    outer.scrollIntoView({ block: 'start' })
-    const top = await shownUnder(outer)
-    const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1
-    expect(near(deep.r, top.r) && near(deep.g, top.g) && near(deep.b, top.b)).toBe(true)
   })
 })
