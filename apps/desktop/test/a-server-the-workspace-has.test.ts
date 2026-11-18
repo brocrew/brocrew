@@ -599,10 +599,17 @@ describe('524 · a server the workspace has', () => {
       // the sentence and that census are about the same act.
       expect(EXTERNAL_MCP_REACH_IS_FIXED).toContain('cannot be edited afterwards')
       expect(EXTERNAL_MCP_REACH_IS_FIXED).toContain('remove it and add it again')
-      const store = readFileSync(join(here, '../src/main/db/session-store.ts'), 'utf8')
+      // The existing store delegates MCP operations to these two private SQLite owners.
+      const store = [
+        '../src/main/db/session-store.ts',
+        '../src/main/database/sqlite/agents/mcp-servers.ts',
+        '../src/main/database/sqlite/agents/mcp-statements.ts',
+      ].map((file) => readFileSync(join(here, file), 'utf8')).join('\n')
         .replace(/\/\*[\s\S]*?\*\//g, ' ')
         .replace(/^\s*\/\/.*$/gm, ' ')
       // ⚑ **The positive control first** — without it an empty read passes the negative below.
+      expect(store).toContain('createSqliteMcpServers(db, spawnSql, now)')
+      expect(store).toContain('createSqliteMcpStatements(db)')
       expect(store).toContain('INSERT OR IGNORE INTO external_mcp_server')
       expect(store).not.toMatch(/UPDATE\s+external_mcp_server/i)
     })
