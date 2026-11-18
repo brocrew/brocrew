@@ -15,12 +15,21 @@ let database: AppDatabase
 let root: string
 let host: RuntimeHost
 const sink: RuntimeEventSink = {
-  ownerId: 'fictional-window', aPersonIsBehindIt: true, alive: true,
-  send: () => {}, sendLiveness: () => {},
+  ownerId: 'fictional-window',
+  aPersonIsBehindIt: true,
+  alive: true,
+  send: () => {},
+  sendLiveness: () => {},
 }
 const selected: ProviderConnection = {
-  id: 'claude:sign-in', provider: 'claude', name: 'Subscription', authMethod: 'sign-in',
-  credentialSource: 'provider-sign-in', baseUrl: null, enabled: true, contractVersion: 1,
+  id: 'claude:sign-in',
+  provider: 'claude',
+  name: 'Subscription',
+  authMethod: 'sign-in',
+  credentialSource: 'provider-sign-in',
+  baseUrl: null,
+  enabled: true,
+  contractVersion: 1,
 }
 afterEach(async () => {
   await host?.closeAll()
@@ -52,10 +61,16 @@ async function fixture() {
   const create = vi.fn((provider: Provider) => new FakeRuntime(provider, { sessions }))
   const connectionFor = vi.fn(async () => selected)
   const deps = {
-    ...neutralHostDeps(() => root), store, work: hostDatabase.work, workspace: hostDatabase.workspace,
-    prepareProviderHome: prepare, createRuntime: create,
-    providerHomePath: () => root, resolveCwd: () => root,
-    newSessionId, readProviderConfig: fixtureProviderConfig,
+    ...neutralHostDeps(() => root),
+    ...hostDatabase,
+    store,
+    databaseCompletions: hostDatabase.completions,
+    prepareProviderHome: prepare,
+    createRuntime: create,
+    providerHomePath: () => root,
+    resolveCwd: () => root,
+    newSessionId,
+    readProviderConfig: fixtureProviderConfig,
   }
   Reflect.set(deps, 'connectionFor', connectionFor)
   host = await RuntimeHost.create(deps)
@@ -67,23 +82,35 @@ for (const opening of ['fresh', 'resume', 'legacy resume', 'models'] as const) {
     const f = await fixture()
     let sessionId: string | undefined
     if (opening === 'resume' || opening === 'legacy resume') {
-      sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)).sessionId
+      sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink))
+        .sessionId
       await host.close(sessionId, sink)
-      if (opening === 'legacy resume') database.prepare('UPDATE provider_session SET connection_id = NULL WHERE id = ?').run(sessionId)
+      if (opening === 'legacy resume')
+        database
+          .prepare('UPDATE provider_session SET connection_id = NULL WHERE id = ?')
+          .run(sessionId)
     }
     f.prepare.mockClear()
     f.create.mockClear()
     f.connectionFor.mockClear()
     let entered!: () => void
     let finish!: (value: ProviderConnection) => void
-    const called = new Promise<void>((resolve) => { entered = resolve })
-    const lookup = new Promise<ProviderConnection>((resolve) => { finish = resolve })
-    f.connectionFor.mockImplementation(() => { entered(); return lookup })
-    const pending = opening === 'models'
-      ? host.providerModels('fern', 'claude')
-      : sessionId === undefined
-        ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
-        : host.resumeSession(sessionId, sink)
+    const called = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const lookup = new Promise<ProviderConnection>((resolve) => {
+      finish = resolve
+    })
+    f.connectionFor.mockImplementation(() => {
+      entered()
+      return lookup
+    })
+    const pending =
+      opening === 'models'
+        ? host.providerModels('fern', 'claude')
+        : sessionId === undefined
+          ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
+          : host.resumeSession(sessionId, sink)
     await called
     try {
       expect(f.prepare).not.toHaveBeenCalled()
@@ -95,32 +122,80 @@ for (const opening of ['fresh', 'resume', 'legacy resume', 'models'] as const) {
     expect(f.prepare).toHaveBeenCalled()
     expect(f.create).toHaveBeenCalled()
     expect(f.connectionFor).toHaveBeenCalledOnce()
-    if (opening === 'fresh') expect(f.store.connectionOf('fictional-session')).toBe('claude:sign-in')
-    if (sessionId !== undefined) expect(f.connectionFor).toHaveBeenCalledWith('claude', opening === 'legacy resume' ? null : 'claude:sign-in')
+    if (opening === 'fresh')
+      expect(f.store.connectionOf('fictional-session')).toBe('claude:sign-in')
+    if (sessionId !== undefined)
+      expect(f.connectionFor).toHaveBeenCalledWith(
+        'claude',
+        opening === 'legacy resume' ? null : 'claude:sign-in',
+      )
   })
 
   it(`${opening}: rejected connection lookup starts no home/provider work`, async () => {
     const f = await fixture()
     let sessionId: string | undefined
     if (opening === 'resume' || opening === 'legacy resume') {
-      sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink)).sessionId
+      sessionId = (await host.createSession({ provider: 'claude', profileId: 'fern' }, sink))
+        .sessionId
       await host.close(sessionId, sink)
-      if (opening === 'legacy resume') database.prepare('UPDATE provider_session SET connection_id = NULL WHERE id = ?').run(sessionId)
+      if (opening === 'legacy resume')
+        database
+          .prepare('UPDATE provider_session SET connection_id = NULL WHERE id = ?')
+          .run(sessionId)
     }
     f.prepare.mockClear()
     f.create.mockClear()
     const failure = new Error('fictional connection unavailable')
     f.connectionFor.mockRejectedValueOnce(failure)
     if (opening === 'models') {
-      expect(await host.providerModels('fern', 'claude')).toMatchObject({ ok: false, reason: 'refused' })
+      expect(await host.providerModels('fern', 'claude')).toMatchObject({
+        ok: false,
+        reason: 'refused',
+      })
     } else {
-      const pending = sessionId === undefined
-        ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
-        : host.resumeSession(sessionId, sink)
+      const pending =
+        sessionId === undefined
+          ? host.createSession({ provider: 'claude', profileId: 'fern' }, sink)
+          : host.resumeSession(sessionId, sink)
       await expect(pending).rejects.toBe(failure)
     }
     expect(f.prepare).not.toHaveBeenCalled()
     expect(f.create).not.toHaveBeenCalled()
-    if (opening === 'fresh') expect(database.prepare('SELECT id FROM provider_session').all()).toEqual([])
+    if (opening === 'fresh')
+      expect(database.prepare('SELECT id FROM provider_session').all()).toEqual([])
   })
 }
+
+it('models: shutdown joins an admitted connection lookup and starts no home or provider after close', async () => {
+  const f = await fixture()
+  let entered!: () => void
+  let finish!: (value: ProviderConnection) => void
+  const called = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  const lookup = new Promise<ProviderConnection>((resolve) => {
+    finish = resolve
+  })
+  f.connectionFor.mockImplementation(() => {
+    entered()
+    return lookup
+  })
+  const pending = host.providerModels('fern', 'claude')
+  await called
+  let closed = false
+  const closing = host.closeAll().then(() => {
+    closed = true
+  })
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(closed).toBe(false)
+    expect(f.prepare).not.toHaveBeenCalled()
+    expect(f.create).not.toHaveBeenCalled()
+  } finally {
+    finish(selected)
+    await closing
+  }
+  expect(await pending).toMatchObject({ ok: false, reason: 'closing' })
+  expect(f.prepare).not.toHaveBeenCalled()
+  expect(f.create).not.toHaveBeenCalled()
+})
