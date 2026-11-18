@@ -274,6 +274,7 @@ describe('deleting a conversation', () => {
     async (stage) => {
       const root = await world.open(host, 'claude', 'pm')
       const outside = stage === 'stopped' ? await world.open(host, 'claude', 'pm') : null
+      const sharedHelper = stage === 'stopped' ? aHelperOf(root, 'helper_to_share') : null
       await host.archiveConversation(root)
       const providerId = world.store.recordedOne(root)?.providerSessionId ?? ''
       const files = itsFiles(providerId)
@@ -287,10 +288,14 @@ describe('deleting a conversation', () => {
       })
       const readFiles = providerDefinitions.claude.transcripts.filesOf
       let reads = 0
-      const lookup = vi.spyOn(providerDefinitions.claude.transcripts, 'filesOf')
+      const lookup = vi
+        .spyOn(providerDefinitions.claude.transcripts, 'filesOf')
         .mockImplementation(async (home, sessions) => {
-          reads += 1
-          if (reads === (stage === 'initial' ? 1 : 2)) {
+          if (sessions.some((session) => session.sessionId === providerId)) reads += 1
+          if (
+            sessions.some((session) => session.sessionId === providerId) &&
+            reads === (stage === 'initial' ? 1 : 2)
+          ) {
             entered()
             await gate
           }
@@ -307,9 +312,12 @@ describe('deleting a conversation', () => {
         ])
         if (stage === 'initial') addedHelper = aHelperOf(root, 'helper_added_during_lookup')
         else {
+          // The existing tree policy permits outside writers on the root, but not on its helper.
+          expect(sharedHelper).not.toBeNull()
+          expect(world.store.parentOf(sharedHelper!)).toBe(root)
           world.store.append(
-            root,
-            world.store.nextOrdinal(root),
+            sharedHelper!,
+            world.store.nextOrdinal(sharedHelper!),
             { type: 'user_turn', text: 'A later shared record', relayedFrom: outside! },
             Date.now(),
           )
