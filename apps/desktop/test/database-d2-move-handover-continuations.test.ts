@@ -16,7 +16,7 @@ describe('move decisions and strict handover receipts retain publication and clo
     world = mcpRequestWorld()
     const turn = world.gate()
     world.turnWait = turn.promise
-    host = world.host()
+    host = await world.host()
     source = await world.open(host, 'source')
     target = await world.open(host, 'target')
     await host.send(source, original, world.window)

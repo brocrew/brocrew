@@ -11,7 +11,7 @@ describe('MCP preflight keeps its read, decision answer and in-flight mark in or
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
 

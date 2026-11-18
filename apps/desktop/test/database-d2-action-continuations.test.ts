@@ -14,7 +14,7 @@ describe('an action waits for its resource receipt before asking the person', ()
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     piece = world.store.rootOf(owner)!.piece
     file = join(world.work, 'fictional-action.md')

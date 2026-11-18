@@ -23,7 +23,7 @@ type Packet = {
 
 describe('reply field failures travel through the real MCP server', () => {
   let world: AServiceWorld
-  let host: ReturnType<AServiceWorld['aHost']>
+  let host: Awaited<ReturnType<AServiceWorld['aHost']>>
   let worker: string
   let piece: string
   let tool: ReturnType<typeof agentToolsFor>['tools'][number]

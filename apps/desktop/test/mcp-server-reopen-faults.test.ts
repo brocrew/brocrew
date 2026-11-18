@@ -10,7 +10,7 @@ describe('an approved MCP server survives a failed tools reopen', () => {
   let asker: string
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
   afterEach(async () => {

@@ -20,9 +20,9 @@ describe('deferred file publications join their admitted native receipt', () => 
     world = mcpRequestWorld()
     first = []
     other = []
-    host = world.host(undefined, (message) => first.push(message))
+    host = await world.host(undefined, (message) => first.push(message))
     owner = await world.open(host, 'writer')
-    world.host(undefined, (message) => other.push(message))
+    await world.host(undefined, (message) => other.push(message))
     piece = world.store.rootOf(owner)!.piece
     file = join(world.work, 'fictional-ordered-publication.md')
     writeFileSync(file, 'A fictional file whose publication waits for the native result.')

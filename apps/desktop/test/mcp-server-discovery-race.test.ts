@@ -11,7 +11,7 @@ describe('a late discovery failure describes the request’s current ending', ()
   let asker: string
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
   afterEach(async () => {

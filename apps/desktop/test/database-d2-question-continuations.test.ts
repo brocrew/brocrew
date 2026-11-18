@@ -10,7 +10,7 @@ describe('a question publishes its first row before admitting its routing row', 
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host, 'asker')
   })
 

@@ -323,7 +323,7 @@ describe('a message sent while a turn is running (077)', () => {
    * on its way to saying so. ⚑ Waits on the HANDSHAKE, never on a clock.
    */
   async function flushInFlight(
-    gated: ReturnType<typeof gatedSendHost>,
+    gated: Awaited<ReturnType<typeof gatedSendHost>>,
     text: string,
   ): Promise<string> {
     const id = await queueThenEndTurn(gated.runtime, text, gated.arm)

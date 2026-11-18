@@ -15,7 +15,7 @@ describe('a reply owns its admitted native receipt and remaining delivery throug
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     piece = give(owner, null)
     file = join(world.work, 'fictional-reply.md')

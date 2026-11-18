@@ -17,7 +17,7 @@ describe('the person decides an agent’s MCP server request', () => {
   let asker: string
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
   afterEach(async () => {
@@ -578,7 +578,7 @@ describe('the person decides an agent’s MCP server request', () => {
   it('two hosts cannot record two decisions or two servers for the same request', async () => {
     const server = await world.server()
     const id = await ask(server.url)
-    const other = world.host()
+    const other = await world.host()
     const [left, right] = await Promise.all([
       decide(id),
       executeRuntimeCommand(other, world.window, {
@@ -936,7 +936,7 @@ describe('the person decides an agent’s MCP server request', () => {
     const approval = decide(id)
     void approval.catch(() => undefined)
     await expect.poll(() => server.requests).toBe(1)
-    const other = world.host()
+    const other = await world.host()
     const added = await executeRuntimeCommand(other, world.window, {
       kind: 'registerExternalMcpServer',
       name: 'fictional-notes',
@@ -970,7 +970,7 @@ describe('the person decides an agent’s MCP server request', () => {
     // Read only committed database state, before the old host closes or hands its memory on.
     const old = host
     const closing = vi.spyOn(old, 'closeAll')
-    host = world.crashSnapshot()
+    host = await world.crashSnapshot()
     expect(closing).not.toHaveBeenCalled()
     expect(ending(id)).toMatchObject({ ending: 'approved' })
     expect(world.store.externalMcpServersFor('writer')).toHaveLength(1)

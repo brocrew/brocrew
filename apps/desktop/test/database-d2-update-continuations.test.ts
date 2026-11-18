@@ -17,7 +17,7 @@ describe('update-work publishes its committed prefix after acknowledgment, even 
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     work = world.database.work
     owner = await world.open(host)
     piece = world.store.rootOf(owner)!.piece

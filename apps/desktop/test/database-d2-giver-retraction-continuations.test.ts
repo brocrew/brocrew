@@ -19,7 +19,7 @@ describe('giver notice retractions join their telling and native prefixes separa
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     giver = await world.open(host, 'giver')
     holder = await world.open(host, 'holder')
     const root = world.store.rootOf(giver)!

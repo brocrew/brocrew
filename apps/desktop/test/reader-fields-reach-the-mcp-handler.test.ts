@@ -33,7 +33,7 @@ const cases = [
 
 describe('reader tools answer field failures through Claude MCP', () => {
   let world: AServiceWorld
-  let host: ReturnType<AServiceWorld['aHost']>
+  let host: Awaited<ReturnType<AServiceWorld['aHost']>>
   let caller: string
   let worker: string
   let resource: string

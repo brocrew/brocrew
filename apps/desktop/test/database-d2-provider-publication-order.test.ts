@@ -10,7 +10,7 @@ describe('provider rows join the same order as acknowledged work publications', 
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host, 'writer')
   })
 
@@ -176,7 +176,7 @@ describe('provider rows join the same order as acknowledged work publications', 
   })
 
   it('orders another host using the same writer behind the held frontend receipt', async () => {
-    const other = world.host()
+    const other = await world.host()
     const conversation = await world.open(other, 'other')
     const turn = await startHeldTurn(other, conversation, 'other')
     const held = holdOrdinaryReceipt()
@@ -228,7 +228,7 @@ describe('provider rows join the same order as acknowledged work publications', 
   })
 
   it('finishes an admitted provider frame before local Close records its terminal state', async () => {
-    const other = world.host(1)
+    const other = await world.host(1)
     const conversation = await world.open(other, 'other')
     const turn = await startHeldTurn(other, conversation, 'other')
     const held = holdOrdinaryReceipt()
@@ -263,7 +263,7 @@ describe('provider rows join the same order as acknowledged work publications', 
   })
 
   it('joins an already-admitted stream failure before local Close records its terminal state', async () => {
-    const other = world.host(1)
+    const other = await world.host(1)
     const conversation = await world.open(other, 'other')
     const turn = world.gate()
     const failed = world.gate()
@@ -325,7 +325,7 @@ describe('provider rows join the same order as acknowledged work publications', 
   })
 
   it('does not admit a late stream failure into the resumed life after local Close finished', async () => {
-    const other = world.host(1)
+    const other = await world.host(1)
     const conversation = await world.open(other, 'other')
     const turn = world.gate()
     const failed = world.gate()

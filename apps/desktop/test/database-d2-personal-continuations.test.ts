@@ -22,7 +22,7 @@ describe('personal work owns its queued decision, native receipt and remaining n
     world = mcpRequestWorld()
     turn = world.gate()
     world.turnWait = turn.promise
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     file = join(world.work, 'fictional-personal.md')
     writeFileSync(file, 'Fictional personal input.')

@@ -101,7 +101,7 @@ it.each(['initialization fails', 'aborted before admission', 'reader close fails
         close() {
           closing++
           if (closing === readers.length) entered.release()
-          return joins[index].promise.then(() => {
+          return joins[index]!.promise.then(() => {
             closed.push(name)
             if (mode === 'reader close fails' && name === 'windowReader')
               throw new Error('fictional reader did not exit')

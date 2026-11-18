@@ -1187,7 +1187,7 @@ describe('exporting a session', () => {
     describe('236 §1 · a file that is further on than the row', () => {
       /** The bundle for a conversation that carried on after the copy the other machine holds. */
       const secondLife = async (): Promise<{
-        away: ReturnType<typeof otherMachine>
+        away: Awaited<ReturnType<typeof otherMachine>>
         older: string
         newer: string
         entries: number

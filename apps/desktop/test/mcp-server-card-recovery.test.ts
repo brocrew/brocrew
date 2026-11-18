@@ -11,7 +11,7 @@ describe('a tools reopen waits for a complete reading of provider cards', () => 
   let asker: string
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
   afterEach(async () => {

@@ -9,7 +9,7 @@ describe('manual MCP registration keeps each request acknowledgement and publica
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
 

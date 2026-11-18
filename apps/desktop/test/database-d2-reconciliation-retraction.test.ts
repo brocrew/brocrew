@@ -15,7 +15,7 @@ describe('a failed reconciliation wake retracts at its admitted native cut', () 
     world = mcpRequestWorld()
     turn = world.gate()
     world.turnWait = turn.promise
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     await host.send(owner, 'A fictional turn already running.', world.window)
     await vi.waitFor(() => expect(world.handles.get('writer')?.status()).toBe('working'))

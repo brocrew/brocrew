@@ -13,7 +13,7 @@ describe('update-work owns its postcommit delivery through quit', () => {
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     giver = await world.open(host, 'giver')
     const root = world.store.rootOf(giver)!

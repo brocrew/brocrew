@@ -11,7 +11,7 @@ describe('an MCP decision reports only its durable ending', () => {
   let asker: string
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     asker = await world.open(host)
   })
   afterEach(async () => {
@@ -234,7 +234,7 @@ describe('an MCP decision reports only its durable ending', () => {
     const approval = decide(id)
     void approval.catch(() => undefined)
     await expect.poll(() => server.requests).toBe(1)
-    const other = world.host()
+    const other = await world.host()
     expect(await decide(id, false, other)).toEqual({
       outcome: 'taken',
       reason: 'Refused. Nothing was registered.',

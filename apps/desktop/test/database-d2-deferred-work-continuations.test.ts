@@ -16,7 +16,7 @@ describe('deferred work rows bind the writer that actually arrives', () => {
 
   beforeEach(async () => {
     world = mcpRequestWorld()
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     await host.close(owner, THE_APP_ITSELF)
     const queued: RecordHeldWordsInput['event'] = {

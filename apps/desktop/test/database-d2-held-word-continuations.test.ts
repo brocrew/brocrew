@@ -17,7 +17,7 @@ describe('held-word cancellation owns its native receipt and original stop targe
     world = mcpRequestWorld()
     turn = world.gate()
     world.turnWait = turn.promise
-    host = world.host()
+    host = await world.host()
     owner = await world.open(host)
     await host.send(owner, 'A fictional turn already under way.', world.window)
     await vi.waitFor(() => expect(world.handles.get('writer')?.status()).toBe('working'))

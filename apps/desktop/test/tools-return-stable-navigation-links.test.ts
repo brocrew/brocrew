@@ -14,7 +14,7 @@ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 
 describe('tool results carry stable navigation targets', () => {
   let world: AServiceWorld
-  let host: ReturnType<AServiceWorld['aHost']>
+  let host: Awaited<ReturnType<AServiceWorld['aHost']>>
   let caller: string
   let worker: string
   let piece: string

@@ -21,7 +21,7 @@ it(
     const directory = mkdtempSync(join(tmpdir(), 'fictional-window-workspace-'))
     const file = join(directory, 'fictional.sqlite')
     const db = openDatabase(file)
-    let host: ReturnType<typeof windowMemoryHost>['host'] | undefined
+    let host: Awaited<ReturnType<typeof windowMemoryHost>>['host'] | undefined
     try {
       applyMigrations(
         db,
@@ -55,7 +55,7 @@ it(
         if ('code' in error && error.code === 'ERR_WORKER_OUT_OF_MEMORY') oom++
         console.log('Window workspace worker error', error.name, error.message)
       })
-      const fixture = windowMemoryHost(directory, db, store, worker)
+      const fixture = await windowMemoryHost(directory, db, store, worker)
       host = fixture.host
       const { onMain } = fixture
       const sink = {
