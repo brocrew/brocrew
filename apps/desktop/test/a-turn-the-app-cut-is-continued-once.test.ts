@@ -1525,9 +1525,12 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a service’s piece taken back before its cut’s start: the start is made, the cut dropped, and the next piece goes on its own', async () => {
       const { lead, service, one } = await aServicesPieceIsCut()
-      await starts(SOON, { services: true })
+      // The before-start premise uses deferred activation; a reserved launch is correctly refused.
+      await starts(SOON, { services: true }, true, false)
+      expect(stateOf(service)).toBe('pending')
       expect(running(now, service)).toBe(false)
       expect((await callOn(lead, 'withdraw_task', { piece: one }))['outcome']).toBe('ok')
+      now.host.firstListPainted()
       await waitFor(() => typeof stateOf(service) === 'object', 'the cut to end')
       await settle()
       expect(stateOf(service)).toEqual({ ended: 'overtaken' })
