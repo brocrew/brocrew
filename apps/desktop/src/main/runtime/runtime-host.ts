@@ -22526,7 +22526,7 @@ export class RuntimeHost implements LiveHost {
       // ⛔ A caller's words go straight in to a service only while it is still on that caller's
       // piece, asked again after the gate's waits, in the tick they are handed over: else they lose
       // the race, and the queue door asks them again ({@link aCallersWordsGoNow}).
-      if (session.flushing !== null || this.aCallersWordsNoLongerGoStraightIn(sessionId, by))
+      if (session.flushing !== null || session.turnOpened || this.aCallersWordsNoLongerGoStraightIn(sessionId, by))
         throw new TurnInProgress()
       await this.handToProvider(
         session,
@@ -28077,7 +28077,8 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
   ): boolean {
-    return mode === 'as-it-finds-it' && session.handle.status() === 'idle' && !session.holdingQueue
+    return mode === 'as-it-finds-it' && session.handle.status() === 'idle' &&
+      !session.turnOpened && !session.holdingQueue
   }
 
   /**
@@ -28141,7 +28142,7 @@ export class RuntimeHost implements LiveHost {
     // The host is deliberately putting a turn on this session right now, so the queue waits its
     // place in the order the user asked for. See {@link sendInterrupting}.
     if (session.holdingQueue) return
-    if (session.handle.status() !== 'idle') return
+    if (session.handle.status() !== 'idle' || session.turnOpened) return
     // ⛔ A caller's words held for a service whose queue can't be read wait, and what is held with
     // them, but a person's own words, which go: whether those words still reach it can't be told.
     // ⛔ So does a service's next brief while services are off, until they are on.
