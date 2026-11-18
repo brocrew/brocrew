@@ -67,33 +67,33 @@ function refAt(cwd: string, id = ID): SessionRef {
 }
 
 describe('the archive’s lookup (`nativeTranscriptPath`)', () => {
-  it('🔴 finds a transcript the CLI recorded in ANOTHER folder — a symlink’s real path, a move', () => {
+  it('🔴 finds a transcript the CLI recorded in ANOTHER folder — a symlink’s real path, a move', async () => {
     const home = join(dir, 'home')
     // The cwd as given names `-work-link`; the CLI recorded the folder the link RESOLVED to.
     const recorded = plant(home, '-private-work-real')
     // ⛔ On `main`: `null`, so nothing was archived.
-    expect(nativeTranscriptPath('claude', home, refAt('/work/link'))).toBe(recorded)
+    expect(await nativeTranscriptPath('claude', home, refAt('/work/link'))).toBe(recorded)
   })
 
-  it('🔴 …and a very long one, in a folder the CLI named its own way', () => {
+  it('🔴 …and a very long one, in a folder the CLI named its own way', async () => {
     const home = join(dir, 'home')
     const cwd = `/w/${'a'.repeat(240)}`
     // Whatever the CLI named the folder, the id finds it.
     const recorded = plant(home, 'a-folder-named-another-way')
-    expect(nativeTranscriptPath('claude', home, refAt(cwd))).toBe(recorded)
+    expect(await nativeTranscriptPath('claude', home, refAt(cwd))).toBe(recorded)
   })
 
-  it('⚑ THE CONTROL — the ordinary case is unchanged: the named folder, and first', () => {
+  it('⚑ THE CONTROL — the ordinary case is unchanged: the named folder, and first', async () => {
     const home = join(dir, 'home')
-    expect(nativeTranscriptPath('claude', home, refAt('/work/here'))).toBeNull()
+    expect(await nativeTranscriptPath('claude', home, refAt('/work/here'))).toBeNull()
     const named = plant(home, claudeProjectDirName('/work/here'))
-    expect(nativeTranscriptPath('claude', home, refAt('/work/here'))).toBe(named)
+    expect(await nativeTranscriptPath('claude', home, refAt('/work/here'))).toBe(named)
     // ⚠️ Held twice: the folder named from the cwd wins, as the preflight's first lookup does.
     plant(home, '-a-folder-before-it-alphabetically')
-    expect(nativeTranscriptPath('claude', home, refAt('/work/here'))).toBe(named)
+    expect(await nativeTranscriptPath('claude', home, refAt('/work/here'))).toBe(named)
     // …and another conversation's file is never this one's: the id is what is looked for.
     const nobody = '0b8b2c1e-0000-4000-8000-000000000000'
-    expect(nativeTranscriptPath('claude', home, refAt('/work/else', nobody))).toBeNull()
+    expect(await nativeTranscriptPath('claude', home, refAt('/work/else', nobody))).toBeNull()
   })
 })
 
@@ -173,24 +173,26 @@ describe('the whole round, through the host', () => {
 
   async function buildHost(): Promise<RuntimeHost> {
     let counter = 0
-    return await RuntimeHost.create(fixtureHostDeps({
-      store,
-      discoverSessions: NO_DISCOVERY,
-      exportDirectory: () => join(dir, 'exports'),
-      nativeTranscriptPath,
-      createRuntime: (provider) => new FakeRuntime(provider),
-      prepareProviderHome: homeOf,
-      providerHomePath: homeOf,
-      resolveCwd: (sessionId, requested) => requested ?? join(dir, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (_provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'programmatic',
-        authNote: null,
-        files: [],
+    return await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        discoverSessions: NO_DISCOVERY,
+        exportDirectory: () => join(dir, 'exports'),
+        nativeTranscriptPath,
+        createRuntime: (provider) => new FakeRuntime(provider),
+        prepareProviderHome: homeOf,
+        providerHomePath: homeOf,
+        resolveCwd: (sessionId, requested) => requested ?? join(dir, 'scratch', sessionId),
+        newSessionId: () => `sess_${++counter}`,
+        readProviderConfig: (_provider, home) => ({
+          home,
+          homeEnv: 'CLAUDE_CONFIG_DIR',
+          model: 'programmatic',
+          authNote: null,
+          files: [],
+        }),
       }),
-    }))
+    )
   }
 
   /** Start a Claude conversation, let the "CLI" record it in `folder`, close it, export it. */

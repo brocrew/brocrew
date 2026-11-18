@@ -3,13 +3,20 @@ import type { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import { verifyInAWorker } from '../src/main/database/sqlite/evidence/copy-check'
 
-function worker(): { events: EventEmitter; native: Worker; terminate: ReturnType<typeof vi.fn> } {
+function worker(): {
+  events: EventEmitter
+  native: Worker
+  terminate: ReturnType<typeof vi.fn>
+  postMessage: ReturnType<typeof vi.fn>
+} {
   const events = new EventEmitter()
   const terminate = vi.fn(async () => 0)
+  const postMessage = vi.fn()
   return {
     events,
-    native: Object.assign(events, { terminate }) as unknown as Worker,
+    native: Object.assign(events, { terminate, postMessage }) as unknown as Worker,
     terminate,
+    postMessage,
   }
 }
 
@@ -36,19 +43,25 @@ it('retains the worker through stop until confirmed exit, then rejects later adm
   const verifier = verifyInAWorker(start)
   const result = verifier.verify('/owned/copy.sqlite')
   let stopped = false
-  const stopping = verifier.stop().then(() => { stopped = true })
+  const stopping = verifier.stop().then(() => {
+    stopped = true
+  })
   await Promise.resolve()
-  expect(one.terminate).toHaveBeenCalledTimes(1)
+  // Landed recovery workers stop cooperatively and stay owned until their actual exit.
+  expect(one.postMessage).toHaveBeenCalledExactlyOnceWith({ kind: 'stop' })
+  expect(one.terminate).not.toHaveBeenCalled()
   expect(stopped).toBe(false)
   one.events.emit('message', { kind: 'ok' })
   one.events.emit('exit', 1)
   expect(await result).toEqual({
-    kind: 'failed', message: 'its check was ended, as BroCrew is closing',
+    kind: 'failed',
+    message: 'its check was ended, as BroCrew is closing',
   })
   await stopping
   expect(stopped).toBe(true)
   expect(await verifier.verify('/owned/another.sqlite')).toEqual({
-    kind: 'failed', message: 'its check was not started, as BroCrew is closing',
+    kind: 'failed',
+    message: 'its check was not started, as BroCrew is closing',
   })
   expect(start).toHaveBeenCalledTimes(1)
 })

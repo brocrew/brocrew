@@ -112,7 +112,11 @@ async function startup(
   const begin = index.indexOf(
     "      let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')",
   )
-  const hostStarted = index.indexOf('      host = await createRuntimeHost(initDatabase())', begin)
+  // The factory is retained before its await; keep executing that same startup path.
+  const hostStarted = index.indexOf(
+    '      startingRuntimeHost = createRuntimeHost(initDatabase())',
+    begin,
+  )
   const end = index.indexOf('\n      registerIpc(host, localZone)', hostStarted)
   expect(hostStarted).toBeGreaterThan(begin)
   expect(end).toBeGreaterThan(hostStarted)
@@ -173,6 +177,7 @@ async function startup(
     readLocalTimeFrom: () => {},
     BrowserWindow: { getAllWindows: () => [] },
     host: null,
+    startingRuntimeHost: undefined,
     LOCAL_ZONE_MOVED_CHANNEL: '',
     themes: null,
     ThemeStore: class extends ThemeStore {
@@ -199,7 +204,7 @@ async function startup(
       databaseStarts++
       return {}
     },
-    createRuntimeHost: () => ({}),
+    createRuntimeHost: async () => ({}),
   }
   const prefixBegin = index.indexOf('try {\n  pinTheDataFolder(app')
   const prefixEnd = index.indexOf('\nnameTheAppToWindows(app)', prefixBegin)

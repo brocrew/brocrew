@@ -453,7 +453,7 @@ describe('services a person turns on and off', () => {
       return row
     }
     /** This app telling `service` a person approved its request, as the decision's door does. */
-    const itWasApproved = (host: RuntimeHost, service: string, row: unknown): boolean =>
+    const itWasApproved = (host: RuntimeHost, service: string, row: unknown): Promise<boolean> =>
       (
         host as unknown as {
           tellTheAskerItWasApproved(
@@ -461,7 +461,7 @@ describe('services a person turns on and off', () => {
             row: unknown,
             offered: readonly string[],
             granted: readonly string[] | null,
-          ): boolean
+          ): Promise<boolean>
         }
       ).tellTheAskerItWasApproved(
         { requested: { requestId: 'req_fictional' }, conversation: service },
@@ -501,7 +501,7 @@ describe('services a person turns on and off', () => {
       const { host, service, releaseTheTurn } = await aServiceWithWorkQueued()
       host.setServicesOn(false)
       const lives = world.handles.length
-      expect(itWasApproved(host, service, anApprovedServer(['browser-driver']))).toBe(true)
+      expect(await itWasApproved(host, service, anApprovedServer(['browser-driver']))).toBe(true)
       // The reopen waits for its turn, then this app stops and starts it with the new tools.
       releaseTheTurn()
       await vi.waitFor(() => {
@@ -516,7 +516,7 @@ describe('services a person turns on and off', () => {
       const { after, service } = await aStoppedServiceWhileOff()
       const approval = anApprovedServer(['writer'])
       // Approved for another agent: this one is only told.
-      expect(itWasApproved(after, service, approval)).toBe(true)
+      expect(await itWasApproved(after, service, approval)).toBe(true)
       // Refused: told the same way.
       ;(
         after as unknown as { tellTheAsker(conversation: string, text: string): boolean }
@@ -532,7 +532,7 @@ describe('services a person turns on and off', () => {
 
     it('starts no stopped service while off when a person approves a server for it: there is no reopen', async () => {
       const { after, service } = await aStoppedServiceWhileOff()
-      expect(itWasApproved(after, service, anApprovedServer(['browser-driver']))).toBe(true)
+      expect(await itWasApproved(after, service, anApprovedServer(['browser-driver']))).toBe(true)
       await new Promise((settled) => setTimeout(settled, 150))
       expect(toldOfTheRequest(service)).toBe(false)
     })
