@@ -28,6 +28,7 @@ class FakeChild extends EventEmitter {
 describe('native setup completion reaches existing runtime readiness notifications', () => {
   let folder: string, host: RuntimeHost, service: ClaudeSetupService, child: FakeChild
   let stopBridge: () => Promise<void>
+  let setupCompletion: Promise<void> | undefined
   let revision: number, signedIn: boolean, installed: boolean
   let holdNext: Promise<void> | null
   let releaseHeld: (() => void) | null
@@ -50,6 +51,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
     installed = true
     holdNext = null
     releaseHeld = null
+    setupCompletion = undefined
     listed.length = 0
     moved.mockClear()
     kept.mockClear()
@@ -131,7 +133,7 @@ describe('native setup completion reaches existing runtime readiness notificatio
       },
       { claude: service },
       () => false,
-      (provider) => host.providerSetupCompleted(provider),
+      (provider) => (setupCompletion = host.providerSetupCompleted(provider)),
     )
   })
   afterEach(async () => {
@@ -159,6 +161,8 @@ describe('native setup completion reaches existing runtime readiness notificatio
     expect(await ids('cedar', 'claude')).toEqual(old)
     expect(moved).not.toHaveBeenCalled()
     child.emit('close', 0)
+    expect(setupCompletion).toBeDefined()
+    await setupCompletion
     expect(moved.mock.calls.map(([event]) => event)).toEqual([
       { what: 'usage', provider: 'claude' },
       { what: 'login', provider: 'claude' },
@@ -181,6 +185,8 @@ describe('native setup completion reaches existing runtime readiness notificatio
     expect(moved).not.toHaveBeenCalled()
     signedIn = true
     child.emit('close', 0)
+    expect(setupCompletion).toBeDefined()
+    await setupCompletion
     expect(moved).toHaveBeenCalledWith({ what: 'login', provider: 'claude' })
     expect(check).toHaveBeenCalledTimes(1)
     expect(await host.checkProviderAuth('claude', 'cedar')).toMatchObject({ state: 'usable' })
@@ -193,6 +199,8 @@ describe('native setup completion reaches existing runtime readiness notificatio
     service.install()
     installed = true
     child.emit('close', 0)
+    expect(setupCompletion).toBeDefined()
+    await setupCompletion
     expect(moved).toHaveBeenCalledWith({ what: 'login', provider: 'claude' })
     expect(await host.checkProviderAuth('claude', 'cedar')).toMatchObject({ state: 'absent' })
     expect(service.state().phase).toBe('installed')
@@ -225,6 +233,8 @@ describe('native setup completion reaches existing runtime readiness notificatio
     service.signIn()
     revision = 1
     child.emit('close', 0)
+    expect(setupCompletion).toBeDefined()
+    await setupCompletion
     const after = host.providerModels('cedar', 'claude')
     release()
     const old = await before,
