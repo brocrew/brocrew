@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -170,6 +171,8 @@ async function withHistoryPage(
   try {
     applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
     const store = createSessionStore(db)
+    const now = Date.now
+    const workspace = sqliteWorkspaceBooksForFixture(db, directory, store, now)
     store.create({
       id: 's',
       provider,
@@ -181,16 +184,20 @@ async function withHistoryPage(
     store.append('s', 1, { type: 'user_turn', text: 'Earlier' }, 1001)
     store.append('s', 2, { type: 'user_turn', text: 'This page' }, 1002)
     store.append('s', 3, { type: 'assistant_message', text: 'Answer' }, 1003)
-    host = await RuntimeHost.create(fixtureHostDeps({
-      store,
-      ...neutralHostDeps(() => directory),
-      createRuntime: () => new FakeRuntime(provider),
-      resolveCwd: () => directory,
-      prepareProviderHome: () => directory,
-      providerHomePath: () => directory,
-      newSessionId: () => 'fictional-new',
-      readProviderConfig: fixtureProviderConfig,
-    }))
+    host = await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        workspace,
+        now,
+        ...neutralHostDeps(() => directory),
+        createRuntime: () => new FakeRuntime(provider),
+        resolveCwd: () => directory,
+        prepareProviderHome: () => directory,
+        providerHomePath: () => directory,
+        newSessionId: () => 'fictional-new',
+        readProviderConfig: fixtureProviderConfig,
+      }),
+    )
     const before = db
       .prepare('SELECT ordinal, payload FROM events WHERE session_id = ? ORDER BY ordinal')
       .all('s')

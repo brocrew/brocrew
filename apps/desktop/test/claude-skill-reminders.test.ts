@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,6 +24,8 @@ for (const provider of ['claude', 'codex'] as const) {
     const db = openDatabase(join(root, 'records.sqlite'))
     applyMigrations(db, join(import.meta.dirname, '../src/main/db/migrations'))
     const store = createSessionStore(db)
+    const now = Date.now
+    const workspace = sqliteWorkspaceBooksForFixture(db, root, store, now)
     const sent: string[] = []
     const sessions = new FakeProviderSessions()
     let handle: SessionHandle | undefined
@@ -55,35 +58,39 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
     }
     const reminder = 'fictional-guide — Read a fictional guide.'
-    const host = await RuntimeHost.create(fixtureHostDeps({
-      store,
-      createRuntime: (kind) => new ObservedRuntime(kind, { sessions }),
-      newSessionId: () => `fictional-session-${++serial}`,
-      prepareProviderHome: (kind, profile) => {
-        const home = join(root, profile, kind)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (kind, profile) => join(root, profile, kind),
-      sharedSkillsRoot: async () => join(root, 'shared'),
-      prepareBuiltInSkills: async () => ({
-        context: { root: join(root, 'skills'), skills: [] },
-        reminder,
-        version: 'fictional-v1',
-        isCurrent: () => true,
+    const host = await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        workspace,
+        now,
+        createRuntime: (kind) => new ObservedRuntime(kind, { sessions }),
+        newSessionId: () => `fictional-session-${++serial}`,
+        prepareProviderHome: (kind, profile) => {
+          const home = join(root, profile, kind)
+          mkdirSync(home, { recursive: true })
+          return home
+        },
+        providerHomePath: (kind, profile) => join(root, profile, kind),
+        sharedSkillsRoot: async () => join(root, 'shared'),
+        prepareBuiltInSkills: async () => ({
+          context: { root: join(root, 'skills'), skills: [] },
+          reminder,
+          version: 'fictional-v1',
+          isCurrent: () => true,
+        }),
+        readProviderConfig: (_kind, home) => ({
+          home,
+          homeEnv: 'CODEX_HOME',
+          model: 'fictional-model',
+          authNote: null,
+          files: [],
+        }),
+        resolveCwd: (_id, requested) => requested ?? root,
+        exportDirectory: () => join(root, 'exports'),
+        discoverSessions: NO_DISCOVERY,
+        nativeTranscriptPath: () => null,
       }),
-      readProviderConfig: (_kind, home) => ({
-        home,
-        homeEnv: 'CODEX_HOME',
-        model: 'fictional-model',
-        authNote: null,
-        files: [],
-      }),
-      resolveCwd: (_id, requested) => requested ?? root,
-      exportDirectory: () => join(root, 'exports'),
-      discoverSessions: NO_DISCOVERY,
-      nativeTranscriptPath: () => null,
-    }))
+    )
     try {
       const { sessionId } = await host.createSession(
         { provider, profileId: 'fictional-reader', cwd: root, approvalMode: 'auto' },

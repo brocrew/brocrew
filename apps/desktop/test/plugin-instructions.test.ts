@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -224,6 +225,8 @@ for (const provider of ['claude', 'codex'] as const) {
     const db = openDatabase(join(root, 'state.sqlite'))
     applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
     const store = createSessionStore(db)
+    const now = () => Date.now()
+    const workspace = sqliteWorkspaceBooksForFixture(db, root, store, now)
     let entries: PluginInstructionEntry[] = [AVAILABLE]
     let serial = 0
     const controller: PluginInstructionSource = { instructionCatalogue: () => entries }
@@ -255,45 +258,48 @@ for (const provider of ['claude', 'codex'] as const) {
       sendLiveness() {},
       send() {},
     }
-    const host = await RuntimeHost.create(fixtureHostDeps({
-      store,
-      newSessionId: () => `sess_fictional_${++serial}`,
-      now: () => Date.now(),
-      plugins: controller,
-      ...neutralHostDeps(() => root),
-      resolveCwd: (_session, requested) => requested ?? root,
-      createRuntime: (kind: Provider) => new ObservedRuntime(kind, { sessions }),
-      prepareProviderHome: (kind, profile) => {
-        const home = join(root, profile ?? 'fictional-writer', kind)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (kind) => join(root, kind),
-      readProviderConfig: (_kind, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
+    const host = await RuntimeHost.create(
+      fixtureHostDeps({
+        store,
+        workspace,
+        newSessionId: () => `sess_fictional_${++serial}`,
+        now,
+        plugins: controller,
+        ...neutralHostDeps(() => root),
+        resolveCwd: (_session, requested) => requested ?? root,
+        createRuntime: (kind: Provider) => new ObservedRuntime(kind, { sessions }),
+        prepareProviderHome: (kind, profile) => {
+          const home = join(root, profile ?? 'fictional-writer', kind)
+          mkdirSync(home, { recursive: true })
+          return home
+        },
+        providerHomePath: (kind) => join(root, kind),
+        readProviderConfig: (_kind, home) => ({
+          home,
+          homeEnv: 'CLAUDE_CONFIG_DIR',
+          model: 'm',
+          authNote: null,
+          files: [],
+        }),
+        readInstructions: (kind, cwd, home, ctx) => {
+          const own = thisConversationSpans(ctx)
+          launches.push(own.text)
+          const read = readSessionInstructions({
+            provider: kind,
+            identity: ctx,
+            cwd,
+            providerHome: home,
+            thisConversation: own,
+          })
+          return {
+            ...read,
+            systemHint: read.systemHint ?? undefined,
+            firstTurnLead: read.firstTurnLead ?? undefined,
+            context: ctx,
+          }
+        },
       }),
-      readInstructions: (kind, cwd, home, ctx) => {
-        const own = thisConversationSpans(ctx)
-        launches.push(own.text)
-        const read = readSessionInstructions({
-          provider: kind,
-          identity: ctx,
-          cwd,
-          providerHome: home,
-          thisConversation: own,
-        })
-        return {
-          ...read,
-          systemHint: read.systemHint ?? undefined,
-          firstTurnLead: read.firstTurnLead ?? undefined,
-          context: ctx,
-        }
-      },
-    }))
+    )
     cleanups.push(async () => {
       await host.closeAll()
       db.close()

@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureHostDeps } from './lib/host-fixture'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -42,6 +43,8 @@ async function fixture(
   })
   applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
   const store = createSessionStore(db)
+  const now = Date.now
+  const workspace = sqliteWorkspaceBooksForFixture(db, root, store, now)
   const route = {
     pluginId: 'fern',
     name: 'plugin-fern',
@@ -189,63 +192,67 @@ async function fixture(
     sendLiveness() {},
   }
   const lookedUp: SessionRef[] = []
-  const host = await RuntimeHost.create(fixtureHostDeps({
-    store,
-    discoverSessions: NO_DISCOVERY,
-    nativeTranscriptPath: (_provider, _home, ref) => {
-      lookedUp.push(ref)
-      return null
-    },
-    exportDirectory: () => join(root, 'exports'),
-    createRuntime: () => raw,
-    prepareProviderHome: () => {
-      const home = join(root, 'home')
-      mkdirSync(home, { recursive: true })
-      return home
-    },
-    providerHomePath: () => join(root, 'home'),
-    resolveCwd: (_id, requested) => requested ?? root,
-    newSessionId: () => 'sess_fixture_handoff',
-    readProviderConfig: (_provider, home) => ({
-      home,
-      homeEnv: 'CODEX_HOME',
-      model: 'fictional-model',
-      authNote: null,
-      files: [],
-    }),
-    readInstructions: () => ({
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: '',
-        recallsReported: false,
-        writesReported: true,
-        composed: null,
+  const host = await RuntimeHost.create(
+    fixtureHostDeps({
+      store,
+      workspace,
+      now,
+      discoverSessions: NO_DISCOVERY,
+      nativeTranscriptPath: (_provider, _home, ref) => {
+        lookedUp.push(ref)
+        return null
       },
-      systemHint: undefined,
-      firstTurnLead: 'FICTIONAL NONEMPTY FIRST TURN LEAD',
+      exportDirectory: () => join(root, 'exports'),
+      createRuntime: () => raw,
+      prepareProviderHome: () => {
+        const home = join(root, 'home')
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      providerHomePath: () => join(root, 'home'),
+      resolveCwd: (_id, requested) => requested ?? root,
+      newSessionId: () => 'sess_fixture_handoff',
+      readProviderConfig: (_provider, home) => ({
+        home,
+        homeEnv: 'CODEX_HOME',
+        model: 'fictional-model',
+        authNote: null,
+        files: [],
+      }),
+      readInstructions: () => ({
+        instructions: {
+          injected: [],
+          agentMemory: [],
+          provider: [],
+          refused: [],
+          note: '',
+          recallsReported: false,
+          writesReported: true,
+          composed: null,
+        },
+        systemHint: undefined,
+        firstTurnLead: 'FICTIONAL NONEMPTY FIRST TURN LEAD',
+      }),
+      pluginAttachments: managed
+        ? {
+            agent: () => ({
+              read: async () => {
+                if (holdLaterRead && ++reads >= 3) {
+                  noticeRead()
+                  await heldRead
+                }
+                return {
+                  revision: ready ? 'ready' : 'starting',
+                  servers: ready ? [route, chrome] : [route],
+                  plugins: { pending: ready ? [] : ['chrome'], none: [], unknown: false },
+                }
+              },
+              close: async () => {},
+            }),
+          }
+        : undefined,
     }),
-    pluginAttachments: managed
-      ? {
-          agent: () => ({
-            read: async () => {
-              if (holdLaterRead && ++reads >= 3) {
-                noticeRead()
-                await heldRead
-              }
-              return {
-                revision: ready ? 'ready' : 'starting',
-                servers: ready ? [route, chrome] : [route],
-                plugins: { pending: ready ? [] : ['chrome'], none: [], unknown: false },
-              }
-            },
-            close: async () => {},
-          }),
-        }
-      : undefined,
-  }))
+  )
   closes.push(() => host.closeAll())
   const created = await host.createSession(
     { provider: 'codex', cwd: root, model: 'fictional-model' },

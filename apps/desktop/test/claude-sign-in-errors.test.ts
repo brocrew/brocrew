@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -207,24 +208,30 @@ describe('core-supplied retry endings across old and current recordings', () => 
         join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'),
       )
       const store = createSessionStore(db)
-      const host = await RuntimeHost.create(fixtureHostDeps({
-        store,
-        createRuntime: () => new FakeRuntime('claude'),
-        discoverSessions: NO_DISCOVERY,
-        resolveCwd: () => directory,
-        prepareProviderHome: () => directory,
-        providerHomePath: () => directory,
-        nativeTranscriptPath: () => null,
-        exportDirectory: () => directory,
-        newSessionId: () => 'caption-fixture-unused',
-        readProviderConfig: () => ({
-          home: directory,
-          homeEnv: 'CLAUDE_CONFIG_DIR',
-          model: 'fictional',
-          authNote: null,
-          files: [],
+      const now = Date.now
+      const workspace = sqliteWorkspaceBooksForFixture(db, directory, store, now)
+      const host = await RuntimeHost.create(
+        fixtureHostDeps({
+          store,
+          workspace,
+          now,
+          createRuntime: () => new FakeRuntime('claude'),
+          discoverSessions: NO_DISCOVERY,
+          resolveCwd: () => directory,
+          prepareProviderHome: () => directory,
+          providerHomePath: () => directory,
+          nativeTranscriptPath: () => null,
+          exportDirectory: () => directory,
+          newSessionId: () => 'caption-fixture-unused',
+          readProviderConfig: () => ({
+            home: directory,
+            homeEnv: 'CLAUDE_CONFIG_DIR',
+            model: 'fictional',
+            authNote: null,
+            files: [],
+          }),
         }),
-      }))
+      )
       const captions = {
         recovered: 'Fern connected again.',
         stopped: 'Fern stopped reconnecting.',
