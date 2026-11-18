@@ -43266,36 +43266,39 @@ export class RuntimeHost implements LiveHost {
     // that *"every `if (!sink.alive) return` in this class takes the branch it already takes for a
     // window that has gone"*, which is true of every line that DELIVERS TO A SURFACE and was never
     // true of that one.
-    if (session.sink.alive) {
-      const ancestry = session.workAncestry.delivery(wire, workAncestry)
-      this.emit(session, {
-        sessionId: session.id,
-        ordinal,
-        at,
-        event: wire,
-        ...(ancestry === undefined
-          ? {}
-          : { workAncestry: { ...ancestry, after: session.workAncestryAfter } }),
-      })
-      // ⚑ The level a receipt or a provider's level changed, after the row that changed it; never
-      // with a note, which only a turn's end writes.
-      if (listing !== null) this.emit(session, listing)
-      for (const row of reset) this.emit(session, row)
-      if (note !== null) this.emit(session, note)
-      // The provider reports its model/effort asynchronously, and can REROUTE mid-session. Liveness
-      // only publishes on a state change, so without this the panel would keep showing the model the
-      // session started with (081).
-      this.publishAgentInfoIfChanged(session)
-      // 🔴 **The routing row goes out here, AFTER the request it names** (394, and `320`'s
-      // ordering). It was RECORDED above this gate — see {@link routeRequest} — because it is a
-      // ledger write, and a ledger write that only happened while a window was open would punch a
-      // hole in the ledger of every unattended child. ⛔ Sending it from up there would put ordinal
-      // `N+1` on the wire before `N`, which is the disorder `320` measured and closed.
-      if (routed !== null) this.emit(session, routed)
+    try {
+      if (session.sink.alive) {
+        const ancestry = session.workAncestry.delivery(wire, workAncestry)
+        this.emit(session, {
+          sessionId: session.id,
+          ordinal,
+          at,
+          event: wire,
+          ...(ancestry === undefined
+            ? {}
+            : { workAncestry: { ...ancestry, after: session.workAncestryAfter } }),
+        })
+        // ⚑ The level a receipt or a provider's level changed, after the row that changed it; never
+        // with a note, which only a turn's end writes.
+        if (listing !== null) this.emit(session, listing)
+        for (const row of reset) this.emit(session, row)
+        if (note !== null) this.emit(session, note)
+        // The provider reports its model/effort asynchronously, and can REROUTE mid-session. Liveness
+        // only publishes on a state change, so without this the panel would keep showing the model the
+        // session started with (081).
+        this.publishAgentInfoIfChanged(session)
+        // 🔴 **The routing row goes out here, AFTER the request it names** (394, and `320`'s
+        // ordering). It was RECORDED above this gate — see {@link routeRequest} — because it is a
+        // ledger write, and a ledger write that only happened while a window was open would punch a
+        // hole in the ledger of every unattended child. ⛔ Sending it from up there would put ordinal
+        // `N+1` on the wire before `N`, which is the disorder `320` measured and closed.
+        if (routed !== null) this.emit(session, routed)
+      }
+    } finally {
+      // Reconcile after attempting this frame, even when its surface throws.
+      if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
+        keepGoing(() => this.reconcileWork(new Set([session.id])), undefined)
     }
-    // Reconciliation can publish higher ordinals; this frame must reach its window first.
-    if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
-      keepGoing(() => this.reconcileWork(new Set([session.id])), undefined)
     for (const error of failures.splice(0)) this.showWriteFailure(session, error)
     // A queued message goes when the turn it was waiting behind ends (077).
     //

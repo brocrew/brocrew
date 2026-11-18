@@ -352,7 +352,13 @@ describe('638 · a change to a conversation’s work announces itself', () => {
           throw cause
         })
         try {
-          expect(() => internals.deliver(session, { type: 'status', state: 'idle' })).toThrow(cause)
+          let failure: unknown
+          try {
+            internals.deliver(session, { type: 'status', state: 'idle' })
+          } catch (error) {
+            failure = error
+          }
+          expect(failure).toBe(cause)
           expect(surface).toHaveBeenCalledOnce()
           expect(reconciliation).toHaveBeenCalledExactlyOnceWith(new Set([id]))
           expect(order).toEqual(['surface failure', 'reconciliation'])
