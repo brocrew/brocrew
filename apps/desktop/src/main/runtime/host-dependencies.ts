@@ -91,7 +91,10 @@ export interface RuntimeHostDeps {
   /** The adapter for a provider, already wired with its auth seam. */
   createRuntime(provider: Provider): AgentRuntime
   /** Resolve metadata before home/provider work; absence preserves legacy test/runtime wiring. */
-  connectionFor?(provider: Provider, recordedConnection?: string | null): ProviderConnection
+  connectionFor?(
+    provider: Provider,
+    recordedConnection?: string | null,
+  ): ProviderConnection | Promise<ProviderConnection>
   listConnections?(): readonly ProviderConnection[]
   prepareProviderLaunch?(
     provider: Provider,

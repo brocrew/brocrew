@@ -8,11 +8,11 @@ type ConnectionInputs = Pick<
 >
 
 /** Resolve the same fresh or recorded route before any provider/home work. */
-export function connectionForLaunch(
+export async function connectionForLaunch(
   deps: Pick<RuntimeHostDeps, 'connectionFor' | 'store'>,
   provider: Provider,
   sessionId?: string,
-): ProviderConnection | undefined {
+): Promise<ProviderConnection | undefined> {
   return sessionId === undefined
     ? deps.connectionFor?.(provider)
     : deps.connectionFor?.(provider, deps.store.connectionOf(sessionId))

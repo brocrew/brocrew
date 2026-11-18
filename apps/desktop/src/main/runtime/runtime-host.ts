@@ -20615,7 +20615,11 @@ export class RuntimeHost implements LiveHost {
     // ⚑ **A folder a person or the spawn rails named, else the durable workspace** — `resolveCwd`'s
     // blank branch, which is where every conversation that asked for none runs.
     const cwd = this.deps.resolveCwd(id, input.cwd)
-    const connection = connectionForLaunch(this.deps, input.provider, recorded ? id : undefined)
+    const connection = await this.ownWorkCommand(() =>
+      connectionForLaunch(this.deps, input.provider, recorded ? id : undefined),
+    )
+    if (slot.launch.signal.aborted || this.whyNotOurs(slot) !== null)
+      throw new SessionUnavailable('lost-its-place', `session ${id} lost its place`)
     const {
       home: providerHome,
       loginRenewed,
@@ -37962,7 +37966,7 @@ export class RuntimeHost implements LiveHost {
     let preparedRuntime: AgentRuntime | undefined
     let connection: ProviderConnection | undefined
     try {
-      connection = connectionForLaunch(this.deps, provider)
+      connection = await this.ownWorkCommand(() => connectionForLaunch(this.deps, provider))
       const preparation = this.launches.open(`${provider} model home preparation`)
       try {
         if (this.deps.beforeProviderLaunch) await this.deps.beforeProviderLaunch()
@@ -39052,7 +39056,11 @@ export class RuntimeHost implements LiveHost {
     // ⚑ `592` recorded that move deliberately: see `test/session-profile.test.ts`'s *"the path for
     // an omitted profile moved, and only because the SLUG did"*.
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
-    const connection = connectionForLaunch(this.deps, row.provider, sessionId)
+    const connection = await this.ownWorkCommand(() =>
+      connectionForLaunch(this.deps, row.provider, sessionId),
+    )
+    if (slot.launch.signal.aborted || this.whyNotOurs(slot) !== null)
+      throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
     const {
       home: providerHome,
       loginRenewed,

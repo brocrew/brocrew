@@ -896,7 +896,11 @@ async function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
       connectionFor: (provider, connectionId) => {
         const connections = providerModules[provider].connections
         if (!connections) throw new Error('Provider connection services were not bound')
-        return connections.resolve(connectionId)
+        return databaseModule.workspace.connections.resolve({
+          provider,
+          connectionId,
+          keySaved: apiKeys.status(provider).set,
+        })
       },
       listConnections: () =>
         Object.values(providerModules).flatMap((module) => module.connections?.list() ?? []),
