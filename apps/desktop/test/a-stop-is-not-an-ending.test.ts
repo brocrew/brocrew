@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -40,6 +41,7 @@ describe('D-017 · a stop is not an ending', () => {
     let root: string
     let db: AppDatabase
     let store: SessionStore
+    let workspace: ReturnType<typeof sqliteWorkspaceBooksForFixture>
     let host: RuntimeHost
     let hosts: RuntimeHost[]
     let issued: FakeProviderSessions
@@ -51,6 +53,7 @@ describe('D-017 · a stop is not an ending', () => {
     const buildHost = async (): Promise<RuntimeHost> => {
       const built = await RuntimeHost.create(fixtureHostDeps({
         store,
+        workspace,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
         prepareProviderHome: (provider: Provider, profileId?: string) => {
@@ -75,6 +78,7 @@ describe('D-017 · a stop is not an ending', () => {
       applyMigrations(db, migrationsFolder)
       clock = 9_000_000
       store = createSessionStore(db, tick)
+      workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
       counter = 0
       hosts = []
       issued = new FakeProviderSessions()
@@ -145,6 +149,7 @@ describe('D-017 · a stop is not an ending', () => {
 
       // ⚑ Generation 1: a fresh store object and a fresh host, over the SAME db file.
       store = createSessionStore(db, tick)
+      workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
       host = await buildHost()
       await host.resumeSession(child, window)
       // 🔴 **The premise `resumeSession`'s own write makes true**: a SECOND `launched` row, one per
@@ -175,6 +180,7 @@ describe('D-017 · a stop is not an ending', () => {
 
       // ⚑ Generation 2: a THIRD store object, so the read below is off the ledger alone.
       store = createSessionStore(db, tick)
+      workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
       host = await buildHost()
       expect(ledgerEvents(child, 'launched')).toHaveLength(2)
       // 🔴 **The assertion this test is about**: generation 1's own question outlives generation 1's
@@ -188,6 +194,7 @@ describe('D-017 · a stop is not an ending', () => {
     let root: string
     let db: AppDatabase
     let store: SessionStore
+    let workspace: ReturnType<typeof sqliteWorkspaceBooksForFixture>
     let host: RuntimeHost
     let issued: FakeProviderSessions
     let counter: number
@@ -198,6 +205,7 @@ describe('D-017 · a stop is not an ending', () => {
     const buildHost = async (): Promise<RuntimeHost> =>
       await RuntimeHost.create(fixtureHostDeps({
         store,
+        workspace,
         ...neutralHostDeps(() => userData),
         createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
         prepareProviderHome: (provider: Provider, profileId?: string) => {
@@ -219,6 +227,7 @@ describe('D-017 · a stop is not an ending', () => {
       applyMigrations(db, migrationsFolder)
       clock = 9_500_000
       store = createSessionStore(db, tick)
+      workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
       counter = 0
       issued = new FakeProviderSessions()
       host = await buildHost()

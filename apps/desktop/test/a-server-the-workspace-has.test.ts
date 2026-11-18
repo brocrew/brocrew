@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps, fixtureHostDeps } from './lib/host-fixture'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -176,6 +177,7 @@ describe('524 · a server the workspace has', () => {
   let work: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let launches: Launched[]
@@ -191,12 +193,14 @@ describe('524 · a server the workspace has', () => {
     applyMigrations(db, migrationsFolder)
     clock = 6_000_000
     store = createSessionStore(db, tick)
+    workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     launches = []
     sessions = new FakeProviderSessions()
     const seen: InstructionContext[] = []
     host = await RuntimeHost.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new WatchingRuntime(provider, launches, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),

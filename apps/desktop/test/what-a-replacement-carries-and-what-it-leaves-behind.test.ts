@@ -1,3 +1,4 @@
+import { sqliteWorkspaceBooksForFixture } from './lib/workspace-fixture'
 import { fixtureHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -36,6 +37,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore
+  let workspace: ReturnType<typeof sqliteWorkspaceBooksForFixture>
   let host: RuntimeHost
   let hosts: RuntimeHost[]
   let issued: FakeProviderSessions
@@ -47,6 +49,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
   const buildHost = async (Host: Pick<typeof ProductRuntimeHost, 'create'> = RuntimeHost): Promise<RuntimeHost> => {
     const built = await Host.create(fixtureHostDeps({
       store,
+      workspace,
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -67,6 +70,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
     applyMigrations(db, migrationsFolder)
     clock = 7_100_000
     store = createSessionStore(db, tick)
+    workspace = sqliteWorkspaceBooksForFixture(db, userData, store, tick)
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()
