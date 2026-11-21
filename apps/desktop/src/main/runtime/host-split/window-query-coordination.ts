@@ -1,12 +1,10 @@
 import { WindowReadUnavailable } from '../../db/window-read-protocol'
 
 /**
- * Why the worker did not serve a window read: every caller permit was held; the writer moved under
- * both tries, or could not be sampled; the worker's read failed; the worker is gone; or it needs
- * a restart. The failed read is reported to its caller.
+ * Why the worker did not serve a window read: the writer moved under both tries, or could not be
+ * sampled; the worker's read failed; the worker is gone; or it needs a restart. The failed read is reported to its caller.
  */
 type WindowReadMiss =
-  | 'callers-full'
   | 'writer-moved'
   | 'writer-unsampled'
   | 'worker-read-failed'

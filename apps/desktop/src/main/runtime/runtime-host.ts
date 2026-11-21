@@ -1821,6 +1821,10 @@ export class RuntimeHost implements LiveHost {
   /** Live hosts share the supplied writer's identity, independent of the scoped window view. */
   private readonly ledgerIdentity: object
   private windowReadCallers = 0
+  private readonly windowReadWaiters: Array<{
+    resolve: () => void
+    reject: (error: WindowReadUnavailable) => void
+  }> = []
   /**
    * True while a window answer is composed from a worker snapshot a writer overtook: its facts are
    * older than the current versions, so nothing kept at those versions is read or written, and what
@@ -9731,6 +9735,24 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
+  private async withWindowReadSlot<T>(read: () => Promise<T>): Promise<T> {
+    if (this.launches.closed) throw new WindowReadUnavailable()
+    if (this.windowReadCallers >= WINDOW_READ_BOUNDS.callers) {
+      await new Promise<void>((resolve, reject) => this.windowReadWaiters.push({ resolve, reject }))
+    } else {
+      this.windowReadCallers++
+    }
+    try {
+      if (this.launches.closed) throw new WindowReadUnavailable()
+      return await read()
+    } finally {
+      // Hand over the slot before a new caller can take it.
+      const next = this.windowReadWaiters.shift()
+      if (next === undefined) this.windowReadCallers--
+      else next.resolve()
+    }
+  }
+
   /** Compose a window answer only after its canonical routing snapshot was read off main. */
   async readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
@@ -9753,14 +9775,7 @@ export class RuntimeHost implements LiveHost {
         if (refresh) this.listingKept = undefined
       }
     }
-    if (this.windowReadCallers >= WINDOW_READ_BOUNDS.callers)
-      return this.freshWindowQuery({ kind }, compose, undefined, true)
-    this.windowReadCallers++
-    try {
-      return await this.freshWindowQuery({ kind }, compose)
-    } finally {
-      this.windowReadCallers--
-    }
+    return this.withWindowReadSlot(() => this.freshWindowQuery({ kind }, compose))
   }
 
   private sampleWindowWriter(query: WindowReadQuery): WindowWriterStamp | null {
@@ -9781,13 +9796,12 @@ export class RuntimeHost implements LiveHost {
     query: WindowReadQuery,
     compose: (result: WindowReadResult, floor?: ListingReadFloor, refresh?: boolean) => T,
     signal?: AbortSignal,
-    joinOnly = false,
   ): Promise<T> {
     const reader = this.deps.windowReader
     if (reader === undefined) throw new WindowReadMissed('worker-gone')
     // Set when an attempt's reused folds were overtaken by a rewrite; Work and Files then read cold.
     let rewriteSeen = false
-    for (let attempt = 0; attempt < (joinOnly ? 1 : 2); attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       if (this.launches.closed) throw new WindowReadUnavailable()
       if (signal?.aborted === true) throw new WindowReadUnavailable()
       const before = this.sampleWindowWriter(query)
@@ -9874,7 +9888,6 @@ export class RuntimeHost implements LiveHost {
               ? 'windowListingPending'
               : 'windowRoutesPending'
         let shared = this[key]
-        if (shared === undefined && joinOnly) throw new WindowReadMissed('callers-full')
         if (shared === undefined) {
           const floor =
             query.kind === 'listing'
@@ -9965,10 +9978,7 @@ export class RuntimeHost implements LiveHost {
       // so the next read asks again; a refused publication would ask again at once. Leads alone
       // stay refused: a thread reopened from them must not miss a row, and reopens without them.
       if (rewritten) rewriteSeen = true
-      if (
-        current ||
-        (query.kind !== 'leads' && oneWriter && !rewritten && attempt === (joinOnly ? 0 : 1))
-      ) {
+      if (current || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
         if (query.kind === 'incidents') {
@@ -11401,22 +11411,15 @@ export class RuntimeHost implements LiveHost {
   ): Promise<T> {
     if (this.launches.closed) throw new WindowReadUnavailable()
     if (this.deps.windowReader === undefined) return onMain()
-    if (
-      this.windowReadCallers >= WINDOW_READ_BOUNDS.callers ||
-      this.windowIncidentsPending !== undefined
-    )
-      throw new WindowReadUnavailable('busy')
-    this.windowReadCallers++
-    try {
-      return await this.freshWindowQuery({ kind: 'incidents' }, (result) => {
+    return this.withWindowReadSlot(() => {
+      if (this.windowIncidentsPending !== undefined) throw new WindowReadUnavailable('busy')
+      return this.freshWindowQuery({ kind: 'incidents' }, (result) => {
         if (result.kind !== 'incidents') throw new WindowReadMissed('worker-gone')
         return this.windowRoutingReads.run(result.routing, () =>
           this.windowIncidentReads.run(compose, result),
         )
       })
-    } finally {
-      this.windowReadCallers--
-    }
+    })
   }
 
   /** All queue facts share one worker snapshot, then compose with live state at one publication. */
@@ -11425,16 +11428,8 @@ export class RuntimeHost implements LiveHost {
       // Observe an already-resolved activation; never wait for the first list or provider starts.
       await Promise.resolve()
       const initial = this.initialReconciliation
-      if (this.deps.windowReader !== undefined && initial !== undefined) {
-        if (this.windowReadCallers >= WINDOW_READ_BOUNDS.callers)
-          throw new WindowReadUnavailable('busy')
-        this.windowReadCallers++
-        try {
-          await initial
-        } finally {
-          this.windowReadCallers--
-        }
-      }
+      if (this.deps.windowReader !== undefined && initial !== undefined)
+        await this.withWindowReadSlot(() => initial)
       if (this.deps.windowReader !== undefined) {
         try {
           return await this.incidentsForWindow(() =>
@@ -22466,6 +22461,8 @@ export class RuntimeHost implements LiveHost {
       this.keepTheUsage()
     } finally {
       this.launches.closeAdmission()
+      for (const waiter of this.windowReadWaiters.splice(0))
+        waiter.reject(new WindowReadUnavailable())
       this.workReconciler?.close()
     }
   }

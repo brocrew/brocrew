@@ -2102,9 +2102,15 @@ describe('a work wait is reconciled without a window', () => {
       release()
       expect(await first).toMatchObject({ rows: [{ piece: fixture.work.piece }] })
       expect(fixture.main).not.toHaveBeenCalled()
+      // With every caller slot held, the look waits its turn instead of being refused, and a quit
+      // rejects it without reading on main.
       const admitted = host as unknown as { windowReadCallers: number }
       admitted.windowReadCallers = WINDOW_READ_BOUNDS.callers
-      await expect(fixture.look()).rejects.toThrow(WindowReadUnavailable)
+      const waiting = expect(fixture.look()).rejects.toThrow(WindowReadUnavailable)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(fixture.main).not.toHaveBeenCalled()
+      host.recordOpenForQuit()
+      await waiting
       expect(fixture.main).not.toHaveBeenCalled()
       admitted.windowReadCallers = 0
     } finally {

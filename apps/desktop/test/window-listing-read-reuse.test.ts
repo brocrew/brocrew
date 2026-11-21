@@ -59,6 +59,24 @@ function heldListingReads(rejectListing = false) {
   }
 }
 
+/** Every queued caller has already been rejected, one macrotask after the quit. */
+async function expectRejectedAtOnce(
+  queued: Promise<PromiseSettledResult<unknown>[]>,
+  count: number,
+) {
+  const pending = Symbol('still waiting')
+  const result = await Promise.race([
+    queued,
+    new Promise<typeof pending>((resolve) => setImmediate(() => resolve(pending))),
+  ])
+  expect(result).toEqual(
+    Array.from({ length: count }, () => ({
+      status: 'rejected',
+      reason: expect.any(WindowReadUnavailable),
+    })),
+  )
+}
+
 it('admits the seventeenth window caller and those behind it in arrival order', async () => {
   const f = heldListingReads()
   const order: string[] = []
@@ -141,17 +159,7 @@ it('rejects every queued caller at quit before the active read settles', async (
   const queued = Promise.allSettled([first, second])
   try {
     f.host.recordOpenForQuit()
-    const pending = Symbol('still waiting')
-    const result = await Promise.race([
-      queued,
-      new Promise<typeof pending>((resolve) => setImmediate(() => resolve(pending))),
-    ])
-    expect(result).toEqual(
-      Array.from({ length: 2 }, () => ({
-        status: 'rejected',
-        reason: expect.any(WindowReadUnavailable),
-      })),
-    )
+    await expectRejectedAtOnce(queued, 2)
     expect(compose).not.toHaveBeenCalled()
     expect(f.read).toHaveBeenCalledOnce()
     f.release()
@@ -162,6 +170,28 @@ it('rejects every queued caller at quit before the active read settles', async (
       })),
     )
     expect(f.host['windowReadCallers']).toBe(0)
+  } finally {
+    await f.close()
+    await queued
+  }
+})
+
+it('rejects every queued caller at quit even when recording the quit throws', async () => {
+  const f = heldListingReads()
+  const compose = vi.fn()
+  const queued = Promise.allSettled([
+    f.host.readForWindow(compose, 'listing'),
+    f.host.readForWindow(compose, 'listing'),
+  ])
+  try {
+    vi.spyOn(f.host as unknown as { keepTheUsage(): void }, 'keepTheUsage').mockImplementation(
+      () => {
+        throw new Error('Fictional usage write failed')
+      },
+    )
+    expect(() => f.host.recordOpenForQuit()).toThrow('Fictional usage write failed')
+    await expectRejectedAtOnce(queued, 2)
+    expect(compose).not.toHaveBeenCalled()
   } finally {
     await f.close()
     await queued
