@@ -26,6 +26,148 @@ function aWorkerHost(
   })
 }
 
+function heldListingReads(rejectListing = false) {
+  const world = aServiceWorld()
+  const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const failure = new WindowReadUnavailable('failed', undefined, 'Fictional worker read failed')
+  const read = vi.fn(async (query: WindowReadQuery) => {
+    if (query.kind === 'listing') {
+      await held
+      if (rejectListing) throw failure
+    }
+    return engine.read(query)
+  })
+  const host = aWorkerHost(world, engine, read)
+  const active = Promise.allSettled(
+    Array.from({ length: 16 }, () => host.readForWindow(() => 'listing', 'listing')),
+  )
+  return {
+    host,
+    read,
+    active,
+    release,
+    async close() {
+      release()
+      await active
+      await host.closeAll()
+      await world.cleanUp()
+    },
+  }
+}
+
+it('admits the seventeenth window caller and those behind it in arrival order', async () => {
+  const f = heldListingReads()
+  const order: string[] = []
+  const overflow = ['first', 'second', 'third'].map((label) =>
+    f.host.readForWindow(() => order.push(label)),
+  )
+  const settled = Promise.allSettled(overflow)
+  try {
+    expect(f.host['windowReadCallers']).toBe(16)
+    expect(f.read.mock.calls.map(([query]) => query.kind)).toEqual(['listing'])
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(order).toEqual([])
+    f.release()
+    expect(await f.active).toEqual(
+      Array.from({ length: 16 }, () => ({ status: 'fulfilled', value: 'listing' })),
+    )
+    expect(await settled).toEqual([1, 2, 3].map((value) => ({ status: 'fulfilled', value })))
+    expect(order).toEqual(['first', 'second', 'third'])
+    expect(f.host['windowReadCallers']).toBe(0)
+    expect(f.read.mock.calls.map(([query]) => query.kind)).toEqual(['listing', 'routes'])
+  } finally {
+    await f.close()
+    await settled
+  }
+})
+
+it('queues incidents and the initial people-queue reconciliation under the same limit', async () => {
+  const f = heldListingReads()
+  let finishReconciliation!: () => void
+  f.host['initialReconciliation'] = new Promise<void>((resolve) => {
+    finishReconciliation = resolve
+  })
+  const queue = f.host.personsQueue()
+  const incidents = f.host.workIncidentsForWindow()
+  const settled = Promise.allSettled([queue, incidents])
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(f.host['windowReadCallers']).toBe(16)
+    expect(f.read).toHaveBeenCalledOnce()
+    f.release()
+    await f.active
+    expect(f.host['windowReadCallers']).toBeGreaterThan(0)
+    finishReconciliation()
+    expect(await queue).not.toHaveProperty('refused')
+    expect((await incidents).rows).toEqual([])
+    expect(f.host['windowReadCallers']).toBe(0)
+  } finally {
+    finishReconciliation()
+    await f.close()
+    await settled
+  }
+})
+
+it('hands off caller slots after a genuine worker failure', async () => {
+  const f = heldListingReads(true)
+  const queued = Promise.allSettled([
+    f.host.readForWindow(() => 'routes'),
+    f.host.readForWindow(() => 'must not compose', 'listing'),
+  ])
+  try {
+    f.release()
+    const failed = {
+      status: 'rejected',
+      reason: expect.objectContaining({ missed: 'worker-read-failed' }),
+    }
+    expect(await f.active).toEqual(Array.from({ length: 16 }, () => failed))
+    expect(await queued).toEqual([{ status: 'fulfilled', value: 'routes' }, failed])
+    expect(f.host['windowReadCallers']).toBe(0)
+  } finally {
+    await f.close()
+    await queued
+  }
+})
+
+it('rejects every queued caller at quit before the active read settles', async () => {
+  const f = heldListingReads()
+  const compose = vi.fn()
+  const first = f.host.readForWindow(compose, 'listing')
+  const second = f.host.readForWindow(compose, 'listing')
+  const queued = Promise.allSettled([first, second])
+  try {
+    f.host.recordOpenForQuit()
+    const pending = Symbol('still waiting')
+    const result = await Promise.race([
+      queued,
+      new Promise<typeof pending>((resolve) => setImmediate(() => resolve(pending))),
+    ])
+    expect(result).toEqual(
+      Array.from({ length: 2 }, () => ({
+        status: 'rejected',
+        reason: expect.any(WindowReadUnavailable),
+      })),
+    )
+    expect(compose).not.toHaveBeenCalled()
+    expect(f.read).toHaveBeenCalledOnce()
+    f.release()
+    expect(await f.active).toEqual(
+      Array.from({ length: 16 }, () => ({
+        status: 'rejected',
+        reason: expect.any(WindowReadUnavailable),
+      })),
+    )
+    expect(f.host['windowReadCallers']).toBe(0)
+  } finally {
+    await f.close()
+    await queued
+  }
+})
+
 it('legacy listing callers share admission, warm reads and failures at the same writer stamp', async () => {
   const world = aServiceWorld()
   world.store.create({
