@@ -548,15 +548,14 @@ export interface DockLabelOptions {
   /** The workspace's data folder, where `dock-label.json` lives. */
   readonly folder: string
   /**
-   * The workspace's name, as its chooser shows it, or how to read it. A read slower than
-   * `withinMs` is given up, and the folder's own name stands.
+   * The workspace's name, as its chooser shows it, or how to read it. Until a read answers, the
+   * folder's own name stands, and the label is painted again when it does.
    */
   readonly workspaceName: string | (() => Promise<string>)
-  /** How long the name and the starting colour may take before they are given up (2 s). */
-  readonly withinMs?: number
   /**
    * The colour this workspace starts with, worked out among all the known workspaces; read again
-   * after every change. When it can't be worked out, the plain hash of the name stands.
+   * after every change. Until it answers, or when it can't be worked out, the plain hash of the
+   * name stands.
    */
   readonly startingColour?: () => Promise<DockLabelColour>
   /** The app's own icon at 1024 px (`icon-1024.png`). */
@@ -610,33 +609,34 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
       return undefined
     }
   }
-  const within = options.withinMs ?? 2000
-  const bounded = <T>(work: () => Promise<T>, fallback: T): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const late = new Promise<T>((resolve) => {
-      timer = setTimeout(() => resolve(fallback), within)
-      timer.unref?.()
-    })
-    return Promise.race([work().catch(() => fallback), late]).finally(() => clearTimeout(timer))
-  }
+  // The name and the starting colour may wait on a slow or odd folder. The label is painted at once
+  // with stand-ins for them, and painted again whenever either answers, however late. Reads can
+  // answer out of order; only the newest one asked sets the name or the colour.
   let workspaceName =
     typeof options.workspaceName === 'string' ? options.workspaceName : basename(options.folder)
   const askName = options.workspaceName
-  const nameWithin = (): Promise<string> =>
-    typeof askName === 'string' ? Promise.resolve(workspaceName) : bounded(askName, workspaceName)
-  const named: Promise<void> = nameWithin().then((name) => {
+  let nameRead = 0
+  const readName = async (): Promise<void> => {
+    if (typeof askName === 'string') return
+    const mine = ++nameRead
+    const name = await askName().catch(() => workspaceName)
+    if (mine !== nameRead || name === workspaceName) return
     workspaceName = name
-  })
-  const startingWithin = (): Promise<DockLabelColour | undefined> => bounded(startingNow, undefined)
-  const started: Promise<void> = startingWithin().then((colour) => {
-    starting = colour
-  })
-  // The saved settings are read away from the main path. A label whose name and colour are both
-  // saved is painted without waiting on the workspace's name or the other workspaces.
+    schedule()
+  }
+  let startingRead = 0
+  const readStarting = (): void => {
+    const mine = ++startingRead
+    void startingNow().then((colour) => {
+      if (mine !== startingRead || colour === starting) return
+      starting = colour
+      schedule()
+    })
+  }
+  // The saved settings are read away from the main path.
   const loaded = (async (): Promise<void> => {
     saved = await readDockLabelFile(options.folder).catch(() => ({}))
   })()
-  const settled = (): Promise<unknown> => Promise.all([loaded, named, started])
   const labelNow = (): DockLabel => dockLabelOf(saved, workspaceName, starting)
 
   const iconPixels = (): { icon: Uint8Array; red: 0 | 2 } | null => {
@@ -667,7 +667,6 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
     const dock = options.dock
     if (!dock) return
     await loaded
-    if (saved.on !== false && !(saved.name && saved.colour)) await settled()
     if (!alive()) return
     const label = labelNow()
     const key = label.on ? `${label.name}:${label.colour}` : 'off'
@@ -707,10 +706,12 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
   }
 
   schedule()
-  let writes: Promise<unknown> = settled()
+  void readName()
+  readStarting()
+  let writes: Promise<unknown> = loaded
   return {
     read: async () => {
-      await settled()
+      await loaded
       return labelNow()
     },
     set: (change) => {
@@ -719,10 +720,10 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
         await writeDockLabelFile(options.folder, next)
         saved = next
         // Clearing the label's own name hands it back to the workspace's, so a rename since the last
-        // read shows with this change.
-        if (change.name !== undefined && next.name === undefined) workspaceName = await nameWithin()
-        starting = await startingWithin()
+        // read shows with this change: the save answers once that read has.
+        if (change.name !== undefined && next.name === undefined) await readName()
         schedule()
+        readStarting()
         return labelNow()
       })
       writes = run.catch(() => undefined)
@@ -732,7 +733,14 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
       stopped = true
       latest++
     },
-    idle: () => work,
+    // A read that answers while a paint is under way starts a newer one, which is waited for too.
+    idle: async () => {
+      let waited: Promise<void>
+      do {
+        waited = work
+        await waited
+      } while (waited !== work)
+    },
   }
 }
 
@@ -779,29 +787,21 @@ export function carefulWorkspaceName(folder: string, isDefault: boolean): Promis
 }
 
 /**
- * A list file that is there but can't be read, or a reply slower than `withinMs`, rejects so
- * the name's own colour is used. A missing list, or a list folder that can't be resolved,
- * means no other workspaces.
+ * How this workspace's starting colour is worked out among every workspace the list names. The
+ * list is read carefully ({@link readSmallJson}, at most {@link WORKSPACE_LIST_BYTES}); one that
+ * can't be read that way rejects, so the plain hash of the name stands. A missing list, or a list
+ * folder that can't be resolved, names no other workspace.
  */
 export function startingColourFromList(options: {
   readonly here: string
   readonly listFile: string
   readonly defaultFolder: string
-  readonly withinMs?: number
 }): () => Promise<DockLabelColour> {
   const { here, listFile, defaultFolder } = options
   const nameOf = (folder: string): Promise<string> =>
     carefulWorkspaceName(folder, samePath(folder, defaultFolder))
-  return () => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const tooSlow = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('the workspace list was too slow')),
-        options.withinMs ?? 2000,
-      )
-      timer.unref?.()
-    })
-    const work = (async (): Promise<DockLabelColour> => {
+  return () =>
+    (async (): Promise<DockLabelColour> => {
       const folder = dirname(listFile)
       const said = (await themeDirectory(folder))
         ? await readSmallJson(folder, basename(listFile), WORKSPACE_LIST_BYTES)
@@ -816,8 +816,6 @@ export function startingColourFromList(options: {
       )
       return startingColourAmong(self!, others)
     })()
-    return Promise.race([work, tooSlow]).finally(() => clearTimeout(timer))
-  }
 }
 
 /** Whether something is at `path` (a link or anything else counts), asked without following it. */

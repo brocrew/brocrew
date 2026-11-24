@@ -91,6 +91,9 @@ export class TeamProfileGraphWindows {
       await this.closeWindow(owner)
       return { type: 'released' }
     }
+    // A capacity limit, not a stall: two workers serve every window, and a window keeps its worker
+    // until it is released or a minute after its last snapshot. A window that cannot get one in
+    // this time is told when to try again rather than left waiting on another window's reading.
     const remainingMs = B.parentDeadlineMs - (this.now() - admittedAt)
     if (remainingMs <= 0) return graphUnavailable('busy', 'roster', 0, 0, B.parentDeadlineMs)
     let window = this.windows.get(owner)
@@ -132,16 +135,7 @@ export class TeamProfileGraphWindows {
     }
     const owned = window
     const serial = ++owned.serial
-    let timedOut = false
-    const watchdog = setTimeout(
-      () => {
-        if (this.windows.get(owner) === owned && owned.serial === serial) {
-          timedOut = true
-          void this.closeWorker(owner, true)
-        }
-      },
-      Math.max(1, B.parentDeadlineMs - (this.now() - admittedAt)),
-    )
+    // The worker's own idle window ends a read that stops making progress; nothing else times it.
     let result: TeamProfileGraphResult
     try {
       result = await owned.reader.read(request, {
@@ -151,12 +145,6 @@ export class TeamProfileGraphWindows {
     } catch {
       this.failure()
       await this.closeWorker(owner, true)
-      return graphUnavailable('worker')
-    } finally {
-      clearTimeout(watchdog)
-    }
-    if (timedOut) {
-      await owned.closing
       return graphUnavailable('worker')
     }
     if (this.closed || this.windows.get(owner) !== window || window.closing)

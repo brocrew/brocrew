@@ -40,6 +40,8 @@ export class PastWorkSearchReader {
           const parsed = pastWorkSearchResult.safeParse(result)
           return parsed.success ? parsed.data : undefined
         },
+        // A backstop for a worker that hangs without exiting: far above any search; its exit or
+        // error ends the search sooner.
         180_000,
       ),
     )

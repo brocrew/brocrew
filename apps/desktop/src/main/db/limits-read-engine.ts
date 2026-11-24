@@ -26,6 +26,8 @@ export class LimitsReadEngine {
     private readonly bounds: LimitsReadBounds = LIMITS_READ_BOUNDS,
   ) {
     // This connection never migrates or changes journal mode.
+    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
+    // after 1 s and is asked again, rather than holding a worker behind the writer.
     this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
     try {
       this.db.pragma('query_only = ON')

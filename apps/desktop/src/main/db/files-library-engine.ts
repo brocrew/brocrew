@@ -125,6 +125,8 @@ export class FilesLibraryEngine {
     private readonly now: () => number = Date.now,
     private readonly trace?: (sql: string, bindings: readonly unknown[]) => void,
   ) {
+    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
+    // after 1 s and is asked again, rather than holding a worker behind the writer.
     this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
     try {
       this.db.pragma('query_only = ON')

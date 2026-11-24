@@ -215,14 +215,14 @@ it('runs the production native worker, pages its complete reading, and observes 
   }
 })
 
-it('includes workspace admission wait in the same six-second native watchdog', async () => {
+it('a read that waited for a worker is not cut short by the time it waited', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(0)
   let starts = 0
+  let settleRead: ((r: TeamProfileGraphResult) => void) | undefined
   const windows = new TeamProfileGraphWindows(
     () => {
       const index = ++starts
-      let settleRead: ((r: TeamProfileGraphResult) => void) | undefined
       return {
         read: async () =>
           index < 3
@@ -238,13 +238,19 @@ it('includes workspace admission wait in the same six-second native watchdog', a
   )
   await windows.read('a', { operation: 'snapshot' }, '0')
   await windows.read('b', { operation: 'snapshot' }, '0')
-  const waiting = windows.read('c', { operation: 'snapshot' }, '0')
+  let answered = false
+  const waiting = windows.read('c', { operation: 'snapshot' }, '0').finally(() => {
+    answered = true
+  })
   await vi.advanceTimersByTimeAsync(5000)
   await windows.closeWindow('a')
   await settle()
   expect(starts).toBe(3)
-  await vi.advanceTimersByTimeAsync(1001)
-  expect(await waiting).toMatchObject({ type: 'unavailable', cause: 'worker' })
+  // Long past the six seconds counted from admission, the read is still the worker's to finish.
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(answered).toBe(false)
+  settleRead!(header)
+  expect(await waiting).toMatchObject({ type: 'snapshot' })
   await windows.close()
 })
 

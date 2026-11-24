@@ -152,6 +152,8 @@ export async function trimOldEvents(
   write: (batch: EventTrimBatch) => Promise<EventTrimWrite>,
   now: number = Date.now(),
 ): Promise<EventTrimResult> {
+  // A busy read stops this sweep, and the next sweep tries again, so it never needs to outwait the
+  // writer.
   const db = new Database(file, { readonly: true, fileMustExist: true, timeout: 5000 })
   observeDatabaseMemory(db, 'event-retention')
   const before = now - KEEP_DAYS * 86_400_000

@@ -23,10 +23,7 @@ export type HostGateVerdict =
   /** No lock decision is available to this caller. */
   | 'unknown'
 
-/**
- * Bound listener startup and presence queries: a full socket backlog can leave a connection
- * pending indefinitely.
- */
+/** Bounds questions to a workspace's gate: a full socket backlog can leave one pending for good. */
 const ANSWER_MS = 1500
 
 const RETRY_ANSWER_MS = 3000
@@ -241,19 +238,11 @@ function listen(
           )
       })
     })
-    const settle = (answer: Server | 'in-use' | 'failed'): void => {
-      clearTimeout(timer)
-      resolve(answer)
-    }
-    const timer = setTimeout(() => {
-      server.close()
-      settle('failed')
-    }, ANSWER_MS)
-    timer.unref()
+    // `listen` always ends in `listening` or `error`, however slow the machine.
     server.on('error', (error: NodeJS.ErrnoException) => {
-      settle(error.code === 'EADDRINUSE' ? 'in-use' : 'failed')
+      resolve(error.code === 'EADDRINUSE' ? 'in-use' : 'failed')
     })
-    server.once('listening', () => settle(server))
+    server.once('listening', () => resolve(server))
     server.listen(path)
   })
 }

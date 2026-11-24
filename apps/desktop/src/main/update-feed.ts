@@ -186,6 +186,8 @@ export function publicUpdateFeed(options: {
       const cancellation = new CancellationToken(parent)
       const observed: { code?: number } = {}
       let timedOut = false
+      // A metadata request that stalls falls back to the GitHub feed; 60 s is far above any feed
+      // response.
       const timer = setTimeout(() => {
         timedOut = true
         cancellation.cancel()
