@@ -565,10 +565,10 @@ export class StopAsks {
    * by whom* — which is what a teardown has always read as. 🔴 **A false actor in a durable
    * record is worse than an absent one** (HO-037 §3).
    *
-   * ⚠️ **The same opening {@link mayAnswerAsAHuman} has one producer over**, and it is what lets
+   * ⚠️ **The same opening `mayAnswerAsAHuman` has one producer over**, and it is what lets
    * `WhoStoppedIt` exclude the word rather than merely decline to use it.
    *
-   * ⛔ **Reachable, and not a dead branch.** {@link mayCommand} admits the app unconditionally — a
+   * ⛔ **Reachable, and not a dead branch.** `mayCommand` admits the app unconditionally — a
    * gate that refused it would have taken the quit path down with it. ⚑ Until `501` that caller was
    * written down as a person.
    */
@@ -768,7 +768,7 @@ export class StopAsks {
     target?: string,
   ): void {
     const slot = this.slots.get(sessionId)
-    // ⚠️ **{@link mayControl}, and 340 deliberately did not widen it to {@link mayCommand}.** A
+    // ⚠️ **{@link mayControl}, and 340 deliberately did not widen it to `mayCommand`.** A
     // commanded `sendInterrupting` or `interrupt` therefore writes NO breadcrumb, silently — and
     // that is the right outcome rather than a gap this missed: this event's own docblock says it
     // records *"which control the USER pressed"*, and no user pressed anything. ⛔ Widening it would
