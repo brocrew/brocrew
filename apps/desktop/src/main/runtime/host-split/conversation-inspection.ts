@@ -1,6 +1,7 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { WorkAncestryRead } from '../work-ancestry'
 import type { ResumableSession, SessionStore, ThreadLeadRow } from '../../db/session-store'
+import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../db/rows-unread'
 import {
   WindowReadUnavailable,
@@ -37,16 +38,6 @@ function noPageBefore(next: number): HistoryWindow {
 
 /** How many lines, ledger rows or archived frames one page of a turn's reading takes (W4.164). */
 const TURN_AS_SENT_PAGE = 2_000
-
-export interface LiveHistoryState {
-  readonly workAncestry: WorkAncestryRead
-  workAncestryAfter: number
-  ancestrySeed?: {
-    from: number
-    through: number
-    context: ReturnType<SessionStore['ancestryContext']>
-  }
-}
 
 type InspectionStore = Pick<
   SessionStore,
