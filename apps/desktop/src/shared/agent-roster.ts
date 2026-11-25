@@ -251,12 +251,12 @@ export function identityUse(
   history: readonly IdentityHistory[],
   /**
    * ⚑ **Folded slugs of the identities this host is launching or running as**
-   * (`RuntimeHost.launchesByIdentity`) — a member is {@link IdentityUse.isLaunching}.
+   * (`AgentKnowledge.launchesByIdentity`) — a member is {@link IdentityUse.isLaunching}.
    */
   launching: ReadonlySet<string>,
   /**
-   * ⚑ **724 · the same, for the launches still STARTING** (`RuntimeHost.identityUseNow`) — a member
-   * is {@link IdentityUse.isStarting}.
+   * ⚑ **724 · the same, for the launches still STARTING** (`AgentKnowledge.identityUseNow`) — a
+   * member is {@link IdentityUse.isStarting}.
    */
   starting: ReadonlySet<string>,
 ): readonly IdentityUse[] {
@@ -267,8 +267,9 @@ export function identityUse(
       slug: identity.slug,
       conversations: mine?.conversations ?? 0,
       thisAppMintsIt: thisAppWouldMintIt(identity.slug),
-      // ⛔ **Folded by the CALLER**, which is `RuntimeHost.launchesByIdentity` — a slot keeps the
-      // spelling its launcher typed, and the roster's slugs are folded by a database constraint.
+      // ⛔ **Folded by the CALLER**, which is `AgentKnowledge.launchesByIdentity` — a slot
+      // keeps the spelling its launcher typed, and the roster's slugs are folded by a database
+      // constraint.
       isLaunching: launching.has(identity.slug),
       isStarting: starting.has(identity.slug),
       runsOn: theProviderOfAnAgent(identity.provider, mine?.startedOn ?? NONE_STARTED),
