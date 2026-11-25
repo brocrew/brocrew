@@ -1,5 +1,3 @@
-import { homedir } from 'node:os'
-import type { ProtectedPlaceKind } from '../../../shared/work-folders'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readCodexDiscovery, type CodexThreadRow } from '../../database/sqlite/evidence/codex'
@@ -139,10 +137,6 @@ function text(value: unknown): string {
 export const discovery = {
   discover: discoverCodexSessions,
   userHome,
-  configHomes: (home: string, env: NodeJS.ProcessEnv): readonly string[] => [
-    ...new Set([join(home, '.codex'), userHome(env, homedir)]),
-  ],
-  protectedPlaceKind: 'codex-config-home' as ProtectedPlaceKind,
 }
 
 function userHome(env: NodeJS.ProcessEnv, defaultHome: () => string): string {

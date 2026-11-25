@@ -21,7 +21,6 @@ interface FernValues extends ProviderHostValues {
   readonly turnAsked: { prompt: string }
   readonly turnAnswer: { sent: string }
   readonly discovery: { homes: string[] }
-  readonly protectedPlaceKind: 'fern-state'
   readonly instructionInputs: { cwd: string }
   readonly launchRead: { text: string }
   readonly instruction: { kind: 'fern-memory'; text: string }
@@ -94,8 +93,6 @@ function fernModule(): ProviderModule<FernValues> {
     discovery: {
       discover: (home) => ({ homes: [home] }),
       userHome: (_env, fallback) => fallback(),
-      configHomes: (home) => [home],
-      protectedPlaceKind: 'fern-state',
     },
     instructions: {
       bundleLeaf: 'fern.md',

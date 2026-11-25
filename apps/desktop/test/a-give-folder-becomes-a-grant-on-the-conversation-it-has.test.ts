@@ -10,7 +10,6 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { aProtectedPlace, type ThePlaces } from '../src/main/protected-places'
 import {
   RuntimeHost,
   type CallerIdentity,
@@ -69,7 +68,6 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   let handles: FakeSessionHandle[]
   let window: Window
   let counter: number
-  let places: ThePlaces
 
   const build = (): RuntimeHost => {
     const sessions = new FakeProviderSessions()
@@ -83,7 +81,6 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${String(++counter)}`,
       readProviderConfig: fixtureProviderConfig,
-      protectedPlaceOf: (folder) => aProtectedPlace(folder, places),
     })
   }
 
@@ -95,16 +92,6 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     repoB = join(scratch, 'repo-b')
     for (const folder of [userData, workspace, repoA, repoB, join(scratch, 'home', '.codex')]) {
       mkdirSync(folder, { recursive: true })
-    }
-    places = {
-      home: join(scratch, 'home'),
-      providerConfigHomes: {
-        claude: [join(scratch, 'home', '.claude')],
-        codex: [join(scratch, 'home', '.codex')],
-      },
-      providerHomesRoot: join(userData, 'provider-homes'),
-      appData: { folder: userData, workspace: join(userData, 'brobot-workspace') },
-      otherWorkspaces: [],
     }
     const here = dirname(fileURLToPath(import.meta.url))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -427,29 +414,51 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     ).toBe(true)
   })
 
-  it('🔴 D · a folder at a named place is used, and said — to the giver and on the record', async () => {
+  it('⛔ a give an older build recorded with a place notice still reads as recorded, and keeps its grant', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
-    const codex = join(scratch, 'home', '.codex')
-    const given = await host.giveWork(
+    const second = await host.giveWork(
       {
         to: helper,
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'pm',
-        title: 'C',
-        brief: 'C',
-        folder: codex,
+        title: 'B',
+        brief: 'B',
+        folder: repoB,
       },
       speakingAs(giver),
     )
-    if (!given.ok) throw new Error(`refused: ${given.refusal.rail}`)
-    expect(given.givenFolder).toEqual({
-      folder: codex,
-      use: 'grant',
-      notice: { kind: 'codex-config-home', place: codex, stands: 'is' },
-    })
-    await waitFor('its turn', () => turnsEnded(helper) >= 2)
-    expect(handleOf(helper).workFolders.effective).toEqual([real(codex)])
+    if (!second.ok) throw new Error(`refused: ${second.refusal.rail}`)
+    await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
+    // ⚑ The rows as an older build wrote them: the folder with the notice it carried then.
+    const notice = {
+      kind: 'profile-homes',
+      place: join(scratch, 'provider-homes'),
+      stands: 'inside',
+    }
+    const rewritten = db
+      .prepare(
+        `UPDATE events SET payload = json_set(payload, '$.givenFolder.notice', json(?))
+         WHERE type IN ('work_given', 'work_sent') AND json_extract(payload, '$.givenFolder.folder') = ?`,
+      )
+      .run(JSON.stringify(notice), repoB)
+    expect(rewritten.changes).toBe(2)
+    const recorded = { folder: repoB, use: 'grant', notice }
+    await host.closeAll()
+    host = build()
+    expect(
+      store.workGivenOutBy(giver).rows.find((row) => row.piece === second.piece)?.givenFolder,
+    ).toEqual(recorded)
+    const given = store
+      .events(helper)
+      .find((entry) => entry.event.type === 'work_given' && entry.event.piece === second.piece)
+    expect(derivePieces(helper, given === undefined ? [] : [given])[0]?.givenFolder).toEqual(
+      recorded,
+    )
+    const before = handles.length
+    await host.resumeSession(helper, window)
+    expect(handles.length).toBeGreaterThan(before)
+    expect(handles.at(-1)?.workFolders.effective).toEqual([real(repoB)])
   })
 
   it('⛔ a folder that cannot be used is granted nothing — and the give goes all the same (R92)', async () => {

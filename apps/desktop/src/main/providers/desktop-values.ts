@@ -5,7 +5,6 @@ import type { ChildWorkPart } from '../child-work-file'
 import type { ChildWorkResult } from '../../shared/runtime-ipc'
 import type { TurnAsked, TurnAsSent } from '../../shared/turn-as-sent'
 import type { Discovery } from '../adopt/discovery-types'
-import type { ProtectedPlaceKind } from '../../shared/work-folders'
 import type {
   InstructionInputs,
   SessionLaunchRead,
@@ -32,7 +31,6 @@ export interface DesktopProviderValues {
   readonly turnAsked: TurnAsked
   readonly turnAnswer: TurnAsSent
   readonly discovery: Discovery
-  readonly protectedPlaceKind: ProtectedPlaceKind
   readonly instructionInputs: InstructionInputs
   readonly launchRead: SessionLaunchRead
   readonly instruction: InjectedInstruction

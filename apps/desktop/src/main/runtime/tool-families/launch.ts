@@ -34,7 +34,6 @@ import type { WhatItRunsOn } from '../spawn-rails'
 import { aPairInWords } from '../../../shared/model-choice'
 import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
 import { carryRailRefusal, refuseTool, type PublishedRefusal } from './refusals'
-import { protectedPlaceSaid } from '../../../shared/work-folders'
 import { z } from 'zod'
 
 // Launch and creation tools classify only their known failure types.
@@ -327,8 +326,6 @@ export function createGiveWorkTool(
           given.folderNotGranted === null
             ? ''
             : ` Folder could not be granted: ${given.folderNotGranted}.`
-        const notice =
-          folder?.notice === undefined ? '' : ` ${protectedPlaceSaid(folder.folder, folder.notice)}`
         const stalled = given.stalled ?? []
         const overflow = given.overflow?.map(sendOverflowSaid).join('') ?? ''
         return answer(
@@ -348,7 +345,7 @@ export function createGiveWorkTool(
             ...(given.grantReach === null ? {} : { folder_reach: given.grantReach }),
             ...(stalled.length === 0 ? {} : { stalled: stalled.map((one) => one.label) }),
           },
-          said + folderProblem + notice + overflow,
+          said + folderProblem + overflow,
         )
       }).then(sendAnswer),
   }

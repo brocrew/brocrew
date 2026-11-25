@@ -22,7 +22,7 @@ interfaces or weaken their method types. Its fields are:
 - `event`: host transcript event extension, alongside the concrete canonical `RuntimeEvent`.
 - `session`, `file`, `memoryNote`: the host's retained files and session rows.
 - `childPart`, `childResult`, `turnAsked`, `turnAnswer`: the host's child-work and turn-read protocol.
-- `discovery`, `protectedPlaceKind`: adoption results and the host's folder vocabulary.
+- `discovery`: adoption results.
 - `instructionInputs`, `launchRead`, `instruction`, `origin`: launch composition
   inputs/results and instruction provenance values.
 - `memoryStore`, `memoryPage`, `givenSkills`, `deferral`, `partSize`, `snapshot`: host read models.

@@ -16,7 +16,6 @@ export interface ProviderHostValues {
   readonly turnAsked: object
   readonly turnAnswer: object
   readonly discovery: object
-  readonly protectedPlaceKind: string
   readonly instructionInputs: object
   readonly launchRead: object
   readonly instruction: { readonly kind: string }
@@ -100,8 +99,6 @@ export interface ProviderDescription {
 export interface DiscoveryPolicy<H extends ProviderHostValues> {
   discover(home: string, profileId: string): H['discovery']
   userHome(env: NodeJS.ProcessEnv, defaultHome: () => string): string
-  configHomes(home: string, env: NodeJS.ProcessEnv): readonly string[]
-  readonly protectedPlaceKind: H['protectedPlaceKind']
   descriptions?(): Promise<Map<string, ProviderDescription>>
 }
 

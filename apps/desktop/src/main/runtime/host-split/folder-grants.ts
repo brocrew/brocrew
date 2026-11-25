@@ -1,7 +1,5 @@
 import { providerDescriptor } from '@brobot2/shared'
-import type { ProtectedPlaceNotice } from '../../../shared/work-folders'
 import type { SessionStore } from '../../db/session-store'
-import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ThePieceATurnCarries } from '../message-records'
 import { filesystemSpelling } from '../scratch-cwd'
 import { errorMessage, type HeldGrant } from '../session-disclosures'
@@ -10,7 +8,7 @@ import type { HostedSession } from './hosted-session'
 /** What the folder-grant reads need of RuntimeHost's deps. */
 type FolderGrantDeps = {
   readonly store: Pick<SessionStore, 'openPiecesOf' | 'find'>
-} & Pick<RuntimeHostDeps, 'protectedPlaceOf'>
+}
 
 /**
  * 🔴 **W4.189 · the grants a conversation's open pieces hold** — each piece whose give granted a
@@ -95,25 +93,4 @@ export function whatAGrantReaches(
   const row = deps.store.find(conversation)
   if (row?.approvalMode === 'auto') return 'already'
   return row === null ? 'reads' : providerDescriptor(row.provider).approval.grantReach
-}
-
-/**
- * 🔴 **W4.189 · D — the place a folder meets, said and never refused** (R92). ⚑ Asked of the
- * places as this run knows them ({@link RuntimeHostDeps.thePlaces}); ⚠️ a host given none names
- * none, and a reading that throws is said as `could-not-check`.
- */
-export function aProtectedPlaceFor(
-  deps: FolderGrantDeps,
-  folder: string,
-): ProtectedPlaceNotice | null {
-  const placeOf = deps.protectedPlaceOf
-  if (placeOf === undefined) return null
-  try {
-    return placeOf(folder)
-  } catch (error) {
-    console.warn(
-      `runtime host could not compare ${folder} with the places it names: ${errorMessage(error)}`,
-    )
-    return { kind: 'could-not-check' }
-  }
 }

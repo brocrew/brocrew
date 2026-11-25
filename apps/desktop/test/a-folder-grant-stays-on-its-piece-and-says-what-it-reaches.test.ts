@@ -11,7 +11,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { userProviderHomePath } from '../src/main/adopt/user-homes'
-import { aProtectedPlace, type ThePlaces } from '../src/main/protected-places'
 import {
   RuntimeHost,
   type CallerIdentity,
@@ -25,7 +24,6 @@ import {
   type SessionLiveness,
   type SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
-import type { ProtectedPlaceNotice } from '../src/shared/work-folders'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
@@ -48,8 +46,8 @@ import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from '.
  *  - §4 🔴 a relative folder is read from the giver's folder, for a start and a grant alike; `..`
  *    may leave it; `~` is the home folder; a blank folder grants nothing. Every existing give names
  *    an absolute folder.
- *  - §5 ⛔ a places check that throws is said as `could-not-check`, and the give still goes with its
- *    grant. No test hands the host a check that throws.
+ *  - §5 ⛔ a folder at a provider's own folder starts or grants like any other, and neither the
+ *    receipt nor the record adds anything about where it is.
  *
  * Real host, real SQLite ledger, real migrations; the provider is the double, whose handle adopts
  * its work folders at a turn boundary as both real adapters do. Scratch folders only; the one test
@@ -84,9 +82,6 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
   let handles: FakeSessionHandle[]
   let window: Window
   let counter: number
-  let places: ThePlaces
-  /** What the host asks of a give's folder; a test may swap it for one that throws. */
-  let placeOf: (folder: string) => ProtectedPlaceNotice | null
 
   const build = (): RuntimeHost => {
     const sessions = new FakeProviderSessions()
@@ -100,7 +95,6 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${String(++counter)}`,
       readProviderConfig: fixtureProviderConfig,
-      protectedPlaceOf: (folder) => placeOf(folder),
     })
   }
 
@@ -113,17 +107,6 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
     for (const folder of [userData, workspace, repoA, repoB, join(scratch, 'home', '.codex')]) {
       mkdirSync(folder, { recursive: true })
     }
-    places = {
-      home: join(scratch, 'home'),
-      providerConfigHomes: {
-        claude: [join(scratch, 'home', '.claude')],
-        codex: [join(scratch, 'home', '.codex')],
-      },
-      providerHomesRoot: join(userData, 'provider-homes'),
-      appData: { folder: userData, workspace: join(userData, 'brobot-workspace') },
-      otherWorkspaces: [],
-    }
-    placeOf = (folder) => aProtectedPlace(folder, places)
     const here = dirname(fileURLToPath(import.meta.url))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(here, '../src/main/db/migrations'))
@@ -564,34 +547,54 @@ describe('a give’s folder as a grant: its holder, its end, its spelling and it
     })
   })
 
-  // ───────────────────────────── §5 · a places check that throws ─────────────────────────────
+  // ───────────────────────────── §5 · a folder at a provider's own folder ─────────────────────────────
 
-  describe('§5 · a places check that cannot be answered is said, never a refusal', () => {
-    it('⛔ the check throws: the give goes, the folder is granted, and the receipt says it could not be checked', async () => {
+  describe('§5 · a folder at a provider’s own folder is used like any other', () => {
+    /** Codex's own folder in the scratch home; no real home is ever named. */
+    const codexFolder = (): string => join(scratch, 'home', '.codex')
+    const saysNothingMore = (text: string): void => {
+      expect(text).not.toContain('It was used all the same')
+      expect(text).not.toContain('places this app names')
+      expect(text).not.toContain('sign-in and settings')
+    }
+    const recordedFolders = (sessionId: string): unknown[] =>
+      store
+        .events(sessionId)
+        .flatMap((entry) =>
+          entry.event.type === 'work_given' && entry.event.givenFolder !== undefined
+            ? [entry.event.givenFolder]
+            : [],
+        )
+
+    it('⛔ a new conversation started there: its folder is used, and the receipt and record say only that', async () => {
       const giver = await aGiver()
-      const helper = await aHelperAtWork(giver)
-      // ⚑ The control: answered normally, this folder meets none of the places.
-      expect(aProtectedPlace(repoB, places)).toBeNull()
-      placeOf = () => {
-        throw new Error('the places could not be read')
-      }
       const given = await callAs(giver, 'give_work', {
-        ...addressedGive(helper, 'pm', 'B', 'B'),
-        folder: repoB,
+        ...newConversationGive('pm', 'start at codex', 'start here'),
+        folder: codexFolder(),
       })
       const data = given.structured as GiveAnswer
       expect(data.outcome, given.text).toBe('ok')
-      expect(data.folder).toEqual({
-        folder: repoB,
-        use: 'grant',
-        notice: { kind: 'could-not-check' },
+      expect(data.folder).toEqual({ folder: codexFolder(), use: 'working-folder' })
+      saysNothingMore(given.text)
+      const owner = (given.structured as { agent: string }).agent
+      expect(store.find(owner)?.cwd).toBe(codexFolder())
+      expect(recordedFolders(owner)).toEqual([{ folder: codexFolder(), use: 'working-folder' }])
+    })
+
+    it('⛔ a grant there on an existing conversation: it is granted, and the receipt and record say only that', async () => {
+      const giver = await aGiver()
+      const helper = await aHelperAtWork(giver)
+      const given = await callAs(giver, 'give_work', {
+        ...addressedGive(helper, 'pm', 'C', 'C'),
+        folder: codexFolder(),
       })
-      expect(given.text).toContain(`Whether ${repoB} is or holds one of the places this app names`)
-      expect(given.text).toContain('could not be checked')
-      expect(given.text).toContain('It was used all the same.')
-      // ⚑ …and the grant is in force all the same.
-      await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
-      expect(handleOf(helper).workFolders.effective).toEqual([real(repoB)])
+      const data = given.structured as GiveAnswer
+      expect(data.outcome, given.text).toBe('ok')
+      expect(data.folder).toEqual({ folder: codexFolder(), use: 'grant' })
+      saysNothingMore(given.text)
+      expect(recordedFolders(helper).at(-1)).toEqual({ folder: codexFolder(), use: 'grant' })
+      await waitFor('C’s turn', () => turnsEnded(helper) >= 2)
+      expect(handleOf(helper).workFolders.effective).toEqual([real(codexFolder())])
     })
   })
 })

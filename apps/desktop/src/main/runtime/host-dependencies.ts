@@ -22,7 +22,6 @@ import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import type { PreparedProviderLaunch } from '../providers/module'
 import type { ProviderAuthOps } from '../providers/auth-operations'
 import type { ApiKeys } from './api-keys'
-import type { ProtectedPlaceNotice } from '../../shared/work-folders'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
 import type {
@@ -513,14 +512,6 @@ export interface RuntimeHostDeps {
    * person's queue, and kept stopped. A host given none keeps an empty set nowhere.
    */
   archived?: ArchivedConversations
-  /**
-   * 🔴 **W4.189 · D — the place this app names that a folder meets, or `null`** — asked when a give
-   * names a folder ({@link RuntimeHost.aProtectedPlaceFor}); `main/protected-places.ts` against the
-   * places as this run knows them. ⚑ Handed in rather than imported, so the identity check and the
-   * reset guard's library stay out of the host's own graph. Optional: a host given none names none —
-   * and a test hands in synthetic places, never this computer's.
-   */
-  protectedPlaceOf?: (folder: string) => ProtectedPlaceNotice | null
   /**
    * ⚑ **D-018 · how long a running conversation stays idle before its process is stopped** — see
    * {@link DEFAULT_IDLE_STOP_AFTER_MS}.

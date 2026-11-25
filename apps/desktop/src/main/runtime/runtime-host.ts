@@ -53,7 +53,6 @@ import {
   theWorkFoldersFor,
   theWorkFoldersALaunchCarries,
   whatAGrantReaches,
-  aProtectedPlaceFor,
 } from './host-split/folder-grants'
 import {
   aRefusalAPersonReads,
@@ -410,7 +409,7 @@ import { type InstructionContext, type TheBuildRunning } from './factory-text'
 import { notesThatAppeared } from './memory-notes'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../providers/auth-operations'
-import type { GivenFolder, ProtectedPlaceNotice } from '../../shared/work-folders'
+import type { GivenFolder } from '../../shared/work-folders'
 import {
   // 🔴 **610 · the derivation the rail already draws, CALLED rather than copied** (HO-092 §2.1).
   // ⛔ A second naming rule here would be the defect `449` closed on the other side: *"the identity
@@ -2003,7 +2002,6 @@ export class RuntimeHost implements LiveHost {
       switchedFor: (conversation, choice) => this.switchedFor(conversation, choice),
       switchedBack: (conversation, wrote, was) => this.switchedBack(conversation, wrote, was),
       keptFor: (conversation, spelled) => this.keepFilesForSend(conversation, spelled),
-      aProtectedPlaceFor: (folder) => this.aProtectedPlaceFor(folder),
       theBriefTo: (conversation, giving, by, onRecorded, deliver) =>
         this.theBriefTo(conversation, giving, by, onRecorded, deliver),
       queueTheBrief: (to, brief, by, giving, onAStop) =>
@@ -14563,10 +14561,6 @@ export class RuntimeHost implements LiveHost {
 
   private whatAGrantReaches(conversation: string): 'writes' | 'reads' | 'already' {
     return whatAGrantReaches(this.deps, conversation)
-  }
-
-  private aProtectedPlaceFor(folder: string): ProtectedPlaceNotice | null {
-    return aProtectedPlaceFor(this.deps, folder)
   }
 
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome> {

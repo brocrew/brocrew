@@ -44,8 +44,6 @@ import {
   discoverUserHomeSessions,
   userProviderHomePath,
 } from './adopt/user-homes'
-import { aProtectedPlace, thePlacesOnThisComputer } from './protected-places'
-import { workspaceListFile } from './workspaces'
 import { nativeTranscriptPath } from './archive/native-file'
 import { createMemoryAmendmentObserver, createSessionStore } from './db/session-store'
 import { createSqliteMemoryAmendmentJournal } from './database/sqlite/agents/knowledge'
@@ -339,20 +337,6 @@ export async function composeRuntimeHost(
     ),
     signInChanges: signInChangesIn(database),
     archived: archivedConversationsIn(database),
-    protectedPlaceOf: (folder) => {
-      const places = thePlacesOnThisComputer({
-        userData,
-        providerHomesRoot: providerHomesRoot(userData),
-        workspaceList: workspaceListFile({
-          appData: app.getPath('appData'),
-          userData,
-          hidden: presentation.hidden,
-          packaged: app.isPackaged,
-        }),
-        workspaceOf: brobotWorkspace,
-      })
-      return aProtectedPlace(folder, places)
-    },
     createRuntime: (provider) => providerModules[provider].createRuntime(),
     prepareProviderLaunch: (provider, profileId, connection) => {
       return providerModules[provider].prepareLaunch(profileId, connection)

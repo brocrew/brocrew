@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import { newWorkId } from '../db/ids'
 import type { SessionStore } from '../db/session-store'
-import type { GivenFolder, ProtectedPlaceNotice } from '../../shared/work-folders'
+import type { GivenFolder } from '../../shared/work-folders'
 import type { ItsProvider } from '../../shared/agent-roster'
 import type { ModelAndEffort, WhereItCameFrom } from '../../shared/model-choice-contracts'
 import type { CreatedSession, CwdVerdict, QueueOutcome } from '../../shared/runtime-ipc'
@@ -65,7 +65,6 @@ export interface GiveWorkHost {
   ) =>
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal }
-  readonly aProtectedPlaceFor: (folder: string) => ProtectedPlaceNotice | null
   /** Hands the brief to the conversation, or the one that took its place. */
   readonly theBriefTo: (
     conversation: string,
@@ -542,7 +541,7 @@ export class GiveWork {
     )
   }
 
-  /** The folder a give named, as this app used it, with the place it meets if it names one. */
+  /** The folder a give named, as this app used it. */
   private theFolderItGave(
     asked: string | undefined,
     goes: Extract<GiveAdmission, { ok: true }>['goes'],
@@ -556,8 +555,6 @@ export class GiveWork {
         : goes.start.cwd === null
           ? null
           : { folder: goes.start.cwd, use: 'working-folder' as const }
-    if (given === null) return null
-    const notice = this.host.aProtectedPlaceFor(given.folder)
-    return notice === null ? given : { ...given, notice }
+    return given
   }
 }
