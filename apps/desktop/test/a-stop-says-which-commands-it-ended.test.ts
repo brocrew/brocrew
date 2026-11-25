@@ -828,6 +828,16 @@ describe('F084 · a stop says which commands it ended, and what still runs', () 
       await waitFor(() => its.words.length >= 2, 'the next turn')
       expect(its.words[1]).toContain(TOLD_BOTH)
     })
+
+    it('⚑ interrupt-and-send is not an explicit stop: it asks once and widens nothing', async () => {
+      const { worker, its } = await aPmAndItsWorker()
+      host.claimSession(worker, window)
+      await host.sendInterrupting(worker, 'do this instead', window)
+      expect(its.stops).toBe(1)
+      expect(its.widened).toBe(0)
+      await waitFor(() => its.words.length >= 2, 'the replacement turn')
+      expect(its.words[1]).toContain('do this instead')
+    })
   })
 })
 
