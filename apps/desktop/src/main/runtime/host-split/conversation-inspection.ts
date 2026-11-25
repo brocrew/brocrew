@@ -19,9 +19,19 @@ import {
   type ChildWorkInput,
   type ChildWorkResult,
   type HistoryWindow,
+  type ChildStateResult,
+  type ChildSendResult,
 } from '../../../shared/runtime-ipc'
 import { takesAContextMessage } from '../../../shared/provider-snapshots'
 import { HISTORICAL_LEADS_OPEN_WITH, LEADS_OPEN_WITH } from '../codex-lead'
+import type { SessionSlot } from './session-slot'
+import {
+  type SessionHandle,
+  capabilitiesFor,
+  type ChildThreadState,
+  childInputRefusal,
+} from '@brobot2/runtime'
+import type { Caller } from '../conversation-caller'
 
 /**
  * ⚑ **W4.203 · how far back a conversation's ledger is looked through for its newest context
@@ -67,6 +77,8 @@ interface InspectionOperations {
     compose: (result: WindowReadResult) => T,
     signal?: AbortSignal,
   ): Promise<T>
+  slotOf(sessionId: string): SessionSlot | undefined
+  assertMayControl(slot: SessionSlot, by: Caller): void
 }
 
 export class ConversationInspection {
@@ -233,6 +245,19 @@ export class ConversationInspection {
     }
   }
 
+  /**
+   * Which agents this session is ALLOWED to open for this request, and the run they belong to (112).
+   *
+   * `null` is the allowlist saying no: an agent, or a run, no readable row of this session's own
+   * ledger reported — the rows it could not read are counted into `unread` (697).
+   *
+   * ⚠️ **A journal and a script are properties of the RUN, so they may not be keyed on one agent.**
+   * The first version asked the renderer for `agents[0]`, and review found the hole: `agents[0]` is
+   * whichever agent the provider announced FIRST, which for a pipeline is routinely one that is
+   * still `queued` and has therefore written no file at all — so both footer buttons refused `gone`
+   * while the journal sat in the directory beside it. Which of them has a file is settled by the
+   * caller, against the filesystem; this returns every candidate the ledger allows.
+   */
   childCandidates(
     sessionId: string,
     input: ChildWorkInput,
@@ -276,6 +301,127 @@ export class ConversationInspection {
       home: () => this.ops.providerHomeFor(session),
       pathForChild: (home, ref) => this.deps.nativeTranscriptPath(session.provider, home, ref),
     })
+  }
+
+  /**
+   * **The four questions that must be answered before a child can be addressed** (296), in the one
+   * order that makes each refusal true.
+   *
+   * ⛔ **THE LEDGER FIRST**, exactly as {@link readChildWork} does it and for the same reason: the
+   * renderer supplies an id, and until this session's own record says it reported that child, this
+   * app has no business asking a provider about it or writing anything to it. `readChildWork`'s own
+   * comment records review moving this check ABOVE a shape test because answering a shape question
+   * for an unknown id is *"a confident statement about a run we do not know"*.
+   *
+   * ⚠️ **Then the PROVIDER, before liveness**, and that order is the one that surprises. A Claude
+   * child in a session that is not running could honestly be told either *"nothing is running"* or
+   * *"this provider has no channel to a child"* — and only the second is still true tomorrow when
+   * the session is running. The stable answer wins; `not-live` is reserved for the case where
+   * starting the session really would change it.
+   *
+   * ⚑ **The handle's optional member is checked too, and it is not redundant.** The capability table
+   * is a declaration and this is the code; `conformance.test.ts` pins them together, and this line
+   * is what happens if that pin is ever wrong — a refusal rather than a `TypeError`.
+   */
+  private childChannel(
+    sessionId: string,
+    agentId: string,
+    by: Caller,
+    operation: 'read' | 'send',
+  ):
+    | { handle: Required<Pick<SessionHandle, 'childState' | 'childInput'>> }
+    | { reason: 'unknown-agent' | 'unsupported' | 'not-live' } {
+    const slot = this.ops.slotOf(sessionId)
+    // Sending retains its owner check and refusal order. Reading uses the recorded child.
+    if (operation === 'send' && slot) this.ops.assertMayControl(slot, by)
+    const session = this.deps.store.find(sessionId)
+    if (session === null) return { reason: 'unknown-agent' }
+    if (this.childCandidates(sessionId, { part: 'transcript', agentId }) === null) {
+      return { reason: 'unknown-agent' }
+    }
+    if (capabilitiesFor(session.provider).childInput.state !== 'available') {
+      return { reason: 'unsupported' }
+    }
+    // A slot that is still STARTING is `not-live` rather than unknown — 062's reserved window, and
+    // the same distinction `require` draws one line further on.
+    if (!slot || slot.session === null) return { reason: 'not-live' }
+    const { handle } = slot.session
+    const { childState, childInput } = handle
+    if (childState === undefined || childInput === undefined) return { reason: 'unsupported' }
+    // ⚠️ **Bound to the handle, not extracted from it.** `stopBackgroundWork`'s own comment records
+    // what a bare reference costs: `ClaudeSessionHandle` reads `this.machine` and `this.query`, so a
+    // detached method typechecks, ships, and throws on the first press.
+    return {
+      handle: {
+        childState: (id) => childState.call(handle, id),
+        childInput: (id, text) => childInput.call(handle, id, text),
+      },
+    }
+  }
+
+  /**
+   * **What one child is doing right now** (296) — the read the viewer's composer draws itself from.
+   *
+   * ⚠️ **Called on a timer while a child viewer is open.** It touches no database and no disk: the
+   * ledger lookup above is an in-memory query the store already answers for every other child verb,
+   * and the rest is one JSON-RPC round trip the adapter budgets at 5 s.
+   *
+   * ⚠️ **A provider that does not answer is `unreachable`, and that is a fourth word rather than a
+   * fourth silence.** `279` §2's rule one level over: an invented `idle` would tell a person the
+   * child is ready to hear them, which is precisely the thing we do not know.
+   */
+  async readChildState(sessionId: string, agentId: string, by: Caller): Promise<ChildStateResult> {
+    const channel = this.childChannel(sessionId, agentId, by, 'read')
+    if ('reason' in channel) return { ok: false, reason: channel.reason }
+    try {
+      return { ok: true, state: await channel.handle.childState(agentId) }
+    } catch {
+      return { ok: false, reason: 'unreachable' }
+    }
+  }
+
+  /**
+   * **Say something to one child** (296) — the first thing this app writes to one.
+   *
+   * ⛔ **The refusal is re-asked HERE as well as in the adapter, and that is not belt-and-braces.**
+   * {@link childInputRefusal} is the one rule (`169` §1), and this call site exists so the WORD a
+   * person sees comes from the same function the wire write is gated on. The adapter re-reads the
+   * child's state immediately before writing, so the authoritative refusal is still its own; this is
+   * the earlier of the two and it saves a round trip on the ordinary *"it is still working"*.
+   *
+   * ⚠️ **Nothing is written to this session's ledger.** The child's own record is where this message
+   * lands — the provider writes it to the rollout the viewer is already following, so it appears on
+   * screen within one refresh. ⛔ **That is a deliberate limit and it is stated rather than hidden**:
+   * `128`'s ownership defect is a child's words persisted as though the parent said them, and the
+   * cheapest way to not do that is to persist nothing and let the provider's file be the record. A
+   * BroBot-side note about it is the next dispatch's call, not this one's.
+   */
+  async sendToChild(
+    sessionId: string,
+    agentId: string,
+    text: string,
+    by: Caller,
+  ): Promise<ChildSendResult> {
+    const channel = this.childChannel(sessionId, agentId, by, 'send')
+    if ('reason' in channel) return { ok: false, reason: channel.reason }
+    let state: ChildThreadState
+    try {
+      state = await channel.handle.childState(agentId)
+    } catch {
+      return { ok: false, reason: 'unreachable' }
+    }
+    const refusal = childInputRefusal(state)
+    if (refusal !== null) return { ok: false, reason: refusal, state }
+    try {
+      const sent = await channel.handle.childInput(agentId, text)
+      // ⚠️ The adapter's own re-read can refuse where ours did not — a child that started working in
+      // the gap between the two. That answer is passed through unchanged rather than retried.
+      return sent.ok
+        ? { ok: true, turnId: sent.turnId }
+        : { ok: false, reason: sent.reason, state: sent.state }
+    } catch {
+      return { ok: false, reason: 'unreachable' }
+    }
   }
 
   historyWindow(sessionId: string, options: { before?: number; turns?: number }): HistoryWindow {
