@@ -1,8 +1,7 @@
 /**
- * The parts of a provider's card on the Providers screen, in the order they are drawn. Each is one
- * row of the screen's grid, shared by every provider's card, and each folds: one press folds that
- * part in every card, so the cards stay level. A new part is one name here, its first-time state
- * below, and its section in `ProviderCard.vue`; the card's row count follows this list.
+ * The parts of a provider's card on the Providers screen, in the order they are drawn. Each folds,
+ * and a fold holds for every provider's card. A new part is one name here, its first-time state
+ * below, and its section in `ProviderCard.vue`.
  */
 export const PROVIDER_PARTS = ['login', 'key', 'version', 'usage', 'resources', 'models'] as const
 

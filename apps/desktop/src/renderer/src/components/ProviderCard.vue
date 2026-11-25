@@ -31,9 +31,7 @@ import type { ProviderSetupSays } from '../lib/provider-setup'
 import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
 import { useKeyAsked } from '../composables/useKeyAsked'
 import { isReady } from '../lib/provider-setup-steps'
-import ProviderMark from './ProviderMark.vue'
 import SignInPanel from './SignInPanel.vue'
-import ProviderOptions from './ProviderOptions.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { providerStanding } from '../lib/provider-row'
 import { modelsAfterConnection } from '../lib/models-after-connection'
@@ -59,7 +57,6 @@ const props = withDefaults(
     setupRequested?: boolean
     /** The list owns these readings; standalone cards keep their own controller. */
     access?: ProviderAccess
-    frameless?: boolean
     displayName?: string
     provider: Provider
     descriptor?: ProviderDescriptor
@@ -104,10 +101,6 @@ const props = withDefaults(
 const client = useClientProviders()
 const catalogue = providerCatalogue(client)
 const catalogueState = catalogue.held
-const markKind = computed(() => {
-  if (props.capabilities === null) return descriptor.value?.capabilities.mark.kind ?? null
-  return props.capabilities[props.provider]?.mark?.kind ?? null
-})
 
 const emit = defineEmits<{
   /** A person pressed a part's heading: fold it, or open it. */
@@ -837,39 +830,11 @@ defineExpose({ beginSetup })
     v-if="descriptor"
     ref="cardRoot"
     class="card"
-    :class="{ frameless: props.frameless }"
     data-cy="provider-card"
     :data-provider="props.provider"
-    :style="{ '--card-rows': PROVIDER_PARTS.length + 1 }"
   >
-    <!-- The card's first row: everything above its sections, however much of it there is. -->
+    <!-- Everything above its sections, however much of it there is. -->
     <div class="card-top">
-      <header v-if="!props.frameless" class="card-head">
-        <span
-          v-if="markKind"
-          class="provider-logo"
-          :class="{ 'provider-logo--blossom': markKind === 'blossom' }"
-          aria-hidden="true"
-        >
-          <ProviderMark :provider="props.provider" :name="name" :kind="markKind" />
-        </span>
-        <h2>{{ name }}</h2>
-        <span
-          v-if="standing && !programMissing"
-          class="standing"
-          :class="standing.tone"
-          data-cy="provider-standing"
-        >
-          <svg v-if="standing.tone === 'ready'" class="icon" aria-hidden="true">
-            <use href="#i-check" />
-          </svg>
-          <svg v-else-if="standing.tone === 'not-ready'" class="icon" aria-hidden="true">
-            <use href="#i-alert" />
-          </svg>
-          {{ standing.words }}
-        </span>
-        <ProviderOptions v-if="configured && !programMissing" :name="name" @setup="beginSetup" />
-      </header>
       <p v-if="authHint && !programMissing" class="line" data-cy="provider-hint">{{ authHint }}</p>
       <p v-if="programMissing && !props.setup?.install" class="line" role="status">
         Reading installation details…

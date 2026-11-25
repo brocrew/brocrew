@@ -192,6 +192,15 @@ function theCard(
   return { m, runtime, moved, limit, authChanged }
 }
 
+/** The card's standing as its body shows it: the drawer's pill says it in words. */
+const standingShown = (m: Mounted): string =>
+  m.all('provider-at-limit').length
+    ? 'At its limit'
+    : m.all('provider-set-up').length
+      ? 'Needs setup'
+      : m.all('provider-status').length
+        ? 'Ready'
+        : 'nothing shown'
 const keyInput = (m: Mounted): HTMLInputElement => m.q('provider-key-input') as HTMLInputElement
 const keyForm = (m: Mounted): HTMLFormElement => {
   const form = keyInput(m).closest('form')
@@ -381,7 +390,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     })
     await settled()
     expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1)
-    expect(text(m.q('provider-standing'))).toBe('Needs setup')
+    expect(standingShown(m)).toBe('Needs setup')
 
     m.q('sign-in-reprovision').click()
     await settled()
@@ -401,7 +410,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     await settled()
     // 🔴 …and kept for when it settles: asked once more, and the card is Ready by itself.
     expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2)
-    expect(text(m.q('provider-standing'))).toBe('Ready')
+    expect(standingShown(m)).toBe('Ready')
     // The person's own login, named by its tool: BroBot made no sign-in.
     expect(text(m.q('provider-account'))).toBe(
       'Runs on your Claude login (someone@example.com, Max plan).',
@@ -421,7 +430,7 @@ describe('§3 · 25cca325 · a login notice that lands while a copy is out is no
     await settled()
     expect(runtime.reprovisionProviderAuth).toHaveBeenCalledTimes(1)
     expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(1)
-    expect(text(m.q('provider-standing'))).toBe('Needs setup')
+    expect(standingShown(m)).toBe('Needs setup')
     expect(authChanged).toEqual([DEFAULT_PROFILE_ID])
   })
 
@@ -459,14 +468,14 @@ describe('§4 · b975fa15 · a stopped provider says so at the top of its card',
     expect(text(heading)).toBe(`At its limit until ${clockTimeFrom(reset, NOW)}`)
     expect(heading.getAttribute('role')).toBe('status')
     expect(heading.getAttribute('title')).toContain('claude is rate-limited (five_hour)')
-    expect(text(m.q('provider-standing'))).toBe('At its limit')
+    expect(standingShown(m)).toBe('At its limit')
   })
 
   it('⚑ the control: a wall about to stop, or none — no heading, and Ready', async () => {
     const { m, limit } = theCard({}, { limit: stopped('about-to-stop', NOW + 3_600_000) })
     await settled()
     expect(m.all('provider-at-limit')).toHaveLength(0)
-    expect(text(m.q('provider-standing'))).toBe('Ready')
+    expect(standingShown(m)).toBe('Ready')
     // ⚑ …and the wall lifting takes the heading with it.
     limit.value = stopped('stopped', NOW + 3_600_000)
     await settled()
@@ -474,7 +483,7 @@ describe('§4 · b975fa15 · a stopped provider says so at the top of its card',
     limit.value = null
     await settled()
     expect(m.all('provider-at-limit')).toHaveLength(0)
-    expect(text(m.q('provider-standing'))).toBe('Ready')
+    expect(standingShown(m)).toBe('Ready')
   })
 })
 
@@ -522,7 +531,7 @@ describe('a saved key this computer can’t read: the card says one true thing',
         { provider },
       )
       await settled()
-      expect(text(m.q('provider-standing'))).toBe('Needs setup')
+      expect(standingShown(m)).toBe('Needs setup')
       expect(m.all('provider-account')).toHaveLength(0)
       expect(text(m.host)).not.toContain('Runs on the saved API key')
       expect(text(m.q('provider-key-in-use'))).toBe(REASON)
@@ -539,13 +548,13 @@ describe('a saved key this computer can’t read: the card says one true thing',
         { provider },
       )
       await settled()
-      expect(text(onTheKey.m.q('provider-standing'))).toBe('Ready')
+      expect(standingShown(onTheKey.m)).toBe('Ready')
       expect(text(onTheKey.m.q('provider-account'))).toBe('Runs on the saved API key.')
       unmountAll()
 
       const noKey = theCard({ apiKeyStatus: async () => ({ ...NO_KEY, provider }) }, { provider })
       await settled()
-      expect(text(noKey.m.q('provider-standing'))).toBe('Ready')
+      expect(standingShown(noKey.m)).toBe('Ready')
       expect(text(noKey.m.q('provider-account'))).toContain('Runs on your')
     })
   }
@@ -610,7 +619,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
       apiKeyStatus: async () => refused(true),
     })
     await settled()
-    expect(text(m.q('provider-standing'))).toBe('Needs setup')
+    expect(standingShown(m)).toBe('Needs setup')
     const line = text(m.q('provider-key-refused'))
     expect(line).toContain('the account the key belongs to can’t pay for it')
     expect(line).toContain(
@@ -648,7 +657,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
       apiKeyStatus: async () => ({ ...A_KEY }),
     })
     await settled()
-    expect(text(m.q('provider-standing'))).toBe('Ready')
+    expect(standingShown(m)).toBe('Ready')
     expect(m.host.querySelector('[data-cy="provider-key-refused"]')).toBeNull()
   })
 

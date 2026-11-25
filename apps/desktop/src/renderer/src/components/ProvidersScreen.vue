@@ -527,7 +527,6 @@ const runningOf = (provider: Provider) => {
             :provider="selected!"
             :descriptor="selectedDescriptor"
             ref="providerCard"
-            frameless
             :display-name="selectedDescriptor.displayName"
             :access="accessFor(selected!)"
             :setup-requested="setupOnEntry"

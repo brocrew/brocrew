@@ -442,7 +442,7 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   signedIn()
   publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
-  expect(m.q('provider-standing').textContent?.trim()).toBe('Ready')
+  expect(m.all('provider-account')).toHaveLength(1)
 })
 
 it('does not close later explicit setup for a native sign-in started outside it', async () => {
@@ -455,7 +455,7 @@ it('does not close later explicit setup for a native sign-in started outside it'
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   signedIn()
   publish({ phase: 'signed-in', progress: 'Signed in.', authUrl: null, exitCode: 0 })
-  await vi.waitFor(() => expect(m.q('provider-standing').textContent?.trim()).toBe('Ready'))
+  await vi.waitFor(() => expect((m.q('setup-check') as HTMLButtonElement).disabled).toBe(false))
   expect(m.all('provider-inline-setup')).toHaveLength(1)
 })
 

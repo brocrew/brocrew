@@ -147,10 +147,6 @@ function card(provider: Provider = 'claude', initial: AuthState = ABSENT, setupR
 }
 
 async function begin(m: Mounted) {
-  if (m.all('provider-options').length) {
-    m.q('provider-options').click()
-    await settled()
-  }
   m.q('provider-set-up').click()
   await settled()
 }
@@ -178,7 +174,6 @@ describe('setup feedback follows the latest facts', () => {
   it('keeps explicit setup open when its initial signed-in reading arrives passively', async () => {
     const out = card('codex', USABLE, true)
     await settled()
-    expect(words(out.m.q('provider-standing'))).toBe('Ready')
     expect(out.m.all('provider-inline-setup')).toHaveLength(1)
     expect(out.m.q('setup-sign-in')).toBeDefined()
     expect((out.m.q('setup-check') as HTMLButtonElement).disabled).toBe(false)
@@ -225,7 +220,7 @@ describe('setup feedback follows the latest facts', () => {
       out.m.q('setup-check').click()
       await settled()
       expect(out.m.all('provider-inline-setup')).toHaveLength(0)
-      expect(words(out.m.q('provider-standing'))).toBe('Ready')
+      expect(out.m.all('provider-account')).toHaveLength(1)
       expect(words(out.m.q('provider-status'))).not.toContain('Not connected.')
     },
   )
@@ -241,7 +236,7 @@ describe('setup feedback follows the latest facts', () => {
       if (event === 'check-again') out.m.q('sign-in-check').click()
       else out.props.loginMoved++
       await settled()
-      expect(words(out.m.q('provider-standing'))).toBe('Ready')
+      expect(out.m.all('provider-account')).toHaveLength(1)
       expect(words(out.m.q('provider-status'))).not.toContain('Not connected.')
     },
   )
@@ -275,7 +270,7 @@ describe('setup feedback follows the latest facts', () => {
     out.m.q('setup-check').click()
     await settled()
     expect(out.m.all('provider-inline-setup')).toHaveLength(0)
-    expect(words(out.m.q('provider-standing'))).toBe('Ready')
+    expect(out.m.all('provider-account')).toHaveLength(1)
   })
 
   it('keeps a genuine program failure after the local sign-in becomes usable', async () => {

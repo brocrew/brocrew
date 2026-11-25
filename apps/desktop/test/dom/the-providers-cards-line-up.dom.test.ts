@@ -229,7 +229,6 @@ describe('the same part-fold preferences apply in each provider drawer', () => {
   it('the drawer uses the real card’s bodies without its old frame', async () => {
     const m = await screen(WIDTHS[0])
     const card = await open(m, 'claude')
-    expect(card.classList.contains('frameless')).toBe(true)
     expect(getComputedStyle(card).borderTopWidth).toBe('0px')
     expect(getComputedStyle(card).boxShadow).toBe('none')
     expect(card.querySelector('.card-head')).toBeNull()

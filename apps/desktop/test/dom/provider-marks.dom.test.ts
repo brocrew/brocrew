@@ -1,17 +1,16 @@
-import { providerDescriptor, type ProviderDescriptor } from '@brobot2/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-import ProviderCard from '../../src/renderer/src/components/ProviderCard.vue'
+import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
 import ProviderMark from '../../src/renderer/src/components/ProviderMark.vue'
 import blossomBlack from '../../src/renderer/src/assets/OAI_OpenAI-Blossom_Black.svg'
 import blossomWhite from '../../src/renderer/src/assets/OAI_OpenAI-Blossom_White.svg'
 import type { ProviderCapabilityMap } from '../../src/shared/runtime-ipc'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
-import type { ModelLists } from '../../src/renderer/src/lib/model-lists'
 import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import definedFile from '../../resources/themes/defined/theme.json'
 import synthwaveFile from '../../resources/themes/synthwave/theme.json'
+import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll } from './harness'
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
 
@@ -40,56 +39,31 @@ function synthwave(): Theme {
   return resolveTheme(found.theme, base.theme)
 }
 
-const lists: ModelLists = {
-  held: () => null,
-  choices: () => null,
-  readiness: () => ({ state: 'pending' }),
-  resolve: async () => ({ provider: 'codex', pickerProvider: 'codex', readiness: [] }),
-  read: async () => undefined,
-  reread: async () => undefined,
-  forget: () => undefined,
-  add: async () => null,
-  remove: async () => null,
-}
-
-function realMarks(
-  capabilities: ProviderCapabilityMap | null = allProviderCapabilities(),
-  displayName?: string,
-  descriptor: ProviderDescriptor = providerDescriptor('codex'),
-) {
-  ;(window as unknown as { api: unknown }).api = {
-    runtime: {
-      checkProviderAuth: async () => ({ state: 'absent', reason: 'Not signed in.' }),
-      apiKeyStatus: async () => ({ provider: 'codex', set: false, setAt: null, inUse: false }),
-    },
-  }
-  const card = mount(
-    ProviderCard,
-    {
-      provider: 'codex',
-      descriptor,
-      displayName,
-      capabilities,
-      limit: null,
-      limitsRead: true,
-      clock: 0,
-      version: null,
-      readings: [],
-      resources: null,
-      resourcesPaused: false,
-      resourcesError: null,
-      loginMoved: 0,
-      lists,
-    },
-    { width: 720 },
+/** The mark and name a person sees for Codex: the header of its drawer on the Providers screen. */
+async function drawerHead(capabilities: ProviderCapabilityMap | null): Promise<HTMLElement> {
+  providersBridge()
+  const view = mount(
+    ProvidersScreen,
+    { capabilities, warnings: { walls: [], unread: false }, clock: 0 },
+    { width: 1180, height: 900 },
   )
-  card.host.dataset.chatTheme = 'light'
-  return card.host
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await nextTick()
+      await new Promise((done) => setTimeout(done, 0))
+    }
+  }
+  await settle()
+  view.host
+    .querySelector<HTMLButtonElement>('[data-cy="provider-row"][data-provider="codex"]')!
+    .click()
+  await settle()
+  return view.q('provider-drawer').querySelector<HTMLElement>('.drawer-head')!
 }
 
 function visibleBlossom(host: HTMLElement, variant: 'black' | 'white', size: number): void {
   const mark = host.querySelector<HTMLElement>('[data-provider-mark="codex"]')
-  expect(mark, 'the real card drew no Codex mark').not.toBeNull()
+  expect(mark, 'the real drawer drew no Codex mark').not.toBeNull()
   expect(getComputedStyle(mark!).width).toBe(`${size}px`)
   expect(getComputedStyle(mark!).height).toBe(`${size}px`)
   expect(mark!.getBoundingClientRect().width).toBeGreaterThan(0)
@@ -102,34 +76,23 @@ function visibleBlossom(host: HTMLElement, variant: 'black' | 'white', size: num
 }
 
 describe('provider marks beside the provider name', () => {
-  const native = providerDescriptor('codex')
-  const descriptor: ProviderDescriptor = {
-    ...native,
-    displayName: 'Fable',
-    capabilities: {
-      ...native.capabilities,
-      mark: { state: 'available', kind: 'letter' },
-    },
-  }
-
-  it('draws the supplied descriptor mark while capabilities are pending', async () => {
-    const card = realMarks(null, undefined, descriptor)
-    await nextTick()
-
-    expect(card.querySelector('h2')?.textContent).toBe('Fable')
-    const mark = card.querySelector('[data-provider-mark="codex"]')!
-    expect(mark?.textContent).toBe('F')
-    expect(mark.querySelectorAll('img')).toHaveLength(0)
+  it('draws the descriptor mark in the drawer while capabilities are pending', async () => {
+    const head = await drawerHead(null)
+    expect(head.querySelector('h2')?.textContent).toBe('Codex')
+    expect(
+      head.querySelector('[data-provider-mark="codex"]')?.querySelectorAll('img'),
+    ).toHaveLength(2)
   })
 
-  it('keeps an answered capability mark ahead of the supplied descriptor', async () => {
-    const card = realMarks(allProviderCapabilities(), undefined, descriptor)
-    await nextTick()
-
-    expect(card.querySelector('h2')?.textContent).toBe('Fable')
-    expect(
-      card.querySelector('[data-provider-mark="codex"]')?.querySelectorAll('img'),
-    ).toHaveLength(2)
+  it('keeps an answered capability mark ahead of the descriptor', async () => {
+    const declared = allProviderCapabilities()
+    const head = await drawerHead({
+      ...declared,
+      codex: { ...declared.codex, mark: { state: 'available', kind: 'letter' } },
+    })
+    const mark = head.querySelector('[data-provider-mark="codex"]')!
+    expect(mark.textContent).toBe('C')
+    expect(mark.querySelectorAll('img')).toHaveLength(0)
   })
 
   it('does not infer artwork from an unknown provider id without supplied visual facts', () => {
@@ -139,30 +102,16 @@ describe('provider marks beside the provider name', () => {
     expect(mark.querySelectorAll('img')).toHaveLength(0)
   })
 
-  it('keeps the provider name readable when an older capability map has no mark', async () => {
+  it('falls back to the descriptor mark when an older capability map has no mark', async () => {
     const complete = allProviderCapabilities()
-    const withoutMark = {
+    const head = await drawerHead({
       ...complete,
       codex: { ...complete.codex, mark: undefined },
-    } as unknown as ProviderCapabilityMap
-    const card = realMarks(withoutMark)
-    await nextTick()
-
-    expect(card.querySelector('h2')?.textContent).toBe('Codex')
-    expect(card.querySelector('[data-provider-mark]')).toBeNull()
-  })
-
-  it('draws the supplied fictional label and letter mark instead of inferring from the provider id', async () => {
-    const declared = allProviderCapabilities()
-    const host = realMarks(
-      { ...declared, codex: { ...declared.codex, mark: { state: 'available', kind: 'letter' } } },
-      'Fable',
-    )
-    await nextTick()
-    expect(host.querySelector('h2')?.textContent).toBe('Fable')
-    const mark = host.querySelector('[data-provider-mark="codex"]')!
-    expect(mark.textContent).toBe('F')
-    expect(mark.querySelectorAll('img')).toHaveLength(0)
+    } as unknown as ProviderCapabilityMap)
+    expect(head.querySelector('h2')?.textContent).toBe('Codex')
+    expect(
+      head.querySelector('[data-provider-mark="codex"]')?.querySelectorAll('img'),
+    ).toHaveLength(2)
   })
 
   it('draws supplied artwork for an opaque fictional provider id', () => {
@@ -213,19 +162,18 @@ describe('provider marks beside the provider name', () => {
     expect(getComputedStyle(white).display).toBe('none')
   })
 
-  it('uses the surface scheme on the real provider card, even when their scope is called light', async () => {
-    const host = realMarks()
-    await nextTick()
+  it('uses the surface scheme in the real provider drawer, even when their scope is called light', async () => {
+    const host = await drawerHead(allProviderCapabilities())
     applyTheme(PAPER)
     expect(document.documentElement.dataset.contentScheme).toBe('light')
-    visibleBlossom(host, 'black', 28)
+    visibleBlossom(host, 'black', 22)
 
     applyTheme(synthwave())
     expect(document.documentElement.dataset.contentScheme).toBe('dark')
-    visibleBlossom(host, 'white', 28)
+    visibleBlossom(host, 'white', 22)
 
     applyTheme(null)
     expect(document.documentElement.dataset.contentScheme).toBeUndefined()
-    visibleBlossom(host, 'black', 28)
+    visibleBlossom(host, 'black', 22)
   })
 })

@@ -22,7 +22,7 @@ import type {
   ProviderProgramStanding,
   ProviderVersion,
 } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, type Mounted } from './harness'
 
 /** Live launch routing and inline provider setup. */
 
@@ -252,14 +252,16 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     return { m, runtime, readVersions }
   }
 
+  /** Set up from the body while it offers it, else as the drawer's options menu does. */
+  function openSetup(m: Mounted): void {
+    if (m.all('provider-set-up').length) m.q('provider-set-up').click()
+    else (m.vm.beginSetup as () => void)()
+  }
+
   it('keeps setup inside its card, and Cancel restores the normal sections', async () => {
     const { m } = theCard(SIGNED_OUT)
     await settled()
-    if (m.all('provider-options').length > 0) {
-      m.q('provider-options').click()
-      await nextTick()
-    }
-    m.q('provider-set-up').click()
+    openSetup(m)
     await settled()
     expect(m.all('provider-inline-setup')).toHaveLength(1)
     expect(m.all('provider-setup-dialog')).toHaveLength(0)
@@ -280,17 +282,14 @@ describe('§8 · the Providers card’s Set up opens it', () => {
   it('Check re-reads readiness and closes the flow without another provider prompt', async () => {
     const { m, runtime, readVersions } = theCard(SIGNED_IN)
     await settled()
-    if (m.all('provider-options').length > 0) {
-      m.q('provider-options').click()
-      await nextTick()
-    }
-    m.q('provider-set-up').click()
+    openSetup(m)
     await settled()
     m.q('setup-check').click()
     await settled()
     expect(readVersions).toHaveBeenCalledTimes(1)
     expect(runtime.checkProviderAuth).toHaveBeenCalledTimes(2)
-    expect(m.q('provider-standing').textContent?.trim()).toBe('Ready')
+    expect(m.all('provider-set-up')).toHaveLength(0)
+    expect(m.all('provider-status')).toHaveLength(1)
     expect(m.q('provider-account').textContent).toContain('Runs on your')
     expect(m.all('provider-inline-setup')).toHaveLength(0)
     expect(m.all('setup-other')).toHaveLength(0)
@@ -298,11 +297,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
   it('a failed readiness check never claims Done', async () => {
     const { m, runtime } = theCard(SIGNED_IN)
     await settled()
-    if (m.all('provider-options').length > 0) {
-      m.q('provider-options').click()
-      await nextTick()
-    }
-    m.q('provider-set-up').click()
+    openSetup(m)
     await settled()
     runtime.checkProviderAuth.mockRejectedValueOnce(new Error('Cannot reach provider'))
     m.q('setup-check').click()
@@ -313,11 +308,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
   it('does not check or claim Done after an API-key save is refused', async () => {
     const { m, runtime } = theCard(SIGNED_OUT)
     await settled()
-    if (m.all('provider-options').length > 0) {
-      m.q('provider-options').click()
-      await nextTick()
-    }
-    m.q('provider-set-up').click()
+    openSetup(m)
     await settled()
     m.q('setup-use-key').click()
     await settled()
@@ -341,11 +332,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     async (options) => {
       const { m, runtime } = theCard(SIGNED_OUT, version('tested'), options)
       await settled()
-      if (m.all('provider-options').length > 0) {
-        m.q('provider-options').click()
-        await nextTick()
-      }
-      m.q('provider-set-up').click()
+      openSetup(m)
       await settled()
       const signIn = m.q('setup-sign-in') as HTMLButtonElement
       expect(signIn.disabled).toBe(true)
@@ -358,11 +345,7 @@ describe('§8 · the Providers card’s Set up opens it', () => {
   it('uses the existing machine sign-in command when the provider has no in-app sign-in', async () => {
     const { m, runtime } = theCard(SIGNED_OUT)
     await settled()
-    if (m.all('provider-options').length > 0) {
-      m.q('provider-options').click()
-      await nextTick()
-    }
-    m.q('provider-set-up').click()
+    openSetup(m)
     await settled()
     m.q('setup-sign-in').click()
     await settled()
@@ -376,7 +359,8 @@ describe('§8 · the Providers card’s Set up opens it', () => {
     m.q('setup-check').click()
     await settled()
     expect(m.all('provider-inline-setup')).toHaveLength(0)
-    expect(m.q('provider-standing').textContent?.trim()).toBe('Ready')
+    expect(m.all('provider-set-up')).toHaveLength(0)
+    expect(m.all('provider-status')).toHaveLength(1)
     expect(m.q('provider-account').textContent).toContain('Runs on your')
   })
 })
