@@ -489,7 +489,6 @@ function createRuntimeHost(database: AppDatabase, drafts: DraftStorage): Promise
     mainThreadWork,
     pluginController,
     pluginSupervisor,
-    presentation,
     windowChangeNotices,
     migrationsAppliedOrNull,
     themes: () => themes,

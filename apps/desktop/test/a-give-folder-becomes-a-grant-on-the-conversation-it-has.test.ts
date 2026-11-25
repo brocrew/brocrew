@@ -414,7 +414,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     ).toBe(true)
   })
 
-  it('⛔ a give an older build recorded with a place notice still reads as recorded, and keeps its grant', async () => {
+  it('⛔ a give an older build recorded with a place notice still reads as recorded, and keeps its grant after a reopen', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
     const second = await host.giveWork(
@@ -444,8 +444,6 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
       .run(JSON.stringify(notice), repoB)
     expect(rewritten.changes).toBe(2)
     const recorded = { folder: repoB, use: 'grant', notice }
-    await host.closeAll()
-    host = build()
     expect(
       store.workGivenOutBy(giver).rows.find((row) => row.piece === second.piece)?.givenFolder,
     ).toEqual(recorded)
@@ -455,6 +453,9 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     expect(derivePieces(helper, given === undefined ? [] : [given])[0]?.givenFolder).toEqual(
       recorded,
     )
+    // ⚑ …and after a reopen the grant is still in force.
+    host.claimSession(helper, window)
+    await host.close(helper, window)
     const before = handles.length
     await host.resumeSession(helper, window)
     expect(handles.length).toBeGreaterThan(before)

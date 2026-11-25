@@ -100,7 +100,6 @@ import { publishProfileBundle } from './runtime/profile-bundle'
 import { brobotWorkspace, workspaceOwnFilesIn } from './runtime/workspace'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import type { LaunchPresentation } from './launch-presentation'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
@@ -109,7 +108,6 @@ export interface RuntimeHostWiring {
   mainThreadWork: MainThreadWork
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
-  presentation: LaunchPresentation
   windowChangeNotices: ReturnType<typeof changeNotices>
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
@@ -137,7 +135,6 @@ export async function composeRuntimeHost(
     mainThreadWork,
     pluginController,
     pluginSupervisor,
-    presentation,
     windowChangeNotices,
     migrationsAppliedOrNull,
     themes,
