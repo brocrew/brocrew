@@ -1024,6 +1024,7 @@ import {
   DEFAULT_REOPEN_LEADS_GRACE_MS,
   DEFAULT_DELIVERY_WAIT_MS,
   DEFAULT_COMMAND_LIST_WAIT_MS,
+  settledWithin,
 } from './host-split/host-waits'
 import {
   type ScheduleLevelsAtTheLaunch,
@@ -23792,17 +23793,4 @@ function overflowsKept(kept: readonly (readonly [SendOverflow | null, ResourceRo
     one === null || row === null ? [] : [{ ...one, file: { ...one.file, resource: row.resource } }],
   )
   return overflow.length === 0 ? {} : { overflow }
-}
-
-/** True if `promise` settled within `ms`. Never rejects — the caller only needs the fact. */
-async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), ms)
-  })
-  try {
-    return await Promise.race([promise.then(() => true).catch(() => true), timeout])
-  } finally {
-    clearTimeout(timer)
-  }
 }
