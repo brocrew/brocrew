@@ -287,6 +287,18 @@ describe('723 · R83 — a Stop the provider does not answer is said', () => {
     await replacing.catch(() => undefined)
   })
 
+  it('⚑ §6 · …but interrupt-and-send after an unanswered Stop asks again — it does not join', async () => {
+    const { id, server } = await aRunningTurn()
+    server.interruptAnswer = 'never'
+    await host.interrupt(id, window)
+    await pastTheBound()
+    const replacing = host.sendInterrupting(id, 'no, do THIS', window)
+    await waitFor(() => server.sent('turn/interrupt').length === 2, 'the replacement’s own ask')
+    expect(ofType(id, 'work_interrupted')).toHaveLength(2)
+    server.end(server.lastTurn, 'interrupted')
+    await replacing.catch(() => undefined)
+  })
+
   it('🔴 §7 · a LATE answer to an old turn’s ask does not let go of the new turn’s', async () => {
     // ⚑ The identity check in the ask's own settlement (review): without it, turn A's late answer
     // cleared turn B's ask, and B's next press asked a second time behind an unanswered one.
