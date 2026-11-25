@@ -1,4 +1,3 @@
-import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -307,21 +306,22 @@ describe('734 · the queue names agents, not folders', () => {
   // §1 · `732` F-1 — a person's queue names the conversation's AGENT
   // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-  async function aForwardedQuestionInTheDefaultFolder() {
+  /** Ada asks the person directly, and her worker Bob parks on a decision only a person makes. */
+  async function aQuestionAdaAsksInTheDefaultFolder() {
     const { pm } = await graceAndAda()
     const { child: worker, handle } = await gives(pm, 'worker-g')
-    const passed = recordForwardedQuestion(store, tick, {
-      asker: worker,
-      original: await aChildAsks(worker, handle),
-      forwarder: pm,
-      to: 'a-person',
+    await aChildAsks(worker, handle)
+    const asked = await callOn(pm, 'ask_question', {
+      who_answers: 'a-person',
+      question: 'which region?',
     })
-    return { pm, worker, passed }
+    expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+    return { pm, worker, passed: String(asked.question) }
   }
 
   describe('§1 · `732` F-1 — a person’s queue names the agent, never its folder', () => {
-    it('🔴 §1.1 a question Ada passed up to you — Ada waiting on you — in the default folder', async () => {
-      const { pm, worker, passed } = await aForwardedQuestionInTheDefaultFolder()
+    it('🔴 §1.1 a question Ada asks you — Ada waiting on you — in the default folder', async () => {
+      const { pm, worker, passed } = await aQuestionAdaAsksInTheDefaultFolder()
       // ⛔ **The premise**: each runs in its own profile's home, named by its slug, which is not the
       // name a person reads.
       expect(theFolderOf(worker)).toBe('worker-g')
@@ -431,7 +431,7 @@ describe('734 · the queue names agents, not folders', () => {
 
     it('⚑ §1.6 the names are read per look — renamed, the next look says the new ones', async () => {
       // ⚠️ A memo that outlived one answer would say *Ada* and *Bob* for the life of the app.
-      const { pm, worker, passed } = await aForwardedQuestionInTheDefaultFolder()
+      const { pm, worker, passed } = await aQuestionAdaAsksInTheDefaultFolder()
       const said = (): (string | undefined)[] => [
         questionRow(pm, passed)?.sentence,
         host.decisionsForAPerson().rows.find((one) => one.request.askedBy === worker)?.sentence,

@@ -7,7 +7,6 @@ import { acceptedGive, aServiceWorld, type AServiceWorld } from './helpers/a-ser
 import { callAs } from './helpers/call-tool'
 import { ORIGINAL, offerMoveRequest } from './helpers/move-request-world'
 import { aRulesWorld } from './helpers/rules-world'
-import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { settleFixtureTurns } from './lib/host-fixture'
 
 /**
@@ -44,18 +43,6 @@ describe('a write that fails partway, in a conversation’s work', () => {
     const given = acceptedGive(await world.gives(host, giver, 'helper'))
     const helper = given.owner
     host.claimSession(helper, world.window)
-    const asked = await callAs(host, helper, 'ask_question', {
-      piece: given.label,
-      question: 'Which fictional floor?',
-      who_answers: 'the-parent',
-    })
-    // The giver passed the question on, so the reply also ends that copy, in the giver's ledger.
-    recordForwardedQuestion(world.store, () => world.clock++, {
-      asker: helper,
-      original: String(asked['question']),
-      forwarder: giver,
-      to: 'a-person',
-    })
     await settle()
     const file = join(world.store.recordedOne(helper)!.cwd, 'findings.md')
     writeFileSync(file, '# Fictional findings\n')
@@ -64,8 +51,11 @@ describe('a write that fails partway, in a conversation’s work', () => {
     const giverBefore = world.ledger(giver).length
     const shownBefore = world.window.messages.length
     const sentBefore = world.sent.length
-    // The reply's own row goes in first; the row in the giver's ledger fails.
-    const lift = aFullDiskWhen(world.db, `NEW.session_id = '${giver}'`)
+    // The kept file's row goes in first; the reply's own row fails.
+    const lift = aFullDiskWhen(
+      world.db,
+      `NEW.session_id = '${helper}' AND NEW.type = 'work_replied'`,
+    )
     const reply = () =>
       callAs(host, helper, 'reply_to_parent', {
         piece: given.label,

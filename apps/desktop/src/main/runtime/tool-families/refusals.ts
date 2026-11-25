@@ -98,8 +98,6 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   // **Transient by construction — a flush ends at the next turn boundary**, and the retry lands
   // on the arm of this verb that never touches a mailbox. See the rail's own note.
   'that-work-is-being-sent': 'while-this-holds',
-  'a-conversation-with-its-questions-is-starting': 'while-this-holds',
-  'its-questions-could-not-all-be-read': 'while-this-holds',
   // Who created an agent never changes, so the same call is refused for good.
   'may-not-write-rules': 'permanent',
   // **D-016** — the caller's own root: the direction is wrong, so waiting cannot change it.
@@ -176,8 +174,6 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   // `while-this-holds`. **It is not hope**: the flush ends at the next turn boundary and the
   // retry meets the arm of this verb that never touches a mailbox.
   'that-work-is-being-sent': 'make-the-same-call-when-this-settles',
-  'a-conversation-with-its-questions-is-starting': 'make-the-same-call-when-this-settles',
-  'its-questions-could-not-all-be-read': 'make-the-same-call-when-this-settles',
   // **Nothing, and the biconditional decided it** — *"a rail carries an act if and only if this
   // app can retry it"*. Neither is `while-this-holds`, and the act that clears both is a person's.
   'may-not-write-rules': null,
@@ -302,12 +298,6 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
   // **D-016 · said at `withdraw_task` and at `update_work`'s close**, so it names both acts.
   'that-work-is-being-sent':
     'the message carrying that work is being sent right now, so nothing was done: make this call again once it has gone. Work cannot be taken back or closed while that message is mid-flight.',
-  // Said with the piece's label at each door (`aPieceNotEndedWhileAQuestionStarts`).
-  'a-conversation-with-its-questions-is-starting':
-    "that piece wasn't taken back or closed: a conversation with a question about it is still starting. Try again in a moment.",
-  // Said with the piece's label at each door (`aPieceNotEndedItsQuestionsUnread`).
-  'its-questions-could-not-all-be-read':
-    "that piece wasn't taken back or closed: its question records could not be read. Check that record, then retry this call.",
   'may-not-write-rules':
     'Only the person and the profile that created an agent can change its standing rules. Propose the change with propose_agent_rules. Nothing was written.',
   // **D-016 · the act first, inside the cut** — and it names no verb that refuses a root. Said

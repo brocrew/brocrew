@@ -137,4 +137,5 @@ export const REQUEST_STATES = [
    * there, and it is told. ⚑ One producer, `question_recipient_ended`; a quit writes none.
    */
   'recipient-ended',
+  'forwarding-retired', // a passed-up copy left open: nothing passes questions up
 ] as const

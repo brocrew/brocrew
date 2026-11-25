@@ -194,14 +194,6 @@ describe('the Take back press on a service’s current piece', () => {
         'that-work-is-being-sent',
         'Not taken back: the brief is still on its way to the service. Try again in a moment.',
       ],
-      [
-        'a-conversation-with-its-questions-is-starting',
-        'Not taken back: a conversation with a question about it is still starting. Try again in a moment.',
-      ],
-      [
-        'its-questions-could-not-all-be-read',
-        "Not taken back: its questions couldn't all be read. Try again.",
-      ],
     ] as const
     for (const [rail, words] of refusals) {
       const { m, asked } = await pane(true, { ok: false, rail })

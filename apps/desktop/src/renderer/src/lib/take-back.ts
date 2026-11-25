@@ -11,10 +11,6 @@ const NOT_TAKEN_BACK: Record<PersonTakeBackRail, string> = {
     'Not taken back: the service is still starting. Try again in a moment.',
   'that-work-is-being-sent':
     'Not taken back: the brief is still on its way to the service. Try again in a moment.',
-  'a-conversation-with-its-questions-is-starting':
-    'Not taken back: a conversation with a question about it is still starting. Try again in a moment.',
-  'its-questions-could-not-all-be-read':
-    "Not taken back: its questions couldn't all be read. Try again.",
 }
 
 /** What a person's take-back answered, in words. */

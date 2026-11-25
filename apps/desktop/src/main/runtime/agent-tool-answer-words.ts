@@ -232,6 +232,7 @@ const A_QUESTION_ENDED: Readonly<Record<string, string>> = {
   'work-closed': 'about work that was closed',
   'work-replied': 'about work that was handed back',
   'recipient-ended': 'closed when the one it was asked of was ended',
+  'forwarding-retired': 'closed because forwarding was retired',
 }
 
 /** A size in decimal units, to one place: 950 bytes, 14.2 MB. */

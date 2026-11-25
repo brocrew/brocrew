@@ -6,14 +6,7 @@ import {
   A_TO_DO_NOT_DONE,
   NO_SUCH_QUESTION_TO_ANSWER,
 } from '../question-rails'
-import type {
-  ActionFile,
-  QuestionEndedWithItsPieceEvent,
-  RaisedQuestion,
-  RoutedRequest,
-  QuestionRecipient,
-  ActionAsked,
-} from '../../../shared/question-contracts'
+import type { ActionFile, QuestionRecipient, ActionAsked } from '../../../shared/question-contracts'
 import { outboundOverflowSaid, type PreparedSendText } from '../send-overflow'
 import type { AnswerAck, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type {
@@ -21,20 +14,11 @@ import type {
   WorkClosedEvent,
   PieceAConversationGave,
 } from '../../../shared/task-contracts'
-import { type PassedUpCopies, AN_ENDING_WAITS_OUT_STARTS } from './server-requests'
-import {
-  type IntoItsLedger,
-  aQuestionKey,
-  type WhatAGiverHolds,
-  type HowItWasTakenBack,
-} from './deliveries'
-import type { WorkRow, ResourceRow, SessionStore } from '../../db/session-store'
+import { type IntoItsLedger, type WhatAGiverHolds, type HowItWasTakenBack } from './deliveries'
+import type { ResourceRow, SessionStore } from '../../db/session-store'
 import type { SessionSlot, TheWordsOfAQuestion } from './session-slot'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { givenByAConversation } from '../../../shared/tasks'
-import type { TheCopiesRefusal } from './host-command-contracts'
-import { type UnreadQuestion, REQUEST_IS_OPEN } from '../../../shared/questions'
-import { rowsUnreadOnce, type RowsUnread } from '../../db/rows-unread'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type WhatMadeItFalse, aNoticeALaterFactRetracted } from '../reply-rails'
 import type { HostedSession } from './hosted-session'
@@ -64,13 +48,11 @@ interface ActionsAndTakeBacksHost {
   ):
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal }
-  oneQuestionReadPerAnswer(unread?: RowsUnread): (id: string) => ReadonlyMap<string, RaisedQuestion>
   pieceForPersonOrParentAsk(
     conversation: string,
     named: string | null,
     who: QuestionRecipient,
   ): Pick<HeldPiece, 'piece' | 'label' | 'giver' | 'root'> | null
-  pieceNamed(spelled: string): WorkRow | null
   prepareTextForSend(
     sender: string,
     field: string,
@@ -100,8 +82,6 @@ interface ActionsAndTakeBacksHost {
   ): Promise<readonly ResourceRow[]>
   settleBeforeUse(owner: string): Promise<void>
   takeQueuedBack(session: HostedSession, queued: QueuedMessage, why?: HowItWasTakenBack): void
-  theIdsItStandsFor(sessionId: string): readonly string[]
-  theOneInItsPlace(sessionId: string): string
   theWordsOf(askedBy: string, requestId: string): TheWordsOfAQuestion | undefined
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   whatToCallTheConversation(conversation: string): string
@@ -113,13 +93,10 @@ interface ActionsAndTakeBacksHost {
 }
 
 type ActionsAndTakeBacksDeps = {
-  readonly store: Pick<
-    SessionStore,
-    'conversationsHoldingACopyOf' | 'piecesOwnedBy' | 'routedRequestsOf'
-  >
+  readonly store: Pick<SessionStore, 'piecesOwnedBy'>
 }
 
-/** Asking a person to do something, ending a piece and its copies, and the notices that take back what a later fact made false. */
+/** Asking a person to do something, ending a piece, and the notices that take back what a later fact made false. */
 export class ActionsAndTakeBacks {
   constructor(
     private readonly readDeps: () => ActionsAndTakeBacksDeps,
@@ -223,239 +200,25 @@ export class ActionsAndTakeBacks {
   }
 
   /**
-   * A piece's ending row, written into its owner's ledger in ONE transaction with a row ending each
-   * of `copies` ({@link theCopiesToEnd}), so neither is down without the other. ⚑ A write that fails
-   * writes neither, and is the owner's as any row of its is: a running owner is no longer recorded
-   * and is still shown the row ({@link publishOurs}); one nothing runs is warned. ⚑ A holder still
-   * starting is refused before this, but for a service whose queued piece ends: that start holds its
-   * next ordinal, so its row is written once it lands, and it has no copies to end.
+   * A piece's ending row, written into its owner's ledger. ⚑ A write that fails is the owner's as
+   * any row of its is: a running owner is no longer recorded and is still shown the row
+   * ({@link publishOurs}); one nothing runs is warned. ⚑ A service whose queued piece ends while it
+   * starts holds its next ordinal, so the row is written once that start lands.
    */
-  endThePiece(
-    owner: string,
-    row: WorkTakenBackEvent | WorkClosedEvent,
-    ending: QuestionEndedWithItsPieceEvent['ending'],
-    copies: PassedUpCopies,
-  ): void {
-    this.writeThePiecesEnding(owner, row, ending, copies)()
+  endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void {
+    this.writeThePiecesEnding(owner, row)()
   }
 
   /**
-   * {@link endThePiece}'s rows, written in their own transaction, or in the caller's when it has one,
-   * so they go with whatever else it writes. Answers what to show once that transaction commits.
+   * {@link endThePiece}'s row, written in its own transaction, or in the caller's when it has one,
+   * so it goes with whatever else it writes. Answers what to show once that transaction commits.
    */
-  writeThePiecesEnding(
-    owner: string,
-    row: WorkTakenBackEvent | WorkClosedEvent,
-    ending: QuestionEndedWithItsPieceEvent['ending'],
-    copies: PassedUpCopies,
-  ): () => void {
-    return this.host.writeRecord(owner, 'events', () => {
-      const itsRow = this.appendInTheTransaction(owner, row)
-      const theirs = this.endTheCopies(copies, ending)
-      return () => {
-        itsRow()
-        theirs()
-      }
-    })
+  writeThePiecesEnding(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): () => void {
+    return this.host.writeRecord(owner, 'events', () => this.appendInTheTransaction(owner, row))
   }
 
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {
     return this.host.ledgerWrites().appendInTheTransaction(conversation, event)
-  }
-
-  theNamedChildPiece(piece: string): WorkRow | null {
-    const row = this.host.pieceNamed(piece)
-    return row !== null && row.parent !== null ? row : null
-  }
-
-  /**
-   * Before `row`'s piece ends, for a caller that may end it: the starts under way of the
-   * conversations holding an open copy passed up of its owner's questions about it, waited out —
-   * each until it has arrived, and at most {@link AN_ENDING_WAITS_OUT_STARTS} in a row. ⚑ No
-   * clock of its own (card 197): a start ends on its launch's progress window, its exit, a cancel
-   * or the quit, and a slow PC's start that is still moving is not a reason to refuse the ending. A start holds its conversation's next ordinal, so a copy's row cannot go in the piece's
-   * transaction until then ({@link theCopiesToEnd}). ⛔ `null` when no such start is under way, and
-   * the caller then goes on in the same tick: an ending with nothing to wait for is not deferred,
-   * so it reaches its giver in the order it always has.
-   */
-  untilTheCopiesCanBeEnded(row: WorkRow | null): Promise<void> | null {
-    const starting = this.theStartsAnEndingWaitsFor(row)
-    if (row === null || starting.length === 0) return null
-    return this.waitOutTheStarts(row, starting)
-  }
-
-  /** {@link untilTheCopiesCanBeEnded}'s rounds, once a start is under way. */
-  private async waitOutTheStarts(row: WorkRow, startingNow: readonly SessionSlot[]): Promise<void> {
-    let starting = startingNow
-    for (let round = 0; round < AN_ENDING_WAITS_OUT_STARTS && starting.length > 0; round++) {
-      await Promise.all(starting.map((slot) => slot.arrived))
-      starting = this.theStartsAnEndingWaitsFor(row)
-    }
-  }
-
-  /**
-   * The starts {@link untilTheCopiesCanBeEnded} waits out for `row`. ⚑ None for a piece that has
-   * ended, whose refusal is said at once; ⚑ none where a ledger cannot be read, which the ending
-   * says once it is admitted.
-   */
-  private theStartsAnEndingWaitsFor(row: WorkRow | null): readonly SessionSlot[] {
-    if (row === null) return []
-    const folded = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
-    if (folded === undefined || !TASK_IS_OPEN[folded.state]) return []
-    const copies = this.whatWasPassedUpAbout(row.owner, row.piece)
-    return copies.ok ? this.theStartsUnderWay(copies.copies) : []
-  }
-
-  /**
-   * The slots whose start is under way of the conversations holding `copies` — and of `owner`, when
-   * there are copies to end with its piece.
-   */
-  private theStartsUnderWay(copies: PassedUpCopies, owner?: string): readonly SessionSlot[] {
-    const conversations = new Set(copies.map((one) => one.passer))
-    if (owner !== undefined && copies.length > 0) conversations.add(owner)
-    return [...conversations].flatMap((conversation) => {
-      const slot = this.host.slots().get(conversation)
-      return slot !== undefined && slot.session === null ? [slot] : []
-    })
-  }
-
-  /**
-   * The open copies passed up of `owner`'s questions about `piece` ({@link whatWasPassedUpAbout}),
-   * read in the synchronous stretch that ends the piece, before anything of it is written — or the
-   * rail that refuses the ending, so nothing is written: a conversation whose row the ending must
-   * write is starting, and that row could not go in the piece's transaction; or the questions could
-   * not all be read, and a copy might stay open. The caller has waited such starts out first
-   * ({@link untilTheCopiesCanBeEnded}).
-   */
-  theCopiesToEnd(
-    owner: string,
-    piece: string,
-  ):
-    | { readonly ok: true; readonly copies: PassedUpCopies }
-    | {
-        readonly ok: false
-        readonly because: TheCopiesRefusal
-        readonly detail?: { readonly unreadQuestion: UnreadQuestion }
-      } {
-    const read = this.whatWasPassedUpAbout(owner, piece)
-    if (!read.ok)
-      return {
-        ok: false,
-        because: 'its-questions-could-not-all-be-read',
-        detail: { unreadQuestion: read.unreadQuestion },
-      }
-    if (this.theStartsUnderWay(read.copies, owner).length > 0) {
-      return { ok: false, because: 'a-conversation-with-its-questions-is-starting' }
-    }
-    return read
-  }
-
-  /**
-   * The copies still open of the questions `owner` asked about `piece` that were passed up, and of
-   * those copies passed up in turn, each with the conversation that passed it up. ⚑ A question
-   * passed up names no piece, so its own ledger's fold cannot end it. ⚑ Read before the transaction
-   * that ends them, in the same synchronous stretch, where the store answers from what it keeps;
-   * a ledger's routings are read only where it passed one up. An unread result names the ledger or row that
-   * could not be read: a copy might stay open, so the piece does not end.
-   */
-  private whatWasPassedUpAbout(
-    owner: string,
-    piece: string,
-  ):
-    | { readonly ok: true; readonly copies: PassedUpCopies }
-    | { readonly ok: false; readonly unreadQuestion: UnreadQuestion } {
-    let reading: { ledger: string; question?: string } = { ledger: owner }
-    let failure: UnreadQuestion | undefined
-    const counted = rowsUnreadOnce()
-    const unread: RowsUnread = {
-      in: (ledger) => (row, cause) => {
-        counted.in(ledger)(row, cause)
-        failure ??= {
-          ledger,
-          ...(typeof row === 'number' ? { row } : {}),
-          cause: cause ?? 'the question record could not be decoded',
-        }
-      },
-      get count() {
-        return counted.count
-      },
-      get ledgersSkipped() {
-        return counted.ledgersSkipped
-      },
-    }
-    const questions = this.host.oneQuestionReadPerAnswer(unread)
-    const raisedIn = (ledger: string): ReadonlyMap<string, RaisedQuestion> => {
-      reading = { ledger }
-      return questions(ledger)
-    }
-    const routings = new Map<string, readonly RoutedRequest[]>()
-    const routedIn = (conversation: string): readonly RoutedRequest[] => {
-      const kept = routings.get(conversation)
-      if (kept !== undefined) return kept
-      if (reading.ledger !== conversation) reading = { ledger: conversation }
-      const read = this.deps.store.routedRequestsOf(conversation, unread)
-      routings.set(conversation, read)
-      return read
-    }
-    const copies: { readonly passer: string; readonly requestId: string }[] = []
-    try {
-      const toFollow = [...raisedIn(owner)]
-        .filter(([, words]) => words.piece === piece)
-        .map(([requestId]) => ({ askedBy: owner, requestId }))
-      const followed = new Set<string>()
-      for (let asked = toFollow.shift(); asked !== undefined; asked = toFollow.shift()) {
-        const key = aQuestionKey(asked.askedBy, asked.requestId)
-        if (followed.has(key)) continue
-        followed.add(key)
-        reading = { ledger: asked.askedBy, question: asked.requestId }
-        const parent =
-          routedIn(asked.askedBy)
-            .filter((one) => one.requestId === asked.requestId)
-            .at(-1)?.parent ?? null
-        // ⚑ The one it went to, or the one that took its place, passed it up — and so did each
-        // conversation whose questions hold a copy of it, whatever its routing names.
-        const passers = new Set([
-          ...(parent === null
-            ? []
-            : this.host.theIdsItStandsFor(this.host.theOneInItsPlace(parent))),
-          ...this.deps.store.conversationsHoldingACopyOf(asked.requestId),
-        ])
-        for (const passer of passers) {
-          for (const [passedUp, words] of raisedIn(passer)) {
-            if (words.passedUpFrom !== asked.requestId) continue
-            reading = { ledger: passer, question: passedUp }
-            const open = routedIn(passer).some(
-              (one) => one.requestId === passedUp && REQUEST_IS_OPEN[one.state],
-            )
-            if (open) copies.push({ passer, requestId: passedUp })
-            toFollow.push({ askedBy: passer, requestId: passedUp })
-          }
-        }
-      }
-    } catch (error) {
-      failure ??= { ...reading, cause: errorMessage(error) }
-    }
-    return failure === undefined ? { ok: true, copies } : { ok: false, unreadQuestion: failure }
-  }
-
-  /**
-   * Inside the transaction that writes a piece's ending, a row ending each copy
-   * {@link whatWasPassedUpAbout} found, as the piece ended. Answers what to do once it commits.
-   */
-  endTheCopies(
-    copies: PassedUpCopies,
-    ending: QuestionEndedWithItsPieceEvent['ending'],
-  ): () => void {
-    const written = copies.map(({ passer, requestId }) =>
-      this.appendInTheTransaction(passer, {
-        type: 'question_ended_with_its_piece',
-        requestId,
-        ending,
-      }),
-    )
-    return () => {
-      for (const show of written) show()
-    }
   }
 
   /**

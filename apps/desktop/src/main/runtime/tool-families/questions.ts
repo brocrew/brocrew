@@ -106,6 +106,8 @@ const QUESTION_STATE_SENTENCE: Partial<Readonly<Record<RequestState, string>>> =
   // ruling 14 took the launch sweep that did).
   abandoned:
     'the conversation that raised it stopped while it was waiting, and the request stopped with it, so it cannot be answered',
+  'forwarding-retired':
+    'it was a copy passed up, and nothing carries an answer back any more, so it cannot be answered',
 }
 
 const askerLine = (one: VisibleQuestion): string =>

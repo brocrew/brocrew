@@ -12,7 +12,6 @@ import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type { Told, NewBriefDelivery } from '../message-records'
 import type { SendOverflow } from '../send-overflow'
 import type { TaskOutcome } from '../../../shared/task-contracts'
-import type { UnreadQuestion } from '../../../shared/questions'
 import type { ResourceRefusal } from '../../resources/resources'
 import type { ResourceRole } from '../../../shared/documents'
 
@@ -27,11 +26,6 @@ export interface WaitOnAsked {
   /** A scheduled job or background task id. */
   readonly event?: string
 }
-
-export type TheCopiesRefusal = Extract<
-  ToolRefusal,
-  'a-conversation-with-its-questions-is-starting' | 'its-questions-could-not-all-be-read'
->
 
 /** The recorded take-back and actual delivery outcome, even when its holder was not told. */
 export type TakeBackOutcome =
@@ -83,11 +77,6 @@ export type TakeBackRefused =
   | {
       readonly rail: Extract<ToolRefusal, 'that-work-is-being-sent'>
       readonly label: string
-    }
-  | {
-      readonly rail: TheCopiesRefusal
-      readonly label: string
-      readonly unreadQuestion?: UnreadQuestion
     }
   | {
       readonly rail: Extract<ToolRefusal, 'that-conversation-has-not-started'>
@@ -177,17 +166,8 @@ export type UpdateWorkOutcome =
     } & (Told<NewBriefDelivery> | { readonly delivery: null }))
   | {
       readonly ok: false
-      readonly rail: Exclude<ToolRefusal, 'that-piece-has-ended' | TheCopiesRefusal>
+      readonly rail: Exclude<ToolRefusal, 'that-piece-has-ended'>
       readonly detail: Readonly<Record<string, unknown>>
-    }
-  | {
-      readonly ok: false
-      readonly rail: TheCopiesRefusal
-      readonly detail: {
-        readonly piece: string
-        readonly label: string
-        readonly unreadQuestion?: UnreadQuestion
-      }
     }
   | {
       readonly ok: false

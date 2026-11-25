@@ -705,6 +705,8 @@ describe('591 · a question does not expire on a clock', () => {
         'work-replied',
         // ⚑ **D-009** — the conversation it was addressed to ended without answering it.
         'recipient-ended',
+        // Card 525: a passed-up copy left open, now that nothing passes questions up.
+        'forwarding-retired',
       ])
       expect(REQUEST_IS_OPEN.open).toBe(true)
       expect(

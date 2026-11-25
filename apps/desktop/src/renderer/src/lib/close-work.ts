@@ -4,8 +4,6 @@ const REASONS: Record<PersonCloseRail, string> = {
   'not-a-stopped-piece': 'No longer stopped. Open the conversation to see where it is.',
   'that-conversation-has-not-started': 'The conversation is still starting. Try again in a moment.',
   'that-work-is-being-sent': 'The brief is still on its way. Try again in a moment.',
-  'a-conversation-with-its-questions-is-starting': 'Still starting. Try again in a moment.',
-  'its-questions-could-not-all-be-read': 'Its questions could not all be read. Try again.',
 }
 
 export function closeWorkSays(result: WorkClosedByAPerson): { ok: boolean; said: string } {

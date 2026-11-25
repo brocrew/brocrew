@@ -121,6 +121,22 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
   const aHistoricalForward = (forwarder: string, asker: string, original: string): string =>
     recordForwardedQuestion(store, tick, { asker, original, forwarder, to: 'a-person' })
 
+  /**
+   * Card 525: nothing passes questions up any more, so a parent that will not answer asks the
+   * person in its own words: the queue row is its own, one hop ending at the person.
+   */
+  const theParentAsksThePerson = async (
+    parent: string,
+    on: RuntimeHost = host,
+  ): Promise<string> => {
+    const asked = await callOn(agentToolsFor(on, parent), 'ask_question', {
+      who_answers: 'a-person',
+      question: 'which region?',
+    })
+    expect(asked.outcome, JSON.stringify(asked)).toBe('ok')
+    return asked.question as string
+  }
+
   const personOpens = (profileId: string, on: RuntimeHost, provider: Provider) =>
     personOpener(() => ({ host: on, root, window }), 'ask', provider)(profileId)
 
@@ -246,9 +262,10 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
         // row in the person's queue is the PM's own, carrying the worker's words — which is what
         // makes *the original words travelled* a property of the ledger rather than a promise.
         const passed = aHistoricalForward(pm, worker, raised.id)
+        // ⚑ Card 525: nothing passes questions up any more, so the PM's old copy reads
+        // `forwarding-retired` and only the worker's own card is the person's. Its words still read.
         expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
           raised.id,
-          passed,
         ])
         expect(store.questionsRaisedIn(pm).get(passed)?.prompt).toBe('which region?')
         expect(store.questionsRaisedIn(pm).get(passed)?.passedUpFrom).toBe(raised.id)
@@ -335,7 +352,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       // 🔴 **The POSITIVE CONTROL, and it is the whole of `612`'s §6.2**: the question is still
       // reachable — a parent that will not answer says so, and the person gets it at once.
       // ⚑ D-016 · the parent is read off the store's one parent column.
-      const passed = aHistoricalForward(store.parentOf(worker) ?? '', worker, raised.id)
+      const passed = await theParentAsksThePerson(store.parentOf(worker) ?? '')
       expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([passed])
       // ⛔ **And it arrived with no stamp**, because nothing escalated: it was addressed there.
       const persons = host.questionsForAPerson().rows[0]
@@ -343,11 +360,11 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       expect(persons?.request.went.is).toBe('the-person-the-asker-named')
     })
 
-    it('🔴 passing it up does not un-ask it: the parent can still answer, and does', async () => {
+    it('🔴 asking the person does not un-ask it: the parent can still answer, and does', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       const raised = await askRegion(worker)
-      // ⚑ **612 · the PM passes it up rather than a window passing** (HO-088 §3.1).
-      const passed = aHistoricalForward(pm, worker, raised.id)
+      // ⚑ **612 · the PM asks the person rather than a window passing** (HO-088 §3.1).
+      const passed = await theParentAsksThePerson(pm)
       expect(store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)?.state).toBe(
         'open',
       )
@@ -359,7 +376,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
 
       const row = store.routedRequestsOf(worker).find((one) => one.requestId === raised.id)
       expect(row?.state).toBe('answered')
-      // ⚑ **And the PASSED-UP row is still open**, because it is the PM's own question and nobody
+      // ⚑ **And the PM's row is still open**, because it is the PM's own question and nobody
       // answered that one — which is `611`'s ruling that a hop is not a cascade.
       expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([passed])
     })
@@ -499,7 +516,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       // ⚑ **612 · the PM passes it up** (HO-088 §3.2) — and the chain below is the PASSER's,
       // which is one hop shorter than the escalated chain this test used to read and is the shape
       // `HO-088` §6 describes: the hop that could not answer is the one that acted.
-      const passed = aHistoricalForward(pm, worker, raised.id)
+      const passed = await theParentAsksThePerson(pm)
 
       const waiting = host.questionsForAPerson().rows
       expect(waiting).toHaveLength(1)
@@ -524,8 +541,8 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
 
     it('⛔ the wire carries it: the command answers a person and takes nothing', async () => {
       const { pm, worker } = await aPmAndItsWorker()
-      const raised = await askRegion(worker)
-      const passed = aHistoricalForward(pm, worker, raised.id)
+      await askRegion(worker)
+      const passed = await theParentAsksThePerson(pm)
 
       const { executeRuntimeCommand } = await import('../src/main/runtime/ipc')
       const queue = (await executeRuntimeCommand(host, window, {
@@ -573,7 +590,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
      * shape is kept here so the wait is real time rather than logical time — a `setTimeout`
      * somebody left armed is exactly what this is looking for.
      */
-    it('🔴 an unanswered question never escalates, and a recorded forward is still in the queue', async () => {
+    it('🔴 an unanswered question never escalates, and the parent asking the person puts it in the queue', async () => {
       const on = buildHost(store)
       const { pm, worker } = await aPmAndItsWorker('claude', on)
       const raised = await askRegion(worker, on)
@@ -586,8 +603,8 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       ).toBeNull()
       expect(on.questionsForAPerson().rows).toEqual([])
 
-      const forwarded = aHistoricalForward(pm, worker, raised.id)
-      expect(on.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([forwarded])
+      const asked = await theParentAsksThePerson(pm, on)
+      expect(on.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([asked])
     })
   })
 

@@ -1,5 +1,4 @@
 import { callOn } from './helpers/call-tool'
-import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { aGiverWaitingOnItsHelper, givePagesToNewWorker } from './lib/give-fixture'
 import { expectNoQuestionWake } from './lib/question-wake'
 import { waitFor } from './lib/f093-host'
@@ -49,7 +48,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 /** BroBot's child, as every door names her: the first new agent, by the piece she owns. */
 const ADA = 'Ada (the owner of W1.1 · Build the pages)'
 const stalledOn = (id: string) => `stalled: question ${id} remains unanswered after a reminder`
-const owesAda: AgentState = { is: 'owes-an-answer', to: [ADA], since: expect.any(Number) }
 const owesAdaAfterReminder = (id: string) =>
   ({
     is: 'owes-an-answer',
@@ -264,27 +262,6 @@ describe('the host says who a conversation owes an answer to, and moves the word
     expect(rows.find((one) => one.agent === brobot)?.state).toBe(stalledOn(id))
     expect(stateOf(ada)?.is).toBe('waiting-on-an-answer')
     expect(seeded).not.toHaveBeenCalled()
-
-    const parentTools = agentToolsFor(host, brobot)
-    const forwarded = recordForwardedQuestion(store, tick, {
-      asker: ada,
-      original: id,
-      forwarder: brobot,
-      to: 'a-person',
-    })
-    expect(forwarded).not.toBe(id)
-    expect(store.questionsRaisedIn(brobot).get(forwarded)?.passedUpFrom).toBe(id)
-    const declined = await host.respondUserInput(brobot, forwarded, { kind: 'reject' }, window)
-    expect(declined.outcome).toBe('taken')
-    expect(store.routedRequestsOf(ada).find((row) => row.requestId === id)?.state).toBe('open')
-    await untilPushed(brobot, owesAda, 'the parent to owe the passed-up question without a stall')
-    expect(stateOf(brobot)).toEqual(owesAda)
-    const listedQuestions = await callOn(parentTools, 'list_questions', {})
-    const original = (listedQuestions.questions as { question: string }[]).find(
-      (row) => row.question === id,
-    )
-    expect(original).toMatchObject({ question: id, state: 'open' })
-    expect(original).not.toHaveProperty('delivery', 'stalled after a reminder')
 
     // The answer is a row in the asker's ledger; it moves the parent's kept read back.
     const before = saidOf(brobot).length

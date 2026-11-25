@@ -254,8 +254,10 @@ describe('0009 · the fold index holds a passed-up question’s ending', () => {
       2,
     )
     store.append('B', 1, { type: 'request_routed', requestId: 'req_copy', to: 'a-person' }, 2)
+    // Card 525: a copy left open reads `forwarding-retired`; the ending row an older version wrote
+    // still decides how it ended.
     expect(store.routedRequestsOf('B').find((one) => one.requestId === 'req_copy')?.state).toBe(
-      'open',
+      'forwarding-retired',
     )
     store.append(
       'B',

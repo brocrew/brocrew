@@ -1438,12 +1438,8 @@ describe('393 · a reply, and its absence', () => {
       //
       // ⚑ **D-016 · one more deliberate share.** `no-piece-by-that-name` is one absence — the caller holds no piece by that name — met at `reply_to_parent` and at the
       // tools that name a piece (`withdraw_task`, `list_tasks`), each in its own sentence.
-      // A piece that cannot end with the copies of its questions is one fact at a take-back, a
-      // close and a reply, so its two words are shared too, each in its own sentence.
       const duplicated = names.filter((name, index) => names.indexOf(name) !== index)
       expect([...new Set(duplicated)].sort()).toEqual([
-        'a-conversation-with-its-questions-is-starting',
-        'its-questions-could-not-all-be-read',
         'malformed-request',
         'no-piece-by-that-name',
       ])
@@ -1473,9 +1469,9 @@ describe('393 · a reply, and its absence', () => {
         expect(refusal.retryable).toBe(refusal.permanence === 'while-this-holds')
         expect(refusal.reason.length).toBeGreaterThan(60)
       }
-      // ⚑ **Non-vacuity: the list must contain both answers**, or the derivation above is measured
-      // in one direction only.
-      expect(REPLY_RAILS.filter((rail) => replyRetryableOf(rail))).not.toEqual([])
+      // ⚑ Every reply rail is permanent now: the long summary is kept as a file and the copy
+      // refusals went with the copy ending, so no reply refusal can be retried.
+      expect(REPLY_RAILS.filter((rail) => replyRetryableOf(rail))).toEqual([])
       expect(REPLY_RAILS.filter((rail) => !replyRetryableOf(rail))).not.toEqual([])
     })
 

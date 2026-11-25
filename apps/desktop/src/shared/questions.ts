@@ -1,5 +1,5 @@
 import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
-import type { QuestionEndedWithItsPieceEvent, RequestRoutedEvent } from './question-contracts'
+import type { RequestRoutedEvent } from './question-contracts'
 import type {
   AboutWork,
   AboutWorkIs,
@@ -49,6 +49,8 @@ export const REQUEST_IS_OPEN: Readonly<Record<RequestState, boolean>> = {
   'work-replied': false,
   // ⚑ **D-009.** ⛔ Nobody is left to answer it: the conversation it was addressed to has ended.
   'recipient-ended': false,
+  // ⛔ Nobody passes questions up any more, so an old copy has no one left to carry its answer.
+  'forwarding-retired': false,
 }
 
 /** ⛔ The members, in the order a model is shown them. */
@@ -283,6 +285,9 @@ export function whatTheAskerOffered(raised: RaisedQuestion | undefined): Offered
  *  - **`launched`** and **`question_asked`** close nothing: they say which of the requests a stop
  *    leaves open — and `question_asked` which piece a question is about, for the take-back and the
  *    close above.
+ *  - **the end of the ledger** closes `forwarding-retired` every passed-up copy still open (a
+ *    `question_asked` with `passedUpFrom`): nothing passes questions up any more, so nothing would
+ *    ever carry its answer. No row records it; its `endedAt` is the copy's own routing time.
  *  - **nothing else**, which is why a fold over a long conversation costs one comparison per row.
  *
  * ⛔ **A routing that is no well-formed routing opens nothing** ({@link aWellFormedRouting}): it is
@@ -307,6 +312,8 @@ export function deriveRoutedRequests(
   let questionsOutliveAStop = false
   // ⚑ **D-016 · the piece each question this app asked is about** — what a take-back or a close ends.
   const pieceOf = new Map<string, string>()
+  // The copies this conversation passed up; one still open when the fold ends is closed there.
+  const passedUp = new Set<string>()
 
   const settle = (requestId: string, state: RequestState, at: number): void => {
     const index = open.get(requestId)
@@ -316,7 +323,7 @@ export function deriveRoutedRequests(
   }
 
   for (const entry of entries) {
-    checkState?.([rows, open, everSeen, oursToOutlive, pieceOf])
+    checkState?.([rows, open, everSeen, oursToOutlive, pieceOf, passedUp])
     const event = entry.event
     if (event.type === 'launched') {
       questionsOutliveAStop = true
@@ -325,6 +332,7 @@ export function deriveRoutedRequests(
     if (event.type === 'question_asked') {
       oursToOutlive.add(event.requestId)
       if (event.piece !== undefined) pieceOf.set(event.requestId, event.piece)
+      if (typeof event.passedUpFrom === 'string') passedUp.add(event.requestId)
       continue
     }
     if (event.type === 'request_routed') {
@@ -463,7 +471,11 @@ export function deriveRoutedRequests(
     }
   }
 
-  checkState?.([rows, open, everSeen, oursToOutlive, pieceOf], true)
+  // Nothing passes questions up any more, so a copy still open here has nobody to carry its answer.
+  for (const [requestId, index] of [...open]) {
+    if (passedUp.has(requestId)) settle(requestId, 'forwarding-retired', rows[index]!.at)
+  }
+  checkState?.([rows, open, everSeen, oursToOutlive, pieceOf, passedUp], true)
   return rows
 }
 
@@ -492,45 +504,6 @@ const WHAT_THE_WAIT_READS_SELECT: ReadonlySet<TranscriptEvent['type']> = new Set
   'launched',
   'user_input_request',
 ])
-
-/** How a piece ended, as the question passed up about it ended with it, in a reader's words. */
-const HOW_ITS_PIECE_ENDED = {
-  'work-replied': 'handed back',
-  'work-withdrawn': 'taken back',
-  'work-closed': 'closed',
-} as const satisfies Record<QuestionEndedWithItsPieceEvent['ending'], string>
-
-/**
- * Why `label` did not end as `ending` says: a conversation holding a copy passed up of a question
- * about it is starting, so that copy could not end with it.
- */
-export function aPieceNotEndedWhileAQuestionStarts(
-  label: string,
-  ending: QuestionEndedWithItsPieceEvent['ending'],
-): string {
-  return `${label} wasn't ${HOW_ITS_PIECE_ENDED[ending]}: a conversation with a question about it is still starting. Try again in a moment.`
-}
-
-/** The question or ledger row that prevented a piece from ending. */
-export interface UnreadQuestion {
-  readonly ledger: string
-  readonly question?: string
-  readonly row?: number
-  readonly cause: string
-}
-
-/** Why `label` did not end as `ending` says: the questions about it could not all be read. */
-export function aPieceNotEndedItsQuestionsUnread(
-  label: string,
-  ending: QuestionEndedWithItsPieceEvent['ending'],
-  unread?: UnreadQuestion,
-): string {
-  const where =
-    unread === undefined
-      ? 'its question records could not be read'
-      : `${unread.question === undefined ? 'question records for conversation' : `question ${unread.question} in conversation`} ${unread.ledger}${unread.row === undefined ? '' : `, row ${String(unread.row)}`}: ${unread.cause}`
-  return `${label} wasn't ${HOW_ITS_PIECE_ENDED[ending]}: ${where}. Check that record, then retry this call.`
-}
 
 /**
  * 🔴 **D-019 · a row that can move who owes a conversation its next move** — one its two wait reads

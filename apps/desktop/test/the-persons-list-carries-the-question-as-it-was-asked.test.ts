@@ -220,7 +220,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       })
     })
 
-    it('🔴 a question PASSED UP says so, carries what the passer added, and the parts it carries', () => {
+    it('🔴 a question PASSED UP and left open is not listed: forwarding was retired (card 525)', () => {
       conversation('sess_pm')
       const carried: UserInputQuestion[] = [
         {
@@ -249,12 +249,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
       routedToAPerson('sess_pm', 'req_direct', FROM + 5)
 
       const rows = listed()
-      const passed = rows.get('req_passed')?.asked
-      expect(passed?.passedUp).toBe(true)
-      expect(passed?.context).toBe('It holds last year’s invoices.')
-      expect(passed?.prompt).toBe('May I drop the old table?')
-      // ⚑ Every part, in the order asked — not only the first, and not the host's one-part offer.
-      expect(passed?.parts).toEqual(carried)
+      expect(rows.has('req_passed')).toBe(false)
       const direct = rows.get('req_direct')?.asked
       expect(direct?.passedUp).toBe(false)
       expect(direct?.context).toBeNull()
@@ -316,7 +311,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
   }
 
   describe('§2 · what the verbs write is what the list carries', () => {
-    it('🔴 the list preserves choices and context on direct and historically forwarded questions', async () => {
+    it('🔴 the list preserves choices and context on a direct question, and leaves a historically forwarded one off', async () => {
       const bring = await personOpens('worker')
       await host.close(bring, window)
       const pm = await personOpens('pm')
@@ -370,16 +365,16 @@ describe('D-046 · the person’s list carries each question as it was asked', (
         ['red', 'blue'],
       ])
 
-      const fromPm = rows.find((one) => one.request.requestId === forwarded)
-      expect(fromPm?.request.askedBy).toBe(pm)
-      expect(fromPm?.asked?.passedUp).toBe(true)
-      expect(fromPm?.asked?.context).toBe('It holds last year’s invoices.')
-      expect(fromPm?.asked?.prompt).toContain('May I drop the old table?')
-      // ⚑ The worker's own part travelled with it.
-      expect(fromPm?.asked?.parts[0]?.options.map((one) => one.label)).toEqual(['yes', 'no'])
+      // ⚑ Card 525: the PM's old copy reads `forwarding-retired`, so it is not on the list, and
+      // its words and context still read from its row.
+      expect(rows.find((one) => one.request.requestId === forwarded)).toBeUndefined()
+      expect(store.questionsRaisedIn(pm).get(forwarded)).toMatchObject({
+        context: 'It holds last year’s invoices.',
+        prompt: 'May I drop the old table?',
+      })
       // ⛔ And the worker's ORIGINAL question is not on the person's list — it was asked of its PM.
       expect(rows.filter((one) => one.asked?.prompt === 'May I drop the old table?')).toHaveLength(
-        1,
+        0,
       )
     })
   })

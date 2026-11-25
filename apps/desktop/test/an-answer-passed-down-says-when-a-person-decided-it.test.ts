@@ -165,20 +165,6 @@ describe('an answer an agent passes down says when a person decided it', () => {
     return requestId
   }
 
-  const aPersonAnswers = async (asker: string, up: string, answer: string): Promise<void> => {
-    const taken = await host.respondUserInput(
-      asker,
-      up,
-      { kind: 'answer', answers: { answer: [answer] } },
-      window,
-    )
-    expect(taken.outcome, JSON.stringify(taken)).toBe('taken')
-    await waitFor(
-      () => store.theDecisionOn(asker, up) !== null,
-      'the person’s decision to land in the passer’s ledger',
-    )
-  }
-
   const answerDown = async (
     pmTools: AgentToolset,
     id: string,
@@ -193,17 +179,28 @@ describe('an answer an agent passes down says when a person decided it', () => {
     expect(down.outcome, JSON.stringify(down)).toBe('ok')
   }
 
+  /** A copy passed up to a person and decided there by a person, before forwarding was retired. */
+  const aCopyAPersonDecided = (
+    pm: string,
+    worker: string,
+    id: string,
+    outcome: 'answered' | 'rejected' = 'answered',
+  ): void => {
+    const up = recordForwardedQuestion(store, tick, {
+      asker: worker,
+      original: id,
+      forwarder: pm,
+      to: 'a-person',
+      decided: { outcome, by: { who: 'a-person' } },
+    })
+    expect(store.theDecisionOn(pm, up)).toMatchObject({ outcome, by: { who: 'a-person' } })
+  }
+
   describe('§1 · passed up, and a person answered it there', () => {
     it('the asker reads that it was passed up and a person answered it there, and that the words are the agent’s own', async () => {
       const { pm, worker, workerTools, piece } = await aPmWithAWorkerOnATask()
       const id = await ask(workerTools, 'the-parent', piece, 'which city?')
-      const up = recordForwardedQuestion(store, tick, {
-        asker: worker,
-        original: id,
-        forwarder: pm.id,
-        to: 'a-person',
-      })
-      await aPersonAnswers(pm.id, up, 'Lisbon')
+      aCopyAPersonDecided(pm.id, worker, id)
       await answerDown(pm.tools, id, worker, 'Lisbon')
 
       const text = await theAnswerTo(worker, id)
@@ -236,22 +233,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     it('passed up, and the person DECLINED it there: no sentence says a person answered', async () => {
       const { pm, worker, workerTools, piece } = await aPmWithAWorkerOnATask()
       const id = await ask(workerTools, 'the-parent', piece, 'which city?')
-      const up = recordForwardedQuestion(store, tick, {
-        asker: worker,
-        original: id,
-        forwarder: pm.id,
-        to: 'a-person',
-      })
-      const taken = await host.respondUserInput(pm.id, up, { kind: 'reject' }, window)
-      expect(taken.outcome, JSON.stringify(taken)).toBe('taken')
-      await waitFor(
-        () => store.theDecisionOn(pm.id, up) !== null,
-        'the person’s decline to land in the passer’s ledger',
-      )
-      expect(store.theDecisionOn(pm.id, up)).toMatchObject({
-        outcome: 'rejected',
-        by: { who: 'a-person' },
-      })
+      aCopyAPersonDecided(pm.id, worker, id, 'rejected')
       await answerDown(pm.tools, id, worker, 'Rabat')
 
       const text = await theAnswerTo(worker, id)
@@ -262,13 +244,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     it('the agent DECLINES the asker after a person answered upstream: a decline carries neither sentence', async () => {
       const { pm, worker, workerTools, piece } = await aPmWithAWorkerOnATask()
       const id = await ask(workerTools, 'the-parent', piece, 'which city?')
-      const up = recordForwardedQuestion(store, tick, {
-        asker: worker,
-        original: id,
-        forwarder: pm.id,
-        to: 'a-person',
-      })
-      await aPersonAnswers(pm.id, up, 'Lisbon')
+      aCopyAPersonDecided(pm.id, worker, id)
       const declined = await callOn(pm.tools, 'answer_question', {
         question: id,
         asked_by: worker,
@@ -321,17 +297,8 @@ describe('an answer an agent passes down says when a person decided it', () => {
         forwarder: lead,
         to: 'the-parent',
         parent: top.id,
+        decided: { outcome: 'answered', by: { who: 'an-agent', agent: top.id } },
       })
-      const upstream = await callOn(top.tools, 'answer_question', {
-        question: up,
-        asked_by: lead,
-        answers: [{ part: 'answer', answer: ['Lisbon'] }],
-      })
-      expect(upstream.outcome, JSON.stringify(upstream)).toBe('ok')
-      await waitFor(
-        () => store.theDecisionOn(lead, up) !== null,
-        'the top’s decision to land in the lead’s ledger',
-      )
       expect(store.theDecisionOn(lead, up)).toMatchObject({
         outcome: 'answered',
         by: { who: 'an-agent' },
@@ -382,13 +349,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     it('asked of a person, passed up to a person and answered there: the person’s answer is said, never “instead of that person”', async () => {
       const { pm, worker, piece } = await aPmWithAWorkerOnATask()
       const id = recordHistoricalPersonAsk(worker, piece, pm.id, 'which colour?')
-      const up = recordForwardedQuestion(store, tick, {
-        asker: worker,
-        original: id,
-        forwarder: pm.id,
-        to: 'a-person',
-      })
-      await aPersonAnswers(pm.id, up, 'blue')
+      aCopyAPersonDecided(pm.id, worker, id)
       await answerDown(pm.tools, id, worker, 'blue')
 
       const text = await theAnswerTo(worker, id)

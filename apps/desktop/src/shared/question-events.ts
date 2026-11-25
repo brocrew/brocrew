@@ -323,9 +323,8 @@ export interface QuestionWithdrawnEvent {
 }
 
 /**
- * A question this conversation passed up ended because the piece the question it carried was about
- * ended — handed back, taken back or closed — as that question did. ⚑ Written by this app into the
- * ledger of the conversation that passed it up.
+ * A question this conversation passed up ended with the piece the question it carried was about.
+ * ⚑ Older versions wrote it into the passer's ledger; nothing writes it now, and the fold reads it.
  */
 export interface QuestionEndedWithItsPieceEvent {
   type: 'question_ended_with_its_piece'

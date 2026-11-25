@@ -380,12 +380,6 @@ export const TOOL_REFUSALS = [
   // The brief or its update is in flight. It cannot be cancelled while the send owns it;
   // retry after handover settles, so the ledger cannot say both cancelled and sent.
   'that-work-is-being-sent',
-  // Ending the piece must also end passed-up question copies, but a copy’s holder is starting.
-  // Nothing commits; retry after that bounded start lands or fails.
-  'a-conversation-with-its-questions-is-starting',
-  // The questions or passed-up copies could not all be read, so the piece is not ended alone.
-  // A later read may succeed; ask a person if it keeps failing.
-  'its-questions-could-not-all-be-read',
   // Only the person and the profile that created the agent write its standing rules directly.
   'may-not-write-rules',
   // The call names the caller’s own root for a follow-up, brief or close. Ask the person

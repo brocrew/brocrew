@@ -33,12 +33,8 @@ import type { WakeUp } from './wakes-and-restarts'
 import type { EndedPieceDetail } from '../work-records'
 import type { TheHeldMessagesCarrying, IntoItsLedger } from './deliveries'
 import type { ToolRefusal } from '../agent-tools'
-import type { PassedUpCopies } from './server-requests'
-import type { TheCopiesRefusal } from './host-command-contracts'
-import type { UnreadQuestion } from '../../../shared/questions'
 import type { ResourceRole } from '../../../shared/documents'
 import type { SendOverflow } from '../send-overflow'
-import type { QuestionEndedWithItsPieceEvent } from '../../../shared/question-contracts'
 import type { WhatMadeItFalse } from '../reply-rails'
 import type { GivenFolder } from '../../../shared/work-folders'
 import type { ActedBy } from '../../../shared/who-did-it'
@@ -99,8 +95,6 @@ export interface GivenWorkHost {
   itWaitsQueuedThere(row: WorkRow): boolean
   theIdsItStandsFor(sessionId: string): readonly string[]
   wakeUps(): ReadonlyMap<string, Pick<WakeUp, 'level'>>
-  untilTheCopiesCanBeEnded(row: WorkRow | null): Promise<void> | null
-  theNamedChildPiece(piece: string): WorkRow | null
   howThePieceEnded(
     piece: PieceRow,
     caller: string | null,
@@ -127,16 +121,6 @@ export interface GivenWorkHost {
           | Extract<ToolRefusal, 'that-conversation-has-not-started' | 'that-work-is-being-sent'>
       }
   theTurnOnThePieceItIsOn(piece: PieceRow, session: HostedSession | null): TheTurnOnAPiece | null
-  theCopiesToEnd(
-    owner: string,
-    piece: string,
-  ):
-    | { readonly ok: true; readonly copies: PassedUpCopies }
-    | {
-        readonly ok: false
-        readonly because: TheCopiesRefusal
-        readonly detail?: { readonly unreadQuestion: UnreadQuestion }
-      }
   headOf(text: string, limit: number): number
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   keptForAPiece(
@@ -152,12 +136,7 @@ export interface GivenWorkHost {
     doneOverflowRow: ResourceRow | null
     closeOverflowRow: ResourceRow | null
   }>
-  endThePiece(
-    owner: string,
-    row: WorkTakenBackEvent | WorkClosedEvent,
-    ending: QuestionEndedWithItsPieceEvent['ending'],
-    copies: PassedUpCopies,
-  ): void
+  endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void
   takeBackTheHeldMessages(piece: PieceRow, held: TheHeldMessagesCarrying): boolean
   takeBackWhatALaterFactMadeFalse(piece: PieceAConversationGave, fact: WhatMadeItFalse): void
   reconcileWork(holders?: ReadonlySet<string>): void

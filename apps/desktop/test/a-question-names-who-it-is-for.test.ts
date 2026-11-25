@@ -462,13 +462,13 @@ describe('611 · a question names who it is for', () => {
         forwarder: pm,
         to: 'a-person',
       })
+      // ⚑ Card 525: nothing passes questions up any more, so the old copy reads
+      // `forwarding-retired` and the addressed one is the person's only row.
       const both = host.questionsForAPerson().rows
-      expect(both.map((one) => one.request.requestId).sort()).toEqual(
-        [forwarded, addressed.question as string].sort(),
+      expect(both.map((one) => one.request.requestId)).toEqual([addressed.question])
+      expect(store.routedRequestsOf(pm).find((one) => one.requestId === forwarded)?.state).toBe(
+        'forwarding-retired',
       )
-      // 🔴 **ONE row shape and not two that look alike** — every key the queue reads is on both.
-      const keys = both.map((one) => Object.keys(one).sort())
-      expect(keys[0]).toEqual(keys[1])
       for (const row of both) expect(row.aPersonsSince).not.toBeNull()
 
       // ⛔ **Neither is in the OTHER person-facing population**, which is what stops one request
@@ -634,7 +634,7 @@ describe('611 · a question names who it is for', () => {
       expect(REQUEST_IS_OPEN[child?.state ?? 'answered']).toBe(true)
       expect(store.routedRequestsOf(pm).find((one) => one.requestId === forwarded)).toMatchObject({
         went: { is: 'the-person-the-asker-named' },
-        state: 'open',
+        state: 'forwarding-retired',
       })
 
       const beforeDecision = ledger(pm).length
@@ -675,12 +675,11 @@ describe('611 · a question names who it is for', () => {
         to: 'a-person',
         context: 'he has not said, and I cannot guess it',
       })
-      // ⛔ **The passed-up question is the PASSER's own**, so it is in the person's queue under
-      // that conversation — and the words there are the ORIGINAL asker's.
-      const personsRow = host
-        .questionsForAPerson()
-        .rows.find((one) => one.request.requestId === forwarded)
-      expect(personsRow?.request.askedBy).toBe(pm)
+      // ⛔ **The passed-up question is the PASSER's own** — and, since card 525, closed as
+      // `forwarding-retired`, so it is no longer in the person's queue. Its words still read.
+      expect(
+        host.questionsForAPerson().rows.find((one) => one.request.requestId === forwarded),
+      ).toBeUndefined()
 
       // ⚑ **And the CONTEXT is rendered beside them, in its own paragraph**, by the same function
       // that composes the message a live next hop receives — so the two readings cannot drift.
@@ -728,15 +727,14 @@ describe('611 · a question names who it is for', () => {
       expect(routedIn(pm, 'the-person-the-asker-named')).toMatchObject({
         requestId: copy,
         parent: null,
-        state: 'open',
+        state: 'forwarding-retired',
       })
       const raw = routingsIn(pm).find((row) => row.requestId === copy)
       expect(raw).toMatchObject({ to: 'a-person' })
       expect(raw?.parent).toBeUndefined()
-      const personRow = host
-        .questionsForAPerson()
-        .rows.find((row) => row.request.requestId === copy)
-      expect(personRow?.request).toMatchObject({ askedBy: pm, parent: null })
+      expect(
+        host.questionsForAPerson().rows.find((row) => row.request.requestId === copy),
+      ).toBeUndefined()
     })
 
     it('keeps native approval with the person and rejects an ended question', async () => {

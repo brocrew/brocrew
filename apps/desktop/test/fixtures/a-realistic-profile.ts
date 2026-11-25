@@ -287,6 +287,8 @@ export function aRealisticProfile(file: string, size: ProfileSize, seed = 1): Re
         row(passer, 'user_decision', { type: 'user_decision', requestId, outcome: 'answered' })
         continue
       }
+      // Card 525: a copy left open reads `forwarding-retired`, so nobody owes it an answer.
+      if (copyOf !== null) continue
       if (toPerson) {
         personQuestions.push(`${passer} ${requestId}`)
       } else {

@@ -2,15 +2,11 @@ import { newConversationGive } from './lib/give-fixture'
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { distil } from '../src/main/runtime/digest'
 import { didIt } from '../src/shared/who-did-it'
-import {
-  noteFromGiver,
-  registerUnreadableQuestionCases,
-} from './helpers/service-unreadable-question-cases'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
 import { pieceLine } from '../src/shared/piece-called'
 import { type AServiceWorld } from './helpers/a-service-world'
-import { aServicePieceSuite, type Given } from './helpers/a-service-piece-suite'
+import { aServicePieceSuite } from './helpers/a-service-piece-suite'
 
 describe('a service is reached through the piece it is on', () => {
   const suite = aServicePieceSuite()
@@ -24,7 +20,6 @@ describe('a service is reached through the piece it is on', () => {
     rows,
     deliveredParts,
     routed,
-    aGate,
     aServiceOnTheFirstPiece,
   } = suite
   let world: AServiceWorld
@@ -390,7 +385,9 @@ describe('a service is reached through the piece it is on', () => {
       return { helper, question: String(asked.structured['question']) }
     }
 
-    it('lets the recorded service caller settle a historically forwarded question', async () => {
+    // Card 525: nothing passes questions up any more, so the fold closes an old copy still open as
+    // `forwarding-retired`, and every reader of open questions reads that fold.
+    it('closes a forwarded question left open as forwarding retired: off its parent’s list, and an answer to it refused', async () => {
       const { host, caller, service } = await aServiceOnTheFirstPiece()
       const { helper, question } = await aQuestionAskedOfItUnderTheFirstPiece(host, service)
       const copy = recordForwardedQuestion(world.store, () => world.clock++, {
@@ -400,25 +397,32 @@ describe('a service is reached through the piece it is on', () => {
         to: 'the-parent',
         parent: caller,
       })
-      expect(copy).not.toBe(question)
-      expect(routed(service).get(copy)).toMatchObject({
-        to: 'the-parent',
-        parent: caller,
-      })
+      expect(routed(service).get(copy)).toMatchObject({ to: 'the-parent', parent: caller })
+      expect(
+        world.store.routedRequestsOf(service).find((entry) => entry.requestId === copy),
+      ).toMatchObject({ state: 'forwarding-retired' })
+      const waiting = await call(host, caller, 'list_questions', {})
+      expect(JSON.stringify(waiting.structured['questions'])).not.toContain(copy)
+      const all = await call(host, caller, 'list_questions', { state: 'all' })
+      expect(all.structured['questions']).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ question: copy, state: 'forwarding-retired' }),
+        ]),
+      )
+      expect(all.text).toContain('forwarding-retired (it was a copy passed up')
       const answered = await call(host, caller, 'answer_question', {
         question: copy,
         answers: [{ part: 'answer', answer: ['the library'] }],
       })
-      expect(answered.structured).toMatchObject({ outcome: 'ok' })
-      expect(
-        world.store.routedRequestsOf(service).find((entry) => entry.requestId === copy),
-      ).toMatchObject({ state: 'answered' })
+      expect(answered.structured).toMatchObject({ outcome: 'refused' })
+      expect(answered.text).toContain('forwarding was retired')
+      // The question it carried is its asker's, untouched.
       expect(
         world.store.routedRequestsOf(helper).find((entry) => entry.requestId === question),
       ).toMatchObject({ state: 'open' })
     })
 
-    it('passed up by its caller, end with its piece in the caller’s archived ledger, and do not come back with it', async () => {
+    it('passed up to a person and left open, is off the person’s queue and Waiting on you, refuses an answer, still reads, and its piece ends with no row for it', async () => {
       const { host, caller, service, one } = await aServiceOnTheFirstPiece()
       const asked = await call(host, service, 'ask_question', {
         piece: one.label,
@@ -432,37 +436,18 @@ describe('a service is reached through the piece it is on', () => {
         forwarder: caller,
         to: 'a-person',
       })
-      expect(copy).not.toBe(original)
-      const queued = (): string[] =>
-        host.questionsForAPerson().rows.map((row) => row.request.requestId)
-      expect(queued()).toContain(copy)
-      // A service is no conversation's helper, so its caller is archived alone.
-      expect(await host.archiveConversation(caller)).toEqual({
-        done: true,
-        conversations: [caller],
-      })
-      const replied = await call(host, service, 'reply_to_parent', {
-        piece: one.label,
-        outcome: 'done',
-        summary: 'The third floor.',
-      })
-      expect(replied.structured).toMatchObject({ outcome: 'ok' })
       const stateIn = (askedBy: string, requestId: string): string | undefined =>
-        world.store.routedRequestsOf(askedBy).find((one) => one.requestId === requestId)?.state
+        world.store.routedRequestsOf(askedBy).find((row) => row.requestId === requestId)?.state
       expect([stateIn(service, original), stateIn(caller, copy)]).toEqual([
-        'work-replied',
-        'work-replied',
+        'open',
+        'forwarding-retired',
       ])
-      // Written while it was archived: before the start the service's answer brought it back for.
-      await vi.waitFor(() => {
-        expect(rows(caller, 'launched')).toHaveLength(2)
-      })
-      const kinds = world.ledger(caller).map((row) => row.type)
-      expect(kinds.indexOf('question_ended_with_its_piece')).toBeGreaterThan(-1)
-      expect(kinds.lastIndexOf('launched')).toBeGreaterThan(
-        kinds.indexOf('question_ended_with_its_piece'),
+      expect(host.questionsForAPerson().rows.map((row) => row.request.requestId)).not.toContain(
+        copy,
       )
-      expect(queued()).not.toContain(copy)
+      expect(
+        world.store.questionsAPersonMustAnswer().rows.map((row) => row.requestId),
+      ).not.toContain(copy)
       expect(
         await host.respondUserInput(
           caller,
@@ -472,146 +457,26 @@ describe('a service is reached through the piece it is on', () => {
         ),
       ).toEqual({
         outcome: 'refused',
-        reason: 'The work that question was about was handed back, so your answer was not sent.',
+        reason:
+          'That question was passed up, and forwarding was retired, so your answer was not sent.',
         stillOpen: false,
       })
-    })
-
-    const aQuestionPassedUpTwice = async (): Promise<{
-      host: RuntimeHost
-      boss: string
-      caller: string
-      service: string
-      one: Given
-      original: string
-      copy: string
-      outer: string
-    }> => {
-      world.anAgent('browser-driver')
-      world.anAgent('boss', 'nothing kept')
-      world.anAgent('caller', 'nothing kept')
-      world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost()
-      const boss = await world.aPersonOpens(host, 'boss')
-      const helping = accepted(await world.gives(host, boss, 'caller', { title: 'Book a room' }))
-      const caller = helping.owner
-      await handedOver(caller, helping.piece)
-      const one = accepted(await world.gives(host, caller, 'browser-driver', { title: 'One' }))
-      const service = one.owner
-      await handedOver(service, one.piece)
-      await vi.waitFor(() => {
-        expect(stateOf(service, one.piece)).toBe('stalled')
+      // The old question still reads as it was written.
+      expect(world.store.questionsRaisedIn(caller).get(copy)).toMatchObject({
+        passedUpFrom: original,
       })
-      const asked = await call(host, service, 'ask_question', {
+      // Its piece ends at once, and nothing is written into the ledger holding the copy.
+      const replied = await call(host, service, 'reply_to_parent', {
         piece: one.label,
-        question: 'which floor?',
-        who_answers: 'the-parent',
+        outcome: 'done',
+        summary: 'The third floor.',
       })
-      expect(asked.structured).toMatchObject({ outcome: 'ok' })
-      const original = String(asked.structured['question'])
-      const copy = recordForwardedQuestion(world.store, () => world.clock++, {
-        asker: service,
-        original,
-        forwarder: caller,
-        to: 'the-parent',
-        parent: boss,
-      })
-      const outer = recordForwardedQuestion(world.store, () => world.clock++, {
-        asker: caller,
-        original: copy,
-        forwarder: boss,
-        to: 'a-person',
-      })
-      expect(new Set([original, copy, outer]).size).toBe(3)
-      return { host, boss, caller, service, one, original, copy, outer }
-    }
-    const stateIn = (askedBy: string, requestId: string): string | undefined =>
-      world.store.routedRequestsOf(askedBy).find((one) => one.requestId === requestId)?.state
-
-    registerUnreadableQuestionCases({
-      world: () => world,
-      aQuestionPassedUpTwice,
-      call,
-      rows,
-      stateIn,
-      stateOf,
-    })
-
-    it('passed up twice, keep a piece a person takes back open while the routing of the copy in between names nobody it went to; restored, it ends with all three', async () => {
-      const { host, boss, caller, service, one, original, copy, outer } =
-        await aQuestionPassedUpTwice()
-      // The caller's routing of its copy loses its parent; its row is still JSON, and every
-      // question row is whole. A note from its giver grows its record, so it is read again.
-      const row = world.db
-        .prepare(
-          `SELECT id, payload FROM events WHERE session_id = ? AND type = 'request_routed'
-             AND json_extract(payload, '$.requestId') = ?`,
-        )
-        .get(caller, copy) as { id: string; payload: string }
-      const aNote = () => noteFromGiver(call, host, boss, caller)
-      world.db
-        .prepare(`UPDATE events SET payload = json_remove(payload, '$.parent') WHERE id = ?`)
-        .run(row.id)
-      await aNote()
-      expect(await host.takeBackForAPerson(one.label, world.window)).toEqual({
-        ok: false,
-        rail: 'its-questions-could-not-all-be-read',
-      })
-      expect(stateOf(service, one.piece)).not.toBe('withdrawn')
-      expect(rows(service, 'work_taken_back')).toEqual([])
+      expect(replied.structured).toMatchObject({ outcome: 'ok' })
+      expect([stateIn(service, original), stateIn(caller, copy)]).toEqual([
+        'work-replied',
+        'forwarding-retired',
+      ])
       expect(rows(caller, 'question_ended_with_its_piece')).toEqual([])
-      expect(rows(boss, 'question_ended_with_its_piece')).toEqual([])
-      expect([stateIn(service, original), stateIn(boss, outer)]).toEqual(['open', 'open'])
-      world.db.prepare('UPDATE events SET payload = ? WHERE id = ?').run(row.payload, row.id)
-      await aNote()
-      expect(await host.takeBackForAPerson(one.label, world.window)).toMatchObject({ ok: true })
-      expect([stateIn(service, original), stateIn(caller, copy), stateIn(boss, outer)]).toEqual([
-        'work-withdrawn',
-        'work-withdrawn',
-        'work-withdrawn',
-      ])
-    })
-
-    it('passed up twice, a piece a person takes back waits for a conversation that passed it up to finish starting, however slow, then ends with all three', async () => {
-      const { host, boss, caller, service, one, original, copy, outer } =
-        await aQuestionPassedUpTwice()
-      await host.look(boss, world.window, true)
-      await host.close(boss, world.window)
-      const gate = aGate()
-      world.resumesWait = gate.held
-      const asked = world.resumesAsked
-      const starting = host.send(boss, 'Carry on.', world.window)
-      try {
-        await vi.waitFor(() => {
-          expect(world.resumesAsked).toBeGreaterThan(asked)
-        })
-        // A slow PC's start: still moving well past any flat clock the take-back used to keep.
-        let tookBack: Awaited<ReturnType<RuntimeHost['takeBackForAPerson']>> | undefined
-        const taking = host.takeBackForAPerson(one.label, world.window).then((done) => {
-          tookBack = done
-          return done
-        })
-        await new Promise((resolve) => setTimeout(resolve, 6_000))
-        expect(tookBack).toBeUndefined()
-        expect(stateOf(service, one.piece)).not.toBe('withdrawn')
-        expect([stateIn(service, original), stateIn(caller, copy), stateIn(boss, outer)]).toEqual([
-          'open',
-          'open',
-          'open',
-        ])
-        world.resumesWait = null
-        gate.release()
-        expect(await taking).toMatchObject({ ok: true })
-      } finally {
-        world.resumesWait = null
-        gate.release()
-      }
-      await starting
-      expect([stateIn(service, original), stateIn(caller, copy), stateIn(boss, outer)]).toEqual([
-        'work-withdrawn',
-        'work-withdrawn',
-        'work-withdrawn',
-      ])
     })
 
     async function expectTheQuestionToStayWithTheService(
@@ -645,7 +510,7 @@ describe('a service is reached through the piece it is on', () => {
       await expectTheQuestionToStayWithTheService(host, { other, service, ...original })
     })
 
-    it('settles a stored two-hop question one recipient at a time', async () => {
+    it('closes both copies of a stored two-hop question, and leaves its original to answer', async () => {
       const { host, caller, service } = await aServiceOnTheFirstPiece()
       world.anAgent('helper', 'nothing kept')
       world.anAgent('sub-helper', 'nothing kept')
@@ -693,20 +558,18 @@ describe('a service is reached through the piece it is on', () => {
         state(helper, middle),
         state(subHelper, original),
       ]
-      expect(states()).toEqual(['open', 'open', 'open'])
-      const answer = async (by: string, question: string) => {
-        const result = await call(host, by, 'answer_question', {
-          question,
-          answers: [{ part: 'answer', answer: ['the library'] }],
-        })
-        expect(result.structured).toMatchObject({ outcome: 'ok' })
-      }
-      await answer(caller, outer)
-      expect(states()).toEqual(['answered', 'open', 'open'])
-      await answer(service, middle)
-      expect(states()).toEqual(['answered', 'answered', 'open'])
-      await answer(helper, original)
-      expect(states()).toEqual(['answered', 'answered', 'answered'])
+      expect(states()).toEqual(['forwarding-retired', 'forwarding-retired', 'open'])
+      const answer = async (by: string, question: string) =>
+        (
+          await call(host, by, 'answer_question', {
+            question,
+            answers: [{ part: 'answer', answer: ['the library'] }],
+          })
+        ).structured
+      expect(await answer(caller, outer)).toMatchObject({ outcome: 'refused' })
+      expect(await answer(service, middle)).toMatchObject({ outcome: 'refused' })
+      expect(await answer(helper, original)).toMatchObject({ outcome: 'ok' })
+      expect(states()).toEqual(['forwarding-retired', 'forwarding-retired', 'answered'])
     })
 
     it('keeps the original question with the service after a restart on its next piece', async () => {

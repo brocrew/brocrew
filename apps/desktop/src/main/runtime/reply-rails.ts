@@ -12,11 +12,6 @@ import type {
 import type { RequestState } from '../../shared/question-contracts'
 import { DEFAULT_IDENTITY_PROVIDER, providerDescriptor } from '@brobot2/shared'
 import { refusalReason } from '../../shared/refusals'
-import {
-  aPieceNotEndedItsQuestionsUnread,
-  aPieceNotEndedWhileAQuestionStarts,
-  type UnreadQuestion,
-} from '../../shared/questions'
 import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-report-contracts'
 import { undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
@@ -110,18 +105,6 @@ export const REPLY_RAILS = [
    */
   'piece-already-ended',
   'result-document-not-returned',
-  /**
-   * The piece could not be handed back because a conversation holding a copy passed up of a question
-   * about it is starting: that copy could not end in the same transaction, so nothing was recorded.
-   * `while-this-holds`: the start lands or fails within a launch's bound.
-   */
-  'a-conversation-with-its-questions-is-starting',
-  /**
-   * The piece could not be handed back because the questions about it, or the copies passed up of
-   * them, could not all be read: a copy might have stayed open, so nothing was recorded.
-   * `while-this-holds`: a read that failed once may pass the next time.
-   */
-  'its-questions-could-not-all-be-read',
 ] as const
 
 export type ReplyRail = (typeof REPLY_RAILS)[number]
@@ -135,8 +118,6 @@ const PERMANENCE: Readonly<Record<ReplyRail, RailPermanence>> = {
   'a-person-gave-that-piece': 'permanent',
   'piece-already-ended': 'permanent',
   'result-document-not-returned': 'permanent',
-  'a-conversation-with-its-questions-is-starting': 'while-this-holds',
-  'its-questions-could-not-all-be-read': 'while-this-holds',
 }
 
 export function replyPermanenceOf(rail: ReplyRail): RailPermanence {
@@ -171,8 +152,6 @@ const REMEDY: Readonly<Record<ReplyRail, RefusalRemedy | null>> = {
   'a-person-gave-that-piece': null,
   'piece-already-ended': null,
   'result-document-not-returned': null,
-  'a-conversation-with-its-questions-is-starting': 'make-the-same-call-when-this-settles',
-  'its-questions-could-not-all-be-read': 'make-the-same-call-when-this-settles',
 }
 
 /** ⛔ **What a caller may do instead, or `null` because this app knows of nothing** (425). */
@@ -204,7 +183,6 @@ export function replyRemedyOf(rail: ReplyRail): RefusalRemedy | null {
  * one gate that says *"there is no such piece"* must not be the reader that says whose it is.
  */
 export interface ReplyRefusalDetail {
-  readonly unreadQuestion?: UnreadQuestion
   /** The rejected main-document spelling, for the caller's answer only. */
   path?: string
   /** Whether the main document was absent from the list or had another resolved form. */
@@ -295,12 +273,6 @@ const REPLY_SENTENCES: Readonly<Record<ReplyRail, string>> = {
     'that is this conversation’s own work — its root, which never ends — so there is nothing to reply about and nothing was recorded: answer the person here, in your own words. Work you took on with take_on_work is finished with reply_to_parent naming its piece.',
   'piece-already-ended':
     'stop work on that piece; no further reply is owed. It has ended, so nothing was recorded or changed. The detail says how it ended; retrying this piece cannot work.',
-  // Said with the piece's label when the detail holds it ({@link aPieceNotEndedWhileAQuestionStarts}).
-  'a-conversation-with-its-questions-is-starting':
-    "that piece wasn't handed back: a conversation with a question about it is still starting. Try again in a moment.",
-  // Said with the piece's label when the detail holds it ({@link aPieceNotEndedItsQuestionsUnread}).
-  'its-questions-could-not-all-be-read':
-    "that piece wasn't handed back: its question records could not be read. Check that record, then retry this call.",
 }
 
 /**
@@ -341,13 +313,7 @@ export function refuseReply(rail: ReplyRail, detail: ReplyRefusalDetail = {}): R
     permanence,
     retryable: permanence === 'while-this-holds',
     reason: refusalReason(
-      rail === 'piece-already-ended'
-        ? endedPieceSentence(detail)
-        : rail === 'a-conversation-with-its-questions-is-starting' && detail.label !== undefined
-          ? aPieceNotEndedWhileAQuestionStarts(detail.label, 'work-replied')
-          : rail === 'its-questions-could-not-all-be-read' && detail.label !== undefined
-            ? aPieceNotEndedItsQuestionsUnread(detail.label, 'work-replied', detail.unreadQuestion)
-            : REPLY_SENTENCES[rail],
+      rail === 'piece-already-ended' ? endedPieceSentence(detail) : REPLY_SENTENCES[rail],
     ),
     remedy: replyRemedyOf(rail),
     detail,
@@ -1263,6 +1229,7 @@ const WHY_A_QUESTION_NO_LONGER_WAITS: Readonly<
   'work-closed': (asker) => `${asker}'s question was about work that had been closed`,
   'work-replied': (asker) => `${asker}'s question was about work that had been handed back`,
   'recipient-ended': (asker) => `this conversation stopped before it answered ${asker}'s question`,
+  'forwarding-retired': (asker) => `${asker}'s question was passed up, and forwarding was retired`,
 }
 
 /**

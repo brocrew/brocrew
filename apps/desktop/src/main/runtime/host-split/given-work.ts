@@ -16,12 +16,7 @@ import {
   whoDidIt,
   aPersonTypedIt,
 } from '../conversation-caller'
-import type {
-  TakeOnWorkOutcome,
-  WaitOnAsked,
-  UpdateWorkOutcome,
-  TheCopiesRefusal,
-} from './host-command-contracts'
+import type { TakeOnWorkOutcome, WaitOnAsked, UpdateWorkOutcome } from './host-command-contracts'
 import type { WorkRow } from '../../db/session-store'
 import {
   theMessagesOf,
@@ -611,13 +606,8 @@ export class GivenWork {
           : "close and definition_of_done can't go together: a closed piece takes no new done condition.",
       ])
     const caller = sessionSpeakingAs(by)
-    const waiting =
-      input.close && input.piece !== null && caller !== null
-        ? this.host.untilTheCopiesCanBeEnded(this.host.theNamedChildPiece(input.piece))
-        : null
-    if (waiting !== null) await waiting
     const refused = (
-      rail: Exclude<ToolRefusal, 'that-piece-has-ended' | TheCopiesRefusal>,
+      rail: Exclude<ToolRefusal, 'that-piece-has-ended'>,
       detail: Readonly<Record<string, unknown>> = {},
     ): UpdateWorkOutcome => ({ ok: false, rail, detail })
     const notFound = refused('no-piece-by-that-name', {
@@ -715,14 +705,6 @@ export class GivenWork {
       held = stands.held
       itsTurn = this.host.theTurnOnThePieceItIsOn(folded, stands.held.session)
     }
-    // ⚑ The copies passed up of its questions, which end with a close: read before anything is
-    // written.
-    const copies =
-      input.close && held !== null
-        ? this.host.theCopiesToEnd(row.owner, row.piece)
-        : ({ ok: true, copies: [] } as const)
-    if (!copies.ok)
-      return { ok: false, rail: copies.because, detail: { ...named, ...copies.detail } }
     // ⚑ **R2 · the files, read, hashed and kept — the last thing that can refuse.**
     const kept = this.host.keptFor(caller, input.resources)
     if (!kept.ok) return { ok: false, resourceRefusal: kept.refusal }
@@ -822,12 +804,7 @@ export class GivenWork {
           this.host.deps().store.routedRequestsOf(row.owner),
           this.host.deps().store.questionsRaisedIn(row.owner),
         ).get(row.piece)?.length ?? 0
-      this.host.endThePiece(
-        row.owner,
-        { type: 'work_closed', piece: row.piece, by: caller },
-        'work-closed',
-        copies.copies,
-      )
+      this.host.endThePiece(row.owner, { type: 'work_closed', piece: row.piece, by: caller })
       // ⛔ **After `work_closed`, never before** — see this method's docblock.
       const tookBackTheMessage = this.host.takeBackTheHeldMessages(folded, held)
       // 🔴 **703 · what its giver still holds about it is false now.**

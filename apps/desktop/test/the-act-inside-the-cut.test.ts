@@ -34,10 +34,6 @@ import {
   workSearchRefusal,
 } from '../src/shared/work-search-words'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
-import {
-  aPieceNotEndedItsQuestionsUnread,
-  aPieceNotEndedWhileAQuestionStarts,
-} from '../src/shared/questions'
 
 /**
  * 🔴 **675 · a refusal's performable act falls inside what EVERY reader of its row sees** (`644` F2).
@@ -489,20 +485,6 @@ const OVERRIDES: readonly {
       9,
     ),
   },
-  // A take-back or a close that cannot end the copies passed up of the piece's questions, said with
-  // its label. Planted with a deep label.
-  {
-    key: 'TOOL_REFUSALS|a-conversation-with-its-questions-is-starting/its-label',
-    rail: 'a-conversation-with-its-questions-is-starting',
-    spreadAs: 'aPieceNotEndedWhileAQuestionStarts',
-    sentence: aPieceNotEndedWhileAQuestionStarts('W3.4.1.2.1.1', 'work-withdrawn'),
-  },
-  {
-    key: 'TOOL_REFUSALS|its-questions-could-not-all-be-read/its-label',
-    rail: 'its-questions-could-not-all-be-read',
-    spreadAs: 'aPieceNotEndedItsQuestionsUnread',
-    sentence: aPieceNotEndedItsQuestionsUnread('W3.4.1.2.1.1', 'work-withdrawn'),
-  },
   ...Object.entries({
     'its-own':
       'An agent never writes its own standing rules. Propose the change with propose_agent_rules, or keep it in your own notes. Nothing was written.',
@@ -568,13 +550,6 @@ const ACT: Readonly<Record<string, string>> = {
   'TOOL_REFUSALS|agent-cannot-take-a-message':
     'ask a person to inspect why that conversation cannot take a message',
   'TOOL_REFUSALS|that-conversation-has-not-started': 'make the same call again in a moment',
-  'TOOL_REFUSALS|a-conversation-with-its-questions-is-starting': 'Try again in a moment',
-  'TOOL_REFUSALS|a-conversation-with-its-questions-is-starting/its-label': 'Try again in a moment',
-  'TOOL_REFUSALS|its-questions-could-not-all-be-read': 'Check that record, then retry this call',
-  'TOOL_REFUSALS|its-questions-could-not-all-be-read/its-label':
-    'Check that record, then retry this call',
-  'REPLY_RAILS|a-conversation-with-its-questions-is-starting': 'Try again in a moment',
-  'REPLY_RAILS|its-questions-could-not-all-be-read': 'Check that record, then retry this call',
   'TOOL_REFUSALS|that-agent-is-you': 'do it yourself — or send it to another agent',
   // ⚑ **D-016 · commit 3** — `agent-already-has-work-open` went with the one-open-task rail; the
   // stall rule (`SPAWN_RAILS|its-work-has-stalled`) replaced it until a give came to

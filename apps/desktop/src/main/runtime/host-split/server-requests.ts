@@ -51,12 +51,6 @@ type RequestSettled =
   | { readonly is: 'gone' }
   | { readonly is: 'starting' }
 
-/** How many starts in a row a piece's ending waits out, at most, for the copies it ends. */
-const AN_ENDING_WAITS_OUT_STARTS = 3
-
-/** The open copies passed up of questions about a piece, each with the conversation holding it. */
-type PassedUpCopies = readonly { readonly passer: string; readonly requestId: string }[]
-
 /** A press on a request that has already ended. */
 const ANSWERED_FIRST: AnswerAck = {
   outcome: 'refused',
@@ -101,13 +95,11 @@ const NO_LONGER_WAITING = 'the agent is no longer waiting for an answer to this'
 
 export {
   A_PERSON_DID_IT,
-  AN_ENDING_WAITS_OUT_STARTS,
   ANSWERED_FIRST,
   ASKS_SAID_CHARS,
   externalMcpContext,
   ITS_ASKER_IS_STARTING,
   NO_LONGER_WAITING,
-  type PassedUpCopies,
   type RequestSettled,
   ServerNotReached,
   takenDownSays,

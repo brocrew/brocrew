@@ -26,10 +26,6 @@ import {
   workSearchNotes,
   workSearchRefusal,
 } from '../../../shared/work-search-words'
-import {
-  aPieceNotEndedItsQuestionsUnread,
-  aPieceNotEndedWhileAQuestionStarts,
-} from '../../../shared/questions'
 import { answer, refusalAnswer } from './answers'
 import { SHORT_REPLY_CHARACTERS, shortList } from './long-replies'
 import { refuseTool } from './refusals'
@@ -212,22 +208,6 @@ export function createWithdrawTaskTool(
           reason: anEndedPieceSaid(refused.ended, refused.readAt),
         }
         return nextSteps === undefined ? refusalAnswer(payload) : answer(payload, payload.reason)
-      }
-      if (!outcome.ok && outcome.refused.rail === 'a-conversation-with-its-questions-is-starting') {
-        return refusalAnswer({
-          ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
-          reason: aPieceNotEndedWhileAQuestionStarts(outcome.refused.label, 'work-withdrawn'),
-        })
-      }
-      if (!outcome.ok && outcome.refused.rail === 'its-questions-could-not-all-be-read') {
-        return refusalAnswer({
-          ...refuseTool(outcome.refused.rail, takeBackDetail(piece, outcome.refused)),
-          reason: aPieceNotEndedItsQuestionsUnread(
-            outcome.refused.label,
-            'work-withdrawn',
-            outcome.refused.unreadQuestion,
-          ),
-        })
       }
       if (!outcome.ok) {
         return refusalAnswer(
@@ -534,22 +514,6 @@ export function createUpdateWorkTool(
             { ...refuseTool(updated.rail, updated.detail), reason: taskChoice },
             taskChoice,
           )
-        }
-        if (updated.rail === 'a-conversation-with-its-questions-is-starting') {
-          return refusalAnswer({
-            ...refuseTool(updated.rail, { ...updated.detail }),
-            reason: aPieceNotEndedWhileAQuestionStarts(updated.detail.label, 'work-closed'),
-          })
-        }
-        if (updated.rail === 'its-questions-could-not-all-be-read') {
-          return refusalAnswer({
-            ...refuseTool(updated.rail, { ...updated.detail }),
-            reason: aPieceNotEndedItsQuestionsUnread(
-              updated.detail.label,
-              'work-closed',
-              updated.detail.unreadQuestion,
-            ),
-          })
         }
         return refusalAnswer(refuseTool(updated.rail, updated.detail))
       }

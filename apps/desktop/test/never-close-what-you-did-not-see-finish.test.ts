@@ -207,6 +207,8 @@ describe('400 · never close what you did not see finish', () => {
         'work-closed',
         'work-replied',
         'recipient-ended',
+        // Card 525: a passed-up copy left open, now that nothing passes questions up.
+        'forwarding-retired',
       ])
     })
   })

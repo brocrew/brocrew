@@ -5,7 +5,7 @@ import { registerToDoRouteCase } from './helpers/to-do-route-case'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -16,16 +16,13 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { RecordingSink, settleFixtureTurns } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
-import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
 /** The to-do lifecycle through RuntimeHost and SQLite, with a provider double. */
 
 /** Long enough for every pump and every flush a row arms to have run. */
 const settle = (): Promise<void> => settleFixtureTurns(2, 30)
-
-/** While set, every resume waits for it: the conversation stays starting until it settles. */
-let gate = anOpenGate()
 
 describe('a to-do for a person', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-to-do-', { now: () => tick() })
@@ -49,17 +46,13 @@ describe('a to-do for a person', () => {
     const issued = new FakeProviderSessions()
     host = scratch.host({
       resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
+      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
       ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       statesMoved: () => undefined,
     })
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(() => {
-    gate = anOpenGate()
   })
 
   const ok = async (
@@ -101,17 +94,6 @@ describe('a to-do for a person', () => {
       'give_work',
       newConversationGive('writer', 'Write the copy', 'write the copy'),
     )
-  }
-  const openTheWriterAndWaitForItsBrief = async () => {
-    const { brobot, ada } = await aHelperWithAPiece()
-    const gave = await giveWriterCopy(ada)
-    const bea = gave.agent as string
-    const label = gave.label as string
-    await waitFor(
-      () => store.piecesOwnedBy(bea).some((one) => one.state === 'stalled'),
-      'the writer’s brief to end',
-    )
-    return { brobot, ada, bea, label }
   }
 
   /** Ada asks about W1.1, of her giver or of a person; the question's id. */
@@ -377,8 +359,10 @@ describe('a to-do for a person', () => {
     })
   })
 
-  describe('a question passed up ends with the piece the question it carries is about', () => {
-    /** Ada asks BroBot about W1.1, and BroBot passes it up to the person. */
+  // Card 525: nothing passes questions up any more, so the fold closes a copy left open as
+  // `forwarding-retired`. Its piece ends alone, and no row is written into the passer's ledger.
+  describe('a question passed up and left open is closed as forwarding retired, whatever its piece does', () => {
+    /** Ada asks BroBot about W1.1, and BroBot passed it up to the person before forwarding went. */
     const passedUpToThePerson = async (): Promise<{
       brobot: string
       ada: string
@@ -394,39 +378,17 @@ describe('a to-do for a person', () => {
         to: 'a-person',
       })
       expect(passedUp).not.toBe(asked)
-      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-        passedUp,
-      )
       return { brobot, ada, asked, passedUp }
     }
     const stateOf = (askedBy: string, requestId: string): string | undefined =>
       store.routedRequestsOf(askedBy).find((one) => one.requestId === requestId)?.state
-    /** The person takes the conversation over and stops it. */
-    const stopped = async (conversation: string): Promise<void> => {
-      await host.look(conversation, window, true)
-      await host.close(conversation, window)
-      await settle()
-    }
-    /** The store refuses to write a row of this type from now on. */
-    const failsToWrite = (type: string): void => {
-      const append = store.append.bind(store)
-      store.append = (sessionId, ordinal, event, at) => {
-        if (event.type === type) throw new Error('the disk is full')
-        append(sessionId, ordinal, event, at)
-      }
-    }
-    /** The row in its owner's ledger that ends a piece, by how it ended. */
-    const ENDS_THE_PIECE = {
-      'work-replied': 'work_replied',
-      'work-withdrawn': 'work_taken_back',
-      'work-closed': 'work_closed',
-    } as const
+    const RETIRED =
+      'That question was passed up, and forwarding was retired, so your answer was not sent.'
 
-    for (const [how, ending, said, end] of [
+    for (const [how, ending, end] of [
       [
         'handed back',
         'work-replied',
-        'The work that question was about was handed back, so your answer was not sent.',
         (ada: string) =>
           callOn(agentToolsFor(host, ada), 'reply_to_parent', {
             piece: 'W1.1',
@@ -437,34 +399,36 @@ describe('a to-do for a person', () => {
       [
         'taken back',
         'work-withdrawn',
-        'The work that question was about was taken back, so your answer was not sent.',
         (_ada: string, brobot: string) =>
           callOn(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
       ],
       [
         'closed',
         'work-closed',
-        'The work that question was about was closed, so your answer was not sent.',
         (_ada: string, brobot: string) =>
           callOn(agentToolsFor(host, brobot), 'update_work', { piece: 'W1.1', close: true }),
       ],
     ] as const) {
-      it(`when the piece is ${how}, both questions end, the queue drops it, and the person’s answer is refused`, async () => {
+      it(`when the piece is ${how}, it ends alone; the copy stays closed, off the queue, and refuses an answer`, async () => {
         const { brobot, ada, asked, passedUp } = await passedUpToThePerson()
-        expect(await end(ada, brobot)).toMatchObject({ outcome: 'ok' })
-        await settle()
-        await host.send(brobot, 'What next?', window)
-        await settle()
-        expect(
-          store
-            .events(brobot)
-            .some((entry) => entry.event.type === 'user_turn' && entry.event.text === 'What next?'),
-        ).toBe(true)
-        expect(stateOf(ada, asked)).toBe(ending)
-        expect(stateOf(brobot, passedUp)).toBe(ending)
+        expect([stateOf(ada, asked), stateOf(brobot, passedUp)]).toEqual([
+          'open',
+          'forwarding-retired',
+        ])
         expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).not.toContain(
           passedUp,
         )
+        expect(await end(ada, brobot)).toMatchObject({ outcome: 'ok' })
+        await settle()
+        expect([stateOf(ada, asked), stateOf(brobot, passedUp)]).toEqual([
+          ending,
+          'forwarding-retired',
+        ])
+        expect(
+          store
+            .events(brobot)
+            .some((entry) => entry.event.type === 'question_ended_with_its_piece'),
+        ).toBe(false)
         expect(
           await host.respondUserInput(
             brobot,
@@ -472,609 +436,19 @@ describe('a to-do for a person', () => {
             { kind: 'answer', answers: { answer: 'the home page' } },
             window,
           ),
-        ).toEqual({ outcome: 'refused', reason: said, stillOpen: false })
+        ).toEqual({ outcome: 'refused', reason: RETIRED, stillOpen: false })
       })
-
-      for (const [which, failing] of [
-        ['a copy that cannot be ended', 'question_ended_with_its_piece'],
-        ['a piece that cannot be ended', ENDS_THE_PIECE[ending]],
-      ] as const) {
-        it(`when the piece is ${how}, its row and the copy’s are one transaction: ${which} ends neither`, async () => {
-          const { brobot, ada, asked, passedUp } = await passedUpToThePerson()
-          failsToWrite(failing)
-          await expect(end(ada, brobot)).rejects.toThrow(/could not save/)
-          await settle()
-          expect(
-            store.events(ada).filter((entry) => entry.event.type === ENDS_THE_PIECE[ending]),
-          ).toEqual([])
-          expect([stateOf(ada, asked), stateOf(brobot, passedUp)]).toEqual(['open', 'open'])
-          expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-            passedUp,
-          )
-        })
-      }
     }
 
-    it('ends the copies with the piece of an owner nothing runs, in the same transaction', async () => {
-      const { brobot, ada, asked, passedUp } = await passedUpToThePerson()
-      await stopped(ada)
-      await ok(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' })
-      await settle()
-      expect([stateOf(ada, asked), stateOf(brobot, passedUp)]).toEqual([
-        'work-withdrawn',
-        'work-withdrawn',
-      ])
-    })
-
-    it('…and when the copy cannot be ended, ends neither', async () => {
-      const { brobot, ada, asked, passedUp } = await passedUpToThePerson()
-      await stopped(ada)
-      failsToWrite('question_ended_with_its_piece')
-      await expect(
-        callOn(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
-      ).rejects.toThrow(/could not save/)
-      await settle()
-      expect(store.events(ada).filter((entry) => entry.event.type === 'work_taken_back')).toEqual(
-        [],
+    it('a copy an older version ended with its piece still reads as that ending', async () => {
+      const { brobot, passedUp } = await passedUpToThePerson()
+      store.append(
+        brobot,
+        store.nextOrdinal(brobot),
+        { type: 'question_ended_with_its_piece', requestId: passedUp, ending: 'work-replied' },
+        tick(),
       )
-      expect([stateOf(ada, asked), stateOf(brobot, passedUp)]).toEqual(['open', 'open'])
+      expect(stateOf(brobot, passedUp)).toBe('work-replied')
     })
-
-    /**
-     * Ada gives part of W1.1 to Bea; Bea asks Ada about it, Ada passes it up to BroBot, and BroBot
-     * to the person.
-     */
-    function seedTwoForwardedCopies({
-      brobot,
-      ada,
-      bea,
-      original,
-    }: Record<'brobot' | 'ada' | 'bea' | 'original', string>) {
-      const copy = recordForwardedQuestion(store, tick, {
-        asker: bea,
-        original,
-        forwarder: ada,
-        to: 'the-parent',
-        parent: brobot,
-      })
-      const copyOfTheCopy = recordForwardedQuestion(store, tick, {
-        asker: ada,
-        original: copy,
-        forwarder: brobot,
-        to: 'a-person',
-      })
-      expect(new Set([original, copy, copyOfTheCopy]).size).toBe(3)
-      return { copy, copyOfTheCopy }
-    }
-
-    const aChainOfTwoPassers = async (): Promise<{
-      brobot: string
-      ada: string
-      bea: string
-      label: string
-      original: string
-      copy: string
-      copyOfTheCopy: string
-    }> => {
-      const { brobot, ada, bea, label } = await openTheWriterAndWaitForItsBrief()
-      const asked = await ok(agentToolsFor(host, bea), 'ask_question', {
-        piece: label,
-        question: 'which tone?',
-        who_answers: 'the-parent',
-      })
-      const original = asked.question as string
-      const { copy, copyOfTheCopy } = seedTwoForwardedCopies({ brobot, ada, bea, original })
-      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-        copyOfTheCopy,
-      )
-      return { brobot, ada, bea, label, original, copy, copyOfTheCopy }
-    }
-    /** How each ending is asked for in the chain: Bea hands it back, or Ada takes it back or closes it. */
-    const IN_THE_CHAIN = [
-      [
-        'handed back',
-        'work-replied',
-        (bea: string, _ada: string, label: string) =>
-          callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-            piece: label,
-            outcome: 'done',
-            summary: 'Written.',
-          }),
-      ],
-      [
-        'taken back',
-        'work-withdrawn',
-        (_bea: string, ada: string, label: string) =>
-          callOn(agentToolsFor(host, ada), 'withdraw_task', { piece: label }),
-      ],
-      [
-        'closed',
-        'work-closed',
-        (_bea: string, ada: string, label: string) =>
-          callOn(agentToolsFor(host, ada), 'update_work', { piece: label, close: true }),
-      ],
-    ] as const
-
-    it('ends each copy up a longer chain when the piece is handed back', async () => {
-      const { brobot, ada, bea, label, original, copy, copyOfTheCopy } = await aChainOfTwoPassers()
-      await ok(agentToolsFor(host, bea), 'reply_to_parent', {
-        piece: label,
-        outcome: 'done',
-        summary: 'Written.',
-      })
-      await settle()
-      expect([stateOf(bea, original), stateOf(ada, copy), stateOf(brobot, copyOfTheCopy)]).toEqual([
-        'work-replied',
-        'work-replied',
-        'work-replied',
-      ])
-      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).not.toContain(
-        copyOfTheCopy,
-      )
-    })
-
-    for (const [how, ending, end] of IN_THE_CHAIN) {
-      it(`when the piece is ${how} while a conversation that passed it up is starting, waits for that start and ends every copy in the same transaction`, async () => {
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } =
-          await aChainOfTwoPassers()
-        await stopped(brobot)
-        let letItStart = (): void => {}
-        gate.held = new Promise<void>((resolve) => (letItStart = resolve))
-        const asked = gate.entered
-        const starting = host.send(brobot, 'Carry on.', window)
-        await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
-        let ended = false
-        const answered = end(bea, ada, label).then((answer) => {
-          ended = true
-          return answer
-        })
-        await settle()
-        // Nothing ends while it waits: the copy in BroBot's ledger could not be written yet.
-        expect(ended).toBe(false)
-        expect([
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]).toEqual(['open', 'open', 'open'])
-        letItStart()
-        await starting
-        expect(await answered).toMatchObject({ outcome: 'ok' })
-        await settle()
-        expect([
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]).toEqual([ending, ending, ending])
-        // …written into its ledger once its start had landed, which goes on being recorded.
-        const kinds = store.events(brobot).map((entry) => entry.event.type)
-        expect(kinds.lastIndexOf('launched')).toBeLessThan(
-          kinds.indexOf('question_ended_with_its_piece'),
-        )
-        await host.send(brobot, 'What next?', window)
-        await settle()
-        expect(
-          store
-            .events(brobot)
-            .some((entry) => entry.event.type === 'user_turn' && entry.event.text === 'What next?'),
-        ).toBe(true)
-        expect(
-          (
-            await host.respondUserInput(
-              brobot,
-              copyOfTheCopy,
-              { kind: 'answer', answers: { answer: 'a warm tone' } },
-              window,
-            )
-          ).outcome,
-        ).toBe('refused')
-      })
-    }
-
-    for (const [how, ending, end] of IN_THE_CHAIN) {
-      it(`when the piece is ${how} while a conversation that passed it up starts slowly, the same call waits however long and then ends it`, async () => {
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } =
-          await aChainOfTwoPassers()
-        const allThree = () => [
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]
-        await stopped(brobot)
-        let letItStart = (): void => {}
-        gate.held = new Promise<void>((resolve) => (letItStart = resolve))
-        const asked = gate.entered
-        const starting = host.send(brobot, 'Carry on.', window)
-        await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
-        // A slow PC's start (card 197): well past the 3 × 5 s the ending used to give it.
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        let answer: Awaited<ReturnType<typeof end>> | undefined
-        const answered = end(bea, ada, label).then((done) => (answer = done))
-        try {
-          await vi.advanceTimersByTimeAsync(20_000)
-          expect(answer).toBeUndefined()
-        } finally {
-          vi.useRealTimers()
-        }
-        expect(
-          store.events(bea).filter((entry) => entry.event.type === ENDS_THE_PIECE[ending]),
-        ).toEqual([])
-        expect(allThree()).toEqual(['open', 'open', 'open'])
-        letItStart()
-        await starting
-        await answered
-        expect(answer).toMatchObject({ outcome: 'ok' })
-        await settle()
-        expect(allThree()).toEqual([ending, ending, ending])
-      })
-    }
-
-    it('a close it refuses writes none of the call: no status line', async () => {
-      const { brobot, ada, bea, label, copyOfTheCopy } = await aChainOfTwoPassers()
-      const raised = store.questionsRaisedIn.bind(store)
-      store.questionsRaisedIn = (sessionId, unread) => {
-        if (sessionId === brobot) throw new Error('the disk could not be read')
-        return raised(sessionId, unread)
-      }
-      expect(
-        await callOn(agentToolsFor(host, ada), 'update_work', {
-          piece: label,
-          status: 'no longer needed',
-          close: true,
-        }),
-      ).toMatchObject({ outcome: 'refused', rail: 'its-questions-could-not-all-be-read' })
-      store.questionsRaisedIn = raised
-      const kinds = store.events(bea).map((entry) => entry.event.type)
-      expect(kinds).not.toContain('work_status_set')
-      expect(kinds).not.toContain('work_closed')
-      expect(stateOf(brobot, copyOfTheCopy)).toBe('open')
-    })
-
-    for (const [how, ending, end] of IN_THE_CHAIN) {
-      it(`when the piece is ${how} and the copy in between is no well-formed question, nothing ends; restored, the same call ends all three`, async () => {
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } =
-          await aChainOfTwoPassers()
-        // Ada's copy loses its prompt; its row is still JSON. A note from BroBot grows Ada's record,
-        // so what was read of it before is read again.
-        const row = db
-          .prepare(
-            `SELECT id, ordinal, payload FROM events WHERE session_id = ? AND type = 'question_asked'
-               AND json_extract(payload, '$.requestId') = ?`,
-          )
-          .get(ada, copy) as { id: string; ordinal: number; payload: string }
-        const aNote = async (): Promise<void> => {
-          await ok(agentToolsFor(host, brobot), 'message_agent', {
-            agent: ada,
-            kind: 'note',
-            text: 'A note.',
-          })
-          await settle()
-        }
-        db.prepare(`UPDATE events SET payload = json_remove(payload, '$.prompt') WHERE id = ?`).run(
-          row.id,
-        )
-        await aNote()
-        expect(await end(bea, ada, label)).toMatchObject({
-          outcome: 'refused',
-          rail: 'its-questions-could-not-all-be-read',
-          retryable: true,
-          reason: `${ending === 'work-replied' ? 'Not sent: ' : ''}${label} wasn't ${how}: question records for conversation ${ada}, row ${String(row.ordinal)}: is not a well-formed question. Check that record, then retry this call.`,
-        })
-        await settle()
-        expect(
-          store.events(bea).filter((entry) => entry.event.type === ENDS_THE_PIECE[ending]),
-        ).toEqual([])
-        expect(store.piecesOwnedBy(bea).every((piece) => piece.state !== 'answered')).toBe(true)
-        expect([
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]).toEqual(['open', 'open', 'open'])
-        expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-          copyOfTheCopy,
-        )
-        db.prepare('UPDATE events SET payload = ? WHERE id = ?').run(row.payload, row.id)
-        await aNote()
-        expect(await end(bea, ada, label)).toMatchObject({ outcome: 'ok' })
-        await settle()
-        expect([
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]).toEqual([ending, ending, ending])
-      })
-    }
-
-    /** Ada's routing of her copy, as stored, and a note that grows her record so it is read again. */
-    const adasRouting = (
-      ada: string,
-      brobot: string,
-      copy: string,
-    ): {
-      readonly id: string
-      readonly ordinal: number
-      readonly payload: string
-      readonly reread: () => Promise<void>
-    } => {
-      const row = db
-        .prepare(
-          `SELECT id, ordinal, payload FROM events WHERE session_id = ? AND type = 'request_routed'
-             AND json_extract(payload, '$.requestId') = ?`,
-        )
-        .get(ada, copy) as { id: string; ordinal: number; payload: string }
-      return {
-        ...row,
-        reread: async () => {
-          await ok(agentToolsFor(host, brobot), 'message_agent', {
-            agent: ada,
-            kind: 'note',
-            text: 'A note.',
-          })
-          await settle()
-        },
-      }
-    }
-    const endedCopies = (conversation: string): number =>
-      store
-        .events(conversation)
-        .filter((entry) => entry.event.type === 'question_ended_with_its_piece').length
-
-    for (const [how, ending, end] of IN_THE_CHAIN) {
-      it(`when the piece is ${how} and the routing of the copy in between names nobody it went to, nothing ends; restored, the same call ends all three`, async () => {
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } =
-          await aChainOfTwoPassers()
-        // Ada's routing of her copy loses its parent; its row is still JSON, and every question row
-        // is whole.
-        const routing = adasRouting(ada, brobot, copy)
-        db.prepare(`UPDATE events SET payload = json_remove(payload, '$.parent') WHERE id = ?`).run(
-          routing.id,
-        )
-        await routing.reread()
-        expect(await end(bea, ada, label)).toMatchObject({
-          outcome: 'refused',
-          rail: 'its-questions-could-not-all-be-read',
-          retryable: true,
-          reason: `${ending === 'work-replied' ? 'Not sent: ' : ''}${label} wasn't ${how}: question records for conversation ${ada}, row ${String(routing.ordinal)}: is not a well-formed routing. Check that record, then retry this call.`,
-        })
-        await settle()
-        expect(
-          store.events(bea).filter((entry) => entry.event.type === ENDS_THE_PIECE[ending]),
-        ).toEqual([])
-        expect([endedCopies(ada), endedCopies(brobot)]).toEqual([0, 0])
-        expect([stateOf(bea, original), stateOf(brobot, copyOfTheCopy)]).toEqual(['open', 'open'])
-        expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-          copyOfTheCopy,
-        )
-        db.prepare('UPDATE events SET payload = ? WHERE id = ?').run(routing.payload, routing.id)
-        await routing.reread()
-        expect(await end(bea, ada, label)).toMatchObject({ outcome: 'ok' })
-        await settle()
-        expect([
-          stateOf(bea, original),
-          stateOf(ada, copy),
-          stateOf(brobot, copyOfTheCopy),
-        ]).toEqual([ending, ending, ending])
-      })
-    }
-
-    it('a question addressed to a person whose routing lost who gave the work still ends with every copy of it', async () => {
-      const { brobot, ada, bea, label } = await openTheWriterAndWaitForItsBrief()
-      // Bea asks the person; Ada, who gave the work, passes it to BroBot, and BroBot to the person.
-      const asked = await ok(agentToolsFor(host, bea), 'ask_question', {
-        piece: label,
-        question: 'which tone?',
-        who_answers: 'a-person',
-      })
-      const original = asked.question as string
-      const { copy, copyOfTheCopy } = seedTwoForwardedCopies({ brobot, ada, bea, original })
-      // Bea's routing loses who gave the work. Still a well-formed routing to a person: a question
-      // raised where nobody gave the work names nobody.
-      db.prepare(
-        `UPDATE events SET payload = json_remove(payload, '$.parent')
-          WHERE session_id = ? AND type = 'request_routed' AND json_extract(payload, '$.requestId') = ?`,
-      ).run(bea, original)
-      await ok(agentToolsFor(host, ada), 'message_agent', {
-        agent: bea,
-        kind: 'note',
-        text: 'A note.',
-      })
-      await settle()
-      expect(
-        await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-          piece: label,
-          outcome: 'done',
-          summary: 'Written.',
-        }),
-      ).toMatchObject({ outcome: 'ok' })
-      await settle()
-      expect([stateOf(bea, original), stateOf(ada, copy), stateOf(brobot, copyOfTheCopy)]).toEqual([
-        'work-replied',
-        'work-replied',
-        'work-replied',
-      ])
-    })
-
-    for (const [what, damage] of [
-      ['the conversation it went to is named by a number', `json_set(payload, '$.parent', 7)`],
-      ['it went nowhere a routing goes', `json_set(payload, '$.to', 'somebody')`],
-      ['its request is named by a number', `json_set(payload, '$.requestId', 7)`],
-      ['the refusal it carries is no words', `json_set(payload, '$.because', 7)`],
-    ] as const) {
-      it(`when the piece is handed back and the routing of the copy in between is no well-formed routing — ${what} — nothing ends`, async () => {
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } =
-          await aChainOfTwoPassers()
-        const routing = adasRouting(ada, brobot, copy)
-        db.prepare(`UPDATE events SET payload = ${damage} WHERE id = ?`).run(routing.id)
-        await routing.reread()
-        expect(
-          await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-            piece: label,
-            outcome: 'done',
-            summary: 'Written.',
-          }),
-        ).toMatchObject({ outcome: 'refused', rail: 'its-questions-could-not-all-be-read' })
-        expect([endedCopies(ada), endedCopies(brobot)]).toEqual([0, 0])
-        expect([stateOf(bea, original), stateOf(brobot, copyOfTheCopy)]).toEqual(['open', 'open'])
-      })
-    }
-
-    for (const [what, whose, damage] of [
-      [
-        'its prompt is no text',
-        'ada',
-        `json_set(payload, '$.prompt', json('{"words":"which tone?"}'))`,
-      ],
-      [
-        'the question it carries is named by a number',
-        'ada',
-        `json_set(payload, '$.passedUpFrom', 7)`,
-      ],
-      ['its questions are no list', 'ada', `json_set(payload, '$.questions', 'which tone?')`],
-      [
-        'its questions are a list written as words',
-        'ada',
-        `json_set(payload, '$.questions', '[]')`,
-      ],
-      [
-        'its questions are not questions',
-        'ada',
-        `json_set(payload, '$.questions', json('[{"id":1}]'))`,
-      ],
-      ['it is named by a number', 'ada', `json_set(payload, '$.requestId', 7)`],
-      [
-        'it offers a move that is no move',
-        'ada',
-        `json_set(payload, '$.move', json('{"to":"W9"}'))`,
-      ],
-      [
-        'it asks for a to-do that is none',
-        'ada',
-        `json_set(payload, '$.action', json('{"files":"none"}'))`,
-      ],
-      ['the piece it is about is named by a number', 'bea', `json_set(payload, '$.piece', 7)`],
-    ] as const) {
-      it(`when the piece is handed back and a question on its chain is no well-formed question — ${what} — nothing ends`, async () => {
-        const chain = await aChainOfTwoPassers()
-        const { brobot, ada, bea, label, original, copy, copyOfTheCopy } = chain
-        db.prepare(
-          `UPDATE events SET payload = ${damage} WHERE session_id = ? AND type = 'question_asked'
-             AND json_extract(payload, '$.requestId') = ?`,
-        ).run(chain[whose], whose === 'ada' ? copy : original)
-        // A note from its giver grows the damaged record, so it is read again.
-        await ok(agentToolsFor(host, whose === 'ada' ? brobot : ada), 'message_agent', {
-          agent: chain[whose],
-          kind: 'note',
-          text: 'A note.',
-        })
-        await settle()
-        expect(
-          await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-            piece: label,
-            outcome: 'done',
-            summary: 'Written.',
-          }),
-        ).toMatchObject({ outcome: 'refused', rail: 'its-questions-could-not-all-be-read' })
-        expect(store.events(bea).filter((entry) => entry.event.type === 'work_replied')).toEqual([])
-        expect(stateOf(brobot, copyOfTheCopy)).toBe('open')
-        if (whose === 'ada')
-          expect([stateOf(bea, original), stateOf(ada, copy)]).toEqual(['open', 'open'])
-      })
-    }
-
-    it('a hand-back whose main document it does not list is refused at once, with no wait for a start', async () => {
-      const { brobot, bea, label } = await aChainOfTwoPassers()
-      await stopped(brobot)
-      let letItStart = (): void => {}
-      gate.held = new Promise<void>((resolve) => (letItStart = resolve))
-      const asked = gate.entered
-      const starting = host.send(brobot, 'Carry on.', window)
-      await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
-      try {
-        let answer: Record<string, unknown> | null = null
-        void callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-          piece: label,
-          outcome: 'done',
-          summary: 'Written.',
-          result_document: 'not-listed.md',
-        }).then((said) => (answer = said))
-        await settle()
-        // Answered well inside one wait for a start, which is a second here.
-        expect(answer).toMatchObject({ outcome: 'refused', rail: 'result-document-not-returned' })
-      } finally {
-        letItStart()
-      }
-      await starting
-    })
-
-    it('when a row of a conversation that passed it up cannot be read, nothing ends', async () => {
-      const { brobot, ada, bea, label, original, copy, copyOfTheCopy } = await aChainOfTwoPassers()
-      const raised = store.questionsRaisedIn.bind(store)
-      store.questionsRaisedIn = (sessionId, unread) => {
-        const read = raised(sessionId, unread)
-        // As the store notes a row it could not read, and reads on.
-        if (sessionId === brobot) unread?.in(sessionId)(0)
-        return read
-      }
-      expect(
-        await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
-          piece: label,
-          outcome: 'done',
-          summary: 'Written.',
-        }),
-      ).toMatchObject({
-        outcome: 'refused',
-        rail: 'its-questions-could-not-all-be-read',
-        reason: `Not sent: ${label} wasn't handed back: question records for conversation ${brobot}, row 0: the question record could not be decoded. Check that record, then retry this call.`,
-      })
-      store.questionsRaisedIn = raised
-      expect([stateOf(bea, original), stateOf(ada, copy), stateOf(brobot, copyOfTheCopy)]).toEqual([
-        'open',
-        'open',
-        'open',
-      ])
-    })
-
-    for (const [how, ending, end] of IN_THE_CHAIN) {
-      for (const [where, passer] of [
-        ['the first conversation that passed it up', 'ada'],
-        ['the second', 'brobot'],
-      ] as const) {
-        it(`when the piece is ${how} and ${where} cannot be read, nothing ends and the same call then ends it`, async () => {
-          const chain = await aChainOfTwoPassers()
-          const { brobot, ada, bea, label, original, copy, copyOfTheCopy } = chain
-          const raised = store.questionsRaisedIn.bind(store)
-          store.questionsRaisedIn = (sessionId, unread) => {
-            if (sessionId === chain[passer]) throw new Error('the disk could not be read')
-            return raised(sessionId, unread)
-          }
-          expect(await end(bea, ada, label)).toMatchObject({
-            outcome: 'refused',
-            rail: 'its-questions-could-not-all-be-read',
-            retryable: true,
-            remedy: 'make-the-same-call-when-this-settles',
-            reason: `${ending === 'work-replied' ? 'Not sent: ' : ''}${label} wasn't ${how}: question records for conversation ${chain[passer]}: the disk could not be read. Check that record, then retry this call.`,
-          })
-          store.questionsRaisedIn = raised
-          await settle()
-          expect(
-            store.events(bea).filter((entry) => entry.event.type === ENDS_THE_PIECE[ending]),
-          ).toEqual([])
-          expect([
-            stateOf(bea, original),
-            stateOf(ada, copy),
-            stateOf(brobot, copyOfTheCopy),
-          ]).toEqual(['open', 'open', 'open'])
-          expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toContain(
-            copyOfTheCopy,
-          )
-          expect(await end(bea, ada, label)).toMatchObject({ outcome: 'ok' })
-          await settle()
-          expect([
-            stateOf(bea, original),
-            stateOf(ada, copy),
-            stateOf(brobot, copyOfTheCopy),
-          ]).toEqual([ending, ending, ending])
-        })
-      }
-    }
   })
 })

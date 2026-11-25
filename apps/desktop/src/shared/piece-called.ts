@@ -335,17 +335,13 @@ export type WorkRetitled =
 
 /**
  * Why a person's take-back was refused: the piece has moved on or is not there, or its
- * conversation is still starting, or the
- * brief carrying the piece is on its way to it; or a conversation holding a question passed up
- * about it is starting, or its questions could not all be read, so the copies could not end with
- * it. The window says each.
+ * conversation is still starting, or the brief carrying the piece is on its way to it. The window
+ * says each.
  */
 export const PERSON_TAKE_BACK_RAILS = [
   'not-a-stopped-piece',
   'that-conversation-has-not-started',
   'that-work-is-being-sent',
-  'a-conversation-with-its-questions-is-starting',
-  'its-questions-could-not-all-be-read',
 ] as const
 
 export type PersonTakeBackRail = (typeof PERSON_TAKE_BACK_RAILS)[number]
@@ -373,8 +369,6 @@ export const PERSON_CLOSE_RAILS = [
   'not-a-stopped-piece',
   'that-conversation-has-not-started',
   'that-work-is-being-sent',
-  'a-conversation-with-its-questions-is-starting',
-  'its-questions-could-not-all-be-read',
 ] as const
 
 export type PersonCloseRail = (typeof PERSON_CLOSE_RAILS)[number]

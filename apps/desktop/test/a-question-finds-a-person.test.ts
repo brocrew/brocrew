@@ -846,6 +846,8 @@ describe('394 · a question finds a person, and a permission never travels', () 
         'work-replied',
         // ⚑ **D-009** — the conversation it was addressed to ended without answering it.
         'recipient-ended',
+        // ⚑ **Card 525** — a passed-up copy left open: nothing passes questions up any more.
+        'forwarding-retired',
       ])
       expect(REQUEST_STATES.filter((state) => REQUEST_IS_OPEN[state])).toEqual(['open'])
     })

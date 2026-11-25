@@ -252,7 +252,7 @@ describe('608 · the turn that no longer waits', () => {
      * real arm, with nothing in the test driving a sweep: a question a parent will not answer
      * still reaches a person. 🔴 **What moved is that the last step is an ACT.**
      */
-    it('a recorded forward reaches the person without an escalation', async () => {
+    it('nothing escalates on its own, and an old recorded forward stays closed (card 525)', async () => {
       const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
       expect(world.host.questionsForAPerson().rows).toEqual([])
       const said = await callOn(workerTools, 'ask_question', {
@@ -280,9 +280,11 @@ describe('608 · the turn that no longer waits', () => {
         to: 'a-person',
       })
       expect(forwarded).not.toBe(said.question)
-      expect(world.host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
-        forwarded,
-      ])
+      // ⚑ Card 525: nothing passes questions up any more, so the copy reads `forwarding-retired`.
+      expect(world.host.questionsForAPerson().rows).toEqual([])
+      expect(
+        world.store.routedRequestsOf(pm).find((one) => one.requestId === forwarded)?.state,
+      ).toBe('forwarding-retired')
       // ⛔ **Still no escalation row anywhere**, which is the whole of `HO-088` §3.1.
       expect(ledger(pm).some((event) => event.type === 'request_escalated')).toBe(false)
     })

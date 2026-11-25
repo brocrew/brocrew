@@ -121,10 +121,7 @@ export function takeBackDetail(
     case 'that-is-your-own-work':
     case 'that-work-is-being-sent':
     case 'that-conversation-has-not-started':
-    case 'a-conversation-with-its-questions-is-starting':
       return { piece, label: refused.label }
-    case 'its-questions-could-not-all-be-read':
-      return { piece, label: refused.label, unreadQuestion: refused.unreadQuestion }
     default: {
       const exhaustive: never = refused
       void exhaustive

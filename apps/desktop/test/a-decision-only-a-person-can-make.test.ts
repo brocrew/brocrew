@@ -607,10 +607,12 @@ describe('403 · a decision only a person can make', () => {
 
       // ⛔ **Tested where the two readings give DIFFERENT answers** (standing rule 3). Every row is
       // open, all are on one conversation family, and neither reader returns the other's.
-      expect(keysIn(host.questionsForAPerson().rows)).toEqual([
-        `${worker}:${question.id}`,
-        `${pm}:${passed}`,
-      ])
+      // ⚑ Card 525: nothing passes questions up any more, so the PM's old copy reads
+      // `forwarding-retired` and only the worker's own question is still the person's.
+      expect(keysIn(host.questionsForAPerson().rows)).toEqual([`${worker}:${question.id}`])
+      expect(store.routedRequestsOf(pm).find((one) => one.requestId === passed)?.state).toBe(
+        'forwarding-retired',
+      )
       expect(keysIn(host.decisionsForAPerson().rows)).toEqual([
         `${worker}:${card}`,
         `${pm}:${String(pmCard)}`,

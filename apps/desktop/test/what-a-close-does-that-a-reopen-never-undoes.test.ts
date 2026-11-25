@@ -385,7 +385,7 @@ describe('what a close does that a reopen never undoes', () => {
     })
 
     it.each(['answered', 'work-closed'] as const)(
-      'a forwarded question already in a copied ledger settles once: %s',
+      'a forwarded question already in a copied ledger reads forwarding retired, and its original settles once: %s',
       async (ending) => {
         const { pm, worker, label, requestId } = await aWorkerAskingItsParent()
         const historicalCall = {
@@ -416,37 +416,31 @@ describe('what a close does that a reopen never undoes', () => {
         expect(theQuestionOf(worker)).toMatchObject({ requestId, state: 'open' })
         const copyState = () =>
           store.routedRequestsOf(pm).find((one) => one.requestId === forwarded)?.state
-        expect(copyState()).toBe('open')
+        // Card 525: nothing passes questions up any more, so the copy reads `forwarding-retired`
+        // and a person can no longer answer it; its original is the parent's to settle, once.
+        expect(copyState()).toBe('forwarding-retired')
         await host.resumeSession(pm, window)
-        const personAnswers = () =>
-          host.respondUserInput(
+        expect(
+          await host.respondUserInput(
             pm,
             forwarded,
             { kind: 'answer', answers: { answer: ['sqlite'] } },
             window,
-          )
+          ),
+        ).toMatchObject({ outcome: 'refused', stillOpen: false })
         if (ending === 'answered') {
-          expect(await personAnswers()).toMatchObject({ outcome: 'taken' })
           expect(await answerTo(pm, requestId)).toMatchObject({ outcome: 'ok' })
           expect(await answerTo(pm, requestId)).toMatchObject({
             outcome: 'refused',
             rail: 'question-has-already-ended',
           })
           expect(theQuestionOf(worker).state).toBe('answered')
-          expect(store.theDecisionOn(pm, forwarded)).toMatchObject({
-            by: { who: 'a-person' },
-            outcome: 'answered',
-          })
-          for (const [session, questionId] of [
-            [pm, forwarded],
-            [worker, requestId],
-          ] as const) {
-            expect(
-              events(session).filter(
-                (event) => event.type === 'user_decision' && event.requestId === questionId,
-              ),
-            ).toHaveLength(1)
-          }
+          expect(store.theDecisionOn(pm, forwarded)).toBeNull()
+          expect(
+            events(worker).filter(
+              (event) => event.type === 'user_decision' && event.requestId === requestId,
+            ),
+          ).toHaveLength(1)
         } else {
           const close = () =>
             callOn(agentToolsFor(host, pm), 'update_work', { piece: label, close: true })
@@ -454,14 +448,10 @@ describe('what a close does that a reopen never undoes', () => {
           expect(await close()).toMatchObject({ outcome: 'refused' })
           expect(theQuestionOf(worker).state).toBe('work-closed')
           expect(
-            events(pm).filter(
-              (event) =>
-                event.type === 'question_ended_with_its_piece' && event.requestId === forwarded,
-            ),
-          ).toEqual([{ type: 'question_ended_with_its_piece', requestId: forwarded, ending }])
+            events(pm).filter((event) => event.type === 'question_ended_with_its_piece'),
+          ).toEqual([])
         }
-        expect(copyState()).toBe(ending)
-        expect(await personAnswers()).toMatchObject({ outcome: 'refused', stillOpen: false })
+        expect(copyState()).toBe('forwarding-retired')
       },
     )
   })

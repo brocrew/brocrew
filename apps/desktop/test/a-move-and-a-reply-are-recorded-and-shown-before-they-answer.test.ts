@@ -231,7 +231,7 @@ describe.each(MODES)('a reply is recorded and shown before the tool answers ($na
     warned.mockRestore()
   })
 
-  it('a running passer takes no ordinal its copy ending holds while the command resolves', async () => {
+  it('a reply writes nothing into the ledger of a passer whose copy forwarding retired', async () => {
     await aGiverAndHelper()
     const given = acceptedGive(await world.gives(host, giver, 'helper'))
     const helper = given.owner
@@ -246,29 +246,21 @@ describe.each(MODES)('a reply is recorded and shown before the tool answers ($na
       forwarder: giver,
       to: 'a-person',
     })
-    // Between the rows' commit and the command's answer, the passer takes its next ordinal from
-    // its own counter.
-    let tookInTheGap: number | null = null
-    const record = inside(host).workReplies
-    inside(host).workReplies = {
-      recordWorkReply: async (reply) => {
-        const ordinals = await record.recordWorkReply(reply)
-        tookInTheGap = inside(host).slots.get(giver)!.session!.ordinal++
-        return ordinals
-      },
-    }
+    const before = world.store.events(giver).length
     const replied = await callAs(host, helper, 'reply_to_parent', {
       piece: given.label,
       outcome: 'done',
       summary: 'The third fictional floor.',
     })
     expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-    const ending = world.store
-      .events(giver)
-      .find(
-        ({ event }) => event.type === 'question_ended_with_its_piece' && event.requestId === copy,
-      )
-    expect(ending).toBeDefined()
-    expect(tookInTheGap).toBeGreaterThan(ending!.ordinal)
+    expect(
+      world.store
+        .events(giver)
+        .slice(before)
+        .filter(({ event }) => event.type === 'question_ended_with_its_piece'),
+    ).toEqual([])
+    expect(world.store.routedRequestsOf(giver).find((one) => one.requestId === copy)?.state).toBe(
+      'forwarding-retired',
+    )
   })
 })

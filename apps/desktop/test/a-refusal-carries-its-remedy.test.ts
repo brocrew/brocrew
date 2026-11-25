@@ -433,18 +433,13 @@ describe('425 · a refusal carries its remedy', () => {
           'TOOL_REFUSALS · theme-exists',
           'TOOL_REFUSALS · theme-unknown',
           'TOOL_REFUSALS · theme-too-large',
-          // A piece that cannot end with the copies passed up of its questions, at a take-back, a
-          // close and a reply: the same call once the start has landed, or the read passes.
-          'REPLY_RAILS · a-conversation-with-its-questions-is-starting',
-          'REPLY_RAILS · its-questions-could-not-all-be-read',
-          'TOOL_REFUSALS · a-conversation-with-its-questions-is-starting',
-          'TOOL_REFUSALS · its-questions-could-not-all-be-read',
         ].sort(),
       )
       // ⚑ One fewer — `its-work-has-stalled` went, so a give is no longer refused over a stall;
       // services added two. Four more: a piece that cannot end with the copies of its questions.
       // Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
-      expect(carrying).toHaveLength(23)
+      // Card 525: four fewer, the copy words, with the copy ending they refused.
+      expect(carrying).toHaveLength(19)
     })
 
     it('🔴 the named rails with no remedy are independently not retryable', () => {
@@ -537,9 +532,10 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ Four more — a piece that cannot end with the copies of its questions, two words at two
       // vocabularies.
       // ⚑ Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
+      // ⚑ Card 525: four fewer, the copy words, with the copy ending they refused.
       const retryable = everyRail().filter((one) => one.permanence === 'while-this-holds')
       // ⚑ Two fewer — a long summary and a long answer are kept as files, never refused.
-      expect(retryable).toHaveLength(23)
+      expect(retryable).toHaveLength(19)
       expect(retryable.filter((one) => one.remedy === null)).toEqual([])
     })
 
@@ -786,12 +782,6 @@ describe('425 · a refusal carries its remedy', () => {
           'TOOL_REFUSALS · work-record-unavailable',
           // ⚑ **D-016** — a give held behind a start that did not happen: the same give, once it has.
           'TOOL_REFUSALS · the-start-it-waited-on-did-not-happen',
-          // A piece that cannot end with the copies passed up of its questions, at a take-back, a
-          // close and a reply: the same call once the start has landed, or the read passes.
-          'REPLY_RAILS · a-conversation-with-its-questions-is-starting',
-          'REPLY_RAILS · its-questions-could-not-all-be-read',
-          'TOOL_REFUSALS · a-conversation-with-its-questions-is-starting',
-          'TOOL_REFUSALS · its-questions-could-not-all-be-read',
         ].sort(),
       )
       // 🔴 **429 · the WORD changed because the act did.** ⛔ `425` wrote
@@ -917,7 +907,8 @@ describe('425 · a refusal carries its remedy', () => {
       // R-07 removes `resource-bytes-changed`, which nothing produced. Two more go with card 102:
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
       // Card 524 · −11: the words nothing produced.
-      expect(walked).toHaveLength(83)
+      // Card 525 · −4: the copy words, with the copy ending they refused.
+      expect(walked).toHaveLength(79)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })

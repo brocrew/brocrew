@@ -606,11 +606,14 @@ describe('679 · a question is known by who asked it', () => {
         const b = await childAsks(newer, docsPrompt)
         expect(a.id === b.id).toBe(ids === 'shared')
 
+        // Card 525: the API copy was answered before forwarding was retired; the docs copy never
+        // was, so it reads `forwarding-retired`. Neither is the person's any more.
         const apiCopy = recordForwardedQuestion(store, tick, {
           asker: older.id,
           original: a.id,
           forwarder: pm,
           to: 'a-person',
+          decided: { outcome: 'answered', by: { who: 'a-person' } },
         })
         const docsCopy = recordForwardedQuestion(store, tick, {
           asker: newer.id,
@@ -619,23 +622,14 @@ describe('679 · a question is known by who asked it', () => {
           to: 'a-person',
         })
         expect(new Set([apiCopy, docsCopy, a.id, b.id]).size).toBe(ids === 'shared' ? 3 : 4)
-        const queue = host.questionsForAPerson().rows
-        expect(queue.find((row) => row.request.requestId === apiCopy)).toMatchObject({
-          request: { askedBy: pm },
-          asked: { passedUp: true, prompt: apiPrompt },
-        })
-        expect(queue.find((row) => row.request.requestId === docsCopy)).toMatchObject({
-          request: { askedBy: pm },
-          asked: { passedUp: true, prompt: docsPrompt },
-        })
-
-        const settled = await host.respondUserInput(
-          pm,
-          apiCopy,
-          { kind: 'answer', answers: { answer: ['main'] } },
-          window,
-        )
-        expect(settled).toMatchObject({ outcome: 'taken' })
+        expect(store.questionsRaisedIn(pm).get(apiCopy)).toMatchObject({ prompt: apiPrompt })
+        expect(store.questionsRaisedIn(pm).get(docsCopy)).toMatchObject({ prompt: docsPrompt })
+        const queued = host.questionsForAPerson().rows.map((row) => row.request.requestId)
+        expect(queued).not.toContain(apiCopy)
+        expect(queued).not.toContain(docsCopy)
+        const stateOf = (id: string) =>
+          store.routedRequestsOf(pm).find((one) => one.requestId === id)?.state
+        expect([stateOf(apiCopy), stateOf(docsCopy)]).toEqual(['answered', 'forwarding-retired'])
         expect(store.theDecisionOn(pm, apiCopy)?.outcome).toBe('answered')
         expect(store.theDecisionOn(pm, docsCopy)).toBeNull()
         expect([decisionsOn(older.id), decisionsOn(newer.id)]).toEqual([0, 0])

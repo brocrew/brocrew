@@ -48,4 +48,6 @@ export const A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION: Readonly<
   'work-replied': 'The work that question was about was handed back, so your answer was not sent.',
   'recipient-ended':
     'That question was closed when the one it was asked of was ended, so your answer was not sent.',
+  'forwarding-retired':
+    'That question was passed up, and forwarding was retired, so your answer was not sent.',
 }
