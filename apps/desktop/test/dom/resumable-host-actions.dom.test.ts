@@ -116,7 +116,9 @@ describe('recorded conversations host actions', () => {
       onRead: (row: { recordId: string }) => open(row.recordId),
     })
     await expect.poll(() => view.all('library-error').length).toBe(1)
-    expect(view.q('library-error').textContent).toContain('Recorded conversations are unavailable.')
+    // The failed read is the one-line banner; its cause goes to the log, not the screen.
+    expect(view.q('library-error').textContent).toContain('Reopen this page to try again.')
+    expect(view.host.textContent).not.toContain('Recorded conversations are unavailable.')
     expect(view.all('library-empty')).toHaveLength(0)
     const restored: UnresumableSessionInfo = {
       sessionId: 'fictional-restored',

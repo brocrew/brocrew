@@ -46,7 +46,6 @@ import {
   type Recency,
 } from '../lib/library-page-notes'
 import { withTheirEndings } from '../lib/library-turn-endings'
-import { readableError } from '../lib/session-record'
 import FacetBar from './FacetBar.vue'
 import LibraryBundleRestore from './LibraryBundleRestore.vue'
 import LibraryEmptyState from './LibraryEmptyState.vue'
@@ -113,7 +112,7 @@ const filters = ref<LibraryFilters>({ ...NO_FILTERS })
  */
 const applied = ref({ filters: { ...NO_FILTERS }, query: '' })
 const loading = ref(false)
-const error = ref<string | null>(null)
+const readFailed = ref(false)
 const CHECK_HOMES = 'Check homes'
 const selectedClientApi = useClientApi()
 const nameOfProvider = useProviderNames(selectedClientApi)
@@ -183,7 +182,7 @@ let issued = 0
 async function load(): Promise<void> {
   const mine = ++issued
   loading.value = true
-  error.value = null
+  readFailed.value = false
   endedSinceAsked.clear()
   const asked: LibraryFilters = { ...filters.value }
   const words = query.value
@@ -222,8 +221,10 @@ async function load(): Promise<void> {
   } catch (cause) {
     if (mine !== issued) return
     // Shown, never swallowed: reading the library touches the user's own directories, and a failure
-    // there is worth saying out loud rather than rendering as an empty list.
-    error.value = readableError(cause)
+    // there is worth saying out loud rather than rendering as an empty list. The screen says it in
+    // one line; the cause goes to the log.
+    console.warn('The conversation library could not be read:', cause)
+    readFailed.value = true
   } finally {
     if (mine === issued) loading.value = false
   }
@@ -318,8 +319,8 @@ const truncated = computed(
  *
  * ⚠️ **Neither of them describes a read that FAILED, and that is why the template gates the whole
  * empty block on a page having actually arrived** (105 review, found independently by three
- * angles). `load()`'s catch sets `error` and deliberately leaves `page` alone — so on a first read
- * that throws, `page` is null, `counts` is null, and `firstRun` computed `true` off the `?? 0`.
+ * angles). `load()`'s catch sets `readFailed` and deliberately leaves `page` alone — so on a first
+ * read that throws, `page` is null, `counts` is null, and `firstRun` computed `true` off the `?? 0`.
  * The surface then printed "Couldn't read your provider homes: EACCES" and, directly underneath,
  * the reassuring "Nothing swept yet — start a conversation". One of those two sentences was
  * invented, and it was the calm one. There is no third empty state for it: when the read failed
@@ -409,12 +410,10 @@ async function checkHomes(): Promise<void> {
 /**
  * ⚠️ **The scan's own failure, NOT the read's banner** (121, review of my own first version).
  *
- * The first version set `error`, which draws *"Couldn't read Claude's and Codex's own folders"*
- * over the list —
- * and, where there are rows, *"The list below is only what could be reached"*. That second sentence
- * would have been false: the list below came from a read that SUCCEEDED, and what failed was a
- * scan. Two operations, two consequences, so two places to say so. The banner keeps meaning exactly
- * what its own tests say it means.
+ * The first version set the read's failure, which draws *"Couldn't read Claude's and Codex's own
+ * folders"* over the list. That would have been false: the list below came from a read that
+ * SUCCEEDED, and what failed was a scan. Two operations, two consequences, so two places to say so.
+ * The banner keeps meaning exactly what its own tests say it means.
  */
 const scanError = ref<string | null>(null)
 
@@ -528,13 +527,9 @@ const groups = computed(() => {
         </div>
 
         <div class="lib-scroll">
-          <div v-if="error" class="banner" role="alert">
-            <p class="b-head">Couldn't read {{ ALL_PROVIDER_FOLDERS }}</p>
-
-            <p class="b-body" data-cy="library-error">{{ error }}</p>
-
-            <p v-if="entries.length > 0" class="b-foot">
-              The list below is only what could be reached.
+          <div v-if="readFailed" class="banner" role="alert">
+            <p class="b-head" data-cy="library-error">
+              Couldn't read {{ ALL_PROVIDER_FOLDERS }}. Reopen this page to try again.
             </p>
           </div>
 
@@ -796,18 +791,6 @@ const groups = computed(() => {
 .b-head {
   color: var(--danger-text-pale);
   font-weight: var(--fw-semibold);
-}
-
-.b-body {
-  color: var(--danger-text);
-}
-
-/* Selector weight rather than `!important`: `.banner p` zeroes all three margins above, and this
-   is the one that needs one back. */
-.banner .b-foot {
-  margin-top: var(--space-2);
-  color: var(--muted);
-  font-size: var(--type-caption);
 }
 
 /* Advisory, not blocking: the list below it is real and correct, it is just not all of them. The

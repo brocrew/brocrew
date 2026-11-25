@@ -89,9 +89,19 @@ function search(view: ReturnType<typeof mount>, value: string) {
   input.dispatchEvent(new Event('input'))
 }
 
+/** Watch the log, and read back the causes the library gave for its failed reads. */
+function watchTheLog(): () => string[] {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  return () =>
+    warned.mock.calls
+      .filter(([said]) => said === 'The conversation library could not be read:')
+      .map(([, cause]) => String(cause))
+}
+
 afterEach(() => {
   unmountAll()
   delete stubbed().api
+  vi.restoreAllMocks()
 })
 
 it('reads through the injected receiver with plain current query and provider filters', async () => {
@@ -206,10 +216,12 @@ it('shows injected import and rebuild failures without refreshing or falling bac
 })
 
 it('renders missing injected sessions as the existing read error without a mount failure or raw fallback', async () => {
+  const logged = watchTheLog()
   const { view, raw } = open(false)
   await ready()
-  expect(view.q('library-error').textContent).not.toBe('')
-  expect(view.q('library-error').textContent?.toLowerCase()).toContain('unavailable')
+  expect(view.all('library-error')).toHaveLength(1)
+  expect(view.q('library-error').textContent?.toLowerCase()).not.toContain('unavailable')
+  expect(logged()).toContainEqual(expect.stringContaining('unavailable'))
   expect(raw.listLibrary).not.toHaveBeenCalled()
 })
 
@@ -220,9 +232,13 @@ it.each(['read', 'import', 'rebuild'] as const)(
     await ready()
     failLookup(new Error('Fictional capability getter failed'))
     if (operation === 'read') {
+      const logged = watchTheLog()
       search(view, 'getter failure')
       await expect.poll(() => view.all('library-error').length).toBe(1)
-      expect(view.q('library-error').textContent).toContain('Fictional capability getter failed')
+      expect(view.q('library-error').textContent).not.toContain(
+        'Fictional capability getter failed',
+      )
+      expect(logged()).toContainEqual(expect.stringContaining('Fictional capability getter failed'))
     } else {
       const id = operation === 'import' ? 'claude:unimported' : 'codex:behind'
       view.q(`library-${operation}-${id}`).click()

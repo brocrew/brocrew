@@ -144,10 +144,12 @@ describe('every state the design draws renders, at three widths (104 §3)', () =
      * those two sentences was invented, and it was the calm one.
      */
     const m = await openState('the read failed', { width: 1095 })
-    expect(m.q('library-error').textContent).toContain('EACCES')
-    // 169 §2 · and the head above it names whose folders could not be read, rather than ours.
-    expect(m.q('session-library').textContent).toContain(`Couldn't read ${ALL_PROVIDER_FOLDERS}`)
-    expect(m.q('session-library').textContent).not.toContain('provider home')
+    // 169 §2 · the alert is one line: whose folders could not be read, rather than ours, and what
+    // to do. The raw error is logged, not shown (the injected-library tests pin the log).
+    expect(m.q('library-error').parentElement?.textContent?.trim()).toBe(
+      `Couldn't read ${ALL_PROVIDER_FOLDERS}. Reopen this page to try again.`,
+    )
+    expect(m.q('session-library').textContent).not.toMatch(/EACCES|provider home/)
     expect(m.all('library-empty'), 'no empty state describes a failed read').toEqual([])
     expect(m.all('library-first-run')).toEqual([])
     expect(m.all('library-no-match')).toEqual([])
@@ -374,11 +376,9 @@ describe('the surface is legible on paper as well as on chrome (091, 083 §5.1)'
   for (const theme of ['dark', 'light'] as const) {
     it(`the danger banner is legible in ${theme} too`, async () => {
       /**
-       * ⚠️ **The sweep above never mounted this state, and one of its pairings is measured by
-       * nothing else in the repo** (105 review). `.b-foot` is `--muted` on `--danger-bg`, a pair
-       * `chat-theme.test.ts`'s `PAIRS` list does not carry — it checks the three `--danger-text-*`
-       * inks against that background and no other. So the banner's quietest line had no floor
-       * anywhere. It has one now, and it is measured on the composited page rather than on tokens.
+       * ⚠️ **The sweep above never mounted this state** (105 review), so the banner's ink on
+       * `--danger-bg` had no floor measured on the composited page rather than on tokens. It has
+       * one now.
        */
       const m = await openState('the read failed', { width: 1095, theme })
       // The banner is genuinely on screen — otherwise this walks over an empty surface.

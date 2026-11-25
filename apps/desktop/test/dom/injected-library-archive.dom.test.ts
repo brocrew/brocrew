@@ -95,6 +95,7 @@ async function ready() {
 afterEach(() => {
   unmountAll()
   delete stubbed().api
+  vi.restoreAllMocks()
 })
 
 for (const gesture of gestures) {
@@ -141,9 +142,15 @@ for (const gesture of gestures) {
       state.button().click()
       await expect.poll(() => state.raw.listLibrary.mock.calls.length).toBe(2)
       expect(state.button().disabled).toBe(true)
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       refreshing.reject(new Error('Fictional library refresh failed.'))
       await expect.poll(() => state.button().disabled).toBe(false)
-      expect(state.view.host.textContent).toContain('Fictional library refresh failed.')
+      // The failed refresh is the read's one-line banner; its cause is logged, not shown.
+      expect(state.view.all('library-error')).toHaveLength(1)
+      expect(state.view.host.textContent).not.toContain('Fictional library refresh failed.')
+      expect(warned.mock.calls.map(([, cause]) => String(cause))).toContainEqual(
+        expect.stringContaining('Fictional library refresh failed.'),
+      )
       expect(state.refused()).toHaveLength(0)
       expect(state.archived.mock.calls).toEqual(
         gesture.action === 'archive' ? [[conversations]] : [],
