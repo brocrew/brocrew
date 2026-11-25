@@ -44,12 +44,6 @@ A process killed while owning leaves an uncertain record: even when its OS lock 
 another process refuses takeover. Live migration/automatic upgrade/recovery of uncertain
 descendants are deliberately unsupported, as specified for this slice.
 
-The offline scratch join control is `node scripts/plugin-supervisor-host-check.mjs
-<fresh-chrome.tar> <evidence-directory>` after the explicit app runtime and Chrome package
-builds. It uses the real verified Chrome package and an inert browser with a descendant,
-ends the authenticated workspace leases, then checks the exact run receipt, physical group
-exit, stopped owner record and supervisor exit. It also checks both SQLite backends exclude
-each other and an incumbent survives the first lease closing. It emits counts and booleans only.
 The control folder is kept current outside restore sets. A missing descriptor with an
 existing ownership fence is uncertain, not a new installation, and is refused too.
 
@@ -88,7 +82,8 @@ The standalone bundle substitutes Node 24's built-in `node:sqlite` for `better-s
 build time only. The shared fence API and process-wide holder remain unchanged. Both backends
 use SQLite's ordinary file format, rollback/DELETE journal, zero busy timeout and an exclusive
 transaction; WAL is never enabled. The bundled Node 24.22.0 opens SQLite without a flag.
-The native proof checks mutual exclusion in both directions against the Electron-side backend.
+`plugin-owner-lock-backends-exclude-each-other.test.ts` checks mutual exclusion in both
+directions against the Electron-side backend, with the supervisor side in its own process.
 
 The app supplies a repo-list lifecycle plan to the launcher. Its admitted catalogue digest
 and bounded catalogue/source paths live in the private launch descriptor; they never come
@@ -96,6 +91,4 @@ from lease IPC or package metadata. The entry independently checks the catalogue
 package, waits for a lease, and uses the same in-process `createSupervisedPluginHost` seam.
 It writes only credential-free run identities for reconciliation. Endpoint capabilities stay
 in the entry.
-The offline check seeds fictional stored profiles and runs the real Chrome package with an
-inert fake browser, never installed Chrome or a provider. No manual setup is required from the
-person. Any unavailable runtime, entry or host leaves ordinary agents and the app running.
+No manual setup is required from the person. Any unavailable runtime, entry or host leaves ordinary agents and the app running.
