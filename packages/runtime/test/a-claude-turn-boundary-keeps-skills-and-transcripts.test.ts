@@ -31,7 +31,6 @@ describe('managed transcript cleanup', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       managedRoot,
     )
     let handle: SessionHandle | undefined
@@ -144,7 +143,6 @@ describe('shared skills at a Claude turn boundary', () => {
         process.platform,
         undefined,
         '/fictional/claude',
-        undefined,
         undefined,
         [join(home, 'kept'), join(home, 'replies')],
       )

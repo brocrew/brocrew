@@ -7,7 +7,6 @@ import {
   ClaudeRuntime,
   type ClaudeQuery,
   type QueryFactory,
-  claudeKeychainTokenProvider,
   claudeKeychainTokenProviderAsync,
   claudeKeychainTokenProviderForALaunch,
 } from '@brobot2/runtime/claude'
@@ -126,14 +125,13 @@ async function onTheLogin(root: string, noted: Noted): Promise<Launch> {
   const runtime = new ClaudeRuntime(
     noting(noted),
     undefined,
-    claudeKeychainTokenProvider(),
+    claudeKeychainTokenProviderForALaunch(),
     claudeKeychainTokenProviderAsync(),
     undefined,
     undefined,
     undefined,
     undefined,
     program,
-    claudeKeychainTokenProviderForALaunch(),
   )
   return { runtime, cwd, providerHome }
 }

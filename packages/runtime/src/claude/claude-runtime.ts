@@ -486,10 +486,10 @@ export class ClaudeRuntime implements AgentRuntime {
   readonly provider = 'claude' as const
   private readonly queryFactory: QueryFactory
   private readonly sessionExists: SessionExists
-  private readonly authTokenProvider: ClaudeAuthTokenProvider | undefined
   private readonly authTokenProviderAsync: ClaudeAuthTokenProviderAsync | undefined
 
-  private readonly launchTokenProvider: ClaudeAuthTokenProviderAsync | undefined
+  private readonly launchTokenProvider:
+    ClaudeAuthTokenProvider | ClaudeAuthTokenProviderAsync | undefined
 
   private readonly spawnChild: SpawnChild
   private readonly apiKeyProvider: ClaudeApiKeyProviderAsync | undefined
@@ -501,7 +501,7 @@ export class ClaudeRuntime implements AgentRuntime {
   constructor(
     queryFactory: QueryFactory = query,
     sessionExists: SessionExists = defaultSessionExists,
-    authTokenProvider?: ClaudeAuthTokenProvider,
+    launchTokenProvider?: ClaudeAuthTokenProvider | ClaudeAuthTokenProviderAsync,
     authTokenProviderAsync?: ClaudeAuthTokenProviderAsync,
     spawnChild: SpawnChild = spawnClaudeChild,
     apiKeyProvider?: ClaudeApiKeyProviderAsync,
@@ -509,13 +509,11 @@ export class ClaudeRuntime implements AgentRuntime {
 
     whyNoLogin: () => string = () => whyNoClaudeLogin({ platform }),
     program?: string,
-    launchTokenProvider?: ClaudeAuthTokenProviderAsync,
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
-    this.authTokenProvider = authTokenProvider
     this.authTokenProviderAsync = authTokenProviderAsync
     this.spawnChild = spawnChild
     this.apiKeyProvider = apiKeyProvider
@@ -976,7 +974,7 @@ export class ClaudeRuntime implements AgentRuntime {
       return { additions, onAKey: true }
     }
 
-    const token = auth?.login !== undefined ? auth.login : this.authTokenProvider?.()
+    const token = auth?.login
     if (token !== undefined) {
       if (!token) {
         throw new AuthUnavailableError('claude', this.whyNoLogin())

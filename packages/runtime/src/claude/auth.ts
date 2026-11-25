@@ -31,7 +31,7 @@ export type KeychainReader = () => string | null
 
 /**
  * Yields the machine's current token without blocking the caller's thread: the turn gate's reader.
- * See {@link ClaudeAuthTokenProvider} for the launch-time one.
+ * A launch takes its own reader (see the runtime's constructor).
  */
 export type ClaudeAuthTokenProviderAsync = () => Promise<string | null>
 

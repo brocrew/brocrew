@@ -13,7 +13,6 @@ import {
 import {
   claudeAuthHealthAsync,
   whyNoClaudeLogin,
-  claudeKeychainTokenProvider,
   claudeKeychainTokenProviderForALaunch,
   claudeLoginNotRenewed,
   claudeLoginNeedsRenewal,
@@ -111,7 +110,7 @@ export function claudeRuntime(seams: ClaudeRuntimeSeams): AgentRuntime {
   return new ClaudeRuntime(
     undefined,
     undefined,
-    claudeKeychainTokenProvider(),
+    seams.launchLogin ?? claudeKeychainTokenProviderForALaunch(),
     claudeKeychainTokenProviderAsync(),
     undefined,
     key === undefined ? undefined : () => key() ?? null,
@@ -119,7 +118,6 @@ export function claudeRuntime(seams: ClaudeRuntimeSeams): AgentRuntime {
 
     () => whyNoClaudeLogin({ command: claudeCommandFor(seams) }),
     seams.program(),
-    seams.launchLogin ?? claudeKeychainTokenProviderForALaunch(),
     seams.managedRoot,
     seams.readableFolders,
   )

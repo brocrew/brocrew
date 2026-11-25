@@ -10,11 +10,10 @@ import { claudeAuthHealthAsync } from '../src/claude'
 import { ClaudeRuntime } from '../src/claude'
 
 /**
- * A Claude launch given a launch reader reads the login with it, without blocking the thread, and
- * never with the blocking reader: many conversations starting at once on Electron's main process
- * must not each hold it on a Keychain read. The reader's rules are the blocking one's: `null` is no
- * login, and a machine that ran short throws as it came. Fake logins only; the launch stops at the
- * spawn.
+ * A Claude launch reads the login with its launch reader, without blocking the thread: many
+ * conversations starting at once on Electron's main process must not each hold it on a Keychain read.
+ * `null` is no login, and a machine that ran short throws as it came. Fake logins only; the launch
+ * stops at the spawn.
  */
 
 const homes: string[] = []
@@ -37,7 +36,6 @@ type How = 'start' | 'resume' | 'models'
 async function launch(
   how: How,
   readers: {
-    readonly blocking?: () => string | null
     readonly forALaunch?: () => Promise<string | null>
     readonly apiKey?: string
   },
@@ -56,14 +54,13 @@ async function launch(
       throw new Error('stopped at the spawn')
     },
     async () => true,
-    readers.blocking,
+    readers.forALaunch,
     undefined,
     () => aChildThatNeverRuns(),
     readers.apiKey === undefined ? undefined : () => readers.apiKey ?? null,
     'darwin',
     () => 'no login here',
     undefined,
-    readers.forALaunch,
   )
   const providerHome = aHome()
   const launched =
@@ -86,16 +83,11 @@ async function launch(
   }
 }
 
-const NEVER = (): string | null => {
-  throw new Error('the blocking reader was read')
-}
-
 describe('a launch reads the login the launch’s way', () => {
   for (const how of ['start', 'resume', 'models'] as const) {
-    it(`⚑ ${how}: the token comes from the launch reader, and the blocking reader is never read`, async () => {
+    it(`⚑ ${how}: the token comes from the launch reader`, async () => {
       let reads = 0
       const { env } = await launch(how, {
-        blocking: NEVER,
         forALaunch: async () => {
           reads += 1
           return 'a-login'
@@ -107,7 +99,7 @@ describe('a launch reads the login the launch’s way', () => {
   }
 
   it('⛔ no login: the launch is refused as having nothing to run on, before any spawn', async () => {
-    const { env, error } = await launch('start', { blocking: NEVER, forALaunch: async () => null })
+    const { env, error } = await launch('start', { forALaunch: async () => null })
     expect(error).toBeInstanceOf(AuthUnavailableError)
     expect(env).toBeNull()
   })
@@ -117,8 +109,8 @@ describe('a launch reads the login the launch’s way', () => {
     const short = async (): Promise<string | null> => {
       throw shortage
     }
-    expect((await launch('start', { blocking: NEVER, forALaunch: short })).error).toBe(shortage)
-    const resumed = (await launch('resume', { blocking: NEVER, forALaunch: short })).error
+    expect((await launch('start', { forALaunch: short })).error).toBe(shortage)
+    const resumed = (await launch('resume', { forALaunch: short })).error
     expect(resumed).not.toBeInstanceOf(AuthUnavailableError)
     expect((resumed as { cause?: unknown }).cause).toBe(shortage)
   })
@@ -126,7 +118,6 @@ describe('a launch reads the login the launch’s way', () => {
   it('⚑ on a saved API key the login is not read at all', async () => {
     let reads = 0
     const { env, error } = await launch('start', {
-      blocking: NEVER,
       forALaunch: async () => {
         reads += 1
         return 'a-login'
@@ -148,17 +139,16 @@ describe('a launch reads the login the launch’s way', () => {
         throw new Error('spawned')
       },
       async () => true,
-      NEVER,
+      async () => {
+        quit.abort()
+        return 'a-login'
+      },
       undefined,
       () => aChildThatNeverRuns(),
       undefined,
       'darwin',
       () => 'no login here',
       undefined,
-      async () => {
-        quit.abort()
-        return 'a-login'
-      },
     )
     const providerHome = aHome()
     await expect(
@@ -167,9 +157,11 @@ describe('a launch reads the login the launch’s way', () => {
     expect(options).toBeNull()
   })
 
-  it('⚑ without a launch reader, the blocking one as before', async () => {
-    const { env } = await launch('start', { blocking: () => 'the-old-way' })
-    expect(env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('the-old-way')
+  it('⚑ without a launch reader the launch injects no token and does not refuse', async () => {
+    const { env, error } = await launch('start', {})
+    expect(env).not.toBeNull()
+    expect(env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBeUndefined()
+    expect(String(error)).toContain('stopped at the spawn')
   })
 })
 

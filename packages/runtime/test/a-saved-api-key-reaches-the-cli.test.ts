@@ -62,7 +62,8 @@ async function launch(
       throw new Error('stopped at the spawn')
     },
     async () => true,
-    credentials.login === undefined ? undefined : () => credentials.login ?? null,
+    credentials.readLogin ??
+      (credentials.login === undefined ? undefined : () => credentials.login ?? null),
     undefined,
     (...args: unknown[]) => {
       spawned.push(args)
@@ -73,7 +74,6 @@ async function launch(
     platform,
     undefined,
     undefined,
-    credentials.readLogin,
   )
   const providerHome = home()
   const launched =
@@ -155,14 +155,13 @@ describe('an asynchronous saved-key reader', () => {
     const runtime = new ClaudeRuntime(
       query,
       async () => true,
-      undefined,
+      login,
       undefined,
       undefined,
       () => key,
       'darwin',
       undefined,
       undefined,
-      login,
     )
     const providerHome = home()
     const asking = runtime.listModels({ providerHome, signal: control.signal })
@@ -183,7 +182,7 @@ describe('an asynchronous saved-key reader', () => {
       const runtime = new ClaudeRuntime(
         query,
         async () => true,
-        undefined,
+        login,
         undefined,
         undefined,
         async () => {
@@ -192,7 +191,6 @@ describe('an asynchronous saved-key reader', () => {
         'darwin',
         undefined,
         undefined,
-        login,
       )
       const providerHome = home()
       const launched =

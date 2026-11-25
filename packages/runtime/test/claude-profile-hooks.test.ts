@@ -65,7 +65,6 @@ async function launch(kind: Launch, home = providerHome): Promise<Options> {
     undefined,
     undefined,
     undefined,
-    undefined,
     managedRoot,
   )
   const context = { providerHome: home }
