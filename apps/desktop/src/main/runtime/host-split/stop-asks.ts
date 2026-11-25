@@ -207,7 +207,7 @@ export class StopAsks {
   /**
    * ⚑ **An answer held under this id**: whether it waits behind the asker's running turn, and what
    * became of the stop its answerer asked for — none for words held for a reopen on the current
-   * sign-in, which wait for that ({@link whyItWaitsForItsSignIn}).
+   * sign-in, which wait for that ({@link RuntimeHost.whyItWaitsForItsSignIn}).
    */
   theStopForAHeldAnswer(
     asker: string,
@@ -405,7 +405,8 @@ export class StopAsks {
    * seconds and forces the ending itself (074), so on Claude this never fires.
    */
   sayWhenTheStopGoesUnanswered(session: HostedSession, stopping: Promise<void>, by: Caller): void {
-    // ⛔ At a service, its next piece waits for this stop ({@link itsNextPieceWaitsForTheStop}).
+    // ⛔ At a service, its next piece waits for this stop
+    // ({@link RuntimeHost.itsNextPieceWaitsForTheStop}).
     this.host.itsNextPieceWaitsForTheStop(session, stopping)
     // ⛔ **The app's own stop is not an ask** (`recordTheAsk` writes none), so nothing is said of it.
     // ⚠️ **Its own names, not `recordTheAsk`'s** — the same two lines, byte for byte, made five rows
@@ -744,9 +745,10 @@ export class StopAsks {
    * for the next reader to rediscover from an empty query. Recording it would mean giving the
    * reserved slot an ordinal counter of its own, which is 062's design to reopen, not 097's.
    *
-   * It goes through {@link publishOurs} unchanged, so a breadcrumb is durable, ordinal-stamped and
-   * echoed to the window on exactly the terms everything else we author is — including saying out
-   * loud when the recording failed. Nothing about it is a special case except who calls it.
+   * It goes through {@link RuntimeHost.publishOurs} unchanged, so a breadcrumb is durable,
+   * ordinal-stamped and echoed to the window on exactly the terms everything else we author is —
+   * including saying out loud when the recording failed. Nothing about it is a special case except
+   * who calls it.
    *
    * ⛔ **It takes a caller too, and finding out why is 203's own finding rather than 195's** (203 §1).
    * `ipc.ts` writes three of these breadcrumbs BEFORE the host call they describe, and argues the
