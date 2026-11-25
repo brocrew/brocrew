@@ -12,28 +12,14 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  entriesUnder,
-  asarEntries,
-  claudeCodeIn,
-  versionOrder,
-} from './lib/packaged-app-inventory.mjs'
+import { noClaudeCodeInside } from './lib/packaged-app-inventory.mjs'
+import { checkInstalledClaudeCode } from './lib/installed-claude-code.mjs'
 import { HIDDEN_LAUNCH_ARG } from './lib/hidden-launch.mjs'
 import { checkPackagedPluginService } from './packaged-plugin-service-check.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-/** The variable that names the installed Claude Code this check runs. */
-const CLAUDE_VARIABLE = 'BROBOT_CHECK_CLAUDE'
-/** The Claude Code versions this build was tested with — the app reads the same file. */
-const TESTED = JSON.parse(
-  readFileSync(
-    join(ROOT, 'apps/desktop/src/main/providers/claude/claude-code-tested.json'),
-    'utf8',
-  ),
-)
-const onCi = process.env.CI === 'true'
 
 const unpacked = resolve(process.argv[2] ?? 'apps/desktop/dist/win-unpacked')
 const resources = join(unpacked, 'resources')
@@ -79,27 +65,7 @@ for (const [what, path] of [
   if (existsSync(path)) say(`✓ ${what}: ${path}`)
   else fail(`${what} is missing: ${path}`)
 }
-// No Claude Code inside, read from the archive's header and the unpacked folder both, wherever
-// electron-builder laid a package out.
-if (existsSync(join(resources, 'app.asar'))) {
-  const packed = asarEntries(join(resources, 'app.asar'))
-  const inside = [
-    ...claudeCodeIn(packed).map((path) => `app.asar/${path}`),
-    ...claudeCodeIn(entriesUnder(asarUnpacked)).map((path) => `app.asar.unpacked/${path}`),
-  ]
-  if (inside.length > 0)
-    fail(
-      `the app carries Claude Code, which a person installs themselves: ${inside.slice(0, 5).join(', ')}` +
-        `${inside.length > 5 ? ` and ${inside.length - 5} more` : ''}`,
-    )
-  else say('✓ no Claude Code in app.asar or app.asar.unpacked')
-  // …and the SDK's own JavaScript is there: it is what starts the person's Claude Code.
-  if (
-    packed.some(({ path }) => path === 'node_modules/@anthropic-ai/claude-agent-sdk/package.json')
-  )
-    say('✓ the Agent SDK’s JavaScript is in app.asar')
-  else fail('the Agent SDK is not in app.asar, so no Claude conversation could start')
-}
+noClaudeCodeInside(resources, { say, fail })
 if (existsSync(sqliteNode)) say(`✓ the database module's Windows build: ${sqliteNode}`)
 else fail(`the database module's Windows build is missing: ${sqliteNode}`)
 
@@ -114,20 +80,8 @@ function version(what, command, expect) {
 }
 version('codex.exe', codex, pinned().codex)
 
-/** The installed Claude Code's version. A missing one fails on CI and warns elsewhere. */
-function theInstalledClaudeCode() {
-  const given = process.env[CLAUDE_VARIABLE]?.trim() ?? ''
-  if (given === '') {
-    const why = `no installed Claude Code was given: set ${CLAUDE_VARIABLE} to the absolute path of one`
-    if (onCi)
-      fail(`Claude Code: ${why}. A CI build is checked against the newest one it was tested with.`)
-    else warn(`Claude Code: not checked — ${why}`)
-    return
-  }
-  if (!isAbsolute(given) || !existsSync(given)) {
-    fail(`${CLAUDE_VARIABLE} names ${given}, and there is no program there`)
-    return
-  }
+// The installed Claude Code's version. A missing one fails on CI and warns elsewhere.
+checkInstalledClaudeCode({ say, fail, warn }, (given) => {
   // On a home and config folder of its own, and told not to update itself.
   const home = mkdtempSync(join(tmpdir(), 'brobot-windows-check-version-'))
   const run = spawnSync(given, ['--version'], {
@@ -147,22 +101,8 @@ function theInstalledClaudeCode() {
   } catch {
     // A folder that will not go is no failure of the build.
   }
-  const said = `${run.stdout ?? ''}${run.stderr ?? ''}`.trim()
-  const number = /(\d+\.\d+\.\d+)/.exec(said)?.[1]
-  const range = `${TESTED.oldest} to ${TESTED.newest}`
-  const size = `${Math.round(statSync(given).size / 1e6)} MB`
-  if (run.status !== 0) fail(`Claude Code --version exited ${run.status}: ${said || run.error}`)
-  else if (number === undefined) fail(`Claude Code (${given}) did not say its version: ${said}`)
-  else if (versionOrder(number, TESTED.oldest) < 0 || versionOrder(number, TESTED.newest) > 0)
-    warn(
-      `Claude Code ${number} (${given}, ${size}) is outside the versions this build was tested with (${range})`,
-    )
-  else
-    say(
-      `✓ Claude Code --version: ${said} (${given}, ${size}) — within the versions this build was tested with (${range})`,
-    )
-}
-theInstalledClaudeCode()
+  return { run, size: `${Math.round(statSync(given).size / 1e6)} MB` }
+})
 
 // ── 3 · the database module loads inside the packaged Electron ─────────────────────────────────
 if (existsSync(exe)) {

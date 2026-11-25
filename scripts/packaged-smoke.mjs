@@ -18,7 +18,6 @@ import { createServer } from 'node:net'
 import {
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -26,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { whatIsNotPlaceable, whatTheFrontDoorCannotCarry } from './lib/front-door.mjs'
 import { witnessGate } from './lib/host-gate-witness.mjs'
@@ -47,6 +46,7 @@ import {
 import { assertPortOwnedByTree } from './lib/smoke-target.mjs'
 import { WIDE_READ_MARK, assertTabFlow } from './lib/tab-flow.mjs'
 import { HIDDEN_LAUNCH_ARG } from './lib/hidden-launch.mjs'
+import { claudeCodeIn, entriesUnder, versionOrder } from './lib/packaged-app-inventory.mjs'
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const APP = join(REPO_ROOT, 'apps/desktop/dist/mac-arm64/BroCrew.app')
@@ -178,16 +178,6 @@ function pinnedCodexVersion() {
   return match[1]
 }
 
-/** `-1`, `0` or `1` as `a` is older than, the same as or newer than `b`, part by part. */
-function versionOrder(a, b) {
-  const parts = (text) => text.split(/[.+-]/, 3).map((part) => Number.parseInt(part, 10) || 0)
-  const [x, y] = [parts(a), parts(b)]
-  for (let at = 0; at < 3; at += 1) {
-    if (x[at] !== y[at]) return Math.sign(x[at] - y[at])
-  }
-  return 0
-}
-
 /**
  * Every file and folder packed in an asar archive, from its header — the JSON step `0b` reads,
  * parsed here, so a name is matched whole rather than as a substring.
@@ -205,34 +195,6 @@ function asarEntries(archive) {
   }
   walk(JSON.parse(bytes.subarray(16, 16 + length).toString('utf8')), '')
   return entries
-}
-
-/** Every file and folder under `dir`: its path relative to `dir`, spelled with `/`. */
-function entriesUnder(dir) {
-  let entries
-  try {
-    entries = readdirSync(dir, { withFileTypes: true, recursive: true })
-  } catch {
-    return []
-  }
-  return entries.map((entry) => ({
-    path: relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/'),
-    isFile: entry.isFile(),
-  }))
-}
-
-/** What of Claude Code `entries` hold: each `claude` program, and each Agent SDK platform package once. */
-function claudeCodeIn(entries) {
-  const found = new Set()
-  for (const { path, isFile } of entries) {
-    const parts = path.split('/')
-    const at = parts.findIndex(
-      (part, index) => parts[index - 1] === '@anthropic-ai' && part.startsWith('claude-agent-sdk-'),
-    )
-    if (at !== -1) found.add(parts.slice(0, at + 1).join('/'))
-    else if (isFile && /^claude(\.exe)?$/i.test(parts.at(-1))) found.add(path)
-  }
-  return [...found]
 }
 
 /**

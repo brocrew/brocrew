@@ -1,14 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  entriesUnder,
-  asarEntries,
-  claudeCodeIn,
-  versionOrder,
-} from './lib/packaged-app-inventory.mjs'
+import { noClaudeCodeInside } from './lib/packaged-app-inventory.mjs'
+import { checkInstalledClaudeCode } from './lib/installed-claude-code.mjs'
 import { HIDDEN_LAUNCH_ARG } from './lib/hidden-launch.mjs'
 import { checkPackagedPluginService } from './packaged-plugin-service-check.mjs'
 
@@ -16,14 +12,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const APP_ID = 'com.brobot2.desktop'
 const START_WAIT_MS = 90_000
 const STOP_WAIT_MS = 20_000
-const CLAUDE_VARIABLE = 'BROBOT_CHECK_CLAUDE'
-const TESTED = JSON.parse(
-  readFileSync(
-    join(ROOT, 'apps/desktop/src/main/providers/claude/claude-code-tested.json'),
-    'utf8',
-  ),
-)
-const onCi = process.env.CI === 'true'
 
 const app = resolve(process.argv[2] ?? 'apps/desktop/dist/mac-arm64/BroCrew.app')
 const dmg = process.argv[3] === undefined ? null : resolve(process.argv[3])
@@ -100,24 +88,7 @@ for (const [what, path] of [
   if (existsSync(path)) say(`✓ ${what}: ${path}`)
   else fail(`${what} is missing: ${path}`)
 }
-if (existsSync(join(resources, 'app.asar'))) {
-  const packed = asarEntries(join(resources, 'app.asar'))
-  const inside = [
-    ...claudeCodeIn(packed).map((path) => `app.asar/${path}`),
-    ...claudeCodeIn(entriesUnder(asarUnpacked)).map((path) => `app.asar.unpacked/${path}`),
-  ]
-  if (inside.length > 0)
-    fail(
-      `the app carries Claude Code, which a person installs themselves: ${inside.slice(0, 5).join(', ')}` +
-        `${inside.length > 5 ? ` and ${inside.length - 5} more` : ''}`,
-    )
-  else say('✓ no Claude Code in app.asar or app.asar.unpacked')
-  if (
-    packed.some(({ path }) => path === 'node_modules/@anthropic-ai/claude-agent-sdk/package.json')
-  )
-    say('✓ the Agent SDK’s JavaScript is in app.asar')
-  else fail('the Agent SDK is not in app.asar, so no Claude conversation could start')
-}
+noClaudeCodeInside(resources, { say, fail })
 for (const [key, expected] of [
   ['CFBundleName', 'BroCrew'],
   ['CFBundleIdentifier', APP_ID],
@@ -187,39 +158,13 @@ function version(what, command, expect) {
 }
 version('codex', codex, pinned().codex)
 
-function theInstalledClaudeCode() {
-  const given = process.env[CLAUDE_VARIABLE]?.trim() ?? ''
-  if (given === '') {
-    const why = `no installed Claude Code was given: set ${CLAUDE_VARIABLE} to the absolute path of one`
-    if (onCi)
-      fail(`Claude Code: ${why}. A CI build is checked against the newest one it was tested with.`)
-    else warn(`Claude Code: not checked — ${why}`)
-    return
-  }
-  if (!isAbsolute(given) || !existsSync(given)) {
-    fail(`${CLAUDE_VARIABLE} names ${given}, and there is no program there`)
-    return
-  }
-  const run = spawnSync(given, ['--version'], {
+checkInstalledClaudeCode({ say, fail, warn }, (given) => ({
+  run: spawnSync(given, ['--version'], {
     encoding: 'utf8',
     timeout: 60_000,
     env: { ...sandboxed, DISABLE_AUTOUPDATER: '1' },
-  })
-  const said = `${run.stdout ?? ''}${run.stderr ?? ''}`.trim()
-  const number = /(\d+\.\d+\.\d+)/.exec(said)?.[1]
-  const range = `${TESTED.oldest} to ${TESTED.newest}`
-  if (run.status !== 0) fail(`Claude Code --version exited ${run.status}: ${said || run.error}`)
-  else if (number === undefined) fail(`Claude Code (${given}) did not say its version: ${said}`)
-  else if (versionOrder(number, TESTED.oldest) < 0 || versionOrder(number, TESTED.newest) > 0)
-    warn(
-      `Claude Code ${number} (${given}) is outside the versions this build was tested with (${range})`,
-    )
-  else
-    say(
-      `✓ Claude Code --version: ${said} — within the versions this build was tested with (${range})`,
-    )
-}
-theInstalledClaudeCode()
+  }),
+}))
 
 if (existsSync(executable)) {
   const program =

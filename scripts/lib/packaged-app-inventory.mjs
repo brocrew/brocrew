@@ -1,4 +1,4 @@
-import { closeSync, openSync, readdirSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 /** Every file and folder under `dir`: its path relative to `dir`, spelled with `/`. */
@@ -16,7 +16,7 @@ export function entriesUnder(dir) {
 }
 
 /** Every file and folder packed in an asar archive, read from its header — nothing is unpacked. */
-export function asarEntries(archive) {
+function asarEntries(archive) {
   const fd = openSync(archive, 'r')
   try {
     const head = Buffer.alloc(16)
@@ -61,4 +61,31 @@ export function versionOrder(a, b) {
     if (x[at] !== y[at]) return Math.sign(x[at] - y[at])
   }
   return 0
+}
+
+/**
+ * No Claude Code inside, read from the archive's header and the unpacked folder both, wherever
+ * electron-builder laid a package out — and the Agent SDK's own JavaScript is there: it is what
+ * starts the person's Claude Code.
+ */
+export function noClaudeCodeInside(resources, { say, fail }) {
+  if (!existsSync(join(resources, 'app.asar'))) return
+  const packed = asarEntries(join(resources, 'app.asar'))
+  const inside = [
+    ...claudeCodeIn(packed).map((path) => `app.asar/${path}`),
+    ...claudeCodeIn(entriesUnder(join(resources, 'app.asar.unpacked'))).map(
+      (path) => `app.asar.unpacked/${path}`,
+    ),
+  ]
+  if (inside.length > 0)
+    fail(
+      `the app carries Claude Code, which a person installs themselves: ${inside.slice(0, 5).join(', ')}` +
+        `${inside.length > 5 ? ` and ${inside.length - 5} more` : ''}`,
+    )
+  else say('✓ no Claude Code in app.asar or app.asar.unpacked')
+  if (
+    packed.some(({ path }) => path === 'node_modules/@anthropic-ai/claude-agent-sdk/package.json')
+  )
+    say('✓ the Agent SDK’s JavaScript is in app.asar')
+  else fail('the Agent SDK is not in app.asar, so no Claude conversation could start')
 }
