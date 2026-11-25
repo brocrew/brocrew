@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { shareCodexSignIn } from '../src/codex/shared-sign-in'
-import { signIn } from './fixtures/codex-sign-in-homes'
+import { codexHomesUnder, signIn } from './fixtures/codex-sign-in-homes'
 
 describe('the workspace sign-in through a linked folder', () => {
   let root: string
@@ -26,7 +26,7 @@ describe('the workspace sign-in through a linked folder', () => {
     const linked = join(root, 'shortcut')
     mkdirSync(actual, { recursive: true })
     symlinkSync(actual, linked, 'junction')
-    const homeOf = (profile: string) => join(linked, 'homes', profile, 'codex')
+    const { homeOf } = codexHomesUnder(() => linked)
     for (const profile of ['brobot', 'fern']) mkdirSync(homeOf(profile), { recursive: true })
 
     // Settings still reads the account link made by an earlier BroCrew.
