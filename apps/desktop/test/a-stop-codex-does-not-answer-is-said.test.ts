@@ -299,6 +299,40 @@ describe('723 · R83 — a Stop the provider does not answer is said', () => {
     await replacing.catch(() => undefined)
   })
 
+  it('⚑ §6 · a held message’s stop while a Stop is unanswered is `already-asked` — nothing new is asked', async () => {
+    const { id, server } = await aRunningTurn()
+    server.interruptAnswer = 'never'
+    await host.interrupt(id, window)
+    await pastTheBound()
+    const said = await host.messageAgentNow(id, 'pause', window, 'note')
+    expect(said).toMatchObject({ ok: true, stop: 'already-asked' })
+    expect(server.sent('turn/interrupt')).toHaveLength(1)
+    expect(ofType(id, 'work_interrupted')).toHaveLength(1)
+  })
+
+  it('⚑ §6 · a held message’s stop while interrupt-and-send replaces the turn asks nothing of its own', async () => {
+    const { id, server } = await aRunningTurn()
+    server.interruptAnswer = 'never'
+    const replacing = host.sendInterrupting(id, 'no, do THIS', window)
+    await waitFor(() => server.sent('turn/interrupt').length === 1, 'the replacement’s ask')
+    const said = await host.messageAgentNow(id, 'pause', window, 'note')
+    expect(said).toMatchObject({ ok: true, stop: 'a-person-is-replacing-its-turn' })
+    expect(server.sent('turn/interrupt')).toHaveLength(1)
+    server.end(server.lastTurn, 'interrupted')
+    await replacing.catch(() => undefined)
+  })
+
+  it('⚑ §6 · the agent stop after an unanswered Stop asks again — it does not join', async () => {
+    const { id, server } = await aRunningTurn()
+    server.interruptAnswer = 'never'
+    await host.interrupt(id, window)
+    await pastTheBound()
+    const outcome = await host.interruptAgent(id, window, 'stop now')
+    expect(outcome).toMatchObject({ ok: true, asked: true })
+    expect(server.sent('turn/interrupt')).toHaveLength(2)
+    expect(ofType(id, 'work_interrupted')).toHaveLength(2)
+  })
+
   it('🔴 §7 · a LATE answer to an old turn’s ask does not let go of the new turn’s', async () => {
     // ⚑ The identity check in the ask's own settlement (review): without it, turn A's late answer
     // cleared turn B's ask, and B's next press asked a second time behind an unanswered one.
