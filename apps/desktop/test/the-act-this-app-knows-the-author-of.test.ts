@@ -355,7 +355,7 @@ describe('494 · the act this app knows the author of', () => {
       // `recordTheAsk` spelled them itself; that writer now asks `whoDidIt` and refuses the app,
       // so the two lists collapsed into this one. ⛔ The pin is the WRITER's source, because a
       // type cannot be asserted at runtime — see §4's producer test below.
-      expect(codeOnly(sourceOf(join(mainRoot, 'runtime'), 'runtime-host.ts'))).toContain(
+      expect(codeOnly(sourceOf(join(mainRoot, 'runtime', 'host-split'), 'stop-asks.ts'))).toContain(
         'by: actor.who,',
       )
       // ⚑ **Every member owns a sentence, and it is the vocabulary's own table** — one phrasing,
@@ -457,7 +457,10 @@ describe('494 · the act this app knows the author of', () => {
         'a-caller-this-app-cannot-name': 'recordTheAsk and whoDidIt',
       }
       expect(Object.keys(producers).sort()).toEqual([...WHO_STOPPED_IT].sort())
-      const host = codeOnly(sourceOf(join(mainRoot, 'runtime'), 'runtime-host.ts'))
+      const host = [
+        codeOnly(sourceOf(join(mainRoot, 'runtime'), 'runtime-host.ts')),
+        codeOnly(sourceOf(join(mainRoot, 'runtime', 'host-split'), 'stop-asks.ts')),
+      ].join('\n')
       const caller = codeOnly(sourceOf(join(mainRoot, 'runtime'), 'conversation-caller.ts'))
       expect(caller).toContain("return { who: 'a-caller-this-app-cannot-name' }")
       // 🔴 **501 · the writer asks the one derivation, and the negative is what keeps it asked.**
