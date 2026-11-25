@@ -20,6 +20,8 @@ import {
   type MemoryCheckAsked,
   type MemoryChecked,
 } from '../../../shared/agent-memory'
+// ⛔ **The ONE module in this feature that touches the filesystem**, which is why AgentKnowledge
+// imports its two functions rather than learning to walk a store.
 import { readAgentMemory, readAgentMemoryPaged, type AgentMemoryInputs } from '../agent-memory'
 import { type Caller, whoDidIt } from '../conversation-caller'
 import {
@@ -87,12 +89,13 @@ export class AgentKnowledge {
   /**
    * 🔴 **Every agent identity a person could grant something to, and the switch** (355, HO-008 §3).
    *
-   * ⚑ **Two lists, and the difference between them is the whole answer.** {@link profiles} is a
-   * `readdir` of `provider-homes/`; `store.agentIdentities` is the ROWS. A folder without a row is
-   * an identity nothing has ever run as: `setExternalMcpServers` refuses it and `admitGive` refuses a
-   * give to it (`no-such-profile`), so it is reported as what it is rather than offered as
-   * something to configure. ⛔ **Nothing here creates a row** — asking what identities exist may not
-   * bring one into being, which is criterion 12 read from the reading side.
+   * ⚑ **Two lists, and the difference between them is the whole answer.**
+   * {@link RuntimeHost.profiles} is a `readdir` of `provider-homes/`; `store.agentIdentities` is
+   * the ROWS. A folder without a row is an identity nothing has ever run as:
+   * `setExternalMcpServers` refuses it and `admitGive` refuses a give to it (`no-such-profile`), so
+   * it is reported as what it is rather than offered as something to configure. ⛔ **Nothing here
+   * creates a row** — asking what identities exist may not bring one into being, which is criterion
+   * 12 read from the reading side.
    *
    * ⚠️ **Folded before it is compared.** The rows key folded slugs (238) and a directory keeps the
    * spelling its first session ran under, so `Developer/` and the row `developer` are one identity
@@ -440,8 +443,9 @@ export class AgentKnowledge {
     } finally {
       if (identity !== undefined && was !== null) this.host.settleTheRetiredEntryOf(identity, was)
     }
-    // 🔴 **534 · a row left the table, so every surface that lists identities is stale** — the
-    // other direction of {@link createAgent}'s announcement and the same rule: *the roster moved*.
+    // 🔴 **534 · a row left the table, so every surface that lists identities is stale** — the other
+    // direction of {@link RuntimeHost.createAgent}'s announcement and the same rule: *the roster
+    // moved*.
     this.host.theWorldMoved('agents')
     return { ok: true, slug: folded }
   }
