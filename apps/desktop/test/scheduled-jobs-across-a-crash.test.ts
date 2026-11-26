@@ -1,4 +1,5 @@
 import type { AgentState } from '../src/shared/agent-state-contracts'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -82,13 +83,8 @@ const NIGHTLY: Job = {
   prompt: 'run the nightly check',
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
 /** A stretch of the event loop long enough for everything a row starts to have run. */
 async function settle(): Promise<void> {

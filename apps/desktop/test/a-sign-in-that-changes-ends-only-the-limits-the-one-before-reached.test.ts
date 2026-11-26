@@ -1,5 +1,6 @@
 import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { pollUntil } from './helpers/test-timing'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -56,14 +57,8 @@ const codexWall = (resetsAt: number): string =>
 
 /** ⚑ A window: the one surface a person's words come through. */
 /** ⛔ Bounded: four seconds, then a named failure — never a hang. */
-const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-  const deadline = Date.now() + 4_000
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { timeoutMs: 4000, intervalMs: 5 })
 
 const aMoment = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))
 

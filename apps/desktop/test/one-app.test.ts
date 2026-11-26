@@ -1,6 +1,7 @@
 import { hostsOverAScratchDatabase, providerConfigOf } from './lib/hosts-over-a-scratch-database'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pollUntil } from './helpers/test-timing'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProcessExit, FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type {
@@ -25,14 +26,8 @@ import {
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : `not an Error: ${JSON.stringify(error)}`
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 class NeverArrives implements AgentRuntime {
   readonly provider = 'claude' as const

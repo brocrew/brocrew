@@ -1,4 +1,5 @@
 import type { AgentStateArmFacts, AgentStateFacts } from '../src/shared/agent-state-contracts'
+import { pollUntil } from './helpers/test-timing'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -319,13 +320,8 @@ describe('§2 · a live session’s levels reach the wire as the ONE state', () 
     rmSync(work, { recursive: true, force: true })
   })
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string) =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
   /** ⚑ Asked through the clause no grant narrows, as `a-card-that-says-idle.test.ts` does. */
   const cardOf = (id: string) => host.agentCard(id, THE_APP_ITSELF, id)
 

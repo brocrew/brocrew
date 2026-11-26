@@ -1,4 +1,5 @@
 import { giveWorkWithTitleAsBrief } from './lib/give-fixture'
+import { pollUntil } from './helpers/test-timing'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { RaisedQuestion, RoutedRequest } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
@@ -61,14 +62,8 @@ describe('603 · waiting on an answer is not stalled', () => {
   const ledger = (sessionId: string): TranscriptEvent[] =>
     world.store.events(sessionId).map((entry) => entry.event)
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    const until = Date.now() + 4_000
-    while (Date.now() < until) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string) =>
+    pollUntil(predicate, what, { timeoutMs: 4000, intervalMs: 5 })
 
   const cardOn = async (sessionId: string): Promise<string> => {
     await waitFor(
