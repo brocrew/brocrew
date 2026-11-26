@@ -1,4 +1,5 @@
 import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -144,13 +145,8 @@ class AWindow {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 300; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 300, intervalMs: 10 })
 
 const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60))
 

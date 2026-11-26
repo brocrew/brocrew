@@ -26,7 +26,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
-import { settle } from './helpers/test-timing'
+import { pollUntil, settle } from './helpers/test-timing'
 
 /**
  * # A scheduled job is listed, and leaves the listing, as it happens
@@ -82,13 +82,8 @@ const NIGHTLY: Job = {
 /** A delay no other timer in the host uses, and no test waits out. */
 const IDLE = 7_654_321
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
 /** The provider double: every handle it issues, a start and a resume alike. */
 class ProviderDouble extends FakeRuntime {
