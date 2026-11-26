@@ -430,7 +430,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     life: { readonly generation: number; readonly launched: number },
   ): boolean
   howATurnEnded(sessionId: string, turnId: string): TurnAsItEnded | null
-  piecesOwnedBefore(owner: string, ordinal: number, unread?: RowsUnread): readonly PieceRow[]
   whatBecameOfAMessage(
     sessionId: string,
     messageId: string,
@@ -470,12 +469,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     noOpenPieces?: (owner: string) => boolean,
     work?: WindowOpenWork,
   ): LedgerWalk<PieceRow>
-  stalledWorkAPersonGave(unread?: RowsUnread): LedgerWalk<PieceRow>
   piecesWaitingOnWhoWrote(
     unread?: RowsUnread,
     work?: WindowOpenWork,
   ): LedgerWalk<PieceWaitingOnWhoWrote>
-  piecesWaitingOnWhoWroteIn(owner: string, unread?: RowsUnread): readonly PieceWaitingOnWhoWrote[]
   providerLimitsSeen(
     now: number,
     signInChangedAt?: ReadonlyMap<Provider, number>,
@@ -572,7 +569,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     piece: string,
     unread?: RowsUnread,
   ): WorkThatNamesIt | null
-  workOnItsChainThatNames(conversation: string, piece: string): WorkThatNamesIt | null
   /** The rows given under one piece, by number — rows, not folded. */
   childrenOf(piece: string, after?: number, limit?: number): readonly WorkRow[]
   countChildrenAfter(piece: string, after: number): number
@@ -685,7 +681,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   whoRoutedToWhom(): readonly { readonly asker: string; readonly parent: string }[]
   conversationsHoldingACopyOf(requestId: string): readonly string[]
   fillQuestionCopies(rows: number, bytes: number): QuestionCopySlice
-  generationOf?(sessionId: string): number
   latestMoveOffer?(
     sessionId: string,
   ): import('../../../shared/question-contracts').QuestionAskedEvent | null
@@ -703,8 +698,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     sessionId: string,
     unread?: RowsUnread,
   ): ReadonlyMap<string, Pick<RaisedQuestion, 'piece' | 'raisedBy'>>
-  routedRequestsAtHand(sessionId: string): readonly RoutedRequest[] | null
-  questionsRaisedAtHand(sessionId: string): ReadonlyMap<string, RaisedQuestion> | null
   piecesAtHand(owner: string): readonly PieceRow[] | null
   questionsRoutedToAtHand(parentSessionId: string): readonly RoutedRequest[] | null
   whenAPersonLastWrote(sessionId: string): number | null
@@ -771,7 +764,6 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): boolean
   importSnapshot(snapshot: SessionSnapshot): void
   sourceSessionIds(sessionId: string): readonly string[]
-  sessionForSourceId(sourceId: string): string | null
   acceptedAskHandoff(
     sessionId: string,
     generation: number,

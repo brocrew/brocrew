@@ -1620,7 +1620,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       await itsTurnEnds(worker, surface)
 
       // Turn-end reconciliation reads current questions before any window look too.
-      expect(store.routedRequestsAtHand(worker)).toEqual(
+      expect(store.routedRequestsOf(worker)).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ requestId: one }),
           expect.objectContaining({ requestId: two }),
@@ -1731,12 +1731,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       // ⛔ Current by construction: a row its folds read, written past this store, is noticed as
       // the lists are asked for, though nothing told the store to forget them.
       theWindowLooks()
-      expect(store.routedRequestsAtHand(worker)).not.toBeNull()
-      expect(store.questionsRaisedAtHand(worker)).not.toBeNull()
       expect(store.piecesAtHand(worker)).not.toBeNull()
       aRowWrittenPastTheStore(worker)
-      expect(store.routedRequestsAtHand(worker)).toBeNull()
-      expect(store.questionsRaisedAtHand(worker)).toBeNull()
       expect(store.piecesAtHand(worker)).toBeNull()
       const afterExternalWrite = composedEndOfTheCurrentLife(worker)
       const shownQuestions = [one, two].filter((id) => afterExternalWrite.includes(id))

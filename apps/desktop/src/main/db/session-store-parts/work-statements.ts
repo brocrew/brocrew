@@ -62,7 +62,6 @@ type WorkStatementsMethods = Pick<
   | 'sourceSessionIds'
   | 'associateBundleSource'
   | 'acceptedAskHandoff'
-  | 'sessionForSourceId'
   | 'findByProviderRef'
   | 'nameItsLaunch'
 >
@@ -672,13 +671,6 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
   const writeSourceSessionIds = db.prepare(
     'UPDATE provider_session SET source_session_ids = ? WHERE id = ?',
   )
-  const selectSessionForSourceId = db.prepare(
-    `SELECT id FROM provider_session
-      WHERE id = ? OR EXISTS (
-        SELECT 1 FROM json_each(CASE WHEN json_valid(source_session_ids)
-          THEN source_session_ids ELSE '[]' END) WHERE value = ?
-      ) LIMIT 2`,
-  )
   const selectAcceptedAskHandoff = db.prepare(
     `SELECT ordinal, created_at, payload FROM events INDEXED BY events_kind_owner_idx
       WHERE session_id = ? AND generation = ? AND type = 'user_turn' AND ordinal > ?
@@ -844,11 +836,6 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
         at: row.created_at,
         event: boundStoredEvent(JSON.parse(row.payload) as TranscriptEvent),
       }
-    },
-
-    sessionForSourceId(sourceId) {
-      const rows = selectSessionForSourceId.all(sourceId, sourceId) as { id: string }[]
-      return rows.length === 1 ? (rows[0]?.id ?? null) : null
     },
 
     findByProviderRef(provider, sessionId) {

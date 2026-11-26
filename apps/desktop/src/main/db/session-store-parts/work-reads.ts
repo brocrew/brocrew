@@ -70,7 +70,7 @@ type FromAgentIdentities = Pick<
 
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
-  'foldPiecesOfSession' | 'oneWaitReadPerHolder' | 'piecesOfSession' | 'turnBlockPiecesOfSession'
+  'oneWaitReadPerHolder' | 'piecesOfSession' | 'turnBlockPiecesOfSession'
 >
 
 type FromWorkSettling = Pick<
@@ -110,7 +110,6 @@ type WorkReadsMethods = Pick<
   | 'turnBlockRootLines'
   | 'workThatNames'
   | 'workThatNamesAndItsWait'
-  | 'workOnItsChainThatNames'
   | 'workThatNamesUnder'
   | 'childrenOf'
   | 'countChildrenAfter'
@@ -122,7 +121,6 @@ type WorkReadsMethods = Pick<
   | 'pastWorkSearchSource'
   | 'closePastWorkSearch'
   | 'piecesOwnedBy'
-  | 'piecesOwnedBefore'
   | 'piecesWithTheirWaits'
   | 'turnBlockPiecesOwnedBy'
   | 'openPiecesOf'
@@ -139,7 +137,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     activeGeneration,
     chainUp,
     firstPersonOpening,
-    foldPiecesOfSession,
     namedByAPiece,
     namesRead,
     newestLineAbout,
@@ -622,27 +619,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       }
     },
 
-    workOnItsChainThatNames(conversation, piece) {
-      const itsGeneration = activeGeneration(conversation)
-      const itsRoot = theRootThatNames(conversation, itsGeneration)
-      if (itsRoot !== null) return itsRoot
-      try {
-        const given = workSql().byId.get(piece) as WorkDbRow | undefined
-        const itsOwn =
-          given === undefined
-            ? undefined
-            : chainUp(given).find((above) => above.owner_session_id === conversation)
-        return itsOwn === undefined
-          ? null
-          : { label: workRowWalked(itsOwn).label, title: titleNow(itsOwn, itsGeneration) }
-      } catch (error) {
-        console.warn(
-          `session store could not walk up from ${piece} to name ${conversation}: ${error instanceof Error ? error.message : String(error)}`,
-        )
-        return null
-      }
-    },
-
     workThatNamesUnder(conversation, piece, unread) {
       const generation = activeGeneration(conversation)
       const root = theRootThatNames(conversation, generation)
@@ -750,10 +726,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
 
     piecesOwnedBy(owner, unread) {
       return piecesOfSession(owner, unread?.in(owner))
-    },
-
-    piecesOwnedBefore(owner, ordinal, unread) {
-      return foldPiecesOfSession(owner, unread?.in(owner), false, ordinal)
     },
 
     piecesWithTheirWaits(owner, unread, pieces = piecesOfSession(owner, unread.in(owner))) {

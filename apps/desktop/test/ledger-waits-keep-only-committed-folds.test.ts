@@ -8,6 +8,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
+import { waitsOnWhoWrote } from '../src/shared/tasks'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -86,41 +87,42 @@ describe('ledger waits keep only committed folds', () => {
     )
   }
 
+  /** The live piece fold, and the pieces in it that wait on whoever wrote. */
   function waits(owner: string) {
     const unread = rowsUnreadOnce()
-    const rows = store.piecesWaitingOnWhoWroteIn(owner, unread)
-    return { rows, unread }
+    const pieces = store.piecesOwnedBy(owner, unread)
+    return { pieces, rows: pieces.filter(waitsOnWhoWrote), unread }
   }
 
   it('keeps the original person wait through two note turns and forgets it when the person writes', () => {
     const owner = conversation('holder')
     append(owner, [given(owner), person, ended, idle])
-    const original = waits(owner).rows
-    expect(original).toHaveLength(1)
+    const original = waits(owner)
+    expect(original.rows).toHaveLength(1)
     for (const first of [4, 7]) {
       append(owner, [note, ended, idle], first)
-      const current = waits(owner).rows
-      expect(current).toEqual(original)
-      expect(current).not.toBe(original)
+      const current = waits(owner)
+      expect(current.rows).toEqual(original.rows)
+      expect(current.pieces).not.toBe(original.pieces)
     }
     append(owner, [person], 10)
     expect(waits(owner).rows).toEqual([])
-    expect(original).toHaveLength(1)
+    expect(original.rows).toHaveLength(1)
   })
 
   it('bypasses a warm answer inside a read-only transaction and reuses it after commit', () => {
     const owner = conversation('read-only-transaction')
     append(owner, [given(owner), person, ended, idle])
-    const original = waits(owner).rows
+    const original = waits(owner)
     const before = reads
     store.atomically(() => {
-      const speculative = waits(owner).rows
-      expect(speculative).toEqual(original)
-      expect(speculative).not.toBe(original)
+      const speculative = waits(owner)
+      expect(speculative.rows).toEqual(original.rows)
+      expect(speculative.pieces).not.toBe(original.pieces)
       expect(reads).toBeGreaterThan(before)
     })
     const after = reads
-    expect(waits(owner).rows).toBe(original)
+    expect(waits(owner).pieces).toBe(original.pieces)
     expect(reads).toBe(after)
   })
 
@@ -180,7 +182,7 @@ describe('ledger waits keep only committed folds', () => {
       `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
       VALUES ('torn', ?, 0, 99, 'status', '{broken', 100)`,
     ).run(owner)
-    expect(store.piecesWaitingOnWhoWroteIn(owner)).toHaveLength(1)
+    expect(store.piecesOwnedBy(owner).filter(waitsOnWhoWrote)).toHaveLength(1)
     for (let n = 0; n < 2; n++) {
       const current = waits(owner)
       expect(current.rows).toHaveLength(1)
@@ -192,9 +194,9 @@ describe('ledger waits keep only committed folds', () => {
   it('keeps no-person-wait controls empty', () => {
     const owner = conversation('ordinary')
     append(owner, [given(owner), note, ended, idle])
-    const original = waits(owner).rows
-    expect(original).toEqual([])
-    expect(waits(owner).rows).toBe(original)
+    const original = waits(owner)
+    expect(original.rows).toEqual([])
+    expect(waits(owner).pieces).toBe(original.pieces)
     append(owner, [note, ended, idle], 4)
     expect(waits(owner).rows).toEqual([])
   })
@@ -208,15 +210,15 @@ describe('ledger waits keep only committed folds', () => {
              'status', '{"type":"status","state":"idle"}', n + 1 FROM numbers`)
     for (const owner of owners) append(owner, [person, ended, idle], 626)
     const kept = owners.map((owner) => ({
-      waits: waits(owner).rows,
+      waits: waits(owner).pieces,
       routed: store.routedRequestsOf(owner, rowsUnreadOnce()),
     }))
-    expect(kept.every((one) => one.waits.length === 1)).toBe(true)
+    expect(kept.every((one) => one.waits.filter(waitsOnWhoWrote).length === 1)).toBe(true)
     const coldReads = reads
     expect(coldReads).toBeGreaterThanOrEqual(80)
     for (let pass = 0; pass < 2; pass++) {
       for (const [n, owner] of owners.entries()) {
-        expect(waits(owner).rows).toBe(kept[n]?.waits)
+        expect(waits(owner).pieces).toBe(kept[n]?.waits)
         expect(store.routedRequestsOf(owner, rowsUnreadOnce())).toBe(kept[n]?.routed)
       }
     }
@@ -226,7 +228,7 @@ describe('ledger waits keep only committed folds', () => {
       SELECT 'noise-' || n, 'holder-' || (n % 40), 0, 1000 + CAST(n / 40 AS INTEGER),
              'tool_result', '{"type":"tool_result"}', n + 1 FROM numbers`)
     for (const [n, owner] of owners.entries()) {
-      expect(waits(owner).rows).toBe(kept[n]?.waits)
+      expect(waits(owner).pieces).toBe(kept[n]?.waits)
       expect(store.routedRequestsOf(owner, rowsUnreadOnce())).toBe(kept[n]?.routed)
     }
     expect(reads).toBe(coldReads)

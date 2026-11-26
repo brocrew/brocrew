@@ -54,9 +54,9 @@ function world() {
 }
 
 function readMetadata(w: ReturnType<typeof world>, store: ReturnType<typeof createSessionStore>) {
-  expect(store.generationOf!('alpha')).toBe(0)
   expect(store.theActiveGeneration('alpha')).toBe(0)
-  expect(store.generationOf!('alpha')).toBe(0)
+  expect(store.theActiveGeneration('alpha')).toBe(0)
+  expect(store.theActiveGeneration('alpha')).toBe(0)
   expect(store.rootLines(w.root)).toEqual(w.writer.rootLines(w.root))
   expect(store.turnBlockRootLines(w.root)).toEqual(w.writer.turnBlockRootLines(w.root))
 }
@@ -90,13 +90,13 @@ it('keeps absent generations bounded and rereads an evicted owner', () => {
   const owners = KEPT_FOLDS_AT_MOST + 1
   for (let i = 0; i < owners; i++) {
     const owner = `missing-${i}`
-    expect(store.generationOf!(owner)).toBe(0)
-    expect(store.generationOf!(owner)).toBe(0)
+    expect(store.theActiveGeneration(owner)).toBe(0)
+    expect(store.theActiveGeneration(owner)).toBe(0)
   }
   const filled = reads.generations.length
-  expect(store.generationOf!(`missing-${KEPT_FOLDS_AT_MOST}`)).toBe(0)
+  expect(store.theActiveGeneration(`missing-${KEPT_FOLDS_AT_MOST}`)).toBe(0)
   const retained = reads.generations.length
-  expect(store.generationOf!('missing-0')).toBe(0)
+  expect(store.theActiveGeneration('missing-0')).toBe(0)
   expect(reads.newest).toEqual([])
   expect([filled, retained, reads.generations.length]).toEqual([owners, owners, owners + 1])
 })
@@ -104,8 +104,8 @@ it('keeps absent generations bounded and rereads an evicted owner', () => {
 it('keeps the pinned generation and sees promotions and newly present owners in a fresh read', () => {
   const w = world()
   const old = w.snapshot()
-  expect(old.store.generationOf!('alpha')).toBe(0)
-  expect(old.store.generationOf!('late')).toBe(0)
+  expect(old.store.theActiveGeneration('alpha')).toBe(0)
+  expect(old.store.theActiveGeneration('late')).toBe(0)
   w.adopt('late')
   const promoted: number[] = []
   for (const owner of ['alpha', 'late']) {
@@ -118,10 +118,10 @@ it('keeps the pinned generation and sees promotions and newly present owners in 
     ).toBe(true)
     promoted.push(generation)
   }
-  expect(old.store.generationOf!('alpha')).toBe(0)
-  expect(old.store.generationOf!('late')).toBe(0)
+  expect(old.store.theActiveGeneration('alpha')).toBe(0)
+  expect(old.store.theActiveGeneration('late')).toBe(0)
   const fresh = w.snapshot()
-  expect(['alpha', 'late'].map((owner) => fresh.store.generationOf!(owner))).toEqual(promoted)
+  expect(['alpha', 'late'].map((owner) => fresh.store.theActiveGeneration(owner))).toEqual(promoted)
   expect(old.reads.newest).toEqual([])
   expect(fresh.reads.newest).toEqual([])
 })
@@ -134,7 +134,7 @@ it('does not share writer generation reads across a promotion and outer rollback
   const queryDeltas: number[] = []
   const read = () => {
     const before = reads.generations.length
-    observed.push(writer.generationOf!('alpha'))
+    observed.push(writer.theActiveGeneration('alpha'))
     queryDeltas.push(reads.generations.length - before)
   }
   read()
@@ -163,8 +163,8 @@ it('does not retain failed generation or newest reads and retains a successful e
   const w = world()
   const { store, reads } = w.snapshot()
   reads.failNextGeneration()
-  expect(() => store.generationOf!('alpha')).toThrow('Fictional generation read failed')
-  expect(store.generationOf!('alpha')).toBe(0)
+  expect(() => store.theActiveGeneration('alpha')).toThrow('Fictional generation read failed')
+  expect(store.theActiveGeneration('alpha')).toBe(0)
   expect(reads.generations).toEqual(['alpha', 'alpha'])
   reads.failNextNewest()
   expect(() => store.openPiecesOf('alpha', rowsUnreadOnce())).toThrow(

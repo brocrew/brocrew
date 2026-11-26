@@ -5,6 +5,7 @@ import { givePagesAndWaitForStall } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { PieceRow } from '../src/shared/task-contracts'
+import { waitsOnWhoWrote } from '../src/shared/tasks'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -36,6 +37,9 @@ describe('answered work preserves task state without reply attention — more ca
   /** Every message the host pushed on `runtime:states`, in order. */
   let pushed: RuntimeStatesMessage[]
   let tick: () => number
+  /** The live piece fold, narrowed to the pieces waiting on whoever wrote. */
+  const wrote = (owner: string, unread?: ReturnType<typeof rowsUnreadOnce>) =>
+    store.piecesOwnedBy(owner, unread).filter(waitsOnWhoWrote)
 
   beforeEach(() => {
     ;({ root, db, store, host, turnEnds, window, pushed, tick, cleanUp } = heldTurnHostFixture(
@@ -257,12 +261,8 @@ describe('answered work preserves task state without reply attention — more ca
       expect(bobs).toBeLessThan(adas)
 
       // Both task timestamps remain, but neither answer invents an attention entry.
-      expect(store.piecesWaitingOnWhoWroteIn(bob).map((row) => row.answeredAPersonAt)).toEqual([
-        bobs,
-      ])
-      expect(store.piecesWaitingOnWhoWroteIn(ada).map((row) => row.answeredAPersonAt)).toEqual([
-        adas,
-      ])
+      expect(wrote(bob).map((row) => row.answeredAPersonAt)).toEqual([bobs])
+      expect(wrote(ada).map((row) => row.answeredAPersonAt)).toEqual([adas])
       expect(store.piecesWaitingOnWhoWrote().rows).toEqual([])
       expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
       expect(host.readWorkspace().needsYou).toEqual({ counted: 'in-full', count: 0 })
@@ -271,8 +271,8 @@ describe('answered work preserves task state without reply attention — more ca
     it('⛔ a rebuilt ledger is folded again, even when it ends at the same ordinal as the one kept', async () => {
       const { brobot, ada, piece } = await adaWaitsOnThePerson()
       // ⚑ THE CONTROL — read twice, the second from what was kept: the piece is listed both times.
-      expect(store.piecesWaitingOnWhoWroteIn(ada).map((row) => row.piece)).toEqual([piece])
-      expect(store.piecesWaitingOnWhoWroteIn(ada).map((row) => row.piece)).toEqual([piece])
+      expect(wrote(ada).map((row) => row.piece)).toEqual([piece])
+      expect(wrote(ada).map((row) => row.piece)).toEqual([piece])
 
       // Ada's ledger is rebuilt as a new generation with the SAME ordinals, so its newest row is the
       // one the kept fold was keyed on — but there the turn was opened by the giver's note, not by
@@ -306,7 +306,7 @@ describe('answered work preserves task state without reply attention — more ca
       // ⚑ The rebuild took: the fold of the new generation stalls the piece.
       expect(pieceOf(ada, piece)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
 
-      expect(store.piecesWaitingOnWhoWroteIn(ada)).toEqual([])
+      expect(wrote(ada)).toEqual([])
       expect(store.piecesWaitingOnWhoWrote().rows).toEqual([])
       expect(host.waitingOnWhoWroteForAPerson().rows).toEqual([])
     })
@@ -325,9 +325,7 @@ describe('answered work preserves task state without reply attention — more ca
 
       for (let attempt = 0; attempt < 2; attempt++) {
         const unread = rowsUnreadOnce()
-        expect(store.piecesWaitingOnWhoWroteIn(ada, unread).map((row) => row.piece)).toEqual([
-          piece,
-        ])
+        expect(wrote(ada, unread).map((row) => row.piece)).toEqual([piece])
         expect(unread.count).toBe(1)
       }
       // The retired attention reader opens no ledger; it does not claim to have read this row.

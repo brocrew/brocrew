@@ -10,6 +10,7 @@ import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowFoldCache } from '../src/main/db/window-fold-cache'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { waitsOnWhoWrote } from '../src/shared/tasks'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -215,12 +216,29 @@ it.each(['none', 'before', 'after'] as const)(
     expect(reads).toBe(1)
     expect(new Set(returned).size).toBe(returned.length)
     returned.length = 0
-    const historicalUnread = rowsUnreadOnce()
-    expect(observed.piecesOwnedBefore('person', cut, historicalUnread)[0]?.state).toBe('working')
+    // The child is still working at the cut, and the read there counts a row torn before it.
+    if (skippedBefore === null)
+      expect(observed.reconciliationDrivenByTurn('person', turn)).toEqual(['child'])
+    else
+      expect(() => observed.reconciliationDrivenByTurn('person', turn)).toThrow(
+        'the cut work could not be read',
+      )
+    expect(returned.length).toBeGreaterThan(0)
     expect(returned.every((ordinal) => ordinal < cut)).toBe(true)
     expect(returned).not.toContain(cut)
-    expect(historicalUnread.count).toBe(skippedBefore === null ? 0 : 1)
     if (skippedAfter !== null) expect(returned).not.toContain(skippedAfter)
+    // The same fold over only the rows before the cut: the child still works there, and a row
+    // torn before the cut is counted once.
+    const atTheCut = rowsUnreadOnce()
+    expect(() =>
+      w.db.transaction(() => {
+        w.db.prepare('DELETE FROM events WHERE session_id = ? AND ordinal >= ?').run('person', cut)
+        const pieces = createSessionStore(w.db).piecesOwnedBy('person', atTheCut)
+        expect(pieces[0]?.state).toBe('working')
+        throw new Error('fictional rollback')
+      })(),
+    ).toThrow('fictional rollback')
+    expect(atTheCut.count).toBe(skippedBefore === null ? 0 : 1)
   },
 )
 
@@ -276,7 +294,12 @@ it('bounds giver and stall history while retaining task waits without person att
   const expectedReplies = canonical.piecesWaitingOnWhoWrote()
   const expectedGiven = canonical.piecesGivenBy('person')
   expect(expectedStalls.rows.map((one) => one.piece)).toEqual(['stall'])
-  expect(canonical.piecesWaitingOnWhoWroteIn('agent').map((one) => one.piece)).toEqual(['reply'])
+  expect(
+    canonical
+      .piecesOwnedBy('agent')
+      .filter(waitsOnWhoWrote)
+      .map((one) => one.piece),
+  ).toEqual(['reply'])
   expect(canonical.piecesOwnedBy('agent')[0]).toMatchObject({
     piece: 'reply',
     state: 'waiting-on-the-person-who-wrote',

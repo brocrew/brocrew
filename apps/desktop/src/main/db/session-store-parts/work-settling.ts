@@ -7,7 +7,7 @@ import type {
 import type { RoutedRequest } from '../../../shared/question-contracts'
 import { aPersonsSince, permissionShaped, REQUEST_IS_OPEN } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
-import type { PieceWaitingOnWhoWrote, WorkGivenEvent } from '../../../shared/task-contracts'
+import type { WorkGivenEvent } from '../../../shared/task-contracts'
 import { endedUnanswered } from '../../../shared/persons-questions-read'
 import {
   AN_ANSWER_HELD_THEN_LOST,
@@ -15,7 +15,6 @@ import {
 } from '../../../shared/human-answer-contracts'
 import { aStallItsGiverCanBeToldOf } from '../../../shared/stalled-work'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
-import { waitsOnWhoWrote } from '../../../shared/tasks'
 import {
   holderReconciliationReceipt,
   reconciliationReceipt,
@@ -25,7 +24,7 @@ import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import { createProviderLimitReader, type SessionReadPhases } from '../provider-limit-reader'
-import { type RowsUnread, rowsUnreadOnce, type SkipNote } from '../rows-unread'
+import { type RowsUnread, rowsUnreadOnce } from '../rows-unread'
 import { attachmentsStoredOn, authorshipStoredOn, noteUnreadRow } from '../stored-event-codec'
 import { A_RESTART_LEFT_THE_MESSAGE_WAITING } from '../turn-evidence-read'
 import type { SessionStore } from './session-store-contract'
@@ -52,7 +51,6 @@ type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
   | 'activeGeneration'
   | 'appendTx'
-  | 'keptUntilItsLedgerGrows'
   | 'reconciliationCut'
   | 'routedRequestsOfSession'
   | 'selectMaxOrdinal'
@@ -98,10 +96,8 @@ interface WorkSettlingPartDeps
 type WorkSettlingMethods = Pick<
   SessionStore,
   | 'stalledWorkNobodyWasToldAbout'
-  | 'stalledWorkAPersonGave'
   | 'stalledWorkItsGiverWasToldAbout'
   | 'piecesWaitingOnWhoWrote'
-  | 'piecesWaitingOnWhoWroteIn'
   | 'providerLimitsSeen'
   | 'readAheadProviderWalls'
   | 'messagesWaitingIn'
@@ -138,7 +134,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     foldMessagesWaitingIn,
     foldPiecesOfSession,
     foldReconciliationPieces,
-    keptUntilItsLedgerGrows,
     messagesWaitingKept,
     oneWaitReadPerHolder,
     piecesOfSession,
@@ -273,19 +268,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     theFoldIndexHolds,
   )
   let selectNewestRecovery: AppStatement | undefined
-
-  // Keep only the local fold here; related questions and workers are composed by each caller.
-  const waitingOnWhoWrote = keptUntilItsLedgerGrows((owner, noteSkip) =>
-    piecesOfSession(owner, noteSkip).filter(waitsOnWhoWrote),
-  )
-
-  function piecesWaitingOnWhoWroteIn(
-    owner: string,
-    noteSkip?: SkipNote,
-  ): readonly PieceWaitingOnWhoWrote[] {
-    // A clean uncounted read can be kept; an unread row still prevents either fold being kept.
-    return waitingOnWhoWrote(owner, noteSkip ?? (() => {}))
-  }
 
   const selectOwnersOfGivenPieces = db.prepare(
     `SELECT DISTINCT owner_session_id AS id FROM work WHERE parent_id IS NOT NULL`,
@@ -568,22 +550,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         }),
       }
     },
-    stalledWorkAPersonGave(counted) {
-      const holders = selectOwnersOfGivenPieces.all() as { id: string }[]
-      const unread = counted ?? rowsUnreadOnce()
-      const waits = oneWaitReadPerHolder(unread)
-      const found = walkLedgers(
-        'every-conversation-that-was-given-work',
-        holders,
-        (holder, noteSkip) =>
-          composeWhatEachPieceIsWaitingOn(
-            piecesOfSession(holder, noteSkip).filter((piece) => piece.giver === null),
-            waits,
-          ).filter((piece) => piece.state === 'stalled' && piece.stalledAt !== null),
-        unread,
-      )
-      return stalledInOrder(found)
-    },
     stalledWorkItsGiverWasToldAbout(counted, noOpenPieces, work) {
       const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
       const unread = counted ?? rowsUnreadOnce()
@@ -618,9 +584,6 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     piecesWaitingOnWhoWrote() {
       // An answered turn creates no request. Real asks are in questionsAPersonMustAnswer.
       return { rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }
-    },
-    piecesWaitingOnWhoWroteIn(owner, unread) {
-      return piecesWaitingOnWhoWroteIn(owner, unread?.in(owner))
     },
     providerLimitsSeen,
     readAheadProviderWalls,

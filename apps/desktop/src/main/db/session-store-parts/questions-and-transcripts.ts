@@ -60,7 +60,6 @@ import type { createWorkReadsPart } from './work-reads'
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
   | 'activeGeneration'
-  | 'foldQuestionsRaisedInSession'
   | 'foldRoutedRequestsOfSession'
   | 'questionsRaisedInSession'
   | 'routedRequestsOfSession'
@@ -96,8 +95,6 @@ type QuestionsMethods = Pick<
   | 'routedRequestsOf'
   | 'lastEndedTurn'
   | 'providerFailureEpisode'
-  | 'routedRequestsAtHand'
-  | 'questionsRaisedAtHand'
   | 'piecesAtHand'
   | 'questionsRoutedToAtHand'
   | 'whenAPersonLastWrote'
@@ -114,7 +111,6 @@ type QuestionsMethods = Pick<
   | 'fillQuestionCopies'
   | 'whoRoutedToWhom'
   | 'theRequestRouted'
-  | 'generationOf'
   | 'latestMoveOffer'
   | 'theDecisionOn'
   | 'questionsRoutedTo'
@@ -126,7 +122,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     connection,
     activeGeneration,
     foldPiecesKept,
-    foldQuestionsRaisedInSession,
     foldRoutedRequestsOfSession,
     MAIN_THREAD_WORDS,
     questionsRaisedInSession,
@@ -371,7 +366,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   const routedRequestsKeptOnly = theKeptOnly(foldRoutedRequestsOfSession)
   const routedRequestsAtHand = (sessionId: string) =>
     routedRequestsKeptOnly(sessionId)?.answer ?? null
-  const questionsRaisedAtHand = theKeptOnly(foldQuestionsRaisedInSession)
   function lastEndedTurnOf(sessionId: string, noteSkip?: SkipNote): LastEndedTurn | null {
     const generation = activeGeneration(sessionId)
     const closed = selectLastClosedTurn.get(sessionId, generation) as ClosedTurnRow | undefined
@@ -729,12 +723,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       return lastEndedTurnOf(sessionId, unread?.in(sessionId))
     },
     providerFailureEpisode: providerFailureEpisodeOf,
-    routedRequestsAtHand(sessionId) {
-      return routedRequestsAtHand(sessionId)
-    },
-    questionsRaisedAtHand(sessionId) {
-      return questionsRaisedAtHand(sessionId)
-    },
     piecesAtHand(owner) {
       return piecesAtHand(owner)
     },
@@ -856,9 +844,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       const asked = toPersistedEvents([row])[0]?.event
       if (asked?.type !== 'permission_request' && asked?.type !== 'user_input_request') return null
       return asked.id === requestId ? asked : null
-    },
-    generationOf(sessionId) {
-      return activeGeneration(sessionId)
     },
     latestMoveOffer(sessionId) {
       const row = selectLatestMoveOffer.get(sessionId, activeGeneration(sessionId)) as

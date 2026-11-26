@@ -692,7 +692,9 @@ describe('one conversation’s folds, carried forward', () => {
   })
 
   const aDecision = { type: 'user_decision', requestId: 'r', outcome: 'answered' } as const
-  const aRoutingAtZero = (): void => {
+  const aRoutingAtZero = (
+    routing: { to: 'a-person' } | { to: 'the-parent'; parent: string } = { to: 'a-person' },
+  ): void => {
     store.append(
       'c',
       0,
@@ -704,7 +706,7 @@ describe('one conversation’s folds, carried forward', () => {
       },
       NOW - HOUR,
     )
-    store.append('c', 1, { type: 'request_routed', requestId: 'r', to: 'a-person' }, NOW - HOUR)
+    store.append('c', 1, { type: 'request_routed', requestId: 'r', ...routing }, NOW - HOUR)
     store.append('c', 10, { type: 'status', state: 'working' }, NOW - HOUR)
     expect(store.routedRequestsOf('c', rowsUnreadOnce()).map((one) => one.state)).toEqual(['open'])
   }
@@ -776,10 +778,10 @@ describe('one conversation’s folds, carried forward', () => {
 
   it('a row inserted or deleted in plain SQL below a kept fold is read, and nothing kept answers for it', () => {
     conversation('c')
-    aRoutingAtZero()
-    expect(store.routedRequestsAtHand('c')?.map((one) => one.state)).toEqual(['open'])
+    aRoutingAtZero({ to: 'the-parent', parent: 'p' })
+    expect(store.questionsRoutedToAtHand('p')?.map((one) => one.state)).toEqual(['open'])
     const decision = raw('c', 'user_decision', aDecision, NOW - HOUR, 5)
-    expect(store.routedRequestsAtHand('c')).toBeNull()
+    expect(store.questionsRoutedToAtHand('p')).toBeNull()
     expect(store.routedRequestsOf('c', rowsUnreadOnce()).map((one) => one.state)).toEqual([
       'answered',
     ])
@@ -956,9 +958,7 @@ describe('a giver’s receipts, carried forward', () => {
 
   it('a piece given below the first by another connection is folded from the new floor', () => {
     const { giver } = aStalledPiece()
-    const before = store
-      .piecesOwnedBefore('holder', 1_000, rowsUnreadOnce())
-      .map((one) => one.piece)
+    const before = store.piecesOwnedBy('holder', rowsUnreadOnce()).map((one) => one.piece)
     expect(before).toEqual(['work_fictional'])
     const root = store.rootOf(giver)
     if (root === null) throw new Error('the giver owns no root')
@@ -991,10 +991,8 @@ describe('a giver’s receipts, carried forward', () => {
     } finally {
       other.close()
     }
-    const after = store.piecesOwnedBefore('holder', 1_000, rowsUnreadOnce())
+    const after = store.piecesOwnedBy('holder', rowsUnreadOnce())
     expect(after.map((one) => one.piece).sort()).toEqual(['work_earlier', 'work_fictional'])
-    expect(after).toEqual(
-      readAgain((fresh) => fresh.piecesOwnedBefore('holder', 1_000, rowsUnreadOnce())),
-    )
+    expect(after).toEqual(readAgain((fresh) => fresh.piecesOwnedBy('holder', rowsUnreadOnce())))
   })
 })

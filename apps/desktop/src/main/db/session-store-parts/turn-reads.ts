@@ -969,7 +969,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     reconciliationCut,
     namedByAPiece,
     foldRoutedRequestsOfSession,
-    foldQuestionsRaisedInSession,
     wordsIn,
     currentStatus,
     settleTx,

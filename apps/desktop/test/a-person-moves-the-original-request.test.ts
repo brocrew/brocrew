@@ -319,7 +319,7 @@ describe('a person moves the stored request', () => {
     expect(bound.sourceTurnId).toBeTypeOf('string')
     const changed: SessionStore = {
       ...world.store,
-      generationOf: () => 999,
+      theActiveGeneration: () => 999,
       recordedTurnMessage(id, turn) {
         const message = world.store.recordedTurnMessage(id, turn)
         return message === null
