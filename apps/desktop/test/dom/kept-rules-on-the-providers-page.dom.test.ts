@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { nextTick, type Component } from 'vue'
 import KeptRules from '../../src/renderer/src/components/KeptRules.vue'
 import type { KeptRules as Kept } from '../../src/shared/runtime-ipc'
@@ -40,12 +41,7 @@ const KEPT: Kept = {
   ],
 }
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 3; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 0 })
 
 function aPage(answers: Kept[], removed: { removed: true } | { removed: false; why: string }) {
   const asked: unknown[] = []
