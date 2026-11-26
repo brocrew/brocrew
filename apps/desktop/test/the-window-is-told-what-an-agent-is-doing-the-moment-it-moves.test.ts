@@ -84,11 +84,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const SRC = join(here, '../src')
 
-/**
- * A stretch of the event loop long enough for everything a provider row starts to have run: five
- * turns of `setImmediate` (each pump, and the flush a mark arms, run there) and a short timer.
- */
-
 class ProviderDouble extends FakeRuntime {
   constructor(
     provider: Provider,
