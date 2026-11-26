@@ -45,10 +45,48 @@ export async function settle(): Promise<void> {
 /** A promise a test settles by hand. */
 export function deferred<T = void>() {
   let resolve!: (value: T) => void
-  let reject!: (reason: Error) => void
+  let reject!: (reason: unknown) => void
   const promise = new Promise<T>((yes, no) => {
     resolve = yes
     reject = no
   })
   return { promise, resolve, reject }
+}
+
+/** A promise a test lets go by hand with `release()`, for the callers that name the verb. */
+export function deferredRelease(): { promise: Promise<void>; release: () => void } {
+  const { promise, resolve } = deferred<void>()
+  return { promise, release: () => resolve() }
+}
+
+export interface SettleTicksOptions {
+  /** How many times to pause and flush the framework's next tick. */
+  rounds?: number
+  /** The pause in each round: a timer of this many milliseconds. */
+  timerMs?: number
+  /** Pause on a resolved promise (a microtask) instead of a timer. */
+  microtask?: boolean
+  /** Flush the framework's next tick before the pause instead of after it. */
+  tickFirst?: boolean
+}
+
+/**
+ * Lets a component draw: each round pauses (a timer, or a microtask) and flushes `nextTick`, in the
+ * order the caller asks for. `nextTick` is passed in so this module needs no framework import.
+ */
+export async function settleTicks(
+  nextTick: () => Promise<void>,
+  { rounds = 1, timerMs = 0, microtask = false, tickFirst = false }: SettleTicksOptions = {},
+): Promise<void> {
+  const pause = () =>
+    microtask ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, timerMs))
+  for (let round = 0; round < rounds; round++) {
+    if (tickFirst) {
+      await nextTick()
+      await pause()
+    } else {
+      await pause()
+      await nextTick()
+    }
+  }
 }

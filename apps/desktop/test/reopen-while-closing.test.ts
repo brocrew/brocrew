@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { deferred } from './helpers/test-timing'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,14 +61,6 @@ function saidClosed(sink: RecordingSink): boolean {
   return sink.messages.some(
     (message) => message.event.type === 'status' && message.event.state === 'ended',
   )
-}
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void
-  const promise = new Promise<void>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
 }
 
 async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {

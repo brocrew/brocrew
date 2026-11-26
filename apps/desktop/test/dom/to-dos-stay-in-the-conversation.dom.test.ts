@@ -1,4 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -72,10 +73,7 @@ function supply(
     },
   )
 }
-const settle = async () => {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 afterEach(() => {
   unmountAll()
   queue.forget()
