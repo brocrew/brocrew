@@ -175,6 +175,7 @@ export class WorkspaceReads {
         return {
           used: reading.used,
           window: reading.window,
+          ...(reading.windowSource === undefined ? {} : { windowSource: reading.windowSource }),
           percentUsed: Math.round((100 * reading.used) / reading.window),
         }
       }

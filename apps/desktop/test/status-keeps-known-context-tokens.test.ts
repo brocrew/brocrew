@@ -70,6 +70,25 @@ describe('status keeps known context tokens without a window size', () => {
     })
   })
 
+  it.each([
+    ['codex', 'reported'],
+    ['claude', 'model-table'],
+  ] as const)(
+    'preserves %s window provenance from the stored reading',
+    async (provider, windowSource) => {
+      const id = await withReading(provider, {
+        kind: 'proportional',
+        used: 10_000,
+        window: 200_000,
+        windowSource,
+      })
+      const said = await status(id)
+      expect(said.structured).toMatchObject({
+        agent: { context: { used: 10_000, window: 200_000, percentUsed: 5, windowSource } },
+      })
+    },
+  )
+
   it('a conversation with no reading says no context at all', async () => {
     const id = await world.open(host, 'claude', 'quiet')
     const said = await status(id)

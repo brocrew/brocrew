@@ -1718,19 +1718,17 @@ describe('context readings and compaction boundaries (087)', () => {
     ])
   })
 
-  it('is `tokens`, never `proportional` — Claude reports no window at our pin', () => {
-    // Measured: no Claude frame the meter reads reports a window. (The string `contextWindow` does
-    // appear in exactly one Claude payload — a `queue-operation` echoing back a message someone
-    // typed about this feature, which is a fact about the ledger and not about the provider. The
-    // first version of this comment said "zero" and was wrong by one; found by re-checking my own
-    // numbers before writing them down.) Every Codex reading carries one, 199 of 199. So there is no
-    // denominator to divide by, and the `kind` is what stops anything downstream inventing one.
-    const [reading] = readings(frame({ type: 'message_start', message: { usage: USAGE } }))
-    expect(reading?.type).toBe('context_reading')
-    // Narrowed, not `&&`-ed — see the note in `codex-normalize.test.ts` (review findings 21/25).
-    if (reading?.type === 'context_reading') expect(reading.reading.kind).toBe('tokens')
-    // The negative, paired with its positive: no `window` key at all, on an event that DID arrive.
-    expect(reading && JSON.stringify(reading)).not.toContain('window')
+  it('keeps tokens only when the model is absent or the variant is ambiguous', () => {
+    for (const model of [undefined, 'claude-opus-4-6', 'constructor']) {
+      expect(readings(frame({ type: 'message_start', message: { model, usage: USAGE } }))).toEqual([
+        {
+          type: 'context_reading',
+          reading: { kind: 'tokens', used: 46975 },
+          source: 'message_start',
+          modelRequest: true,
+        },
+      ])
+    }
   })
 
   it('reads `message_delta`’s top-level usage as well as `message_start`’s nested one', () => {

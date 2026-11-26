@@ -1107,7 +1107,7 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     memoryInEveryRequest,
     ...(providerSize === null ? [] : [providerSize]),
   ])
-  const window = handed.context?.kind === 'proportional' ? handed.context.window : null
+  const context = handed.context?.kind === 'proportional' ? handed.context : null
 
   const { launchSettings, launchSettingDisplay } = launchSettingsAtRead(
     recorded ? record.settings : undefined,
@@ -1163,9 +1163,16 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
       memoryInEveryRequest,
       provider: providerSize,
       total,
-      contextWindow: window === null ? null : { tokens: window, share: total.tokens / window },
+      contextWindow:
+        context === null
+          ? null
+          : {
+              tokens: context.window,
+              share: total.tokens / context.window,
+              ...(context.windowSource === undefined ? {} : { windowSource: context.windowSource }),
+            },
       contextWindowWhy:
-        window !== null
+        context !== null
           ? null
           : handed.context === null
             ? 'No context reading has come in for this conversation yet.'

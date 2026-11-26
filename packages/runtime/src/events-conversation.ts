@@ -488,30 +488,9 @@ export const subAgentEventSchema = z.object({
 })
 
 /**
- * **How full the model's context window is** (087, designed in 086) — the live gauge's one input.
- *
- * ⚠️ **`reading` is a discriminated union because the alternative is a fabricated denominator.**
- * The two providers do not report the same shape, and neither of them reports the shape 086 expected
- * — measured on 198 real `thread/tokenUsage/updated` payloads and 227 real Claude usage frames in
- * this machine's own database:
- *  - **Codex** sends `modelContextWindow` on every reading (never `null` in 198 of 198, two distinct
- *    values), so it is `proportional` and a percentage is a fact.
- *  - **Claude** sends token counts on `message_start`/`message_delta` and **never a window** — the
- *    string `contextWindow` appears in zero Claude payloads. So it is `tokens`, and there is nothing
- *    to divide by.
- *
- * With `kind` on the wire, a `tokens` reading has **no `window` field to read**: computing a
- * percentage from one is not a rule a reviewer has to enforce, it is a type error. That is the whole
- * reason this is not `{used, window?}` with a helper.
- *
- * ⚠️ **`window` is `.positive()`, not `.nonnegative()`.** A zero would divide, and `used/0` is
- * `Infinity` — a number, rendered, wrong. A persisted or imported event carrying one is REJECTED by
- * this schema and degrades to `unknown{raw}` (the same safety net {@link imageEventSchema}'s `prompt`
- * cap reaches), which is loud and lossless rather than a gauge reading ∞%.
- *
- * `source` is the provider's own signal name — `thread/tokenUsage/updated`, `message_start`. It is
- * what the meter's unit line shows, so a reader can see WHICH wire fact they are looking at rather
- * than a claim we made about it. Opaque here, exactly as `unknown.label` is (072).
+ * Context tokens and, when known, their window. The window must be positive to form a share.
+ * `source` identifies the provider event; `windowSource` identifies where its denominator came
+ * from. Older proportional readings have a valid window and may lack that provenance.
  */
 export const contextReadingSchema = z.object({
   type: z.literal('context_reading'),
@@ -521,6 +500,7 @@ export const contextReadingSchema = z.object({
       kind: z.literal('proportional'),
       used: z.number().finite().nonnegative(),
       window: z.number().finite().positive(),
+      windowSource: z.enum(['reported', 'model-table']).optional(),
     }),
   ]),
   source: z.string().max(120),

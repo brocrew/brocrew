@@ -1,7 +1,7 @@
 import type { RefusedInstruction } from './instruction-contracts'
 import type { InjectedInstructionKind } from './injected-instruction-kind'
 import type { InstalledSkillVersion } from './skills-installation'
-import type { LaunchSetting, LaunchSettingValue } from '@brobot2/runtime'
+import type { ContextReading, LaunchSetting, LaunchSettingValue } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { MemoryStoreState } from './agent-memory'
 import type { WhoWroteIt } from './own-instructions'
@@ -518,8 +518,12 @@ export interface GivenTotals {
    * {@link memoryInEveryRequest} and {@link provider} when known — exactly.
    */
   readonly total: PartSize
-  /** The share of the context window, when the provider reported its size. */
-  readonly contextWindow: { readonly tokens: number; readonly share: number } | null
+  /** The share of the context window, when its size is known. */
+  readonly contextWindow: {
+    readonly tokens: number
+    readonly share: number
+    readonly windowSource?: Extract<ContextReading, { kind: 'proportional' }>['windowSource']
+  } | null
   /** Why `contextWindow` is `null`, else `null`. */
   readonly contextWindowWhy: string | null
 }

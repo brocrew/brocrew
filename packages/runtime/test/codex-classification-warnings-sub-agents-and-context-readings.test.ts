@@ -474,12 +474,26 @@ describe('context readings and compaction boundaries (087)', () => {
     expect(normalizeNotification('thread/tokenUsage/updated', usage())).toEqual([
       {
         type: 'context_reading',
-        reading: { kind: 'proportional', used: 18790, window: 258400 },
+        reading: { kind: 'proportional', used: 18790, window: 258400, windowSource: 'reported' },
         source: 'thread/tokenUsage/updated',
       },
     ])
     // The trap, named: the number NOT chosen would have been over the window.
     expect(277751).toBeGreaterThan(258400)
+  })
+
+  it('keeps the window from each individual reading', () => {
+    for (const window of [475_000, 258_400]) {
+      expect(
+        normalizeNotification('thread/tokenUsage/updated', usage({ modelContextWindow: window })),
+      ).toEqual([
+        {
+          type: 'context_reading',
+          reading: { kind: 'proportional', used: 18790, window, windowSource: 'reported' },
+          source: 'thread/tokenUsage/updated',
+        },
+      ])
+    }
   })
 
   it('a null `modelContextWindow` degrades to `tokens` — the kind follows the payload, not the provider', () => {

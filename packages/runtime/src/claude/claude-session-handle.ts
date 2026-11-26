@@ -80,6 +80,7 @@ import { FileEdits } from './file-edits'
 import { ClaudeMemoryStore } from './memory-store'
 import { AnnouncedCli } from './provider-refusal'
 import { ClaudeFinalAnswers } from './final-answers'
+import { ClaudeContextWindow } from './context-window'
 import {
   claudeConversationReset,
   refAfterReset,
@@ -937,6 +938,7 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly announced = new AnnouncedCli()
   private readonly finalAnswers = new ClaudeFinalAnswers()
+  private readonly contextWindow = new ClaudeContextWindow()
 
   private readonly sessionCrons = new SessionCrons()
 
@@ -1002,6 +1004,7 @@ export class ClaudeSessionHandle implements SessionHandle {
           this.announced,
           this.messageReceipts,
           this.finalAnswers,
+          this.contextWindow,
         )) {
           const classified =
             said.type === 'error' && said.cause === 'auth_stale'
@@ -1334,6 +1337,7 @@ export class ClaudeSessionHandle implements SessionHandle {
       if (this.models.pending) {
         await this.query?.setModel?.(this.models.requested)
         this.models.adopt()
+        this.contextWindow.selectModel(this.models.effective)
       }
       if (this.efforts.pending) {
         const wanted = this.efforts.requested

@@ -258,6 +258,59 @@ describe('the effective model comes from the provider (081), the effort from us 
     await consumer
   })
 
+  it('carries a model-table window through the live usage and compaction readings', async () => {
+    const { handle, events, consumer, fq } = await startFake()
+    const stream = (event: Record<string, unknown>, parent: string | null = null) =>
+      fq.emit({ type: 'stream_event', event, parent_tool_use_id: parent, session_id: 'sess_1' })
+    const start = (model: string, parent?: string) =>
+      stream({ type: 'message_start', message: { model, usage: { input_tokens: 20 } } }, parent)
+    const delta = () =>
+      stream({ type: 'message_delta', delta: {}, usage: { input_tokens: 20, output_tokens: 5 } })
+    const reading = (used: number, window: number) =>
+      ({ kind: 'proportional', used, window, windowSource: 'model-table' }) as const
+    try {
+      fq.emit({ ...init('sess_1', '/tmp/x'), model: 'claude-sonnet-4-6[1m]' })
+      start('claude-sonnet-4-6')
+      start('claude-haiku-4-5', 'toolu_child')
+      delta()
+      fq.emit({
+        type: 'system',
+        subtype: 'compact_boundary',
+        session_id: 'sess_1',
+        compact_metadata: { post_tokens: 10 },
+      })
+      start('claude-haiku-4-5')
+      delta()
+      start('claude-sonnet-4-6-preview[1m]')
+      delta()
+      start('claude-fable-5-2')
+      delta()
+      await vi.waitFor(() =>
+        expect(
+          events.filter((event) => event.type === 'context_reading').map((event) => event.reading),
+        ).toEqual([
+          reading(20, 1_000_000),
+          reading(25, 1_000_000),
+          reading(10, 1_000_000),
+          reading(20, 200_000),
+          reading(25, 200_000),
+          { kind: 'tokens', used: 20 },
+          { kind: 'tokens', used: 25 },
+          reading(20, 1_000_000),
+          reading(25, 1_000_000),
+        ]),
+      )
+      // Every model request keeps card 593's marker beside its window; the compaction reading has none.
+      expect(
+        events.flatMap((event) => (event.type === 'context_reading' ? [event.modelRequest] : [])),
+      ).toEqual([true, true, undefined, true, true, true, true, true, true])
+    } finally {
+      fq.end()
+      await handle.close()
+      await consumer
+    }
+  })
+
   it('the requested effort reaches the SDK — 081 said this knob did not exist (024)', async () => {
     // `Options.effort` is real in the pinned 0.3.281 (sdk.d.ts:1855). The comment claiming
     // otherwise is what kept the UI showing a hard-coded `n/a`.

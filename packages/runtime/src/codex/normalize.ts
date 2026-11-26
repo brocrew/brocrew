@@ -112,7 +112,7 @@ export function normalizeNotification(
           type: 'context_reading',
           reading:
             window !== undefined && window > 0
-              ? { kind: 'proportional', used, window }
+              ? { kind: 'proportional', used, window, windowSource: 'reported' }
               : { kind: 'tokens', used },
           source: method,
         },

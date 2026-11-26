@@ -34,6 +34,7 @@ import {
 import { FileEdits } from './file-edits'
 import { summaryEvents } from './summary-events'
 import { ClaudeMemoryStore } from './memory-store'
+import { ClaudeContextWindow } from './context-window'
 import { SubAgentTasks } from './sub-agent-tasks'
 import { ToolAnswers } from '../tool-answer'
 import type { ClaudeMessageReceipts } from './message-receipts'
@@ -60,6 +61,7 @@ export function normalizeMessage(
   announced: AnnouncedCli = new AnnouncedCli(),
   receipts?: ClaudeMessageReceipts,
   finalAnswers?: ClaudeFinalAnswers,
+  context = new ClaudeContextWindow(),
 ): RuntimeEvent[] {
   const finalAnswer = finalAnswers?.observe(message)
   memory.noteInit(message)
@@ -148,7 +150,7 @@ export function normalizeMessage(
         return [wrapUnknown('claude', message, 'unrecognized', `${eventType} (incomplete)`)]
       if (eventType !== 'content_block_delta') {
         return [
-          ...contextReading(message, eventType, event),
+          ...contextReading(message, eventType, event, context),
           ...(finalAnswer == null ? [] : [finalAnswer]),
           aPassingFragment(message, streamEventCategory(eventType), eventType),
         ]
@@ -232,6 +234,7 @@ export function normalizeMessage(
       const summary = summaryEvents(message)
       if (summary !== null) return summary
       if (message.subtype === 'init') {
+        if (!subAgentParent(message)) context.selectModel(message.model)
         if (!background.processRestarted()) return []
         return [{ type: 'background_work', running: [], source: message.subtype }]
       }
@@ -301,7 +304,7 @@ export function normalizeMessage(
             ? [
                 {
                   type: 'context_reading' as const,
-                  reading: { kind: 'tokens' as const, used: after },
+                  reading: context.reading(after),
                   source: message.subtype,
                 },
               ]
@@ -976,8 +979,11 @@ function contextReading(
   message: SDKMessage,
   eventType: StreamEventType,
   event: Record<string, unknown>,
+  context: ClaudeContextWindow,
 ): RuntimeEvent[] {
   if (subAgentParent(message)) return []
+  if (eventType === 'message_start')
+    context.startMessage(readString(readField(event, 'message'), 'model'))
   const usage =
     eventType === 'message_start'
       ? readField(readField(event, 'message'), 'usage')
@@ -998,7 +1004,7 @@ function contextReading(
   return [
     {
       type: 'context_reading',
-      reading: { kind: 'tokens', used },
+      reading: context.reading(used),
       source: eventType,
       modelRequest: true,
     },
