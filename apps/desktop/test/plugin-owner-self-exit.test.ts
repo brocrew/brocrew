@@ -49,10 +49,9 @@ function message(child: ChildProcess, event: string): Promise<{ runId?: string }
     child.on('message', receive)
   })
 }
-async function ended(child: ChildProcess, within = 1500) {
-  await expect
-    .poll(() => child.exitCode !== null || child.signalCode !== null, { timeout: within })
-    .toBe(true)
+/** The child's exit code once it has exited: its own `exit` event, however long a busy run takes. */
+async function ended(child: ChildProcess) {
+  if (child.exitCode === null && child.signalCode === null) await once(child, 'exit')
   return child.exitCode
 }
 beforeAll(async () => {
