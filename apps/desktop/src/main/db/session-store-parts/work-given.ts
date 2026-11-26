@@ -21,7 +21,7 @@ import type { ForestedNode } from '../forest-store'
 import { agentIdentityRowId } from '../identity'
 import { newResourceId } from '../ids'
 import { ledgerWritesFor } from '../ledger-write-stamp'
-import { rowsUnreadOnce } from '../rows-unread'
+import { rowsUnreadOnce, type SkipNote } from '../rows-unread'
 import { storedToolsThatMakeOrCancel } from '../../providers/worker-safe'
 import type { SessionStore } from './session-store-contract'
 import {
@@ -55,7 +55,11 @@ import type { createPieceFoldsPart } from './piece-folds'
 
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
-  'activeGeneration' | 'forgetTheKeptFoldsOf' | 'selectMaxOrdinal' | 'sessionCatalogueRead'
+  | 'activeGeneration'
+  | 'forgetTheKeptFoldsOf'
+  | 'selectMaxOrdinal'
+  | 'sessionCatalogueRead'
+  | 'theKeptOnly'
 >
 
 type FromWorkStatements = Pick<
@@ -70,6 +74,8 @@ type FromAgentIdentities = Pick<
 
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
+  | 'foldPiecesKept'
+  | 'foldPiecesOfSession'
   | 'oneWaitReadPerHolder'
   | 'piecesGivenBySession'
   | 'piecesOfSession'
@@ -133,6 +139,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     ledgerWrites,
     activeGeneration,
     chainUp,
+    foldPiecesKept,
+    foldPiecesOfSession,
     forgetTheKeptFoldsOf,
     oneWaitReadPerHolder,
     piecesGivenBySession,
@@ -143,6 +151,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     sessionCatalogueRead,
     spawnSql,
     stallsToldToSession,
+    theKeptOnly,
     titleNow,
     workerReplacementChain,
     workSql,
@@ -352,8 +361,16 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     givers: JSON.stringify(asked.givers),
   })
 
+  const piecesKeptOnly = theKeptOnly(foldPiecesKept)
+  // A whole tree's Files read folds each owner once. A fold it kept would hold that owner's pieces,
+  // briefs and all, until the read ends, for every owner in the tree (card 345). It uses a fold kept
+  // already and keeps none of its own; the read itself keeps only what each reply handed in.
+  const piecesFoldedOnce = (owner: string, noteSkip: SkipNote): readonly PieceRow[] =>
+    piecesKeptOnly(owner)?.answer ?? foldPiecesOfSession(owner, noteSkip)
+
   const onTheirPieces = (
     rows: readonly KeptFileDbRow[],
+    piecesOf: (owner: string, noteSkip: SkipNote) => readonly PieceRow[] = piecesOfSession,
   ): readonly { readonly file: KeptFileRow; readonly numbers: readonly number[] }[] => {
     type Named = {
       readonly numbers: readonly number[]
@@ -362,7 +379,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       readonly mainResult: string | null
     } | null
     const pieces = new Map<string, Named>()
-    const replies = new Map<string, ReadonlyMap<string, PieceRow> | null>()
+    const replies = new Map<
+      string,
+      ReadonlyMap<string, Pick<PieceRow, 'resources' | 'resultDocument'>> | null
+    >()
     const generations = new Map<string, number>()
     const retitles = new Map<string, ReadonlyMap<string, Record<string, unknown>>>()
     const newestRetitle = (
@@ -390,10 +410,17 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
         let owned = replies.get(row.owner_session_id)
         if (owned === undefined) {
           let unread = false
-          const folded = piecesOfSession(row.owner_session_id, () => {
+          const folded = piecesOf(row.owner_session_id, () => {
             unread = true
           })
-          owned = unread ? null : new Map(folded.map((piece) => [piece.piece, piece]))
+          owned = unread
+            ? null
+            : new Map(
+                folded.map(({ piece, resources, resultDocument }) => [
+                  piece,
+                  { resources, resultDocument },
+                ]),
+              )
           replies.set(row.owner_session_id, owned)
         }
         const returned =
@@ -449,8 +476,11 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   }
 
   /** Label order, then creation time and id within each piece. */
-  const namedFiles = (rows: readonly KeptFileDbRow[]): readonly KeptFileRow[] => {
-    return [...onTheirPieces(rows)]
+  const namedFiles = (
+    rows: readonly KeptFileDbRow[],
+    piecesOf?: (owner: string, noteSkip: SkipNote) => readonly PieceRow[],
+  ): readonly KeptFileRow[] => {
+    return [...onTheirPieces(rows, piecesOf)]
       .sort(
         (a, b) =>
           inLabelOrder(a.numbers, b.numbers) ||
@@ -519,7 +549,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       const treeIds = new Set(tree.map((row) => row.id))
       const addedIds = new Set(added.map((row) => row.id))
       const union = new Map([...tree, ...added].map((row) => [row.id, row]))
-      const files = namedFiles([...union.values()])
+      const files = namedFiles([...union.values()], piecesFoldedOnce)
       return {
         tree: files.filter((row) => treeIds.has(row.resource.resource)),
         added: files.filter((row) => addedIds.has(row.resource.resource)),
