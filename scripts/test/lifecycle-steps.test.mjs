@@ -101,12 +101,26 @@ describe('lifecycleTable (402 §3.3)', () => {
   })
 })
 
+/**
+ * The stage is one entry file and the four modules it is split into; the checks below read their
+ * source as one text, in the order the stage runs: its steps, its rig, then phase a, phase b and the
+ * entry.
+ */
+const STAGE_FILES = [
+  'lifecycle-stage-steps.ts',
+  'lifecycle-stage-rig.ts',
+  'lifecycle-stage-phase-a.ts',
+  'lifecycle-stage-phase-b.ts',
+  'lifecycle-stage.smoke.ts',
+]
+const readTheStage = (here) =>
+  STAGE_FILES.map((name) =>
+    readFileSync(join(here, '../../apps/desktop/smoke', name), 'utf8'),
+  ).join('\n')
+
 describe('the roster and the observations are one list (402 §3)', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  const stage = readFileSync(
-    join(here, '../../apps/desktop/smoke/lifecycle-stage.smoke.ts'),
-    'utf8',
-  )
+  const stage = readTheStage(here)
   const runner = readFileSync(join(here, '../lifecycle-runner.mjs'), 'utf8')
 
   /**
@@ -218,10 +232,7 @@ describe('the roster and the observations are one list (402 §3)', () => {
  */
 describe('669 · R17 — the lifecycle stage performs the product as it ships', () => {
   const here = dirname(fileURLToPath(import.meta.url))
-  const stage = readFileSync(
-    join(here, '../../apps/desktop/smoke/lifecycle-stage.smoke.ts'),
-    'utf8',
-  )
+  const stage = readTheStage(here)
   const codeOf = (source) =>
     source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
@@ -311,7 +322,7 @@ describe('669 · R17 — the lifecycle stage performs the product as it ships', 
     const personGrants = stage.replace(
       'const shippedIdentities = store.agentIdentities()',
       "store.setCapabilities(PROJECT_MANAGER_PROFILE_ID, { canCreateAgents: 'any' })\n" +
-        '    const shippedIdentities = store.agentIdentities()',
+        '  const shippedIdentities = store.agentIdentities()',
     )
     expect(r17Findings(personGrants)).toEqual(['it grants a capability through the store'])
     // The old brief, asking BroBot to give work to a project manager nobody created.
@@ -326,17 +337,17 @@ describe('669 · R17 — the lifecycle stage performs the product as it ships', 
     const handshake = stage.replace(
       'const shippedIdentities = store.agentIdentities()',
       'await host.createSession({ provider: PROVIDER, profileId: WORKER_PROFILE_ID, cwd: work }, person)\n' +
-        '    const shippedIdentities = store.agentIdentities()',
+        '  const shippedIdentities = store.agentIdentities()',
     )
     expect(handshake).not.toBe(stage)
     expect(r17Findings(handshake)).toEqual(['it opens a conversation as the worker'])
     // 1b read after the ticket's first turn, where any agent could have minted an identity.
     const lateRead = stage
-      .replace('    const shippedIdentities = store.agentIdentities().map((one) => one.slug)\n', '')
+      .replace('  const shippedIdentities = store.agentIdentities().map((one) => one.slug)\n', '')
       .replace(
-        '    await host.send(brobot.sessionId, personsBrief(), person)\n',
-        '    await host.send(brobot.sessionId, personsBrief(), person)\n' +
-          '    const shippedIdentities = store.agentIdentities().map((one) => one.slug)\n',
+        '  await host.send(brobot.sessionId, personsBrief(), person)\n',
+        '  await host.send(brobot.sessionId, personsBrief(), person)\n' +
+          '  const shippedIdentities = store.agentIdentities().map((one) => one.slug)\n',
       )
     expect(lateRead).not.toBe(stage)
     expect(r17Findings(lateRead)).toEqual([
@@ -353,8 +364,8 @@ describe('669 · R17 — the lifecycle stage performs the product as it ships', 
     ])
     // Row 4's 1c moved below the worker's park: two calls still, and one path without it.
     const misplaced = stage.replace(
-      "    noteTheTiers()\n    if (explorer === null) return await parkForTheKill('no worker to be mid-turn')",
-      "    if (explorer === null) return await parkForTheKill('no worker to be mid-turn')\n    noteTheTiers()",
+      "  noteTheTiers()\n  if (explorer === null) return await parkForTheKill('no worker to be mid-turn')",
+      "  if (explorer === null) return await parkForTheKill('no worker to be mid-turn')\n  noteTheTiers()",
     )
     expect(misplaced).not.toBe(stage)
     expect(r17Findings(misplaced)).toEqual(['row 1c is not written on both paths past row 2'])
