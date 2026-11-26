@@ -12,7 +12,7 @@ import {
   type StorageDirectory,
 } from '../../src/shared/storage'
 import { mount, unmountAll } from './harness'
-import { deferred } from '../helpers/test-timing'
+import { deferred, settleTicks } from '../helpers/test-timing'
 const overview: StorageOverview = {
   totalBytes: 8 * 1024 ** 3,
   freeBytes: 16 * 1024 ** 3,
@@ -28,10 +28,7 @@ const directory: StorageDirectory = {
   totalBytes: 3072,
   partial: false,
 }
-const settle = async () => {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 const rawCall = vi.fn()
 function setup(over: Partial<StorageBridge> = {}, available = true, injected = true) {
   const bridge = {

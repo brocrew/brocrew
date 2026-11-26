@@ -22,7 +22,7 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { META, mount, unmountAll, type Mounted } from './harness'
-import { deferred } from '../helpers/test-timing'
+import { deferred, settleTicks } from '../helpers/test-timing'
 
 const NOW = Date.now()
 const current = {
@@ -37,10 +37,7 @@ afterEach(() => {
   for (const clean of cleanups.splice(0)) clean()
   delete (window as { api?: unknown }).api
 })
-async function settle() {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 function descriptor(
   facts: ProviderBlockFacts,
   handover: 'attached' | 'recorded' = 'attached',

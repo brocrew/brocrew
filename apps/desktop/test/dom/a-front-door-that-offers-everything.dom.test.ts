@@ -1,4 +1,5 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { settleTicks } from '../helpers/test-timing'
 import { createModelLists } from '../lib/provider-launch-fixture'
 import type { ModelCatalogue, ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -159,12 +160,7 @@ function open(over: Record<string, unknown> = {}): Door {
 const box = (m: Mounted, cy: string): DOMRect => m.q(cy).getBoundingClientRect()
 
 /** ⚑ UI-012 · let the reads and writes the picker started settle, and Vue draw what they said. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 0 })
 
 /** ⚑ UI-012 · press the picker's face — the one gesture that opens its panel. */
 async function openPicker(m: Mounted): Promise<void> {

@@ -31,7 +31,7 @@ import {
 } from '../src/shared/what-is-being-done'
 import { sessionDoing } from '../src/renderer/src/lib/agent-state'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
-import { pollUntil } from './helpers/test-timing'
+import { deferredRelease as deferred, pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -66,14 +66,6 @@ function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHan
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },
   })
-}
-
-function deferred(): { promise: Promise<void>; release: () => void } {
-  let release = (): void => {}
-  const promise = new Promise<void>((resolve) => {
-    release = () => resolve()
-  })
-  return { promise, release }
 }
 
 const WORKING = { type: 'status', state: 'working' } as RuntimeEvent

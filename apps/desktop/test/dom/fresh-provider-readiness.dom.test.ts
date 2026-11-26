@@ -1,4 +1,5 @@
 import { readingOf } from './forest-fixture'
+import { settleTicks } from '../helpers/test-timing'
 import type { ForestScope } from '../../src/shared/the-whole-forest'
 import {
   createModelLists,
@@ -54,12 +55,7 @@ const walk = () => ({
   ledgers: 0,
   rowsUnread: 0,
 })
-async function settle() {
-  for (let i = 0; i < 5; i++) {
-    await new Promise((done) => setTimeout(done, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 0 })
 function catalogue(provider: Provider, ready: boolean): ModelList {
   return {
     provider,
