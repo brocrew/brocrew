@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { pollUntil } from './helpers/test-timing'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -34,14 +35,8 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
 const FIXTURE = join(here, 'fixtures/claude-transcript.jsonl')
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 describe('when each event happened', () => {
   let dir: string
