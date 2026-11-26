@@ -1,4 +1,5 @@
 import { callOn } from './helpers/call-tool'
+import { settle } from './helpers/test-timing'
 import { heldTurnHostFixture, type TurnEnds } from './lib/held-turn-provider'
 import { givePagesAndWaitForStall } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
@@ -13,15 +14,13 @@ import { rowsUnreadOnce } from '../src/main/db/rows-unread'
 import { giverStallNotices, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import { RecordingSink, settleFixtureTurns, fixtureTurnCounts } from './lib/host-fixture'
+import { RecordingSink, fixtureTurnCounts } from './lib/host-fixture'
 
 /** Task waits, held messages and fold freshness stay independent of reply attention. */
 
 /** A delay no other timer in the host uses, and no test waits out: nothing is stopped for idling. */
 const IDLE = 7_654_321
 const WROTE = 'waiting-on-the-person-who-wrote'
-
-const settle = () => settleFixtureTurns(2, 30)
 
 /** A tool call left running while the test goes on, settled either way so nothing is unhandled. */
 type Settled = { readonly answer: Record<string, unknown> } | { readonly error: unknown }

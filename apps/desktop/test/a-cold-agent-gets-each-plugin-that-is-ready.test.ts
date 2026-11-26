@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferred } from './helpers/test-timing'
 import { randomUUID } from 'node:crypto'
 import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
 import type { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
@@ -26,15 +27,6 @@ const request = (workspaceId = 'fictional-workspace', incarnation = randomUUID()
   occupied: ['brobot'],
   release: false,
 })
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 interface PluginState {

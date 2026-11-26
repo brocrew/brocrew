@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import { userEvent } from 'vitest/browser'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
@@ -11,12 +12,8 @@ import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll, type Mounted } from './harness'
 
 const NOW = Date.now()
-const settle = async () => {
-  for (let i = 0; i < 5; i++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 beforeEach(() => {
   localStorage.clear()
   localStorage.removeItem('brobot2.debugMode')
