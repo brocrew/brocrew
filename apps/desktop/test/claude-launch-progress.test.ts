@@ -63,8 +63,8 @@ it.each([
     })
     const rulesRead = fresh
       ? vi
-          .spyOn(persistedRules, 'keptRulesForALaunch')
-          .mockImplementation(() => after(secondPhaseMs, {}))
+          .spyOn(persistedRules, 'keptSettingsForALaunch')
+          .mockImplementation(() => after(secondPhaseMs, { permissions: {} }))
       : null
     const query = vi.fn(() => {
       const messages = new AsyncQueue<SDKMessage>()
