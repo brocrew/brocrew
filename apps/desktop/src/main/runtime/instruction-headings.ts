@@ -2,7 +2,7 @@
  * 🔴 **D-024 · R1 — the one line above this conversation's own text** — it names who composed it,
  * for whom and when, as a file's `Contents of <path> (<scope>):` names where its text came from.
  */
-export const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversation at this launch:'
+export const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversation:'
 
 /**
  * 🔴 **W4.179 — what a Codex thread already holds of this conversation's own text, and what a new
@@ -26,4 +26,16 @@ export const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversati
 
 /** ⚑ The line above the sections of this conversation's text that changed since the thread got it. */
 export const WHAT_CHANGED_HEADER =
-  'Composed by BroCrew for this conversation at this launch. These sections replace the ones of the same name you were given earlier in this conversation:'
+  'Composed by BroCrew for this conversation. These replace the earlier sections of the same name:'
+
+export const RECORDED_WHOLE_HEADERS = [
+  THIS_CONVERSATION_HEADER,
+  'Composed by BroCrew for this conversation at this launch:',
+  'Composed by BroBot for this conversation at this launch:',
+] as const
+
+export const RECORDED_CHANGED_HEADERS = [
+  WHAT_CHANGED_HEADER,
+  'Composed by BroCrew for this conversation at this launch. These sections replace the ones of the same name you were given earlier in this conversation:',
+  'Composed by BroBot for this conversation at this launch. These sections replace the ones of the same name you were given earlier in this conversation:',
+] as const

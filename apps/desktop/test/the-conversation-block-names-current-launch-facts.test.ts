@@ -20,7 +20,7 @@ describe('the conversation block at this launch', () => {
     expect(text).toContain(
       '- Your working directory is `/tmp/fictional-work`.\n- This folder persists: files you leave here are still here in later conversations.',
     )
-    expect(text).not.toContain('Ask when something is destructive or ambiguous.')
+    expect(text).toContain('- Ask when something is destructive or ambiguous.')
     expect(text).toContain('This conversation was started by Ada.')
     expect(text).not.toContain('fictional-build')
     expect(text).not.toContain('a'.repeat(40))

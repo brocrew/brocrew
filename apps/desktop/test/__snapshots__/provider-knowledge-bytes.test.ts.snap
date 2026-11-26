@@ -59,7 +59,7 @@ exports[`claude knowledge bytes on the landed base > keeps the exact launch, rec
           "truncated": false,
         },
       ],
-      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/CLAUDE.md (this profile's private instructions for all projects):
 
@@ -76,7 +76,7 @@ Contents of <root>/work/child/AGENTS.md (this repository's shared agent conventi
 Shared conventions.
 
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [
@@ -136,7 +136,7 @@ Work on the sample project.",
       "text": "Profile rules: keep examples small.
 ",
     },
-    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/CLAUDE.md (this profile's private instructions for all projects):
 
@@ -153,7 +153,7 @@ Contents of <root>/work/child/AGENTS.md (this repository's shared agent conventi
 Shared conventions.
 
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
   },
@@ -162,7 +162,7 @@ Work on the sample project.",
     "files": [
       {
         "bytes": 22,
-        "heading": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+        "heading": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/CLAUDE.md (this profile's private instructions for all projects):",
         "kind": "profile-memory",
@@ -217,7 +217,7 @@ Contents of <root>/homes/fern/claude/CLAUDE.md (this profile's private instructi
     },
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },
@@ -250,9 +250,9 @@ exports[`claude knowledge bytes on the landed base > keeps the exact launch, rec
     "firstTurnLead": null,
     "instructions": {
       "agentMemory": [],
-      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [],
@@ -268,9 +268,9 @@ Work on the sample project.",
     },
     "memoryLoaded": null,
     "profileFile": null,
-    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
   },
@@ -283,7 +283,7 @@ Work on the sample project.",
     "profileFile": null,
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },
@@ -356,7 +356,7 @@ exports[`claude knowledge bytes on the landed base > keeps the exact launch, rec
           "truncated": false,
         },
       ],
-      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/brobot-instructions.md (generated by BroCrew for this profile at this launch):
 
@@ -378,7 +378,7 @@ Contents of <root>/work/child/AGENTS.md (this repository's shared agent conventi
 Shared conventions.
 
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [
@@ -443,7 +443,7 @@ Work on the sample project.",
       "text": "Profile rules: keep examples small.
 ",
     },
-    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+    "systemHint": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/brobot-instructions.md (generated by BroCrew for this profile at this launch):
 
@@ -465,7 +465,7 @@ Contents of <root>/work/child/AGENTS.md (this repository's shared agent conventi
 Shared conventions.
 
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
   },
@@ -519,7 +519,7 @@ Work on the sample project.",
     "ownInstructionsVersion": 3,
     "placement": "system-prompt",
     "profileFile": {
-      "heading": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+      "heading": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
 Contents of <root>/homes/fern/claude/brobot-instructions.md (generated by BroCrew for this profile at this launch):",
       "path": "<root>/homes/fern/claude/brobot-instructions.md",
@@ -530,7 +530,7 @@ Contents of <root>/homes/fern/claude/brobot-instructions.md (generated by BroCre
     },
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },
@@ -590,9 +590,9 @@ exports[`codex knowledge bytes on the landed base > keeps the exact launch, rece
     "total": 3,
   },
   "read": {
-    "firstTurnLead": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+    "firstTurnLead": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
     "instructions": {
@@ -625,9 +625,9 @@ Work on the sample project.",
           "truncated": false,
         },
       ],
-      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance.
+      "composed": "You are Fern (fern), an agent in BroCrew, the app you run inside. Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance.
 
-Composed by BroCrew for this conversation at this launch:
+Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [],
@@ -702,7 +702,7 @@ Work on the sample project.",
     },
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },
@@ -732,12 +732,12 @@ exports[`codex knowledge bytes on the landed base > keeps the exact launch, rece
     "total": 0,
   },
   "read": {
-    "firstTurnLead": "Composed by BroCrew for this conversation at this launch:
+    "firstTurnLead": "Composed by BroCrew for this conversation:
 
 Work on the sample project.",
     "instructions": {
       "agentMemory": [],
-      "composed": "Composed by BroCrew for this conversation at this launch:
+      "composed": "Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [],
@@ -764,7 +764,7 @@ Work on the sample project.",
     "profileFile": null,
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },
@@ -824,7 +824,7 @@ exports[`codex knowledge bytes on the landed base > keeps the exact launch, rece
     "total": 3,
   },
   "read": {
-    "firstTurnLead": "Composed by BroCrew for this conversation at this launch:
+    "firstTurnLead": "Composed by BroCrew for this conversation:
 
 Work on the sample project.",
     "instructions": {
@@ -857,7 +857,7 @@ Work on the sample project.",
           "truncated": false,
         },
       ],
-      "composed": "Composed by BroCrew for this conversation at this launch:
+      "composed": "Composed by BroCrew for this conversation:
 
 Work on the sample project.",
       "injected": [],
@@ -927,7 +927,7 @@ Work on the sample project.",
     },
     "settings": [],
     "thisConversation": {
-      "heading": "Composed by BroCrew for this conversation at this launch:",
+      "heading": "Composed by BroCrew for this conversation:",
       "sections": [],
       "text": "Work on the sample project.",
     },

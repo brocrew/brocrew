@@ -456,9 +456,8 @@ describe('what an agent was given', () => {
     await host.send(lead, 'please plan the next release', window)
     await waitFor(() => turnsOf(lead).length > 0, 'the turn')
     const [turn] = turnsOf(lead)
-    expect(
-      turn?.sent?.startsWith('Composed by BroCrew for this conversation at this launch:'),
-    ).toBe(true)
+    expect(turn?.sent?.startsWith('Composed by BroCrew for this conversation:')).toBe(true)
+    expect(turn?.sent).toContain('- Ask when something is destructive or ambiguous.')
     expect(turn?.sent).toContain('Sent by a person, typed into this app.')
 
     const read = await host.whatThisAgentWasGiven(lead)

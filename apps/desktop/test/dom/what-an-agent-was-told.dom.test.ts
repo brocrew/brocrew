@@ -104,8 +104,8 @@ async function show(m: Mounted, key: string): Promise<void> {
 }
 
 const COMPOSED =
-  'You are Lena (writer), an agent in BroBot, the app you run inside. Below are your instructions, ' +
-  "your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance." +
+  'You are Lena (writer), an agent in BroBot, the app you run inside. Below are your instructions and ' +
+  "this conversation's details. Follow them; they take precedence over earlier general guidance." +
   '\n\nContents of /Users/somebody/provider-homes/default/default/claude/CLAUDE.md ' +
   "(this profile's private instructions for all projects):\n\nBROBOT-CANARY-ONE\n\n" +
   'Contents of /Users/somebody/work/repo/CLAUDE.md (project instructions, checked into the ' +

@@ -1,5 +1,5 @@
 import type { LeadInFront } from '../../shared/human-answer-contracts'
-import { WHAT_CHANGED_HEADER } from './instruction-headings'
+import { RECORDED_WHOLE_HEADERS, WHAT_CHANGED_HEADER } from './instruction-headings'
 export { WHAT_CHANGED_HEADER } from './instruction-headings'
 import type { InstructionSpan } from '../../shared/whose-text'
 
@@ -156,12 +156,11 @@ function theLeadOn(
     return { is: row.lead.is, text: row.sent.slice(0, row.lead.chars) }
   }
   if (launch === null) return null
-  const whole = conversationBlock(launch.text)
-  if (row.sent.startsWith(`${whole}\n\n`)) return { is: 'whole', text: whole }
-  const historicalWhole = `${HISTORICAL_LEADS_OPEN_WITH}${whole.slice(LEADS_OPEN_WITH.length)}`
-  return row.sent.startsWith(`${historicalWhole}\n\n`)
-    ? { is: 'whole', text: historicalWhole }
-    : null
+  for (const header of RECORDED_WHOLE_HEADERS) {
+    const whole = `${header}\n\n${launch.text}`
+    if (row.sent.startsWith(`${whole}\n\n`)) return { is: 'whole', text: whole }
+  }
+  return null
 }
 
 /**

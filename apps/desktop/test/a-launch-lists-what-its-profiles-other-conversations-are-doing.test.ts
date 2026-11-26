@@ -46,7 +46,7 @@ const SRC = join(here, '../src')
 const LIST_HEADING = '- Other conversations of this profile, newest first (list_agents shows more):'
 
 /** ⚑ The header the reader puts above this conversation's own text — see `composeSystemHint`. */
-const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversation at this launch:'
+const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversation:'
 
 /** A context with every field at its least interesting value, so a test moves exactly one thing. */
 function context(over: Partial<InstructionContext> = {}): InstructionContext {

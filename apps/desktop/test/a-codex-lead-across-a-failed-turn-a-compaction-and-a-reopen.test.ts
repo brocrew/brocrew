@@ -605,7 +605,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   )
 
   it.each(['BroBot', 'BroCrew'] as const)(
-    'retains a stored %s changed lead beside the earlier whole lead',
+    'retains a changed lead beside an earlier %s whole lead',
     async (name) => {
       const app = anApp()
       const id = await aCodexConversation(app)
@@ -645,7 +645,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
       )
       const last = next.sections.at(-1)
       if (last === undefined) throw new Error('no last section')
-      const changed = `Composed by ${name} for this conversation at this launch. These sections replace the ones of the same name you were given earlier in this conversation:\n\n${text.slice(last.start, last.end).trimEnd()}`
+      const changed = `${WHAT_CHANGED_HEADER}\n\n${text.slice(last.start, last.end).trimEnd()}`
       const changedAt = app.store.nextOrdinal(id)
       app.store.append(
         id,

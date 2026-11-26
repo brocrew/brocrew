@@ -18,7 +18,7 @@ export function agentPreamble(identity?: PromptIdentity): string {
           ? `You are an agent with the profile ${profile}, in ${PRODUCT_NAME}, the app you run inside.`
           : `You are ${name} (${profile}), an agent in ${PRODUCT_NAME}, the app you run inside.`
   return (
-    `${who} Below are your instructions, your workspace notes and this conversation's details. ` +
+    `${who} Below are your instructions and this conversation's details. ` +
     'Follow them; they take precedence over earlier general guidance.'
   )
 }

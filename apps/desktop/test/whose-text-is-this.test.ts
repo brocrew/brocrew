@@ -476,7 +476,7 @@ describe('§3 · the compiled bundle splits where the composer says it does (583
   /**
    * 🔴 **An identity with no rules gets no `configured` section at all**, which is
    * `composeProfileBundle`'s own ruling — an empty heading is worse than no heading — and the
-   * reason `bundleHeader` has two arms.
+   * marker is independent of the configured section.
    */
   it('⚑ …and an identity nobody has written rules for has no configured section', () => {
     // ⚑ D-024 · R1 · `dynamic` left the file for this conversation's own text, which has no
@@ -486,10 +486,8 @@ describe('§3 · the compiled bundle splits where the composer says it does (583
     const itsOwn = thisConversationSpans({ ...CONTEXT, configured: null })
     expect(new Set(itsOwn.spans.map((span) => span.whose))).toEqual(new Set(['dynamic']))
     expect(bare.text).not.toMatch(/## Your own instructions/)
-    // ⛔ **And the header says so** — the clause that named a section below it was false on every
-    // fresh install until 583 rendered it from whether the section is there.
-    expect(bare.text).toContain('as soon as there are any')
-    expect(BUNDLE.text).toContain('has written into the "Your own instructions" section below')
+    expect(bare.text.split('\n')[0]).toBe('<!-- brobot2:profile-instructions v1 -->')
+    expect(BUNDLE.text.split('\n')[0]).toBe(bare.text.split('\n')[0])
   })
 
   /**

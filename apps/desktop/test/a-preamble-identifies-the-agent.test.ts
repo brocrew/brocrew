@@ -17,7 +17,7 @@ import {
 import { PRODUCT_NAME } from '../src/shared/product-name'
 
 const tail =
-  "Below are your instructions, your workspace notes and this conversation's details. Follow them; they take precedence over earlier general guidance."
+  "Below are your instructions and this conversation's details. Follow them; they take precedence over earlier general guidance."
 const identities = [
   {
     identity: { profileSlug: 'writer', displayName: 'Lena' },

@@ -10,21 +10,13 @@ import {
   whatItLeavesOut,
   notInTheRecord,
 } from '../../archive/turn-reading'
-import { THIS_CONVERSATION_HEADER, WHAT_CHANGED_HEADER } from '../../runtime/instruction-headings'
+import {
+  RECORDED_CHANGED_HEADERS,
+  RECORDED_WHOLE_HEADERS,
+} from '../../runtime/instruction-headings'
 import { splitCodexMessage } from './codex-injected'
 import { messageText } from './import-transcript'
 // ──────────────────────────────────────────────── what each part is ───
-
-/** Conversation headers recognized in recorded Codex messages. */
-const THIS_CONVERSATION_LINES = [
-  THIS_CONVERSATION_HEADER,
-  'Composed by BroBot for this conversation at this launch:',
-] as const
-
-const THIS_CONVERSATION_CHANGED_LINES = [
-  WHAT_CHANGED_HEADER,
-  'Composed by BroBot for this conversation at this launch. These sections replace the ones of the same name you were given earlier in this conversation:',
-] as const
 
 /** Codex's own blocks, known by how they begin, in plain words. */
 const CODEX_TITLES: readonly (readonly [string, string])[] = [
@@ -250,11 +242,11 @@ export function readingCodex(asked: TurnAsked): TurnReading {
 
 function titleOf(part: AsSentPart): string | null {
   if (part.author === 'the-message') {
-    if (THIS_CONVERSATION_LINES.some((line) => part.text.startsWith(`${line}\n\n`))) {
+    if (RECORDED_WHOLE_HEADERS.some((line) => part.text.startsWith(`${line}\n\n`))) {
       return 'What is true of this conversation, then the message'
     }
     // A reopened thread is sent only the sections that changed since it got them.
-    return THIS_CONVERSATION_CHANGED_LINES.some((line) => part.text.startsWith(`${line}\n\n`))
+    return RECORDED_CHANGED_HEADERS.some((line) => part.text.startsWith(`${line}\n\n`))
       ? 'What changed in what is true of this conversation, then the message'
       : 'The message'
   }
