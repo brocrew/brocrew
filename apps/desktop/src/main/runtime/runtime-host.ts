@@ -1607,12 +1607,6 @@ export class RuntimeHost implements LiveHost {
    */
   private readonly notStalledAtTheLaunch = new Set<string>()
   /**
-   * ⚑ **The one of those whose start is in flight now** — read by {@link startForADelivery}, which
-   * replaces for no such start, as for {@link wakingForItsJobs}. ⚑ A delivery that joins it takes the
-   * mark off.
-   */
-  private readonly wakingForStoppedWork = new Set<string>()
-  /**
    * ⚑ The one line those starts wait in — one at a time ({@link RESTART_WAKE_GAP_MS}) — and the
    * starts for scheduled jobs with them ({@link itsTimeCame}).
    */
@@ -2695,7 +2689,7 @@ export class RuntimeHost implements LiveHost {
    * running, and each a crash killed holding work that waited on some (`died`, from the sweep) —
    * {@link SessionStore.backgroundTheRestartStopped}. ⚑ **What it is told**, held for that start
    * ({@link holdUntilItStarts}): {@link backgroundTheRestartStoppedText}. Its turn drives the work it
-   * holds, so its givers are not involved ({@link wakingForStoppedWork}).
+   * holds, so its givers are not involved ({@link startComingAfterTheRestart}).
    *
    * ⚑ **A busy restart is paced**: one start at a time, each {@link RESTART_WAKE_GAP_MS} after the
    * last one ended — five of them reach their providers over about half a minute, never at once.
@@ -2797,12 +2791,7 @@ export class RuntimeHost implements LiveHost {
       // continueOnItsLife}).
       const andItsCut = aCutGoesNow && this.theCutsStartBegins(conversation)
       const owned = !this.runsOrStartsHere(conversation)
-      this.wakingForStoppedWork.add(conversation)
-      try {
-        await this.ensureRunning(conversation, null)
-      } finally {
-        this.wakingForStoppedWork.delete(conversation)
-      }
+      await this.ensureRunning(conversation, null)
       if (andItsCut && itsCut !== undefined) {
         await this.continueOnItsLife(conversation, owned, itsCut.noticeId)
       }
@@ -3179,14 +3168,9 @@ export class RuntimeHost implements LiveHost {
         if (!this.theCutsStartBegins(conversation)) return
         owned = true
         console.info(`runtime host: starting ${conversation} — its turn was cut`)
-        // ⚑ Marked only for its own start, as the background wake's is. ⚑ Onto the window that
-        // watched it when its program stopped, while that window is still there.
-        this.wakingForStoppedWork.add(conversation)
-        try {
-          await this.ensureRunning(conversation, watching?.alive === true ? watching : null)
-        } finally {
-          this.wakingForStoppedWork.delete(conversation)
-        }
+        // ⚑ Onto the window that watched it when its program stopped, while that window is still
+        // there.
+        await this.ensureRunning(conversation, watching?.alive === true ? watching : null)
       } else {
         await this.startsInFlight.get(conversation)?.catch(() => undefined)
         if (slot !== undefined && slot.session === null && !onItsWayOut(slot)) await slot.arrived
@@ -10784,12 +10768,10 @@ export class RuntimeHost implements LiveHost {
         })
       if (!this.reconciliationMayWake(target)) return false
       if (!stillGoes()) return false
-      this.wakingForStoppedWork.add(target)
       try {
         await this.ensureRunning(target, null)
         return true
       } finally {
-        this.wakingForStoppedWork.delete(target)
         this.lastPacedStart = performance.now()
       }
     })
@@ -15758,7 +15740,6 @@ export class RuntimeHost implements LiveHost {
       theServiceOf: (...args) => this.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       wakingForItsJobs: () => this.wakingForItsJobs,
-      wakingForStoppedWork: () => this.wakingForStoppedWork,
       withinMessagingReach: (...args) => this.withinMessagingReach(...args),
     })
   }
@@ -19953,7 +19934,6 @@ export class RuntimeHost implements LiveHost {
       this.startComingAfterTheRestart,
       this.notStalledAtTheLaunch,
       this.wakingForItsJobs,
-      this.wakingForStoppedWork,
       this.cutsThisLaunchContinues,
       this.sparedAtTheLaunch,
       this.watchingTheCut,

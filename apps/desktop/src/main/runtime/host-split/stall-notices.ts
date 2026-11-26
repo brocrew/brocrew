@@ -388,7 +388,7 @@ export class StallNotices {
     )
       return
     // 🔴 **Nothing about work whose owner the restart's wake is about to start** — that start drives
-    // it ({@link wakingForStoppedWork}); its end asks again. ⚑ **Nor, during a quit, about work the
+    // it ({@link startComingAfterTheRestart}); its end asks again. ⚑ **Nor, during a quit, about work the
     // quit's own stop took the background from**: the next launch decides, and wakes its owner.
     if (this.host.startComingAfterTheRestart().has(piece.owner)) return
     // ⚑ **F076 — nor about work whose owner a refused login just stopped**, until its reopen is

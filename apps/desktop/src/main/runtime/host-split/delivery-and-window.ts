@@ -129,7 +129,6 @@ export interface DeliveryAndWindowHost {
   ): string | 'unknown' | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   wakingForItsJobs(): Set<string>
-  wakingForStoppedWork(): Set<string>
   withinMessagingReach(sessionId: string, by: Caller, me?: string | null): boolean
 }
 
@@ -404,10 +403,7 @@ export class DeliveryAndWindow {
     }
     // A delivery that joins a wake-up's start carries words, so the scheduled plan is no longer
     // the only reason to start.
-    if (inFlight !== undefined) {
-      this.host.wakingForItsJobs().delete(sessionId)
-      this.host.wakingForStoppedWork().delete(sessionId)
-    }
+    if (inFlight !== undefined) this.host.wakingForItsJobs().delete(sessionId)
     const started = inFlight ?? this.startForADelivery(sessionId, window)
     if (inFlight === undefined) {
       this.host.startsInFlight().set(sessionId, started)
