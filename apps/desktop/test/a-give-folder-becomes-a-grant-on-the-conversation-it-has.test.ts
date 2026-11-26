@@ -1,4 +1,5 @@
 import { addressedGive, newConversationGive } from './lib/give-fixture'
+import { pollUntil } from './helpers/test-timing'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -113,14 +114,8 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   /** ⚑ Where a folder really is — what the provider is handed (`/var` is a link on macOS). */
   const real = (path: string): string => realpathSync.native(path)
 
-  const waitFor = async (what: string, done: () => boolean): Promise<void> => {
-    const until = Date.now() + 4_000
-    while (Date.now() < until) {
-      if (done()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (what: string, done: () => boolean) =>
+    pollUntil(done, what, { timeoutMs: 4000, intervalMs: 5 })
 
   /** ⚑ A giver in a person's window, a `pm` agent in existence, unattended so turns end alone. */
   async function aGiver(approvalMode: 'auto' | 'ask' = 'auto'): Promise<string> {
