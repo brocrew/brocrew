@@ -194,7 +194,7 @@ describe('§1 · one instruction set', () => {
       expect(common).toContain(
         'Keep the judgement and hand off separable, noisy work when the saved time or expertise justifies coordination.',
       )
-      expect(common).toContain('Respect locked choices.')
+      expect(common).not.toContain('Respect locked choices.')
       expect(common).toContain('Follow current permissions, tool contracts and refusals.')
     })
   })
@@ -990,7 +990,7 @@ describe('§9 · one agent instruction set', () => {
     expect(said).toContain(
       'Keep the judgement and hand off separable, noisy work when the saved time or expertise justifies coordination.',
     )
-    expect(said).toContain('Respect locked choices.')
+    expect(said).not.toContain('Respect locked choices.')
     expect(said).toContain('State how to check it; give the next agent enough context.')
     expect(said).toContain(
       'Prefer visible BroCrew agents to provider sub-agents, whose work cannot be revisited here.',

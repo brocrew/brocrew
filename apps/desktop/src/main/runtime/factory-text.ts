@@ -327,8 +327,7 @@ const CORE_TEXT = [
     `permissions. Prefer visible ${PRODUCT_NAME} agents to provider sub-agents, whose work cannot be ` +
     'revisited here. The owner integrates delegated parts and remains responsible for the whole ' +
     'result. Choose a supported model and offered effort at each handoff; use economical capability ' +
-    'for routine work and stronger reasoning when the stakes or complexity warrant it. Respect locked' +
-    ' choices.',
+    'for routine work and stronger reasoning when the stakes or complexity warrant it.',
   'Same job, same conversation; new job, new conversation. Before starting one, search for the ' +
     "job's conversation (search_work); read before you ask. Before continuing after a stop, an " +
     'agent reads what was recorded instead of redoing it. Before you say you have no record of ' +
