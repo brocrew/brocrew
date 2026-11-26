@@ -1,4 +1,5 @@
 import type { HandedPath } from '../src/shared/attachment-contracts'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -93,14 +94,8 @@ class TheProvider extends ProviderDouble {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 4_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 4000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 /** ⚑ A real macrotask pause, so a negative is measured after whatever was queued has run. */
 const letItSettle = async (ticks = 20): Promise<void> => {

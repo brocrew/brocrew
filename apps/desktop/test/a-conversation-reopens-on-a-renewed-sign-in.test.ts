@@ -1,5 +1,6 @@
 import { ClaudeQueryDouble } from './lib/scripted-claude-query'
 import { neutralHostDeps } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -222,13 +223,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     rmSync(dir, { recursive: true, force: true })
   })
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string) =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
   const eventsOf = (sessionId: string): TranscriptEvent[] =>
     ledger.events(sessionId).map((entry) => entry.event)
