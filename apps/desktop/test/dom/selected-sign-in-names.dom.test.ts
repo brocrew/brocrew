@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { PROVIDER_DESCRIPTORS, providerDescriptor } from '@brobot2/shared'
@@ -30,12 +31,8 @@ const selectedCapabilities = {
   ...capabilities,
   claude: { ...capabilities.claude, signIn: capability, reprovisionAuth: capability },
 }
-const settle = async () => {
-  for (let index = 0; index < 5; index++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 
 beforeEach(() => {
   providersBridge()

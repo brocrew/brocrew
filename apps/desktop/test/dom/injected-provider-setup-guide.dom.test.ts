@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { nextTick } from 'vue'
 import { providerDescriptor } from '@brobot2/shared'
 import type { ProviderSetup, RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -38,12 +39,8 @@ const caps = {
   claude: providerDescriptor('claude').capabilities,
   codex: providerDescriptor('codex').capabilities,
 }
-async function settle() {
-  for (let i = 0; i < 6; i++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 6, timerMs: 0, tickFirst: true })
 function fixture() {
   providersBridge()
   const raw = window.api.runtime

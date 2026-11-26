@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive } from 'vue'
 import { PROVIDER_DESCRIPTORS, type ProviderDescriptor } from '@brobot2/shared'
 import type { Provider, RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -11,12 +12,8 @@ import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.v
 import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll } from './harness'
 
-const settle = async () => {
-  for (let i = 0; i < 6; i++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 6, timerMs: 0, tickFirst: true })
 beforeEach(() => {
   useKeyAsked().value = null
   providersBridge()

@@ -1,4 +1,5 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { settleTicks } from '../helpers/test-timing'
 import { providerDescriptor } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
@@ -22,12 +23,8 @@ const rows = (provider: Provider, name = 'Fictional subscription'): ProviderConn
     contractVersion: 1,
   },
 ]
-const settle = async () => {
-  for (let i = 0; i < 5; i++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 function held<T>() {
   let answer!: (value: T) => void
   const promise = new Promise<T>((resolve) => {

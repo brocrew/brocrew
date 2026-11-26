@@ -1,4 +1,5 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { settleTicks } from '../helpers/test-timing'
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { ModelList, WhatAPickBecame } from '../../src/shared/model-choice-contracts'
@@ -111,12 +112,7 @@ function thePane(
   return { m: mount(Host, {}, { width: 1200, height: 900 }), picks }
 }
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 
 /** The card's own picker panel — not the settings tab's, which this drawer tab does not mount. */
 const panel = (m: Mounted): HTMLElement | null =>

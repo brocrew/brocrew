@@ -1,4 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
@@ -98,12 +99,7 @@ afterEach(() => {
   delete (window as unknown as { api?: unknown }).api
 })
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 6; i++) {
-    await Promise.resolve()
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 6, microtask: true })
 
 /** Re-renders every message: the heading of an agent's reply is a prop of each one. */
 const tick = ref(0)

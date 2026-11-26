@@ -1,4 +1,5 @@
 import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { providerCatalogue } from '../../src/renderer/src/client-provider/catalogue'
@@ -53,10 +54,7 @@ afterEach(() => {
   screenFacts().update({ reading: null, goTo: null, railSays: null, forest: null })
 })
 
-async function settle(): Promise<void> {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 function* texts(root: Node): Generator<Text> {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)

@@ -1,4 +1,5 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { settleTicks } from '../helpers/test-timing'
 import type {
   AgentModelChoice as Choice,
   ModelCatalogue,
@@ -64,12 +65,7 @@ afterEach(async () => {
 })
 
 const words = (el: Element | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 const catalogueClient = Object.create(desktopProviderApi, {
   providerCatalogue: { value: async () => SUPPORTED_PROVIDERS.map(providerDescriptor) },

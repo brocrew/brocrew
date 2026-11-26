@@ -1,4 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { deferred } from './helpers/test-timing'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -54,14 +55,6 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  * below, so the negative cannot go vacuous under a rewording the positive did not follow.
  */
 const NOT_CONFIRMED_STOPPED = 'has not finished putting away its last session'
-
-function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
 
 async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
