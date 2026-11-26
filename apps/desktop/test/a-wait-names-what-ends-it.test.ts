@@ -39,8 +39,6 @@ import { settle } from './helpers/test-timing'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/** Long enough for every pump and every flush a row arms to have run. */
-
 /** The provider double: it keeps the handles it gives out, so a test can report background work. */
 
 describe('a wait names what will end it', () => {

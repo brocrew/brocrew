@@ -51,8 +51,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 /** A delay no other timer in the host uses, and no test waits out. */
 const IDLE = 7_654_321
 
-/** Long enough for every pump and every flush a row arms to have run. */
-
 /** The provider double: collects every handle it issues and the toolset each launch was handed. */
 class ProviderDouble extends FakeRuntime {
   constructor(
