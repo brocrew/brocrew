@@ -249,7 +249,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
       aria-labelledby="settings-tab-general"
     >
       <section v-if="props.store" class="setting-card" data-cy="settings-approval-default">
-        <div class="setting-copy">
+        <div class="bb-setting-copy">
           <h2 id="settings-approval-label">New conversations</h2>
           <p>
             {{
@@ -263,6 +263,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         <span>Ask</span
         ><input
           type="checkbox"
+          class="bb-switch"
           role="switch"
           aria-label="Auto for new conversations"
           data-cy="settings-approval-switch"
@@ -276,13 +277,14 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         <span class="setting-icon" aria-hidden="true"
           ><svg class="icon"><use href="#i-bang" /></svg
         ></span>
-        <div class="setting-copy">
+        <div class="bb-setting-copy">
           <h2 id="settings-attention-label">Show when something needs you</h2>
           <p id="settings-attention-help">{{ attentionHelp }}</p>
         </div>
         <input
           v-model="attentionSignals"
           type="checkbox"
+          class="bb-switch"
           role="switch"
           data-cy="attention-signals-switch"
           aria-labelledby="settings-attention-label"
@@ -294,7 +296,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
           <span class="setting-icon" aria-hidden="true"
             ><svg class="icon"><use href="#i-square" /></svg
           ></span>
-          <div class="setting-copy">
+          <div class="bb-setting-copy">
             <h2 id="settings-dock-label-label">Dock label</h2>
             <p id="settings-dock-label-help">Workspace Dock label and colour</p>
           </div>
@@ -302,6 +304,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
             :checked="dockLabel.label.value?.on ?? true"
             :disabled="!dockLabel.label.value"
             type="checkbox"
+            class="bb-switch"
             role="switch"
             data-cy="dock-label-switch"
             aria-labelledby="settings-dock-label-label"
@@ -355,7 +358,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         <span class="setting-icon" aria-hidden="true">
           <svg class="icon"><use href="#i-terminal" /></svg>
         </span>
-        <div class="setting-copy">
+        <div class="bb-setting-copy">
           <h2 id="settings-debug-label">Debug mode</h2>
           <p id="settings-debug-help">Detailed logging. Errors are always logged.</p>
           <template v-if="logging.state.value">
@@ -379,6 +382,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         </div>
         <input
           type="checkbox"
+          class="bb-switch"
           role="switch"
           :checked="logging.state.value?.debug ?? false"
           :disabled="!logging.state.value || logging.saving.value"
@@ -491,46 +495,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
   border-radius: var(--radius-card);
   background: var(--panel);
   box-shadow: var(--shadow-card);
-}
-.setting-copy {
-  flex: 1;
-  min-width: 0;
-}
-.setting-copy h2 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--type-body);
-  font-weight: var(--fw-semibold);
-}
-.setting-copy p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-small);
-  line-height: var(--leading-relaxed);
-}
-.setting-card input[role='switch'] {
-  width: 36px;
-  height: 22px;
-  flex: none;
-  margin: 0;
-  appearance: none;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--panel-2);
-  background-image: radial-gradient(circle, var(--muted) 0 7px, transparent 7.5px);
-  background-position: left 2px center;
-  background-repeat: no-repeat;
-  background-size: 18px 18px;
-  cursor: pointer;
-}
-.setting-card input[role='switch']:checked {
-  border-color: var(--accent);
-  background-color: var(--accent);
-  background-image: radial-gradient(circle, var(--panel) 0 7px, transparent 7.5px);
-  background-position: right 2px center;
-}
-.setting-card input[role='switch']:focus-visible {
-  outline: var(--border-accent-width) solid var(--accent);
-  outline-offset: var(--space-1);
 }
 .log-path {
   overflow-wrap: anywhere;

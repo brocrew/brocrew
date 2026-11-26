@@ -12,7 +12,7 @@ function choose(event: Event): void {
   <label class="card-approval" :title="props.approval.changeable ? props.approval.now : FIXED_SAYS">
     <span>Ask</span>
     <input
-      class="mode-switch"
+      class="bb-switch"
       type="checkbox"
       role="switch"
       aria-label="Auto mode"
@@ -35,30 +35,5 @@ function choose(event: Event): void {
   margin-left: auto;
   gap: var(--space-3);
   font-size: var(--type-small);
-}
-.mode-switch {
-  width: 36px;
-  height: 22px;
-  flex: none;
-  margin: 0;
-  appearance: none;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--panel-2);
-  background-image: radial-gradient(circle, var(--muted) 0 7px, transparent 7.5px);
-  background-position: left 2px center;
-  background-repeat: no-repeat;
-  background-size: 18px 18px;
-  cursor: pointer;
-}
-.mode-switch:checked {
-  border-color: var(--accent);
-  background-color: var(--accent);
-  background-image: radial-gradient(circle, var(--panel) 0 7px, transparent 7.5px);
-  background-position: right 2px center;
-}
-.mode-switch:focus-visible {
-  outline: var(--border-accent-width) solid var(--accent);
-  outline-offset: var(--space-1);
 }
 </style>

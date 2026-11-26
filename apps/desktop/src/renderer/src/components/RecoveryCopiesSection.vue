@@ -46,7 +46,7 @@ async function deleteNow(): Promise<void> {
 
 <template>
   <section class="setting-card" data-cy="recovery-retention">
-    <div class="setting-copy">
+    <div class="bb-setting-copy">
       <h2>Recovery copy</h2>
       <p v-if="copy">{{ size }}, made before the update to {{ copy.appVersion }}.</p>
       <p v-else-if="loaded">No recovery copy kept.</p>
@@ -96,16 +96,6 @@ async function deleteNow(): Promise<void> {
 .setting-card {
   flex-wrap: wrap;
 }
-.setting-copy {
-  flex: 1;
-  min-width: 0;
-}
-.setting-copy h2 {
-  margin: 0 0 var(--space-3);
-  font-size: var(--type-body);
-  font-weight: var(--fw-semibold);
-}
-.setting-copy p,
 .recovery-confirmation p {
   margin: 0;
   color: var(--muted);
