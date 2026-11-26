@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPluginArchive } from '../src/main/plugins/package-archive'
-import { parsePluginManifest } from '../src/main/plugins/package-schema'
+import { parsePluginManifest, type PluginRelease } from '../src/main/plugins/package-schema'
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { packageFixture, catalogueBytes, inventory } from '../test/plugin-package-fixtures'
@@ -10,7 +10,9 @@ const ORIGINAL_CHROME_SHA = 'b3abe51ddeef240895ca6d9147e607cc32637edfe22c87ebc53
 export function verifyChromeUiArchive(archive: Buffer, compression: 'tar' | 'tar.gz' = 'tar') {
   const files = readPluginArchive(archive, compression),
     manifest = parsePluginManifest(files.get('plugin.json')!)
-  const release = {
+  // ⚑ The entry in the archive's own format: a format-2 package names its authors.
+  const release: PluginRelease = {
+    ...(manifest.format === 2 ? { authors: manifest.authors } : {}),
     id: manifest.id,
     version: manifest.version,
     sourceCommit: manifest.sourceCommit,
@@ -23,7 +25,7 @@ export function verifyChromeUiArchive(archive: Buffer, compression: 'tar' | 'tar
     },
     manifestSha256: pluginSha256(files.get('plugin.json')!),
   }
-  const catalogue = catalogueBytes({ format: 1, entries: [release] })
+  const catalogue = catalogueBytes({ format: manifest.format, entries: [release] })
   const verified = createRepoAwarePluginVerifier({
     target: { os: 'darwin', cpu: 'arm64' },
   })
