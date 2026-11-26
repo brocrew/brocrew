@@ -1,4 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, type Component } from 'vue'
@@ -62,12 +63,7 @@ function thePane(
   return { m: mount(Host, {}, { width: 1200, height: 900 }), asked }
 }
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 
 const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 

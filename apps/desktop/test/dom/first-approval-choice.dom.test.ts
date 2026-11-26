@@ -1,4 +1,5 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
@@ -23,12 +24,8 @@ afterEach(async () => {
   unmountAll()
   await page.viewport(originalViewport.width, originalViewport.height)
 })
-const settle = async () => {
-  for (let i = 0; i < 5; i++) {
-    await nextTick()
-    await new Promise((r) => setTimeout(r, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 
 it.each(['ask', 'auto'] as const)(
   'blocks button and keyboard until %s is chosen, without saving on selection',

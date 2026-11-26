@@ -3,6 +3,7 @@ import type {
   PersonsDecision,
   PersonsQuestion,
 } from '../../src/shared/question-contracts'
+import { settleTicks } from '../helpers/test-timing'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { WorkReport } from '../../src/shared/task-contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -77,12 +78,7 @@ const RAIL_W = 208
 
 const words = (el: Element | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 

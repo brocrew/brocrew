@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { nextTick } from 'vue'
 import RecoveryApp from '../../src/renderer/src/components/RecoveryApp.vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
@@ -30,12 +31,7 @@ import {
 afterEach(() => unmountAll())
 
 /** Lets the bridge's promises and Vue's render settle. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 6; i++) {
-    await Promise.resolve()
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 6, microtask: true })
 
 async function open(
   script: RecoveryScript,

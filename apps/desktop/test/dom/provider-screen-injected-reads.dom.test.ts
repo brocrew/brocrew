@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { nextTick, reactive } from 'vue'
 import { providerDescriptor, type ProviderConnection } from '@brobot2/shared'
 import type { ClientApi } from '../../src/shared/client-api'
@@ -11,12 +12,8 @@ import ProviderSetupAtLaunch from '../../src/renderer/src/components/ProviderSet
 import { unmountAll } from './harness'
 import { mountProviderReadSurface as surface } from './provider-read-surface'
 
-const settle = async () => {
-  for (let i = 0; i < 6; i++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 6, timerMs: 0, tickFirst: true })
 const emptyKey = (provider: Provider): ApiKeyStatus => ({
   provider,
   set: false,

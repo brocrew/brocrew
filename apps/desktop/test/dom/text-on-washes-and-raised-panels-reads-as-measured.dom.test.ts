@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -59,12 +60,7 @@ function wear(own: Record<string, unknown>): void {
   applyTheme(resolveTheme(file as never, BASE))
 }
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 
 afterEach(() => {
   applyTheme(null)
