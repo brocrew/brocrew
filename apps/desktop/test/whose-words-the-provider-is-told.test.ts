@@ -22,10 +22,14 @@ import type { Caller, RuntimeEventSink } from './helpers/giver-notice-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import {
+  messageNamingItsSender,
   provenanceOf,
   THE_PERSON_AT_A_WINDOW,
   theStampOfSeveral,
+  theStopBehindIt,
 } from '../src/main/runtime/turn-origin'
+import { messageWithHandedPaths } from '../src/main/runtime/handed-path'
+import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'
@@ -474,6 +478,93 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
       await host.queueMessage(pm, 'ultracode, from the app', THE_APP_ITSELF, [], 'notice')
       await waitFor(() => queryOf('pm').heard.length === 1, 'the SDK to receive it')
       expect(Object.keys(queryOf('pm').heard[0] ?? {})).not.toContain('origin')
+    })
+  })
+
+  describe('§4 · card 103 · the frame each door puts round one message', () => {
+    /** ⚑ The words a profile's SDK heard carrying `words`, without the block this app adds. */
+    const wordsHeard = (profileId: string, words: string): string => {
+      const content = heardSaying(profileId, words)?.message.content
+      return withoutWhatThisAppAdds(typeof content === 'string' ? content : '')
+    }
+
+    it('⚑ the single door: a person’s words go under the person’s line, with their attachment block inside it', async () => {
+      const notes = join(realpathSync(root), 'notes.md')
+      writeFileSync(notes, 'the notes')
+      const handed = [{ path: notes, kind: 'file' as const, outsideCwd: false }]
+      const pm = await personOpens('pm')
+      await host.send(pm, 'read the notes', window, handed)
+      await waitFor(() => heardSaying('pm', 'read the notes') !== undefined, 'the turn')
+      expect(wordsHeard('pm', 'read the notes')).toBe(
+        messageNamingItsSender(
+          messageWithHandedPaths('read the notes', handed),
+          THE_PERSON_AT_A_WINDOW,
+        ),
+      )
+    })
+
+    /** ⚑ A worker whose brief's turn is over, then a turn of its own held running by its SDK. */
+    const aWorkerRunning = async () => {
+      const made = await aPmAndItsWorker()
+      await waitFor(
+        () => queryOf('worker-a').heard.length === 1 && idle(made.worker),
+        'the brief’s turn to end',
+      )
+      await waitFor(() => giverStallReceipts(store, made.pm).length > 0, 'the giver to be told')
+      queryOf('worker-a').holding = true
+      await callOn(made.pmTools, 'message_agent', { agent: made.label, text: 'keep at it' })
+      await waitFor(() => queryOf('worker-a').heard.length === 2, 'the held turn to start')
+      return made
+    }
+    /**
+     * ⚑ The PM's `message_agent` with `interrupt: true` — the door that asks the running turn to stop
+     * for these words — and the turn let end only once that stop has reached the SDK.
+     */
+    const interruptWith = async (pmTools: AgentToolset, label: string): Promise<void> => {
+      const query = queryOf('worker-a')
+      let asked = false
+      query.interrupt = async () => {
+        asked = true
+      }
+      const sent = callOn(pmTools, 'message_agent', {
+        agent: label,
+        text: 'read this now',
+        interrupt: true,
+      })
+      await waitFor(() => asked, 'the stop to be asked of the running turn')
+      query.release()
+      expect((await sent).outcome).toBe('ok')
+      await waitFor(() => heardSaying('worker-a', 'read this now') !== undefined, 'the interrupt')
+    }
+    /** ⚑ One message's block: the PM's sender line, then the stop the PM asked for, once, then the words. */
+    const expectTheStopBetween = (block: string, words: string): void => {
+      const stop = theStopBehindIt(displayNameOf('pm'))
+      const sender = block.indexOf(`From ${displayNameOf('pm')} (conversation `)
+      expect(sender, block).toBeGreaterThan(-1)
+      expect(block.split(stop), block).toHaveLength(2)
+      expect(block.indexOf(stop)).toBeGreaterThan(sender)
+      expect(block.indexOf(words)).toBeGreaterThan(block.indexOf(stop))
+    }
+
+    it('🔴 the single door: an agent’s interrupt names the stop it asked for in its sender block', async () => {
+      const { label, pmTools } = await aWorkerRunning()
+      await interruptWith(pmTools, label)
+      const said = wordsHeard('worker-a', 'read this now')
+      expect(said).not.toContain('keep at it')
+      expect(said).not.toMatch(/^Message \d+ of \d+\./m)
+      expectTheStopBetween(said, 'read this now')
+    })
+
+    it('🔴 the several door: an agent’s interrupt that joins a held note names the stop in its own message only', async () => {
+      const { label, pmTools } = await aWorkerRunning()
+      await callOn(pmTools, 'message_agent', { agent: label, text: 'the first note' })
+      await interruptWith(pmTools, label)
+      const said = wordsHeard('worker-a', 'read this now')
+      const [, first, second] = said.split(/^Message [12] of 2\.$/m)
+      expect(second, said).toBeDefined()
+      expect(first).toContain('the first note')
+      expect(first).not.toContain(theStopBehindIt(displayNameOf('pm')))
+      expectTheStopBetween(second ?? '', 'read this now')
     })
   })
 })
