@@ -7,17 +7,12 @@ import {
 import type { Provider } from '@brobot2/shared'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { KeptAttempts } from '../src/main/schedule-attempts-file'
-import { settle } from './helpers/test-timing'
+import { pollUntil, settle } from './helpers/test-timing'
 
 /* The provider and saved-key doubles the scheduled-start tests build their hosts with. */
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
 /** What a test can switch on the provider double, and what it reads off it. */
 interface ProviderControl {
