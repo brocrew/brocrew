@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferred } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ArchiveOutcome } from '../../src/shared/conversation-archive'
@@ -8,16 +9,6 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { entry, page, stub, stubbed } from './library-filter-fixture'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (cause: Error) => void
-  const promise = new Promise<T>((done, fail) => {
-    resolve = done
-    reject = fail
-  })
-  return { promise, resolve, reject }
-}
 
 const conversations = ['fictional-record', 'fictional-helper']
 const success: ArchiveOutcome = { done: true, conversations }
