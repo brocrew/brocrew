@@ -71,10 +71,19 @@ export function pluginInstructionParagraphs(
   return [
     PLUGIN_SUGGESTION,
     PLUGIN_TRUST,
-    ...entries.map(
-      (entry) =>
-        `Plugins: ${entry.name ?? entry.id} — ${entry.state}; tools: ${entry.tools === 'none' ? 'none' : entry.toolHealth === 'unavailable' ? `unavailable${entry.toolsCause ? `: ${entry.toolsCause}` : ''}` : entry.toolHealth === 'unknown' ? 'unknown' : entry.tools}; service: ${entry.service ?? 'none'}.${entry.description === undefined ? '' : ` ${entry.description}`}`,
-    ),
+    ...entries.map((entry) => {
+      const tools =
+        entry.tools === 'none'
+          ? 'none'
+          : entry.toolHealth === 'unavailable'
+            ? `unavailable${entry.toolsCause ? `: ${entry.toolsCause}` : ''}`
+            : entry.toolHealth === 'unknown'
+              ? 'unknown'
+              : entry.tools
+      const access = tools === 'unknown' ? '' : `; tools: ${tools}`
+      const description = entry.description === undefined ? '' : ` ${entry.description}`
+      return `${entry.name ?? entry.id} — ${entry.state}${access}; service: ${entry.service ?? 'none'}.${description}`
+    }),
   ]
 }
 export function pluginInstructionSection(

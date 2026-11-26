@@ -99,7 +99,7 @@ it('does not turn healthy broker state into a configured access grant', () => {
   const text = pluginInstructionSection(
     readPluginInstructions({ instructionCatalogue: () => [entry] }),
   )!
-  expect(text).toContain('tools: unknown')
+  expect(text).not.toContain('tools: unknown')
   expect(text).not.toContain('tools: all agents')
 })
 function context(plugins: readonly PluginInstructionEntry[] | null): InstructionContext {
@@ -128,13 +128,13 @@ it('lists available-only plugins with purpose, approved guidance/trust and no to
       '\n\n' +
       'Plugins run with your computer user’s rights; they are not sandboxed.' +
       '\n\n' +
-      'Plugins: Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
+      'Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
   )
   expect(span.whose).toBe('dynamic')
-  expect(section.split('\n').filter((line) => line.startsWith('Plugins:'))).toHaveLength(1)
-  expect(section.slice(0, section.indexOf('\n\nPlugins:')).split(/\s+/).length).toBeLessThanOrEqual(
-    60,
-  )
+  expect(section.split('\n').filter((line) => line.startsWith('Fictional Atlas —'))).toHaveLength(1)
+  expect(
+    section.slice(0, section.indexOf('\n\nFictional Atlas —')).split(/\s+/).length,
+  ).toBeLessThanOrEqual(60)
 })
 it('keeps installed and running state, tool access and service names distinct', () => {
   const entries: PluginInstructionEntry[] = [
@@ -152,11 +152,11 @@ it('keeps installed and running state, tool access and service names distinct', 
   const text = pluginInstructionSection(
     readPluginInstructions({ instructionCatalogue: () => entries }),
   )!
-  expect(text).toContain('Plugins: Fictional Atlas — Installed; tools: none; service: none.')
+  expect(text).toContain('Fictional Atlas — Installed; tools: none; service: none.')
   expect(text).toContain(
-    'Plugins: Fictional Browser — Running; tools: all agents; service: fictional-browser-helper.',
+    'Fictional Browser — Running; tools: all agents; service: fictional-browser-helper.',
   )
-  expect(text.match(/^Plugins:/gm)).toHaveLength(2)
+  expect(text.match(/^Fictional .* —/gm)).toHaveLength(2)
 })
 it('does not turn an invalid or failed catalogue reading into an availability claim', () => {
   expect(
@@ -178,7 +178,7 @@ it('falls back to the id only when there is no display name', () => {
   delete entry.name
   expect(
     pluginInstructionSection(readPluginInstructions({ instructionCatalogue: () => [entry] })),
-  ).toContain('Plugins: fictional-atlas — Available;')
+  ).toContain('fictional-atlas — Available;')
 })
 
 it('uses Chrome’s approved catalogue purpose and its Plugins-page display name', () => {
@@ -191,7 +191,7 @@ it('uses Chrome’s approved catalogue purpose and its Plugins-page display name
     }),
   )
   expect(text).toContain(
-    'Plugins: Chrome — Available; tools: none; service: none. Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.',
+    'Chrome — Available; tools: none; service: none. Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.',
   )
 })
 
@@ -202,10 +202,10 @@ it('keeps legacy catalogue entries listed when their optional description is abs
     readPluginInstructions({ instructionCatalogue: () => [AVAILABLE, legacy] }),
   )!
   expect(text).toContain(
-    'Plugins: Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
+    'Fictional Atlas — Available; tools: none; service: none. Read fictional maps and routes.',
   )
-  expect(text).toContain('Plugins: Fictional Archive — Available; tools: none; service: none.')
-  expect(text.match(/^Plugins:/gm)).toHaveLength(2)
+  expect(text).toContain('Fictional Archive — Available; tools: none; service: none.')
+  expect(text.match(/^Fictional .* —/gm)).toHaveLength(2)
   expect(text).not.toContain('undefined')
 })
 
@@ -298,9 +298,7 @@ for (const provider of ['claude', 'codex'] as const) {
       { provider, profileId: 'fictional-writer', cwd: root, approvalMode: 'auto' },
       sink,
     )
-    expect(launches.at(-1)).toContain(
-      'Plugins: Fictional Atlas — Available; tools: none; service: none.',
-    )
+    expect(launches.at(-1)).toContain('Fictional Atlas — Available; tools: none; service: none.')
     async function turn(text: string) {
       await vi.waitFor(() => expect(handle?.status()).toBe('idle'))
       await host.send(sessionId, text, sink)
@@ -316,31 +314,25 @@ for (const provider of ['claude', 'codex'] as const) {
     const installed = await turn('Read the next fictional map.')
     expect(installed).toContain('Plugin information (observed at')
     expect(installed).toContain(
-      'Plugins: Fictional Atlas — Installed; tools: all agents; service: fictional-map-helper.',
+      'Fictional Atlas — Installed; tools: all agents; service: fictional-map-helper.',
     )
     entries = [{ ...entries[0]!, state: 'Running' }]
-    expect(await turn('Continue with the fictional map.')).toContain(
-      'Plugins: Fictional Atlas — Running;',
-    )
+    expect(await turn('Continue with the fictional map.')).toContain('Fictional Atlas — Running;')
     entries = [AVAILABLE]
     expect(await turn('Read the fictional catalogue again.')).toContain(
-      'Plugins: Fictional Atlas — Available; tools: none; service: none.',
+      'Fictional Atlas — Available; tools: none; service: none.',
     )
     expect(await turn('Keep reading.')).not.toContain('## Plugins')
     // Neither provider takes a new conversation prefix on an ordinary reopen. The
     // changed plugin state reaches both in the next accepted turn.
     entries = [{ ...AVAILABLE, state: 'Running', tools: 'all agents' }]
-    expect(await turn('Read the running fictional map.')).toContain(
-      'Plugins: Fictional Atlas — Running;',
-    )
+    expect(await turn('Read the running fictional map.')).toContain('Fictional Atlas — Running;')
     await host.close(sessionId, sink)
     entries = [AVAILABLE]
     await host.resumeSession(sessionId, sink)
     const reopened = await turn('Read after the fictional reopen.')
-    expect(launches.at(-1)).toContain(
-      'Plugins: Fictional Atlas — Available; tools: none; service: none.',
-    )
-    expect(reopened).toContain('Plugins: Fictional Atlas — Available; tools: none; service: none.')
+    expect(launches.at(-1)).toContain('Fictional Atlas — Available; tools: none; service: none.')
+    expect(reopened).toContain('Fictional Atlas — Available; tools: none; service: none.')
     expect(reopened).toContain('Plugin information (observed at')
     expect(await turn('Read once more after reopening.')).not.toContain('## Plugins')
   })
