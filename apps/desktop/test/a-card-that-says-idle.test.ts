@@ -4,6 +4,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -179,13 +180,8 @@ describe('656 · a card that says idle while the door says closing', () => {
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string) =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
   const personOpens = async (): Promise<{ id: string; levers: Levers }> => {
     const { sessionId } = await host.createSession(
