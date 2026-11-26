@@ -179,6 +179,24 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
     return first.owner
   }
 
+  /** A second give to `helper` at folder B, and its turn ended. */
+  async function aSecondGiveAtB(giver: string, helper: string) {
+    const second = await host.giveWork(
+      {
+        to: helper,
+        definition_of_done: 'The requested result and its checks are recorded.',
+        profile: 'pm',
+        title: 'B',
+        brief: 'B',
+        folder: repoB,
+      },
+      speakingAs(giver),
+    )
+    if (!second.ok) throw new Error(`refused: ${second.refusal.rail}`)
+    await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
+    return second
+  }
+
   it('🔴 a first give’s folder is the new conversation’s working folder, granted nothing', async () => {
     const giver = await aGiver()
     const first = await host.giveWork(
@@ -344,19 +362,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   it('🔴 a reopen carries the open grants: a new process is told them at its launch', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
-    const second = await host.giveWork(
-      {
-        to: helper,
-        definition_of_done: 'The requested result and its checks are recorded.',
-        profile: 'pm',
-        title: 'B',
-        brief: 'B',
-        folder: repoB,
-      },
-      speakingAs(giver),
-    )
-    if (!second.ok) throw new Error('refused')
-    await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
+    await aSecondGiveAtB(giver, helper)
     host.claimSession(helper, window)
     await host.close(helper, window)
     const before = handles.length
@@ -417,19 +423,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   it('⛔ a give an older build recorded with a place notice still reads as recorded, and keeps its grant after a reopen', async () => {
     const giver = await aGiver()
     const helper = await aHelperAtWork(giver)
-    const second = await host.giveWork(
-      {
-        to: helper,
-        definition_of_done: 'The requested result and its checks are recorded.',
-        profile: 'pm',
-        title: 'B',
-        brief: 'B',
-        folder: repoB,
-      },
-      speakingAs(giver),
-    )
-    if (!second.ok) throw new Error(`refused: ${second.refusal.rail}`)
-    await waitFor('B’s turn', () => turnsEnded(helper) >= 2)
+    const second = await aSecondGiveAtB(giver, helper)
     // ⚑ The rows as an older build wrote them: the folder with the notice it carried then.
     const notice = {
       kind: 'profile-homes',
