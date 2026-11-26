@@ -279,13 +279,32 @@ function carryLine(hunks, line, edge) {
 }
 
 /**
+ * A file's duplicated regions that share at least one line read as one region: two old copies can
+ * overlap, and jscpd may re-pair across both. Regions that only touch end to end stay apart.
+ */
+export function mergeOverlapping(regions) {
+  const merged = []
+  for (const [name, start, end] of [...regions].sort((a, b) =>
+    a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1],
+  )) {
+    const last = merged.at(-1)
+    if (last && last[0] === name && start <= last[2]) last[2] = Math.max(last[2], end)
+    else merged.push([name, start, end])
+  }
+  return merged
+}
+
+/**
  * Whether a candidate clone pair is old duplication: each endpoint lies inside a duplicated region
  * the plain base scan reported in that same file, carried to candidate lines through the diff, and
- * keeps at least one unchanged base line. The two regions need not have been paired with each other
- * on the base: jscpd pairs each copy with one earlier copy, so removing or editing one copy can
- * re-pair the others. Native fingerprints change when any token inside a pair changes, so an
- * edited old pair reads as NEW natively; a grown endpoint extends past its carried region, a
- * rewritten one keeps no base line and a new copy has no base region, so all three stay counted.
+ * keeps at least one unchanged base line. A file's regions that overlap on the base count as one
+ * region, so an endpoint bridging two overlapping old copies is old too; they merge in base lines,
+ * before carrying, so a replacement that squeezes two separate regions onto one candidate line
+ * never joins them. The two regions need not have been paired with each other on the base: jscpd
+ * pairs each copy with one earlier copy, so removing or editing one copy can re-pair the others.
+ * Native fingerprints change when any token inside a pair changes, so an edited old pair reads as
+ * NEW natively; a grown endpoint extends past its carried region, a rewritten one keeps no base
+ * line and a new copy has no base region, so all three stay counted.
  */
 export function existedOnBase(base, baseReport, baseRoot, cwd = root) {
   const { files } = gitChanges(base, cwd)
@@ -293,13 +312,17 @@ export function existedOnBase(base, baseReport, baseRoot, cwd = root) {
   const carried = new Map()
   for (const { from, to, hunks } of files) if (from) carried.set(from, { name: to, hunks })
   const [underBase, underCwd] = [relativeUnder(baseRoot), relativeUnder(cwd)]
-  const regions = baseReport.duplicates.flatMap((clone) =>
-    [clone.firstFile, clone.secondFile].map((file) => {
-      const name = underBase(file.name)
-      const { name: to, hunks } = carried.get(name) ?? { name, hunks: [] }
-      return to && [to, carryLine(hunks, file.start, 'start'), carryLine(hunks, lastLine(file))]
-    }),
+  const baseRegions = baseReport.duplicates.flatMap((clone) =>
+    [clone.firstFile, clone.secondFile].map((file) => [
+      underBase(file.name),
+      file.start,
+      lastLine(file),
+    ]),
   )
+  const regions = mergeOverlapping(baseRegions).map(([name, start, end]) => {
+    const { name: to, hunks } = carried.get(name) ?? { name, hunks: [] }
+    return to && [to, carryLine(hunks, start, 'start'), carryLine(hunks, end)]
+  })
   const inside = (file, span) => {
     if (!span) return false
     const [name, start, end] = span

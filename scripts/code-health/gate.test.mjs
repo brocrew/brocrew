@@ -19,6 +19,7 @@ import {
   classifyCloneFindings,
   existedOnBase,
   knipKeys,
+  mergeOverlapping,
 } from './gate.mjs'
 
 const clone = (isNew, line = 10) => ({
@@ -415,6 +416,103 @@ test('Git overlap uses candidate line boundaries, including moves and new paths'
   } finally {
     fs.rmSync(source, { recursive: true, force: true })
   }
+})
+
+test('an endpoint bridging two overlapping base regions in one file is existing; past them it counts', () => {
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'code-health-overlap-'))
+  const git = (...args) => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim()
+  const lines = Array.from({ length: 30 }, (_, n) => `line ${n + 1}\n`).join('')
+  const write = (file, text) => fs.writeFileSync(path.join(source, file), text)
+  try {
+    git('init', '--template=')
+    write('overlap.ts', lines)
+    write('other.ts', lines)
+    git('add', '.')
+    git(
+      '-c',
+      'user.name=Gate fixture',
+      '-c',
+      'user.email=gate-fixture@example.invalid',
+      '-c',
+      'core.hooksPath=' + os.devNull,
+      'commit',
+      '-m',
+      'Overlap fixture base',
+    )
+    const base = git('rev-parse', 'HEAD')
+    // Lines 14 and 15 are rewritten; everything else keeps its base line number.
+    write('overlap.ts', lines.replace('line 14\nline 15\n', 'changed 14\nchanged 15\n'))
+    const onBase = (name, start, end) => ({ name: path.join('/base', name), start, end })
+    const here = (name, start, end) => ({ name: path.join(source, name), start, end })
+    const pair = (first, second) => ({ firstFile: here(...first), secondFile: here(...second) })
+
+    // Two old copies in overlap.ts that overlap on lines 10 to 12, each paired elsewhere on the base.
+    const overlapping = existedOnBase(
+      base,
+      report([
+        { firstFile: onBase('overlap.ts', 5, 12), secondFile: onBase('other.ts', 1, 8) },
+        { firstFile: onBase('overlap.ts', 10, 20), secondFile: onBase('other.ts', 21, 30) },
+      ]),
+      '/base',
+      source,
+    )
+    // Bridging both regions, inside their union, with unchanged base lines: jscpd re-paired old copies.
+    assert.equal(overlapping(pair(['overlap.ts', 7, 18], ['other.ts', 1, 8])), true)
+    assert.equal(overlapping(pair(['other.ts', 21, 30], ['overlap.ts', 6, 19])), true)
+    // Past the union, it grew: still counted.
+    assert.equal(overlapping(pair(['overlap.ts', 7, 22], ['other.ts', 1, 8])), false)
+    assert.equal(overlapping(pair(['overlap.ts', 3, 18], ['other.ts', 1, 8])), false)
+    // Inside the union but every line rewritten: no base line kept, still counted.
+    assert.equal(overlapping(pair(['overlap.ts', 14, 15], ['other.ts', 1, 8])), false)
+
+    // Regions that only touch end to end stay apart, so bridging them is still growth.
+    const touching = existedOnBase(
+      base,
+      report([
+        { firstFile: onBase('overlap.ts', 5, 12), secondFile: onBase('other.ts', 1, 8) },
+        { firstFile: onBase('overlap.ts', 13, 20), secondFile: onBase('other.ts', 21, 28) },
+      ]),
+      '/base',
+      source,
+    )
+    assert.equal(touching(pair(['overlap.ts', 7, 18], ['other.ts', 1, 8])), false)
+    assert.equal(touching(pair(['overlap.ts', 6, 11], ['other.ts', 1, 8])), true)
+
+    // Base lines 11 to 17 become one line, so separate regions 5-12 and 16-24 both carry onto
+    // candidate line 11 (5-11 and 11-18). They merge on the base, where they never overlapped.
+    write('overlap.ts', lines.replace(/line 11\n[^]*line 17\n/, 'collapsed\n'))
+    const squeezed = existedOnBase(
+      base,
+      report([
+        { firstFile: onBase('overlap.ts', 5, 12), secondFile: onBase('other.ts', 1, 8) },
+        { firstFile: onBase('overlap.ts', 16, 24), secondFile: onBase('other.ts', 21, 29) },
+      ]),
+      '/base',
+      source,
+    )
+    assert.equal(squeezed(pair(['overlap.ts', 7, 15], ['other.ts', 1, 8])), false)
+    assert.equal(squeezed(pair(['overlap.ts', 5, 10], ['other.ts', 1, 8])), true)
+    assert.equal(squeezed(pair(['overlap.ts', 12, 15], ['other.ts', 21, 29])), true)
+  } finally {
+    fs.rmSync(source, { recursive: true, force: true })
+  }
+})
+
+test('overlapping regions of one file merge; touching or other-file regions stay apart', () => {
+  assert.deepEqual(
+    mergeOverlapping([
+      ['b.ts', 10, 20],
+      ['a.ts', 13, 20],
+      ['a.ts', 5, 12],
+      ['b.ts', 15, 30],
+      ['a.ts', 8, 9],
+    ]),
+    [
+      ['a.ts', 5, 12],
+      ['a.ts', 13, 20],
+      ['b.ts', 10, 30],
+    ],
+  )
 })
 
 test('a cycle gives the same keys whichever module it is reported from', () => {
