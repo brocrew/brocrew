@@ -1,4 +1,5 @@
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import UpdatesMenu from '../../src/renderer/src/components/UpdatesMenu.vue'
@@ -58,10 +59,7 @@ afterEach(() => {
   delete api().api
 })
 
-const settle = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 const text = (element: Element | null): string =>
   element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''

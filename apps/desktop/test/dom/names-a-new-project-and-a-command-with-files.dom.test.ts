@@ -1,4 +1,5 @@
 import type { HandedPath } from '../../src/shared/attachment-contracts'
+import { settleTicks } from '../helpers/test-timing'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { WorkReport } from '../../src/shared/task-contracts'
 import { expandAgentCards } from './harness'
@@ -56,12 +57,7 @@ afterEach(async () => {
 })
 
 const words = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 10 })
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 
 const ident = (slug: string, over: Partial<AgentIdentity> = {}): AgentIdentity =>

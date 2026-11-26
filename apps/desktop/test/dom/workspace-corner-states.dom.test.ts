@@ -1,14 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { nextTick } from 'vue'
 import VersionButton from '../../src/renderer/src/components/VersionButton.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { forgetUpdates } from '../../src/renderer/src/composables/useUpdates'
 import type { UpdatesSnapshot, UpdateState } from '../../src/shared/updates'
 import { mount, unmountAll } from './harness'
-const settle = async () => {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 function setup(state: UpdateState) {
   let listener: ((next: UpdatesSnapshot) => void) | undefined
   const snapshot = (next: UpdateState): UpdatesSnapshot => ({

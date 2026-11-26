@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { deferred } from './helpers/test-timing'
 import type { AdoptionReport, RuntimeBridge } from '../src/shared/runtime-ipc'
 import { useHomeScan } from '../src/renderer/src/lib/home-scan'
 
@@ -10,16 +11,6 @@ const report: AdoptionReport = {
   descentsLearned: 0,
   named: 0,
   skipped: [],
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (cause: unknown) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
 }
 
 afterEach(() => {
