@@ -31,6 +31,7 @@ import {
 } from '../src/shared/what-is-being-done'
 import { sessionDoing } from '../src/renderer/src/lib/agent-state'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -73,14 +74,6 @@ function deferred(): { promise: Promise<void>; release: () => void } {
     release = () => resolve()
   })
   return { promise, release }
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 const WORKING = { type: 'status', state: 'working' } as RuntimeEvent
@@ -507,3 +500,7 @@ describe('what each agent is doing', () => {
     })
   })
 })
+
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
+}

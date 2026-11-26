@@ -1,4 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,14 +25,8 @@ import { theMessagesOf } from '../src/shared/runtime-ipc'
  * still ended by its OWN name (`message_unqueued` · `sent`), which is what this file keeps.
  */
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 3000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 

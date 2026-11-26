@@ -1,4 +1,5 @@
 import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
+import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -212,13 +213,8 @@ const CODEX_MODEL_LIST = {
   ],
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
 /* ─────────────────────────────────────────────── §1-§2 · both adapters, for real ── */
 
