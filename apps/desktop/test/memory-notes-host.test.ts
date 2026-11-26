@@ -1,4 +1,5 @@
 import type { MemoryNoteEvent, TranscriptEvent } from '../src/shared/conversation-events'
+import { pollUntil } from './helpers/test-timing'
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -68,14 +69,8 @@ class RecordingSink extends WindowSink {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 4_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 4000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 describe('318 · the host says what appeared while the turn ran', () => {
   let userData: string

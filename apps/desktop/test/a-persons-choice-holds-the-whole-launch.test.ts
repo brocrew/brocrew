@@ -1,4 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
+import { pollUntil } from './helpers/test-timing'
 import { MODEL_CHOICE_RAILS } from '../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
@@ -84,13 +85,8 @@ class Window implements RuntimeEventSink {
   sendLiveness(): void {}
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
 const levels = (...ids: string[]): { id: string; label: string }[] =>
   ids.map((id) => ({ id, label: id }))
