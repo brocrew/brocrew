@@ -448,6 +448,33 @@ class WindowReadCache {
     }
   }
 
+  /**
+   * One read at the writer stamp it starts at, and `unmoved`: whether the writer is still there,
+   * after any commit the caller made is heard. `undefined` when the writer cannot be sampled, there
+   * is no reader, the host has closed, or the read was refused.
+   */
+  async readAtStamp(
+    query: WindowReadQuery,
+  ): Promise<{ readonly result: WindowReadResult; unmoved(): boolean } | undefined> {
+    const before = this.sample(query)
+    const reader = this.host.windowReader()
+    if (before === null || reader === undefined || this.host.closed()) return undefined
+    let result: WindowReadResult
+    try {
+      result = await reader.read(query)
+    } catch (error) {
+      if (error instanceof WindowReadUnavailable) return undefined
+      throw error
+    }
+    return {
+      result,
+      unmoved: () => {
+        this.host.checkCommitted()
+        return sameWindowWriter(before, this.sample(query))
+      },
+    }
+  }
+
   /** Forgets every kept answer and the fold token; reads in flight are left to settle. */
   forgetKept(): void {
     this.windowRoutesKept = undefined
