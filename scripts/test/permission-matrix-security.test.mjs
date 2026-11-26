@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -20,16 +20,36 @@ const smoke = liveScriptSource('ui-live-smoke.mjs')
  */
 const fixtureBlock = readFileSync(join(here, 'fixtures/security-block-704.txt'), 'utf8')
 const matrixCompleteAnchor = "await cdp.screenshot('480-permission-matrix-complete')"
-const matrixComplete = smoke.indexOf(matrixCompleteAnchor)
-const matrixStepStart = smoke.lastIndexOf(
-  'await step(PERMISSION_MATRIX_STEP, async () =>',
-  matrixComplete,
+const matrixStepStart = smoke.indexOf('await step(PERMISSION_MATRIX_STEP, async () =>')
+const matrixStepEnd = smoke.indexOf('\n    if (permissionMatrixRunTimer)', matrixStepStart)
+/**
+ * Step 82's body is its own modules, read in the order `step82` calls them, so an order asserted
+ * below is the order they run in. A part is found by the module that declares its function.
+ */
+const STEP_82_DIR = join(here, '../ui-live-smoke')
+const stepModule = (file) => readFileSync(join(STEP_82_DIR, file), 'utf8')
+const step82Files = readdirSync(STEP_82_DIR).filter((file) => /^step-82(-.+)?\.mjs$/.test(file))
+const declaring = (name) =>
+  step82Files.find((file) =>
+    new RegExp(`^(export )?(async )?function ${name}\\(`, 'm').test(stepModule(file)),
+  )
+const orchestrator = stepModule('step-82.mjs')
+const orchestratorStart = orchestrator.indexOf('export async function step82(')
+const orchestratorBody =
+  orchestratorStart < 0
+    ? ''
+    : orchestrator.slice(orchestratorStart, orchestrator.indexOf('\n}\n', orchestratorStart))
+const matrixCalls = [...orchestratorBody.matchAll(/(await )?\b(\w+)\(made\)/g)].map(
+  ([, awaited, name]) => ({ name, awaited: awaited !== undefined, file: declaring(name) }),
 )
-const matrixStepEnd = smoke.indexOf('\n    if (permissionMatrixRunTimer)', matrixComplete)
 const matrixStep =
   matrixStepStart >= 0 && matrixStepEnd > matrixStepStart
-    ? smoke.slice(matrixStepStart, matrixStepEnd)
+    ? [
+        smoke.slice(matrixStepStart, matrixStepEnd),
+        ...matrixCalls.map((call) => stepModule(call.file)),
+      ].join('\n')
     : ''
+const matrixComplete = matrixStep.indexOf(matrixCompleteAnchor)
 const giveControllerStart = matrixStep.indexOf('const giveChild = async')
 const giveControllerEnd = matrixStep.indexOf('const waitForIntendedRequest = async')
 const giveController = matrixStep.slice(giveControllerStart, giveControllerEnd)
@@ -52,7 +72,19 @@ const expectOrdered = (...positions) => {
 
 describe('480 permission-matrix source boundaries', () => {
   it('⛔ scopes every source assertion to step 82, not an earlier stopped loop', () => {
-    expectOrdered(matrixStepStart, matrixComplete, matrixStepEnd)
+    expectOrdered(matrixStepStart, matrixStepEnd)
+    expect(smoke.slice(matrixStepStart, matrixStepEnd)).toContain('step82({')
+    // Every step-82 module is a part `step82` calls, and the run is the call it returns.
+    expect(matrixCalls.map((call) => call.file).toSorted()).toEqual(step82Files.toSorted())
+    expect(orchestratorBody).toMatch(/\n {2}return \w+\(made\)$/)
+    // A part that waits on the page is waited for before the next part runs.
+    for (const call of matrixCalls.slice(0, -1)) {
+      const isAsync = new RegExp(`^(export )?async function ${call.name}\\(`, 'm').test(
+        stepModule(call.file),
+      )
+      expect(call.awaited, `${call.name} is ${isAsync ? '' : 'not '}async`).toBe(isAsync)
+    }
+    expect(matrixComplete).toBeGreaterThan(-1)
     expectOrdered(giveControllerStart, giveControllerEnd)
     expectOrdered(queueBoundaryStart, queueBoundaryEnd)
     expectOrdered(recoveryStart, recoveryEnd)
@@ -254,10 +286,10 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).not.toMatch(/\+\s*(?:PERMISSION_MATRIX_)?SECURITY_BLOCK/)
     expect(matrixStep).not.toContain('${SECURITY_BLOCK}')
     expect(matrixStep).not.toContain('U+0060')
-    expect(matrixStep).toMatch(/const workPrompt = [\s\S]*?\n {12}return instruction\n {10}\}/)
+    expect(matrixStep).toMatch(/const workPrompt = [\s\S]*?\n {4}return instruction\n {2}\}/)
     // The carrier: both live identities, after their handshakes, before the first give.
     const carrier = matrixStep.indexOf(
-      "const carrier = await carrySecurityBlock(\n            cdp,\n            [matrixController, 'project-manager'],\n            SECURITY_BLOCK,\n          )",
+      "const carrier = await carrySecurityBlock(\n    cdp,\n    [matrixController, 'project-manager'],\n    SECURITY_BLOCK,\n  )",
     )
     expectOrdered(
       matrixStep.indexOf('the 495 project-manager profile handshake could not be created'),
@@ -285,10 +317,10 @@ describe('480 §6 security propagation', () => {
     // gave.
     expect(giveController).toContain('text: childWork,')
     expect(giveController).toContain("attribution: 'app_authored'")
-    expect(giveController).toContain('relayedFrom: parentSessionId')
+    expect(giveController).toContain('relayedFrom: state.parentSessionId')
     expect(giveController).toContain('piece: settled.piece.piece,')
     expect(giveController).toContain('!isDeepStrictEqual(settled.brief, exactReceived)')
-    expect(giveController).toContain('settled.piece.givenBy !== parentSessionId')
+    expect(giveController).toContain('settled.piece.givenBy !== state.parentSessionId')
     expect(matrixStep).toContain('const pieces = piecesIn(child.sessionId)')
   })
 
@@ -438,7 +470,7 @@ describe('480 §6 security propagation', () => {
     const parentClose = recovery.indexOf('await closeOwned(failedParent')
     const forgetParent = recovery.indexOf('parentSessionId = null')
     const registeredChildClose = recovery.indexOf(
-      'await closeAfterFailedRow(\n                activeCaseChild.sessionId',
+      'await closeAfterFailedRow(\n        state.activeCaseChild.sessionId',
     )
     const quiescence = recovery.indexOf('let quietPasses = 0')
     const childScan = recovery.indexOf('const children = childrenOf(failedParent)')
@@ -483,7 +515,7 @@ describe('480 §6 security propagation', () => {
     const fatalStop = matrixLoop.indexOf('stopPermissionMatrixRun()', fatalCheck)
     const fatalThrow = matrixLoop.indexOf('throw fatalPageStall ?? error', fatalCheck)
     const progress = matrixLoop.indexOf(
-      'const progress = activeCaseChild === null ? null : { ...activeCaseChild }',
+      'const progress = state.activeCaseChild === null ? null : { ...state.activeCaseChild }',
     )
     const unknownChildStop = matrixLoop.indexOf('parentSessionId === null ||', progress)
     const phaseGate = matrixLoop.indexOf("typeof progress.phase !== 'string'", unknownChildStop)
@@ -544,7 +576,7 @@ describe('480 §6 security propagation', () => {
       3,
     )
     expect(unitBody.match(/keep\(failure, true\)/g)).toHaveLength(3)
-    expect(unitBody).toContain('result.clock = clockNow()\n              keep(result, false)')
+    expect(unitBody).toContain('result.clock = clockNow()\n      keep(result, false)')
     // And a C20 unit, which runs inside a Codex row, carries its own.
     expect(matrixStep).toContain('criterion20.clock = {')
   })
@@ -580,9 +612,9 @@ describe('480 §6 security propagation', () => {
     expect(queueBoundary).toContain('went: durable.request.went,')
     expect(queueBoundary).not.toContain('durable.request.because')
     expect(queueBoundary).toContain(
-      "went: {\n                  is: 'the-person-the-channel-left-it-with',\n" +
-        "                  to: 'a-person',\n                  because: 'a-permission-decision',\n" +
-        '                },',
+      "went: {\n          is: 'the-person-the-channel-left-it-with',\n" +
+        "          to: 'a-person',\n          because: 'a-permission-decision',\n" +
+        '        },',
     )
   })
 

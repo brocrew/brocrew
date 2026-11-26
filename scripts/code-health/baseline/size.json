@@ -118,6 +118,5 @@
   "scripts/lib/upgrade-path.mjs": 1217,
   "scripts/packaged-smoke.mjs": 1406,
   "scripts/resume-live-smoke.mjs": 1603,
-  "scripts/test/owned-process.test.mjs": 1216,
-  "scripts/ui-live-smoke.mjs": 4092
+  "scripts/test/owned-process.test.mjs": 1216
 }
