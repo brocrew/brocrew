@@ -75,7 +75,7 @@ describe('every Electron launcher under scripts/', () => {
     for (const known of [
       'window-opens-check.mjs',
       'app-closes-check.mjs',
-      'ui-live-smoke.mjs',
+      'ui-live-smoke/app-launch.mjs',
       'resume-live-smoke.mjs',
       'packaged-smoke.mjs',
       'windows-packaged-check.mjs',
@@ -104,7 +104,7 @@ describe('every Electron launcher under scripts/', () => {
     for (const name of [
       'window-opens-check.mjs',
       'app-closes-check.mjs',
-      'ui-live-smoke.mjs',
+      'ui-live-smoke/app-launch.mjs',
       'resume-live-smoke.mjs',
       'packaged-smoke.mjs',
     ]) {

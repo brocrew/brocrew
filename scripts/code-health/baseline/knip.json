@@ -19,7 +19,7 @@
   "binaries|scripts/packaged-smoke.mjs|du",
   "binaries|scripts/resume-live-smoke.mjs|sqlite3",
   "binaries|scripts/ui-live-smoke.mjs|caffeinate",
-  "binaries|scripts/ui-live-smoke.mjs|sqlite3",
+  "binaries|scripts/ui-live-smoke/provider-records.mjs|sqlite3",
   "devDependencies|apps/desktop/package.json|@vitest/browser",
   "exports|apps/desktop/drizzle.config.ts|default",
   "exports|apps/desktop/look/fixtures/workspaces.ts|UPDATES",

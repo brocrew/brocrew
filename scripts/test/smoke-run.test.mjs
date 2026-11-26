@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 
 import {
   GATE_SOCKET,
@@ -208,7 +209,7 @@ describe('242 · the gate socket has to FIT, and the root is what decides', () =
    */
   it('🔴 all three live smokes take the short root AND witness the gate', () => {
     for (const name of ['ui-live-smoke.mjs', 'resume-live-smoke.mjs', 'packaged-smoke.mjs']) {
-      const source = readFileSync(join(import.meta.dirname, '..', name), 'utf8')
+      const source = liveScriptSource(name)
       expect(source, `${name} builds its evidence root itself`).toContain('smokeTmpRoot(')
       expect(source, `${name} still roots its evidence in os.tmpdir()`).not.toMatch(
         /evidenceRoot: join\(tmpdir\(\)/,
@@ -225,7 +226,7 @@ describe('242 · the gate socket has to FIT, and the root is what decides', () =
    * stderr into `output` but nothing reads it.
    */
   describe("the app's output has somewhere to land (345)", () => {
-    const smoke = (name) => readFileSync(join(import.meta.dirname, '..', name), 'utf8')
+    const smoke = (name) => liveScriptSource(name)
 
     /**
      * Windowed on the app's own spawn, not on the file: both smokes spawn other things with output

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 import {
   captureProcessIdentity,
   createOwnedProcessLifecycle,
@@ -1115,7 +1116,7 @@ describe('ownership-scoped teardown', () => {
       expect(signals).toEqual([[app.pid, 'SIGINT']])
 
       // The smoke aims its second signal there: one to the launch's group, then one to the app.
-      const smoke = readFileSync(join(HERE, '../ui-live-smoke.mjs'), 'utf8')
+      const smoke = liveScriptSource('ui-live-smoke.mjs')
       expect(smoke).toMatch(
         /own\.signal\('SIGINT'\)\s+await sleep\(50\)\s+own\.signalApp\('SIGINT'\)/,
       )
@@ -1152,11 +1153,11 @@ describe('ownership-scoped teardown', () => {
   })
 
   it('wires launchApp through saved identities, including the spawn-only contender path', () => {
-    const source = readFileSync(join(HERE, '../ui-live-smoke.mjs'), 'utf8')
+    const source = liveScriptSource('ui-live-smoke.mjs')
     const supervisor = readFileSync(join(HERE, '../lib/owned-launcher.mjs'), 'utf8')
     const launch = source.slice(
       source.indexOf('async function launchApp('),
-      source.indexOf('/**\n * ⛔ **`fetch` with a deadline**'),
+      source.indexOf('\n}\n', source.indexOf('async function launchApp(')),
     )
 
     expect(launch).toContain('createOwnedProcessLifecycle({')

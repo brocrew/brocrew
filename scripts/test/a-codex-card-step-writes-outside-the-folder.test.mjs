@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 
 /**
  * `ask` on Codex is the Codex CLI's default preset (`workspace-write` + `on-request`), so a write
@@ -28,7 +29,7 @@ function uiStep(source, title) {
 }
 
 describe('738 · a Codex card step writes OUTSIDE the folder (R96)', () => {
-  const ui = read('scripts/ui-live-smoke.mjs')
+  const ui = liveScriptSource('ui-live-smoke.mjs')
 
   it('⚑ the UI smoke’s helper refuses a folder `ask` writes unasked, by the shared census of it', () => {
     const at = ui.indexOf('function outsideWhatAskWrites(cwd, name) {')
@@ -36,7 +37,7 @@ describe('738 · a Codex card step writes OUTSIDE the folder (R96)', () => {
     const body = ui.slice(at, ui.indexOf('\n}\n', at))
     expect(body).toContain('const unasked = writableUnasked(dir, cwd)')
     expect(body).toMatch(/if \(unasked !== null\) \{\s*throw new Error\(/)
-    expect(ui).toContain("import { writableUnasked } from './lib/unasked-roots.mjs'")
+    expect(ui).toContain("import { writableUnasked } from '../lib/unasked-roots.mjs'")
   })
 
   it('⛔ step 18 — both writes outside, or its “no card on the next turn” holds under either mode', () => {

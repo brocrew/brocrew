@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 import {
   electronArgumentOverridesSmokeOwnership,
   matrixPageIsVisible,
@@ -10,7 +11,7 @@ import {
 } from '../lib/permission-matrix-security.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const smoke = readFileSync(join(here, '../ui-live-smoke.mjs'), 'utf8')
+const smoke = liveScriptSource('ui-live-smoke.mjs')
 /**
  * Where this fixture came from: copied by a program, never typed, out of the runtime-dev
  * prompt's standing rules, from the `## 6` heading to the end of section 6.1, trailing
@@ -552,7 +553,7 @@ describe('480 §6 security propagation', () => {
     const deadlineStart = smoke.indexOf('const reportPermissionMatrixDeadline = (error) => {')
     // Comments stripped: the reporter's own note quotes the call it replaced.
     const deadline = smoke
-      .slice(deadlineStart, smoke.indexOf('\n  }\n', deadlineStart))
+      .slice(deadlineStart, smoke.indexOf('\n}\n', deadlineStart))
       .replace(/^\s*\/\/.*$/gm, '')
     expect(deadline).toContain(
       "process.exit(finishSelectedRun('the selected run hit its deadline'))",

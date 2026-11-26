@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 import {
   FRONT_DOOR_CANNOT_ASK,
   PLACEABLE,
@@ -213,7 +214,7 @@ describe('427 · every live script evaluates page code inside an ASYNC wrapper',
   const LIVE = ['ui-live-smoke.mjs', 'resume-live-smoke.mjs', 'packaged-smoke.mjs']
 
   it.each(LIVE)('%s wraps its page expression in an async IIFE', (name) => {
-    const source = readFileSync(join(SCRIPTS, name), 'utf8')
+    const source = liveScriptSource(name)
     // Both spellings: two files inline the wrapper at the `Runtime.evaluate` call site and
     // `ui-live-smoke.mjs` builds it in `withPageDeadline`. A check that knew only one would report
     // the wrong file as the offender.

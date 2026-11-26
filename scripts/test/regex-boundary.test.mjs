@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { liveScriptSource } from './live-script-source.mjs'
 import {
   BACKSLASH_IS_REAL,
   regexBoundaryViolations,
@@ -28,7 +27,7 @@ const read = new Map()
  */
 const script = (name) => {
   if (!read.has(name)) {
-    read.set(name, readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8'))
+    read.set(name, liveScriptSource(name))
   }
   return read.get(name)
 }

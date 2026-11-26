@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
 // Derived, never listed: every smoke script whose text names the bridge. A new smoke joins the
 // census by existing; one that stops naming the bridge leaves it by not.
-const files = ['scripts', 'scripts/lib']
+const files = ['scripts', 'scripts/ui-live-smoke', 'scripts/lib']
   .flatMap((directory) =>
     readdirSync(join(root, directory))
       .filter((name) => name.endsWith('.mjs'))
