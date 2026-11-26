@@ -1,4 +1,5 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
@@ -35,10 +36,7 @@ const VIEW: ConversationRowView = {
 const words = (element: Element | null): string =>
   (element?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-async function settle(): Promise<void> {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 beforeEach(() => {
   window.api = { runtime: { providerCatalogue: async () => SUPPLIED } } as never

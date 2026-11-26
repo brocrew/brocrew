@@ -9,15 +9,13 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { giverStallNotices, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-import { RecordingSink, settleFixtureTurns, fixtureTurnCounts } from './lib/host-fixture'
-import { waitFor } from './helpers/test-timing'
+import { RecordingSink, fixtureTurnCounts } from './lib/host-fixture'
+import { settle, waitFor } from './helpers/test-timing'
 
 /** BroBot's child, as every door names her by the piece she owns. */
 const ADA = 'Ada (the owner of W1.1 · Build the pages)'
 /** A delay no other timer in the host uses, and no test waits out: nothing is stopped for idling. */
 const IDLE = 7_654_321
-
-const settle = () => settleFixtureTurns(2, 30)
 
 describe('an answered turn preserves work without inventing a person request', () => {
   let root: string

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import type { Provider } from '../../src/shared/runtime-ipc'
@@ -25,12 +26,8 @@ const list = (provider: Provider): ModelList => ({
   startsOn: null,
   lastPicked: null,
 })
-const settle = async () => {
-  for (let index = 0; index < 5; index++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 afterEach(() => {
   unmountAll()
   Reflect.deleteProperty(window, 'api')

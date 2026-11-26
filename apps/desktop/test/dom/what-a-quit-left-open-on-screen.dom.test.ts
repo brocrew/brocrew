@@ -1,4 +1,5 @@
 import { routedProviderQuestion } from '../helpers/queue-fixtures'
+import { settleTicks } from '../helpers/test-timing'
 import type {
   LedgerWalk,
   LedgerWalkKind,
@@ -98,12 +99,7 @@ const PANE_H = 808
 
 const NOW = Date.now()
 const words = (el: Element | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 3; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 0 })
 const ink = (el: Element): Rgba => {
   const colour = parseColor(getComputedStyle(el).color)
   expect(colour, `${el.tagName} resolved no colour`).not.toBeNull()

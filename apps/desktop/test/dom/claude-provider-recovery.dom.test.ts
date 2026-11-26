@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.vue'
@@ -98,12 +99,8 @@ function fixture(initial: AuthState = READY) {
   }
 }
 
-async function settle() {
-  for (let index = 0; index < 5; index++) {
-    await nextTick()
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
+const settle = (): Promise<void> =>
+  settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 async function screen() {
   await page.viewport(1280, 1000)
   const m = mount(

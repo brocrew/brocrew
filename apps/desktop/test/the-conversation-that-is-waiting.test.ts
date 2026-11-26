@@ -1,4 +1,5 @@
 import { waitFor } from './lib/f093-host'
+import { deferredRelease as deferred } from './helpers/test-timing'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -71,15 +72,6 @@ import { callOn } from './helpers/call-tool'
  */
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-/** A promise somebody else resolves — `421`'s helper, the shape `575` reuses. */
-function deferred(): { promise: Promise<void>; release: () => void } {
-  let release = (): void => {}
-  const promise = new Promise<void>((resolve) => {
-    release = () => resolve()
-  })
-  return { promise, release }
-}
 
 /**
  * ⚑ **`421`'s proxy, and it is the ONLY way to stand inside the `closing` window** — `575` says so

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { settleTicks } from '../helpers/test-timing'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import CanonicalDocumentOverlay from '../../src/renderer/src/components/CanonicalDocumentOverlay.vue'
@@ -28,10 +29,7 @@ function press(key: 'Escape' | 'Tab', shiftKey = false): void {
   window.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }))
 }
 
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 const hosts = (): HTMLElement[] => [
   ...document.querySelectorAll<HTMLElement>('[data-cy="overlay-host"]'),

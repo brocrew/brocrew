@@ -1,6 +1,7 @@
 import { hostsOverAScratchDatabase, providerConfigOf } from './lib/hosts-over-a-scratch-database'
 import { RecordingSink } from './lib/host-fixture'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { deferred } from './helpers/test-timing'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -30,14 +31,6 @@ import type { UserHomeSession } from '../src/main/adopt/user-homes'
  * `createAppLifetime`: "the connection closed after the import finished" is not a property a fake
  * store can hold an opinion about.
  */
-
-function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
 
 async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
   const deadline = Date.now() + timeoutMs

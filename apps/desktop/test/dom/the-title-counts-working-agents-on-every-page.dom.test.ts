@@ -1,4 +1,5 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { settleTicks } from '../helpers/test-timing'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
@@ -96,10 +97,7 @@ function castTheRows(rows: readonly ResumableSessionInfo[]): void {
 const expected = '8 agents · 3 working'
 const split = 'Claude 5 (2 working)\nCodex 3 (1 working)'
 const text = (m: Mounted) => (m.q('app-usage').textContent ?? '').trim()
-async function settle() {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 function deferred<T>() {
   let resolve!: (answer: T) => void
   const promise = new Promise<T>((done) => {

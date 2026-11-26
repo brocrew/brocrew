@@ -1,5 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
-import { pollUntil } from './helpers/test-timing'
+import { deferred, pollUntil } from './helpers/test-timing'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,14 +24,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
  * against a host that had stopped being able to open anything at all, which is the vacuity 102
  * asked for by name.
  */
-
-function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
 
 const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
   pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
