@@ -1,4 +1,5 @@
 import { registerQuestionScrollCases } from './question-scroll-cases'
+import { settleTicks } from '../helpers/test-timing'
 import { memoryStorage } from './memory-storage'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import type {
@@ -79,10 +80,7 @@ import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixture
 /** A text with its runs of whitespace folded. */
 const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-const settle = async (): Promise<void> => {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 
 /** One animation frame, which is when a scroll event the engine queued is delivered. */
 const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()))

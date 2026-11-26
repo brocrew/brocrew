@@ -1,4 +1,5 @@
 import { defineComponent, h, nextTick, provide } from 'vue'
+import { settleTicks } from '../helpers/test-timing'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { createDesktopProviderApi } from '../../src/renderer/src/client-provider/desktop'
 import type { WorkspacesClient } from '../../src/shared/workspaces'
@@ -112,12 +113,7 @@ afterEach(() => {
   delete api().api
 })
 
-const settle = async () => {
-  for (let i = 0; i < 3; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 3, timerMs: 0 })
 
 const text = (element: Element | null): string =>
   element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
