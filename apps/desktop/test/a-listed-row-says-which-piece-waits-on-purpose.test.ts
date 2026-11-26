@@ -38,8 +38,6 @@ import { settle } from './helpers/test-timing'
  * double is the provider.
  */
 
-/** Long enough for every pump and every flush a row arms to have run. */
-
 describe('a listed row says which piece its conversation waits on on purpose', () => {
   let userData: string
   let root: string
