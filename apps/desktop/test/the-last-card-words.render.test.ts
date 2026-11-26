@@ -438,8 +438,7 @@ describe('§4 · `739` F-8 — the wholesale warning says *for this conversation
     const html = await card(cardItem(marked))
     // ⛔ What `main` draws: *Nothing here allows it for the rest of this session: …*.
     expect(textsOf(html, 'permission-grant-withheld')).toEqual([
-      'Nothing here allows it for the rest of this conversation: the provider marked this request ' +
-        'as one where a standing permission would allow more than this one action.',
+      'Only one-time approval is available.',
     ])
   })
 

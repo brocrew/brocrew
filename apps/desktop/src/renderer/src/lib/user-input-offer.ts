@@ -602,7 +602,7 @@ const PERMISSION_EFFECTS: Readonly<Record<PermissionDecision['outcome'], string>
  * moving, which `claude-runtime.ts`'s `respondUserInput` settles the moment the answer is taken.
  */
 const CONSENT_EFFECTS: Readonly<Record<ConsentAsked, string>> = {
-  'access-for-this-turn': 'the access this card asks for is granted, for this turn and no longer',
+  'access-for-this-turn': 'Allowed for this turn only',
   // ⚑ **728 · R93** — *"this app holds back the tools that change things"* went with the floor it
   // described: planning is the provider's own mode now. ⛔ Only what happens the instant the answer is
   // sent (430) — the mode moves; what the agent does in it is its own next step.

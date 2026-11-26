@@ -218,7 +218,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     {
       what: 'a card waiting on the person',
       record: () => conversation([permission('req_1')]),
-      says: 'waiting on you',
+      says: 'Answer the request first',
     },
     {
       what: 'closing',
@@ -251,7 +251,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     const { m } = await theContextPopup(conversation([]), null)
     await nextTick()
     expect(button(m).disabled).toBe(true)
-    expect(why(m)).toMatch(/^Not offered\. Not declared/)
+    expect(why(m)).toMatch(/^Not offered\. Compaction availability unknown/)
   })
 
   it('⚠️ an offer withdrawn UNDER an open question shuts it — an answer to a stale question sends nothing', async () => {

@@ -139,9 +139,7 @@ describe('602 · what the screen says about a question with no card', () => {
     // this window holds (D-046) it says where they are.
     const said = m.q('question-not-here')
     expect(visible(said)).toBe(true)
-    expect(said.innerText).toContain(
-      'BroCrew couldn’t find the question’s words. Open the asking conversation to read them.',
-    )
+    expect(said.innerText).toContain('Question text missing. Open the conversation to read it.')
     // ⛔ **Nowhere on this card** — not on the row, not above it (UI-009 took that line out), not on
     // a button.
     const queue = m.q('persons-queue')

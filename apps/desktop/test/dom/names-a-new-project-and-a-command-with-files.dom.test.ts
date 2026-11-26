@@ -169,13 +169,13 @@ describe('§1 · R41 (`712` F-4) — the identity a person reads is NAMED', () =
 
   it('🔴 the Info tab: *agent: Ada* beside the home’s variable — the home path keeps the folder’s spelling', async () => {
     const m = await pane(ROSTER, { drawerOpen: true, drawerTab: 'info' })
-    expect(words(m.q('session-profile'))).toBe('agent: Ada · CLAUDE_CONFIG_DIR')
+    expect(words(m.q('session-profile'))).toBe('Agent: Ada · CLAUDE_CONFIG_DIR')
     expect(words(m.q('session-home'))).toBe(META.config.home)
   })
 
   it('⚑ THE CONTROL — no roster yet: both read the slug, which is `agentName`’s own answer', async () => {
     const m = await pane(null, { drawerOpen: true, drawerTab: 'info' })
-    expect(words(m.q('session-profile'))).toBe('agent: developer · CLAUDE_CONFIG_DIR')
+    expect(words(m.q('session-profile'))).toBe('Agent: developer · CLAUDE_CONFIG_DIR')
     const open = await pane(null, { drawerOpen: true, drawerTab: 'open' })
     expect(named(open)).toBe('developer')
   })

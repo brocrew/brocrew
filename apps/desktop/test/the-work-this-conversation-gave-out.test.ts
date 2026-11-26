@@ -604,7 +604,7 @@ describe('508 · the work this conversation gave out', () => {
       const refused = view([], { answered: false })
       expect(refused?.empty).toBeNull()
       expect(refused?.doubt).toBe('the-read-did-not-answer')
-      expect(WORK_DOUBT_WORDS[refused!.doubt!]).toContain('did not answer just now')
+      expect(WORK_DOUBT_WORDS[refused!.doubt!]).toContain("Couldn't refresh")
     })
 
     it('⚠️ a refusal outranks an unspellable word, because it is a fact about THIS read', () => {

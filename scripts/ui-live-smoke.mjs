@@ -3431,7 +3431,9 @@ async function main() {
             // Recent activity reads the ledger. What IS checkable on a fresh install is that the
             // page is in exactly one of its two honest states: it has not read yet, or it has and
             // says what it found.
-            notRead: Boolean(el('[data-cy=activity-not-read]')),
+            notRead: Boolean(
+              el('[data-cy=activity-not-read]') || el('[data-cy=recent-activity] [data-cy=loading-cards]'),
+            ),
             read: Boolean(
               el('[data-cy=activity-empty]') ||
                 el('[data-cy=activity-list]') ||
@@ -15222,7 +15224,7 @@ async function main() {
         return row ? (row.displayName ?? row.slug) : null`)
       if (called === null)
         throw new Error(`no identity row for "${profile}" after its first launch`)
-      if (!said.profile.startsWith(`agent: ${called} · `)) {
+      if (!said.profile.startsWith(`Agent: ${called} · `)) {
         throw new Error(
           `the drawer says "${said.profile}" for a conversation started on "${profile}" ` +
             `(named "${called}") — the launcher chose one agent and the session is describing another`,
@@ -19785,7 +19787,7 @@ async function main() {
             }
             if (rule.kind === 'mode') {
               return rule.mode === 'acceptEdits'
-                ? 'every file edit in the folders it works in, without asking (accept edits)'
+                ? 'edits in its working folders, without asking'
                 : rule.mode === 'bypassPermissions'
                   ? 'every action, without asking'
                   : `${rule.mode} mode`

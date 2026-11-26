@@ -31,7 +31,7 @@ export const DRAWER_TABS = [
     // provider puts in the prompt — and this hint went on describing the tab it was before. A
     // tooltip that misdescribes its tab costs somebody a search, and here it cost the one search
     // friction log F5 is about.
-    hint: 'Paths, the profile and its own folder, config, what this profile remembers, and the session ref',
+    hint: 'Folder, profile and memory',
   },
   {
     id: 'changes',

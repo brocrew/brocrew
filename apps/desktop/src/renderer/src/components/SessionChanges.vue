@@ -213,12 +213,12 @@ const banner = computed(() => {
   if (!row) return { text: '', level: 'quiet' as const }
   if (row.status === 'deleted')
     return {
-      text: 'This file was deleted. The diff below is the change that was recorded; there is nothing on disk to revert to.',
+      text: 'File deleted. Nothing to revert.',
       level: 'warn' as const,
     }
   if (isNetUnchanged(row))
     return {
-      text: 'Written and then reverted within this conversation — the net change is empty. Shown so a write you may care about is not silent.',
+      text: 'Changed, then reverted.',
       level: 'quiet' as const,
     }
   return { text: '', level: 'quiet' as const }
@@ -288,8 +288,7 @@ const bars = computed(() => {
 
     <!-- Rows the provider named beyond the cap. Stated, never silently truncated (092 §4). -->
     <p v-if="set.dropped" class="observed" data-cy="changes-dropped">
-      {{ set.dropped }} more file{{ set.dropped === 1 ? '' : 's' }} were reported than this pane
-      keeps rows for. They are not listed.
+      {{ set.dropped }} more {{ set.dropped === 1 ? 'file' : 'files' }} not listed.
     </p>
 
     <!-- ⛔ **Observations this conversation has stopped holding** (299 §2, from 297 finding 5).
@@ -298,9 +297,8 @@ const bars = computed(() => {
          log without a word, so the pane said "no file changes in this conversation" about a
          conversation that had demonstrably changed files. -->
     <p v-if="set.droppedReports" class="observed" data-cy="changes-released">
-      {{ set.droppedReports }} earlier report{{ set.droppedReports === 1 ? '' : 's' }} from this
-      conversation {{ set.droppedReports === 1 ? 'is' : 'are' }} no longer held — the files they
-      named are not in the list below.
+      {{ set.droppedReports }} earlier {{ set.droppedReports === 1 ? 'report' : 'reports' }}
+      unavailable; some changes may be missing.
     </p>
 
     <div v-if="blank" class="empty" data-cy="changes-empty">
@@ -309,10 +307,6 @@ const bars = computed(() => {
         {{
           scope === 'turn' ? 'No file changes in this turn' : 'No file changes in this conversation'
         }}
-      </p>
-      <p class="s">
-        When the agent edits, adds, or removes a file, it appears here — consolidated across the
-        whole conversation.
       </p>
     </div>
 
@@ -379,8 +373,7 @@ const bars = computed(() => {
           <span class="path"><span class="name">content not reported</span></span>
         </div>
         <p class="partial-note" data-cy="changes-under-disclosed-note">
-          {{ undisclosedLine }} without the provider naming the files. They arrive on the change
-          item, not on the approval. We will not invent a path or a count.
+          {{ undisclosedLine }}; file names not reported.
         </p>
       </div>
     </div>
@@ -519,21 +512,6 @@ const bars = computed(() => {
   color: var(--muted);
   font-size: var(--role-prose);
   font-weight: var(--fw-semibold);
-}
-
-/*
- * ⚠️ **541 · both halves of the empty state are `prose`, and the hierarchy is weight and colour.**
- * ⛔ The alternative — a heading one step above its own explanation — puts the sentence a person
- * came for BELOW the reading size to keep a gap that `--fw-semibold` and `--muted` already draw.
- * ⚑ `536` landed the same lesson one tab over: a surface quiet about the thing somebody came
- * looking for reads as *gone*, and this is the sentence a clean base shows on every first run.
- */
-.empty .s {
-  max-width: 250px;
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--role-prose);
-  line-height: 1.55;
 }
 
 .list {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import ProgressBar from './ProgressBar.vue'
+import LoadingCards from './LoadingCards.vue'
 import { loadPluginConfiguration } from '../lib/plugin-configuration-load'
 import { useClientApi } from '../client-provider/injection'
 import {
@@ -466,14 +467,7 @@ onUnmounted(() => {
         placeholder="Search plugins"
         data-cy="plugins-search"
     /></label>
-    <div
-      v-if="listState === null"
-      class="plugins-loading"
-      role="status"
-      data-cy="plugins-list-loading"
-    >
-      <p><span class="bb-spinner" aria-hidden="true"></span>Loading plugins…</p>
-    </div>
+    <LoadingCards v-if="listState === null" :count="3" data-cy="plugins-list-loading" />
     <p v-if="listMessage" role="status" class="plugin-error" data-cy="plugins-list-status">
       {{ listMessage }}
     </p>
@@ -935,20 +929,6 @@ button:disabled {
   border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--panel);
-}
-/* The Storage tab's loading line: a small spinner beside muted text. */
-.plugins-loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--type-small);
-}
-.plugins-loading p {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin: 0;
 }
 .plugin-error {
   margin: 0;

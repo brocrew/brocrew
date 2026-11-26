@@ -56,8 +56,7 @@ export const ANSWERED_IN_THE_OTHER_WINDOW =
  * waits for the window that takes it, and {@link TAKE_IT_OVER_TO_ANSWER_HERE} is the press beside
  * this line.
  */
-export const ANSWERED_ONCE_A_WINDOW_TAKES_IT =
-  'No window holds this conversation, so this is answered once one takes it.'
+export const ANSWERED_ONCE_A_WINDOW_TAKES_IT = 'Open the conversation to answer.'
 
 /**
  * **What a conversation another WINDOW holds says**, which is the one case *"already open in another

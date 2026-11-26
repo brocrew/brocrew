@@ -53,8 +53,8 @@ const ALWAYS_ONLY: PermissionOutcome[] = ['allow_always', 'deny', 'cancel']
 // was the next edit in the conversation's folder run unasked and one outside it asked, so it says
 // the edits in the folders it works in (review findings 1 and 13).
 const RM_SAID =
-  'for this conversation, its grant covers: Bash(rm -f zz736.txt); working in /tmp/y; every file ' +
-  'edit in the folders it works in, without asking (accept edits)'
+  'for this conversation, its grant covers: Bash(rm -f zz736.txt); working in /tmp/y; edits in ' +
+  'its working folders, without asking'
 
 function permissionEvent(
   availableDecisions: PermissionOutcome[],

@@ -355,34 +355,26 @@ describe('scheduled jobs open their full available prompt', () => {
     {
       reason: 'time-not-known' as const,
       short: 'Not started automatically: time unknown',
-      recovery:
-        'Ask the agent to cancel this job and schedule it again to restore automatic starts.',
-      explanation:
-        "The app cannot tell this job's run time, so it does not automatically start a stopped conversation for it.",
+      recovery: 'Start time unknown.',
+      explanation: 'Ask the agent to schedule it again.',
     },
     {
       reason: 'no-word-from-its-provider' as const,
       short: 'No longer started automatically: no update',
-      recovery:
-        'Automatic starts come back once its provider lists this job again, while the job is within its lifetime and the conversation is not archived.',
-      explanation:
-        'The app no longer starts the stopped conversation automatically for this job because its provider has not listed it since this app last started the conversation for it.',
+      recovery: "Automatic start awaits the provider's next job listing.",
+      explanation: "Automatic start unavailable; provider hasn't listed this job again.",
     },
     {
       reason: 'history-not-read-in-full' as const,
       short: 'Not started automatically: history incomplete',
-      recovery:
-        'Automatic starts come back once its provider lists this job again, while the job is within its lifetime and the conversation is not archived.',
-      explanation:
-        'The app could not read enough of this conversation’s scheduling history to plan automatic starts. It keeps the last known job listed without a known run time.',
+      recovery: "Automatic start awaits the provider's next job listing.",
+      explanation: 'Schedule history incomplete. Automatic start unavailable.',
     },
     {
       reason: 'no-word-since-a-reset' as const,
       short: 'Not started automatically: no update since reset',
-      recovery:
-        'Automatic starts come back once its provider lists this job again, while the job is within its lifetime and the conversation is not archived.',
-      explanation:
-        'The app does not start a stopped conversation automatically for this job because its provider has not listed it since the provider’s conversation was cleared or reset.',
+      recovery: "Automatic start awaits the provider's next job listing.",
+      explanation: 'Automatic start unavailable; job not reported since reset.',
     },
   ])(
     'the $reason fact marks only its listed job and explains the conversation-start policy',
@@ -416,8 +408,7 @@ describe('scheduled jobs open their full available prompt', () => {
       expect(m.q('schedule-not-started-marked').textContent).toBe('not started')
       expect(m.q('schedule-asks-marked').textContent).toBe(prompt)
       expect(m.q('schedule-asks-marked').title).toContain(explanation)
-      const actions =
-        'The job stays listed. A conversation that is open still runs its jobs. Writing to the conversation starts it.'
+      const actions = 'Job kept. Message the conversation to start it.'
       expect(m.q('schedule-open-marked').getAttribute('aria-label')).toBe(
         `Open scheduled job: ${when} · repeats. ${short}. ${prompt} ${actions} ${recovery} ${explanation}`,
       )
@@ -436,10 +427,12 @@ describe('scheduled jobs open their full available prompt', () => {
       expect(popup('scheduled-job-not-started').textContent).not.toMatch(/after \d+ starts/)
       if (reason === 'time-not-known') {
         expect(popup('scheduled-job-not-started').textContent).not.toContain(
-          'once its provider lists',
+          "provider's next job listing",
         )
       } else {
-        expect(popup('scheduled-job-not-started').textContent).not.toContain('cancel this job')
+        expect(popup('scheduled-job-not-started').textContent).not.toContain(
+          'Ask the agent to schedule it again',
+        )
       }
       expect(popup('scheduled-job-prompt').textContent).toBe(prompt)
       expect(popup('scheduled-job-expression').textContent).toBe('*/5 * * * *')
@@ -475,7 +468,7 @@ describe('scheduled jobs open their full available prompt', () => {
       'No longer started automatically: no update',
     )
     expect(popup('scheduled-job-not-started').textContent).toContain(
-      'since this app last started the conversation for it',
+      "provider hasn't listed this job again",
     )
     job.notStarted = 'no-word-since-a-reset'
     await settled()
@@ -484,12 +477,8 @@ describe('scheduled jobs open their full available prompt', () => {
       'Not started automatically: no update since reset',
     )
     expect(popup('overlay-host')).toBe(overlay)
-    expect(popup('scheduled-job-not-started').textContent).toContain(
-      'since the provider’s conversation was cleared or reset',
-    )
-    expect(popup('scheduled-job-not-started').textContent).toContain(
-      'once its provider lists this job again',
-    )
+    expect(popup('scheduled-job-not-started').textContent).toContain('job not reported since reset')
+    expect(popup('scheduled-job-not-started').textContent).toContain("provider's next job listing")
     job.notStarted = 'history-not-read-in-full'
     await settled()
     expect(m.q('schedule-not-started-retained').textContent).toBe('not started')
@@ -497,7 +486,7 @@ describe('scheduled jobs open their full available prompt', () => {
       'Not started automatically: history incomplete',
     )
     expect(popup('overlay-host')).toBe(overlay)
-    expect(popup('scheduled-job-not-started').textContent).toContain('without a known run time')
+    expect(popup('scheduled-job-not-started').textContent).toContain('Schedule history incomplete')
     delete job.notStarted
     await settled()
     expect(m.host.querySelector('[data-cy="schedule-not-started-retained"]')).toBeNull()
@@ -544,9 +533,11 @@ describe('scheduled jobs open their full available prompt', () => {
     expect(popup('overlay-host')).toBe(overlay)
     expect(popup('scheduled-job-prompt').textContent).toBe('New provider copy')
     expect(popup('scheduled-job-not-started').textContent).toContain(
-      'cancel this job and schedule it again',
+      'Ask the agent to schedule it again',
     )
-    expect(popup('scheduled-job-not-started').textContent).not.toContain('once its provider lists')
+    expect(popup('scheduled-job-not-started').textContent).not.toContain(
+      "provider's next job listing",
+    )
   })
 
   it('supplied empty, whitespace and control-only prompts are distinct from an absent field', async () => {
@@ -556,14 +547,14 @@ describe('scheduled jobs open their full available prompt', () => {
         prompt: '',
         shown: '',
         preview: 'Empty prompt',
-        annotation: 'The supplied prompt is empty.',
+        annotation: 'The prompt is empty.',
       },
       {
         id: 'spaces',
         prompt: '  \n\t',
         shown: '  \n\t',
         preview: 'Whitespace-only prompt',
-        annotation: 'The supplied prompt contains only whitespace.',
+        annotation: 'The prompt is empty.',
       },
       { id: 'cr', prompt: '\r', shown: '\\r', preview: '\\r', annotation: null },
       { id: 'separator', prompt: '\u2028', shown: '\\u2028', preview: '\\u2028', annotation: null },
@@ -604,7 +595,8 @@ describe('scheduled jobs open their full available prompt', () => {
     m.q('schedule-open-large').click()
     await settled()
     expect(popup('scheduled-job-prompt').textContent).toBe(prompt)
-    expect(popup('scheduled-job-long-copy').textContent).toContain('shown here in full')
+    // The whole prompt is shown, with no sentence explaining its length.
+    expect(document.querySelector('[data-cy="scheduled-job-long-copy"]')).toBeNull()
     popup('close-scheduled-job').click()
     await settled()
     m.unmount()

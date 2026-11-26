@@ -21,9 +21,7 @@ describe('634 · three sentences that described an older app', () => {
       // ending and stopping stopped reading a grant; *"It can go as far as"* is the clause that
       // still keeps the verbs from reading as a complete list. ⚑ **D-017 · *"and ending it"* went
       // with `end_agent`**: nothing ends a conversation, so the list is the two acts a caller has.
-      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain(
-        'It can go as far as sending messages here and stopping what this conversation is doing.',
-      )
+      expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('can message or stop this conversation')
       expect(ANOTHER_CALLER_MAY_REACH_IN).not.toMatch(/\bending it\b/)
     })
   })

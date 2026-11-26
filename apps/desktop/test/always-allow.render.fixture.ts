@@ -502,7 +502,7 @@ export const mcpKept = (file: string): string =>
  * request is still asked"* — false after this press, which keeps (and installs for this conversation)
  * the rule that covers the request. ⚑ A folder that adds nothing is left out, so only the edits are.
  */
-export const RM_ALSO = 'every file edit in the folders it works in, without asking (accept edits)'
+export const RM_ALSO = 'edits in its working folders, without asking'
 /** ⚑ One fact over — the same card, its folder ANOTHER one: that folder IS what the press adds. */
 export const RM_ELSEWHERE_GRANTS: Grants = {
   ...RM_GRANTS,

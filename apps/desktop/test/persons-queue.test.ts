@@ -1213,7 +1213,7 @@ describe('what a person needs to answer it', () => {
     expect(whatThisAnswerDoes({ kind: 'reject', label: 'Reject' })).toContain('declined')
     expect(
       whatThisAnswerDoes({ kind: 'approve', label: 'Approve', consent: 'access-for-this-turn' }),
-    ).toContain('granted')
+    ).toContain('for this turn only')
     expect(
       whatThisAnswerDoes({ kind: 'answer', label: 'Yes', questionId: 'q', option: 'Yes' }),
     ).toContain('“Yes”')

@@ -75,6 +75,7 @@ import SessionHeader from './SessionHeader.vue'
 import SignInPanel from './SignInPanel.vue'
 import LaunchRefusalBox from './LaunchRefusalBox.vue'
 import ModelPicker from './ModelPicker.vue'
+import LoadingCards from './LoadingCards.vue'
 import ConversationRow from './ConversationRow.vue'
 import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
 import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
@@ -932,9 +933,14 @@ watch(
         >
           <h2 :id="recentHeadingId" class="bb-heading">Pick up a conversation</h2>
 
-          <p v-if="props.recent == null" class="recent-empty bb-card" data-cy="recent-loading">
-            Reading recent conversations…
+          <p
+            v-if="props.recent == null && props.recentError"
+            class="recent-empty bb-card"
+            data-cy="recent-error"
+          >
+            Couldn't read recent conversations. Trying again…
           </p>
+          <LoadingCards v-else-if="props.recent == null" :count="3" data-cy="recent-loading" />
           <p
             v-else-if="recentConversations.length === 0"
             class="recent-empty bb-card"

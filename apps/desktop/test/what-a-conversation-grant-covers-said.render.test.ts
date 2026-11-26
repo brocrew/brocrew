@@ -53,7 +53,7 @@ const LINE_WITHOUT_RULE =
 
 const READ_SAID = 'reading from /elsewhere (Read(//elsewhere/**))'
 
-const EDITS_SAID = 'every file edit in the folders it works in, without asking (accept edits)'
+const EDITS_SAID = 'edits in its working folders, without asking'
 
 const LINE_WITH = (covers: string): string =>
   `the agent may do this, and for this conversation what the provider’s own rule for it covers: ${covers}`

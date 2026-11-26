@@ -864,7 +864,7 @@ export const HELD_ELSEWHERE =
 
 /** ⚑ `already-starting`'s sentence. */
 export const A_FIRST_MESSAGE_IS_STARTING_IT =
-  'Nothing was sent: the message before it has not gone in yet. Send it again in a moment.'
+  'Previous message pending. Nothing sent; try again shortly.'
 
 /**
  * The reasoning levels BOTH providers accept under the same names (024) — re-exported, not

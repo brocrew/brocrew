@@ -46,7 +46,7 @@ const magnitude = computed(() => {
     title="Context compacted"
     :at="props.item.at"
   >
-    Earlier turns were summarized to free space — the model no longer sees them verbatim.
+    Earlier messages summarized; original detail is no longer in context.
     <!-- Cited, not asserted: the provider and its own signal name, so a reader can tell WHERE this
          came from rather than taking our word that it happened. -->
     <b v-if="props.who">{{ props.who }}</b>

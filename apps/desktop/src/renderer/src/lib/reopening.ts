@@ -279,8 +279,8 @@ export const REOPEN_COSTS: readonly ReopenCost[] = [
  * second word for a gesture that already has one.
  */
 export const REOPENING_SAYS: Readonly<Record<'question' | 'turn' | 'free', string>> = {
-  question: 'It has a question waiting. Answer that first — reopening now would close it.',
-  turn: 'It is still working. Let the turn finish, or stop it, then reopen.',
+  question: 'Answer first; reopening would close this question.',
+  turn: 'Still working. Wait or stop before reopening.',
   // 🔴 **678 · *"or attached"*, and true of every row again** (R26). ⚠️ `672` gave the grant sheet a
   // second sentence — *"anything typed or attached in its message box is cleared"* — for every
   // conversation that was not the selected one, because that was what a reopen did. ⚑ It no longer

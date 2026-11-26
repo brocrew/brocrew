@@ -152,7 +152,7 @@ describe('§1 · the answers are on the row', () => {
     // ⚑ **UI-009** — the words are in the conversation this window found none of them in (D-046),
     // and *Open the conversation* is beside it.
     expect(m.q('question-not-here').innerText).toContain(
-      'BroCrew couldn’t find the question’s words. Open the asking conversation to read them.',
+      'Question text missing. Open the conversation to read it.',
     )
     expect(m.all(`persons-queue-go-${KEY}`)).toHaveLength(1)
   })

@@ -34,7 +34,7 @@ export const CLAUDE_CAPABILITIES: ProviderCapabilities = {
    */
   thinking: {
     state: 'available',
-    note: 'How much it thought — the provider redacts the reasoning itself, so the words are never sent.',
+    note: 'Reasoning hidden by the provider.',
   },
   /** The SDK's `Task` tool. */
   subAgents: { state: 'available' },

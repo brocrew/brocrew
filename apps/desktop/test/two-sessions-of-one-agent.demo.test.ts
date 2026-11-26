@@ -317,7 +317,7 @@ describe('two sessions of one agent', () => {
       const opened = await storeA.resume(child)
       expect(opened).toBeNull()
       expect(storeA.resumeError.value).toBe(
-        'No window holds this conversation, so nothing was done to it. Take it over by pressing its row, then send to it or answer it.',
+        'No window holds this conversation. Take it over by pressing its row.',
       )
 
       expect(host.unclaimedSessions().map((one) => one.sessionId)).toContain(child)

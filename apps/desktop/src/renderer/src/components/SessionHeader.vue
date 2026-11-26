@@ -464,7 +464,7 @@ const panelToggleName = computed(() =>
         class="ghost-button"
         type="button"
         :disabled="archiving"
-        title="Stop it and take it out of the lists. Everything is kept; All conversations brings it back."
+        title="Stop and archive; history stays in All conversations."
         data-cy="archive-conversation"
         @click="archiveIt"
       >

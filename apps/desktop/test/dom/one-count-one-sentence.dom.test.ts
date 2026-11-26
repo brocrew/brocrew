@@ -52,7 +52,7 @@ const said = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' '
 
 /** ⚑ The whole line, as a person reads it — the lead, then the sentence. */
 const LINE = (n: number): string =>
-  `This may not be accurate ${String(n)} ${n === 1 ? 'row' : 'rows'} of this app’s record could not be read, so a piece of work may be missing here, or its state may be wrong.`
+  `This may not be accurate ${String(n)} ${n === 1 ? 'entry' : 'entries'} unread; work may be missing or outdated.`
 
 const walk = <Row>(
   rows: readonly Row[],
@@ -104,7 +104,7 @@ describe('§1 · the forest — F-R18c', () => {
     const line = m.q('forest-rows-unread')
     expect(visible(line)).toBe(true)
     expect(said(line)).toBe(LINE(3))
-    expect(said(line)).toContain('or its state may be wrong')
+    expect(said(line)).toContain('work may be missing or outdated')
     // ⛔ the sentence it replaced — true of half the count
     expect(said(line)).not.toContain('may be absent')
   })
@@ -275,7 +275,7 @@ describe('§4 · the stalled band — F-R18b', () => {
     const m = await queue(STALLS(4))
     expect(visible(m.q('persons-queue'))).toBe(true)
     expect(said(m.q('persons-queue-stalled-short'))).toBe(
-      '4 rows of this app’s record could not be read, so a piece of work may be missing here, or its state may be wrong.',
+      '4 entries unread; work may be missing or outdated.',
     )
     // ⛔ and it is not the line for a look that did NOT answer — a different fact
     expect(m.host.querySelector('[data-cy="persons-queue-stalled-unread"]')).toBeNull()

@@ -417,6 +417,8 @@ defineExpose({
    * list. ⛔ `null` is *not read yet*, never *none*.
    */
   theOneList: computed(() => (looked.value ? listed.value : null)),
+  /** Why the list could not be read, or `null`: what tells a failed first read from one on its way. */
+  listError: computed(() => listError.value),
   /**
    * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
    * agent under the strip, so a card and its row here cannot say two things.

@@ -593,7 +593,7 @@ describe('529 §4 · things you press stayed within reach of the conversation', 
     expect(info.all('info-note-commander')).toHaveLength(0)
     info.q('info-why-commander').click()
     await nextTick()
-    expect(info.q('info-note-commander').textContent ?? '').toContain('cannot answer')
+    expect(info.q('info-note-commander').textContent ?? '').toContain('Only you approve')
     info.unmount()
 
     // ⚑ **D-017b · …and the commander row is NOT gated on whether anything runs it** — it was

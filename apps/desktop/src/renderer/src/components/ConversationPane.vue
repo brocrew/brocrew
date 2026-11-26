@@ -864,11 +864,7 @@ onUnmounted(() => {
          about the session, and reading it off a transcript scrolled back into history would report
          what was true then. That is the same split `SessionDrawer` makes between `state` and
          `shown`, applied to a registry rather than to items. -->
-    <OverlayHost
-      v-if="overlays.toolsOpen"
-      label="Inventory workbench"
-      @close="overlays.toolsFor = null"
-    >
+    <OverlayHost v-if="overlays.toolsOpen" label="Tools" @close="overlays.toolsFor = null">
       <SessionTools :tools="control.tools" @close="overlays.toolsFor = null" />
     </OverlayHost>
 

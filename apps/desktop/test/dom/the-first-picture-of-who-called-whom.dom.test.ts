@@ -462,7 +462,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
       }),
     })
     expect(m.all('cast-children-empty')).toHaveLength(0)
-    expect(m.q('cast-children-doubt').textContent).toContain('Nothing was read for this')
+    expect(m.q('cast-children-doubt').textContent).toContain('Conversation details unavailable')
     // ⚑ …and it is the LIST's doubt, not the read's: the round trip answered perfectly well.
     expect(m.all('cast-refusal')).toHaveLength(0)
     // ⚑ **And the parent's absence is withheld with it** — one read, one doubt.
@@ -510,7 +510,7 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     expect(given(m)).toHaveLength(1)
     expect(m.all('cast-taken-work')).toHaveLength(1)
     expect(m.all('cast-refusal')).toHaveLength(1)
-    expect(m.q('cast-refusal').textContent).toContain('did not answer just now')
+    expect(m.q('cast-refusal').textContent).toContain("Couldn't refresh")
     // ⛔ **And not once per list** — three lists, one sentence. ⚠️ **Only the CHILD list's doubt is
     // asserted now**: `cast-given-doubt` and `cast-taken-doubt` are hooks `631` deleted with the two
     // work sections, and an absence asserted over markup nothing renders is a rail nothing reaches.
@@ -549,13 +549,13 @@ describe('§2 · the three empties, and none of them is “0 spawned”', () => 
     // band draws NOTHING in this state — no strip, no task list, no empty sentence, no age — so the
     // line above was passing over a blank `<section>` rather than over a withheld claim.
     // ⚑ Reading the refusal's own words is what makes the absence above a measurement.
-    expect(m.q('cast-refusal').textContent).toContain('did not answer just now')
+    expect(m.q('cast-refusal').textContent).toContain("Couldn't refresh")
   })
 
   /** ⛔ **Nothing read at all** is not an empty band and not a spinner. */
   it('⛔ nothing read yet draws one line and no list treatment at all', async () => {
     const m = await show({ read: null })
-    expect(m.q('cast-not-read').textContent).toContain('Nothing has been read')
+    expect(m.q('cast-not-read').textContent).toContain('Conversation details unavailable')
     expect(m.all('cast-children-empty')).toHaveLength(0)
     expect(m.all('cast-children-doubt')).toHaveLength(0)
     expect(m.all('cast-root')).toHaveLength(0)

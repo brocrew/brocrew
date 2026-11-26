@@ -4,6 +4,7 @@ import { readableError } from '../lib/session-record'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import type { ProfileSkillMetadata } from '../../../shared/skills-window'
+import LoadingCards from './LoadingCards.vue'
 
 const props = defineProps<{ profileSlug: string; active: boolean; bridge?: RuntimeBridge }>()
 const client = useClientApi()
@@ -79,7 +80,7 @@ onBeforeUnmount(() => {
   <div class="profile-skills" data-cy="agent-skills">
     <h3>Skills</h3>
     <p class="muted">The skills this agent receives.</p>
-    <p v-if="loading" role="status">Reading…</p>
+    <LoadingCards v-if="loading" :count="2" />
     <p v-if="error" class="error" role="alert" data-cy="agent-skills-error">
       Couldn't load skills.
     </p>

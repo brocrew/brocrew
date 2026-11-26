@@ -241,11 +241,6 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
     what: 'what the tab says when there is nothing — the sentence a clean base reads',
   },
   {
-    selector: '[data-cy="changes-empty"] .s',
-    role: 'prose',
-    what: 'and what will put something here, so an empty tab does not read as a broken one',
-  },
-  {
     selector: '.st',
     role: 'value',
     what: 'the letter that IS the status — A/M/D/R/W, or ? for one we were not told',

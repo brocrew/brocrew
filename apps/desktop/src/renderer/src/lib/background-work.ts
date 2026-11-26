@@ -134,12 +134,11 @@ export const BACKGROUND_WORD: Record<BackgroundState, string> = {
  * it in.
  */
 export const BACKGROUND_SENTENCE: Record<BackgroundState, string> = {
-  running:
-    'the receipt said it started, not that it finished — the provider last said it is running',
-  unfinished: 'the conversation running it is gone, so nothing will ever report how it ended',
+  running: 'Last reported running',
+  unfinished: 'Outcome unknown; conversation no longer running',
   completed: 'it kept running after the receipt, and finished',
   failed: 'it kept running after the receipt, and failed',
-  stopped: 'it was stopped before it finished — by you, by the agent, or by its time limit',
+  stopped: 'stopped before it finished',
   unknown: 'it ended after the receipt, and the provider did not say how',
 }
 

@@ -54,7 +54,7 @@ it('labels each provider layer and reports when none belongs to the profile', as
   expect(
     m.all('provider-instruction').map((row) => row.querySelector('.path')?.textContent),
   ).toEqual([project.path, elsewhere.path])
-  expect(m.q('provider-instructions-absent').textContent).toContain("this profile's own")
+  expect(m.q('provider-instructions-absent').textContent).toContain('No files from this profile.')
   m.unmount()
 
   const withProfile = launch({
@@ -168,7 +168,7 @@ function profilePane(meta: Partial<CreatedSession>) {
 
 it('keeps the home, profile and disclosed files on the selected agent', async () => {
   const m = profilePane({ ...developerSession, instructions: onDeveloper })
-  expect(m.q('session-profile').textContent).toContain('agent: developer')
+  expect(m.q('session-profile').textContent).toContain('Agent: developer')
   expect(m.q('session-home').textContent).toBe(DEV_HOME)
   m.q('told-index').click()
   await nextTick()
@@ -187,5 +187,5 @@ it('keeps the home, profile and disclosed files on the selected agent', async ()
 it('names the default profile as BroBot in Info', () => {
   const m = profilePane({})
   expect(m.q('session-profile').textContent).toContain('BroBot')
-  expect(m.q('session-profile').textContent).not.toContain('agent: developer')
+  expect(m.q('session-profile').textContent).not.toContain('Agent: developer')
 })

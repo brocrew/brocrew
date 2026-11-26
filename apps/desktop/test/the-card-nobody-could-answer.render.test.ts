@@ -220,17 +220,17 @@ describe('§1 · the vocabulary, and what each member says', () => {
     // held the sentence to what it may not say.
     const unreadable = noPositiveSays('could-not-represent-the-answers')
     expect(unreadable).not.toMatch(/accept/i)
-    expect(unreadable).toMatch(/cannot put/)
+    expect(unreadable).toMatch(/options unavailable/)
     // ⚑ **And the control, one word over**: `none-was-offered` MAY say it, because there the app
     // read every element the provider enumerated and none of them was a way to allow.
-    expect(noPositiveSays('none-was-offered')).toMatch(/accept/i)
+    expect(noPositiveSays('none-was-offered')).toMatch(/option offered/i)
   })
 
   it('⚑ every one of them tells a person what they can still do', () => {
     // ⛔ **`106`, in the direction that matters here**: a card whose positives are withheld still
     // has two answers on it, and a sentence that only said what is missing would leave a person
     // looking for a way out of a screen that has one.
-    for (const word of EVERY_WORD) expect(noPositiveSays(word)).toMatch(/[Rr]efus/)
+    for (const word of EVERY_WORD) expect(noPositiveSays(word)).toMatch(/[Rr]efus|decline/)
   })
 
   it('⛔ the residual sentence names nobody, because nothing that renders it knows who', () => {
@@ -339,7 +339,7 @@ describe('§2 · one sentence, on all three surfaces', () => {
     const withheld = rowFor(publishedOffer([]), 'could-not-describe-the-grant')
     expect(withheld.underDisclosed).toBe(true)
     return renderHome([withheld]).then((home) => {
-      expect(home).toContain('full effect could not be represented')
+      expect(home).toContain('Approval covers more than shown')
       expect(home).not.toContain('Open it before you allow it')
     })
   })

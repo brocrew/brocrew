@@ -30,16 +30,10 @@ describe('`rows-unread.ts` composes the rows-unread and skipped-ledger sentences
     expect(unreadSays(0, 0)).toBeNull()
 
     expect(unreadSays(2, undefined)).toBe(rowsUnreadSays(2))
-    expect(unreadSays(2, undefined)).toBe(
-      '2 rows of this app’s record could not be read, so a piece of work may be missing here, or its state may be wrong.',
-    )
+    expect(unreadSays(2, undefined)).toBe('2 entries unread; work may be missing or outdated.')
 
-    expect(unreadSays(0, 1)).toBe(
-      '1 conversation’s record could not be read, so a piece of work may be missing here, or its state may be wrong.',
-    )
-    expect(unreadSays(0, 3)).toBe(
-      '3 conversations’ records could not be read, so a piece of work may be missing here, or its state may be wrong.',
-    )
+    expect(unreadSays(0, 1)).toBe('1 conversation record unread; work may be missing or outdated.')
+    expect(unreadSays(0, 3)).toBe('3 conversation records unread; work may be missing or outdated.')
 
     expect(unreadSays(2, 1)).toBe(`${rowsUnreadSays(2)} ${unreadSays(0, 1)}`)
   })

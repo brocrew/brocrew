@@ -73,7 +73,7 @@ it('shows a pending metadata read without inventing a connection or readiness', 
   const pending = held<ProviderConnection[]>()
   const { m } = card(() => pending.promise)
   await settle()
-  expect(m.q('provider-connections').textContent).toContain('Reading…')
+  expect(m.q('provider-connections').querySelector('[data-cy="loading-cards"]')).not.toBeNull()
   expect(m.all('provider-connection')).toHaveLength(0)
   pending.answer(rows('claude'))
   await settle()
@@ -232,7 +232,7 @@ it('keeps known connections and readiness visible while the same login is rechec
   expect(m.all('provider-connection')).toHaveLength(1)
   expect(m.q('provider-connection').textContent).toContain('Known account')
   expect(m.q('provider-connection').textContent).toContain('Ready')
-  expect(m.q('provider-connections').textContent).not.toContain('Reading…')
+  expect(m.q('provider-connections').querySelector('[data-cy="loading-cards"]')).toBeNull()
   pending.answer(rows('claude', 'Refreshed account'))
   await settle()
   expect(m.q('provider-connection').textContent).toContain('Refreshed account')
@@ -305,13 +305,13 @@ it('keeps model chips visible and names the pending refresh until its new answer
   await settle()
   expect(m.q('provider-model-row').textContent).toContain('Fern known')
   expect(m.q('provider-models-said').textContent).toContain('Updating models…')
-  expect(m.q('provider-models').textContent).not.toContain('Reading Claude’s models…')
+  expect(m.q('provider-models').querySelector('[data-cy="loading-cards"]')).toBeNull()
   pending.answer({ ...known, models: [] })
   await refresh
   await settle()
   expect(m.all('provider-model-row')).toHaveLength(0)
   expect(m.q('provider-models').textContent).not.toContain('Updating models…')
-  expect(m.q('provider-models').textContent).not.toContain('Reading Claude’s models…')
+  expect(m.q('provider-models').querySelector('[data-cy="loading-cards"]')).toBeNull()
 })
 
 for (const state of ['absent', 'unknown'] as const) {

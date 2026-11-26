@@ -51,6 +51,7 @@ import LibraryBundleRestore from './LibraryBundleRestore.vue'
 import LibraryEmptyState from './LibraryEmptyState.vue'
 import LibrarySourceGuide from './LibrarySourceGuide.vue'
 import SessionLibraryRow from './SessionLibraryRow.vue'
+import LoadingCards from './LoadingCards.vue'
 /**
  * All known conversations in one search-first index, merging our records and provider homes.
  * Browse is a bounded recent window; search re-reads main-side to reach the whole library.
@@ -549,7 +550,7 @@ const groups = computed(() => {
             — search reads every source, not just this window.
           </p>
 
-          <p v-if="loading && entries.length === 0" class="hint">Reading…</p>
+          <LoadingCards v-if="loading && entries.length === 0" :count="4" />
 
           <LibraryEmptyState
             v-else-if="page !== null && entries.length === 0"

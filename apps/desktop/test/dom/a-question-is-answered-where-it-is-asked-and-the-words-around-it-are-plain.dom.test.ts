@@ -1089,7 +1089,7 @@ describe('a question on Waiting on you is answered on its card', () => {
     expect(withoutWords.all('question-box')).toHaveLength(0)
     expect(withoutWords.all('question-send')).toHaveLength(0)
     expect(said(withoutWords.q('question-not-here'))).toBe(
-      'BroCrew couldn’t find the question’s words. Open the asking conversation to read them.',
+      'Question text missing. Open the conversation to read it.',
     )
     unmountAll()
     usePersonsQueue().forget()

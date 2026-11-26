@@ -176,7 +176,7 @@ describe('§2 · each destination paints ONE population, and not the other’s',
    * ⛔ **`null` is not zero.** ⚑ A window nobody has read has nothing to say, and an empty list
    * there would be the strongest thing this page could claim about a database it has not opened.
    */
-  it('⛔ with nothing read, no list is drawn and the page says it has not read yet', async () => {
+  it('⛔ with nothing read, no list is drawn and the page draws grey cards', async () => {
     mounted = mount(
       RecentActivity,
       { reading: null, windowMs: DEFAULT_ACTIVITY_WINDOW_MS, clock: TO },
@@ -185,6 +185,7 @@ describe('§2 · each destination paints ONE population, and not the other’s',
     await nextTick()
     expect(mounted.all('activity-list')).toHaveLength(0)
     expect(mounted.all('activity-empty')).toHaveLength(0)
-    expect(visible(mounted.q('activity-not-read'))).toBe(true)
+    expect(visible(mounted.q('loading-cards'))).toBe(true)
+    expect(mounted.all('activity-not-read')).toHaveLength(0)
   })
 })

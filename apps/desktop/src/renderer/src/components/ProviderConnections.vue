@@ -4,6 +4,7 @@ import { useClientProviders } from '../client-provider/injection'
 import { computed, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ApiKeyStatus, AuthState } from '../../../shared/runtime-ipc'
+import LoadingCards from './LoadingCards.vue'
 
 const props = defineProps<{
   provider: Provider
@@ -95,7 +96,7 @@ function status(row: ProviderConnection): string {
   >
     <h3 :id="heading">Connections</h3>
     <p v-if="failed" class="note" role="status">Connections could not be read.</p>
-    <p v-else-if="reading === null" class="note" role="status">Reading…</p>
+    <LoadingCards v-else-if="reading === null" :count="2" />
     <p v-else-if="reading.length === 0" class="note">No connections available.</p>
     <template v-else>
       <ul class="entries">

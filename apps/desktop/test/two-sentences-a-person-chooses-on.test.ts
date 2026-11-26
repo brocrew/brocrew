@@ -279,7 +279,7 @@ describe('§1 · what a zero-question card is a consent TO, and it is the reques
     expect(says('start-planning')).not.toContain('stops planning')
     expect(says('stop-planning')).not.toContain('starts planning')
 
-    expect(says('access-for-this-turn')).toContain('for this turn and no longer')
+    expect(says('access-for-this-turn')).toContain('for this turn only')
     expect(says('a-consent-this-window-cannot-name')).toContain('cannot say what else')
   })
 
@@ -555,7 +555,7 @@ describe('§4 · “for this turn and no longer” is the scope the wire really 
 
     expect(consentAsked(request)).toBe('access-for-this-turn')
     const approve = userInputOffer(request).decisions[0] as AttentionDecision
-    expect(whatThisAnswerDoes(approve)).toContain('for this turn and no longer')
+    expect(whatThisAnswerDoes(approve)).toContain('for this turn only')
 
     const sent = answerFor(approve)
     expect(sent).toEqual({ userInput: { kind: 'answer', answers: {} } })

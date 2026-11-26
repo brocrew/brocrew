@@ -18,6 +18,7 @@ import IconSprite from './IconSprite.vue'
 import ProgressBar from './ProgressBar.vue'
 import appIcon from '../../../../build/logo-256.png'
 import MessageLinks from './MessageLinks.vue'
+import LoadingCards from './LoadingCards.vue'
 import type { ResolvedMessageLink } from '../lib/message-links'
 import { useMessagePaths } from '../composables/useMessagePaths'
 
@@ -307,7 +308,7 @@ const messagePaths = useMessagePaths(
               Couldn't read conversations in this copy.
               <span class="detail">{{ listTrouble }}</span>
             </p>
-            <p v-else-if="conversations === null" class="quiet">Reading the copy…</p>
+            <LoadingCards v-else-if="conversations === null" :count="3" />
             <p v-else-if="conversations.length === 0" class="quiet" data-cy="recovery-list-empty">
               This copy holds no conversations.
             </p>
@@ -342,7 +343,7 @@ const messagePaths = useMessagePaths(
                 Couldn't read this saved conversation.
                 <span class="detail">{{ chosen.trouble }}</span>
               </p>
-              <p v-else-if="chosen.transcript === null" class="quiet">Reading…</p>
+              <LoadingCards v-else-if="chosen.transcript === null" :count="2" />
               <p
                 v-else-if="chosen.transcript.items.length === 0"
                 class="quiet"

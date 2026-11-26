@@ -16,30 +16,28 @@ export const SCHEDULE_NOT_STARTED_TAG = 'not started'
 export function scheduledNotStartedWords(
   job: TimedScheduledJob,
 ): { short: string; detail: string } | null {
-  const continuation =
-    'The job stays listed. A conversation that is open still runs its jobs. Writing to the conversation starts it.'
-  const afterListing =
-    'Automatic starts come back once its provider lists this job again, while the job is within its lifetime and the conversation is not archived.'
+  const continuation = 'Job kept. Message the conversation to start it.'
+  const afterListing = "Automatic start awaits the provider's next job listing."
   switch (job.notStarted) {
     case 'time-not-known':
       return {
         short: 'Not started automatically: time unknown',
-        detail: `${continuation} Ask the agent to cancel this job and schedule it again to restore automatic starts. The app cannot tell this job's run time, so it does not automatically start a stopped conversation for it.`,
+        detail: `${continuation} Start time unknown. Ask the agent to schedule it again.`,
       }
     case 'no-word-from-its-provider':
       return {
         short: 'No longer started automatically: no update',
-        detail: `${continuation} ${afterListing} The app no longer starts the stopped conversation automatically for this job because its provider has not listed it since this app last started the conversation for it.`,
+        detail: `${continuation} ${afterListing} Automatic start unavailable; provider hasn't listed this job again.`,
       }
     case 'no-word-since-a-reset':
       return {
         short: 'Not started automatically: no update since reset',
-        detail: `${continuation} ${afterListing} The app does not start a stopped conversation automatically for this job because its provider has not listed it since the provider’s conversation was cleared or reset.`,
+        detail: `${continuation} ${afterListing} Automatic start unavailable; job not reported since reset.`,
       }
     case 'history-not-read-in-full':
       return {
         short: 'Not started automatically: history incomplete',
-        detail: `${continuation} ${afterListing} The app could not read enough of this conversation’s scheduling history to plan automatic starts. It keeps the last known job listed without a known run time.`,
+        detail: `${continuation} ${afterListing} Schedule history incomplete. Automatic start unavailable.`,
       }
     default:
       return null

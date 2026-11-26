@@ -641,14 +641,14 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
       // ⚑ **D-017b** — a press on its row takes it over for this window, and that is the gesture
       // named: *open it here* was false of a person already looking at it in a window that does not
       // hold it.
-      return 'No window holds this conversation, so nothing was done to it. Take it over by pressing its row, then send to it or answer it.'
+      return 'No window holds this conversation. Take it over by pressing its row.'
     case 'a-person-must-answer':
       // ⚠️ **Written for two readers and it has to be true for both.** One is an agent that was
       // given this conversation to drive and has just been told it may not decide what the work is
       // allowed to do; the other is whoever reads that refusal afterwards. So it says which
       // gesture is a person's and what a person does — and it names no window, because the
       // conversation may be nobody's until somebody takes it over.
-      return 'Answering this is a person’s decision. An agent can give this conversation work, but not decide what that work is allowed to do. Open the conversation in a window and answer it there.'
+      return 'Answering is a person’s decision. Open the conversation and answer it there.'
     case 'run-by-another-host':
       // Says the same thing as the line above in the one respect a person can act on — something
       // else in this app is running it — without claiming to know which window, because the refusal
@@ -659,7 +659,7 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
       // that cannot change. ⚑ What frees it is that part closing it; then a reopen here works.
       // ⚠️ Unreachable in the app as built — one host runs every conversation (`main/index.ts`) —
       // so the sentence claims nothing about which part, or when.
-      return 'This conversation is already being run by another part of BroCrew, and only one part can drive it at a time, so it was not opened here. It can continue here once that part has let it go.'
+      return 'Run by another part of BroCrew, so it was not opened here. It can continue here once that part has let it go.'
     case 'still-opening': {
       // 🔴 **716 · `710` F-5 — what the app does by itself, instead of *"try again in a moment"***
       // (rule 8.4). ⚑ A start in flight ENDS on its own: it registers, or it is given up at the launch

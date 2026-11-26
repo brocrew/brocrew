@@ -41,6 +41,7 @@ import KeptRules from './KeptRules.vue'
 import ProviderMark from './ProviderMark.vue'
 import ProviderOptions from './ProviderOptions.vue'
 import OverlayHost from './OverlayHost.vue'
+import LoadingCards from './LoadingCards.vue'
 
 /**
  * # W4.10 · the Providers screen — one card per provider
@@ -421,19 +422,17 @@ const runningOf = (provider: Provider) => {
         </p>
       </header>
 
+      <LoadingCards
+        v-if="props.descriptors === undefined && catalogueState.state === 'loading'"
+        :count="3"
+      />
       <p
-        v-if="props.descriptors === undefined && catalogueState.state !== 'answered'"
+        v-else-if="props.descriptors === undefined && catalogueState.state === 'unread'"
         data-cy="provider-catalogue-status"
         role="status"
       >
-        {{
-          catalogueState.state === 'loading'
-            ? 'Reading provider information…'
-            : "Couldn't load providers."
-        }}
-        <button v-if="catalogueState.state === 'unread'" type="button" @click="catalogue.read()">
-          Try again
-        </button>
+        Couldn't load providers.
+        <button type="button" @click="catalogue.read()">Try again</button>
       </p>
       <p v-else-if="descriptors.length === 0" data-cy="provider-catalogue-empty" role="status">
         No providers are available.

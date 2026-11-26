@@ -586,7 +586,7 @@ it('pages Other tasks, then rereads Current task when its saved cursor no longer
   expect(otherTitles()).toEqual([others[0]!.title])
   expect(m.all('card-task-counts')).toHaveLength(0)
   expect(m.q('card-tasks-all').textContent).not.toContain('(')
-  expect(m.q('cast-taken-short').textContent).toContain('1 row of this app’s record')
+  expect(m.q('cast-taken-short').textContent).toContain('1 entry unread')
   expect(m.q('card-task-status').querySelector('time')?.getAttribute('title')).toBe(
     fullTime(taskStatusAt + 60_000),
   )

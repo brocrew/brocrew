@@ -197,12 +197,7 @@ describe('349 §3b · a person taking a conversation over is told an agent can s
     const paragraph = commanded.slice(commanded.indexOf('data-cy="info-has-a-commander"'))
     expect(paragraph).toContain('data-cy="info-why-commander"')
     expect(paragraph).toContain(ANOTHER_CALLER_IS_ON_IT)
-    for (const clause of [
-      'It can go as far as',
-      'sending messages here and stopping what this conversation is doing',
-      'not decide what that',
-      'work is allowed to do',
-    ]) {
+    for (const clause of ['can message or stop this conversation', 'Only you approve actions']) {
       expect(ANOTHER_CALLER_MAY_REACH_IN, clause).toContain(clause)
     }
     expect(ANOTHER_CALLER_MAY_REACH_IN).not.toContain('is a grant a person made')
@@ -241,7 +236,7 @@ describe('349 §3b · a person taking a conversation over is told an agent can s
     // conversation work, but not decide what that work is allowed to do"* is actually decided.
     const commanded = await queue({ hasACommander: true })
     expect(commanded).toContain('data-cy="attention-has-a-commander"')
-    expect(commanded).toContain('supplied the work this conversation is doing')
+    expect(commanded).toContain('Only you can approve actions')
 
     // ⛔ **The pairing**: the same row, one field over, still draws its card and its decision — so
     // the negative is about this line and not about a queue that rendered nothing.

@@ -90,8 +90,7 @@ export function offerHeading(offer: CompactionOffer): string {
  * (*"the provider drops earlier turns and summarises them, and the agent loses the detail"*), plus
  * the clause that makes it a confirm and not a courtesy.
  */
-export const COMPACT_LINE =
-  'The provider summarises the earlier turns and drops them: the agent keeps the summary and loses the detail. It cannot be undone.'
+export const COMPACT_LINE = "Summarizes earlier turns; original detail is lost. Can't undo."
 
 /** ⚑ The two answers. ⛔ They must not look alike — see `SessionContext`'s `.compact-it`. */
 export const COMPACT_IT = 'Compact it'
@@ -149,8 +148,7 @@ export type CompactionOffer =
     }
 
 /** ⛔ `087`'s sentence for a read that has not arrived, unchanged. */
-export const NOT_DECLARED =
-  'Not declared — the capabilities read has not arrived, or it failed. Nothing is offered on a capability we could not read.'
+export const NOT_DECLARED = 'Compaction availability unknown.'
 
 /**
  * ⚑ **The whole decision, pure** — the capability first, because a provider that cannot be asked
@@ -189,9 +187,7 @@ export function compactionOffer(
   }
   if (facts.state === 'starting') return notNow('This conversation is still opening.')
   if (facts.state === 'frozen') {
-    return notNow(
-      'A request in the conversation is waiting on you, and a compaction is sent as a message — answer it first.',
-    )
+    return notNow('Answer the request first.')
   }
   // ⚑ **D-010 · a compaction queues behind whatever already waits**, as any message does — only a
   // second `/compact` is not offered, because the first is already the answer to this question.

@@ -385,7 +385,7 @@ describe('§3 · search and the standing filter', () => {
     const { m } = await open(CLAUDE)
     await type(m.q('tools-search'), 'zzzz-no-such-tool')
     expect(m.all('catalog-no-matches')).toHaveLength(1)
-    expect(m.q('catalog-no-matches').innerText).toContain('37 entries are still there')
+    expect(m.q('catalog-no-matches').innerText).toContain('Clear the search and the filter')
     // ⛔ It is NOT the "no entries at all" sentence — those are different facts.
     expect(m.all('catalog-empty')).toHaveLength(0)
 
@@ -443,7 +443,7 @@ describe('§4 · the detail pane', () => {
       'Start a conversation running as an agent that already exists',
     )
     expect(m.q('tool-detail-standing-chip').innerText).toBe('confirmed')
-    expect(m.q('tool-detail-standing').innerText).toContain('the agent listed it')
+    expect(m.q('tool-detail-standing').innerText).toContain('Listed by BroCrew and the agent')
     expect(m.q('tool-detail-desc').innerText).toContain('It brings no new agent into existence')
     expect(m.q('tool-detail-source').innerText).toContain('BroCrew')
     expect(m.q('tool-detail-server').innerText).toBe('brobot')
@@ -479,7 +479,7 @@ describe('§4 · the detail pane', () => {
     m.q(row('Bash')).click()
     await nextTick()
     const nobodyPublishes = m.q('tool-detail-params').innerText
-    expect(nobodyPublishes).toContain('No argument list is published')
+    expect(nobodyPublishes).toContain('No published argument list')
     expect(nobodyPublishes).not.toContain('takes no arguments')
     // ⛔ The pair, made explicit: these are two absences and they must not read the same.
     expect(nobodyPublishes).not.toBe(declaredEmpty)
@@ -494,8 +494,8 @@ describe('§4 · the detail pane', () => {
       m.all('tool-detail-standing-chip'),
       'a standing was invented for a foreign row',
     ).toHaveLength(0)
-    expect(m.q('tool-detail-standing').innerText).toContain('BroCrew did not declare this one')
-    expect(m.q('tool-detail-desc').innerText).toContain('No description is published')
+    expect(m.q('tool-detail-standing').innerText).toContain('Not declared by BroCrew')
+    expect(m.q('tool-detail-desc').innerText).toContain('No published description')
     expect(m.q('tool-detail-server').innerText).toBe('github')
     expect(m.q('tool-detail-connection').innerText).toBe('needs sign-in')
 
@@ -552,7 +552,7 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
     // 37 published, of which 5 are ours — so 32 are the provider's own.
     expect(m.q('tools-summary').innerText).toContain('32 built-in')
     expect(m.q('tools-status-brobot:brobot').innerText).toBe('connected')
-    expect(m.q('tools-provenance').innerText).toContain('Not from a config file')
+    expect(m.q('tools-provenance').innerText).toContain('reported by this conversation')
     // ⛔ **The grouping this sheet must get right** (`M23`): the five are under BroBot's server and
     // the built-ins are not.
     const own = m.q('tools-group-brobot:brobot')
@@ -571,13 +571,13 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
 
   it('⛔ unpublished — nothing is called confirmed, and the chip says the word it MEANS', async () => {
     const { m } = await open(CODEX)
-    expect(m.q('tools-reading').innerText).toBe('unpublished')
+    expect(m.q('tools-reading').innerText).toBe('not provided')
     // 🔴 **This is the word `358` got wrong and `388` §2.3 asked for.** The old sheet drew `offered`
     // here — the FORMAL name of a different standing — so a Codex conversation's rows wore the
     // Claude failure state's name.
-    expect(m.q(`tool-standing-brobot__spawn_agent`).innerText).toBe('unconfirmable')
+    expect(m.q(`tool-standing-brobot__spawn_agent`).innerText).toBe('not confirmed')
     expect(m.q('tools-status-brobot:brobot').innerText).toContain('not reported by this provider')
-    expect(m.q('tools-provenance').innerText).toContain('publishes no tool inventory')
+    expect(m.q('tools-provenance').innerText).toContain('receipt unconfirmed')
 
     // ⛔ **No ROW is called confirmed** — scoped to the standing chips rather than to the whole
     // sheet, because the summary line legitimately says *"none confirmed by the provider"*.
@@ -585,7 +585,7 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
       [...m.q('session-tools').querySelectorAll('[data-cy^="tool-standing-"]')].map(
         (el) => (el as HTMLElement).innerText,
       ),
-    ).toEqual(['unconfirmable', 'unconfirmable', 'unconfirmable'])
+    ).toEqual(['not confirmed', 'not confirmed', 'not confirmed'])
     // ⚑ …and the built-in group is absent rather than empty, because nothing was published.
     expect(m.all('tools-group-builtin')).toHaveLength(0)
     // The Codex spelling, drawn from the naming on the event.
@@ -594,13 +594,13 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
 
   it('⛔ untold — the sentence, and NO list at all', async () => {
     const { m } = await open(UNTOLD)
-    expect(m.q('tools-reading').innerText).toBe('untold')
+    expect(m.q('tools-reading').innerText).toBe('not reported')
     expect(m.q('catalog-empty').innerText).toContain('Not reported yet')
     // ⛔ **Its own sentence, not a second copy of the provenance.** Review found the same forty
     // words printed twice on one screen, one under the other; the provenance is above the list and
     // this is the list's own empty state.
     expect(m.q('tools-provenance').innerText).toContain('has not been told')
-    expect(m.q('catalog-empty').innerText).toContain('has not started')
+    expect(m.q('catalog-empty').innerText).toContain('Tool list not reported')
     expect(m.q('catalog-empty').innerText).not.toBe(m.q('tools-provenance').innerText)
     expect(m.q('tools-summary').innerText).toBe('not reported yet')
     // ⛔ **And no search box either**: a control over a list that does not exist is a control that
@@ -626,8 +626,8 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
     expect(empty.m.q('tools-reading').innerText).toBe('published')
     const answered = empty.m.q('catalog-empty').innerText
     expect(answered).toContain('No entries at all')
-    expect(answered).toContain('answered and named no tool at all')
-    expect(answered).toContain('That is a report, not a silence')
+    expect(answered).toContain('The agent reported no tools')
+    expect(answered).not.toContain('Tool list not reported')
 
     unmountAll()
     const none = await open({
@@ -635,9 +635,9 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
       dropped: 0,
       at: STATED_AT,
     })
-    expect(none.m.q('tools-reading').innerText).toBe('unpublished')
+    expect(none.m.q('tools-reading').innerText).toBe('not provided')
     const silent = none.m.q('catalog-empty').innerText
-    expect(silent).toContain('publishes none of its own')
+    expect(silent).toContain('No tools declared or reported')
     // ⛔ **Three sentences, pairwise different.** The untold one is measured in the test above; this
     // is the pair that keeps the two REPORTED absences apart.
     expect(silent).not.toBe(answered)
@@ -721,35 +721,26 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
     // The detail pane agrees with the heading rather than contradicting it.
     m.q(ours('message_agent')).click()
     await nextTick()
-    expect(m.q('tool-detail-source').innerText).toContain('declaration does not carry it')
-    expect(m.q('tool-detail-standing').innerText).toContain('BroCrew did not declare this one')
+    expect(m.q('tool-detail-source').innerText).toContain('not declared by BroCrew')
+    expect(m.q('tool-detail-standing').innerText).toContain('Not declared by BroCrew')
     expect(m.all('tool-detail-standing-chip')).toHaveLength(0)
   })
 
   it('a cap that bit is stated out loud', async () => {
     const { m } = await open({ ...CLAUDE, dropped: 3 })
-    expect(m.q('tools-dropped').innerText).toContain('3 rows')
-    expect(m.q('tools-dropped').innerText).toContain('understating')
+    expect(m.q('tools-dropped').innerText).toContain('3 reported tools')
+    expect(m.q('tools-dropped').innerText).toContain('not shown')
     unmountAll()
     const clean = await open(CLAUDE)
     expect(clean.m.all('tools-dropped')).toHaveLength(0)
   })
 
-  it('says why this conversation has these, and says the scope out loud', async () => {
+  it('says the scope out loud, in one short line', async () => {
     const { m } = await open(CLAUDE)
-    // ⚑ **In the body, not at the head of the 274px column** — `392` photographed it taking six
-    // lines out of the catalogue, and it is a fact about the whole inventory rather than a note on
-    // one group.
-    expect(m.q('tools-why').innerText).toBe(
-      'Every conversation gets the same tools. BroCrew still checks every call against its rules.',
-    )
-    expect(
-      m.q('tools-list').contains(m.q('tools-why')),
-      'the sentence is inside the scrolling catalogue again',
-    ).toBe(false)
     // ⛔ **The scope is a sentence and not a picker** (392 §3.3): there is no child `ToolRegistry`.
-    expect(m.q('tools-scope').innerText).toContain('This conversation only')
-    expect(m.q('tools-scope').innerText).toContain('never assumed from its parent')
+    expect(m.q('tools-scope').innerText).toBe('This conversation only.')
+    // The "every conversation gets the same tools" paragraph was removed on purpose.
+    expect(m.all('tools-why')).toHaveLength(0)
     expect(
       m.q('session-tools').querySelectorAll('select'),
       'a scope picker was drawn for a scope that does not exist',
@@ -772,9 +763,14 @@ describe('§5 · what the workbench SAYS when there is little or nothing to say'
       expect(el.innerText, `${key} does not name itself`).toContain(key)
       sentences.add(el.innerText)
     }
-    for (const key of ['untold', 'unpublished', 'published']) {
+    const readingWords = {
+      untold: 'not reported',
+      unpublished: 'not provided',
+      published: 'published',
+    }
+    for (const [key, word] of Object.entries(readingWords)) {
       const el = m.q(`vocab-reading-${key}`)
-      expect(el.innerText, `${key} does not name itself`).toContain(key)
+      expect(el.innerText, `${key} does not name itself`).toContain(word)
       sentences.add(el.innerText)
     }
     expect(sentences.size, 'two of the six words share a sentence').toBe(6)

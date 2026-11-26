@@ -249,7 +249,7 @@ describe('choosing nothing (139 §7)', () => {
     // ⛔ 086: an honest refusal beats a disabled button with no reason. "None of them" is a thing a
     // person can genuinely mean of a checkbox list, and it is the one answer this card cannot send.
     const why = m.q('user-input-empty-q0')
-    expect(why.textContent).toContain('Answer stays off until you pick at least one')
+    expect(why.textContent).toContain('Pick at least one')
     // Shown, before anything is asked about its contrast: `paintedInk` reads colour and opacity and
     // says in its own docstring that it does not model visibility (142 §4.3).
     expect(visible(why), 'the reason is on screen at all').toBe(true)
@@ -286,7 +286,7 @@ describe('choosing nothing (139 §7)', () => {
     chip('q0', 'Core rendering').click()
     await Promise.resolve()
     expect((m.q('user-input-answer') as HTMLButtonElement).disabled).toBe(true)
-    expect(m.q('user-input-empty-q0').textContent).toContain('Nothing chosen yet')
+    expect(m.q('user-input-empty-q0').textContent).toContain('Pick at least one')
   })
 })
 

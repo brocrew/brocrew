@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SheetShell from './SheetShell.vue'
+import LoadingCards from './LoadingCards.vue'
 import { computed, ref } from 'vue'
 import {
   EXTERNAL_MCP_EVERYONE,
@@ -147,9 +148,7 @@ function onKey(event: KeyboardEvent): void {
     </template>
 
     <template #body>
-      <p v-if="!store.loaded.value" class="note" data-cy="external-mcp-loading">
-        Reading the registered servers…
-      </p>
+      <LoadingCards v-if="!store.loaded.value" :count="2" data-cy="external-mcp-loading" />
       <p
         v-else-if="store.loadError.value"
         class="note err"

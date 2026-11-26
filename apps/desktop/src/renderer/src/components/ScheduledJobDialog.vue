@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import { scheduleLine, SCHEDULE_PROMPT_CHARS, SCHEDULE_WHEN_CHARS } from '../lib/scheduled-work'
+import { scheduleLine } from '../lib/scheduled-work'
 import {
   scheduledPromptText,
   scheduledNotStartedWords,
@@ -17,12 +17,6 @@ const input = computed(() => props.job.run?.input ?? props.job.prompt)
 const prompt = computed(() => scheduledPromptText(input.value))
 const when = computed(() => scheduledRecordedTimeWords(props.job, props.now))
 const notStarted = computed(() => scheduledNotStartedWords(props.job))
-const longerCopy = computed(
-  () =>
-    (input.value?.length ?? 0) > SCHEDULE_PROMPT_CHARS ||
-    (props.job.schedule?.length ?? 0) > SCHEDULE_WHEN_CHARS ||
-    (line.value.fallback !== undefined && props.job.id.length > SCHEDULE_WHEN_CHARS),
-)
 </script>
 
 <template>
@@ -48,9 +42,6 @@ const longerCopy = computed(
       <p v-else-if="line.fallback" class="job-facts" data-cy="scheduled-job-id">
         {{ line.fallback.full }}
       </p>
-      <p v-if="longerCopy" class="bb-caption bb-muted" data-cy="scheduled-job-long-copy">
-        The available copy is longer than expected; it is shown here in full.
-      </p>
       <template v-if="prompt !== null">
         <div class="bb-reader job-prompt" data-cy="scheduled-job-prompt">{{ prompt }}</div>
         <p
@@ -58,11 +49,7 @@ const longerCopy = computed(
           class="bb-caption bb-muted"
           data-cy="scheduled-job-blank-prompt"
         >
-          {{
-            prompt === ''
-              ? 'The supplied prompt is empty.'
-              : 'The supplied prompt contains only whitespace.'
-          }}
+          The prompt is empty.
         </p>
         <p class="bb-caption bb-muted" data-cy="scheduled-job-copy-note">
           The provider’s copy of the prompt; it may already have been shortened.

@@ -113,7 +113,7 @@ it('retains recent cards for an unmatched query and restores recency when cleare
 it('keeps loading distinct from an empty list and a list containing only other agents', async () => {
   const loading = open(null)
   await nextTick()
-  expect(loading.m.q('recent-loading').textContent).toContain('Reading')
+  expect(loading.m.q('recent-loading').textContent).toContain('Loading')
   loading.m.unmount()
   for (const rows of [[], [row('other', 'Other', 1, 'designer')]]) {
     const empty = open(rows)

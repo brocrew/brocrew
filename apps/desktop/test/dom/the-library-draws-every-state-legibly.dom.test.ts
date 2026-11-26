@@ -186,7 +186,7 @@ describe('every state the design draws renders, at three widths (104 §3)', () =
     box.dispatchEvent(new Event('input'))
     await nextTick()
     expect(m.all('library-empty'), 'a query in flight has no answer to show').toEqual([])
-    expect(m.q('session-library').textContent).toContain('Reading')
+    expect(m.q('session-library').querySelector('[data-cy="loading-cards"]')).not.toBeNull()
 
     // …and once it lands, the list is back. Without this the assertion above would be satisfied by
     // a surface that had simply stopped rendering.

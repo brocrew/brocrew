@@ -322,9 +322,7 @@ export class SessionSettings {
         // stopped planning, was never persisted as such, and never said anything — the half-gesture
         // that ruling exists to prevent. Nothing has moved at this line.
         if (!named.on) {
-          throw new Error(
-            'stopping plan mode is the go-ahead — send it with a message rather than as a setting',
-          )
+          throw new Error('Ending plan mode is the go-ahead: send it as a message.')
         }
         await session.handle.setPlanMode(true)
         await this.host.recordCommand(

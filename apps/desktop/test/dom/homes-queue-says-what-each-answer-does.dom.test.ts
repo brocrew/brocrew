@@ -311,7 +311,7 @@ describe('481 · every answer on Home says what it does, in the queue’s own wo
     // ⛔ **The instruction that pointed at a button that is not there is gone**, and the
     // disclosure it was part of stays.
     const underDisclosed = view.q('permission-under-disclosed').innerText
-    expect(underDisclosed).toContain('full effect could not be represented')
+    expect(underDisclosed).toContain('Approval covers more than shown')
     expect(underDisclosed).not.toContain('Open it before you allow it')
     // ⚑ **And the row says why it cannot be allowed, in the card's own words.**
     expect(view.q('permission-cannot-allow').innerText).toBe(

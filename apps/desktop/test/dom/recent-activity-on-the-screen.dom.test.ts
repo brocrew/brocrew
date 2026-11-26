@@ -170,7 +170,7 @@ it('a reply for another window never speaks for the one chosen', async () => {
   await expect.poll(() => replies.length).toBe(2)
   await settle()
   expect(m.all('activity-empty')).toHaveLength(0)
-  expect(m.all('activity-not-read')).toHaveLength(1)
+  expect(m.all('loading-cards')).toHaveLength(1)
   replies[1]!(reading([line('1', 'finished', 5)]))
   await expect.poll(() => m.all('activity-line').length).toBe(1)
 })

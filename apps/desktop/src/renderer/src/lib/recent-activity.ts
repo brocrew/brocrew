@@ -29,7 +29,7 @@ export const WHAT_WORDS: Readonly<Record<ActivityLine['what'], string>> = {
 /** How a line is known, on the line: an outcome the agent reported is not one this app checked. */
 export const REGISTER_SAYS: Readonly<Record<ActivityLine['register'], string>> = {
   observed: 'This app recorded this.',
-  claimed: 'The agent reported this; nothing in this app checked it.',
+  claimed: 'Reported by the agent; not verified.',
 }
 
 /** The icon each kind of line draws, from the window's sprite. */

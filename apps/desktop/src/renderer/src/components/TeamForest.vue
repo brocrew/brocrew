@@ -17,6 +17,7 @@ import {
 import '@vue-flow/core/dist/style.css'
 import ForestCard from './ForestCard.vue'
 import ForestGroupCard from './ForestGroupCard.vue'
+import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { RootFiles } from '../lib/files-kept'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
@@ -220,8 +221,13 @@ function toggle(conversation: string): void {
     <p v-if="props.error" class="quiet" role="status" data-cy="forest-error">
       {{ props.error }} <button type="button" @click="emit('retry')">Try again</button>
     </p>
+    <LoadingCards
+      v-else-if="props.view === null && props.pending"
+      :count="1"
+      data-cy="forest-loading"
+    />
     <p v-else-if="props.view === null" class="quiet" data-cy="forest-not-read">
-      {{ props.pending ? 'Reading conversations…' : 'Conversation details unavailable.' }}
+      Conversation details unavailable.
     </p>
     <template v-else>
       <!-- 🔴 **The forest, on Vue Flow** (2026-09-30) — pan, zoom and fit inside this box, never the

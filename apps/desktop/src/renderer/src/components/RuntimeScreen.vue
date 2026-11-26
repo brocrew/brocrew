@@ -1487,6 +1487,7 @@ const readings = useRuntimeScreenReadings({
   goToTheWork: (sessionId) => goToTheWork(sessionId),
 })
 const {
+  activityRead,
   activityReading,
   activityWindowMs,
   agentIdentityRevision,
@@ -1740,6 +1741,7 @@ onUnmounted(() => {
           <RecentActivity
             v-else-if="surface === 'away'"
             :reading="activityReading"
+            :read="activityRead"
             :window-ms="activityWindowMs"
             :clock="activityReading?.window.to ?? clock"
             @choose-window="chooseActivityWindow"
@@ -1922,6 +1924,7 @@ onUnmounted(() => {
             <NewConversation
               v-if="frontDoorProvider !== null"
               :recent="rail?.theOneList ?? null"
+              :recent-error="rail?.listError ?? null"
               @open="select"
               :busy="
                 frontDoorResolving ||

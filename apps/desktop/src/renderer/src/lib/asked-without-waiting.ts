@@ -16,8 +16,7 @@ export interface AskedWithoutWaiting {
 }
 
 /** The sentence beside the choices: what a press does, and what it does not. */
-export const SENT_AS_A_MESSAGE =
-  'Picking one sends it as a message — nothing is waiting on the answer.'
+export const SENT_AS_A_MESSAGE = 'Sends a message; no pending question is answered.'
 
 /**
  * What a choice says once pressed, until the message itself appears below: an ACT, never an outcome

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -394,7 +395,7 @@ async function reviewChanges(): Promise<void> {
       Read {{ fullTime(reading.readAt) }}.
     </p>
 
-    <p v-if="!asked" class="sheet-state" data-cy="own-instructions-loading">Reading…</p>
+    <LoadingCards v-if="!asked" :count="1" data-cy="own-instructions-loading" />
     <p
       v-else-if="reading === null"
       class="sheet-state err"

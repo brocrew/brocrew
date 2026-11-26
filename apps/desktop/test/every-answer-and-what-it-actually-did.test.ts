@@ -83,7 +83,7 @@ const DECISION_WORDS = {
   // ⚑ **478** — `'the request is approved with no answer'` described the PAYLOAD. The sentence is
   // now keyed by what the card is a consent TO; this row's decision is built with
   // `access-for-this-turn`, which is what a Codex `item/permissions/requestApproval` asks for.
-  approve: 'the access this card asks for is granted, for this turn and no longer',
+  approve: 'Allowed for this turn only',
   reject: 'the request is declined and the agent is told nothing was answered',
 } as const satisfies Readonly<Record<AttentionDecision['kind'], string>>
 

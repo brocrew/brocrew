@@ -24,7 +24,7 @@ const SAYS = (n: number): string =>
   `${n === 1 ? '1 entry' : `${String(n)} entries`} unread; waiting status may be missing.`
 /** The forest walk's own sentence (`678`) — work may be missing, or its state wrong. */
 const WORK_SAYS = (n: number): string =>
-  `${String(n)} ${n === 1 ? 'row' : 'rows'} of this app’s record could not be read, so a piece of work may be missing here, or its state may be wrong.`
+  `${String(n)} ${n === 1 ? 'entry' : 'entries'} unread; work may be missing or outdated.`
 
 const reading = (
   rowsUnread: number,

@@ -31,7 +31,7 @@ export const ROWS_UNREAD_LEAD = 'This may not be accurate'
  */
 export function rowsUnreadSays(count: number): string | null {
   if (!(count > 0)) return null
-  return `${rowsOfTheRecord(count)} could not be read, so a piece of work may be missing here, or its state may be wrong.`
+  return `${String(count)} ${count === 1 ? 'entry' : 'entries'} unread; work may be missing or outdated.`
 }
 
 /** ⚑ **685 · the count, spelled once** — both sentences below open with it. */
@@ -53,7 +53,7 @@ export function unreadSays(rows: number, ledgersSkipped: number | undefined): st
   const said = [
     rowsUnreadSays(rows),
     ledgersSkipped !== undefined && ledgersSkipped > 0
-      ? `${recordsOf(ledgersSkipped)} could not be read, so a piece of work may be missing here, or its state may be wrong.`
+      ? `${String(ledgersSkipped)} conversation ${ledgersSkipped === 1 ? 'record' : 'records'} unread; work may be missing or outdated.`
       : null,
   ].filter((one) => one !== null)
   return said.length === 0 ? null : said.join(' ')

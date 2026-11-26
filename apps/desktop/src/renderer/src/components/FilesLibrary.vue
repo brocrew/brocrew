@@ -9,6 +9,7 @@ import {
 import { useModalDepth } from './OverlayHost.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
+import LoadingCards from './LoadingCards.vue'
 
 const props = withDefaults(
   defineProps<{ controller?: FilesLibraryController; canOpen?: boolean; active?: boolean }>(),
@@ -244,7 +245,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         >
           Files unavailable.
         </p>
-        <p v-if="library.busy.value" data-cy="files-loading">Reading files…</p>
+        <LoadingCards
+          v-if="library.busy.value && !library.page.value"
+          :count="3"
+          data-cy="files-loading"
+        />
         <p
           v-if="
             library.page.value?.complete === false && !library.busy.value && !library.error.value
@@ -288,9 +293,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           @open-document="openFile"
         />
         <div
-          v-else-if="
-            library.page.value && library.page.value.complete !== false && !library.busy.value
-          "
+          v-else-if="library.page.value && library.page.value.complete !== false"
           class="empty"
           data-cy="files-empty"
         >

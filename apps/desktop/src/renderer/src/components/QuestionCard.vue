@@ -657,7 +657,7 @@ watch(
           class="aside"
           :data-cy="`user-input-empty-${part.id}`"
         >
-          Nothing chosen yet — Answer stays off until you pick at least one.
+          Pick at least one.
         </p>
       </div>
     </template>

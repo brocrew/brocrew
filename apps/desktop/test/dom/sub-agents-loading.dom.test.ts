@@ -36,7 +36,7 @@ it('shows loading for the selected conversation, then its empty or loaded answer
     { width: 480, height: 650 },
   )
   await drawnReady()
-  expect(view.q('cast-loading').getAttribute('role')).toBe('status')
+  expect(view.q('cast-loading').querySelector('[role="status"]')?.textContent).toBe('Loading')
   assertDrawn(
     view.q('cast-loading'),
     'the first relationship reading is visibly in flight',

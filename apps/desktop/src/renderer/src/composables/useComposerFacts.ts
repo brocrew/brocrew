@@ -143,8 +143,7 @@ export function useComposerFacts(
    * conversation is still out (`busy`), for up to `A_COMMAND_IS_WAITED_ON_MS`. ⛔ The title said
    * *"Wait for the current turn to finish"* here too, over a conversation with no turn running.
    */
-  const GO_AHEAD_WAITS_FOR_AN_ANSWER =
-    'Wait for what you just asked of this conversation to be answered, then start work.'
+  const GO_AHEAD_WAITS_FOR_AN_ANSWER = 'Wait for the reply, then start.'
 
   /**
    * Show the send reasons the window already knows, with closing before sign-in and attachments.

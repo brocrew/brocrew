@@ -82,11 +82,10 @@ describe('a fresh install renders empty, and says so (012)', () => {
     expect(waiting).toContain('data-cy="loading-cards"')
     expect(waiting).not.toContain('data-cy="waiting-intro"')
     expect(waiting).not.toContain('data-cy="waiting-list-none"')
-    // ⚑ **438 · the digest on a fresh install has not been READ, which is not a zero.** A "0"
-    // here would have been the strongest thing this screen could say about a database it has
-    // not opened.
-    expect(away).toContain('data-cy="activity-not-read"')
-    expect(away).toContain('This isn’t the same as nothing having happened.')
+    // ⚑ **438 · the digest on a fresh install has not been READ, which is not a zero**: grey
+    // cards, and no empty result over a database it has not opened.
+    expect(away).toContain('data-cy="loading-cards"')
+    expect(away).not.toContain('data-cy="activity-empty"')
     // ⛔ **Both destinations are wired and say so** — `§3.2`'s rule: a placeholder mark on
     // something wired is as false as a missing mark on something that is not.
     expect(waiting).toContain('data-wired="true"')

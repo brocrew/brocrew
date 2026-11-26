@@ -107,15 +107,13 @@ const THE_BOUND_MS = 15_000
  * and 2 (#23, #6, #15): the fact and that an answer may still come — no claim about the buttons, and
  * none about the window's waiting (§4 draws why).
  */
-const HAS_NOT_ANSWERED =
-  'Something you asked of this conversation has had no answer in 15 seconds. An answer may still come — this line goes once every answer has.'
+const HAS_NOT_ANSWERED = 'No reply yet (15s).'
 
 /** ⚑ Home's words on a row whose answer is out — `AttentionQueue`'s `attention-sent`, typed. */
 const HOME_SAYS_SENT = 'answer sent — waiting for the conversation to settle'
 
 /** ⚑ The go-ahead's two dark titles that are not a superseded sign-in's. */
-const WAITS_FOR_AN_ANSWER =
-  'Wait for what you just asked of this conversation to be answered, then start work.'
+const WAITS_FOR_AN_ANSWER = 'Wait for the reply, then start.'
 const WAITS_FOR_THE_TURN = 'Wait for the current turn to finish, then start work.'
 
 /** ⚑ A Codex conversation — the host's echo of its provider on `meta`. */
@@ -502,8 +500,8 @@ describe('§4 · an ANSWER to a permission that has had no answer: the line, bes
     // ⚑ …and the sensor is live: Home's own words DO speak of waiting, and round 1's line did too.
     expect(text(sent[0]!)).toMatch(CLAIMS_ABOUT_WAITING)
     expect('This window has stopped waiting for it').toMatch(CLAIMS_ABOUT_WAITING)
-    // ⚑ What the line does say, true beside both: an answer may still come.
-    expect(text(line)).toContain('An answer may still come')
+    // ⚑ What the line does say, true beside both: no reply yet, so one may still come.
+    expect(text(line)).toContain('No reply yet')
   })
 })
 

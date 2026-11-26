@@ -92,13 +92,13 @@ afterEach(() => {
 })
 
 describe('recorded conversations host actions', () => {
-  it('says Reading while the Library loads, then shows the empty result', async () => {
+  it('shows loading cards while the Library loads, then shows the empty result', async () => {
     const runtime = host([])
     const loading = deferred<LibraryPage>()
     runtime.listLibrary.mockReturnValueOnce(loading.promise)
     const view = mount(SessionLibrary, {})
     await nextTick()
-    expect(view.host.textContent).toContain('Reading…')
+    expect(view.all('loading-cards')).toHaveLength(1)
     expect(view.all('library-empty')).toHaveLength(0)
     loading.resolve(recordingPage([]))
     await expect.poll(() => view.all('library-empty').length).toBe(1)

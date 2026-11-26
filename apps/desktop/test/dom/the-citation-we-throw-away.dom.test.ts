@@ -140,7 +140,7 @@ describe('319 §1.2 · the earlier sessions are a count, never an id', () => {
     ])
     const said = view.q('memory-recall-earlier').textContent ?? ''
     expect(said).toContain('2 earlier sessions')
-    expect(said).toContain('cannot say which')
+    expect(said).toContain('contents not read here')
     // ⛔ **The id itself is nowhere on the screen** — `106`: a raw UUID looks like a handle and
     // nothing in this app can open one.
     expect(view.q('memory-recall').textContent).not.toContain('019c6e27')
@@ -160,7 +160,7 @@ describe('319 §1.2 · the earlier sessions are a count, never an id', () => {
 
   it('one earlier session is “session”, not “sessions”', () => {
     const view = pane([recall(CITED, { threadIds: ['019c6e27'] })])
-    expect(view.q('memory-recall-earlier').textContent).toContain('1 earlier session of its own')
+    expect(view.q('memory-recall-earlier').textContent).toContain('Also cited 1 earlier session;')
   })
 })
 

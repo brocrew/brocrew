@@ -153,7 +153,7 @@ describe('the launcher can attach (217 §1)', () => {
 
     const button = view.q('attach-path')
     expect(visible(button)).toBe(true)
-    expect(button.getAttribute('title')).toContain('Attach a file or folder')
+    expect(button.getAttribute('title')).toContain('Attach files, folders')
   })
 
   it('⛔ …and it is the SAME composer, so the send button and the field are still there', () => {

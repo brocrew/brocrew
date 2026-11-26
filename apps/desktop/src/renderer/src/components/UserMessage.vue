@@ -35,7 +35,7 @@ const paths = usePathsIn(
           v-if="item.attribution === 'provider_transcript'"
           class="attributed"
           data-cy="user-attributed"
-          title="From the provider's own transcript file. This app did not watch it being typed."
+          title="From the provider's transcript"
           >(per the transcript)</span
         >
         <!-- Keep time outside the body so copying and searching return the person's words. -->

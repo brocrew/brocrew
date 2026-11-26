@@ -92,4 +92,4 @@ export function movedHereLine(sourceLink: string): string {
 }
 
 export const MOVE_SEND_UNCONFIRMED =
-  'Not confirmed as sent. Check that conversation, and send it again if it is missing.'
+  'Delivery unconfirmed. Check the other conversation before resending.'

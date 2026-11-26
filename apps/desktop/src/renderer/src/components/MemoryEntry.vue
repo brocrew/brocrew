@@ -103,8 +103,7 @@ const earlier = computed(() =>
         </p>
       </div>
       <p v-if="props.item.dropped" class="absent" data-cy="memory-note-dropped">
-        {{ props.item.dropped }} more {{ props.item.dropped === 1 ? 'note' : 'notes' }} appeared and
-        {{ props.item.dropped === 1 ? 'is' : 'are' }} not listed here.
+        +{{ props.item.dropped }} more
       </p>
     </template>
 
@@ -129,13 +128,12 @@ const earlier = computed(() =>
         />
       </div>
       <p v-if="props.item.dropped" class="aside" data-cy="memory-recall-dropped">
-        {{ props.item.dropped }} more
-        {{ props.item.dropped === 1 ? 'file was' : 'files were' }} cited and
-        {{ props.item.dropped === 1 ? 'is' : 'are' }} not listed here.
+        {{ props.item.dropped }} more cited {{ props.item.dropped === 1 ? 'file' : 'files' }} not
+        shown.
       </p>
       <p v-if="earlier > 0" class="aside" data-cy="memory-recall-earlier">
-        It also named {{ earlier }} earlier {{ earlier === 1 ? 'session' : 'sessions' }} of its own
-        — BroCrew does not read those, so it cannot say which.
+        Also cited {{ earlier }} earlier {{ earlier === 1 ? 'session' : 'sessions' }}; contents not
+        read here.
       </p>
     </template>
 

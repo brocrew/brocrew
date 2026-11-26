@@ -158,7 +158,7 @@ describe('§4 · what a person is told afterwards is computed from the outcome',
   it('🔴 a release that did not take is REPORTED as not having taken', () => {
     // ⛔ **Standing rule 18**: the surface may not say *done* from the absence of a throw. Every word
     // below comes from the host's own post-write read, so this arm exists at all.
-    expect(handedBackSays(released({ running: 'in-a-window' }))).toContain('did not hand')
+    expect(handedBackSays(released({ running: 'in-a-window' }))).toContain('Not handed back')
     expect(handedBackSays(released())).toContain('Handed back')
   })
 

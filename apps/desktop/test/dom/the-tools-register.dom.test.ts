@@ -339,7 +339,7 @@ describe('566 §2 · the fresh install, which is the state the person is in righ
     expect(cold.all('tools-count')).toHaveLength(0)
     expect(cold.all('tools-none')).toHaveLength(0)
     // ⚠️ Non-vacuous: the page rendered, and it said which of the three states it is in.
-    expect(cold.q('tools-loading').textContent).toContain('Reading the registered servers')
+    expect(cold.q('tools-loading').textContent).toContain('Loading')
   })
 
   it('⚠️ a read that refused draws the store’s own sentence, and claims no count', async () => {

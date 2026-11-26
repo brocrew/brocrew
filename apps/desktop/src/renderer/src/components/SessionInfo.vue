@@ -322,8 +322,7 @@ const fileManager = fileManagerHere()
             what this is
           </button>
           <div v-if="open.has('cwd')" class="note" data-cy="info-note-cwd">
-            The working directory this conversation runs in. Instruction files found here are the
-            project's: they apply to this directory, whichever profile is running in it.
+            Working folder. Instruction files found here are the project's.
           </div>
           <div v-if="revealRefusal?.row === 'cwd'" class="absent" data-cy="info-refusal">
             {{ REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason }}
@@ -450,7 +449,7 @@ const fileManager = fileManagerHere()
           <div class="muted" data-cy="session-profile">
             {{
               whereItCameFrom(session) ??
-              `agent: ${agentName(session.profileId, props.identities ?? null)}`
+              `Agent: ${agentName(session.profileId, props.identities ?? null)}`
             }}
             · {{ config.homeEnv }}
           </div>
@@ -497,7 +496,7 @@ const fileManager = fileManagerHere()
             :read-hook="`info-read-config-${file.name}`"
             read-refusal-hook="info-read-refusal"
             :result="reading?.name === file.name ? reading.result : undefined"
-            read-note="Read just now, from disk — not necessarily what the provider read at launch."
+            read-note="Current file; may differ from launch."
             no-file-note="this conversation has no such file"
             @open="readConfig(file.name)"
             @reveal="reveal(`config:${file.name}`, { of: 'config-file', name: file.name })"
@@ -595,7 +594,7 @@ const fileManager = fileManagerHere()
         <span class="index-copy">
           <span class="index-title" data-cy="told-index-title">What this agent was told</span>
           <span class="index-says" data-cy="told-index-says">
-            Its composed instructions, its own memory, and the files the provider loaded.
+            Instructions, memory and provider-reported files
           </span>
         </span>
         <svg class="icon go"><use href="#i-arrow" /></svg>

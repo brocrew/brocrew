@@ -17,6 +17,7 @@ import type { AgentStore } from '../lib/agent-store'
 import { useAgentStore } from '../composables/useAgentStore'
 import { usePersonsQueue } from '../lib/persons-queue'
 import McpServerRequests from './McpServerRequests.vue'
+import LoadingCards from './LoadingCards.vue'
 
 /**
  * 🔴 **The Tools register — every external server this app has registered, and what each one is**
@@ -150,9 +151,7 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
               >
             </div>
 
-            <p v-if="!store.loaded.value" class="note" data-cy="tools-loading">
-              Reading the registered servers…
-            </p>
+            <LoadingCards v-if="!store.loaded.value" :count="2" data-cy="tools-loading" />
             <p
               v-else-if="store.loadError.value"
               class="note err"

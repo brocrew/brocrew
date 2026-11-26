@@ -2,6 +2,7 @@
 import MarkdownWords from './MarkdownWords.vue'
 import { vButtonKeys } from '../lib/button-keys'
 import { computed } from 'vue'
+import LoadingCards from './LoadingCards.vue'
 import { clockTime } from '../../../shared/clock'
 import {
   RECENT_ACTIVITY_LINES,
@@ -20,12 +21,14 @@ import {
 
 /**
  * Recent activity: what agents finished, started, stopped or failed in a chosen time window, newest
- * first, one dated line each, each opening its conversation. A window that has not been read yet
- * says so, rather than looking like a quiet one.
+ * first, one dated line each, each opening its conversation. A window still being read draws grey
+ * cards, and one whose read failed says so, rather than looking like a quiet one.
  */
 const props = defineProps<{
-  /** The host's reading for the chosen window, or `null` before one has arrived. */
+  /** The host's reading for the chosen window, or `null` when there is none. */
   reading: RecentActivityReading | null
+  /** Whether a read for the chosen window has come back, answered or not. */
+  read?: boolean
   windowMs: number
   /** Now, as the screen's clock has it, for "Today" and "Yesterday". */
   clock: number
@@ -61,7 +64,7 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
     <header class="page-head">
       <div class="head-copy">
         <h1 class="bb-page-title">Recent activity</h1>
-        <p>See what your agents finished, started or stopped in a chosen time window.</p>
+        <p>What your agents finished, started or stopped.</p>
       </div>
     </header>
 
@@ -81,13 +84,16 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
         </button>
       </div>
 
-      <p v-if="says === 'not-read'" class="state" data-cy="activity-not-read">
-        Not read yet. This isn’t the same as nothing having happened.
-      </p>
+      <template v-if="says === 'not-read'">
+        <p v-if="props.read" class="state warn" data-cy="activity-not-read">
+          Couldn't read recent activity. Trying again…
+        </p>
+        <LoadingCards v-else :count="3" />
+      </template>
 
       <template v-else>
         <p v-if="says === 'read-in-part'" class="state warn" data-cy="activity-read-in-part">
-          Part of the record couldn’t be read, so some lines may be missing.
+          Some activity couldn't be loaded.
         </p>
 
         <div v-if="says === 'nothing-recorded'" class="state" data-cy="activity-empty">

@@ -642,8 +642,7 @@ export function aPersonOwesAnAnswerIn(requests: readonly RoutedRequest[]): boole
  */
 export const ABOUT_WORK_SAYS: Readonly<Record<AboutWorkIs, string>> = {
   'the-asker-named-it': 'The conversation that asked said which piece of work this is about.',
-  'named-work-nothing-answers-to':
-    'The conversation that asked named the piece of work this is about, and no piece this app can read answers to it.',
+  'named-work-nothing-answers-to': "Related work couldn't be found.",
   'nothing-recorded-it': 'Nothing this app records says which piece of work this is about.',
 }
 

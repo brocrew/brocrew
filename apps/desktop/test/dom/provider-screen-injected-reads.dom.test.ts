@@ -191,7 +191,7 @@ it('keeps injected connection reads scoped to the current provider and ignores l
   )
   const props = connectionProps()
   const m = surface(ProviderConnections, out.api, props)
-  expect(m.q('provider-connections').textContent).toContain('Reading…')
+  expect(m.q('provider-connections').querySelector('[data-cy="loading-cards"]')).not.toBeNull()
   props.loginMoved++
   await nextTick()
   expect(out.api.providerConnections).toHaveBeenCalledTimes(1)

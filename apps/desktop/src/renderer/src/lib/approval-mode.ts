@@ -45,10 +45,7 @@ import { YOLO_LABEL } from '../../../shared/runtime-ipc'
  * Describe selected mode without judgment. `ask` supplies approval cards rather than a promise that the app prevents every action. The shell-command reach statement is a narrower example of tool reach; structured tools can also access locations available to the process.
  */
 export const YOLO_MEANS =
-  'Yolo is what the CLIs call --dangerously-skip-permissions and --yolo: nothing is asked — except ' +
-  'what a CLI’s own plan mode still asks while it plans — and a ' +
-  'command it runs can reach anything you can — this app’s own data, the other profiles’ homes ' +
-  'and the sign-ins kept in them included.'
+  'Runs without approval prompts; its commands can reach anything you can. Planning may still ask.'
 
 /**
  * 🔴 **499 · the half {@link YOLO_MEANS} does not say: what this mode does to the TREE**

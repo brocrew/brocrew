@@ -149,7 +149,9 @@ describe('§4 · the sentence the PO ruled owed, and it is derived rather than t
   it('⛔ it says the half the PO said was missing — the TREE — and does not repeat the half that ships', () => {
     expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).toMatch(/Agents this conversation starts/)
     expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).toMatch(/run in this mode too/)
-    expect(YOLO_MEANS).toContain('--dangerously-skip-permissions')
+    // The shared line is shown for every provider, so it names no provider's flag.
+    expect(YOLO_MEANS).toContain('without approval prompts')
+    expect(YOLO_MEANS).not.toMatch(/--dangerously-skip-permissions|--yolo/)
     expect(YOLO_MEANS).not.toMatch(/Agents this conversation/)
     expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS.split('\n').filter(Boolean)).toHaveLength(1)
     expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS.length).toBeLessThan(160)

@@ -40,6 +40,7 @@ import { useProviderCardUsage } from '../composables/useProviderCardUsage'
 import ProviderInstall from './ProviderInstall.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
+import LoadingCards from './LoadingCards.vue'
 
 /**
  * ⚑ One provider, for BroBot's own profile — the one a new conversation runs on: whether it is
@@ -511,9 +512,7 @@ const listSays = computed(() => {
   if (now?.state === 'answered' && (modelsRefreshing.value || now.refreshing)) {
     return { message: 'Updating models…', tone: 'note' as const, remedy: null }
   }
-  if (now === null || now.state === 'asking') {
-    return { message: `Reading ${name.value}’s models…`, tone: 'note' as const, remedy: null }
-  }
+  if (now === null || now.state === 'asking') return null
   const catalogue =
     now.state === 'unread'
       ? { ok: false as const, reason: 'refused' as const, detail: now.why }
@@ -1541,8 +1540,9 @@ defineExpose({ beginSetup })
           New conversations start on <strong>{{ startsOn }}</strong>
           <span class="quiet"> — {{ startsOnWhy }}</span>
         </p>
+        <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
         <p
-          v-if="listSays?.message"
+          v-else-if="listSays?.message"
           class="line"
           :class="{ warn: listSays.tone === 'warn' }"
           data-cy="provider-models-said"
@@ -1609,13 +1609,12 @@ defineExpose({ beginSetup })
       </div>
     </section>
   </article>
+  <LoadingCards v-else-if="catalogueState.state === 'loading'" :count="1" />
   <p v-else data-cy="provider-catalogue-status" role="status">
     {{
-      catalogueState.state === 'loading'
-        ? 'Reading provider information…'
-        : catalogueState.state === 'unread'
-          ? "Couldn't load providers."
-          : 'This provider is not available.'
+      catalogueState.state === 'unread'
+        ? "Couldn't load providers."
+        : 'This provider is not available.'
     }}
     <button v-if="catalogueState.state === 'unread'" type="button" @click="catalogue.read()">
       Try again

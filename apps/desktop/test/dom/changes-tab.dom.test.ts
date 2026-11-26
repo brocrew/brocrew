@@ -352,7 +352,7 @@ describe('reports a release let go of are said, not swallowed (299 §2)', () => 
     await nextTick()
     const said = m.q('changes-released')
     expect(said.textContent).toContain('3 earlier reports')
-    expect(said.textContent).toContain('no longer held')
+    expect(said.textContent).toContain('some changes may be missing')
     // …and the rows it DOES hold are still drawn, so this is a note beside a list rather than
     // instead of one.
     expect(
@@ -439,7 +439,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
       expect(note, `the sentence at ${count}`).toContain(sentence)
       expect(note, 'and not the other count’s verb').not.toMatch(wrong)
       // The rest of the sentence is the ruling it exists to state, and it survives the rewrite.
-      expect(note).toContain('We will not invent a path or a count')
+      expect(note).toContain('file names not reported')
       m.unmount()
     }
     // ⛔ **And the walk's table is asked about the new hook, HERE** (178's lesson). The shared drawer
@@ -494,7 +494,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
     expect(row.textContent).toContain('deleted')
     row.click()
     await nextTick()
-    expect(m.q('diff-banner').textContent).toContain('nothing on disk to revert to')
+    expect(m.q('diff-banner').textContent).toContain('Nothing to revert')
   })
 
   it('a file Claude touched shows its path and says the diff is not reported', async () => {

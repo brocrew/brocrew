@@ -22,6 +22,7 @@ import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { providerNamesIn } from '../lib/front-door-words'
 import ModelPicker from './ModelPicker.vue'
+import LoadingCards from './LoadingCards.vue'
 
 /**
  * 🔴 **685 · the model and effort a person chooses for this agent — the control `677` built the
@@ -215,7 +216,7 @@ async function clear(): Promise<void> {
 
 <template>
   <div class="agent-model" data-cy="agent-model">
-    <p v-if="!asked" class="agent-model-note" data-cy="agent-model-loading">Reading…</p>
+    <LoadingCards v-if="!asked" :count="1" data-cy="agent-model-loading" />
 
     <template v-else>
       <div class="agent-model-row">

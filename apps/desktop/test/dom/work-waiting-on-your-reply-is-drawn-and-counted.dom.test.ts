@@ -146,7 +146,7 @@ describe('§1 · waitingOnWhoWroteView — the rows, and a hole for a failed rea
     expect(stopped?.rows).toHaveLength(1)
     // ⚑ A look that answered and could not read a row says so in the one sentence for it.
     const short = waitingOnWhoWroteView(walkOf([], 1), true, NOW, new Set())
-    expect(short?.short).toContain('could not be read')
+    expect(short?.short).toContain('unread')
   })
 })
 

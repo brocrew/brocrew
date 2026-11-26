@@ -318,7 +318,7 @@ describe('the blank, and the compaction control (acceptance 4 and 7; 718 · R60)
     expect(button.disabled).toBe(true)
     // With no capabilities declared the reason says so rather than going blank, which is the state
     // a failed capabilities read actually produces.
-    expect(m.q('context-compact-why').textContent).toContain('Not declared')
+    expect(m.q('context-compact-why').textContent).toContain('Compaction availability unknown')
   })
 
   /**

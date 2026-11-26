@@ -87,6 +87,4 @@ export const A_COMMAND_IS_WAITED_ON_MS = 15_000
  * may still come. ⚑ *once every answer has* (`739` round 3): the line is one for however many are
  * out (`unanswered` is a count), so it goes when the last of them answers, not the first.
  */
-export const A_COMMAND_HAS_NOT_ANSWERED =
-  `Something you asked of this conversation has had no answer in ${A_COMMAND_IS_WAITED_ON_MS / 1_000} ` +
-  'seconds. An answer may still come — this line goes once every answer has.'
+export const A_COMMAND_HAS_NOT_ANSWERED = `No reply yet (${A_COMMAND_IS_WAITED_ON_MS / 1_000}s).`

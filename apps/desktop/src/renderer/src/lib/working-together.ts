@@ -42,15 +42,12 @@ export type ListDoubt =
 
 /** ⛔ **Exhaustive**: a third cause fails to compile until somebody has decided what it says. */
 export const LIST_DOUBT_WORDS: Readonly<Record<ListDoubt, string>> = {
-  'a-word-this-app-cannot-spell':
-    'This came back describing a read this version of the app does not know how to explain, so what is above is shown without the sentence that says what was covered.',
-  'nothing-was-walked':
-    'Nothing was read for this, so there is nothing here to count. It is not an empty list and it is not a statement that nobody was spawned or that no work passed.',
+  'a-word-this-app-cannot-spell': 'List coverage unknown.',
+  'nothing-was-walked': 'Conversation details unavailable.',
 }
 
 /** A refused refresh keeps the previous cards and timestamp. Show the refusal once for the whole read. */
-export const THE_READ_DID_NOT_ANSWER =
-  'This did not answer just now, so the cards above and the moment below them are the last answer this window had. It is not a conversation that spawned nobody, and it is not a statement that nothing has changed since.'
+export const THE_READ_DID_NOT_ANSWER = "Couldn't refresh. Showing last known conversations."
 
 /**
  * 🔴 **What is known about ONE of this band's lists** — `543` §4's *every list needs a completeness

@@ -594,10 +594,6 @@
   font-family: var(--font-mono);
 }
 
-.vocab-rule {
-  color: var(--faint);
-}
-
 /* A word in a plate, never a bare colour. `unknown` is deliberately the same neutral a status this
    app has never seen gets: a state nobody enumerated may not look like a good one. */
 .chip {

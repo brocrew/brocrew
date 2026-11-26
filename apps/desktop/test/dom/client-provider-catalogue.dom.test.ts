@@ -60,7 +60,8 @@ it('shows loading without native rows until the supplied catalogue answers', asy
   const m = screen({ ...client(), providerCatalogue: () => pending })
   await settle()
   expect(m.all('provider-row')).toHaveLength(0)
-  expect(m.q('provider-catalogue-status').textContent).toContain('Reading provider information')
+  expect(m.all('provider-catalogue-status')).toHaveLength(0)
+  expect(m.all('loading-cards')).toHaveLength(1)
   finish([])
   await settle()
   expect(m.all('provider-row')).toHaveLength(0)
@@ -111,7 +112,7 @@ it('loads a fictional catalogue through the injected client before its actual mo
   m.q('provider-row').click()
   await settle()
   expect(m.q('provider-card').textContent).toContain('Fable One')
-  expect(m.q('provider-card').textContent).not.toContain('Reading provider information')
+  expect(m.q('provider-card').querySelector('[data-cy="loading-cards"]')).toBeNull()
 })
 
 it('keeps a supplied empty catalogue empty instead of restoring native rows', async () => {

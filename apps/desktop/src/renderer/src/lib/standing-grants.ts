@@ -91,12 +91,7 @@ export const ANOTHER_CALLER_IS_ON_IT =
  * ⚑ **D-017 · *"and ending it"* went with `end_agent`**: nothing ends a conversation (`05` rule 2).
  */
 export const ANOTHER_CALLER_MAY_REACH_IN =
-  'Another caller — usually an agent, through BroCrew’s own tools — can reach into this ' +
-  'conversation while you have it open. It can go as far as sending messages here and stopping ' +
-  'what this conversation is doing. It cannot answer what this session stops to ask: an ' +
-  'agent can give this conversation work, but not decide what that work is allowed to do. That is ' +
-  'a person’s decision, and while you have this conversation it is yours. Your own messages are ' +
-  'unaffected — they go, or wait for a running turn, exactly as they would anyway.'
+  'Other agents can message or stop this conversation. Your own messages are unaffected. Only you approve actions.'
 
 /**
  * 🔴 **739 · `730` F-1 — the label for what this session is not asked about again** — the Info

@@ -128,7 +128,7 @@ describe('the Info entry at both drawer widths', () => {
       const m = openIndex(width)
       await drawnReady()
       const says = m.q('told-index-says')
-      expect((says.textContent ?? '').replace(/\s+/g, ' ').trim()).toContain('its own memory')
+      expect((says.textContent ?? '').replace(/\s+/g, ' ').trim()).toContain('memory')
       assertDrawn(says, `the index entry’s sentence at ${String(width)}px`)
       m.unmount()
     }

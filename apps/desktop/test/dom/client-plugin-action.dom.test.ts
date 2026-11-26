@@ -96,7 +96,7 @@ it('keeps loading visible, then sends the supplied fictional action through the 
   )
   const m = screen(f.client)
   expect(m.all('plugin-card')).toHaveLength(0)
-  expect(m.host.textContent).toContain('Loading plugins')
+  expect(m.all('plugins-list-loading')).toHaveLength(1)
   list({ ok: true, cards: [card] })
   await vi.waitFor(() => expect(m.all('plugin-restart')).toHaveLength(1))
   expect(m.q('plugin-restart').textContent?.trim()).toBe('Reconnect Fern')

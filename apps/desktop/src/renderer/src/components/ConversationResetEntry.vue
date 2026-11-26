@@ -34,8 +34,7 @@ const props = defineProps<{
     title="Conversation reset"
     :at="props.item.at"
   >
-    The provider started a new conversation here — everything above this line is gone from the
-    model, not summarized.
+    New conversation. Earlier messages are gone from the model, not summarized.
     <!-- Cited, not asserted, exactly as the compaction row does it: the provider and its own
          signal name, so a reader can tell WHERE this came from. -->
     <b v-if="props.who">{{ props.who }}</b>

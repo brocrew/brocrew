@@ -86,8 +86,7 @@ const THE_BOUND_MS = 15_000
  * ⚠️ `739` review rounds 1 and 2 (#23, #6, #15): the fact and that an answer may still come — never
  * a claim about the buttons (§5) or that the window stopped waiting (it did not: §1, §2).
  */
-const HAS_NOT_ANSWERED =
-  'Something you asked of this conversation has had no answer in 15 seconds. An answer may still come — this line goes once every answer has.'
+const HAS_NOT_ANSWERED = 'No reply yet (15s).'
 
 const AT = 1_700_000_000_000
 
@@ -237,7 +236,7 @@ describe('§1 · a command out past the bound lets go of `busy`, and is counted'
     expect(since.A_COMMAND_HAS_NOT_ANSWERED).toBe(HAS_NOT_ANSWERED)
     // ⚑ The sentence's number is the bound's, composed rather than typed twice.
     expect(since.A_COMMAND_HAS_NOT_ANSWERED).toContain(
-      `no answer in ${since.A_COMMAND_IS_WAITED_ON_MS / 1_000} seconds`,
+      `(${since.A_COMMAND_IS_WAITED_ON_MS / 1_000}s)`,
     )
     // ⛔ Never *failed* (`086`: the window cannot back it), and no provider is named — the window
     // cannot tell a provider's silence from the app's own.
@@ -247,10 +246,10 @@ describe('§1 · a command out past the bound lets go of `busy`, and is counted'
     // nothing about the window's WAITING: the store still awaits the command (the caller above is
     // still waiting, §1; a late answer lands, §2), so *"This window has stopped waiting for it"*
     // was false of every command it bounds. ⚑ Beside the two negatives, the positive: what IS true
-    // of every one — an answer may still come.
+    // of every one — no reply yet, so one may still come.
     expect(since.A_COMMAND_HAS_NOT_ANSWERED).not.toMatch(/button/i)
     expect(since.A_COMMAND_HAS_NOT_ANSWERED).not.toMatch(/wait/i)
-    expect(since.A_COMMAND_HAS_NOT_ANSWERED).toContain('An answer may still come')
+    expect(since.A_COMMAND_HAS_NOT_ANSWERED).toContain('No reply yet')
   })
 })
 

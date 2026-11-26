@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/saved-method-library'
 import { useClientApi } from '../client-provider/injection'
 import { fullTime } from '../lib/clock'
+import LoadingCards from './LoadingCards.vue'
 
 type MethodsBridge = Pick<
   RuntimeBridge,
@@ -383,9 +384,7 @@ function historyPage(next: number): void {
       </button>
     </div>
     <p v-if="message" role="status" data-cy="methods-message">{{ message }}</p>
-    <p v-if="inventoryLoading" class="note" role="status" data-cy="methods-loading">
-      Reading saved methods…
-    </p>
+    <LoadingCards v-if="inventoryLoading" :count="3" data-cy="methods-loading" />
     <p v-if="inventoryError" role="alert" data-cy="methods-error">{{ inventoryError }}</p>
     <template v-if="library && !inventoryLoading">
       <p class="note">Read {{ fullTime(library.readAt) }}.</p>

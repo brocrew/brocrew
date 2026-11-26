@@ -631,9 +631,6 @@ export function searchedNote(counts: {
   if (counts.failed && !counts.looked) {
     return `Searched ${searched} and ${where}. Search incomplete; only visible conversations searched.`
   }
-  if (!counts.looked) {
-    return `Searched ${searched} and ${where}. The list of conversations has not answered yet.`
-  }
   return `Searched ${searched} and ${where}.`
 }
 

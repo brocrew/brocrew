@@ -99,7 +99,7 @@ export function handBackOffer(
  */
 export function handedBackSays(released: ReleasedSession): string {
   if (released.running !== 'unwatched') {
-    return 'BroCrew did not hand this conversation back — it is still open in this window.'
+    return 'Not handed back; still open here.'
   }
   // ⚑ **D-017b · the view stays on screen** (`SessionStore.release`), so the words say what this
   // window gave up and how to take it again — ⛔ never *not open in any window* about a conversation

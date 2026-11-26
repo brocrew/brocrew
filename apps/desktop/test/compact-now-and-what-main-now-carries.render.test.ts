@@ -140,7 +140,7 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
       [{ closing: true }, 'this conversation is taking up the change'],
       [{ signInSuperseded: true }, 'reopen it on the current one from the bar above the composer'],
       [{ state: 'starting' }, 'still opening'],
-      [{ state: 'frozen' }, 'A request in the conversation is waiting on you'],
+      [{ state: 'frozen' }, 'Answer the request first.'],
     ]
     for (const [over, words] of cases) {
       const offer = compactionOffer(AVAILABLE, facts(over))
@@ -211,8 +211,8 @@ describe('§1 · `R60` — "Compact now…" is offered where a plain Send of /co
   })
 
   it('⚑ rule 5 — the confirm’s load-bearing clause, by name', () => {
-    expect(COMPACT_LINE).toContain('It cannot be undone.')
-    expect(COMPACT_LINE).toContain('loses the detail')
+    expect(COMPACT_LINE).toContain("Can't undo.")
+    expect(COMPACT_LINE).toContain('original detail is lost')
   })
 })
 

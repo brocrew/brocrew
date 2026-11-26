@@ -7,7 +7,7 @@ import {
   readInventory,
   splitQualified,
   statusWord,
-  WHY_EVERY_CONVERSATION,
+  TOOLS_ARE_AS_OF_A_STATEMENT,
 } from '../src/renderer/src/lib/tool-inventory'
 import {
   boundInventory,
@@ -110,8 +110,8 @@ describe('what tools this conversation has (358)', () => {
       ])
       // ⛔ **`null`, and it is not "disconnected".** Nothing reported, so there is no word to show.
       expect(reading.own?.status).toBeNull()
-      expect(reading.provenance).toContain('publishes no tool inventory')
-      expect(reading.provenance).toContain('nothing here is a confirmation')
+      expect(reading.provenance).toContain('receipt unconfirmed')
+      expect(reading.provenance).toContain('Offered at last start')
       // ⚑ …and the built-in half is empty because nothing was published, not because the parse
       // failed: the declared half is fully populated in the same reading.
       expect(reading.builtins).toEqual([])
@@ -387,10 +387,8 @@ describe('what tools this conversation has (358)', () => {
     expect(CODEX_TOOL_NAMING).toEqual(CLAUDE_NAMING)
   })
 
-  it('⛔ the “why” sentence says what the code decides, not what the brief asked for', () => {
-    expect(WHY_EVERY_CONVERSATION).toBe(
-      'Every conversation gets the same tools. BroCrew still checks every call against its rules.',
-    )
+  it('⛔ the refresh sentence names the one act that refreshes it, and not a window reload', () => {
+    expect(TOOLS_ARE_AS_OF_A_STATEMENT).toBe('Reopen the conversation to refresh.')
   })
 
   describe('the fold, and what survives a window release', () => {

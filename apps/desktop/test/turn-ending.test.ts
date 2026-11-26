@@ -82,7 +82,7 @@ describe('222 · the vocabulary is one list', () => {
    * to a person.
    */
   it('the unknown sentence says what we did not see, never what did not happen', () => {
-    expect(ENDING_SENTENCE.unknown).toContain('never saw')
+    expect(ENDING_SENTENCE.unknown).toContain('outcome unknown')
     expect(ENDING_SENTENCE.unknown).not.toMatch(/never finished|did not finish|was killed/)
   })
 })

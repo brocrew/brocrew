@@ -216,7 +216,7 @@ it('retires stale continuations when search or conversation changes, and shows i
     filter: 'all',
     text: 'older',
   })
-  expect(m.q('all-tasks-unread').textContent).toContain('1 row')
+  expect(m.q('all-tasks-unread').textContent).toContain('1 entry unread')
   expect(m.q('all-tasks-count').textContent?.trim()).toBe('0 tasks shown')
   expect(m.all('all-tasks-empty')).toHaveLength(0)
   expect(m.host.querySelectorAll('.list-filter-count')).toHaveLength(0)

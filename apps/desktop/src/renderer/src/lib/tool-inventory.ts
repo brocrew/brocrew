@@ -176,10 +176,6 @@ export interface InventoryReading {
   readonly dropped: number
 }
 
-/** Every conversation is offered the same tools; the host still answers each call. */
-export const WHY_EVERY_CONVERSATION =
-  'Every conversation gets the same tools. BroCrew still checks every call against its rules.'
-
 /**
  * 🔴 **A count that does not say WHEN it was true** (444 relay 1).
  *
@@ -211,10 +207,7 @@ export const WHY_EVERY_CONVERSATION =
  *     reopen path re-states it, so naming the wrong act would name a remedy that does not work —
  *     `425`'s rule applies to copy as much as to rails.
  */
-export const TOOLS_ARE_AS_OF_A_STATEMENT =
-  'What this conversation last stated it has, at the moment shown. Nothing re-reads it on a ' +
-  'schedule, and a conversation states one at every launch — so reopening it is what makes this ' +
-  'current. Reloading the window does not.'
+export const TOOLS_ARE_AS_OF_A_STATEMENT = 'Reopen the conversation to refresh.'
 
 /**
  * The moment {@link TOOLS_ARE_AS_OF_A_STATEMENT} is about, or `null` when there is none.
@@ -236,7 +229,7 @@ export const TOOLS_ARE_AS_OF_A_STATEMENT =
 export function inventoryAsOf(reading: InventoryReading): string | null {
   if (reading.at === null) return null
   const when = fullTime(reading.at)
-  return when === '' ? null : `Stated ${when}`
+  return when === '' ? null : `Last reported ${when}`
 }
 
 /**
@@ -344,27 +337,12 @@ export function readInventory(registry: ToolRegistry): InventoryReading {
     kind: published === null ? 'unpublished' : 'published',
     provenance:
       published === null
-        ? // 🔴 **`the agent can call them` used to stand in this sentence and 392 removed it.** It
-          // was the one promise an `unpublished` reading may not make: the provider does not report
-          // back what the model was given, so whether the declaration ARRIVED is exactly what
-          // cannot be known — the question `353` had to run an investigation to answer once, for
-          // one run. ⛔ And it was wrong a second way even where delivery is granted: a capability
-          // gates the CALL (see {@link WHY_EVERY_CONVERSATION}), so *"can call"* was a claim about
-          // a rail this window cannot read. The three clauses below are asserted by name in
-          // `tool-inventory.test.ts`, because a safety sentence with no test is a comment.
-          // ⚠️ **`when it started` stood here until 444 and it was false on a reopened
-          // conversation.** `agentToolsFor` runs at `startSessionInProfile` AND at
-          // `reopenSession`, so a conversation opened from the library is handed today's
-          // declaration, not the one its first life got — which is the whole subject of
-          // {@link TOOLS_ARE_AS_OF_A_STATEMENT}. ⛔ Its three neighbouring clauses were pinned by
-          // name and this one was not; it is pinned now.
-          'This provider publishes no tool inventory. These are the tools BroCrew declared for ' +
-          'this conversation at its most recent launch; nothing here is a confirmation that the ' +
-          'agent received them. Not a complete account of what this conversation has, and not a ' +
-          'list of what it can call.'
-        : 'Read from the conversation’s own opening frame — the child’s list of every tool it can ' +
-          'see, and of every MCP server it connected to. Not from a config file: BroCrew’s tools ' +
-          'run in-process and are written to no file on either provider.',
+        ? // The provider doesn't report what the model was given, so receipt is unconfirmed, and a
+          // capability gates each call, so this says nothing about what can be called. "Last
+          // start" because a reopened conversation is handed today's declaration
+          // ({@link TOOLS_ARE_AS_OF_A_STATEMENT}).
+          'Offered at last start; receipt unconfirmed. Other tools may exist.'
+        : 'Tool list reported by this conversation.',
     at: registry.at,
     own,
     foreign,

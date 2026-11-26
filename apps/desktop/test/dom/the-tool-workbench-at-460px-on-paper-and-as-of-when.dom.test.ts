@@ -144,14 +144,14 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     expect(hover, 'the bar says how many and not of when').toContain(
       String(new Date(STATED_AT).getFullYear()),
     )
-    expect(hover).toContain('Stated')
+    expect(hover).toContain('Last reported')
     expect(m.all('session-tools')).toHaveLength(0)
 
     m.q('open-session-tools').click()
     await nextTick()
     expect(m.all('session-tools')).toHaveLength(1)
     expect(visible(m.q('session-tools'))).toBe(true)
-    expect(m.q('tools-title').innerText).toBe('Inventory workbench')
+    expect(m.q('tools-title').innerText).toBe('Tools')
     expect(m.q('tools-read-only').innerText.toLowerCase()).toContain('read-only')
 
     // …and the overlay's own ✕ closes it, which is the chrome `OverlayHost` promises.
@@ -234,10 +234,10 @@ describe('§10 · the inventory says as-of-when (444 relay 1)', () => {
     expect(box.width).toBeGreaterThan(30)
     expect(box.height).toBeGreaterThan(8)
 
-    // …and the sentence beside it names the act, and the act that does not work.
+    // …and the sentence beside it names the act that refreshes it, and never a window reload.
     const said = m.q('tools-as-of-moment').textContent ?? ''
-    expect(said).toContain('reopening it is what makes this current')
-    expect(said).toContain('Reloading the window does not')
+    expect(said).toContain('Reopen the conversation to refresh.')
+    expect(said).not.toMatch(/reload/i)
     // ⛔ Derived from the instant the fixture states, never typed here.
     expect(said).toContain(String(new Date(STATED_AT).getFullYear()))
   })
@@ -291,7 +291,7 @@ describe('§10 · the inventory says as-of-when (444 relay 1)', () => {
     expect(second, 'the moment did not move when the row did').not.toBe(first)
     // ⛔ …and the SENTENCE is the same one on both — the moment moves, the explanation does not.
     for (const said of [first, second]) {
-      expect(said).toContain('reopening it is what makes this current')
+      expect(said).toContain('Reopen the conversation to refresh.')
     }
   })
 })

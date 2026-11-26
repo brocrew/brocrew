@@ -109,7 +109,7 @@ export const ENDING_SENTENCE: Record<TurnEnding, string> = {
    */
   interrupted: 'its last turn was stopped before it finished',
   ended: 'it stopped while a turn was still running',
-  unknown: 'a turn was still running, and this app never saw how it ended',
+  unknown: 'Turn outcome unknown',
 }
 
 /**

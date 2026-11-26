@@ -98,8 +98,7 @@ watch(
       </template>
     </DiskFileRow>
     <div v-if="noProfileLayer" class="muted absent" data-cy="provider-instructions-absent">
-      Nothing above is this profile's own — every file the provider named belongs to the project or
-      to somewhere else.
+      No files from this profile.
     </div>
   </div>
 </template>

@@ -36,7 +36,7 @@ describe('529 §1 · the two sentences that moved have one home', () => {
    */
   it('⛔ the commander sentence names both verbs, and the one refusal that is structural', () => {
     const ANOTHER_CALLER_MAY_REACH_IN = sentence('ANOTHER_CALLER_MAY_REACH_IN')
-    for (const verb of ['sending messages here', 'stopping what this conversation is doing']) {
+    for (const verb of ['message', 'stop this conversation']) {
       expect(ANOTHER_CALLER_MAY_REACH_IN, verb).toContain(verb)
     }
     // ⚑ **D-017 · the third verb went with `end_agent`**: nothing ends a conversation (`05` rule 2),
@@ -46,10 +46,8 @@ describe('529 §1 · the two sentences that moved have one home', () => {
     // Stopping reads no grant now; it reaches the chain below the caller. ⚑ *"It can go as far
     // as"* is what keeps the verbs from reading as a complete list, so it is the clause asserted by
     // name.
-    expect(ANOTHER_CALLER_MAY_REACH_IN, 'the reach clause').toContain('It can go as far as')
-    expect(ANOTHER_CALLER_MAY_REACH_IN, 'the refusal').toContain(
-      'cannot answer what this session stops to ask',
-    )
+    expect(ANOTHER_CALLER_MAY_REACH_IN, 'the reach clause').toContain('can message or stop')
+    expect(ANOTHER_CALLER_MAY_REACH_IN, 'the refusal').toContain('Only you approve actions')
     // ⛔ **And what it must not say.** `395` corrected this sentence once for reading as a
     // complete list of what a commander may do; *an escalation guarantee is only as wide as what
     // gets denied*, so it may not promise that the list is all there is.
@@ -77,7 +75,7 @@ describe('529 §1 · the two sentences that moved have one home', () => {
     expect(ANOTHER_CALLER_IS_ON_IT).toContain('usually an agent')
     // ⛔ **No verb, and each is checked by name** — the same ones the paragraph names (⚑ D-017:
     // *"ending it"* went from the paragraph with `end_agent`).
-    for (const verb of ['sending messages', 'stopping what', 'answer']) {
+    for (const verb of ['message', 'stop', 'approve']) {
       expect(ANOTHER_CALLER_IS_ON_IT, `the line claims scope: ${verb}`).not.toContain(verb)
       // …and the control: the paragraph DOES carry it, so the negatives above are a boundary
       // rather than a pair of sentences that both say nothing.
@@ -85,7 +83,7 @@ describe('529 §1 · the two sentences that moved have one home', () => {
     }
     // ⛔ …and the line is short enough to BE a line on an index whose longest fact is one.
     expect(ANOTHER_CALLER_IS_ON_IT.length).toBeLessThan(80)
-    expect(ANOTHER_CALLER_MAY_REACH_IN.length).toBeGreaterThan(400)
+    expect(ANOTHER_CALLER_MAY_REACH_IN.length).toBeGreaterThan(ANOTHER_CALLER_IS_ON_IT.length)
   })
 
   it('the grants sentence says how they END, and promises no way to take one back', () => {
@@ -217,7 +215,7 @@ describe('529 §4 · the browser fixture still stands for what it copies', () =>
     // to say the control is live.
     for (const one of [idle, busy]) expect(one.length).toBeLessThan(218)
     // ⚑ The confirm's own line, which the door draws beside the two answers.
-    expect(COMPACT_LINE.length).toBe(128)
+    expect(COMPACT_LINE.length).toBe(62)
   })
 
   it('⚑ …and so is the Changes tab’s, which 525 measured at 416', () => {

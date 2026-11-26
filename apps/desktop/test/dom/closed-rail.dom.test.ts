@@ -763,9 +763,7 @@ it('keeps distinct turn endings on Open with hover and accessible descriptions',
   await expect.poll(() => view.all('library-read-finished').length).toBe(1)
   expect(view.q('library-read-finished').title).toBe('its last turn finished')
   expect(view.q('library-read-cut').title).toBe('it stopped while a turn was still running')
-  expect(view.q('library-read-unknown').title).toBe(
-    'a turn was still running, and this app never saw how it ended',
-  )
+  expect(view.q('library-read-unknown').title).toBe('Turn outcome unknown')
   expect(view.q(`library-read-${imported.sessionId}`).title).toBe(
     'its last turn was stopped before it finished',
   )

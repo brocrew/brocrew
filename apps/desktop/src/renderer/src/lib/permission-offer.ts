@@ -260,8 +260,7 @@ export function inTheAgentsWords(name: string | null, words: string): string {
  * 🔴 **743 · `739` F-8's word** — *for the rest of this conversation*, the span the two grants it
  * explains the absence of say on their buttons (it said *session*).
  */
-export const GRANT_WITHHELD =
-  'Nothing here allows it for the rest of this conversation: the provider marked this request as one where a standing permission would allow more than this one action.'
+export const GRANT_WITHHELD = 'Only one-time approval is available.'
 
 /**
  * 🔴 **695 · R36 — what the provider's marks SAY on a surface, from ONE function for every surface.**
@@ -303,8 +302,7 @@ export function whatTheMarksSay(
  * 🔴 **695 · R36b — why Deny comes first on this card.** The provider's own words for the mark are
  * *"must not be approvable by a single stray keystroke"* (`sdk.d.ts:263-267`).
  */
-export const DEFAULT_IS_NO =
-  'Deny comes first here: the provider marked this request as one to decline unless you are sure.'
+export const DEFAULT_IS_NO = 'Provider recommends declining.'
 
 /**
  * 🔴 **730 · R80, ruled by the PM** (`720` F-A): *"When Codex asks to run an MCP tool, a person sees
@@ -544,20 +542,14 @@ export function grantedFor(outcome: PermissionOutcome | null): GrantedFor {
  * something: both refusals are on the card whatever the request offered.
  */
 const NO_POSITIVE_SAYS: Record<NoPositiveBecause, string> = {
-  'could-not-describe-the-grant':
-    'BroCrew is offering no way to allow this: accepting would grant something it cannot show you, ' +
-    'so it withheld every way to allow it. Refusing still works, and always does.',
+  'could-not-describe-the-grant': 'Approval scope unavailable. You can decline.',
   // ⚠️ **It does NOT say an accept was offered** (corrected by this dispatch's own review).
   // `outcomeOfCodexDecision` returns null for the network-amendment accept (the exec-policy one is
   // `allow_always` since `736`) AND for any value it
   // does not recognise, so a list of `['decline','cancel','somethingNew']` reaches this word — and
   // whether that third token was an accept is precisely what this app could not read.
-  'could-not-represent-the-answers':
-    'BroCrew is offering no way to allow this: part of what this request offered came in a form ' +
-    'BroCrew cannot put on a card. Refusing still works, and always does.',
-  'none-was-offered':
-    'This request was raised with no way to allow it — nothing was offered to accept. Refusing ' +
-    'still works, and always does.',
+  'could-not-represent-the-answers': 'Approval options unavailable. You can decline.',
+  'none-was-offered': 'No approval option offered. You can decline.',
 }
 
 /**
@@ -582,8 +574,7 @@ export function noPositiveSays(because: NoPositiveBecause): string {
  * ⚠️ **And it does not say who.** The old copy said *the provider* offered nothing; nothing here
  * knows that, which is exactly how the sentence came to be false.
  */
-export const NO_ANSWER_ON_THIS_REQUEST =
-  'This request reached this window with no answers on it, so there is nothing to press here.'
+export const NO_ANSWER_ON_THIS_REQUEST = 'No answers offered.'
 
 /**
  * ⚠️ **What a surface says when a request can only be REFUSED and does not say why** (487).
@@ -782,7 +773,7 @@ function ruleSaid(rule: GrantRules[number], cwd?: string): string {
       // conversation's folder ran unasked and one outside it was asked (`736`'s loopback,
       // `claude-runtime.ts`' `sessionGrantOf`). ⛔ It said *"every file edit"*.
       return rule.mode === 'acceptEdits'
-        ? 'every file edit in the folders it works in, without asking (accept edits)'
+        ? 'edits in its working folders, without asking'
         : rule.mode === 'bypassPermissions'
           ? 'every action, without asking'
           : `${rule.mode} mode`

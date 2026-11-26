@@ -148,24 +148,24 @@ const line = computed(() => {
   if (value.kind === 'unknown')
     return {
       icon: '#i-info',
-      text: 'No context reading yet. The provider reports usage once the agent has spoken — a fresh, resumed, or imported session shows nothing until then.',
+      text: 'Context usage not reported yet.',
     }
   if (value.kind === 'tokens')
     return {
       icon: '#i-info',
-      text: 'We know the token count but not the window size, so there is no percentage to draw. This is the number the provider gave, not a guessed proportion.',
+      text: 'Tokens used; limit unknown.',
     }
   if (limit.value)
     return {
       icon: '#i-alert',
-      text: 'Near the limit. A compaction is likely soon — earlier turns will be summarized and a boundary will appear in the transcript.',
+      text: 'Almost full. Earlier turns may be summarized soon.',
     }
   if (latest.value)
     return {
       icon: '#i-compact',
-      text: 'Room to work. The last compaction is recorded in the transcript, where history is read.',
+      text: 'Room to work.',
     }
-  return { icon: '#i-check', text: 'Plenty of headroom. A compaction is unlikely this turn.' }
+  return { icon: '#i-check', text: 'Context has room.' }
 })
 
 /**

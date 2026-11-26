@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
+import LoadingCards from './LoadingCards.vue'
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useTeamProfileGraph } from '../composables/useTeamProfileGraph'
 import { useTeamProfileCanvas } from '../composables/useTeamProfileCanvas'
@@ -210,9 +211,7 @@ onScopeDispose(() => controller?.setActive(false))
         {{ controller?.busy.value ? 'Reading…' : 'Refresh' }}
       </button>
     </header>
-    <p v-if="controller?.busy.value" role="status">
-      Reading saved history. The displayed reading stays in place until every page is ready.
-    </p>
+    <LoadingCards v-if="controller?.busy.value && !reading" :count="1" />
     <p v-if="controller?.error.value" role="alert">
       Couldn't load the graph.<span v-if="reading"> The earlier reading is still shown.</span
       ><span v-if="controller.retryAt.value"> Refresh is available after the cooldown.</span>

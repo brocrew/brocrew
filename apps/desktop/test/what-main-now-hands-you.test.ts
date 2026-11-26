@@ -145,11 +145,9 @@ describe('§2 · F-G2 · a turn is joined to the piece it gave', () => {
 
 describe('one count, one sentence', () => {
   it('the sentence, and nothing at 0 or at a value that is not a count', () => {
-    expect(rowsUnreadSays(1)).toBe(
-      '1 row of this app’s record could not be read, so a piece of work may be missing here, or its state may be wrong.',
-    )
-    expect(rowsUnreadSays(3)).toContain('3 rows of')
-    expect(rowsUnreadSays(3)).toContain('or its state may be wrong')
+    expect(rowsUnreadSays(1)).toBe('1 entry unread; work may be missing or outdated.')
+    expect(rowsUnreadSays(3)).toContain('3 entries unread')
+    expect(rowsUnreadSays(3)).toContain('work may be missing or outdated')
     for (const none of [0, -1, Number.NaN]) expect(rowsUnreadSays(none), String(none)).toBeNull()
     expect(ROWS_UNREAD_LEAD).toBe('This may not be accurate')
   })

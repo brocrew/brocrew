@@ -710,7 +710,7 @@ defineExpose({
                     // built it knows about — `213` is the dispatch about exactly that, from the other
                     // end. ⚠️ The two existing assertions match on the prefix, deliberately left
                     // intact so this reads as an addition rather than a replacement.
-                    'Attach a file or folder for the agent to read — or paste a picture'
+                    'Attach files, folders or pictures'
           "
           data-cy="attach-path"
           @click="attach"
@@ -735,7 +735,7 @@ defineExpose({
           :disabled="!canType || (voiceActive && voicePhase !== 'listening')"
           :aria-label="voicePhase === 'listening' ? 'Stop recording' : 'Dictate'"
           :aria-pressed="voicePhase === 'listening'"
-          title="Your voice stays on this Mac. Review the text before sending."
+          title="Voice stays on this Mac. Review before sending."
           data-cy="voice-mic"
           @click="voicePhase === 'listening' ? voice.stop() : voice.start()"
         >

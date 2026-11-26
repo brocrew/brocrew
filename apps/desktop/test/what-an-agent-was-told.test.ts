@@ -99,8 +99,8 @@ describe('the layers, in the order this app can establish', () => {
     expect(base?.register).toBe('unknown')
     expect(base?.text).toBeNull()
     expect(view.layers[0]?.kind).toBe('provider-base')
-    expect(base?.says).toContain('never replaces it')
-    expect(base?.says).toContain('never held a byte')
+    expect(base?.says).toContain("aren't visible here")
+    expect(base?.says).toContain('Provider instructions')
   })
 
   it('the composed layer appears only when something really was appended, and carries the bytes', () => {

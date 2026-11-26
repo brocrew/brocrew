@@ -147,7 +147,7 @@ describe('a stopped conversation receives its current scheduled level in the ope
     const prompt = document.querySelector('[data-cy="scheduled-job-prompt"]')
     expect(prompt?.textContent).toBe('Read the fictional bakery ledger.')
     expect(document.querySelector('[data-cy="scheduled-job-not-started"]')?.textContent).toContain(
-      'without a known run time',
+      'Schedule history incomplete',
     )
     document.querySelector<HTMLElement>('[data-cy="close-scheduled-job"]')!.click()
     await settle()

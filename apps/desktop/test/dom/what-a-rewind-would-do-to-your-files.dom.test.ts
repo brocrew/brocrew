@@ -619,7 +619,7 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
     expect(m.all('changes-files'), 'an empty tab drew a count').toHaveLength(0)
 
     const reading = tokenPx(ROLE_SIZE.prose, panel)
-    for (const hook of ['.t', '.s'] as const) {
+    for (const hook of ['.t'] as const) {
       const el = empty.querySelector<HTMLElement>(hook)!
       expect(px(el), `the empty state's ${hook} is not at the reading size`).toBe(reading)
       expect(notDrawn(el, m.host).map(describeClip), `the empty state's ${hook} is cut`).toEqual([])

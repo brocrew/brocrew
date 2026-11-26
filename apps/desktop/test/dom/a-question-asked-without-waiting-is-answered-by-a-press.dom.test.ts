@@ -57,8 +57,8 @@ describe('the choices of a question asked without waiting', () => {
   it('⚑ the note beside the choices says what a press is, for a reader who cannot see the buttons', () => {
     const m = mount(AssistantMessage, { item: message(ONE), canAnswer: true })
     const note = m.q('asked-note')
-    expect(note.textContent).toContain('sends it as a message')
-    expect(note.textContent).toContain('nothing is waiting on the answer')
+    expect(note.textContent).toContain('Sends a message')
+    expect(note.textContent).toContain('no pending question is answered')
     // Each choice group is named by it.
     expect(m.q('asked-without-waiting').innerHTML).toContain(note.id)
   })

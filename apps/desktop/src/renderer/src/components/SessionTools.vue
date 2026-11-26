@@ -9,7 +9,6 @@ import {
   standingChoices,
   statusWord,
   TOOLS_ARE_AS_OF_A_STATEMENT,
-  WHY_EVERY_CONVERSATION,
   type CatalogEntry,
   type EntrySource,
   type InventoryReading,
@@ -178,19 +177,19 @@ const STANDING: Record<
     label: 'confirmed',
     formal: 'confirmed',
     tone: 'ok',
-    hint: 'BroCrew declared it and the agent listed it — this conversation has it.',
+    hint: 'Listed by BroCrew and the agent.',
   },
   offered: {
     label: 'not listed',
     formal: 'offered',
     tone: 'bad',
-    hint: 'BroCrew declared it and the agent did NOT list it. The agent cannot call what it was not given.',
+    hint: 'Offered by BroCrew; not listed by the agent.',
   },
   unconfirmable: {
-    label: 'unconfirmable',
+    label: 'not confirmed',
     formal: 'unconfirmable',
     tone: 'unknown',
-    hint: 'BroCrew declared it. This provider publishes no inventory, so there is nothing to confirm it against.',
+    hint: "Offered by BroCrew; provider doesn't report a tool list.",
   },
 }
 
@@ -200,16 +199,16 @@ const STANDING: Record<
  */
 const READING: Record<InventoryReading['kind'], { label: string; hint: string }> = {
   untold: {
-    label: 'untold',
-    hint: 'No adapter has said anything about this conversation yet. Nothing is claimed either way.',
+    label: 'not reported',
+    hint: 'Tool list not reported.',
   },
   unpublished: {
-    label: 'unpublished',
-    hint: 'This provider publishes no inventory at all, so no entry here can be confirmed against one.',
+    label: 'not provided',
+    hint: "Provider doesn't report a tool list.",
   },
   published: {
     label: 'published',
-    hint: 'The child stated its own inventory, so the join between what BroCrew offered and what it sees is real.',
+    hint: 'Tool list reported by the agent.',
   },
 }
 
@@ -221,7 +220,7 @@ const READING: Record<InventoryReading['kind'], { label: string; hint: string }>
  */
 const SOURCE: Record<EntrySource, string> = {
   brobot: 'BroCrew’s own toolset',
-  unclaimed: 'The agent named it under BroCrew’s server; BroCrew’s declaration does not carry it',
+  unclaimed: 'Reported by the agent; not declared by BroCrew.',
   // 🔴 **516 · it said *"An MCP server the agent configured itself"*, and that was never a thing
   // this app could know.** ⛔ It is now positively false half the time: a person registers an
   // external server in the rail, grants it to an identity, and `claudeMcpServersFor` puts it in the
@@ -321,7 +320,7 @@ const groups = computed<readonly Group[]>(() => {
     out.push({
       key: 'builtin',
       label: 'The agent’s own built-in tools',
-      note: 'The provider’s own. Names only, and that is its limit rather than ours.',
+      note: "Provider's own tools",
       status: 'none',
       entries: builtins,
     })
@@ -340,12 +339,11 @@ const emptiness = computed<string | null>(() => {
   // ⛔ **Not `reading.provenance` again.** The provenance is already printed above this list,
   // unconditionally; returning it here drew the same forty-word paragraph twice on one screen, one
   // under the other. Found in review.
-  if (reading.value.kind === 'untold')
-    return 'A conversation publishes its inventory when it starts. This one has not started, or is being read back from the library.'
+  if (reading.value.kind === 'untold') return 'Tool list not reported.'
   if (entries.value.length > 0) return null
   return reading.value.kind === 'published'
-    ? 'The agent answered and named no tool at all — not one of its own, and none of BroCrew’s. That is a report, not a silence.'
-    : 'BroCrew declared no tools for this conversation, and this provider publishes none of its own. Nothing has been withheld; there is nothing to list.'
+    ? 'The agent reported no tools.'
+    : 'No tools declared or reported.'
 })
 </script>
 
@@ -356,7 +354,7 @@ const emptiness = computed<string | null>(() => {
         <svg class="icon glyph-icon"><use href="#i-tool" /></svg>
       </div>
       <div class="sheet-header-copy bb-knowledge-copy">
-        <strong data-cy="tools-title">Inventory workbench</strong>
+        <strong data-cy="tools-title">Tools</strong>
         <!-- ⛔ Counted off the inventory, never off the filtered view — see `inventorySummary`, and
              the count line beside the list, which is the one that describes the filter. -->
         <small data-cy="tools-summary">{{ summary }}</small>
@@ -402,24 +400,11 @@ const emptiness = computed<string | null>(() => {
       <!-- ⛔ **The scope, said out loud rather than drawn as a picker with one entry** (392 §3.3).
            There is no child `ToolRegistry` and no read-inventory command; an empty selector would
            promise a scope that does not exist, and borrowing the parent's would be worse. -->
-      <p class="scope-line" data-cy="tools-scope">
-        This conversation only. BroCrew cannot read a child conversation’s inventory yet, and a
-        child’s tools are never assumed from its parent’s.
-      </p>
-
-      <!-- ⛔ **The brief asked each row to name the profile and capability that put it there. That
-           link does not exist in this code** — see `WHY_EVERY_CONVERSATION`. This says the true
-           sentence instead, once. ⚑ **In the BODY rather than at the head of the list**, which is
-           where `358` put it and where `392` photographed it taking six lines out of a 274px
-           column: it is a fact about the whole inventory, so it belongs beside the other two. -->
-      <p class="scope-line" data-cy="tools-why">{{ WHY_EVERY_CONVERSATION }}</p>
+      <p class="scope-line" data-cy="tools-scope">This conversation only.</p>
 
       <!-- A cap that bit is never silent (092/247). -->
       <p v-if="reading.dropped > 0" class="shortfall" data-cy="tools-dropped" role="alert">
-        {{ reading.dropped }} row{{
-          reading.dropped === 1 ? ' the agent named is' : 's the agent named are'
-        }}
-        not listed here — this inventory is understating what the conversation has.
+        {{ reading.dropped }} reported {{ reading.dropped === 1 ? 'tool' : 'tools' }} not shown.
       </p>
 
       <div class="inventory-browser" :class="{ 'show-detail': detailOpen }">
@@ -490,11 +475,6 @@ const emptiness = computed<string | null>(() => {
             <div v-else-if="shown.length === 0" class="catalog-empty" data-cy="catalog-no-matches">
               <svg class="icon empty-icon"><use href="#i-tool" /></svg>
               <h3>No matches</h3>
-              <p>
-                Nothing in this inventory matches what you asked for. The
-                {{ entries.length }} {{ entries.length === 1 ? 'entry is' : 'entries are' }} still
-                there.
-              </p>
               <button
                 class="link-button"
                 type="button"
@@ -607,7 +587,6 @@ const emptiness = computed<string | null>(() => {
           <div v-if="selected === null" class="catalog-empty" data-cy="tool-detail-empty">
             <svg class="icon empty-icon"><use href="#i-tool" /></svg>
             <h3>Select an entry</h3>
-            <p>What is known about it — and what is not — appears here.</p>
           </div>
 
           <template v-else>
@@ -626,19 +605,14 @@ const emptiness = computed<string | null>(() => {
               <!-- ⛔ **Not a standing this sheet could not read — a question that does not apply.**
                    Standing joins BroBot's declaration to the child's list, and BroBot declared
                    nothing here, so there is no half of ours to check. -->
-              <span v-else
-                >BroCrew did not declare this one, so it has no standing: the agent published the
-                name itself.</span
-              >
+              <span v-else>Not declared by BroCrew.</span>
             </p>
 
             <p v-if="selected.description !== null" class="detail-copy" data-cy="tool-detail-desc">
               {{ selected.description }}
             </p>
             <p v-else class="detail-copy absent" data-cy="tool-detail-desc">
-              No description is published for it anywhere. BroCrew holds a sentence for its own
-              tools and for no others, and inventing one would be this app describing a tool it did
-              not write.
+              No published description.
             </p>
 
             <!-- ⛔ **Four cells, and every one of them is a fact this app really holds.** v2.5.1's
@@ -687,8 +661,7 @@ const emptiness = computed<string | null>(() => {
               <!-- ⛔ **Three absences, one level down** (392 §4). `[]` is BroBot saying this tool
                    takes nothing; `null` is nobody publishing an argument list at all. -->
               <p v-if="selected.parameters === null" class="param-empty absent">
-                No argument list is published for it. The provider’s inventory is names only, and no
-                parameter contract is inferred from a name.
+                No published argument list.
               </p>
               <p v-else-if="selected.parameters.length === 0" class="param-empty">
                 It takes no arguments.
@@ -710,8 +683,7 @@ const emptiness = computed<string | null>(() => {
             </div>
 
             <p class="detail-foot" data-cy="tool-detail-foot">
-              Standing is not permission. A capability decides whether a CALL is admitted, and that
-              is checked when the agent calls — not here.
+              Tool listings don't grant permission.
             </p>
           </template>
         </article>
@@ -736,10 +708,6 @@ const emptiness = computed<string | null>(() => {
             <p v-for="(word, key) in READING" :key="key" :data-cy="`vocab-reading-${key}`">
               <span class="reading-badge" :data-reading="key">{{ word.label }}</span>
               {{ word.hint }}
-            </p>
-            <p class="vocab-rule">
-              ⛔ Neither is read off the other. A reading is a fact about the whole inventory; a
-              standing is a fact about one entry.
             </p>
           </section>
         </div>

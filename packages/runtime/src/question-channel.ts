@@ -292,8 +292,7 @@ export const CHANNEL_REFUSAL_SENTENCES: Readonly<Record<ChannelRefusal, string>>
   'a-permission-decision': 'a command or file approval, which is a person’s to give',
   'a-grant-of-access': 'a request for wider access, which is a person’s to grant',
   'a-consent-with-nothing-to-answer': 'a consent card with nothing to answer, which is an approval',
-  'a-shape-this-app-has-not-been-taught':
-    'a request shape this app has not been taught, which is refused rather than guessed at',
+  'a-shape-this-app-has-not-been-taught': 'an unsupported request, which is declined',
   'a-secret-only-a-person-can-type':
     'a question whose answer is a secret, which is a person’s to type',
   'a-server-asks-the-person':

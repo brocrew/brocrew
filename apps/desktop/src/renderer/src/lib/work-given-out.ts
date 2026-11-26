@@ -90,10 +90,8 @@ export type WorkDoubt = 'the-read-did-not-answer' | 'a-word-this-app-cannot-spel
 
 /** ⛔ **Exhaustive**: a third cause fails to compile until somebody has decided what it says. */
 export const WORK_DOUBT_WORDS: Readonly<Record<WorkDoubt, string>> = {
-  'the-read-did-not-answer':
-    'This list did not answer just now, so what is above is the last answer this window had. It is not a conversation that has given nobody work, and it is not a statement that nothing has changed since.',
-  'a-word-this-app-cannot-spell':
-    'This list came back describing a read this version of the app does not know how to explain, so the rows above are shown without the sentence that says what was covered.',
+  'the-read-did-not-answer': "Couldn't refresh. Showing last known work.",
+  'a-word-this-app-cannot-spell': 'List coverage unknown.',
 }
 
 /** One piece of work this conversation gave out, as the tab draws it. */

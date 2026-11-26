@@ -127,11 +127,12 @@ export function useRuntimeScreenReadings({
    * Recent activity for the chosen window, and, for Waiting on you, what finished or failed since the
    * person was last here. Each reading is kept with the window or visit it was read for and shown
    * only for that one, so a reply for another span never speaks for the one chosen; only the newest
-   * ask may write. A read that fails leaves `null`, which the page says is not read yet.
+   * ask may write. A read that fails leaves `null`, which the page says it couldn't read.
    */
   const activityHeld = ref<{ span: number; reading: RecentActivityReading | null } | null>(null)
+  const activityRead = computed(() => activityHeld.value?.span === activityWindowMs.value)
   const activityReading = computed(() =>
-    activityHeld.value?.span === activityWindowMs.value ? activityHeld.value.reading : null,
+    activityRead.value ? (activityHeld.value?.reading ?? null) : null,
   )
   const sinceReading = ref<{
     since: number
@@ -943,6 +944,7 @@ export function useRuntimeScreenReadings({
   return {
     activityWindowMs,
     chooseActivityWindow,
+    activityRead,
     activityReading,
     sinceLastHere,
     beingDone,

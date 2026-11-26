@@ -17,6 +17,8 @@ export interface NewConversationProps {
   busy: boolean
   error: string | null
   recent?: readonly ListedConversation[] | null
+  /** Why the conversation list could not be read, or `null`. */
+  recentError?: string | null
   /**
    * 🔴 **725 · `716` F-1 — the word main refused this surface's last start with**
    * (`store.launchRefusal`), or `null`/absent where it gave none — see {@link theCheckCanSayMore}.

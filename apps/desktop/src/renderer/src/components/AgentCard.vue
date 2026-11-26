@@ -559,7 +559,7 @@ const fileManager = fileManagerHere()
         <span
           v-if="run?.memory.value"
           class="run-item"
-          title="Memory held by its agent process. The commands it runs are not counted."
+          title="Agent process memory; commands excluded"
           data-cy="card-run-memory"
         >
           <svg class="icon" aria-hidden="true"><use href="#i-ram" /></svg>

@@ -442,9 +442,9 @@ describe('392 · the catalogue', () => {
     const sentence = readInventory(codex).provenance
 
     it('⛔ says it is not a confirmation, not complete, and not a list of what can be called', () => {
-      expect(sentence).toContain('nothing here is a confirmation')
-      expect(sentence).toContain('Not a complete account')
-      expect(sentence).toContain('not a list of what it can call')
+      expect(sentence).toContain('receipt unconfirmed')
+      expect(sentence).toContain('Other tools may exist')
+      expect(sentence).not.toContain('can call')
     })
 
     /**
@@ -458,13 +458,13 @@ describe('392 · the catalogue', () => {
      * silence.
      */
     it('🔴 …and it says WHICH launch, because a reopened conversation is handed today’s set', () => {
-      expect(sentence).toContain('at its most recent launch')
+      expect(sentence).toContain('at last start')
       expect(sentence, 'the sentence a reopened conversation makes false').not.toContain(
         'when it started',
       )
       // ⚑ The pair, one fact over: the PUBLISHED sentence never made this claim, so the absence
       // above is about this reading rather than about a phrase no reading ever had.
-      expect(readInventory(claude).provenance).not.toContain('most recent launch')
+      expect(readInventory(claude).provenance).not.toContain('last start')
     })
 
     it('⛔ and makes neither of the two promises it used to', () => {
@@ -472,8 +472,8 @@ describe('392 · the catalogue', () => {
       // ⚑ The pair: the PUBLISHED sentence is a different sentence, so the three clauses above are
       // about this reading rather than about prose every reading happens to share.
       const published = readInventory(claude).provenance
-      expect(published).not.toContain('Not a complete account')
-      expect(published).toContain('Not from a config file')
+      expect(published).not.toContain('Other tools may exist')
+      expect(published).toContain('reported by this conversation')
     })
   })
 })
@@ -513,7 +513,7 @@ describe('444 relay 1 · the inventory says as-of-when', () => {
       // so the three nulls above are the refusal arm and not a function that stopped answering.
       const good = inventoryAsOf(readInventory(registry(null, 0, WHEN)))
       expect(good).not.toBeNull()
-      expect(good, 'the guard swallowed the text as well as the time').toContain('Stated ')
+      expect(good, 'the guard swallowed the text as well as the time').toContain('Last reported ')
     })
 
     it('🔴 …and the line carries the whole date, not a bare wall clock', () => {
@@ -525,7 +525,7 @@ describe('444 relay 1 · the inventory says as-of-when', () => {
       expect(line, 'the year is missing, so the moment is ambiguous across days').toContain(
         String(new Date(WHEN).getFullYear()),
       )
-      expect(line).toContain('Stated')
+      expect(line).toContain('Last reported')
     })
 
     it('⛔ the moment reaches the reading from the registry, on every arm', () => {
@@ -552,7 +552,7 @@ describe('444 relay 1 · the inventory says as-of-when', () => {
 
   describe('the sentence, whose load-bearing clauses are asserted by name', () => {
     it('🔴 it names the act that updates the count', () => {
-      expect(TOOLS_ARE_AS_OF_A_STATEMENT).toContain('reopening it is what makes this current')
+      expect(TOOLS_ARE_AS_OF_A_STATEMENT).toContain('Reopen the conversation')
     })
 
     /**
@@ -561,8 +561,8 @@ describe('444 relay 1 · the inventory says as-of-when', () => {
      * new inventory, so *"reopen"* meaning *"reload"* would be a remedy that does not work.
      * `425`'s rule applies to copy as much as to rails: tell them the act, or tell them nothing.
      */
-    it('🔴 …and the act that does not', () => {
-      expect(TOOLS_ARE_AS_OF_A_STATEMENT).toContain('Reloading the window does not')
+    it('🔴 …and never names the act that does not', () => {
+      expect(TOOLS_ARE_AS_OF_A_STATEMENT).not.toMatch(/reload/i)
     })
 
     /**

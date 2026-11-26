@@ -16,6 +16,7 @@ import {
 } from '../../../shared/dock-label'
 import { platformHere } from '../lib/this-computer'
 import ProvidersScreen from './ProvidersScreen.vue'
+import LoadingCards from './LoadingCards.vue'
 import ToolsRegister from './ToolsRegister.vue'
 import ThemesSection from './ThemesSection.vue'
 import StorageSection from './StorageSection.vue'
@@ -363,7 +364,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
               Plugin service log: {{ logging.state.value.servicePath }}
             </p>
           </template>
-          <p v-else-if="!logging.error.value" role="status">Loading…</p>
+          <LoadingCards v-else-if="!logging.error.value" :count="1" />
           <p v-if="logging.error.value" role="status" data-cy="log-error">
             {{ logging.error.value }}
           </p>

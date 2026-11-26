@@ -556,9 +556,7 @@ describe('the agent card says what its process holds', () => {
     expect(item, 'a running process drew no memory figure').not.toBeNull()
     expect(visible(item)).toBe(true)
     expect(said(item)).toBe('300 MB')
-    expect(item.getAttribute('title')).toBe(
-      'Memory held by its agent process. The commands it runs are not counted.',
-    )
+    expect(item.getAttribute('title')).toBe('Agent process memory; commands excluded')
     unmountAll()
 
     // ⚑ A measured zero is a figure; an absent one is not.

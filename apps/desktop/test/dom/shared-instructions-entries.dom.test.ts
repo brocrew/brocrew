@@ -110,7 +110,7 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
       await expect.poll(() => readConfig.mock.calls.length).toBe(1)
       expect(readConfig).toHaveBeenCalledWith({ sessionId, name: fileName })
       const paper = await vi.waitFor(() => view.q(`info-read-config-${fileName}`))
-      expect(paper.textContent).toContain('not necessarily what the provider read at launch')
+      expect(paper.textContent).toContain('may differ from launch')
       expect(paper.textContent).toContain(diskText)
       view.q(`info-reveal-config-${fileName}`).click()
       await expect.poll(() => reveal.mock.calls.length).toBe(1)

@@ -55,11 +55,9 @@ watch(folded, () => {
   openedId.value = null
 })
 
-const ASKS_TITLE =
-  'What this job will send when it fires — the provider’s own copy of it, which it may have shortened.'
-const WHEN_TITLE = 'The schedule exactly as the provider sent it. Only the provider can honour it.'
-const ID_TITLE =
-  'The provider named no schedule and no prompt for this job. This is its own id for it.'
+const ASKS_TITLE = 'Scheduled prompt; provider may have shortened it.'
+const WHEN_TITLE = 'Schedule from the provider'
+const ID_TITLE = 'No schedule or prompt reported.'
 function cellTitle(caveat: string, shown: { full: string }): string {
   return `${caveat}\n\n${shown.full}`
 }

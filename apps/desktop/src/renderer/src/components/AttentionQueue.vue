@@ -144,8 +144,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
           @respond="(_, response) => answer(request, response)"
         />
         <p v-if="request.hasACommander" class="request-warn" data-cy="attention-has-a-commander">
-          Another caller — usually an agent — supplied the work this conversation is doing, and can
-          send it more. Deciding what that work is allowed to do is yours.
+          Another agent can send work. Only you can approve actions.
         </p>
         <div class="request-tail">
           <span v-if="request.sent" class="request-limit" data-cy="attention-sent">

@@ -338,13 +338,16 @@ describe('249 · a visible reason beats an invisible one', () => {
 describe('249 §2 · the palette says what it searched', () => {
   it('⛔ three states, and "has not looked yet" is not "there are none"', () => {
     // ⚑ **D-017b · one list, so one count** — the sentence counted open and closed apart until then.
+    // While the list is still being read the palette draws grey rows; the note claims nothing.
     const looking = searchedNote({ conversations: 2, looked: false })
-    expect(looking).toContain('has not answered yet')
+    expect(looking).toBe(
+      "Searched 2 conversations and this window's destinations — titles, folders, ids and provider names.",
+    )
     expect(looking).not.toMatch(/\b0 conversations/)
 
     const none = searchedNote({ conversations: 0, looked: true })
     expect(none).toContain('0 conversations')
-    expect(none).not.toContain('has not answered yet')
+    expect(none).not.toContain('could not be read')
   })
 
   it('⚠️ it counts in the singular when there is one of a thing', () => {
@@ -357,12 +360,12 @@ describe('249 §2 · the palette says what it searched', () => {
     // "has not answered yet" for ever (found in `249`'s own review).
     const failed = searchedNote({ conversations: 1, looked: false, failed: 'EACCES' })
     expect(failed).toContain('Search incomplete')
-    expect(failed).not.toContain('has not answered yet')
+    expect(failed).not.toBe(searchedNote({ conversations: 1, looked: false, failed: null }))
     // …and it does not put the host's errno in this sentence: the rail already draws the reason.
     expect(failed).not.toContain('EACCES')
-    // Paired: with no failure the waiting sentence is still what comes out.
+    // Paired: with no failure the plain count is what comes out.
     expect(searchedNote({ conversations: 1, looked: false, failed: null })).toContain(
-      'has not answered yet',
+      'Searched 1 conversation and',
     )
   })
 

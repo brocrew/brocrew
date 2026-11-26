@@ -62,7 +62,7 @@ function reading(
   } as RecentActivityReading
 }
 
-function page(value: RecentActivityReading | null) {
+function page(value: RecentActivityReading | null, read = value !== null) {
   const opened: string[] = []
   const chosen: number[] = []
   const m = mount(
@@ -71,6 +71,7 @@ function page(value: RecentActivityReading | null) {
         h(IconSprite),
         h(RecentActivity, {
           reading: value,
+          read,
           windowMs: DEFAULT_ACTIVITY_WINDOW_MS,
           clock: NOW,
           onOpen: (id: string) => opened.push(id),
@@ -91,9 +92,18 @@ afterEach(() => {
 })
 
 describe('Recent activity', () => {
-  it('a window not read yet says so, and never that nothing happened', () => {
+  it('a window still being read draws grey cards, and never that nothing happened', () => {
     const { m } = page(null)
-    expect(m.q('activity-not-read').textContent).toContain('Not read yet')
+    expect(m.all('loading-cards')).toHaveLength(1)
+    expect(m.all('activity-not-read')).toHaveLength(0)
+    expect(m.all('activity-empty')).toHaveLength(0)
+    expect(m.all('activity-list')).toHaveLength(0)
+  })
+
+  it('a window whose read failed says so, and never that nothing happened', () => {
+    const { m } = page(null, true)
+    expect(m.q('activity-not-read').textContent).toContain("Couldn't read recent activity")
+    expect(m.all('loading-cards')).toHaveLength(0)
     expect(m.all('activity-empty')).toHaveLength(0)
     expect(m.all('activity-list')).toHaveLength(0)
   })
@@ -134,7 +144,9 @@ describe('Recent activity', () => {
   it('a window read only in part is never said to be empty', () => {
     for (const read of [{ rowsUnread: 3 }, { ledgersSkipped: 1 }]) {
       const { m } = page(reading([], read))
-      expect(m.q('activity-read-in-part').textContent).toContain('some lines may be missing')
+      expect(m.q('activity-read-in-part').textContent).toContain(
+        "Some activity couldn't be loaded.",
+      )
       expect(m.all('activity-empty')).toHaveLength(0)
       unmountAll()
     }

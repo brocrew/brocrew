@@ -155,15 +155,13 @@ export interface AgentPanel {
     readonly tiles: readonly KeptFile[]
     /** How many `matching` holds beyond the tiles — "+N more". */
     readonly more: number
-    /** Why there are none, or null. */
+    /** Why none of the agent's files show: the filter matched none of them. */
     readonly why: string | null
   }
   readonly subAgents: {
     readonly cards: readonly AgentPanelSubAgent[]
     readonly active: number
     readonly idle: number
-    /** Why there are none, or null. */
-    readonly why: string | null
   }
 }
 
@@ -354,25 +352,12 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
       matching,
       tiles: matching.slice(0, input.fileTiles),
       more: Math.max(0, matching.length - input.fileTiles),
-      why:
-        input.files === null
-          ? 'Not read yet.'
-          : allFiles.length === 0
-            ? 'No files yet: a file appears here when this agent keeps one.'
-            : matching.length === 0
-              ? 'No file matches that.'
-              : null,
+      why: allFiles.length > 0 && matching.length === 0 ? 'No file matches that.' : null,
     },
     subAgents: {
       cards,
       active: cards.filter((one) => one.active).length,
       idle: cards.filter((one) => !one.active).length,
-      why:
-        band === null
-          ? 'Not read yet.'
-          : cards.length === 0
-            ? (band.childrenEmpty ?? 'No sub agents yet.')
-            : null,
     },
   }
 }

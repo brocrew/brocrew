@@ -27,6 +27,7 @@ import type { PickedModel } from '../lib/model-lists'
 import CardCompactDoor from './CardCompactDoor.vue'
 import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
+import LoadingCards from './LoadingCards.vue'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 /**
@@ -327,17 +328,12 @@ function chipWord(card: CastCard): string | undefined {
   <section class="cast" data-cy="working-together">
     <!-- Place children directly below the parent without a redundant heading: the containing panel already identifies this conversation. -->
 
-    <p
+    <LoadingCards
       v-if="!view && cast.loadingFor.value === conversation"
-      class="quiet"
-      role="status"
+      :count="1"
       data-cy="cast-loading"
-    >
-      Loading sub agents…
-    </p>
-    <p v-else-if="!view" class="quiet" data-cy="cast-not-read">
-      Nothing has been read about the conversations around this one yet.
-    </p>
+    />
+    <p v-else-if="!view" class="quiet" data-cy="cast-not-read">Conversation details unavailable.</p>
 
     <template v-else>
       <!-- Keep only child-list warnings here, without an extra no-parent sentence or coverage reassurance. -->

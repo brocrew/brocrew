@@ -54,6 +54,14 @@ function pane(over: Record<string, unknown> = {}): {
   return { m, reopens: () => seen.length }
 }
 
+/** The reopen button is off, and pressing it anyway reopens nothing. */
+function expectReopenRefused(m: ReturnType<typeof mount>, reopens: () => number): void {
+  const button = m.q('sign-in-reopen-button') as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  button.click()
+  expect(reopens()).toBe(0)
+}
+
 describe('the bar that says the sign-in moved', () => {
   it('is ABSENT while the sign-in is current — the paired negative', () => {
     const { m } = pane({ record: withSignIn(false) })
@@ -145,10 +153,7 @@ describe('the bar that says the sign-in moved', () => {
     const busy = quiet()
     busy.busy = true
     const { m, reopens } = pane({ record: busy })
-    const button = m.q('sign-in-reopen-button') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    button.click()
-    expect(reopens()).toBe(0)
+    expectReopenRefused(m, reopens)
   })
 })
 
@@ -162,10 +167,7 @@ describe('149 · the button cannot destroy live work — 148 M3', () => {
     expect(card && isAwaitingAnswer(card)).toBe(true) // the positive half: there really is one open
 
     const { m, reopens } = pane({ record: r })
-    const button = m.q('sign-in-reopen-button') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    button.click()
-    expect(reopens()).toBe(0)
+    expectReopenRefused(m, reopens)
     // ⛔ **And it says why.** 106: a control that cannot act must say what would let it. A button
     // that was simply dead here would read as the app having broken.
     // ⚠️ **`470` moved this sentence's DEIXIS and nothing else.** It opened *"Answer the question
@@ -173,19 +175,16 @@ describe('149 · the button cannot destroy live work — 148 M3', () => {
     // surface that now offers the same gesture — a row in the grant sheet's list of open
     // conversations. ⚑ The sentence is {@link REOPENING_SAYS}.question now, and `It` is the
     // conversation named in the note directly above this line.
-    expect(m.q('sign-in-cost').textContent).toContain('It has a question waiting')
-    expect(m.q('sign-in-cost').textContent).toContain('reopening now would close it')
+    expect(m.q('sign-in-cost').textContent).toContain('Answer first')
+    expect(m.q('sign-in-cost').textContent).toContain('reopening would close this question')
   })
 
   it('waits while a turn is running, and says so differently', () => {
     const { m, reopens } = pane({
       record: withSignIn(true, [{ type: 'status', state: 'working' } as never]),
     })
-    const button = m.q('sign-in-reopen-button') as HTMLButtonElement
-    expect(button.disabled).toBe(true)
-    button.click()
-    expect(reopens()).toBe(0)
-    expect(m.q('sign-in-cost').textContent).toContain('still working')
+    expectReopenRefused(m, reopens)
+    expect(m.q('sign-in-cost').textContent).toContain('Still working')
   })
 
   it('…and an ENDED conversation holds nothing back, so the button is live', () => {

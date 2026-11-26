@@ -60,9 +60,7 @@ import type { ToolRegistry } from './transcript'
  * confident-wrong case for its opposite.
  */
 export const TOLD_ORDER_IS_WHAT_WE_KNOW =
-  'Ordered by what this app can establish: the provider’s own instructions are underneath, and ' +
-  'everything BroCrew added lands on top of them. Where the provider put the files it found for ' +
-  'itself is not something this app observes.'
+  'Known instruction order; provider-file placement unknown.'
 
 /** One launch's composition, as the panel draws it. */
 export interface ToldView {
@@ -190,10 +188,8 @@ export function toldView(
     opaqueLayer(
       'told:provider-base',
       'provider-base',
-      'the provider’s own instructions',
-      'Underneath everything this app added. It adds to the provider’s prompt and never replaces ' +
-        'it, ' +
-        'and it has never held a byte of this layer — so nothing here can show you what it says.',
+      'Provider instructions',
+      "Provider instructions aren't visible here.",
     ),
   )
 
@@ -214,8 +210,7 @@ export function toldView(
         'told:agent-store',
         'agent-store',
         'the agent’s own memory',
-        'Written by the agent and loaded by the provider — BroCrew appended none of it. Each row ' +
-          'below says whether the provider put that file in the prompt or left it to be fetched.',
+        'Agent memory: loaded or available on demand.',
         'the provider',
         memory.map((item) => item.path),
         memory.length,
@@ -240,10 +235,8 @@ export function toldView(
       observedLayer(
         'told:app-composed',
         'app-composed',
-        'what BroCrew appended',
-        'The exact text this app added to the prompt, as one string, with a header naming where ' +
-          'each block came from. This is what was sent, not a reassembly of the rows on the ' +
-          'other tabs.',
+        'Instructions added by BroCrew',
+        'Exact text added by BroCrew.',
         composed,
         instructions.injected.length + (conversation ? 1 : 0),
       ),
@@ -256,9 +249,8 @@ export function toldView(
       claimedLayer(
         'told:provider-discovered',
         'provider-discovered',
-        'files the provider found for itself',
-        'The provider reported loading these. This app did not fetch them to build the list and ' +
-          'holds no text for them — what you have here are paths, not content.',
+        'Files reported by the provider',
+        "Provider-reported files; launch contents weren't saved.",
         'the provider',
         instructions.provider.map((item) => item.path),
         instructions.provider.length,
@@ -274,12 +266,8 @@ export function toldView(
     opaqueLayer(
       'told:published-tools',
       'published-tools',
-      'the verbs this conversation was handed',
-      verbs === null
-        ? 'This conversation has not reported which verbs it was handed. That is not the same as ' +
-            'having been handed none.'
-        : 'BroCrew published these to the conversation; their definitions were composed into the ' +
-            'prompt by the provider, and this app holds none of that text. The Tools tab lists them.',
+      'Tools offered',
+      verbs === null ? 'Tools not reported.' : "Tools offered; definitions aren't recorded here.",
       verbs,
     ),
   )

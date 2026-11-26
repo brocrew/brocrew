@@ -560,15 +560,15 @@ describe('249 · the palette says what it searched', () => {
     const said = need('palette-searched').textContent ?? ''
     expect(said).toContain('3 conversations')
     expect(said).toContain('ids')
-    expect(said).not.toContain('has not answered yet')
+    expect(document.querySelectorAll('[data-cy="loading-cards"]')).toHaveLength(0)
   })
 
-  it('⛔ before the list answers it says so, rather than claiming it searched everything', async () => {
+  it('⛔ before the list answers it draws grey rows, rather than claiming it searched everything', async () => {
     open({ looked: false })
     cmdK()
     await nextTick()
     const said = need('palette-searched').textContent ?? ''
-    expect(said).toContain('has not answered yet')
+    expect(document.querySelectorAll('[data-cy="loading-cards"]')).toHaveLength(1)
     expect(said).not.toContain('could not be read')
     // Paired positive: what it did search is still counted, so the sentence is not a blanket apology.
     expect(said).toContain('3 conversations')

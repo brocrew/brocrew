@@ -125,10 +125,7 @@ const view = computed(() =>
         }
       "
     />
-    <p class="note">
-      What this conversation handed out to other agents, and how each piece is going. Read from the
-      ledgers of the conversations the work went to — not from this one.
-    </p>
+    <p class="note">Work given to other agents</p>
 
     <template v-if="view">
       <ol v-if="view.rows.length" class="rows" data-cy="work-rows">
@@ -197,9 +194,7 @@ const view = computed(() =>
 
       <!-- 🔴 **How old this is** — said only for rows kept after a read that did not answer (W4.74):
            an answered list is read again on every move of its work, so it is the current one. -->
-      <p v-if="view.asOf" class="covers" data-cy="work-age">
-        Last read {{ view.asOf }}. It’s read again when its work moves.
-      </p>
+      <p v-if="view.asOf" class="covers" data-cy="work-age">Last updated {{ view.asOf }}</p>
     </template>
   </section>
 </template>

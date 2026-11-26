@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useProviderLabel } from '../composables/useProviderLabel'
 import ConversationRow from './ConversationRow.vue'
+import LoadingCards from './LoadingCards.vue'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import { usePaletteSearch, type SearchBand, type SearchRow } from '../composables/usePaletteSearch'
@@ -652,6 +653,7 @@ defineExpose({
         >
           {{ grouped ? 'Show more profiles' : 'Show more' }}
         </button>
+        <LoadingCards v-if="!useReader && !props.looked && props.listError === null" :count="2" />
         <p class="palette-foot" data-cy="palette-searched">{{ useReader ? searchNote : note }}</p>
       </div>
     </div>

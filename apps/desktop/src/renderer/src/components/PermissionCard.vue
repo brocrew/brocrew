@@ -803,8 +803,7 @@ function decide(outcome: PermissionOutcome): void {
       </dl>
 
       <p v-if="scope.underDisclosed" class="warn" data-cy="permission-under-disclosed">
-        ⚠ This request's full effect could not be represented — treat its scope as broader than
-        shown.
+        Approval covers more than shown.
         <template v-if="compact && !cannotAllow">Open it before you allow it.</template>
       </p>
 
