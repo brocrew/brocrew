@@ -46,8 +46,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 /** A delay no other timer in the host uses: nothing is stopped for idling. */
 const IDLE = 7_654_321
 
-/** Long enough for every pump and every flush a row arms to have run. */
-
 /** The end of a turn, held at the provider while `held` stands. */
 interface TurnEnds {
   held: Promise<void> | null

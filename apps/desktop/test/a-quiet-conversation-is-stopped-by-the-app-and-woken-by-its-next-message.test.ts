@@ -52,11 +52,6 @@ const IDLE = 7_654_321
 /** The host's own default: five minutes. */
 const FIVE_MINUTES = 300_000
 
-/**
- * A stretch of the event loop long enough for everything a provider row starts to have run: five
- * turns of `setImmediate` (each pump, and the flush a mark arms, run there) and a short timer.
- */
-
 /** The provider double: collects every handle it issues and the toolset each launch was handed. */
 class ProviderDouble extends FakeRuntime {
   constructor(
