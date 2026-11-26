@@ -90,8 +90,6 @@ async function waitFor(predicate: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`)
 }
 
-/** A stretch of the event loop long enough for everything a provider row starts to have run. */
-
 /** The provider double: every handle it issues, a start and a resume alike. */
 class ProviderDouble extends FakeRuntime {
   constructor(
