@@ -1275,8 +1275,6 @@ describe('§5 · the window, main and the host agree on the zone', () => {
 
 // ─── The host half ─────────────────────────────────────────────────────────────────────────────
 
-/** A stretch of the event loop long enough for everything a provider row starts to have run. */
-
 describe('§6 · the host puts a job’s time in the zone the Mac moved to', () => {
   let userData: string
   let root: string
