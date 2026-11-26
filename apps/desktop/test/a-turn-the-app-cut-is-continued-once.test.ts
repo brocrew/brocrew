@@ -5,6 +5,7 @@ import {
   fixtureProviderConfig,
   RecordingSink,
 } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import {
   registerPersistedCutIdentityCases,
   registerLegacyCutIdentityCase,
@@ -65,13 +66,8 @@ const LIMIT_GAP = 700
 const LIMIT_LOOK = 50
 const NOTICE = 'a-turn-the-app-cut'
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 1000; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
 const settle = (): Promise<void> => settleFixtureTurns(4, GAP + 30)
 
