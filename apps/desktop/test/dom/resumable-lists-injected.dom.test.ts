@@ -6,15 +6,12 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { mount, unmountAll } from './harness'
-import { deferred } from '../helpers/test-timing'
+import { deferred, settleTicks } from '../helpers/test-timing'
 
 const closing = vi.hoisted(() => ({ value: false }))
 vi.mock('../../src/renderer/src/lib/app-closing', () => ({ appClosing: closing }))
 
-const settle = async () => {
-  await new Promise((done) => setTimeout(done, 0))
-  await nextTick()
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { timerMs: 0 })
 const row = (sessionId: string): ResumableSessionInfo => ({
   sessionId,
   provider: 'codex',

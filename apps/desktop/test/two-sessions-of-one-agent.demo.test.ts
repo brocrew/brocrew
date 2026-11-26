@@ -1,4 +1,5 @@
 import { waitFor } from './lib/f093-host'
+import { deferredRelease as deferred } from './helpers/test-timing'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,15 +40,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 /** A `FakeRuntime` per launch over one shared session ledger — the shape a resume needs. */
 function sharedRuntime(provider: Provider, sessions: FakeProviderSessions): FakeRuntime {
   return new FakeRuntime(provider, { sessions })
-}
-
-/** A promise somebody else resolves. */
-function deferred(): { promise: Promise<void>; release: () => void } {
-  let release = (): void => {}
-  const promise = new Promise<void>((resolve) => {
-    release = () => resolve()
-  })
-  return { promise, release }
 }
 
 /**

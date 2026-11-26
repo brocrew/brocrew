@@ -1,4 +1,5 @@
 import { createModelLists } from '../lib/provider-launch-fixture'
+import { settleTicks } from '../helpers/test-timing'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import { SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
@@ -17,12 +18,7 @@ import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
-async function settle() {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-  }
-}
+const settle = (): Promise<void> => settleTicks(nextTick, { rounds: 5, timerMs: 0 })
 
 function opened(
   options: { approvalMode?: 'ask' | 'auto'; capabilities?: ProviderCapabilityMap } = {},
