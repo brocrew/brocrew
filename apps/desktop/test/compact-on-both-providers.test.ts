@@ -1,4 +1,5 @@
 import { scriptedClaudeQuery } from './lib/scripted-claude-query'
+import { pollUntil } from './helpers/test-timing'
 import type { ClaudeQuery } from '@brobot2/runtime/claude'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { neutralHostDeps, syntheticProviderHome, RecordingSink } from './lib/host-fixture'
@@ -87,13 +88,8 @@ class ProviderDouble extends FakeRuntime {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string) =>
+  pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
 const THE_WARNING_OPENS = 'Heads up: Long threads'
 

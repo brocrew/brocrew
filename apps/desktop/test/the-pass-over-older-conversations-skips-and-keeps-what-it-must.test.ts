@@ -1,4 +1,5 @@
 import { fixtureProviderConfig } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -96,14 +97,8 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     for (const dir of [userData, workspace]) rmSync(dir, { recursive: true, force: true })
   })
 
-  const waitFor = async (what: string, done: () => boolean): Promise<void> => {
-    const until = Date.now() + 4_000
-    while (Date.now() < until) {
-      if (done()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (what: string, done: () => boolean) =>
+    pollUntil(done, what, { timeoutMs: 4000, intervalMs: 5 })
 
   /** A file at `path`, its folders made. */
   const aFile = (path: string, text: string): string => {
