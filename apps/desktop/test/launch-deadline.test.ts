@@ -1,4 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,14 +33,8 @@ function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => voi
   return { promise, resolve }
 }
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
+  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
 
 /**
  * A provider whose handshake never answers — the wedge itself, measured on Codex.
