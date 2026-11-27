@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { nextTick, reactive, watch } from 'vue'
+import { screenFacts, useWhoCalledWhom } from '../src/renderer/src/composables/useWhoCalledWhom'
 import {
   addedBySays,
   distinctFiles,
@@ -354,5 +356,52 @@ describe('a scope’s answer, kept by the band’s rule', () => {
     const kept = { conversation: 'sess_1', files: one, answered: true }
     expect(filesReadFor('sess_2', null, kept)).toBeNull()
     expect(filesReadFor('sess_2', null, null)).toBeNull()
+  })
+  it('a read with the same rows hands back the last answer itself, so nothing redraws', () => {
+    const kept = filesReadFor('sess_1', [file('a', 'work_1', 1), file('b', 'work_1', 2)], null)
+    const again = [file('a', 'work_1', 1), file('b', 'work_1', 2)]
+    expect(filesReadFor('sess_1', again, kept)).toBe(kept)
+    // Through the reactive proxy the screen's cast holds, too.
+    expect(filesReadFor('sess_1', again, reactive(kept!))).toBe(kept)
+  })
+  it('…and a new answer when anything a row says changed, or the last read did not answer', () => {
+    const one = [file('a', 'work_1', 1)]
+    const kept = filesReadFor('sess_1', one, null)!
+    const retitled = [{ ...file('a', 'work_1', 1), title: 'Release notes' }]
+    const renamedGiver = [
+      {
+        ...file('a', 'work_1', 1),
+        addedBy: { conversation: 'sess_9', name: 'Ada', identity: null },
+      },
+    ]
+    for (const files of [retitled, renamedGiver, [...one, file('b', 'work_1', 2)], []]) {
+      expect(filesReadFor('sess_1', files, kept)).not.toBe(kept)
+      expect(filesReadFor('sess_1', files, kept)?.files).toBe(files)
+    }
+    expect(filesReadFor('sess_2', one, kept)).toEqual({
+      conversation: 'sess_2',
+      files: one,
+      answered: true,
+    })
+    const stale = filesReadFor('sess_1', null, kept)
+    expect(filesReadFor('sess_1', one, stale)).toEqual({ ...kept, answered: true })
+  })
+  it('the screen writing an unchanged read into the cast wakes nothing that reads it', async () => {
+    const cast = useWhoCalledWhom()
+    const facts = screenFacts()
+    const rows = (): KeptFile[] => [file('a', 'work_1', 1), file('b', 'work_1', 2)]
+    facts.update({ treeFiles: filesReadFor('sess_1', rows(), null) })
+    let woke = 0
+    const stop = watch(cast.treeFiles, () => (woke += 1))
+    facts.update({ treeFiles: filesReadFor('sess_1', rows(), cast.treeFiles.value) })
+    await nextTick()
+    expect(woke).toBe(0)
+    facts.update({
+      treeFiles: filesReadFor('sess_1', [...rows(), file('c', 'work_1', 3)], cast.treeFiles.value),
+    })
+    await nextTick()
+    expect(woke).toBe(1)
+    stop()
+    facts.release()
   })
 })

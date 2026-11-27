@@ -1,3 +1,4 @@
+import { toRaw } from 'vue'
 import type { DocumentForm, ResourceRole } from '../../../shared/documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { WORK_FILE_GROUPS, type WorkFileGroup } from '../../../shared/work-file-groups'
@@ -57,14 +58,44 @@ export function fileTitleSays(file: Pick<KeptFile, 'title' | 'name'>): string {
  * ⚑ **A scope's answer, kept by the band's rule** (`RuntimeScreen.readTheCast`): an answer is the
  * list; ⚠️ a read that did not answer keeps the last list for the SAME conversation, marked, and
  * ⛔ one for a conversation never answered about has nothing to keep.
+ *
+ * An answer with the same rows as the last answered one returns that answer itself, so nothing that
+ * reads it recomputes or redraws: a tree's files are re-read every few seconds, and a root can hold
+ * 43,000 of them. Comparing the rows costs a few milliseconds; rebuilding what reads them costs tens.
  */
 export function filesReadFor(
   conversation: string,
   files: readonly KeptFile[] | null,
   kept: FilesRead | null,
 ): FilesRead | null {
-  if (files !== null) return { conversation, files, answered: true }
-  return kept?.conversation === conversation ? { ...kept, answered: false } : null
+  const last = kept === null ? null : toRaw(kept)
+  if (files === null)
+    return last?.conversation === conversation ? { ...last, answered: false } : null
+  if (last?.answered === true && last.conversation === conversation && sameRows(last.files, files))
+    return last
+  return { conversation, files, answered: true }
+}
+
+/** Two lists of rows with the same fields in the same order, nested objects compared one level down. */
+function sameRows(was: readonly object[], now: readonly object[]): boolean {
+  if (was.length !== now.length) return false
+  for (let at = 0; at < was.length; at += 1) {
+    if (!sameFields(was[at], now[at], true)) return false
+  }
+  return true
+}
+
+function sameFields(was: unknown, now: unknown, deeper: boolean): boolean {
+  if (was === now) return true
+  if (typeof was !== 'object' || typeof now !== 'object' || was === null || now === null)
+    return false
+  const keys = Object.keys(was)
+  if (keys.length !== Object.keys(now).length) return false
+  return keys.every((key) => {
+    const a = (was as Record<string, unknown>)[key]
+    const b = (now as Record<string, unknown>)[key]
+    return a === b || (deeper && sameFields(a, b, false))
+  })
 }
 
 /** Another piece that kept the same bytes, and the conversation that holds that piece. */
