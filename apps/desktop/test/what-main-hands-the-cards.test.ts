@@ -12,7 +12,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { REPLY_SUMMARY_LIMIT } from '../src/main/runtime/reply-rails'
+import { REPLY_SUMMARY_LIMIT } from '../src/shared/reply-summary-limit'
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILE_LABEL,

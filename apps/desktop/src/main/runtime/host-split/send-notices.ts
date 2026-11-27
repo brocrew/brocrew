@@ -6,7 +6,7 @@ import type { QueuedMessage } from '../queued-message'
 import type { FactsAQueueCarries, Told } from '../message-records'
 import { type TurnOrigin, THE_PERSON_AT_A_WINDOW } from '../turn-origin'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import { REPLY_SUMMARY_LIMIT } from '../reply-rails'
+import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
 import {
   type Caller,
   THE_APP_ITSELF,
