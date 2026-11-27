@@ -2572,6 +2572,7 @@ export class RuntimeHost implements LiveHost {
       ...(deps.windowReader === undefined
         ? {}
         : {
+            prepareHolders: () => this.prepareReconciliationOwners(),
             preparePieces: (holders: ReadonlySet<string>) =>
               this.prepareReconciliationPieces(holders),
           }),
@@ -12606,6 +12607,17 @@ export class RuntimeHost implements LiveHost {
     return rows.filter((row) => !abandonments.has(row.piece))
   }
 
+  private async prepareReconciliationOwners() {
+    const read = await this.windowReads.readAtStamp({ kind: 'reconciliation-owners' })
+    if (read === undefined) return undefined
+    const { result } = read
+    if (result.kind !== 'reconciliation-owners') return undefined
+    return () => {
+      if (this.launches.closed) return []
+      return read.unmoved() ? result.owners : undefined
+    }
+  }
+
   private async prepareReconciliationPieces(holders: ReadonlySet<string>) {
     const query: WindowReadQuery = { kind: 'reconciliation-folds', holders: [...holders] }
     const read = await this.windowReads.readAtStamp(query)
@@ -12621,7 +12633,11 @@ export class RuntimeHost implements LiveHost {
     return () => {
       if (this.launches.closed) return []
       if (!read.unmoved()) return undefined
-      return this.reconciliationPiecesForHolders(holders, result)
+      this.windowIncidentReads.run(() => this.reconcileProviderFailureNotices(holders), result)
+      // A failure notice recorded just now moves the writer, so the pieces are read here instead.
+      return read.unmoved()
+        ? this.reconciliationPiecesForHolders(holders, result)
+        : this.reconciliationPiecesForHolders(holders)
     }
   }
 
