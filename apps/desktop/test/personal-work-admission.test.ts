@@ -186,6 +186,45 @@ describe('personal work requires its own recorded request', () => {
       ),
     ).toHaveLength(1)
   })
+
+  it('card 103 · the new-work notice to a stopped giver with nothing waiting starts it and is read as one turn, in these exact words', async () => {
+    const caller = await world.aPersonOpens(host, 'caller')
+    const given = await world.gives(host, caller, 'worker')
+    if (!given.ok) throw new Error('fictional give failed')
+    host.claimSession(given.owner, world.window)
+    await host.sendInterrupting(given.owner, 'Please take on this new personal work.', world.window)
+    await host.close(caller, world.window)
+    const accepted = await take(given.owner, { ...request, piece: given.label })
+    expect(accepted.structured).toMatchObject({ outcome: 'ok', notice: 'sent' })
+    const notice = `The person gave ${host.whatToCallTheConversation(given.owner)} new work: ${request.title}.`
+    await vi.waitFor(() => {
+      expect(
+        world.ledger(caller).some((event) => event.type === 'user_turn' && event.text === notice),
+      ).toBe(true)
+    })
+    const rows = world.ledger(caller)
+    const reopened = rows.findIndex((event) => event.type === 'reopened')
+    expect(reopened).toBeGreaterThan(-1)
+    const turns = rows.slice(reopened).filter((event) => event.type === 'user_turn')
+    // ⚑ The start's first and only turn is the notice.
+    expect(turns).toHaveLength(1)
+    const turn = turns[0]
+    if (turn?.type !== 'user_turn') throw new Error('no turn')
+    expect(turn).toMatchObject({
+      text: notice,
+      attribution: 'app_authored',
+      appNotice: 'a-person-gave-new-work',
+    })
+    // ⚑ What the model reads: the notice, then this app's block, and nothing else.
+    expect(turn.sent?.slice(notice.length)).toMatch(
+      /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\n/,
+    )
+    expect(turn.sent?.startsWith(notice)).toBe(true)
+    expect(turn.sent).not.toContain('messages were held')
+    const echo = rows.slice(reopened).find((event) => event.type === 'assistant_message')
+    expect(echo?.type === 'assistant_message' && echo.text).toBe(`echo: ${turn.sent}`)
+  })
+
   it('a failed confirmation publishes no personal authority or work', async () => {
     const caller = await world.aPersonOpens(host, 'caller')
     world.sendReturnsError = true
