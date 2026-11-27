@@ -537,9 +537,12 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
 
   describe('§4 · `publishOurs` announces through the compare alone', () => {
     const host_ = codeOf('main/runtime/runtime-host.ts')
-    const at = host_.indexOf('private publishOurs(')
+    const sendBlock = codeOf('main/runtime/host-split/send-block.ts')
+    const at = sendBlock.indexOf('\n  publishOurs(')
     // ⚑ The method's own closing brace — the first line at its indent that is only `}`.
-    const ourBody = host_.slice(at, host_.indexOf('\n  }\n', at))
+    const ourBody = sendBlock
+      .slice(at, sendBlock.indexOf('\n  }\n', at))
+      .replaceAll('this.host.', 'this.')
     // ⚑ The append happens in `publishOurs`, which hands each written row to `publishRecordedOurs`;
     // that method emits it and runs the one compare.
     const recordedAt = host_.indexOf('private publishRecordedOurs(')
