@@ -1,7 +1,7 @@
 import { type RuntimeEventSink } from '../conversation-caller'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { RowsUnread } from '../../db/rows-unread'
-import type { PublicationEpoch } from '../../../shared/data-version'
+import type { ListingReadFloor } from '../../db/window-read-cache'
 
 /**
  * `own`, whose notes also reach `answer`: a read that decides from what it alone could not read,
@@ -66,12 +66,6 @@ interface OneLook {
   before?: OneLook
   /** It failed: never put back in the place of a look that fails after it. */
   failed?: true
-}
-
-type ListingReadFloor = {
-  readonly epoch: PublicationEpoch
-  readonly seq: number
-  readonly read: number
 }
 
 export {

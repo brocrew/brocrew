@@ -2105,11 +2105,11 @@ describe('a work wait is reconciled without a window', () => {
       release()
       expect(await first).toMatchObject({ rows: [{ piece: fixture.work.piece }] })
       expect(fixture.main).not.toHaveBeenCalled()
-      const admitted = host as unknown as { windowReadCallers: number }
-      admitted.windowReadCallers = WINDOW_READ_BOUNDS.callers
+      const admitted = (host as unknown as { windowReads: { callers: number } }).windowReads
+      admitted.callers = WINDOW_READ_BOUNDS.callers
       await expect(fixture.look()).rejects.toThrow(WindowReadUnavailable)
       expect(fixture.main).not.toHaveBeenCalled()
-      admitted.windowReadCallers = 0
+      admitted.callers = 0
     } finally {
       fixture.close()
     }
