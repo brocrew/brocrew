@@ -1,7 +1,7 @@
 import { refusalWords } from './refusal-words'
 import { keyPolicy } from './api-key'
 import { CLAUDE_LOGIN_RENEWED, claudeSetup, ClaudeUnavailableError } from '@brobot2/runtime/claude'
-import type { ProviderAuthPolicy } from '../auth-policy'
+import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 
 export const authPolicy: ProviderAuthPolicy = {
   refusalWords,

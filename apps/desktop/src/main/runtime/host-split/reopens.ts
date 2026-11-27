@@ -1,5 +1,5 @@
 import { providerAuthPolicies } from '../../providers/index'
-import type { ProviderAuthPolicy } from '../../providers/auth-policy'
+import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'

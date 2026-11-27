@@ -7,7 +7,7 @@ import type {
   IdentityFact,
   ProtocolNotice,
   ProviderAuthPolicy,
-} from '../auth-policy'
+} from '@brobot2/runtime/provider-module'
 
 /** Protocol housekeeping observed while an accepted give was being refused. */
 const refusedLabels: ReadonlySet<string> = new Set([

@@ -291,7 +291,7 @@ export {
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
 import type { ProviderHomesReprovision } from '../../shared/runtime-ipc'
 import { providerAuthPolicies } from '../providers/index'
-import type { IdentityFact } from '../providers/auth-policy'
+import type { IdentityFact } from '@brobot2/runtime/provider-module'
 import {
   providerDefinitions,
   providerCatalogue as registeredProviderCatalogue,

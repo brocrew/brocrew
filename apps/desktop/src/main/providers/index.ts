@@ -191,7 +191,7 @@ export const legacySkillReminderFormats = [
 
 import { refusalWords as claudeRefusalWords } from './claude/refusal-words'
 import { refusalWords as codexRefusalWords } from './codex/refusal-words'
-import type { ProviderAuthPolicy } from './auth-policy'
+import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { authPolicy as claudeAuthPolicy } from './claude/auth-policy'
 import { authPolicy as codexAuthPolicy } from './codex/auth-policy'
 
