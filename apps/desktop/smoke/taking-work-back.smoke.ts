@@ -1,21 +1,18 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { type AgentRuntime } from '@brobot2/runtime'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
-import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
-import { RecordingSink as Recorder } from '../test/lib/host-fixture'
+import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
+import {
+  boundedUntil,
+  endSmokeWorld,
+  smokeHost,
+  SmokeRecorder,
+  smokeSay,
+  smokeWorld,
+} from './live-smoke-kit'
 /**
  * 🔴 **429 · the fifth property and the verb, performed against a REAL provider** (§6.5).
  *
@@ -54,26 +51,13 @@ const CHEAP_LISTED = 'haiku'
 /** ⛔ Model-unprompted and appearing nowhere else, so a match cannot be an echo of the prompt. */
 const MARKER = `BROBOT_429_DONE_${process.pid}`
 
-const say = (line: string): void => {
-  process.stdout.write(`${line}\n`)
-}
+const say = smokeSay()
 
-/** Poll until `check` is true, or give up — bounded, because a live child can simply not answer. */
-async function until(
-  what: string,
-  ms: number,
-  check: () => boolean | Promise<boolean>,
-): Promise<boolean> {
-  const deadline = Date.now() + ms
-  for (;;) {
-    if (await check()) return true
-    if (Date.now() > deadline) {
-      say(`   … NOT PERFORMED: gave up waiting for ${what} after ${ms}ms`)
-      return false
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-}
+const until = boundedUntil(say, {
+  stepMs: 500,
+  sampleFirst: true,
+  missed: (what, ms) => `   … NOT PERFORMED: gave up waiting for ${what} after ${String(ms)}ms`,
+})
 
 it(
   '🔴 a real Claude parent is refused taking back answered work, and takes open work back',
@@ -82,45 +66,15 @@ it(
     const token = claudeKeychainTokenProvider()
     expect(token() !== null, 'a live demonstration needs a live machine login').toBe(true)
 
-    const scratch = runScratch('taking-work-back')
-    mkdirSync(scratch, { recursive: true })
-    const userData = join(scratch, 'userData')
-    const work = join(scratch, 'work')
-    mkdirSync(userData, { recursive: true })
-    mkdirSync(work, { recursive: true })
-    const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
-    const homes: string[] = []
-
-    const db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
-    const store = createSessionStore(db)
-    let counter = 0
-
-    const host = new RuntimeHost({
-      store,
-      discoverSessions: NO_DISCOVERY,
-      nativeTranscriptPath: () => null,
-      exportDirectory: () => join(userData, 'exports'),
+    const world = smokeWorld('taking-work-back')
+    const { work, store } = world
+    const host = smokeHost(world, {
+      tag: '429',
       createRuntime: (): AgentRuntime => new ClaudeRuntime(undefined, undefined, token),
-      prepareProviderHome: async (provider: Provider, profileId: string) => {
-        const home = join(managedRoot, `429-${profileId}-${process.pid}-${Date.now()}`)
-        await provisionProviderHome(managedRoot, home)
-        homes.push(home)
-        return home
-      },
-      providerHomePath: (_provider, profileId) => join(managedRoot, `429-${profileId}`),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'live',
-        authNote: null,
-        files: [],
-      }),
+      homeEnv: 'CLAUDE_CONFIG_DIR',
     })
 
-    const window = new Recorder('webContents:1', false)
+    const window = new SmokeRecorder('webContents:1')
     const started = Date.now()
     const performed: Record<string, boolean> = {}
     try {
@@ -139,7 +93,7 @@ it(
       expect(chose, 'a person chose the worker’s model').toMatchObject({ ok: true })
       say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed)`)
 
-      const parentSink = new Recorder('webContents:2', false)
+      const parentSink = new SmokeRecorder('webContents:2')
       const parent = await host.createSession(
         { provider: 'claude', profileId: 'pm', cwd: work, model: CHEAP, approvalMode: 'auto' },
         parentSink,
@@ -182,7 +136,13 @@ it(
       }
 
       // ⚑ Declared before the pump that uses it; claimed once the child exists.
-      const personAtTheChild = new Recorder('webContents:3', true)
+      // ⛔ **`aPersonIsBehindIt` decides whether this sink may ANSWER a card, and the third live run
+      // measured it.** ⚠️ The pump below called `respondPermission` through a sink that answered `false`
+      // and the host refused it, by name and repeatedly: *"session sess_3 is held for webContents:1, and
+      // webContents:1 asked to answer for a person."* ⚑ The refusal is right — a started child's cards
+      // are not a window's to settle unless a person is behind that window — and it is the rig that has
+      // to say which it is, which is `375`'s ruling read from the outside.
+      const personAtTheChild = new SmokeRecorder('webContents:3', true)
 
       /**
        * 🔴 **A person answering the child's permission cards, which is what the desktop IS.**
@@ -265,7 +225,7 @@ it(
       )
 
       // ⚑ **A PERSON's window claims the child**, because the pump answers its cards — see
-      // {@link Recorder} for the refusal that measured this.
+      // `personAtTheChild` above for the refusal that measured this.
       host.claimSession(child!, personAtTheChild)
       const answered = await until('the worker to answer its piece', 420_000, async () => {
         await pump(child!)
@@ -360,9 +320,7 @@ it(
       say(`✅ 429 live: ${JSON.stringify(performed)} in ${Date.now() - started}ms`)
       say(`   evidence: ${runEvidence('429-live.txt')}`)
     } finally {
-      await host.closeAll()
-      db.close()
-      for (const home of homes) rmSync(home, { recursive: true, force: true })
+      await endSmokeWorld(host, world)
     }
   },
 )

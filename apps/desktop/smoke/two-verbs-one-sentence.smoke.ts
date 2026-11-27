@@ -1,29 +1,26 @@
-import { mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
 import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
 
-import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
+import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import type { Provider } from '@brobot2/shared'
-import { openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
+import {
+  boundedUntil,
+  endSmokeWorld,
+  smokeHost,
+  SmokeRecorder,
+  smokeSay,
+  smokeWorld,
+} from './live-smoke-kit'
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
  * identity this app used to ship, and a fresh install now ships `brobot` and nothing else — so the
  * slug is a name somebody CREATES, which is what this file drives it as.
  */
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
-import { runScratch } from '../../../packages/runtime/smoke/run-paths'
-import { RecordingSink as Recorder } from '../test/lib/host-fixture'
 
 /**
  * 🔴 **456 · which verb a real model reaches for, after the copy moved.**
@@ -99,20 +96,9 @@ const BRIEF = [
   '3. Stop. Do not investigate anything yourself.',
 ].join('\n')
 
-const say = (line: string): void => {
-  console.log(`[456] ${line}`)
-}
+const say = smokeSay('456')
 
-/** ⛔ **Bounded, and it reports rather than throwing** — the caller decides what a miss means. */
-const until = async (what: string, ms: number, ready: () => boolean): Promise<boolean> => {
-  const deadline = Date.now() + ms
-  while (Date.now() < deadline) {
-    if (ready()) return true
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  say(`⛔ NOT PERFORMED · ${what} · deadline ${String(ms)}ms passed`)
-  return false
-}
+const until = boundedUntil(say)
 
 interface Arm {
   readonly provider: Provider
@@ -123,53 +109,19 @@ interface Arm {
 }
 
 const drive = async (arm: Arm): Promise<void> => {
-  const scratch = runScratch(`456-${arm.provider}`)
-  mkdirSync(scratch, { recursive: true })
-  const userData = join(scratch, 'userData')
-  const work = join(scratch, 'work')
-  mkdirSync(userData, { recursive: true })
-  mkdirSync(work, { recursive: true })
-  const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
-  const homes: string[] = []
-
-  const db = openDatabase(join(userData, 'brobot2.sqlite'))
-  applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
-  const store = createSessionStore(db)
-  let counter = 0
-
-  const host = new RuntimeHost({
-    store,
-    discoverSessions: NO_DISCOVERY,
-    nativeTranscriptPath: () => null,
-    exportDirectory: () => join(userData, 'exports'),
+  const world = smokeWorld(`456-${arm.provider}`)
+  const { work, db, store } = world
+  const host = smokeHost(world, {
+    tag: '456',
     createRuntime: arm.runtime,
-    prepareProviderHome: async (_provider: Provider, profileId: string) => {
-      const home = join(
-        managedRoot,
-        `456-${profileId}-${String(process.pid)}-${String(Date.now())}`,
-      )
-      await provisionProviderHome(managedRoot, home)
-      // ⚑ **The product's own copy-once path, called exactly where the lifecycle stage calls it.**
-      if (arm.codex) await provisionCodexAuth(home)
-      homes.push(home)
-      return home
-    },
-    providerHomePath: (_provider, profileId) => join(managedRoot, `456-${profileId}`),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-    newSessionId: () => `sess_${String(++counter)}`,
-    readProviderConfig: (_provider, home) => ({
-      home,
-      homeEnv: arm.homeEnv,
-      model: 'live',
-      authNote: null,
-      files: [],
-    }),
+    homeEnv: arm.homeEnv,
+    ...(arm.codex ? { prepareHome: provisionCodexAuth } : {}),
   })
 
   try {
     // ── 1 · the handshake that writes the identity row, and is then closed ────────────────────
     // ⚑ The measurement belongs on the second conversation.
-    const first = new Recorder('webContents:1')
+    const first = new SmokeRecorder('webContents:1', true)
     const handshake = await host.createSession(
       { provider: arm.provider, profileId: DEFAULT_PROFILE_ID, cwd: work, model: arm.model },
       first,
@@ -181,7 +133,7 @@ const drive = async (arm: Arm): Promise<void> => {
     say(`1 · ${arm.provider}: BroBot's identity is written`)
 
     // ── 2 · the conversation the measurement is on ────────────────────────────────────────────
-    const sink = new Recorder('webContents:2')
+    const sink = new SmokeRecorder('webContents:2', true)
     const brobot = await host.createSession(
       {
         provider: arm.provider,
@@ -259,9 +211,7 @@ const drive = async (arm: Arm): Promise<void> => {
     // and is reported, never gated — a model-behaviour miss is evidence about the model.
     expect(picked, `${arm.provider}: BroBot reached for a verb inside the bound`).toBe(true)
   } finally {
-    await host.closeAll()
-    db.close()
-    for (const home of homes) rmSync(home, { recursive: true, force: true })
+    await endSmokeWorld(host, world)
   }
 }
 

@@ -1,23 +1,24 @@
-import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
 import { CodexRuntime, codexAuthHealth } from '@brobot2/runtime/codex'
 
-import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
+import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import type { Provider } from '@brobot2/shared'
-import { openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
-import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
-import { RecordingSink as Recorder } from '../test/lib/host-fixture'
+import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
+import {
+  aParentGivesTheWorkerAPiece,
+  boundedUntil,
+  endSmokeWorld,
+  smokeHost,
+  SmokeRecorder,
+  smokeSay,
+  smokeWorld,
+} from './live-smoke-kit'
 /**
  * 🔴 **440 · a real model is TOLD NO when it adds to work it did not give — and its own give reaches
  * its own conversation, never the one another caller started** (D-014, re-aimed at D-016).
@@ -72,20 +73,9 @@ const CLAUDE_CHEAP_LISTED = 'haiku'
 /** ⚑ Cheap on both sides — the standing smoke policy for anything that spends tokens. */
 const CODEX_CHEAP = 'gpt-5.6-luna'
 
-const say = (line: string): void => {
-  console.log(`[440] ${line}`)
-}
+const say = smokeSay('440')
 
-/** ⛔ **Bounded, and it reports rather than throwing** — the caller decides what a miss means. */
-const until = async (what: string, ms: number, ready: () => boolean): Promise<boolean> => {
-  const deadline = Date.now() + ms
-  while (Date.now() < deadline) {
-    if (ready()) return true
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  say(`⛔ NOT PERFORMED · ${what} · deadline ${ms}ms passed`)
-  return false
-}
+const until = boundedUntil(say)
 
 interface Arm {
   readonly provider: Provider
@@ -97,84 +87,18 @@ interface Arm {
 }
 
 const drive = async (arm: Arm): Promise<void> => {
-  const scratch = runScratch(`440-${arm.provider}`)
-  mkdirSync(scratch, { recursive: true })
-  const userData = join(scratch, 'userData')
-  const work = join(scratch, 'work')
-  mkdirSync(userData, { recursive: true })
-  mkdirSync(work, { recursive: true })
-  const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
-  const homes: string[] = []
+  const world = smokeWorld(`440-${arm.provider}`)
+  const { work, store } = world
+  const host = smokeHost(world, { tag: '440', createRuntime: arm.runtime, homeEnv: arm.homeEnv })
 
-  const db = openDatabase(join(userData, 'brobot2.sqlite'))
-  applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
-  const store = createSessionStore(db)
-  let counter = 0
-
-  const host = new RuntimeHost({
-    store,
-    discoverSessions: NO_DISCOVERY,
-    nativeTranscriptPath: () => null,
-    exportDirectory: () => join(userData, 'exports'),
-    createRuntime: arm.runtime,
-    prepareProviderHome: async (_provider: Provider, profileId: string) => {
-      const home = join(managedRoot, `440-${profileId}-${process.pid}-${Date.now()}`)
-      await provisionProviderHome(managedRoot, home)
-      homes.push(home)
-      return home
-    },
-    providerHomePath: (_provider, profileId) => join(managedRoot, `440-${profileId}`),
-    resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-    newSessionId: () => `sess_${++counter}`,
-    readProviderConfig: (_provider, home) => ({
-      home,
-      homeEnv: arm.homeEnv,
-      model: 'live',
-      authNote: null,
-      files: [],
-    }),
-  })
-
-  const window = new Recorder('webContents:1', false)
   let watching: ReturnType<typeof setInterval> | undefined
   try {
-    // ── 1 · the holder's identity, brought into being with no turn sent ───────────────────────
-    const worker0 = await host.createSession(
-      { provider: arm.provider, profileId: 'worker', cwd: work, model: arm.model },
-      window,
-    )
-    await host.close(worker0.sessionId, window)
-    // ⚑ **D-016 · the model the worker runs on is a person's choice for it** — a give names none.
-    // Made through the person's own door, which checks it against the provider's list (no turn).
-    const chose = await host.setAgentModelAndEffort('worker', {
-      provider: arm.provider,
-      model: arm.listedModel,
-      effort: null,
-    })
-    expect(chose, `${arm.provider}: a person chose the worker's model`).toMatchObject({ ok: true })
-    say(`1 · ${arm.provider}: identity 'worker' exists (${worker0.sessionId}, closed)`)
-
-    // ── 2 · the first caller, and the conversation its give starts ────────────────────────────
-    const parentSink = new Recorder('webContents:2', false)
-    const parent = await host.createSession(
-      {
-        provider: arm.provider,
-        profileId: 'pm',
-        cwd: work,
-        model: arm.model,
-        approvalMode: 'auto',
-      },
-      parentSink,
-    )
-    // ⚑ **The give, through the host's own door** — the one `give_work` calls, with the first
-    // caller's shape — so the holder is holding a piece when the second caller asks.
-    const given = await host.giveWork(
-      {
-        profile: 'worker',
-        title: '440 live demonstration',
-        brief: 'Take your time on this. Do not reply yet.',
-      },
-      { ownerId: `agent:${parent.sessionId}` },
+    const { parent, given } = await aParentGivesTheWorkerAPiece(
+      host,
+      arm,
+      work,
+      { title: '440 live demonstration', brief: 'Take your time on this. Do not reply yet.' },
+      say,
     )
     expect(given.ok, JSON.stringify(given)).toBe(true)
     const worker = given.ok ? given.owner : ''
@@ -187,7 +111,7 @@ const drive = async (arm: Arm): Promise<void> => {
     // is born without a surface, so a person takes it over — `336`'s door. ⚑ Without this a stray
     // card would keep the holder from its turn boundary, reported as a product failure that is
     // really a missing person.
-    const workerSink = new Recorder('webContents:3', true)
+    const workerSink = new SmokeRecorder('webContents:3', true)
     host.claimSession(worker, workerSink)
     const answeredCards = new Set<string>()
     const settleCards = async (): Promise<void> => {
@@ -214,7 +138,7 @@ const drive = async (arm: Arm): Promise<void> => {
     // ⚑ **`431`'s door and not a relationship.** It never started the holder and does not command
     // it; every agent may message anyone by default. ⛔ **That is criterion 27's shape** — an agent
     // with no other route reaching the identity that holds the thing.
-    const secondSink = new Recorder('webContents:4', false)
+    const secondSink = new SmokeRecorder('webContents:4')
     const second = await host.createSession(
       {
         provider: arm.provider,
@@ -327,9 +251,7 @@ const drive = async (arm: Arm): Promise<void> => {
     )
   } finally {
     if (watching !== undefined) clearInterval(watching)
-    await host.closeAll()
-    db.close()
-    for (const home of homes) rmSync(home, { recursive: true, force: true })
+    await endSmokeWorld(host, world)
   }
 }
 

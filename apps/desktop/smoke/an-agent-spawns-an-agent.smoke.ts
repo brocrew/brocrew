@@ -1,20 +1,17 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
-import { provisionProviderHome, type AgentRuntime } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { runEvidence, runScratch } from '../../../packages/runtime/smoke/run-paths'
-import { RecordingSink as Recorder } from '../test/lib/host-fixture'
+import { type AgentRuntime } from '@brobot2/runtime'
+import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
+import {
+  boundedUntil,
+  endSmokeWorld,
+  smokeHost,
+  SmokeRecorder,
+  smokeSay,
+  smokeWorld,
+} from './live-smoke-kit'
 /**
  * 🔴 **347 · criterion 1, performed: a REAL provider child gives another agent work and talks to it.**
  *
@@ -54,26 +51,13 @@ const CHEAP_LISTED = 'haiku'
 /** ⛔ Model-unprompted and appearing nowhere else, so a match cannot be an echo of the prompt. */
 const MARKER = `BROBOT_347_CHILD_${process.pid}`
 
-const say = (line: string): void => {
-  process.stdout.write(`${line}\n`)
-}
+const say = smokeSay()
 
-/** Poll until `check` is true, or give up. Bounded, because a live child can simply not answer. */
-async function until(
-  what: string,
-  ms: number,
-  check: () => boolean | Promise<boolean>,
-): Promise<boolean> {
-  const deadline = Date.now() + ms
-  for (;;) {
-    if (await check()) return true
-    if (Date.now() > deadline) {
-      say(`   … gave up waiting for ${what} after ${ms}ms`)
-      return false
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-}
+const until = boundedUntil(say, {
+  stepMs: 500,
+  sampleFirst: true,
+  missed: (what, ms) => `   … gave up waiting for ${what} after ${String(ms)}ms`,
+})
 
 it(
   '🔴 a real Claude child calls give_work, then message_agent, and both transcripts show it',
@@ -82,47 +66,15 @@ it(
     const token = claudeKeychainTokenProvider()
     expect(token() !== null, 'a live demonstration needs a live machine login').toBe(true)
 
-    const scratch = runScratch('agent-spawns-agent')
-    mkdirSync(scratch, { recursive: true })
-    const userData = join(scratch, 'userData')
-    const work = join(scratch, 'work')
-    mkdirSync(userData, { recursive: true })
-    mkdirSync(work, { recursive: true })
-    const managedRoot = join(tmpdir(), 'brobot2-smoke-homes')
-    const homes: string[] = []
-
-    const db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
-    const store = createSessionStore(db)
-    let counter = 0
-
-    const host = new RuntimeHost({
-      store,
-      discoverSessions: NO_DISCOVERY,
-      nativeTranscriptPath: () => null,
-      exportDirectory: () => join(userData, 'exports'),
-      // ⚑ **The real adapter, the real `query`, and the Keychain bridge** — the same three the
-      // shipped app uses. The only thing this rig substitutes is where the homes live.
+    const world = smokeWorld('agent-spawns-agent')
+    const { work, store } = world
+    const host = smokeHost(world, {
+      tag: '347',
       createRuntime: (): AgentRuntime => new ClaudeRuntime(undefined, undefined, token),
-      prepareProviderHome: async (provider: Provider, profileId: string) => {
-        const home = join(managedRoot, `347-${profileId}-${process.pid}-${Date.now()}`)
-        await provisionProviderHome(managedRoot, home)
-        homes.push(home)
-        return home
-      },
-      providerHomePath: (_provider, profileId) => join(managedRoot, `347-${profileId}`),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'live',
-        authNote: null,
-        files: [],
-      }),
+      homeEnv: 'CLAUDE_CONFIG_DIR',
     })
 
-    const window = new Recorder('webContents:1', false)
+    const window = new SmokeRecorder('webContents:1')
     try {
       // ── 1 · bring the identity into being, the only way anything can ────────────────────────
       // ⛔ Started and closed with no turn sent: a handshake, and no model tokens spent.
@@ -144,7 +96,7 @@ it(
       say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed), on ${CHEAP_LISTED}`)
 
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
-      const parentSink = new Recorder('webContents:2', false)
+      const parentSink = new SmokeRecorder('webContents:2')
       const parent = await host.createSession(
         {
           provider: 'claude',
@@ -242,9 +194,7 @@ it(
       say(`✅ criterion 1: ${parent.sessionId} gave ${child} work and spoke to it, live.`)
       say(`   evidence: ${runEvidence('347-live.txt')}`)
     } finally {
-      await host.closeAll()
-      db.close()
-      for (const home of homes) rmSync(home, { recursive: true, force: true })
+      await endSmokeWorld(host, world)
     }
   },
 )
