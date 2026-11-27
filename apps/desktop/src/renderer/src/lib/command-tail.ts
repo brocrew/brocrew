@@ -88,19 +88,6 @@ export function tailDroppedNote(dropped: number): string {
 }
 
 /**
- * ⛔ **Whether the tail is still a claim about NOW.**
- *
- * ⚠️ **Read from the provider's own ending, never from silence.** A command that has printed nothing
- * for a minute is a command printing nothing, not a finished one — which is the whole reason
- * `CommandTail.closed` is set by the adapter that was told rather than inferred by a timer here.
- * `042`'s ruling about `idle`, one subject over: *"the only definition of quiet is a timeout, a guess
- * wearing a number."*
- */
-export function tailIsLive(tail: CommandTail | null): boolean {
-  return tail !== null && !tail.closed
-}
-
-/**
  * 🔴 **Is this command going ON, right now** — the ONE predicate every surface with a decision asks
  * (300, on `223`'s rule and `099`'s).
  *
