@@ -6,10 +6,8 @@ import {
   DRAWER_TABS,
   DRAWER_W_MAX,
   DRAWER_W_MIN,
-  drawerWidth,
   isDrawerTab,
   RESERVED_TABS,
-  tracesOutsideDrawer,
   TRANSCRIPT_COMFORT,
   TRANSCRIPT_MIN,
   type DrawerTab,
@@ -19,7 +17,17 @@ import {
   usePersistentToggle,
   type ToggleStorage,
 } from '../src/renderer/src/composables/usePersistentToggle'
+import { tracesOutsideDrawer } from './lib/drawer-traces'
 import type { SessionStatus } from '../src/shared/runtime-ipc'
+
+/**
+ * ⚑ **The docked drawer's width** — the CSS's `clamp(--drawer-w-min, 100% − --transcript-comfort,
+ * --drawer-w-max)` (`ConversationPane.vue`), as arithmetic a test can hold. The transcript first
+ * gets its comfortable width, then the drawer grows to its ceiling.
+ */
+function drawerWidth(available: number): number {
+  return Math.min(DRAWER_W_MAX, Math.max(DRAWER_W_MIN, available - TRANSCRIPT_COMFORT))
+}
 
 /**
  * The rules half of 080 — the drawer's arithmetic, its memory, and the attention model.

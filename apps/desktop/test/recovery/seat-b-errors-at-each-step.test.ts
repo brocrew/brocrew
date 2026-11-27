@@ -14,7 +14,7 @@ import {
   preservedDir,
   stagedRoot,
 } from '../../src/main/recovery/layout'
-import { START_FAILURES, failedWords } from '../../src/renderer/src/lib/recovery-words'
+import { failedWords } from '../../src/renderer/src/lib/recovery-words'
 import {
   Scratch,
   UNFLUSHED,
@@ -32,6 +32,7 @@ import {
   type Move,
   type Template,
 } from './lib/seat-b-folders'
+import { START_FAILURES } from '../lib/start-failures'
 import { ONE_NEWER, THIS_BUILD } from './lib/recovery-fixture'
 
 /**

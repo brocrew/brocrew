@@ -37,7 +37,7 @@
 
 /* The squeeze (079 §4, W4.183). `fit` is decided from the measured width of THIS row — see the
    ResizeObserver above. ⚑ Docked, the drawer takes what the transcript's comfortable width leaves,
-   held between its own floor and ceiling — `drawerWidth` in `lib/drawer.ts` is the same arithmetic. */
+   held between its own floor and ceiling — `drawerWidth` in `test/conversation-chrome.test.ts` is the same arithmetic. */
 .pane-body[data-drawer='true'][data-fit='docked'] {
   grid-template-columns:
     minmax(0, 1fr)
