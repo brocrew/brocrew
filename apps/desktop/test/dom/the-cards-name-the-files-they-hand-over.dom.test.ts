@@ -3,10 +3,11 @@ import type { WorkReport } from '../../src/shared/task-contracts'
 import { expandAgentCards } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { nextTick, type ComponentInternalInstance } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import FileRows from '../../src/renderer/src/components/FileRows.vue'
-import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { screenFacts, useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { filesReadFor } from '../../src/renderer/src/lib/files-kept'
 import { fullTime } from '../../src/renderer/src/lib/clock'
 import { clockTime } from '../../src/shared/clock'
 import type { AgentIdentity, KeptFile, ResourceReading } from '../../src/shared/runtime-ipc'
@@ -198,6 +199,14 @@ async function pane(
   return expandAgentCards(m)
 }
 
+/** The mounted component of that name that draws `el`. */
+function componentOf(el: Element, name: string): ComponentInternalInstance {
+  let at = (el as { __vueParentComponent?: ComponentInternalInstance }).__vueParentComponent ?? null
+  while (at !== null && (at.type as { __name?: string }).__name !== name) at = at.parent
+  if (at === null) throw new Error(`no ${name} draws this element`)
+  return at
+}
+
 const rowsIn = (card: Element): HTMLElement[] => [
   ...card.querySelectorAll<HTMLElement>('[data-cy="file-row"]'),
 ]
@@ -361,6 +370,33 @@ describe('the cards where files change hands name each file', () => {
     expect(m.all('work-report-document').map((press) => press.dataset.document)).toEqual([
       'res_later',
     ])
+  })
+
+  it('an unchanged files read leaves the report card as it was: same lookup, not redrawn', async () => {
+    const m = await pane(ANSWERED, null)
+    // As the screen writes each read: through filesReadFor, onto the cast's last answer.
+    const write = (files: readonly KeptFile[]): void =>
+      screenFacts().update({
+        treeFiles: filesReadFor(META.sessionId, files, useWhoCalledWhom().treeFiles.value),
+      })
+    write([FOUND])
+    await nextTick()
+    await drawnReady()
+    const card = componentOf(m.q('work-report'), 'WorkReportEntry')
+    let redrawn = 0
+    ;((card as unknown as { u: (() => void)[] | null }).u ??= []).push(() => (redrawn += 1))
+    const lookup = card.props.kept
+    write([{ ...FOUND }])
+    await nextTick()
+    await nextTick()
+    expect(card.props.kept).toBe(lookup)
+    expect(redrawn).toBe(0)
+    write([{ ...FOUND, title: 'Open findings, second pass' }])
+    await nextTick()
+    await nextTick()
+    expect(card.props.kept).not.toBe(lookup)
+    expect(redrawn).toBeGreaterThan(0)
+    expect(read(rowsIn(m.q('work-report'))[0]!)).toContain('second pass')
   })
 
   it('🔴 the reply a conversation sent lists the files it handed back — ⛔ one not read yet keeps its press, counted among the presses', async () => {
