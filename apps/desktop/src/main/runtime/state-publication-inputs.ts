@@ -77,8 +77,6 @@ export const MOVES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<TranscriptEvent['type']> 
   'scheduled_work',
 ])
 
-export const NAMES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<string> = new Set(['agent_identity'])
-
 export const MOVES_ITS_GIVERS_WAIT: ReadonlySet<TranscriptEvent['type']> = new Set<
   TranscriptEvent['type']
 >(['work_given', 'work_replied', 'work_taken_back', 'work_closed'])

@@ -89,7 +89,6 @@ import {
   MOVES_ITS_GIVERS_WAIT,
   MOVES_ITS_NAME,
   MOVES_WHAT_A_PERSON_IS_ASKED,
-  NAMES_WHAT_A_PERSON_IS_ASKED,
   theSameLevel,
 } from './state-publication-inputs'
 import { LocationAccess } from './host-split/location-access'
@@ -622,7 +621,12 @@ import type {
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { aRowADeliveryCanStart, ledgersSkippedOf, skipTheLedger } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
-import { type Committed, type CommittedRow, type WholeChange } from '../db/committed-changes'
+import {
+  type Committed,
+  type CommittedRow,
+  type WholeChange,
+  whatACommitShows,
+} from '../db/committed-changes'
 import type {
   LeftRunning,
   LiveSessionRow,
@@ -3981,22 +3985,12 @@ export class RuntimeHost implements LiveHost {
         this.everyKeptReadingIsStale()
         return
       }
-      // A history trim removes only old chatter, never a row a state, a fold or a person's queue is
-      // read from (the newest of each kind is always kept), so it is not announced as a change.
-      const whole = [...change.whole].filter(([, why]) => why !== 'trimmed')
       // A rebuild's batches change nothing a reader of the active ledger sees.
-      if (
-        change.rows.length > 0 ||
-        whole.length > 0 ||
-        change.kept.length > 0 ||
-        change.visibleTables.size > 0
-      )
-        this.moveTheListing()
+      const shows = whatACommitShows(change)
+      if (shows.seen) this.moveTheListing()
       for (const row of change.rows) this.aRowWasWritten(row.session, row)
       if (
-        whole.length > 0 ||
-        change.stagedRemovedSeen.size > 0 ||
-        [...change.visibleTables].some((table) => NAMES_WHAT_A_PERSON_IS_ASKED.has(table)) ||
+        shows.personsMoved ||
         change.rows.some(
           (row) =>
             MOVES_WHAT_A_PERSON_IS_ASKED.has(row.rowType) &&
@@ -4011,7 +4005,7 @@ export class RuntimeHost implements LiveHost {
         else resources.push({ resource })
       }
       for (const [piece, resources] of kept) this.filesWereKept(piece, resources)
-      for (const [session, why] of whole) this.aWholeLedgerChanged(session, why)
+      for (const [session, why] of shows.whole) this.aWholeLedgerChanged(session, why)
     } catch (error) {
       console.warn(`runtime host could not follow a committed change: ${errorMessage(error)}`)
     }
