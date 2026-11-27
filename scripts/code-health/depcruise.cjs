@@ -46,6 +46,17 @@ module.exports = {
         path: `^(apps/desktop/src/main/providers/${providers[1 - index]}/|packages/runtime/src/${providers[1 - index]}(/|\\.ts$))`,
       },
     })),
+    {
+      // Card 608: the engine reaches storage's window, limits, forest, Files, team-graph and search
+      // read machinery only through the database module. Types the engine composes from may be named.
+      name: 'engine-not-to-storage-read-machinery',
+      severity: 'error',
+      from: { path: '^apps/desktop/src/main/runtime/' },
+      to: {
+        path: '^apps/desktop/src/main/db/((window-|limits-|forest-|files-library-|team-profile-graph-|work-search-|past-work-search)[^/]*|fresh-limits-snapshot|committed-changes)\\.ts$',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
