@@ -10,24 +10,23 @@ import type { RuntimeEvent } from '../events'
  * `idle`) and message-as-source-of-truth still hold; only delta granularity
  * changes, not the `RuntimeEvent` contract.
  */
+const WINDOW_MS = 30
+const MAX_CHARS = 8192
+
 export class DeltaCoalescer {
   private buffer = ''
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(
-    private readonly out: (event: RuntimeEvent) => void,
-    private readonly windowMs = 30,
-    private readonly maxChars = 8192,
-  ) {}
+  constructor(private readonly out: (event: RuntimeEvent) => void) {}
 
   /** Feed one event: buffer deltas, pass everything else through (flushing first). */
   feed(event: RuntimeEvent): void {
     if (event.type === 'assistant_delta') {
       this.buffer += event.text
-      if (this.buffer.length >= this.maxChars) {
+      if (this.buffer.length >= MAX_CHARS) {
         this.flush() // size window
       } else if (this.timer === null) {
-        this.timer = setTimeout(() => this.flush(), this.windowMs) // time window
+        this.timer = setTimeout(() => this.flush(), WINDOW_MS) // time window
         if (typeof this.timer.unref === 'function') this.timer.unref()
       }
       return
