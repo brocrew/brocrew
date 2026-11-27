@@ -25,17 +25,14 @@ import { createPluginNodeHost } from '../src/main/plugins/node-host'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { ownedPluginNodeProcess } from '../src/main/plugins/supervisor/node-host'
-import {
-  preparePluginNodeRuntime,
-  runtimeFiles,
-  resumePluginNodeRuntime,
-  type PluginNodeRuntime,
-} from '../src/main/plugins/node-runtime'
+import * as nodeRuntime from '../src/main/plugins/node-runtime'
 import { liveGroupMembers, stopGroups } from '../resources/plugin-host/process-groups.mjs'
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
 import { sharedDataOwner } from '../src/main/plugins/shared-data'
 import { SHARED_DATA_FEATURE } from '../src/main/plugins/shared-data-contract'
+
+const { preparePluginNodeRuntime, runtimeFiles, resumePluginNodeRuntime } = nodeRuntime
 
 const cleanupFault = vi.hoisted(() => ({ once: false }))
 vi.mock('../resources/plugin-host/process-groups.mjs', async (importOriginal) => {
@@ -137,8 +134,19 @@ function fixture(body = source, mcpPath = '/mcp', sharedData = false, id = 'chro
     releaseDigest: value.release.archive.sha256,
   }
 }
-let root: string, resources: string, runtime: PluginNodeRuntime, node: string
+let root: string, resources: string, runtime: nodeRuntime.PluginNodeRuntime, node: string
 const hosts: ReturnType<typeof createPluginNodeHost>[] = []
+async function startWithGuardian(path: string, guardian: string) {
+  const host = createPluginNodeHost({ root: path, runtime })
+  hosts.push(host)
+  const files = vi.spyOn(nodeRuntime, 'runtimeFiles').mockResolvedValueOnce({ node, guardian })
+  try {
+    return await host.start(fixture(source))
+  } finally {
+    files.mockRestore()
+  }
+}
+
 let sequence = 0
 async function context(readyMs = 5000) {
   const path = join(root, String(++sequence))
@@ -810,9 +818,9 @@ process.exit(24);
     })
   }, 15000)
   it('saves exit evidence before a failing stderr diagnostic write', async () => {
-    const copied = join(root, 'stderr-write-failure-resources')
-    await cp(resources, copied, { recursive: true })
-    const receipts = join(copied, 'plugin-host', 'receipts.mjs')
+    const scripts = join(root, 'stderr-write-failure-scripts')
+    await cp(join(resources, 'plugin-host'), scripts, { recursive: true })
+    const receipts = join(scripts, 'receipts.mjs')
     await writeFile(
       receipts,
       (await readFile(receipts, 'utf8'))
@@ -826,16 +834,10 @@ process.exit(24);
   const temporary =`,
         ),
     )
-    const injected = await preparePluginNodeRuntime({
-      resourcesRoot: copied,
-      durableRoot: join(root, 'stderr-write-failure-runtimes'),
-    })
-    const host = createPluginNodeHost({
-      root: join(root, 'stderr-write-failure-host'),
-      runtime: injected,
-    })
-    hosts.push(host)
-    const child = await host.start(fixture(source))
+    const child = await startWithGuardian(
+      join(root, 'stderr-write-failure-host'),
+      join(scripts, 'guardian.mjs'),
+    )
     await child.ready()
     expect(await child.stop()).toEqual({ exited: true })
     expect(
@@ -869,21 +871,12 @@ process.send({ channel: 'brocrew-plugin-node:v1', runId: process.env.BROCREW_PLU
     expect(await child.exited).toMatchObject({ exited: true })
   }, 15000)
   it('a guardian that dies at start names its own error as the cause of the refusal', async () => {
-    // A kept runtime whose guardian fails before it starts anything, as it would on a machine
-    // where its process setup is refused.
-    const failing = join(root, 'failing-guardian-resources')
-    await cp(resources, failing, { recursive: true })
+    const guardian = join(root, 'failing-guardian.mjs')
     await writeFile(
-      join(failing, 'plugin-host', 'guardian.mjs'),
+      guardian,
       "process.stderr.write('fictional guardian setup refused\\n'); process.exit(7)\n",
     )
-    const dying = await preparePluginNodeRuntime({
-      resourcesRoot: failing,
-      durableRoot: join(root, 'failing-guardian-runtimes'),
-    })
-    const host = createPluginNodeHost({ root: join(root, 'failing-guardian'), runtime: dying })
-    hosts.push(host)
-    const child = await host.start(fixture(source))
+    const child = await startWithGuardian(join(root, 'failing-guardian'), guardian)
     const refusal = await child.ready().then(
       () => undefined,
       (error: unknown) => error,
