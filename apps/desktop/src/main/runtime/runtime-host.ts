@@ -80,6 +80,7 @@ import { ProcessMemoryReads } from './host-split/process-memory-reads'
 import { TranscriptReads } from './host-split/transcript-reads'
 import { SendAndQueue } from './host-split/send-and-queue'
 import { WaitsStaleAndLevels } from './host-split/waits-stale-and-levels'
+import { DeliveryAndWindow } from './host-split/delivery-and-window'
 import {
   GRANTS_MAY_MOVE,
   MOVES_A_LIVE_FACT,
@@ -15629,26 +15630,59 @@ export class RuntimeHost implements LiveHost {
     return { ok: true, piece: row.piece, label: row.label, title: trimmed }
   }
 
-  /**
-   * ⚑ **D-017 · R1 — a delivery to a conversation that is not running: its rails, its start, then
-   * the delivery**, behind whatever arrived before it ({@link afterWhatArrivedFirst}).
-   *
-   * ⛔ **Every rail that applies to the message is asked BEFORE the start**
-   * ({@link refuseBeforeAStart}), so a refused message starts nothing. ⚑ The start belongs to the
-   * person's window when a person wrote (R5); an agent's or this app's starts it with no window.
-   * ⚑ **A start an agent's message asked for that did not happen** is a
-   * {@link AStartThatDidNotHappen}, so `message_agent` answers with its true reason.
-   *
-   * ⛔ **…and before its place in the line is waited for.** A message behind a start already in
-   * flight waits for that start — up to the launch's own bound — so the rails are asked ON ARRIVAL
-   * too, and a refused message is refused at once and wakes nobody. ⚑ The line is still joined as
-   * it arrives, so arrival order holds; the same rails are asked again at its turn, for the facts a
-   * wait can change.
-   *
-   * ⚑ **D-016 · a give's brief takes this path too** ({@link giveWork}), and a new brief
-   * ({@link updateWork}): `says` is `null` for each, and its rails were asked by its door before
-   * anything was sent.
-   */
+  private readonly deliveryAndWindow = this.makeDeliveryAndWindow()
+
+  private makeDeliveryAndWindow(): DeliveryAndWindow {
+    return new DeliveryAndWindow({
+      aPersonsWindowMayTakeIt: (...args) => this.aPersonsWindowMayTakeIt(...args),
+      aRefusalAPersonReads: (...args) => this.aRefusalAPersonReads(...args),
+      acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
+      appendIntoItsLedger: (...args) => this.appendIntoItsLedger(...args),
+      arrivals: () => this.arrivals,
+      askAgainOnceItArrived: () => this.askAgainOnceItArrived,
+      assertMayMessage: (...args) => this.assertMayMessage(...args),
+      attachHeldSession: (...args) => this.attachHeldSession(...args),
+      cleanUpAFailedStart: (...args) => this.cleanUpAFailedStart(...args),
+      closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
+      deps: () => this.deps,
+      flushQueued: (...args) => this.flushQueued(...args),
+      heldAtAStop: () => this.heldAtAStop,
+      itsCallerMessagesAService: (...args) => this.itsCallerMessagesAService(...args),
+      launches: () => this.launches,
+      messageDestination: (...args) => this.messageDestination(...args),
+      now: (...args) => this.now(...args),
+      outboundQuestionWords: (...args) => this.outboundQuestionWords(...args),
+      profiles: (...args) => this.profiles(...args),
+      publishOurs: (...args) => this.publishOurs(...args),
+      publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
+      rebuiltFromItsRow: (...args) => this.rebuiltFromItsRow(...args),
+      refusalTranslated: (...args) => this.refusalTranslated(...args),
+      refusalsTranslated: (...args) => this.refusalsTranslated(...args),
+      replacedBy: () => this.replacedBy,
+      reserve: (...args) => this.reserve(...args),
+      resumeSession: (...args) => this.resumeSession(...args),
+      runsNow: (...args) => this.runsNow(...args),
+      settleBeforeUse: (...args) => this.settleBeforeUse(...args),
+      settleTeardown: (...args) => this.settleTeardown(...args),
+      settledWithin,
+      slots: () => this.slots,
+      startSessionInProfile: (...args) => this.startSessionInProfile(...args),
+      startable: (...args) => this.startable(...args),
+      startingForADelivery: () => this.startingForADelivery,
+      startingForADeliveryWithNoWindow: () => this.startingForADeliveryWithNoWindow,
+      startsInFlight: () => this.startsInFlight,
+      startupRepairs: () => this.startupRepairs,
+      stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
+      tellGiverOfItsUnstartedBrief: (...args) => this.tellGiverOfItsUnstartedBrief(...args),
+      tellWhoeverGaveTheWork: (...args) => this.tellWhoeverGaveTheWork(...args),
+      theServiceOf: (...args) => this.theServiceOf(...args),
+      theWorldMoved: (...args) => this.theWorldMoved(...args),
+      wakingForItsJobs: () => this.wakingForItsJobs,
+      wakingForStoppedWork: () => this.wakingForStoppedWork,
+      withinMessagingReach: (...args) => this.withinMessagingReach(...args),
+    })
+  }
+
   private deliverWhenItRuns<T>(
     sessionId: string,
     text: string,
@@ -15663,36 +15697,17 @@ export class RuntimeHost implements LiveHost {
     deliver: (to: string) => Promise<T>,
     messageAct?: string,
   ): Promise<T> {
-    return this.inLineWithItsRails(
+    return this.deliveryAndWindow.deliverWhenItRuns(
       sessionId,
       text,
       by,
       attachments,
+      _says,
+      deliver,
       messageAct,
-      async (to, runs) => {
-        if (runs) {
-          this.aPersonsWindowTakesIt(to, theSurfaceAsking(by))
-          return deliver(to)
-        }
-        const waker = sessionSpeakingAs(by)
-        let ran: string
-        try {
-          ran = await this.ensureRunning(to, theSurfaceAsking(by))
-        } catch (error) {
-          throw waker === null ? error : new AStartThatDidNotHappen(error)
-        }
-        return deliver(ran)
-      },
     )
   }
 
-  /**
-   * ⚑ **D-017 · R1 — the line a delivery to a conversation that is not running joins, its rails
-   * asked on arrival and again at its turn** ({@link refuseBeforeAStart}): a refused delivery is
-   * refused at once and starts nothing, and the line keeps arrival order. ⚑ **R10** — `atItsTurn`
-   * is handed the conversation in its place, and whether it runs; one that does not had its rails
-   * asked again just now, for the facts a wait can change.
-   */
   private inLineWithItsRails<T>(
     address: string,
     text: string,
@@ -15701,497 +15716,78 @@ export class RuntimeHost implements LiveHost {
     messageAct: string | undefined,
     atItsTurn: (to: string, runs: boolean) => Promise<T>,
   ): Promise<T> {
-    const railsFor = (to: string): Promise<void> =>
-      this.refuseBeforeAStart(to, text, by, attachments, messageAct)
-    const onArrival = (async () => {
-      const arriving = this.theOneInItsPlace(address)
-      if (this.startupRepairs.has(arriving)) await this.settleBeforeUse(arriving)
-      if (!this.runsNow(arriving)) await railsFor(arriving)
-    })()
-    const inLine = this.afterWhatArrivedFirst(address, async () => {
-      // ⚑ A delivery refused on arrival passes its place in the line: nothing is started for it.
-      await onArrival
-      const to = this.theOneInItsPlace(address)
-      if (this.runsNow(to)) return atItsTurn(to, true)
-      await railsFor(to)
-      return atItsTurn(to, false)
-    })
-    // ⚑ The caller hears a refusal on arrival at once; the line's own rejection of it is the same
-    // refusal again, already answered.
-    return onArrival.then(
-      () => inLine,
-      (refused: unknown) => {
-        void inLine.catch(() => undefined)
-        throw refused
-      },
+    return this.deliveryAndWindow.inLineWithItsRails(
+      address,
+      text,
+      by,
+      attachments,
+      messageAct,
+      atItsTurn,
     )
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that stands where this id stood**: itself, or — for a
-   * conversation that could never be reopened — the one that took its place, followed to the end
-   * of the chain.
-   */
   private theOneInItsPlace(sessionId: string): string {
-    let now = sessionId
-    for (let hops = 0; hops < 64; hops += 1) {
-      const next = this.replacedBy.get(now)
-      if (next === undefined) return now
-      now = next
-    }
-    return now
+    return this.deliveryAndWindow.theOneInItsPlace(sessionId)
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that took this one's place, or `null` when none did** —
-   * for a receipt that names where a message went.
-   */
   tookItsPlace(sessionId: string): string | null {
-    const now = this.theOneInItsPlace(sessionId)
-    return now === sessionId ? null : now
+    return this.deliveryAndWindow.tookItsPlace(sessionId)
   }
 
-  /**
-   * ⚑ **D-017 · R10 — every id this conversation stands for**: itself, and each conversation that
-   * could never be reopened whose chain of replacements ends at it — so the work it gave, the
-   * questions routed to it and the conversations it started under an old id are its own (`05` rule
-   * 3: the new one replaces the old).
-   */
   private theIdsItStandsFor(sessionId: string): readonly string[] {
-    return [sessionId, ...this.theOnesItTookThePlaceOf(sessionId)]
+    return this.deliveryAndWindow.theIdsItStandsFor(sessionId)
   }
 
-  /** ⚑ **D-017 · R10** — {@link theIdsItStandsFor}, less itself: the ones it took the place of. */
-  private theOnesItTookThePlaceOf(sessionId: string): readonly string[] {
-    return [...this.replacedBy.keys()].filter(
-      (old) => old !== sessionId && this.theOneInItsPlace(old) === sessionId,
-    )
-  }
-
-  /**
-   * ⚑ **D-017 · R10 — who commands a conversation NOW**: a commander that could never be reopened
-   * commands through the one that took its place, so {@link mayCommand} answers the conversation in
-   * its place as it answered the one it replaced.
-   */
   private commandedNow(target: {
     readonly ownerId: string | null
     readonly commandedBy: string | null
   }): { readonly ownerId: string | null; readonly commandedBy: string | null } {
-    const commander =
-      target.commandedBy === null ? null : sessionSpeakingAs({ ownerId: target.commandedBy })
-    if (commander === null) return target
-    const now = this.theOneInItsPlace(commander)
-    return now === commander ? target : { ownerId: target.ownerId, commandedBy: agentCallerId(now) }
+    return this.deliveryAndWindow.commandedNow(target)
   }
 
-  /**
-   * ⚑ **D-017 · R10 — the conversation that started this one, as it stands now** — the durable
-   * parent ({@link SessionStore.parentOf}), or the one in its place when it could never be
-   * reopened. `null` for a conversation nobody started.
-   */
   private theParentInItsPlace(sessionId: string): string | null {
-    const parent = this.deps.store.parentOf(sessionId)
-    return parent === null ? null : this.theOneInItsPlace(parent)
+    return this.deliveryAndWindow.theParentInItsPlace(sessionId)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — one conversation's deliveries in the order they arrived**, the one that caused
-   * its start first. ⚑ Each waits for the one ahead to be sent or held, whatever became of it.
-   */
   private afterWhatArrivedFirst<T>(sessionId: string, deliver: () => Promise<T>): Promise<T> {
-    const ahead = this.arrivals.get(sessionId) ?? Promise.resolve()
-    const mine = ahead.then(deliver)
-    const settled = mine.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.arrivals.set(sessionId, settled)
-    // ⚑ **D-019 · a delivery on its way in is *active***, until the chain drains.
-    this.stateMayHaveMoved(sessionId)
-    void settled.then(() => {
-      if (this.arrivals.get(sessionId) !== settled) return
-      this.arrivals.delete(sessionId)
-      this.stateMayHaveMoved(sessionId)
-      // ⚑ **What a waiting delivery put off is asked again** ({@link aDeliveryIsAboutToDriveIt}):
-      // work it drove is not owed anything, and work it did not is told now.
-      if (this.askAgainOnceItArrived.delete(sessionId)) this.tellWhoeverGaveTheWork(sessionId)
-    })
-    return mine
+    return this.deliveryAndWindow.afterWhatArrivedFirst(sessionId, deliver)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — the rails a message meets, asked of a conversation that is not running** —
-   * the ones {@link queueAs} asks inside its gate, so the conversation its started self would refuse
-   * the message to is refused now, and nothing is started to be refused afterwards.
-   *
-   * ⚑ **An agent**: its reach ({@link withinMessagingReach}, as for a running one).
-   * ⚑ **Anyone else**: a conversation this app can start; and for a surface — a person's window —
-   * words to send, and what is attached still where it was. ⚑ **This app** is refused nothing more.
-   * ⛔ **A caller that is none of those** — a commander — only one it would command as it runs.
-   */
-  private async refuseBeforeAStart(
+  private refuseBeforeAStart(
     sessionId: string,
     text: string,
     by: Caller,
     attachments: readonly HandedPath[],
     messageAct?: string,
   ): Promise<void> {
-    if (messageAct !== undefined) {
-      if (this.messageDestination(sessionId) === null)
-        throw new Error(`unknown session: ${sessionId}`)
-      return
-    }
-    const me = sessionSpeakingAs(by)
-    if (me !== null) {
-      if (this.itsCallerMessagesAService(sessionId, by)) return
-      if (!this.withinMessagingReach(sessionId, by, me)) {
-        throw new Error(`unknown session: ${sessionId}`)
-      }
-      return
-    }
-    // ⚑ **A conversation starting or on its way out is waited on, and whose it is is asked first**
-    // (203): a stranger is told what a running one tells it, so no phase shows through.
-    const slot = this.slots.get(sessionId)
-    const row = this.deps.store.recordedOne(sessionId)
-    if (slot !== undefined) {
-      if (by !== THE_APP_ITSELF) this.assertMayMessage(slot, by)
-    } else if (row === null || this.startable(sessionId) === null) {
-      throw new Error(`unknown session: ${sessionId}`)
-    } else if (theSurfaceAsking(by) === null && !this.withinMessagingReach(sessionId, by)) {
-      // ⛔ **A caller that is no person's window, no agent and not this app** — a commander (340) —
-      // starts only a conversation it would command as it runs, and a restart hands command to no
-      // caller that did not ask for it ({@link reserve}'s re-derived `commandedBy`): it fails closed,
-      // before anything is started, with the word a conversation this host is not running gave it.
-      throw new Error(`unknown session: ${sessionId}`)
-    }
-    if (theSurfaceAsking(by) === null) return
-    if (!hasSomethingToSend(text, attachments.length)) throw new Error(NOTHING_TO_SEND)
-    const cwd = slot?.session?.cwd ?? row?.cwd ?? null
-    if (cwd === null) return
-    const handed = await recheckHandedPaths(attachments, cwd)
-    if ('refusal' in handed) throw new Error(handed.refusal)
+    return this.deliveryAndWindow.refuseBeforeAStart(sessionId, text, by, attachments, messageAct)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — the one door that starts a conversation for a delivery.**
-   *
-   * ⚑ **One start per conversation**: a second caller joins the start in flight. A conversation
-   * still starting is waited on; one on its way out is waited out and started again — *still
-   * closing* is never the answer while the wait lasts. ⚑ `window` is the person's window the start
-   * belongs to (R5); `null` starts it with no window, claimable, as a spawn is. ⚑ D-042 · whoever
-   * causes it, it starts on its own selected pair ({@link reopenSession}).
-   *
-   * ⛔ **It asks no rail**: every rail a message meets is asked before this is called
-   * ({@link refuseBeforeAStart}). A start that fails rejects with what the reopen threw — its true
-   * reason, never *not running*.
-   */
   private ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
-    if (this.startupRepairs.has(sessionId)) {
-      return this.settleBeforeUse(sessionId).then(() => this.ensureRunning(sessionId, window))
-    }
-    const inFlight = this.startsInFlight.get(sessionId)
-    if (inFlight === undefined && this.runsNow(sessionId)) {
-      this.aPersonsWindowTakesIt(sessionId, window)
-      return Promise.resolve(sessionId)
-    }
-    // A delivery that joins a wake-up's start carries words, so the scheduled plan is no longer
-    // the only reason to start.
-    if (inFlight !== undefined) {
-      this.wakingForItsJobs.delete(sessionId)
-      this.wakingForStoppedWork.delete(sessionId)
-    }
-    const started = inFlight ?? this.startForADelivery(sessionId, window)
-    if (inFlight === undefined) {
-      this.startsInFlight.set(sessionId, started)
-      // ⚑ **D-019 · a start on its way is *active***, until it lands or fails.
-      this.stateMayHaveMoved(sessionId)
-      const done = (): void => {
-        if (this.startsInFlight.get(sessionId) !== started) return
-        this.startsInFlight.delete(sessionId)
-        this.stateMayHaveMoved(sessionId)
-      }
-      void started.then(done, done)
-    }
-    return started.then((ran) => {
-      this.aPersonsWindowTakesIt(ran, window)
-      return ran
-    })
+    return this.deliveryAndWindow.ensureRunning(sessionId, window)
   }
 
-  /**
-   * ⚑ **D-017 · R1** — {@link ensureRunning}'s one start: wait out what is there, then reopen,
-   * whichever caller's start it is, so every delivery that joins it meets the same outcome. A
-   * conversation whose provider session is gone is refused as `its-session-is-gone`, and the caller
-   * decides. ⚑ An id an earlier version replaced starts the one in its place.
-   */
-  private async startForADelivery(
-    sessionId: string,
-    window: RuntimeEventSink | null,
-  ): Promise<string> {
-    if (this.replacedBy.has(sessionId)) {
-      const ran = await this.ensureRunning(this.theOneInItsPlace(sessionId), window)
-      const running = this.slots.get(ran)?.session ?? null
-      if (running !== null) this.handWhatItHeldTo(sessionId, running)
-      return ran
-    }
-    let slot = this.slots.get(sessionId)
-    while (slot !== undefined && !this.runsNow(sessionId)) {
-      if (slot.session === null && !onItsWayOut(slot)) await slot.arrived
-      else await this.whenItHasStopped(slot)
-      const now = this.slots.get(sessionId)
-      // ⚠️ A stop that outlasted its bound: the reservation below says so, in its own words.
-      if (now === slot && onItsWayOut(slot)) break
-      slot = now
-    }
-    if (this.runsNow(sessionId)) return sessionId
-    // ⚑ **R5** — a life this delivery starts with no window is one a person's window may take.
-    const headless = window === null && !this.startingForADeliveryWithNoWindow.has(sessionId)
-    if (headless) this.startingForADeliveryWithNoWindow.add(sessionId)
-    const marked = !this.startingForADelivery.has(sessionId)
-    if (marked) this.startingForADelivery.add(sessionId)
-    try {
-      if (this.aServiceThatNeverStarted(sessionId)) {
-        await this.startTheRecordedConversation(sessionId, window)
-      } else await this.resumeSession(sessionId, window, null, undefined, 'not-read')
-      return sessionId
-    } catch (error) {
-      // ⚑ Another door's start took the reservation first: this delivery rides it.
-      const raced = this.slots.get(sessionId)
-      if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) await raced.arrived
-      if (this.runsNow(sessionId)) return sessionId
-      if (theProviderLostIt(error) && !this.launches.closed) {
-        try {
-          for (const waiting of this.deps.store.messagesWaitingIn(sessionId)) {
-            this.tellGiverOfItsUnstartedBrief(
-              sessionId,
-              waiting,
-              waiting.messageId,
-              'missing-session',
-            )
-          }
-        } catch (noticeError) {
-          console.warn(
-            `runtime host could not read held briefs in ${sessionId}: ${errorMessage(noticeError)}`,
-          )
-        }
-      }
-      throw error
-    } finally {
-      if (headless) this.startingForADeliveryWithNoWindow.delete(sessionId)
-      if (marked) this.startingForADelivery.delete(sessionId)
-    }
+  private startForADelivery(sessionId: string, window: RuntimeEventSink | null): Promise<string> {
+    return this.deliveryAndWindow.startForADelivery(sessionId, window)
   }
 
-  /** Whether `conversation` is a service's one, recorded and never launched. */
-  private aServiceThatNeverStarted(conversation: string): boolean {
-    if (this.theServiceOf(conversation) === null) return false
-    const row = this.deps.store.recordedOne(conversation)
-    return row !== null && row.neverStarted && aRowADeliveryCanStart(row)
-  }
-
-  /**
-   * Launch a recorded conversation for the first time, under its own id and with its saved settings.
-   */
-  private async startTheRecordedConversation(
+  private startTheRecordedConversation(
     conversation: string,
     window: RuntimeEventSink | null,
     reopen?: { launchKey: string | null },
   ): Promise<CreatedSession> {
-    const recorded = this.deps.store.recordedOne(conversation)
-    const row = this.deps.store.findLive(conversation)
-    if (recorded === null || row === null) throw new Error(`unknown session: ${conversation}`)
-    // ⛔ A first launch cut before its provider named it may have begun a record under the id it
-    // asked for: no second first launch is made over it.
-    if (this.deps.store.aLaunchWentUnnamed(conversation)) {
-      throw new Error(`${conversation}'s first launch was cut before its provider named it`)
-    }
-    const profileId = row.profileId ?? DEFAULT_PROFILE_ID
-    const parent = this.deps.store.parentOf(conversation)
-    const slot = this.refusalsTranslated(
-      () =>
-        this.reserve(
-          conversation,
-          {
-            ownerId: window?.ownerId ?? null,
-            ownerIsAPerson: window?.aPersonIsBehindIt ?? false,
-            commandedBy: parent === null ? null : agentCallerId(parent),
-            spawnedBy: parent,
-            anAgentAskedForIt: parent !== null,
-            profileId,
-          },
-          reopen?.launchKey ?? null,
-        ),
-      reopen !== undefined,
-    )
-    try {
-      return await this.startSessionInProfile(
-        slot,
-        {
-          provider: recorded.provider,
-          cwd: recorded.cwd,
-          approvalMode: row.approvalMode ?? 'ask',
-          profileId,
-          ...(row.model === null ? {} : { model: row.model }),
-          ...(row.reasoningEffort === null ? {} : { reasoningEffort: row.reasoningEffort }),
-        },
-        window ?? NO_SURFACE,
-        profileId,
-        this.profiles(),
-        null,
-        true,
-      )
-    } catch (error) {
-      await this.cleanUpAFailedStart(slot)
-      throw this.refusalTranslated(
-        this.aRefusalAPersonReads(error, conversation, reopen !== undefined),
-      )
-    } finally {
-      slot.settle()
-    }
+    return this.deliveryAndWindow.startTheRecordedConversation(conversation, window, reopen)
   }
 
   private canFirstStartAsANormalConversation(row: RecordedSession): boolean {
-    return (
-      row.neverStarted &&
-      aRowADeliveryCanStart(row) &&
-      this.theServiceOf(row.sessionId) === null &&
-      !this.deps.store.aLaunchWentUnnamed(row.sessionId)
-    )
+    return this.deliveryAndWindow.canFirstStartAsANormalConversation(row)
   }
 
-  /**
-   * ⚑ **D-017 · R10 — what was held for a conversation an earlier version replaced goes to the one
-   * that took its place**, in order, with its authorship: each message ends in the old ledger —
-   * `abandoned`, with the sentence that says where it went — and is held in the new one, which
-   * sends it with whatever else it holds. ⛔ Never dropped: the old conversation will never run to
-   * send it.
-   *
-   * ⛔ **Except a brief or a new brief**: a piece never changes owner, so the new conversation holds
-   * none of the old one's pieces (`could_not_be_reopened`), and the message carrying one ends in the
-   * old ledger with the sentence that says so; its giver — told the work could not be reopened —
-   * gives it again or takes it back. ⚑ Handed on, it would be a piece the new conversation could
-   * never reply about, and a second copy once its giver gave it again.
-   *
-   * ⛔ **D-029 · and except what this app held to tell it of its scheduled jobs**
-   * ({@link letGoOfItsMissedJobs}): those jobs went with the old history, and the new conversation
-   * never scheduled them.
-   */
-  private handWhatItHeldTo(old: string, next: HostedSession): void {
-    const inThisRun = new Map((this.heldAtAStop.get(old) ?? []).map((one) => [one.id, one]))
-    this.heldAtAStop.delete(old)
-    let open: readonly WaitingMessage[]
-    try {
-      open = this.deps.store.messagesWaitingIn(old)
-    } catch (error) {
-      console.warn(`runtime host could not read what waited for ${old}: ${errorMessage(error)}`)
-      open = []
-    }
-    let moved = 0
-    const accepted = this.acceptedWithoutReceipt.get(old)
-    for (const row of open) {
-      if (accepted?.has(row.messageId)) continue
-      const queued = inThisRun.get(row.messageId) ?? this.rebuiltFromItsRow(row)
-      const work = queued.piece !== undefined
-      const itsJobs = queued.authorship.appNotice === 'a-scheduled-job-that-will-not-run'
-      this.appendIntoItsLedger(old, {
-        type: 'message_unqueued',
-        messageId: queued.id,
-        reason: 'abandoned',
-        // ⛔ **D-016 · commit 7 · R3 — a durable row names no conversation**: not its id (an agent is
-        // named by the piece it owns) and not that piece's title (a name frozen into a row would
-        // outlive a rename) — {@link whatToCallTheConversation}'s own rule.
-        detail: work
-          ? `this conversation could never be reopened, and the piece this message carried (${queued.label ?? queued.piece}) was not sent to the conversation that took its place: it is its giver's to give again or take back`
-          : itsJobs
-            ? ITS_JOB_MESSAGES_WERE_NOT_DELIVERED
-            : 'this conversation could never be reopened, so it went to the conversation that took its place',
-        text: queued.text,
-        ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
-        ...queued.authorship,
-      })
-      if (work || itsJobs) continue
-      const held: QueuedMessage = {
-        ...queued,
-        // Failure receipts refer to the original queue ID across a historical move.
-        id: queued.providerFailureHolder === undefined ? newQueuedMessageId() : queued.id,
-        since: this.now(),
-        text: this.wordsMovedTo(queued, next.id),
-      }
-      delete held.interrupting
-      next.mailbox.push(held)
-      this.publishOurs(next, {
-        type: 'message_queued',
-        messageId: held.id,
-        kind: held.kind,
-        text: held.text,
-        ...(held.attachments.length > 0 ? { attachments: [...held.attachments] } : {}),
-        ...held.authorship,
-        // ⚑ **D-016 · commit 6 · R4 — the piece they drive, moved with them**: the old
-        // conversation's, or one neither holds — never this one's, since a piece never changes
-        // owner — so here they drive nothing.
-        ...(held.drives === undefined ? {} : { drives: held.drives }),
-        // ⚑ **F088 · and the piece they name**, so a start after a quit still says which.
-        ...(held.about === undefined ? {} : { about: held.about }),
-        ...(held.unansweredQuestion === undefined
-          ? {}
-          : { unansweredQuestion: held.unansweredQuestion }),
-        ...(held.asks === undefined ? {} : { asks: held.asks }),
-        ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
-        ...(held.providerFailureHolder === undefined
-          ? {}
-          : { providerFailureHolder: held.providerFailureHolder }),
-      })
-      moved += 1
-    }
-    if (moved === 0) return
-    this.publishStateIfChanged(next)
-    this.flushQueued(next)
-    this.theWorldMoved('work')
-  }
-
-  private wordsMovedTo(held: QueuedMessage, receiver: string): string {
-    if (
-      held.kind !== 'question' ||
-      held.asks === undefined ||
-      held.authorship.appNotice !== undefined
-    ) {
-      return held.text
-    }
-    const { asker, requestId } = held.asks
-    try {
-      const question = this.deps.store.questionsRaisedIn(asker).get(requestId)
-      if (question?.raisedBy !== 'this-app' || question.passedUpFrom != null) return held.text
-      return this.outboundQuestionWords(asker, receiver, { ...question, id: requestId })
-    } catch (error) {
-      console.warn(`Could not read question ${requestId} while moving it: ${errorMessage(error)}`)
-      return held.text
-    }
-  }
-
-  /**
-   * ⚑ **D-017 · R1 — a conversation on its way out, or whose provider has just stopped, waited out**:
-   * its pump, then its teardown — both bounded ({@link settleTeardown}).
-   */
-  private async whenItHasStopped(slot: SessionSlot): Promise<void> {
-    const session = slot.session
-    if (session !== null && session.closing === null && session.finalizing === null) {
-      await settledWithin(session.pump, this.closeDrainTimeoutMs)
-    }
-    await this.settleTeardown(slot.id)
-  }
-
-  /**
-   * ⚑ **D-017 · R5 — a person's window takes a conversation nobody spawned that runs with no
-   * window** — one a message or an answer started. A person is unrestricted (HO-005), so their
-   * Reopen, message or answer attaches it rather than meeting `held-by-nobody`. ⛔ Not one an agent
-   * spawned: a person takes that over by their own gesture, as before.
-   */
   private aPersonsWindowTakesIt(
     sessionId: string,
     window: RuntimeEventSink | null,
   ): ResumedSession | null {
-    if (window === null || !this.aPersonsWindowMayTakeIt(sessionId, window)) return null
-    return this.attachHeldSession(sessionId, window, 'claim')
+    return this.deliveryAndWindow.aPersonsWindowTakesIt(sessionId, window)
   }
 
   /**
