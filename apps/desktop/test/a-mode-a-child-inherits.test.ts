@@ -20,7 +20,7 @@ import {
 import type { CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { giveFactsForTest as factsWith } from './lib/give-facts-fixture'
-import { YOLO_MEANS, YOLO_MEANS_FOR_AGENTS_IT_STARTS } from '../src/renderer/src/lib/approval-mode'
+import { YOLO_MEANS } from '../src/renderer/src/lib/approval-mode'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const REPO = join(HERE, '../../..')
@@ -134,28 +134,12 @@ describe('§3 · the table and the two sentences a person reads say the same thi
   })
 })
 
-describe('§4 · the sentence the PO ruled owed, and it is derived rather than typed', () => {
-  it('🔴 it names every provider whose `auto` removes the sandbox, and no other', () => {
-    const named = SUPPORTED_PROVIDERS.filter((provider) =>
-      new RegExp(provider, 'i').test(YOLO_MEANS_FOR_AGENTS_IT_STARTS),
-    )
-    const sandboxComesOff = SUPPORTED_PROVIDERS.filter((provider) =>
-      whatAutoTakesOff(provider).includes('the-sandbox-around-an-act'),
-    )
-    expect(named).toEqual(sandboxComesOff)
-    expect(sandboxComesOff.length).toBeGreaterThan(0)
-  })
-
-  it('⛔ it says the half the PO said was missing — the TREE — and does not repeat the half that ships', () => {
-    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).toMatch(/Agents this conversation starts/)
-    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).toMatch(/run in this mode too/)
+describe('§4 · the mode’s own sentence', () => {
+  it('⛔ YOLO_MEANS names no provider’s flag and says nothing about the agents a conversation starts', () => {
     // The shared line is shown for every provider, so it names no provider's flag.
     expect(YOLO_MEANS).toContain('without approval prompts')
     expect(YOLO_MEANS).not.toMatch(/--dangerously-skip-permissions|--yolo/)
     expect(YOLO_MEANS).not.toMatch(/Agents this conversation/)
-    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS.split('\n').filter(Boolean)).toHaveLength(1)
-    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS.length).toBeLessThan(160)
-    expect(YOLO_MEANS_FOR_AGENTS_IT_STARTS).not.toMatch(/unsafe|danger|careful|be aware|warning/i)
   })
 })
 

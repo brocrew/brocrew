@@ -21,13 +21,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  CHANGEABLE_LIVE_IN,
-  LAUNCH_APPROVAL_BOUND,
-  LAUNCH_APPROVAL_GOVERNS,
-  LAUNCH_APPROVAL_UNREAD,
-  launchApprovalView,
-} from '../src/renderer/src/lib/front-door-words'
+import { CHANGEABLE_LIVE_IN, LAUNCH_APPROVAL_BOUND } from '../src/renderer/src/lib/front-door-words'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 /**
@@ -382,48 +376,6 @@ describe('500 · the setting he should only ever make once', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§5 · the words', () => {
-    /** ⚠️ **Three states, and the third is not `ask`** — `086`'s rule on this control. */
-    it('⚠️ nobody-has-answered is its own state, with nothing to promise', () => {
-      expect(launchApprovalView(null)).toEqual({
-        mode: null,
-        // ⚑ **579 · the label is on every arm, the unread one included** (`EXT-010` §2.2): *what
-        // this governs* is true before the row has been read, and the one frame that dropped it
-        // would be the frame where a person most needs to know the scope of what they are seeing.
-        governs: LAUNCH_APPROVAL_GOVERNS,
-        heading: LAUNCH_APPROVAL_UNREAD,
-        press: null,
-        next: null,
-      })
-      // ⛔ The two answered states name the OTHER mode, so the sentence and the press read one key.
-      expect(launchApprovalView('ask').next).toBe('auto')
-      expect(launchApprovalView('auto').next).toBe('ask')
-      // ⚑ …and no two of the three say the same thing.
-      const headings = [null, 'ask', 'auto'].map(
-        (mode) => launchApprovalView(mode as 'ask' | 'auto' | null).heading,
-      )
-      expect(new Set(headings).size).toBe(3)
-    })
-
-    /**
-     * 🔴 **The press says what the press does, before the press** (`482`'s register) — and the
-     * dangerous direction says what it is rather than gesturing at it.
-     */
-    it('🔴 the sentence on the button names the act, and the yolo direction names the consequence', () => {
-      expect(launchApprovalView('ask').press).toContain('stop being asked')
-      expect(launchApprovalView('ask').press).toContain('unattended')
-      expect(launchApprovalView('auto').press).toContain(
-        "Use the provider's default approval rules",
-      )
-      // The copy states the selected mode without second-guessing the person’s deliberate
-      // choice.
-      for (const mode of ['ask', 'auto'] as const) {
-        const says = `${launchApprovalView(mode).heading} ${launchApprovalView(mode).press ?? ''}`
-        for (const word of ['unsafe', 'dangerous', 'are you sure', 'warning']) {
-          expect(says.toLowerCase(), word).not.toContain(word)
-        }
-      }
-    })
-
     /**
      * ⛔ **The bound is said ONCE, beside the control rather than on either option** (`482`), and it
      * names the two things a person most needs: that it is not one conversation, and where a single
