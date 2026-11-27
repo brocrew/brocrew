@@ -32,26 +32,39 @@ it('retires landed gates at once and other branches whose work main holds once t
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim()
-  // GitHub's activity log, as far as this job reads it: when each ref was last pushed.
+  const source = join(root, 'source')
+  const origin = join(root, 'origin.git')
+  const copy = join(root, 'copy')
+  let before = ''
+  let after = ''
+  // GitHub's activity log, as far as this job reads it: each ref's newest entry. By default it is a
+  // push that left the ref at its current tip; `other` is an entry for some other tip.
   const settledAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
   const justNow = new Date().toISOString()
-  const pushedAt = new Map<string, string>([
-    ['carry/squashed', settledAt],
+  const newest = new Map<string, { at: string; type?: string; other?: true }>([
+    ['carry/squashed', { at: settledAt }],
     // An old commit pushed again as a new ref a moment ago: the ref is fresh, whatever the commit.
-    ['carry/fresh', justNow],
-    ['gate/prepare-marker', justNow],
-    ['carry/late', settledAt],
+    ['carry/fresh', { at: justNow }],
+    ['gate/prepare-marker', { at: justNow }],
+    ['carry/late', { at: settledAt }],
     // Settled, but only a point in main's history: no work of its own to retire.
-    ['carry/at-main', settledAt],
+    ['carry/at-main', { at: settledAt }],
+    // Settled entries that say nothing about the ref as it is now.
+    ['carry/stale-entry', { at: settledAt, other: true }],
+    ['carry/deletion-entry', { at: settledAt, type: 'branch_deletion' }],
   ])
   const api = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost')
     const ref = url.searchParams.get('ref') ?? ''
     if (url.pathname !== '/repos/brocrew/brocrew/activity' || ref === 'refs/heads/carry/api-down')
       return response.writeHead(500).end()
-    const at = pushedAt.get(ref.replace(/^refs\/heads\//, ''))
+    const entry = newest.get(ref.replace(/^refs\/heads\//, ''))
+    const tip = entry?.other ? before : git(origin, 'rev-parse', ref)
+    const rows = entry && [
+      { ref, timestamp: entry.at, activity_type: entry.type ?? 'push', after: tip },
+    ]
     response.writeHead(200, { 'content-type': 'application/json' })
-    response.end(JSON.stringify(at === undefined ? [] : [{ ref, timestamp: at }]))
+    response.end(JSON.stringify(rows ?? []))
   })
   await new Promise<void>((done) => api.listen(0, '127.0.0.1', done))
   const job = {
@@ -61,12 +74,7 @@ it('retires landed gates at once and other branches whose work main holds once t
   }
   const retire = async (cwd: string): Promise<string> =>
     (await promisify(execFile)(process.execPath, [script, before, after], { cwd, env: job })).stdout
-  const source = join(root, 'source')
-  const origin = join(root, 'origin.git')
-  const copy = join(root, 'copy')
   mkdirSync(source)
-  let before = ''
-  let after = ''
   try {
     git(source, 'init', '-b', 'main')
     const commit = (text: string): string => {
@@ -88,6 +96,8 @@ it('retires landed gates at once and other branches whose work main holds once t
     const marker = on(`${after}^{tree}`, after, 'marker')
     const unrecorded = on(`${after}^{tree}`, before, 'unrecorded')
     const unasked = on(`${after}^{tree}`, before, 'unasked')
+    const stale = on(`${after}^{tree}`, before, 'stale')
+    const deleted = on(`${after}^{tree}`, before, 'deleted')
     git(root, 'init', '--bare', '--initial-branch=main', origin)
     git(source, 'remote', 'add', 'origin', origin)
     const tips = new Map([
@@ -106,6 +116,8 @@ it('retires landed gates at once and other branches whose work main holds once t
       ['carry/at-main', after],
       ['carry/no-record', unrecorded],
       ['carry/api-down', unasked],
+      ['carry/stale-entry', stale],
+      ['carry/deletion-entry', deleted],
       ...holds.map((branch): [string, string] => [branch, after]),
     ])
     git(
@@ -126,6 +138,8 @@ it('retires landed gates at once and other branches whose work main holds once t
     expect(output).toContain(`Pushed within the hour, kept gate/prepare-marker ${marker}`)
     expect(output).toContain(`No push time, kept carry/no-record ${unrecorded}`)
     expect(output).toContain(`No push time, kept carry/api-down ${unasked}`)
+    expect(output).toContain(`No push time, kept carry/stale-entry ${stale}`)
+    expect(output).toContain(`No push time, kept carry/deletion-entry ${deleted}`)
     expect(output).toContain(`Moved, kept gate/prepare-moved ${unlanded}`)
     expect(output).toContain('Already absent gate/prepare-absent')
     const remaining = new Map(

@@ -48,10 +48,11 @@ const landedGate = (branch, tip) =>
  */
 const landedWork = (tip, main) => !contains(main, tip) && holds(main, tip)
 /**
- * When the ref itself was last pushed, from GitHub's activity log (the commit's own date says
- * nothing about when a ref was made). Null when it cannot be read: then the branch is kept.
+ * When the ref itself was last pushed to `tip`, from GitHub's activity log (the commit's own date
+ * says nothing about when a ref was made). The newest entry must be a push that left the ref at
+ * `tip`; anything else, or no answer, is null, and then the branch is kept.
  */
-const lastPushed = async (branch) => {
+const lastPushed = async (branch, tip) => {
   const query = new URLSearchParams({
     ref: `refs/heads/${branch}`,
     direction: 'desc',
@@ -71,7 +72,8 @@ const lastPushed = async (branch) => {
     )
     if (!response.ok) return null
     const [latest] = await response.json()
-    const ms = Date.parse(latest?.timestamp ?? '')
+    if (latest?.after !== tip || latest.activity_type === 'branch_deletion') return null
+    const ms = Date.parse(latest.timestamp ?? '')
     return Number.isNaN(ms) ? null : ms
   } catch {
     return null
@@ -86,18 +88,19 @@ for (const line of heads.split('\n').filter(Boolean)) {
   const gate = landedGate(branch, tip)
   if (!gate) {
     if (!landedWork(tip, scanned)) continue
-    const pushed = await lastPushed(branch)
+    // The re-checks, right before this deletion: main may have moved since the scan, and the ref
+    // may have been pushed again; its push time is the last thing read.
+    if (!landedWork(tip, mainNow())) {
+      console.log(`Main moved, kept ${branch} ${tip}`)
+      continue
+    }
+    const pushed = await lastPushed(branch, tip)
     if (pushed === null) {
       console.log(`No push time, kept ${branch} ${tip}`)
       continue
     }
     if (Date.now() - pushed < SETTLED_MS) {
       console.log(`Pushed within the hour, kept ${branch} ${tip}`)
-      continue
-    }
-    // The re-check, right before this deletion: main may have moved since the scan.
-    if (!landedWork(tip, mainNow())) {
-      console.log(`Main moved, kept ${branch} ${tip}`)
       continue
     }
   }
