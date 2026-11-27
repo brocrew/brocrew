@@ -900,7 +900,10 @@ describe('591 · a question does not expire on a clock', () => {
       // a negative keyed on a literal is a negative keyed on somebody's imagination
       // (`a-negative-is-only-as-strong-as-the-search-shape`). ⛔ **A wait needs an `await` or a
       // timer**, so those are what this refuses — and the verb's own body is the scope.
-      const ask = bodyOf(codeOf(mainRoot, 'runtime/runtime-host.ts'), 'async raiseAQuestion(')
+      const ask = bodyOf(
+        codeOf(mainRoot, 'runtime/host-split/questions-a-conversation-raises.ts'),
+        'async raiseAQuestion(',
+      )
       expect(ask.length, 'the slice found no raiseAQuestion body').toBeGreaterThan(400)
       // ⚠️ **The SIGNATURE is skipped**, because `Promise<AskOutcome>` is the return type of every
       // verb in this class and the claim is about the body.
@@ -908,11 +911,11 @@ describe('591 · a question does not expire on a clock', () => {
       expect(body.length, 'the slice found no raiseAQuestion body').toBeGreaterThan(400)
       // ⚑ **327 W3**: the files and overflow text it hands over are kept through awaited writes
       // before the question is recorded. Those are writes, not a wait on the answer.
-      expect(body.match(/\bawait\s+this\.\w+/g)).toEqual([
-        'await this.prepareFilesForSend',
-        'await this.prepareTextForSend',
-        'await this.prepareTextForSend',
-        'await this.deliverQuestion',
+      expect(body.match(/\bawait\s+this\.(?:host\.)?\w+/g)).toEqual([
+        'await this.host.prepareFilesForSend',
+        'await this.host.prepareTextForSend',
+        'await this.host.prepareTextForSend',
+        'await this.host.deliverQuestion',
       ])
       expect(body).not.toContain('setTimeout')
       expect(body).not.toContain('new Promise')
@@ -921,7 +924,7 @@ describe('591 · a question does not expire on a clock', () => {
       // the three durable things `394` ruled it owes.
       expect(ask).toContain("type: 'question_asked'")
       expect(ask).toContain("type: 'request_routed'")
-      expect(ask).toContain('this.deliverQuestion(')
+      expect(ask).toContain('this.host.deliverQuestion(')
     })
   })
 
