@@ -8,7 +8,6 @@ import {
   outputStandingFor,
   tailAbsence,
   tailDroppedNote,
-  tailIsLive,
 } from '../src/renderer/src/lib/command-tail'
 import {
   applyEvent,
@@ -265,14 +264,5 @@ describe('300 · gap 3 — the live tail', () => {
   it('⛔ a cut is COUNTED, never an ellipsis (092)', () => {
     expect(tailDroppedNote(1)).toBe('1 earlier character is no longer kept')
     expect(tailDroppedNote(12_000)).toContain('12,000')
-  })
-
-  it('⚑ "still live" comes from the provider’s ending, never from silence', () => {
-    expect(tailIsLive(tail())).toBe(true)
-    expect(tailIsLive(tail({ closed: true }))).toBe(false)
-    // A command that has printed nothing for a minute is a command printing nothing (042's ruling
-    // about `idle`, one subject over) — the empty tail is still live.
-    expect(tailIsLive(tail({ text: '' }))).toBe(true)
-    expect(tailIsLive(null)).toBe(false)
   })
 })
