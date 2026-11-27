@@ -175,7 +175,7 @@ import {
   describeConversation,
   isRecordedServiceConversation,
   resolveConversationAddress,
-} from './conversation-address'
+} from '../db/conversation-address'
 import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'

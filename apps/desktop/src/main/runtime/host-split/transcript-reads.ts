@@ -5,7 +5,7 @@ import type {
   TranscriptAuthor,
   TranscriptTurn,
 } from '../../../shared/last-exchange'
-import { resolveConversationAddress } from '../conversation-address'
+import { resolveConversationAddress } from '../../db/conversation-address'
 import type { SessionSlot } from './session-slot'
 
 /** What TranscriptReads reaches in RuntimeHost, each read only when called. */

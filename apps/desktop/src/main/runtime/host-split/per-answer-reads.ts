@@ -14,7 +14,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import { pathTail } from '../../../shared/path-tail'
 import { nameTheConversation, whoseConversationIs } from './whose-words'
-import { canonicalAddressOf, describeConversationForRead } from '../conversation-address'
+import { canonicalAddressOf, describeConversationForRead } from '../../db/conversation-address'
 import type {
   ConversationIdentity,
   ConversationIdentityBatchInput,

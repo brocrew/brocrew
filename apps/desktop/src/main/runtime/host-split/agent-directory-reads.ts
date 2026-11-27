@@ -12,7 +12,7 @@ import { aRowADeliveryCanStart, type WorkRow, type SessionStore } from '../../db
 import type { ReceivedInATurn } from '../../../shared/last-exchange'
 import type { AgentStatusRead } from '../tool-families/host'
 import type { PieceRow } from '../../../shared/task-contracts'
-import { resolveConversationAddress } from '../conversation-address'
+import { resolveConversationAddress } from '../../db/conversation-address'
 import type { TheDoorsReach } from '../message-records'
 import {
   type ProfileReading,
