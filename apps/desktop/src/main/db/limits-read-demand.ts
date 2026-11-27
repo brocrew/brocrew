@@ -33,10 +33,6 @@ export class LimitsReadDemand {
       throw new RangeError('Invalid subscriber bound')
   }
 
-  get nativeBusy(): boolean {
-    return this.running !== undefined
-  }
-
   get hasLiveSubscribers(): boolean {
     return (this.running?.subscribers.size ?? 0) > 0
   }

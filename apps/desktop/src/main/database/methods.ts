@@ -43,26 +43,3 @@ export interface MethodChangeRecord extends MethodChangeIntent {
   readonly createdAt: number
   readonly settlement: MethodSettlement | null
 }
-
-export interface AgentMethods {
-  hasPendingMethodChange(profile: string): Promise<boolean>
-  beginMethodChange(
-    profile: string,
-    said: MethodChangeIntent,
-    by: ActedBy,
-    at: number,
-  ): Promise<MethodChangeRecord | null>
-  settleMethodChange(
-    profile: string,
-    id: string,
-    outcome: 'done' | 'partial',
-    actual: readonly MethodFileState[],
-    by: ActedBy,
-  ): Promise<boolean>
-  methodChange(profile: string, id: string): Promise<MethodChangeRecord | null>
-  methodChanges(
-    profile: string,
-    offset?: number,
-    limit?: number,
-  ): Promise<readonly MethodChangeRecord[]>
-}

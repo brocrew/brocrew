@@ -158,6 +158,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
 
   it('allows at most one unfinished change per identity and requires reconciliation before Undo', () => {
     const started = begin()!
+    expect(store.hasPendingMethodChange('LARK')).toBe(true)
     expect(begin()).toBeNull()
     expect(() =>
       db
@@ -185,6 +186,7 @@ describe('saved-method recovery intents retain exact bytes and attributable outc
       [{ name: 'review.md', base64: null }],
       person,
     )
+    expect(store.hasPendingMethodChange('lark')).toBe(false)
     expect(begin()).not.toBeNull()
   })
 

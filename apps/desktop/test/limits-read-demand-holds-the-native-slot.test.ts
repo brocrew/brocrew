@@ -86,17 +86,16 @@ describe('limits demand keeps native ownership until settlement', () => {
     demand.close()
   })
 
-  it('closing does not pretend that a live native job stopped', async () => {
+  it('closing answers the waiting caller, refuses later reads and starts no second native job', async () => {
     const { demand, execute, finish } = setup()
     const first = demand.read(input(1)).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(0)
     demand.close()
     expect(await first).toMatchObject({ why: 'changed' })
-    expect(demand.nativeBusy).toBe(true)
     await expect(demand.read(input(2))).rejects.toMatchObject({ why: 'closed' })
     expect(execute).toHaveBeenCalledTimes(1)
     finish(0, 1)
     await vi.advanceTimersByTimeAsync(0)
-    expect(demand.nativeBusy).toBe(false)
+    expect(execute).toHaveBeenCalledTimes(1)
   })
 })
