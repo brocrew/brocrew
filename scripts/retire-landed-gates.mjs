@@ -18,22 +18,36 @@ const heads = git(
   '--format=%(objectname) %(refname:strip=3)',
   'refs/remotes/origin',
 )
-/** A branch's work is in `commit` when merging it there changes nothing: landed as is or squashed. */
-const holds = (commit, tip) => {
+/** Main as it stands while this job runs: a later push may have taken the work out again. */
+const mainNow = git('rev-parse', 'refs/remotes/origin/main')
+/** `git` for a question whose "no" is exit status 1. */
+const asks = (...args) => {
   try {
-    const tree = git('merge-tree', '--write-tree', '--allow-unrelated-histories', commit, tip)
-    return tree === git('rev-parse', `${commit}^{tree}`)
+    return git(...args)
   } catch (error) {
-    if (error.status === 1) return false
+    if (error.status === 1) return null
     throw error
   }
 }
+/**
+ * The push could have carried this branch's work: the tip is a commit the push landed, or the
+ * branch forked from main as it stood before the push. A branch cut from the new main, such as a
+ * gate with its own marker commit, carried nothing to it.
+ */
+const carriedBy = (tip) => {
+  if (asks('merge-base', '--is-ancestor', tip, after) !== null) return true
+  const fork = asks('merge-base', tip, after)
+  return fork !== null && asks('merge-base', '--is-ancestor', fork, before) !== null
+}
+/** A branch's work is in `commit` when merging it there changes nothing: landed as is or squashed. */
+const holds = (commit, tip) =>
+  asks('merge-tree', '--write-tree', commit, tip) === git('rev-parse', `${commit}^{tree}`)
 
 console.log(`Landing range ${before}..${after}`)
 for (const line of heads.split('\n').filter(Boolean)) {
   const [tip, branch] = line.split(' ')
   if (KEPT_KINDS.test(branch) || held.has(branch)) continue
-  if (!holds(after, tip) || holds(before, tip)) continue
+  if (!carriedBy(tip) || !holds(after, tip) || holds(before, tip) || !holds(mainNow, tip)) continue
   const ref = `refs/heads/${branch}`
   try {
     git('push', '--porcelain', `--force-with-lease=${ref}:${tip}`, 'origin', `:${ref}`)

@@ -13,7 +13,7 @@ const holds = readFileSync(
   .trim()
   .split(/\r?\n/)
 
-it('retires branches whose work newly landed, squashed or not, and preserves held, kept or changed heads', () => {
+it('retires branches whose work a push landed, squashed or not, and nothing that push did not carry or main no longer holds', () => {
   const root = mkdtempSync(join(tmpdir(), 'landed-gates-'))
   const env = {
     ...process.env,
@@ -46,6 +46,8 @@ it('retires branches whose work newly landed, squashed or not, and preserves hel
     const unlanded = commit('unlanded')
     // The same change as `after`, made on its own commit: what a squash landing leaves behind.
     const squashed = git(source, 'commit-tree', `${after}^{tree}`, '-p', before, '-m', 'squashed')
+    // A gate cut from the new main with its own marker commit: the push carried none of its work.
+    const marker = git(source, 'commit-tree', `${after}^{tree}`, '-p', after, '-m', 'marker')
     git(root, 'init', '--bare', '--initial-branch=main', origin)
     git(source, 'remote', 'add', 'origin', origin)
     const tips = new Map([
@@ -59,6 +61,7 @@ it('retires branches whose work newly landed, squashed or not, and preserves hel
       ['release/shipped', after],
       ['recover/pin', after],
       ['carry/squashed', squashed],
+      ['gate/prepare-marker', marker],
       ...holds.map((branch): [string, string] => [branch, after]),
     ])
     git(
@@ -97,6 +100,28 @@ it('retires branches whose work newly landed, squashed or not, and preserves hel
     expect(remaining).toEqual(tips)
     expect(holds).toHaveLength(18)
     expect(git(origin, 'rev-parse', 'refs/tags/keep-tag')).toBe(after)
+
+    // The same push's job, running late: main has since reverted the change, so a squash of it is
+    // no longer in main and its branch is the only place its work still is.
+    const reverted = git(source, 'commit-tree', `${before}^{tree}`, '-p', after, '-m', 'revert')
+    const lateSquash = git(source, 'commit-tree', `${after}^{tree}`, '-p', before, '-m', 'late')
+    git(
+      source,
+      'push',
+      '-f',
+      'origin',
+      `${reverted}:refs/heads/main`,
+      `${lateSquash}:refs/heads/carry/late`,
+    )
+    git(copy, 'fetch', '--prune', 'origin')
+    const late = execFileSync(process.execPath, [script, before, after], {
+      cwd: copy,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    expect(late).not.toContain('Retired')
+    expect(git(origin, 'rev-parse', 'refs/heads/carry/late')).toBe(lateSquash)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
