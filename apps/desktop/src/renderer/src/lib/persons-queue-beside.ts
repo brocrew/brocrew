@@ -1,4 +1,7 @@
 import type { LedgerWalk } from '../../../shared/question-contracts'
+import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
+import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
+import { clockTime } from '../../../shared/clock'
 // ⚑ **557 · the second band the queue carries beside its rows** — see {@link StalledWorkView} for
 // the table that decides it is a band and not a fourth row.
 import { stalledWorkKey, stalledWorkSaid } from '../../../shared/stalled-work'
@@ -505,5 +508,166 @@ export function waitingOnWhoWroteView(
       // ⚑ **The stalled band's one press, and its words**: the conversation opens in its full view.
       action: OPEN_THE_CONVERSATION,
     })),
+  }
+}
+
+/** The press that opens a stopped piece's holder; the one that takes it back is `TAKE_BACK`. */
+export const LOOK = 'Look'
+
+/**
+ * A piece whose holder stopped with it open, its giver told, as *Waiting on you* draws it: beside
+ * the stalled band and for its reason, since nothing is frozen behind it and it is not counted.
+ * Unlike that band it can be cleared here: a person looks at the holder, or hands the piece back.
+ */
+export interface StoppedWorkRow {
+  /** The piece's id. */
+  readonly key: string
+  /** The holder's conversation, where Look goes. */
+  readonly sessionId: string
+  /** The piece and its holder: `W6.4.1 with Quinn`. */
+  readonly who: string
+  /** The piece's label, which Take back names. */
+  readonly label: string
+  /** The piece's title, whole. */
+  readonly what: string
+  /** `stopped at 00:28. Look, or take it back for Ada to redo or give again.` */
+  readonly says: string
+  /** When it stopped, epoch ms: a later stop of the same piece is another row. */
+  readonly at: number
+}
+
+/** The stopped pieces, with the stalled band's two holes. */
+export interface StoppedWorkView {
+  /** Every such piece, as the host read them. */
+  readonly rows: readonly StoppedWorkRow[]
+  /** The most recent look did not answer, so the list may be short. */
+  readonly unread: boolean
+  /** The look answered and could not read some rows; `null` when there is nothing to say. */
+  readonly short?: string | null
+}
+
+/**
+ * The untold and told reads are separate calls, so a giver told between them lists one stop in both.
+ * Each piece is drawn once: the newer stop wins, and for the same stop the told one, since a giver
+ * is told after its piece stalls.
+ */
+export function eachStopOnce(
+  stalls: LedgerWalk<StalledWork> | null,
+  stops: LedgerWalk<StoppedWorkForAPerson> | null,
+): {
+  readonly stalls: LedgerWalk<StalledWork> | null
+  readonly stops: LedgerWalk<StoppedWorkForAPerson> | null
+} {
+  if (stalls === null || stops === null) return { stalls, stops }
+  const stoppedAt = new Map(stops.rows.map((one) => [one.piece, one.at]))
+  const stalledAt = new Map(stalls.rows.map((one) => [one.piece, one.stalledAt]))
+  return {
+    stalls: {
+      ...stalls,
+      rows: stalls.rows.filter((one) => {
+        const told = stoppedAt.get(one.piece)
+        return told === undefined || (one.stalledAt !== null && one.stalledAt > told)
+      }),
+    },
+    stops: {
+      ...stops,
+      rows: stops.rows.filter((one) => {
+        const untold = stalledAt.get(one.piece)
+        return untold === undefined || untold === null || untold <= one.at
+      }),
+    },
+  }
+}
+
+/** One stop of one piece: a hand-back speaks for the stop it was pressed on. */
+/** One stop of one piece: a piece can stop again after an earlier stop's hand-back. */
+export function stopKey(row: StoppedWorkRow): string {
+  return `${row.key}@${String(row.at)}`
+}
+
+/** Its one derivation: `null` is nobody has looked yet, not that nothing has stopped. */
+export function stoppedWorkView(
+  walked: LedgerWalk<StoppedWorkForAPerson> | null,
+  lastLookAnswered: boolean,
+): StoppedWorkView | null {
+  if (walked === null) return lastLookAnswered ? null : { rows: [], unread: true }
+  return {
+    rows: walked.rows.map((one) => ({
+      key: one.piece,
+      sessionId: one.holder,
+      who: `${one.label} with ${one.holderName}`,
+      label: one.label,
+      what: one.title,
+      says: `stopped at ${clockTime(one.at)}. Look, or take it back for ${one.giverName || 'its giver'} to redo or give again.`,
+      at: one.at,
+    })),
+    unread: !lastLookAnswered,
+    short: unreadSays(walked.rowsUnread, walked.ledgersSkipped),
+  }
+}
+
+/** One agent's request to register an MCP server, as the person reads it on its card. */
+export interface McpServerRequestRow {
+  /** The request's own id: the list keys on it, and `decideMcpServerRequest` takes it. */
+  readonly requestId: string
+  /** The agent that asked, named over the roster. */
+  readonly askedBy: string
+  /** What the asking conversation is called. */
+  readonly askerCalled: string
+  /** The server's name, as it would be registered. */
+  readonly name: string
+  /** The address, whole: it is never shortened. */
+  readonly url: string
+  /** What the agent says the server can read and do: its claim, drawn as one. */
+  readonly reaches: string
+  /** `null` when every agent would get it; else the agents, named over the roster. */
+  readonly only: readonly string[] | null
+  /** Whether approving reopens the asking conversation: its own profile would get the server. */
+  readonly reopensTheAsker: boolean
+  /** When it was asked, epoch ms: where Waiting on you lists it, oldest first. */
+  readonly at: number
+  /** The conversation that asked, which its card opens. */
+  readonly sessionId: string
+}
+
+/**
+ * The agents' requests to register an MCP server, carried beside the queue's rows like the
+ * instruction asks and for their reason: a request has no card in a conversation, and it is decided
+ * on its row. It is owed by a person, so it is counted wherever what needs you is counted.
+ */
+export interface McpServerRequestsView {
+  /** Every request nobody has decided, oldest first, as the host read them. */
+  readonly rows: readonly McpServerRequestRow[]
+  /** No look for requests has answered yet. */
+  readonly partial: boolean
+  /** The most recent look for requests did not answer, so what is drawn is the one before. */
+  readonly stale: boolean
+}
+
+/** The requests' one derivation. `null` is nobody has looked yet, not no agent is asking. */
+export function mcpServerRequestsView(
+  walked: readonly McpServerRequestForAPerson[] | null,
+  lastLookAnswered: boolean,
+  nameOf: (slug: string) => string,
+): McpServerRequestsView | null {
+  if (walked === null && lastLookAnswered) return null
+  return {
+    rows: (walked ?? []).map(({ requested, askerCalled, at, conversation }) => {
+      const agents = requested.whoGetsIt === 'everyone' ? null : (requested.agents ?? [])
+      return {
+        requestId: requested.requestId,
+        askedBy: nameOf(requested.requestedBy),
+        askerCalled,
+        name: requested.name,
+        url: requested.url,
+        reaches: requested.reaches,
+        only: agents === null ? null : agents.map(nameOf),
+        reopensTheAsker: agents === null || agents.includes(requested.requestedBy),
+        at,
+        sessionId: conversation,
+      }
+    }),
+    partial: walked === null,
+    stale: !lastLookAnswered,
   }
 }
