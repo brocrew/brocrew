@@ -290,6 +290,40 @@ describe('657 · hold the second message instead of refusing it', () => {
     return { parent, child, call, piece }
   }
 
+  /**
+   * ⚑ Card 103 · a child holding an open piece, idle. Parked on purpose when asked, so its turn's
+   * end holds no "needs attention" notice for it.
+   */
+  const anIdleHolderOfAnOpenPiece = async (
+    park = false,
+  ): Promise<{ child: string; call: ReturnType<typeof toolsOf>; label: string }> => {
+    const { child, call } = await aParentAndItsIdleChild()
+    const given = payload(
+      await call('give_work', {
+        to: child,
+        profile: 'worker',
+        title: 'Open',
+        brief: 'open',
+        definition_of_done: 'The requested result and its checks are recorded.',
+      }),
+    )
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    const label = String(given.label)
+    if (park) {
+      const on = { time: new Date(clock + 3_600_000).toISOString() }
+      const parked = payload(
+        await call('update_work', { piece: label, status: 'until the review', on }),
+      )
+      expect(parked.outcome, JSON.stringify(parked)).toBe('ok')
+    }
+    await aPersonLetsItFinish(child)
+    await until(
+      () => host.agentCard(child, window, null)?.state.is === 'idle',
+      'the holder to be idle with its piece open',
+    )
+    return { child, call, label }
+  }
+
   /** Gives the child a piece and waits until its turn parks on a permission card. */
   const parkItOnACard = async (child: string, call: ReturnType<typeof toolsOf>): Promise<void> => {
     const cards = (): number =>
@@ -620,27 +654,22 @@ describe('657 · hold the second message instead of refusing it', () => {
   })
 
   it('§4.1 card 103 · files a giver adds, told to an idle holder that closes under the telling, start it again and reach it after the reopen', async () => {
-    const { child, call } = await aParentAndItsIdleChild()
-    const given = payload(
-      await call('give_work', {
-        to: child,
-        profile: 'worker',
-        title: 'Open',
-        brief: 'open',
-        definition_of_done: 'The requested result and its checks are recorded.',
-      }),
-    )
-    expect(given.outcome, JSON.stringify(given)).toBe('ok')
-    await aPersonLetsItFinish(child)
+    const { child, call, label } = await anIdleHolderOfAnOpenPiece()
+    // ⚑ The premise: its turn ended with the piece open, so a "needs attention" notice is held for
+    // it. The stop ends that notice, and nothing raises it again ahead of the files.
     await until(
-      () => host.agentCard(child, window, null)?.state.is === 'idle',
-      'the holder to be idle with its piece open',
+      () =>
+        eventsOf(child).some(
+          (event) =>
+            event.type === 'message_queued' && String(event.text).includes('needs attention'),
+        ),
+      'the needs-attention notice to wait for the holder',
     )
     host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
     signInGate = latch()
-    const updating = call('update_work', { piece: given.label, resources: [added] })
+    const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise
     host.claimSession(child, window)
     await host.close(child, window)
@@ -648,35 +677,50 @@ describe('657 · hold the second message instead of refusing it', () => {
     signInGate = null
     const updated = payload(await updating)
     expect(updated.outcome).toBe('ok')
-    // ⚑ Held in the new life, behind the start's own first turn — not sent.
-    expect(updated.delivery).toBe('held')
+    // ⚑ The new start's first turn is the notice, and the piece it names is then driven, so no
+    // "needs attention" notice is raised ahead of it.
+    expect(updated.delivery).toBe('sent')
     const isTheNotice = (event: { type: string; [key: string]: unknown }): boolean =>
       String(event.text ?? '').includes('added files to')
     const reopened = eventsOf(child).findIndex((event) => event.type === 'reopened')
     expect(reopened).toBeGreaterThan(-1)
-    const heldAt = eventsOf(child).findIndex(
-      (event) =>
-        event.type === 'message_queued' &&
-        event.appNotice === 'inputs-added-to-a-piece' &&
-        isTheNotice(event),
-    )
-    expect(heldAt).toBeGreaterThan(reopened)
-    expect(turnTexts(child).some((text) => text.includes('added files to'))).toBe(false)
-    // ⚑ The new life's card ids can repeat the old life's, so its startup card is read after the
-    // reopen; answering it lets that first turn end, and only then does the notice go.
-    const startupCard = eventsOf(child)
+    const turns = eventsOf(child)
       .slice(reopened)
-      .find((event) => event.type === 'permission_request')
-    expect(startupCard).toBeDefined()
-    await host.respondPermission(child, String(startupCard?.id), { outcome: 'allow' }, window)
+      .filter((event) => event.type === 'user_turn')
+    expect(turns.length).toBeGreaterThan(0)
+    expect(isTheNotice(turns[0] ?? { type: 'none' })).toBe(true)
+    expect(turns.some((event) => String(event.text).includes('needs attention'))).toBe(false)
+  })
+
+  it('§4.3 card 103 · files a giver adds, told to a stopped holder with nothing waiting, start it and are read as one turn, in these exact words', async () => {
+    // ⚑ Waiting on purpose, so its turn's end holds no "needs attention" notice for it.
+    const { child, call, label } = await anIdleHolderOfAnOpenPiece(true)
+    await host.close(child, window)
+    const added = join(work, 'added-later.txt')
+    writeFileSync(added, 'fictional added input')
+    const updated = payload(await call('update_work', { piece: label, resources: [added] }))
+    expect(updated).toMatchObject({ outcome: 'ok', delivery: 'sent' })
     await until(
       () => turnTexts(child).some((text) => text.includes('added files to')),
-      'the notice to go as a turn of the new start',
+      'the notice to reach the holder',
     )
-    const turnAt = eventsOf(child).findIndex(
-      (event) => event.type === 'user_turn' && isTheNotice(event),
-    )
-    expect(turnAt).toBeGreaterThan(heldAt)
+    const reopened = eventsOf(child).findIndex((event) => event.type === 'reopened')
+    expect(reopened).toBeGreaterThan(-1)
+    const turns = eventsOf(child)
+      .slice(reopened)
+      .filter((event) => event.type === 'user_turn')
+    // ⚑ The start's first and only turn is the notice.
+    expect(turns).toHaveLength(1)
+    const text = String(turns[0]?.text)
+    const sent = String(turns[0]?.sent)
+    expect(text).toContain('added files to')
+    // ⚑ What the model reads: the notice, then this app's block, and nothing else.
+    expect(sent.startsWith(`${text}\n\n—\nThis app adds what follows;`)).toBe(true)
+    expect(sent).not.toContain('messages were held')
+    const echo = eventsOf(child)
+      .slice(reopened)
+      .find((event) => event.type === 'assistant_message')
+    expect(echo?.text).toBe(`echo: ${sent}`)
   })
 
   it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
