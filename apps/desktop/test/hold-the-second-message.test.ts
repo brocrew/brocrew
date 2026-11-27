@@ -1,7 +1,7 @@
 import type { SendReceipt } from '../src/shared/tool-outcome'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +15,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { refuseInterrupt } from '../src/main/runtime/interrupt-rails'
+import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { pieceCalled, pieceNumbersOf } from '../src/shared/piece-called'
@@ -144,6 +145,7 @@ describe('657 · hold the second message instead of refusing it', () => {
       },
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      resourcesRoot: () => resourcesRoot(userData),
       newSessionId: () => `sess_${++counter}`,
       now: () => clock++,
       readProviderConfig: (provider, home) => ({
@@ -615,6 +617,92 @@ describe('657 · hold the second message instead of refusing it', () => {
     // ⛔ …and never held in the mailbox the stop emptied, where it would have had no ending.
     const queued = eventsOf(child).filter((event) => event.type === 'message_queued')
     expect(queued.map((event) => event.text)).not.toContain('are you there')
+  })
+
+  it('§4.1 card 103 · files a giver adds, told to an idle holder that closes under the telling, start it again and reach it after the reopen', async () => {
+    const { child, call } = await aParentAndItsIdleChild()
+    const given = payload(
+      await call('give_work', {
+        to: child,
+        profile: 'worker',
+        title: 'Open',
+        brief: 'open',
+        definition_of_done: 'The requested result and its checks are recorded.',
+      }),
+    )
+    expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    await aPersonLetsItFinish(child)
+    await until(
+      () => host.agentCard(child, window, null)?.state.is === 'idle',
+      'the holder to be idle with its piece open',
+    )
+    host.releaseSession(child, window)
+    const added = join(work, 'added.txt')
+    writeFileSync(added, 'fictional added input')
+    signInGate = latch()
+    const updating = call('update_work', { piece: given.label, resources: [added] })
+    await signInReached.promise
+    host.claimSession(child, window)
+    await host.close(child, window)
+    signInGate.open()
+    signInGate = null
+    const updated = payload(await updating)
+    expect(updated.outcome).toBe('ok')
+    // ⚑ Held in the new life, behind the start's own first turn — not sent.
+    expect(updated.delivery).toBe('held')
+    const isTheNotice = (event: { type: string; [key: string]: unknown }): boolean =>
+      String(event.text ?? '').includes('added files to')
+    const reopened = eventsOf(child).findIndex((event) => event.type === 'reopened')
+    expect(reopened).toBeGreaterThan(-1)
+    const heldAt = eventsOf(child).findIndex(
+      (event) =>
+        event.type === 'message_queued' &&
+        event.appNotice === 'inputs-added-to-a-piece' &&
+        isTheNotice(event),
+    )
+    expect(heldAt).toBeGreaterThan(reopened)
+    expect(turnTexts(child).some((text) => text.includes('added files to'))).toBe(false)
+    // ⚑ The new life's card ids can repeat the old life's, so its startup card is read after the
+    // reopen; answering it lets that first turn end, and only then does the notice go.
+    const startupCard = eventsOf(child)
+      .slice(reopened)
+      .find((event) => event.type === 'permission_request')
+    expect(startupCard).toBeDefined()
+    await host.respondPermission(child, String(startupCard?.id), { outcome: 'allow' }, window)
+    await until(
+      () => turnTexts(child).some((text) => text.includes('added files to')),
+      'the notice to go as a turn of the new start',
+    )
+    const turnAt = eventsOf(child).findIndex(
+      (event) => event.type === 'user_turn' && isTheNotice(event),
+    )
+    expect(turnAt).toBeGreaterThan(heldAt)
+  })
+
+  it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
+    const { child } = await aParentAndItsIdleChild()
+    host.claimSession(child, window)
+    gateTheSecondAttempt = true
+    const first = host.send(child, 'first words', window)
+    first.catch(() => undefined)
+    const second = host.send(child, 'second words', window)
+    await signInReached.promise
+    gateTheSecondAttempt = false
+    expect(sends.filter((one) => one.includes('second words'))).toHaveLength(1)
+    await host.close(child, window)
+    signInGate?.open()
+    signInGate = null
+    await expect(second).resolves.toBeUndefined()
+    await until(
+      () => turnTexts(child).includes('second words'),
+      'the held words to reach the new start',
+    )
+    const reopened = eventsOf(child).findIndex((event) => event.type === 'reopened')
+    const turnAt = eventsOf(child).findIndex(
+      (event) => event.type === 'user_turn' && event.text === 'second words',
+    )
+    expect(reopened).toBeGreaterThan(-1)
+    expect(turnAt).toBeGreaterThan(reopened)
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
