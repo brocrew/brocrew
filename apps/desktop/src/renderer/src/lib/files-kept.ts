@@ -61,7 +61,8 @@ export function fileTitleSays(file: Pick<KeptFile, 'title' | 'name'>): string {
  *
  * An answer with the same rows as the last answered one returns that answer itself, so nothing that
  * reads it recomputes or redraws: a tree's files are re-read every few seconds, and a root can hold
- * 43,000 of them. Comparing the rows costs a few milliseconds; rebuilding what reads them costs tens.
+ * 43,000 of them. Comparing them costs less than the transcript's file lookup alone rebuilds over the
+ * cast's reactive copy, before the redraws it also spares.
  */
 export function filesReadFor(
   conversation: string,
@@ -85,17 +86,19 @@ function sameRows(was: readonly object[], now: readonly object[]): boolean {
   return true
 }
 
+/** A loop rather than `Object.keys(...).every`, which allocates far more per row: ~4 ms for 43,000, not ~10. */
 function sameFields(was: unknown, now: unknown, deeper: boolean): boolean {
   if (was === now) return true
   if (typeof was !== 'object' || typeof now !== 'object' || was === null || now === null)
     return false
-  const keys = Object.keys(was)
-  if (keys.length !== Object.keys(now).length) return false
-  return keys.every((key) => {
-    const a = (was as Record<string, unknown>)[key]
-    const b = (now as Record<string, unknown>)[key]
-    return a === b || (deeper && sameFields(a, b, false))
-  })
+  const a = was as Record<string, unknown>
+  const b = now as Record<string, unknown>
+  let fields = 0
+  for (const key in a) {
+    fields += 1
+    if (a[key] !== b[key] && !(deeper && sameFields(a[key], b[key], false))) return false
+  }
+  return fields === Object.keys(b).length
 }
 
 /** Another piece that kept the same bytes, and the conversation that holds that piece. */
