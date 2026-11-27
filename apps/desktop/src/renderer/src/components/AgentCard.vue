@@ -599,7 +599,6 @@ const fileManager = fileManagerHere()
     <!-- Its profile's sign-in, when it has expired or is missing: renewed here, without a restart. -->
     <div v-if="signInNeeded && props.profileSignIn" class="card-sign-in" data-cy="card-sign-in">
       <SignInPanel
-        :provider="props.profileSignIn.provider"
         :state="props.profileSignIn.auth"
         :sign-in="props.signInCapability ?? PENDING_CAPABILITY"
         :reprovision="props.reprovisionCapability ?? PENDING_CAPABILITY"
