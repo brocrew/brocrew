@@ -1,11 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, expect, it, vi } from 'vitest'
-import { openDatabase } from '../src/main/db/connection'
+import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { eventTrimWriter, trimOldEvents } from '../src/main/db/event-retention'
+import { committedChangesOf, type Committed } from '../src/main/db/committed-changes'
+import {
+  eventTrimWriter,
+  trimOldEvents,
+  type EventTrimBatch,
+  type EventTrimResult,
+  type EventTrimWrite,
+} from '../src/main/db/event-retention'
 import { conversationHeadSQL, historyStepsSQL } from '../src/main/db/event-retention-policy'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -295,7 +302,7 @@ it('deletes a batch by seeking each id, without reading the rest of its conversa
       .map(([sql]) => sql)
       .filter((sql) => sql.trimStart().startsWith('DELETE'))
     expect(deletes).toHaveLength(1)
-    const batch = { session: 's', ids: '["a","b"]', before: NOW, atAnyAge: '[]' }
+    const batch = { session: 's', active: 0, ids: '["a","b"]', before: NOW, atAnyAge: '[]' }
     const plan = (
       db.prepare(`EXPLAIN QUERY PLAN ${deletes[0]}`).all(batch) as { detail: string }[]
     ).map((row) => row.detail)
@@ -334,5 +341,108 @@ it('sees a stop at exactly the next read, wherever in the sweep it comes', async
       reads: k,
       asked: k + 1,
     })
+  }
+})
+
+/** The writer as it was before card 397: the check and the delete in one immediate transaction. */
+function theWriterInATransaction(db: AppDatabase): (batch: EventTrimBatch) => EventTrimWrite {
+  const committed = committedChangesOf(db)
+  const generation = db.prepare(`SELECT coalesce(g.active,0) AS active, g.building
+    FROM provider_session s LEFT JOIN derived_generation g ON g.session_id=s.id WHERE s.id=?`)
+  const remove = db.prepare(`DELETE FROM events
+    WHERE +session_id = @session AND id IN (SELECT value FROM json_each(@ids))
+      AND (created_at < @before OR type IN ('provider_commands','tool_inventory')
+        OR id IN (SELECT value FROM json_each(@atAnyAge)))`)
+  const write = db.transaction((batch: EventTrimBatch) => {
+    const current = generation.get(batch.session) as
+      { active: number; building: number | null } | undefined
+    if (!current || current.active !== batch.active || current.building !== null) return null
+    const changed = remove.run({
+      session: batch.session,
+      before: batch.before,
+      ids: JSON.stringify(batch.ids),
+      atAnyAge: JSON.stringify(batch.atAnyAge ?? []),
+    }).changes
+    if (changed > 0) committed.whole(batch.session, 'trimmed')
+    return changed
+  })
+  return (batch) => ({ changed: write.immediate(batch), durationMs: 0 })
+}
+
+/** Runs one whole sweep with `writer`; what is left, what it said, and the commits it published. */
+async function sweepWith(
+  file: string,
+  writer: (db: AppDatabase) => (b: EventTrimBatch) => EventTrimWrite,
+) {
+  const db = openDatabase(file)
+  try {
+    const heard: Committed[] = []
+    committedChangesOf(db).listen((change) => heard.push(change))
+    const write = writer(db)
+    const result = await trimOldEvents(
+      file,
+      () => false,
+      async (batch) => write(batch),
+      NOW,
+    )
+    const left = (db.prepare('SELECT id FROM events ORDER BY id').all() as { id: string }[]).map(
+      (row) => row.id,
+    )
+    const commits = heard.map((change) =>
+      change.resync ? 'resync' : JSON.stringify([[...change.whole], [...change.tables].sort()]),
+    )
+    return { left, result, commits }
+  } finally {
+    db.close()
+  }
+}
+
+it('keeps exactly the rows the transaction did, and publishes the same commits (card 397)', async () => {
+  const file = join(folder, 'before-and-after.sqlite')
+  aWorkspace(file).db.close()
+  const copy = join(folder, 'before-and-after-copy.sqlite')
+  copyFileSync(file, copy)
+  const before = await sweepWith(file, theWriterInATransaction)
+  const after = await sweepWith(copy, eventTrimWriter)
+  expect(before.result.removed).toBeGreaterThan(500)
+  expect(before.result.deferredConversations).toBe(1)
+  expect(after.left).toEqual(before.left)
+  const counts = ({
+    removed,
+    batches,
+    reads,
+    deferredConversations,
+    chatterSelected,
+  }: EventTrimResult) => ({ removed, batches, reads, deferredConversations, chatterSelected })
+  expect(counts(after.result)).toEqual(counts(before.result))
+  expect(after.commits).toEqual(before.commits)
+  expect(after.commits).toContain(
+    JSON.stringify([[['plain', 'trimmed']], ['events', 'question_copy']]),
+  )
+})
+
+it('deletes outside a transaction, and leaves a conversation whose generation moved', () => {
+  const file = join(folder, 'alone.sqlite')
+  const { db } = aWorkspace(file)
+  try {
+    const during: boolean[] = []
+    db.function('in_a_transaction', () => {
+      during.push(db.inTransaction)
+      return null
+    })
+    db.exec(`CREATE TEMP TRIGGER noticed AFTER DELETE ON events
+      BEGIN SELECT in_a_transaction(); END`)
+    const write = eventTrimWriter(db)
+    const batch = { session: 'plain', active: 0, ids: ['plain-0-0', 'plain-0-1'], before: NOW }
+    expect(write({ ...batch, active: 1 }).changed).toBeNull()
+    expect(during).toEqual([])
+    expect(write(batch).changed).toBe(2)
+    // A transaction would also copy every page the delete changes to a statement journal.
+    expect(during).toEqual([false, false])
+    expect(write({ ...batch, session: 'rebuilding', ids: ['rebuilding-0-0'] }).changed).toBeNull()
+    expect(write({ ...batch, session: 'missing' }).changed).toBeNull()
+    expect(write(batch).changed).toBe(0)
+  } finally {
+    db.close()
   }
 })

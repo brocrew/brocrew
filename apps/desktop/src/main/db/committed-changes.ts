@@ -85,6 +85,11 @@ export interface CommittedChanges {
   /** The rows a store door appends, recorded into the change of the commit that holds them. */
   appended(row: CommittedRow): void
   whole(session: string, why: WholeChange): void
+  /**
+   * Runs one statement, recording its commit, if it changed rows, as a whole change of `session`.
+   * Outside a transaction it commits on its own, with no statement journal.
+   */
+  wholeStatement<T>(session: string, why: WholeChange, write: () => T): T
   staged(session: string): void
   /** A staged write removed rows of `session` that a read over every generation sees. */
   stagedRemovedSeen(session: string): void
@@ -162,6 +167,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
       withWriter: (_component, write) => write(),
       appended: () => undefined,
       whole: () => undefined,
+      wholeStatement: (_session, _why, write) => write(),
       staged: () => undefined,
       stagedRemovedSeen: () => undefined,
       kept: () => undefined,
@@ -179,6 +185,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
   let commit = 0
   let wholeDepth = 0
   let stagedDepth = 0
+  let statementWhole: readonly [string, WholeChange] | null = null
   let writer = 'database.direct'
   let seen: number | null = null
   const dataVersion = (): number | null => {
@@ -335,10 +342,12 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
           // A derived table is never one a reader of what is shown sees.
           const visible = stagedDepth === 0 && !DERIVED_TABLES.has(table)
           const written = [table, ...alsoWritten]
+          const whole = statementWhole
           if (current !== undefined) {
             current.affectedRows += result.changes
             for (const one of written) current.tables.add(one)
             if (visible) current.visibleTables.add(table)
+            if (whole !== null && !current.whole.has(whole[0])) current.whole.set(...whole)
           } else if (!db.inTransaction) {
             const alone = frame()
             alone.component = component
@@ -346,6 +355,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
             alone.affectedRows = result.changes
             for (const one of written) alone.tables.add(one)
             if (visible) alone.visibleTables.add(table)
+            if (whole !== null) alone.whole.set(...whole)
             publish(alone)
           }
           return result
@@ -380,6 +390,15 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     whole(session, why) {
       const current = frames.at(-1)
       if (current !== undefined && !current.whole.has(session)) current.whole.set(session, why)
+    },
+    wholeStatement(session, why, write) {
+      const before = statementWhole
+      statementWhole = [session, why]
+      try {
+        return write()
+      } finally {
+        statementWhole = before
+      }
     },
     staged(session) {
       frames.at(-1)?.staged.add(session)

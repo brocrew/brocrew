@@ -63,30 +63,38 @@ export interface EventTrimWrite {
 /** Apply the worker's bounded selection on the connection that records ordinary commits. */
 export function eventTrimWriter(db: AppDatabase): (batch: EventTrimBatch) => EventTrimWrite {
   const committed = committedChangesOf(db)
-  const generation = db.prepare(`SELECT coalesce(g.active,0) AS active, g.building
-    FROM provider_session s LEFT JOIN derived_generation g ON g.session_id=s.id WHERE s.id=?`)
+  const unchanged = `EXISTS (SELECT 1 FROM provider_session s
+    LEFT JOIN derived_generation g ON g.session_id = s.id
+    WHERE s.id = @session AND coalesce(g.active, 0) = @active AND g.building IS NULL)`
+  const current = db.prepare(`SELECT ${unchanged} AS current`).pluck()
   // The unary plus keeps the conversation check off the indexes: the delete then seeks each id by
   // the primary key, instead of reading every row of the conversation through `session_id`.
+  // ⚑ One statement on its own, not inside a transaction (card 397): in one, SQLite also copies
+  // every page the delete changes to a statement journal in a temp file, as many bytes again as
+  // the WAL. The generation check is part of the delete, so it holds when the rows go.
   const remove = db.prepare(`DELETE FROM events
     WHERE +session_id = @session AND id IN (SELECT value FROM json_each(@ids))
       AND (created_at < @before OR type IN ('provider_commands','tool_inventory')
-        OR id IN (SELECT value FROM json_each(@atAnyAge)))`)
-  const write = db.transaction((batch: EventTrimBatch) => {
-    const current = generation.get(batch.session) as
-      { active: number; building: number | null } | undefined
-    if (!current || current.active !== batch.active || current.building !== null) return null
-    const changed = remove.run({
+        OR id IN (SELECT value FROM json_each(@atAnyAge)))
+      AND ${unchanged}`)
+  return (batch) => {
+    const began = performance.now()
+    const parameters = {
       session: batch.session,
+      active: batch.active,
       before: batch.before,
       ids: JSON.stringify(batch.ids),
       atAnyAge: JSON.stringify(batch.atAnyAge ?? []),
-    }).changes
-    if (changed > 0) committed.whole(batch.session, 'trimmed')
-    return changed
-  })
-  return (batch) => {
-    const began = performance.now()
-    const changed = write.immediate(batch)
+    }
+    const removed = committed.wholeStatement(
+      batch.session,
+      'trimmed',
+      () => remove.run(parameters).changes,
+    )
+    const changed =
+      removed === 0 && current.get({ session: batch.session, active: batch.active }) !== 1
+        ? null
+        : removed
     return { changed, durationMs: performance.now() - began }
   }
 }
