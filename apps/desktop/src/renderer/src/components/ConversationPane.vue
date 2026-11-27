@@ -426,8 +426,6 @@ onUnmounted(() => {
         @refresh-forest="emit('refreshForest')"
         :files="treeFiles"
         :can-open-document="mayOpenADocument"
-        @open-document="(resourceId) => void openResource(resourceId)"
-        @open-conversation="(sessionId, briefOf) => emit('openConversation', sessionId, briefOf)"
         @select="
           (conversation) => {
             // ⛔ The one on screen is selected already: asking the door again would re-read a

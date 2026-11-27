@@ -29,10 +29,6 @@ const emit = defineEmits<{
   refreshForest: []
   /** ⚑ **UI-006 · a node, pressed** — select that agent. The pane owns the selection's door. */
   select: [conversation: string]
-  /** ⚑ **UI-002 · show this file** — the pane's viewer opens it. */
-  openDocument: [resourceId: string]
-  /** Open the conversation that kept a file on another piece, at that piece's brief. */
-  openConversation: [sessionId: string, briefOf: string]
 }>()
 
 const tab = useMainTab()
