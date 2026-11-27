@@ -15,8 +15,9 @@ import {
   createTranscript,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
-import { attentionTraces, DRAWER_TABS, tracesOutsideDrawer } from '../src/renderer/src/lib/drawer'
+import { attentionTraces, DRAWER_TABS } from '../src/renderer/src/lib/drawer'
 import { isVisibleIn, visibleItems } from '../src/renderer/src/lib/transcript-mode'
+import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * The context meter, as arithmetic and as a fold (087, designed in 086).

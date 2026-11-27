@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import RecoveryApp from '../../src/renderer/src/components/RecoveryApp.vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import type { StartFailure, StartupVerdict } from '../../src/shared/recovery'
-import { copyDate, START_FAILURES } from '../../src/renderer/src/lib/recovery-words'
+import { copyDate } from '../../src/renderer/src/lib/recovery-words'
 import { applyEvent, createTranscript, markReadOnly } from '../../src/renderer/src/lib/transcript'
 import { ASSET_SCHEME } from '../../src/shared/asset-url'
 import { clockTime } from '../../src/shared/clock'
@@ -22,6 +22,7 @@ import {
   type RecoveryCall,
   type RecoveryScript,
 } from './recovery-fake'
+import { START_FAILURES } from '../lib/start-failures'
 
 /**
  * The recovery window draws one verdict: the refusal for newer data, the read-only history, or
