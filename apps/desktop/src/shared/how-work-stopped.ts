@@ -95,8 +95,6 @@ export const WHERE_A_STOP_IS_OBSERVED = [
   'what-a-parent-is-told',
 ] as const
 
-export type WhereAStopIsObserved = (typeof WHERE_A_STOP_IS_OBSERVED)[number]
-
 /**
  * 🔴 **What happened to the WORK** — five answers, and `nothing-has-said` is one of them.
  *
@@ -350,21 +348,6 @@ export function stoppedBy(by: WhoStoppedIt, agent: string | null): string {
   // {@link didIt} is the same phrasing for the same vocabulary one subject over, and two tables for
   // one set of words is how a surface comes to disagree with the digest about an actor.
   return by === 'an-agent' ? (agent ?? WHO_DID_IT_SAYS['an-agent']) : WHO_DID_IT_SAYS[by]
-}
-
-/**
- * ⚑ **The clause a surface adds when the ledger names an actor** — `null` when it does not.
- *
- * ⛔ **`null` is the ordinary case and not a failure.** A conversation closed mid-turn is stopped
- * with no ask written at all; a surface then says only that the work was stopped, which is all this
- * app knows.
- *
- * ⚠️ **A card answered `cancel` is not such a case.** ⚑ {@link whoCancelledIt} reads the actor off
- * the decision row, so this clause names a person for the press that stopped the turn — and the
- * remaining nulls are a turn nobody asked to stop and a decision written before `477`.
- */
-export function whoAskedClause(reading: StopReading): string | null {
-  return reading.who === null ? null : stoppedBy(reading.who, reading.asker)
 }
 
 /**

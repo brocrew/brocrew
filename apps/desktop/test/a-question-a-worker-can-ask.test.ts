@@ -22,7 +22,6 @@ import { QUESTION_RAILS } from '../src/main/runtime/question-rails'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
-import { stillHeld } from '../src/shared/mailbox'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
   RecordingSink,
@@ -30,6 +29,7 @@ import {
   fixtureProviderConfig,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { stillHeld } from './lib/mailbox-held'
 
 /**
  * 🔴 **437 · the question a worker can ask its parent** — criterion 29, HO-019 §1.

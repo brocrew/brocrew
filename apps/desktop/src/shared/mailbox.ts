@@ -108,13 +108,3 @@ export function mailboxOf(entries: readonly PersistedEventInfo[]): readonly Mail
   }
   return rows
 }
-
-/**
- * ⚑ **The slots nothing has ended** — the derived form of *"what is this conversation still holding"*.
- *
- * ⛔ **Derived from {@link mailboxOf} rather than from a second walk**, so the two can never
- * disagree about what an ending is.
- */
-export function stillHeld(entries: readonly PersistedEventInfo[]): readonly MailboxEntry[] {
-  return mailboxOf(entries).filter((one) => one.ending === null)
-}

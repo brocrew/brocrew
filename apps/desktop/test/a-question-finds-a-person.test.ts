@@ -31,7 +31,7 @@ import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { mailboxOf, stillHeld } from '../src/shared/mailbox'
+import { mailboxOf } from '../src/shared/mailbox'
 import { REQUEST_IS_OPEN, permissionShaped } from '../src/shared/questions'
 import { APPROVALS_ARE_THE_PERSONS } from './lib/the-core'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
@@ -41,6 +41,7 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
 } from './lib/host-fixture'
+import { stillHeld } from './lib/mailbox-held'
 import { nativeQuestionOn } from './helpers/native-question'
 
 /**
