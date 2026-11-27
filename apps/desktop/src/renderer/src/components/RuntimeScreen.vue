@@ -266,12 +266,6 @@ function refreshAgents(): void {
   void agentStore.load()
 }
 
-/** Set the mode a person's next conversation opens in. */
-async function setApprovalDefault(mode: 'ask' | 'auto'): Promise<void> {
-  const refusal = await agentStore.setApprovalDefault(mode)
-  if (refusal !== null) say(refusal)
-}
-
 /** The window's shared queue, used by Waiting on you and by the overlay. */
 const persons = usePersonsQueue()
 
@@ -1930,7 +1924,6 @@ onUnmounted(() => {
               :programs="programs"
               :choices="launchChoices"
               @update:choices="(next) => (launchChoices = next)"
-              @set-approval-default="(mode) => void setApprovalDefault(mode)"
               @auth-changed="authChangedFor"
               @open-providers="openProviderSettings"
               :submit="startFromFrontDoor"
