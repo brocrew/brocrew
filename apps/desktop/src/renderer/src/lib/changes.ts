@@ -180,16 +180,9 @@ export function totals(rows: readonly ChangeRow[]): { added: number; removed: nu
 /**
  * True when a diff was read for this file and came to nothing — 092's `net unchanged` tag.
  *
- * ⚠️ **A second copy of the runtime's rule, and the duplication is CHECKED rather than removed.**
- * Review was right that two copies drift: the obvious future refinement — *"net unchanged applies to
- * a `modified` file, not a `deleted` one"* — would land on one, compile clean, and leave the pane
- * saying the wrong thing. Delegating to `@brobot2/runtime`'s copy was tried and reverted: it is a
- * VALUE import, so it drags the package index — and `codex/generated-image.ts`'s `node:fs` — into a
- * browser bundle, which broke the DOM project outright. The renderer's seam
- * (`shared/runtime-ipc.ts`) carries types only, by design.
- *
- * So the rule stays here and `changes.test.ts` runs BOTH implementations over the same table. A
- * refinement applied to one copy fails that test, which is the guarantee the import was for.
+ * The only copy of this rule: the runtime no longer has one, since the renderer's seam
+ * (`shared/runtime-ipc.ts`) carries types only and importing a runtime value would pull its
+ * `node:fs` code into the browser bundle.
  */
 export function isNetUnchanged(row: ChangeRow): boolean {
   return row.added === 0 && row.removed === 0
