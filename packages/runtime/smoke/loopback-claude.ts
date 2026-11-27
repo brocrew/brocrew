@@ -588,3 +588,126 @@ export async function until(predicate: () => boolean, ms: number, what: string):
   }
   throw new Error(`NOT PERFORMED — ${what} within ${ms}ms`)
 }
+
+/** A CLI child a probe launched through the product, by pid. */
+export interface Owned {
+  readonly pid: number
+  exited: boolean
+  killed: boolean
+  readonly exit: Promise<void>
+}
+
+/**
+ * ⚑ **OBSERVE the product's own spawn** — its witness spawns the child and this records the pid it
+ * returned, unchanged, so every CLI this probe caused can be waited for and, if need be, killed by
+ * pid.
+ */
+export function ownChildren(options: Options, owned: Owned[]): void {
+  const productSpawn = options.spawnClaudeCodeProcess
+  if (productSpawn === undefined) throw new Error('NOT PERFORMED — the product spawns no child')
+  options.spawnClaudeCodeProcess = (spawnOptions) => {
+    const child = productSpawn(spawnOptions) as unknown as ChildProcess
+    const pid = child.pid
+    if (pid !== undefined) {
+      const one: Owned = {
+        pid,
+        exited: child.exitCode !== null || child.signalCode !== null,
+        killed: false,
+        exit: new Promise<void>((resolve) => {
+          child.once('exit', () => {
+            one.exited = true
+            resolve()
+          })
+        }),
+      }
+      owned.push(one)
+    }
+    return child as unknown as ReturnType<typeof productSpawn>
+  }
+}
+
+/** ⛔ Bounded: wait up to `ms` for every owned child to exit. */
+export async function exitedWithin(owned: readonly Owned[], ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.all(owned.filter((one) => !one.exited).map((one) => one.exit)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms)
+        timer.unref?.()
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+/** ⛔ Kill, by pid, every owned child that has not exited. */
+export function killLeft(owned: readonly Owned[]): void {
+  for (const one of owned) {
+    if (one.exited) continue
+    try {
+      process.kill(one.pid, 'SIGKILL')
+      one.killed = true
+    } catch {
+      // ⚑ Already gone.
+    }
+  }
+}
+
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * ⚑ One scripted text reply as the Messages stream: `start` with message `id`, then `text`, then
+ * `end_turn`. The probes that answer every request with one text use this.
+ */
+export function streamText(
+  response: ServerResponse,
+  model: string,
+  text: string,
+  id: string,
+): void {
+  const usage = {
+    input_tokens: 11,
+    output_tokens: 1,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+  }
+  const events = [
+    {
+      type: 'message_start',
+      message: {
+        id,
+        type: 'message',
+        role: 'assistant',
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage,
+      },
+    },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    { type: 'content_block_stop', index: 0 },
+    {
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: { output_tokens: 1 },
+    },
+    { type: 'message_stop' },
+  ]
+  response.statusCode = 200
+  response.setHeader('content-type', 'text/event-stream')
+  for (const event of events) {
+    response.write(`event: ${String(event['type'])}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
+  response.end()
+}

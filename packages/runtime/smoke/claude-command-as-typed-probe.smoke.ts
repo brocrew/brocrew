@@ -1,5 +1,6 @@
+import { streamText } from './loopback-claude'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server, type ServerResponse } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 import {
   query,
@@ -94,46 +95,6 @@ async function listen(server: Server): Promise<number> {
   return address.port
 }
 
-/** One streamed text reply, in the Messages API's shape. */
-function streamText(response: ServerResponse, model: string, text: string): void {
-  const usage = {
-    input_tokens: 11,
-    output_tokens: 1,
-    cache_creation_input_tokens: 0,
-    cache_read_input_tokens: 0,
-  }
-  const events = [
-    {
-      type: 'message_start',
-      message: {
-        id: 'msg_708',
-        type: 'message',
-        role: 'assistant',
-        model,
-        content: [],
-        stop_reason: null,
-        stop_sequence: null,
-        usage,
-      },
-    },
-    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
-    { type: 'content_block_stop', index: 0 },
-    {
-      type: 'message_delta',
-      delta: { stop_reason: 'end_turn', stop_sequence: null },
-      usage: { output_tokens: 1 },
-    },
-    { type: 'message_stop' },
-  ]
-  response.statusCode = 200
-  response.setHeader('content-type', 'text/event-stream')
-  for (const event of events) {
-    response.write(`event: ${String(event['type'])}\ndata: ${JSON.stringify(event)}\n\n`)
-  }
-  response.end()
-}
-
 interface Request {
   readonly path: string
   readonly body: unknown
@@ -224,7 +185,7 @@ async function capture(command: Command, shape: Shape): Promise<Arm> {
       }
       // ⚑ Every model-bound request — a compaction's summary request included — is answered `ok`.
       const model = String((body as { model?: string } | null)?.model ?? 'claude-probe')
-      streamText(response, model, 'ok')
+      streamText(response, model, 'ok', 'msg_708')
     })
   })
 
