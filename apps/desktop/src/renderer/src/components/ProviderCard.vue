@@ -377,10 +377,12 @@ const modelSaid = ref<string | null>(null)
 
 const { usage, atItsLimit, readingLines } = useProviderCardUsage(props, name)
 
-const resourcesWarn = computed(() => {
-  const said = resourcesSays(props.resources, props.resourcesPaused, props.resourcesError)
-  return said.tone === 'warn' ? said.text : null
-})
+const resourcesSaid = computed(() =>
+  resourcesSays(props.resources, props.resourcesPaused, props.resourcesError),
+)
+const resourcesWarn = computed(() =>
+  resourcesSaid.value.tone === 'warn' ? resourcesSaid.value.text : null,
+)
 
 /* ------------------------------------------------------------------ setup */
 
@@ -934,7 +936,7 @@ defineExpose({ beginSetup })
       :body-id="`${partIds}-resources`"
       :resources="props.resources"
       :resources-paused="props.resourcesPaused"
-      :resources-error="props.resourcesError"
+      :resources-says="resourcesSaid"
       @toggle="emit('toggle', 'resources')"
     />
 
@@ -945,11 +947,10 @@ defineExpose({ beginSetup })
       :provider="props.provider"
       :name="name"
       :lists="lists"
-      :sign-in="signIn"
-      :reprovision="reprovision"
+      :list-says="listSays"
       :models-refreshing="modelsRefreshing"
+      v-model:said="modelSaid"
       @toggle="emit('toggle', 'models')"
-      @said="(text) => (modelSaid = text)"
     />
   </article>
   <p v-else data-cy="provider-catalogue-status" role="status">

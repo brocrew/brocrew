@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import type { CapabilityStatus, Provider } from '../../../shared/runtime-ipc'
+import { computed, ref } from 'vue'
+import type { Provider } from '../../../shared/runtime-ipc'
 import { theListedRow } from '../../../shared/model-choice'
-import { modelListSays } from '../lib/provider-card-says'
+import type { modelListSays } from '../lib/provider-card-says'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
 import ProviderPartHead from './ProviderPartHead.vue'
 
@@ -13,30 +13,19 @@ const props = defineProps<{
   provider: Provider
   name: string
   lists: ModelLists
-  signIn: CapabilityStatus
-  reprovision: CapabilityStatus
+  /** What the part says over its list, which the card also reads to open for a warning. */
+  listSays: ReturnType<typeof modelListSays>
   /** The card is reading the list again after a new connection. */
   modelsRefreshing: boolean
 }>()
 
-const emit = defineEmits<{
-  toggle: []
-  /** The answer to a person's add or remove, which a folded part opens for. */
-  said: [text: string | null]
-}>()
+const emit = defineEmits<{ toggle: [] }>()
+
+/** The answer to a person's add or remove, which a folded part opens for. */
+const modelSaid = defineModel<string | null>('said', { required: true })
 
 const held = computed(() => props.lists.held(props.provider))
 const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
-
-const listSays = computed(() =>
-  modelListSays({
-    held: held.value,
-    refreshing: props.modelsRefreshing,
-    name: props.name,
-    signIn: props.signIn,
-    reprovision: props.reprovision,
-  }),
-)
 
 const startsOn = computed(() => {
   const pair = theFormStartsOn(props.lists.choices(props.provider))
@@ -54,8 +43,6 @@ const startsOnWhy = computed(() =>
 const adding = ref(false)
 const addName = ref('')
 const modelBusy = ref(false)
-const modelSaid = ref<string | null>(null)
-watch(modelSaid, (text) => emit('said', text))
 
 async function addModel(): Promise<void> {
   const id = addName.value.trim()
@@ -67,10 +54,11 @@ async function addModel(): Promise<void> {
     return
   }
   modelBusy.value = true
-  modelSaid.value = await props.lists.add(props.provider, id).finally(() => {
+  const said = await props.lists.add(props.provider, id).finally(() => {
     modelBusy.value = false
   })
-  if (modelSaid.value === null) {
+  modelSaid.value = said
+  if (said === null) {
     adding.value = false
     addName.value = ''
   }
