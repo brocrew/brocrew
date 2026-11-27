@@ -649,14 +649,19 @@ const platform = platformHere()
       <div class="rail-section rail-conversations" data-wired="true" data-cy="rail-conversations">
         <p
           v-if="!looked && !listError"
-          class="rail-empty rail-loading"
+          class="rail-empty"
           role="status"
           data-cy="conversations-loading"
           :title="props.collapsed ? 'Loading conversations…' : undefined"
         >
           Loading conversations…
         </p>
-        <p v-if="listError" class="rail-empty err" data-cy="conversations-error">
+        <p
+          v-if="listError"
+          class="rail-empty err"
+          data-cy="conversations-error"
+          :title="props.collapsed ? `Could not read the conversations: ${listError}` : undefined"
+        >
           Could not read the conversations: {{ listError }}
         </p>
         <section

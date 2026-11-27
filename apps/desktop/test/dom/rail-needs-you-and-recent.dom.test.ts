@@ -368,14 +368,34 @@ it.each([
     const loading = m.all('conversations-loading')
     expect(loading).toHaveLength(1)
     // A folded rail has no room for the words, but the line still shows until the list is whole.
-    expect(loading[0]!.checkVisibility()).toBe(true)
-    expect(loading[0]!.getBoundingClientRect().height).toBeGreaterThan(0)
+    expect(shown(loading[0]!)).toBe(true)
     expect(loading[0]!.title).toBe(collapsed ? 'Loading conversations…' : '')
     finishFull()
     await expect.poll(() => m.all('conversations-loading').length).toBe(0)
     expect(brobots()).toEqual(['brobot-root'])
   },
 )
+
+const shown = (element: HTMLElement): boolean =>
+  element.checkVisibility() && element.getBoundingClientRect().height > 0
+
+it('a folded rail still shows that the conversations could not be read', async () => {
+  vi.stubGlobal('api', {
+    runtime: {
+      providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+      listConversations: () => Promise.reject(new Error('the database is locked')),
+    },
+  })
+  const m = mount(
+    SideRail,
+    { open: [], activeId: null, place: null, collapsed: true },
+    { width: 64, height: 900 },
+  )
+  await expect.poll(() => m.all('conversations-error').length, { timeout: 3_000 }).toBe(1)
+  const line = m.all('conversations-error')[0]!
+  expect(shown(line)).toBe(true)
+  expect(line.title).toBe('Could not read the conversations: the database is locked')
+})
 
 it('puts Needs you first, then one Recent list across the existing profiles', async () => {
   const m = await rail(all, {

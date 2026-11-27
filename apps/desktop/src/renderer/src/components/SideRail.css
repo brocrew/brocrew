@@ -613,21 +613,24 @@
 .rail[data-collapsed='true'] .rail-other-heading,
 .rail[data-collapsed='true'] .count:not(.badge),
 .rail[data-collapsed='true'] .rail-unread,
-.rail[data-collapsed='true'] .rail-empty:not(.rail-loading),
 .rail[data-collapsed='true'] .rail-footer .who {
   display: none;
 }
 
-/* Folded, the loading line keeps its place until the whole list is in, as an ellipsis. */
-.rail[data-collapsed='true'] .rail-loading {
+/* Folded, the loading and error lines keep their place as one mark; their words are the title. */
+.rail[data-collapsed='true'] .rail-empty {
   padding: 0;
   font-size: 0;
   text-align: center;
 }
 
-.rail[data-collapsed='true'] .rail-loading::after {
-  content: '…';
+.rail[data-collapsed='true'] .rail-empty::after {
+  content: '…' / '';
   font-size: var(--type-body);
+}
+
+.rail[data-collapsed='true'] .rail-empty.err::after {
+  content: '!' / '';
 }
 
 .rail[data-collapsed='true'] .rail-primary-action,
