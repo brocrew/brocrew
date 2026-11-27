@@ -182,6 +182,7 @@ import {
   installSessionRelease,
   type AppDocument,
 } from './window-navigation'
+import { bringBackTheWindow } from './window-comes-back'
 import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
 import { takeUpdateWorkspaces, updateSettingsOf, updateWorkspacesToReopen } from './update-settings'
@@ -833,7 +834,9 @@ function createWindow(): void {
   const releaseSessions = (): void => {
     void host?.closeSessionsForOwner(ownerId)
   }
-  installSessionRelease(window.webContents, releaseSessions)
+  installSessionRelease(window.webContents, releaseSessions, () => {
+    void host?.closeSessionsForOwner(ownerId, 'its-page-crashed')
+  })
 
   if (entry.devServerUrl !== undefined) {
     void window.loadURL(entry.devServerUrl)
@@ -1382,9 +1385,9 @@ function start(ownership: HostGateVerdict): void {
           }),
         ),
       )
-      app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) showThisStartsWindow()
-      })
+      app.on('activate', () =>
+        bringBackTheWindow(BrowserWindow.getAllWindows()[0], showThisStartsWindow),
+      )
       try {
         const watch = startStallWatch({
           work: mainThreadWork,
@@ -1779,10 +1782,8 @@ void runAsSoleInstance({
   focusExisting: () => {
     if (startFailed) return
     const [existing] = BrowserWindow.getAllWindows()
-    if (existing === undefined) {
-      showThisStartsWindow()
-      return
-    }
+    bringBackTheWindow(existing, showThisStartsWindow)
+    if (existing === undefined) return
     if (presentation.hidden) {
       console.info(`${KEPT_OUT_OF_SIGHT} a second launch asked this app to come forward`)
       return
