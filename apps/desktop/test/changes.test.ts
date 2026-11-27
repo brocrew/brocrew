@@ -10,7 +10,7 @@ import {
   tabCount,
   totals,
 } from '../src/renderer/src/lib/changes'
-import { attentionTraces, DRAWER_TABS, tracesOutsideDrawer } from '../src/renderer/src/lib/drawer'
+import { attentionTraces, DRAWER_TABS } from '../src/renderer/src/lib/drawer'
 import {
   MAX_CARRIED_CHANGE_REPORTS,
   MAX_HELD_DIFF_REPORTS,
@@ -23,6 +23,7 @@ import {
 } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
 import { runtimeEventSchema } from '@brobot2/runtime'
+import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * 096 · the Changes pane's fold — one row per file, and every blank kept distinct.
