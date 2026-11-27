@@ -6,6 +6,7 @@ import { transformWithEsbuild } from 'vite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { INDEX, bodyAfter } from './lib/main-index-source'
 import * as launchModule from '../src/main/launch-presentation'
+import { bringBackTheWindow } from '../src/main/window-comes-back'
 import {
   HIDDEN_LAUNCH_SWITCH,
   HIDDEN_TITLE,
@@ -150,6 +151,7 @@ ready()`
     runInNewContext(code, {
       deliver: (run: () => Promise<void>) => (finishStartup = run),
       BrowserWindow: WorkspaceWindow,
+      bringBackTheWindow,
       appSetupWindows: new WeakSet(),
       nativeTitleBarOptions: () => ({}),
       themes: null,

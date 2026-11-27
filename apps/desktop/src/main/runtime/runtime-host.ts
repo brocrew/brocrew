@@ -20303,8 +20303,8 @@ export class RuntimeHost implements LiveHost {
     this.registration.rememberLedgerOrdinal(session, ordinal)
   }
 
-  async closeSessionsForOwner(ownerId: string): Promise<void> {
-    await this.registration.closeSessionsForOwner(ownerId)
+  async closeSessionsForOwner(ownerId: string, ending?: 'its-page-crashed'): Promise<void> {
+    await this.registration.closeSessionsForOwner(ownerId, ending)
   }
 
   get closing(): boolean {

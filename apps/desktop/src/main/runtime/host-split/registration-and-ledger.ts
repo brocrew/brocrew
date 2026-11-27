@@ -482,7 +482,14 @@ export class RegistrationAndLedger {
    * not exist yet during the interval a window is most likely to disappear in — the user opening a
    * conversation and immediately closing the window.
    */
-  async closeSessionsForOwner(ownerId: string): Promise<void> {
+  async closeSessionsForOwner(
+    ownerId: string,
+    /**
+     * Its page process ended while its window stays: the person's ordinary open loads it again, so
+     * a running conversation it started is let go, as a claimed one is, rather than ended with it.
+     */
+    ending?: 'its-page-crashed',
+  ): Promise<void> {
     // ⛔ **The mark goes on BEFORE the snapshot, and synchronously** (265 §1, from 259 lens B finding
     // 1). This method reads `slots` ONCE and closes what it saw — which is right for the sessions it
     // can see and blind to a reopen that has not reserved one yet. Nothing here re-scans, and adding
@@ -529,7 +536,7 @@ export class RegistrationAndLedger {
         owned.push(slot)
         continue
       }
-      if (slot.bornWithoutASurface) this.host.release(slot)
+      if (slot.bornWithoutASurface || ending === 'its-page-crashed') this.host.release(slot)
       else owned.push(slot)
     }
     await Promise.all(owned.map((slot) => this.host.close(slot.id, THE_APP_ITSELF)))
