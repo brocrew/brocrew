@@ -298,15 +298,3 @@ export function scopesOmittedFrom(reading: WorkspaceReading): readonly WhatARead
 export function scopesShortIn(reading: WorkspaceReading): readonly WhatAReadingCounts[] {
   return WHAT_A_READING_COUNTS.filter((scope) => countsIn(reading)[scope].counted === 'short')
 }
-
-/**
- * ⚑ **v2.10's `complete`, DERIVED from the two above rather than carried beside them** — so a
- * reading cannot claim to be whole while naming a scope it missed.
- *
- * ⛔ **Not a field on {@link WorkspaceReading}.** A boolean the host wrote and a list the host wrote
- * are two answers to one question, free to disagree the day an arm is added; this is the one that
- * cannot.
- */
-export function aWholeReading(reading: WorkspaceReading): boolean {
-  return scopesOmittedFrom(reading).length === 0 && scopesShortIn(reading).length === 0
-}

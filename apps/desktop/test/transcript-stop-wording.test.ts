@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { whoAskedClause, type StopReading } from '../src/shared/how-work-stopped'
+import { type StopReading } from '../src/shared/how-work-stopped'
+import { whoAskedClause } from './lib/who-asked-clause'
 
 describe('395 · the interruption that looks like a provider fault', () => {
   describe('§7 · the censuses', () => {
