@@ -1,4 +1,3 @@
-import { SKILL_CATALOGUE_TABLES } from '../db/skill-catalogue-tables'
 import { PROVIDER_HOMES_DIRNAME } from '../connections/homes'
 import type { RestoreRule } from './contract'
 import { BACKUPS_DIRNAME, DATABASE_FILE, RECOVERY_DIRNAME, familyOf } from './layout'
@@ -15,12 +14,6 @@ export interface NotState {
   readonly name: string
   readonly why: string
 }
-
-export const SKILL_CATALOGUE_RECOVERY = {
-  tables: SKILL_CATALOGUE_TABLES,
-  restore: 'with-the-database',
-  why: 'Skill source versions, current pointers and agent choices restore together in SQLite; generated provider views are not backup state.',
-} as const
 
 export const APP_STATE_FILES: readonly AppStateFile[] = [
   {

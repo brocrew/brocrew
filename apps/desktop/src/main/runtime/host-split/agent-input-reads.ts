@@ -114,10 +114,6 @@ export class AgentInputReads {
           ? {
               builtInSkills: {
                 version: builtInSkills.version,
-                ...(builtInSkills.catalogueRevision === undefined
-                  ? {}
-                  : { catalogueRevision: builtInSkills.catalogueRevision }),
-                ...(builtInSkills.versions ? { versions: builtInSkills.versions } : {}),
                 listed: builtInSkills.context.skills.map((skill) => ({
                   ...skill,
                   descriptionMayBeCut: false,

@@ -14,10 +14,7 @@ import type { BuiltInSkillsContext } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import { BUILT_IN_SKILLS_FAILURE, BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
 import { verifyBuiltInSkills, type VerifiedBuiltInSkills } from './built-in-catalogue'
-import { selectedSkillView } from './selected-skill-view'
 import { retainSkillView, sweepSkillViews } from './sweep-skill-views'
-import type { SkillLaunchSelection } from './launch-selection'
-import type { InstalledSkillVersion } from '../../shared/skills-installation'
 import { builtInSkillView, installNewSkillView, type NewSkillViewStorage } from './skill-view'
 
 export interface PreparedBuiltInSkills {
@@ -25,8 +22,6 @@ export interface PreparedBuiltInSkills {
   readonly context: BuiltInSkillsContext
   readonly version: string
   readonly isCurrent: () => boolean
-  readonly catalogueRevision?: number
-  readonly versions?: readonly InstalledSkillVersion[]
 }
 
 function boundedFile(path: string, maximum: number): string {
@@ -97,23 +92,13 @@ export async function prepareBuiltInSkills(input: {
   shipped: () => VerifiedBuiltInSkills
   /** The skills a text pack gives, already held to the shipped catalogue's rules. */
   skills?: VerifiedBuiltInSkills
-  selection?: Pick<SkillLaunchSelection, 'revision' | 'skills'>
   isCurrent: () => boolean
   /** Settles only after the provider is confirmed stopped, including a slow close. */
   inUseUntil?: Promise<void>
 }): Promise<PreparedBuiltInSkills> {
   try {
     const bundle = input.skills ?? input.shipped()
-    const selected = bundle.catalogue.skills
-    const expanded = input.selection
-      ? selectedSkillView(
-          input.provider,
-          input.selection.skills,
-          bundle,
-          input.skills !== undefined,
-        )
-      : undefined
-    const view = expanded ?? builtInSkillView(input.provider, bundle, selected)
+    const view = builtInSkillView(input.provider, bundle, bundle.catalogue.skills)
     const installed = await installNewSkillView(
       viewStorage(resolve(input.providerHome)),
       view,
@@ -128,9 +113,6 @@ export async function prepareBuiltInSkills(input: {
           providerKnowledge[input.provider].skills.launchedEntry(installed.discoveryPath, item),
         ),
       },
-      ...(input.selection && expanded
-        ? { catalogueRevision: input.selection.revision, versions: expanded.versions }
-        : {}),
       version: bundle.catalogue.version,
       isCurrent: input.isCurrent,
     }

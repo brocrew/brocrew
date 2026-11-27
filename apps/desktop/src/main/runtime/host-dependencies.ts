@@ -8,7 +8,6 @@ import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
 import type { MainThreadWork } from '../stall-watch'
-import type { SkillLaunchSelection } from '../skills/launch-selection'
 import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type { SavedMethodsReading } from '../saved-methods'
 import type { TextPackUse } from '../../shared/text-pack'
@@ -101,13 +100,11 @@ export interface RuntimeHostDeps {
    * would have turned dozens of honest stubs into compile errors for nothing.
    */
   prepareProviderHome(provider: Provider, profileId: string): string | Promise<string>
-  readSelectedSkills?: (profileId: string | null) => SkillLaunchSelection
   prepareBuiltInSkills?: (input: {
     provider: Provider
     providerHome: string
     isCurrent: () => boolean
     inUseUntil?: Promise<void>
-    selection?: Pick<SkillLaunchSelection, 'revision' | 'skills'>
     /** The launch's one reading of a text pack ({@link RuntimeHostDeps.readTextPack}). */
     pack?: TextPackRead
   }) => Promise<PreparedBuiltInSkills>
