@@ -3,13 +3,6 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost, RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import type { SkillsRequest, SkillsWindow } from '../src/shared/skills-window'
 
-const source =
-  '---\r\nname: recipe-check\r\ndescription: Check a fictional recipe.\r\n---\r\n\r\n# Recipe\r\nCheck the flour.\r\n'
-const draft = {
-  name: 'recipe-check',
-  description: 'Check a fictional recipe.',
-  body: source,
-}
 function sink(person: boolean): RuntimeEventSink {
   return {
     ownerId: person ? 'webContents:fictional' : 'agent:fictional',
@@ -24,18 +17,9 @@ function host(run: SkillsWindow): RuntimeHost {
 }
 
 it.each<SkillsRequest>([
-  { operation: 'list', offset: 0 },
-  { operation: 'detail', id: 'person/recipe-check' },
-  { operation: 'choices', identityId: 'aid:recipe-reviewer' },
-  { operation: 'import' },
-  { operation: 'save', draft, revision: 0, versionId: null },
-  {
-    operation: 'select',
-    identityId: 'aid:recipe-reviewer',
-    id: 'built-in/remember',
-    revision: 0,
-    selection: 'off',
-  },
+  { operation: 'shared-list' },
+  { operation: 'profile-list', profileId: 'recipe-reviewer' },
+  { operation: 'shared-toggle', folder: 'recipe-check', enabled: false },
 ])('routes the colleague %j operation and returns the service answer', async (request) => {
   const reply = { operation: 'refused', reason: 'source-unavailable' } as const
   const run = vi.fn<SkillsWindow>().mockResolvedValue(reply)
@@ -52,7 +36,7 @@ it('refuses writes and imports during quit before calling the service', async ()
   await expect(
     executeRuntimeCommand(quitting, sink(true), {
       kind: 'skills',
-      request: { operation: 'import' },
+      request: { operation: 'shared-toggle', folder: 'recipe-check', enabled: true },
     }),
   ).rejects.toThrow()
   expect(run).not.toHaveBeenCalled()
@@ -61,13 +45,8 @@ it('refuses writes and imports during quit before calling the service', async ()
 it('strictly refuses undeclared fields and oversized editor payloads at the wire', async () => {
   const run = vi.fn<SkillsWindow>()
   for (const request of [
-    { operation: 'choices', identityId: 'aid:recipe-reviewer', notDeclared: true },
-    {
-      operation: 'save',
-      draft: { ...draft, body: 'x'.repeat(65537) },
-      revision: 0,
-      versionId: null,
-    },
+    { operation: 'shared-list', notDeclared: true },
+    { operation: 'shared-toggle', folder: 'x'.repeat(257), enabled: true },
   ])
     await expect(
       executeRuntimeCommand(host(run), sink(true), { kind: 'skills', request }),

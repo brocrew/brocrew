@@ -148,7 +148,6 @@
   "exports|apps/desktop/src/shared/schedule-receipts.ts|lineageKey",
   "exports|apps/desktop/src/shared/schedule-receipts.ts|scopeKey",
   "exports|apps/desktop/src/shared/schedule-receipts.ts|showNominalTime",
-  "exports|apps/desktop/src/shared/skills-window.ts|SkillEditor",
   "exports|apps/desktop/src/shared/tasks.ts|tasks.A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON",
   "exports|apps/desktop/src/shared/tasks.ts|tasks.aWaitOnOf",
   "exports|apps/desktop/src/shared/tasks.ts|tasks.theDriveOf",
