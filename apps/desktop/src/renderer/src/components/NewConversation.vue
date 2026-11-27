@@ -819,7 +819,6 @@ watch(
               :text-cy="props.team ? 'start-as-agent-error' : 'command-error'"
             />
             <SignInPanel
-              :provider="props.defaultProvider"
               :display-name="providerName(props.defaultProvider)"
               :state="signInHere.auth"
               :sign-in="signInCapability"
