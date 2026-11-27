@@ -13,7 +13,7 @@ const holds = readFileSync(
   .trim()
   .split(/\r?\n/)
 
-it('retires only newly landed disposable tips and preserves held or changed heads', () => {
+it('retires branches whose work newly landed, squashed or not, and preserves held, kept or changed heads', () => {
   const root = mkdtempSync(join(tmpdir(), 'landed-gates-'))
   const env = {
     ...process.env,
@@ -44,6 +44,8 @@ it('retires only newly landed disposable tips and preserves held or changed head
     const before = commit('before')
     const after = commit('after')
     const unlanded = commit('unlanded')
+    // The same change as `after`, made on its own commit: what a squash landing leaves behind.
+    const squashed = git(source, 'commit-tree', `${after}^{tree}`, '-p', before, '-m', 'squashed')
     git(root, 'init', '--bare', '--initial-branch=main', origin)
     git(source, 'remote', 'add', 'origin', origin)
     const tips = new Map([
@@ -55,6 +57,8 @@ it('retires only newly landed disposable tips and preserves held or changed head
       ['gate/prepare-absent', after],
       ['source/live', after],
       ['release/shipped', after],
+      ['recover/pin', after],
+      ['carry/squashed', squashed],
       ...holds.map((branch): [string, string] => [branch, after]),
     ])
     git(
@@ -75,6 +79,7 @@ it('retires only newly landed disposable tips and preserves held or changed head
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     expect(output).toContain(`Retired gate/prepare-new ${after}`)
+    expect(output).toContain(`Retired carry/squashed ${squashed}`)
     expect(output).toContain(`Moved, kept gate/prepare-moved ${unlanded}`)
     expect(output).toContain('Already absent gate/prepare-absent')
     const remaining = new Map(
@@ -86,6 +91,7 @@ it('retires only newly landed disposable tips and preserves held or changed head
         }),
     )
     tips.delete('gate/prepare-new')
+    tips.delete('carry/squashed')
     tips.delete('gate/prepare-absent')
     tips.set('gate/prepare-moved', unlanded)
     expect(remaining).toEqual(tips)

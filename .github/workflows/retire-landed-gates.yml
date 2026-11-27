@@ -19,8 +19,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
-      - name: Read current disposable gate heads
-        run: git fetch --no-tags origin '+refs/heads/gate/prepare-*:refs/remotes/origin/gate/prepare-*'
+      - name: Read current branch heads
+        run: git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Retire newly landed heads
         env:
           BEFORE: ${{ github.event.before }}

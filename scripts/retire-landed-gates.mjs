@@ -11,15 +11,18 @@ const held = new Set(
     .trim()
     .split(/\r?\n/),
 )
+/** Long-lived kinds this workflow never retires, whatever main holds. */
+const KEPT_KINDS = /^(HEAD$|main$|release\/|source\/|recover\/)/
 const heads = git(
   'for-each-ref',
   '--format=%(objectname) %(refname:strip=3)',
-  'refs/remotes/origin/gate/prepare-*',
+  'refs/remotes/origin',
 )
-const contains = (tip, commit) => {
+/** A branch's work is in `commit` when merging it there changes nothing: landed as is or squashed. */
+const holds = (commit, tip) => {
   try {
-    git('merge-base', '--is-ancestor', tip, commit)
-    return true
+    const tree = git('merge-tree', '--write-tree', '--allow-unrelated-histories', commit, tip)
+    return tree === git('rev-parse', `${commit}^{tree}`)
   } catch (error) {
     if (error.status === 1) return false
     throw error
@@ -29,7 +32,8 @@ const contains = (tip, commit) => {
 console.log(`Landing range ${before}..${after}`)
 for (const line of heads.split('\n').filter(Boolean)) {
   const [tip, branch] = line.split(' ')
-  if (held.has(branch) || !contains(tip, after) || contains(tip, before)) continue
+  if (KEPT_KINDS.test(branch) || held.has(branch)) continue
+  if (!holds(after, tip) || holds(before, tip)) continue
   const ref = `refs/heads/${branch}`
   try {
     git('push', '--porcelain', `--force-with-lease=${ref}:${tip}`, 'origin', `:${ref}`)
