@@ -3,10 +3,11 @@ import type { PersistedEventInfo } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { mailboxOf, stillHeld } from '../src/shared/mailbox'
+import { mailboxOf } from '../src/shared/mailbox'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { stillHeld } from './lib/mailbox-held'
 import { callOn } from './helpers/call-tool'
 
 /**
