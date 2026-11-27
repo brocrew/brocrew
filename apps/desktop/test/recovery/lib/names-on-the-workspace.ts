@@ -36,17 +36,31 @@ export interface NamesOnTheWorkspace {
   readonly unread: readonly string[]
 }
 
-/** The names the TypeScript under `root` puts at the top of a workspace folder. */
-export function namesOnTheWorkspace(root: string): NamesOnTheWorkspace {
+/** The TypeScript under `root`, by path, with its white space folded. */
+function sourcesUnder(root: string): Map<string, string> {
   const sources = new Map<string, string>()
   for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
     if (!path.endsWith('.ts') || path.endsWith('.d.ts')) continue
     const text = readFileSync(join(root, path), 'utf8').replace(/\s+/g, ' ')
     sources.set(path.replaceAll('\\', '/'), text)
   }
+  return sources
+}
+
+/**
+ * The names the TypeScript under `root` puts at the top of a workspace folder. A constant it
+ * imports may be declared under `root` or under one of `constantsFrom`.
+ */
+export function namesOnTheWorkspace(
+  root: string,
+  constantsFrom: readonly string[] = [],
+): NamesOnTheWorkspace {
+  const sources = sourcesUnder(root)
 
   const constants = new Map<string, Set<string>>()
-  for (const text of sources.values()) {
+  for (const text of [sources, ...constantsFrom.map(sourcesUnder)].flatMap((each) => [
+    ...each.values(),
+  ])) {
     for (const [, name, value] of text.matchAll(NAMED_CONSTANT)) {
       constants.set(name!, (constants.get(name!) ?? new Set()).add(value!))
     }
