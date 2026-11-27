@@ -30,8 +30,6 @@ import {
   WHO_STOPPED_IT,
   howWorkStopped,
   stoppedBy,
-  whoAskedClause,
-  type WhereAStopIsObserved,
 } from '../src/shared/how-work-stopped'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
@@ -42,8 +40,12 @@ import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/s
 import { askedToStopSays } from '../src/renderer/src/lib/stop-unanswered'
 import { agentName, type AgentIdentity } from '../src/shared/runtime-ipc'
 import { RecordingSink } from './lib/host-fixture'
+import { whoAskedClause } from './lib/who-asked-clause'
+
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+
+type WhereAStopIsObserved = (typeof WHERE_A_STOP_IS_OBSERVED)[number]
 
 /**
  * 🔴 **395 · the interruption that looks like a provider fault** — Slice 4 S5, HO-007's last build
