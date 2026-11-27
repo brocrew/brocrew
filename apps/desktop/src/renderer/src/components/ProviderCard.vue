@@ -12,24 +12,18 @@ import type {
   ProviderUsageReading,
   ProviderVersion,
 } from '../../../shared/runtime-ipc'
-import {
-  A_STANDING_IN_A_WORD,
-  A_STANDING_WARNS,
-  DEFAULT_PROFILE_ID,
-} from '../../../shared/runtime-ipc'
+import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
 import type { ProviderCondition } from '../../../shared/provider-limit'
 import type { LimitsDisplayState } from '../lib/limits-display'
 import { localFormat } from '../../../shared/local-time'
-import { theListedRow } from '../../../shared/model-choice'
-import { fullTime } from '../lib/clock'
-import { modelField } from '../lib/model-field'
-import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
+import { modelListSays, resourcesSays } from '../lib/provider-card-says'
+import type { ModelLists } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
-import { keyCantBeRead as theKeyCantBeRead, unreadableKeySays } from '../lib/saved-key'
 import { useKeyAsked } from '../composables/useKeyAsked'
+import { useProviderKey } from '../composables/useProviderKey'
 import { isReady } from '../lib/provider-setup-steps'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
@@ -40,6 +34,12 @@ import { useProviderCardUsage } from '../composables/useProviderCardUsage'
 import ProviderInstall from './ProviderInstall.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
+import ProviderKeyPart from './ProviderKeyPart.vue'
+import ProviderModelsPart from './ProviderModelsPart.vue'
+import ProviderPartHead from './ProviderPartHead.vue'
+import ProviderResourcesPart from './ProviderResourcesPart.vue'
+import ProviderUsagePart from './ProviderUsagePart.vue'
+import ProviderVersionPart from './ProviderVersionPart.vue'
 
 /**
  * ⚑ One provider, for BroBot's own profile — the one a new conversation runs on: whether it is
@@ -306,172 +306,29 @@ const configured = computed(
 
 /* ------------------------------------------------------------------ API key */
 
-const keyStatus = access.keyStatus
-/** A key is saved and this computer can't read it; one not yet read is not that. */
-const keyCantBeRead = computed(() => theKeyCantBeRead(keyStatus.value))
-const keyDraft = ref('')
-const keyBusy = ref(false)
-const keySaid = ref<{ text: string; tone: 'note' | 'warn' } | null>(null)
-const keyEditing = ref(false)
-
-watch(
-  access.keyError,
-  (error) => {
-    if (error !== null) keySaid.value = { text: error, tone: 'warn' }
-  },
-  { immediate: true },
+const apiKey = useProviderKey(
+  access,
+  client,
+  () => props.provider,
+  () => name.value,
+  () => props.capabilities,
 )
-async function readKey(): Promise<void> {
-  await access.readKey()
-  if (access.keyError.value !== null) keySaid.value = { text: access.keyError.value, tone: 'warn' }
-}
-
-/**
- * 🔒 **The key leaves the field as it is sent** — the field is cleared before the call, and nothing
- * else keeps it. ⚑ A refusal says why in the host's words; the person pastes it again.
- * ⚑ No check here: a saved key is a login notice, which asks again (`loginMoved`).
- */
-async function saveKey(): Promise<void> {
-  if (keyBusy.value) return
-  const key = keyDraft.value.trim()
-  keyDraft.value = ''
-  if (key === '') return
-  keyBusy.value = true
-  keySaid.value = null
-  try {
-    const changed = await client.setApiKey({ provider: props.provider, key })
-    keyStatus.value = changed
-    if (changed.refused !== undefined) {
-      keySaid.value = { text: `The key wasn’t saved. ${changed.refused}`, tone: 'warn' }
-    } else {
-      keyEditing.value = false
-      keySaid.value = {
-        text: changed.notice ?? `Key saved. ${name.value}’s new conversations start on it.`,
-        tone: 'note',
-      }
-    }
-  } catch (error) {
-    keySaid.value = { text: readableError(error), tone: 'warn' }
-  } finally {
-    keyBusy.value = false
-  }
-}
-
-async function removeKey(): Promise<void> {
-  if (keyBusy.value) return
-  keyBusy.value = true
-  keySaid.value = null
-  try {
-    const changed = await client.removeApiKey({ provider: props.provider })
-    keyStatus.value = changed
-    keySaid.value = {
-      text:
-        changed.notice ??
-        (loginBehindTheKey.value
-          ? `Key removed. ${name.value}’s new conversations start on its sign-in again.`
-          : 'Key removed.'),
-      tone: 'note',
-    }
-  } catch (error) {
-    keySaid.value = { text: readableError(error), tone: 'warn' }
-  } finally {
-    keyBusy.value = false
-  }
-}
-
-/**
- * Only a confirmed sign-in can be offered as what runs after removing the saved key.
- */
-const loginBehindTheKey = computed(() => {
-  const state = auth.value
-  return (
-    state?.state === 'usable' && (state.login === 'account' || state.loginBehindTheKey === true)
-  )
-})
-
-/** The provider's own short line about this sign-in, when it has one. */
-const authHint = computed(() => (auth.value?.state === 'usable' ? (auth.value.hint ?? '') : ''))
-
-const keyInUseSays = computed(() => {
-  const status = keyStatus.value
-  if (status === null) return ''
-  if (status.unreadableReason === undefined && status.inUse) {
-    return loginBehindTheKey.value
-      ? `It outranks the sign-in: ${name.value}’s new conversations start on the key.`
-      : `${name.value}’s conversations start on this key.`
-  }
-  return unreadableKeySays(status, name.value, loginBehindTheKey.value)
-})
-
-/** What pressing the check sends, said under it before it is pressed. */
-const checkSpends = computed(() =>
-  keyStatus.value?.aCheckSpendsAToken === true
-    ? `Checking sends ${name.value} “Hi”, which costs a tiny amount.`
-    : `Checking only asks ${name.value} for its model list, which costs nothing.`,
-)
-
-/**
- * What a start sends when the provider renews an expired login with a short message. Said only
- * while no key is saved, since a saved key is what a start runs on then.
- */
-const renewalSends = computed(() =>
-  props.capabilities?.[props.provider]?.loginRenewalMessage?.state === 'available' &&
-  keyStatus.value !== null &&
-  !keyStatus.value.set
-    ? `When this login has expired, starting a conversation renews it by sending ${name.value} “ok”, with the instruction “Reply with: ok”.`
-    : null,
-)
-
-/** ⚑ One real request to the provider — a few seconds, so the button says it is checking. */
-const keyChecking = ref(false)
-async function checkKey(): Promise<void> {
-  if (keyBusy.value) return
-  keyBusy.value = true
-  keyChecking.value = true
-  keySaid.value = null
-  try {
-    const said = await client.checkApiKey({ provider: props.provider })
-    keySaid.value = said.ok
-      ? {
-          text:
-            said.answeredARequest === true
-              ? `The key works, and its account can pay: ${name.value} answered a one-token request on it.`
-              : `The key works: ${name.value} answered.`,
-          tone: 'note',
-        }
-      : { text: said.reason, tone: 'warn' }
-  } catch (error) {
-    keySaid.value = { text: readableError(error), tone: 'warn' }
-  } finally {
-    keyBusy.value = false
-    keyChecking.value = false
-    await readKey()
-  }
-}
-
-/**
- * The saved key's account can't pay, said where the key is, with the ways out: credit for that
- * account, another key, or the login, where removing the key leaves one this provider runs on.
- * `null` while nothing has been refused.
- */
-const keyRefusedSays = computed<string | null>(() => {
-  const refused = keyStatus.value?.set === true ? keyStatus.value.refusedForBilling : undefined
-  if (refused === undefined) return null
-  const login =
-    refused.aLoginRunsWithoutIt && loginBehindTheKey.value
-      ? ', or remove it to run on the sign-in'
-      : ''
-  return (
-    `A request on this key was refused at ${fullTime(refused.at)}: the account the key belongs ` +
-    `to can’t pay for it. Add credit to that account, or replace the key${login}. This clears once ` +
-    `a turn or a check on the key works.`
-  )
-})
-
-function cancelKeyEdit(): void {
-  keyDraft.value = ''
-  keyEditing.value = false
-}
+const {
+  authHint,
+  checkKey,
+  checkSpends,
+  keyBusy,
+  keyCantBeRead,
+  keyDraft,
+  keyInUseSays,
+  keyRefusedSays,
+  keySaid,
+  keyStatus,
+  loginBehindTheKey,
+  readKey,
+  renewalSends,
+  saveKey,
+} = apiKey
 
 /* ------------------------------------------------------------------ models */
 
@@ -503,116 +360,27 @@ onBeforeUnmount(() => {
   modelRefresh?.abort()
 })
 
-const held = computed(() => lists.value.held(props.provider))
-const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
-
-const listSays = computed(() => {
-  const now = held.value
-  if (now?.state === 'answered' && (modelsRefreshing.value || now.refreshing)) {
-    return { message: 'Updating models…', tone: 'note' as const, remedy: null }
-  }
-  if (now === null || now.state === 'asking') {
-    return { message: `Reading ${name.value}’s models…`, tone: 'note' as const, remedy: null }
-  }
-  const catalogue =
-    now.state === 'unread'
-      ? { ok: false as const, reason: 'refused' as const, detail: now.why }
-      : now.list.notAsked
-  if (catalogue === null) return null
-  return modelField({
-    catalogue,
-    profileExists: true,
-    provider: name.value,
+/** What the Models part says, read here too so a folded part opens for a warning. */
+const modelsHeld = computed(() => lists.value.held(props.provider))
+const listSays = computed(() =>
+  modelListSays({
+    held: modelsHeld.value,
+    refreshing: modelsRefreshing.value,
+    name: name.value,
     signIn: signIn.value,
     reprovision: reprovision.value,
-  })
-})
-
-const startsOn = computed(() => {
-  const pair = theFormStartsOn(lists.value.choices(props.provider))
-  if (pair === null) return `${name.value}’s own default`
-  const model = inTheListsSpelling(list.value, pair.model)
-  return pair.effort === null ? model : `${model} · ${pair.effort}`
-})
-/** Read-only: change the last-picked pair on the new-conversation form, not app-wide. */
-const startsOnWhy = computed(() =>
-  list.value?.lastPicked != null
-    ? 'the last one you picked. Pick another on the new-conversation form to change it.'
-    : 'until you pick another on the new-conversation form.',
+  }),
 )
-
-const adding = ref(false)
-const addName = ref('')
-const modelBusy = ref(false)
 const modelSaid = ref<string | null>(null)
-
-async function addModel(): Promise<void> {
-  const id = addName.value.trim()
-  if (id === '' || modelBusy.value) return
-  // A new operation's answer is news even when its words repeat the last one's.
-  modelSaid.value = null
-  if (list.value !== null && theListedRow(list.value.models, id) !== undefined) {
-    modelSaid.value = `“${id}” is already in ${name.value}’s list.`
-    return
-  }
-  modelBusy.value = true
-  modelSaid.value = await lists.value.add(props.provider, id).finally(() => {
-    modelBusy.value = false
-  })
-  if (modelSaid.value === null) {
-    adding.value = false
-    addName.value = ''
-  }
-}
-
-async function removeModel(id: string): Promise<void> {
-  if (modelBusy.value) return
-  modelSaid.value = null
-  modelBusy.value = true
-  modelSaid.value = await lists.value.remove(props.provider, id).finally(() => {
-    modelBusy.value = false
-  })
-}
-
-function readModelsAgain(): void {
-  void lists.value.read(props.provider)
-}
 
 /* ------------------------------------------------------------------ usage */
 
 const { usage, atItsLimit, readingLines } = useProviderCardUsage(props, name)
 
-/** ⚑ Bytes as a person reads them: MB under a gigabyte, else GB to a tenth. */
-function memoryWords(bytes: number): string {
-  const mb = bytes / (1024 * 1024)
-  return mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`
-}
-
-/** ⚑ *"2 agents running · 1.2 GB memory · 34% CPU"* — one line, or why it can't be said. */
-const resourcesSays = computed<{ text: string; tone: 'note' | 'warn' }>(() => {
-  const now = props.resources
-  if (now === null) {
-    if (props.resourcesPaused) return { text: 'Shown while BroCrew is in front.', tone: 'note' }
-    return props.resourcesError === null
-      ? { text: 'Reading…', tone: 'note' }
-      : { text: props.resourcesError, tone: 'warn' }
-  }
-  if (props.resourcesError !== null) {
-    return { text: `Couldn’t measure just now: ${props.resourcesError}`, tone: 'warn' }
-  }
-  if (now.running === 0) return { text: 'No agents running.', tone: 'note' }
-  const count = `${now.running} ${now.running === 1 ? 'agent' : 'agents'} running`
-  if (now.rssBytes === null) return { text: `${count}. ${now.reason}`, tone: 'note' }
-  return {
-    text: `${count} · ${memoryWords(now.rssBytes)} memory · ${Math.round(now.cpuPercent)}% CPU`,
-    tone: 'note',
-  }
+const resourcesWarn = computed(() => {
+  const said = resourcesSays(props.resources, props.resourcesPaused, props.resourcesError)
+  return said.tone === 'warn' ? said.text : null
 })
-const resourcesTitle = computed(() =>
-  props.resources === null
-    ? undefined
-    : `Measured ${fullTime(props.resources.at)}. 100% CPU is one full core.`,
-)
 
 /* ------------------------------------------------------------------ setup */
 
@@ -724,7 +492,7 @@ async function checkSetup(): Promise<void> {
     setupChecking.value = false
   }
 }
-const keyPart = ref<HTMLElement | null>(null)
+const keyPart = ref<InstanceType<typeof ProviderKeyPart> | null>(null)
 
 /** The key lives on this card: close setup and put focus in its part. */
 function toTheKeyField(): void {
@@ -732,8 +500,9 @@ function toTheKeyField(): void {
   // After the dialog layer has given focus back to what opened it.
   void nextTick(() =>
     setTimeout(() => {
-      keyPart.value?.scrollIntoView({ block: 'center' })
-      keyPart.value?.querySelector<HTMLElement>('.part-body :is(input, button)')?.focus()
+      const part = keyPart.value?.$el as HTMLElement | undefined
+      part?.scrollIntoView({ block: 'center' })
+      part?.querySelector<HTMLElement>('.part-body :is(input, button)')?.focus()
     }, 0),
   )
 }
@@ -805,7 +574,7 @@ const whatEachPartSays = computed<Record<ProviderPart, string | null>>(() => {
             ? version.reason
             : null,
     usage: usage.value.tone === 'warn' ? usage.value.text : null,
-    resources: resourcesSays.value.tone === 'warn' ? resourcesSays.value.text : null,
+    resources: resourcesWarn.value,
     models: modelSaid.value ?? (listSays.value?.tone === 'warn' ? listSays.value.message : null),
   }
 })
@@ -883,7 +652,9 @@ defineExpose({ beginSetup })
         :auth="auth"
         :key-status="keyStatus"
         :login-moved="props.loginMoved"
-        :models-known="!programMissing && list !== null && list.notAsked === null"
+        :models-known="
+          !programMissing && modelsHeld?.state === 'answered' && modelsHeld.list.notAsked === null
+        "
       />
     </div>
 
@@ -1001,23 +772,13 @@ defineExpose({ beginSetup })
       data-cy="provider-status"
       :data-open="isOpen('login')"
     >
-      <h3>
-        <button
-          type="button"
-          class="fold"
-          :aria-expanded="isOpen('login')"
-          :aria-controls="`${partIds}-login`"
-          @click="emit('toggle', 'login')"
-        >
-          <svg class="icon section-icon" aria-hidden="true"><use href="#i-user" /></svg>Login<svg
-            class="icon chevron"
-            :class="{ folded: !isOpen('login') }"
-            aria-hidden="true"
-          >
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-      </h3>
+      <ProviderPartHead
+        icon="#i-user"
+        title="Login"
+        :open="isOpen('login')"
+        :controls="`${partIds}-login`"
+        @toggle="emit('toggle', 'login')"
+      />
       <div v-show="isOpen('login')" :id="`${partIds}-login`" class="part-body">
         <template v-if="auth?.state === 'usable'">
           <p v-if="loginSays !== null" class="line" data-cy="provider-account">{{ loginSays }}</p>
@@ -1133,481 +894,63 @@ defineExpose({ beginSetup })
       </div>
     </section>
 
-    <section
+    <ProviderKeyPart
       v-if="!programMissing && !settingUp"
       ref="keyPart"
-      class="part"
-      data-cy="provider-key"
-      :data-open="isOpen('key')"
-    >
-      <h3>
-        <button
-          type="button"
-          class="fold"
-          :aria-expanded="isOpen('key')"
-          :aria-controls="`${partIds}-key`"
-          @click="emit('toggle', 'key')"
-        >
-          <svg class="icon section-icon" aria-hidden="true"><use href="#i-lock" /></svg>API key<svg
-            class="icon chevron"
-            :class="{ folded: !isOpen('key') }"
-            aria-hidden="true"
-          >
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-      </h3>
-      <div v-show="isOpen('key')" :id="`${partIds}-key`" class="part-body">
-        <p v-if="keyStatus === null" class="line quiet">Reading…</p>
-        <template v-else-if="keyStatus.set && !keyEditing">
-          <p class="line" data-cy="provider-key-set">
-            A key is set{{
-              keyStatus.setAt === null ? '' : `, since ${fullTime(keyStatus.setAt)}`
-            }}.
-          </p>
-          <p class="line" :class="{ warn: !keyStatus.inUse }" data-cy="provider-key-in-use">
-            {{ keyInUseSays }}
-          </p>
-          <div
-            class="key-remedy"
-            :class="{ 'bb-notice bb-notice--waiting': keyRefusedSays !== null }"
-          >
-            <p v-if="keyRefusedSays !== null" class="line warn" data-cy="provider-key-refused">
-              {{ keyRefusedSays }}
-            </p>
-            <div class="actions">
-              <button
-                type="button"
-                data-cy="provider-key-check"
-                :disabled="keyBusy"
-                @click="checkKey"
-              >
-                {{ keyChecking ? 'Checking…' : 'Check it works' }}
-              </button>
-              <button
-                type="button"
-                data-cy="provider-key-replace"
-                :disabled="keyBusy"
-                @click="keyEditing = true"
-              >
-                Replace
-              </button>
-              <button
-                type="button"
-                class="danger"
-                data-cy="provider-key-remove"
-                :disabled="keyBusy"
-                @click="removeKey"
-              >
-                Remove
-              </button>
-            </div>
-            <p class="line quiet" data-cy="provider-key-check-sends">{{ checkSpends }}</p>
-          </div>
-        </template>
-        <template v-else>
-          <p v-if="!keyEditing" class="line quiet" data-cy="provider-key-none">
-            No API key saved. A saved key overrides sign-in.
-          </p>
-          <form class="key-form" @submit.prevent="saveKey">
-            <input
-              v-model="keyDraft"
-              type="password"
-              autocomplete="new-password"
-              :disabled="keyBusy"
-              spellcheck="false"
-              data-cy="provider-key-input"
-              :aria-label="`${name} API key`"
-              :placeholder="`Paste your ${name} API key`"
-            />
-            <button type="submit" :disabled="keyBusy || keyDraft.trim() === ''">
-              {{ keyBusy ? 'Saving…' : 'Save key' }}
-            </button>
-            <button v-if="keyEditing" type="button" @click="cancelKeyEdit">Cancel</button>
-          </form>
-        </template>
-        <p
-          v-if="keySaid"
-          class="line"
-          :class="{ warn: keySaid.tone === 'warn' }"
-          data-cy="provider-key-said"
-          role="status"
-        >
-          {{ keySaid.text }}
-        </p>
-      </div>
-    </section>
+      :open="isOpen('key')"
+      :body-id="`${partIds}-key`"
+      :name="name"
+      :api-key="apiKey"
+      @toggle="emit('toggle', 'key')"
+    />
 
-    <section
+    <ProviderVersionPart
       v-if="!programMissing"
-      class="part"
-      data-cy="provider-version"
-      :data-open="isOpen('version')"
-    >
-      <div class="program-heading">
-        <h3>
-          <button
-            type="button"
-            class="fold"
-            :aria-expanded="isOpen('version')"
-            :aria-controls="`${partIds}-version`"
-            @click="emit('toggle', 'version')"
-          >
-            <svg class="icon section-icon" aria-hidden="true"><use href="#i-folder" /></svg
-            >Version<svg
-              class="icon chevron"
-              :class="{ folded: !isOpen('version') }"
-              aria-hidden="true"
-            >
-              <use href="#i-chevron" />
-            </svg>
-          </button>
-        </h3>
-        <span
-          v-if="
-            props.version?.program && (props.version.program.standing !== 'tested' || configured)
-          "
-          class="bb-chip bb-chip--pill"
-          :class="
-            A_STANDING_WARNS[props.version.program.standing]
-              ? 'bb-chip--waiting'
-              : 'bb-chip--success'
-          "
-        >
-          {{ A_STANDING_IN_A_WORD[props.version.program.standing] }}
-        </span>
-      </div>
-      <div v-show="isOpen('version')" :id="`${partIds}-version`" class="part-body">
-        <p v-if="props.version === null" class="line quiet">Reading…</p>
-        <template v-else-if="props.version.program">
-          <dl
-            v-if="props.version.program.version || props.version.program.from"
-            class="program-facts"
-          >
-            <div v-if="props.version.program.version">
-              <dt>Version</dt>
-              <dd>{{ props.version.program.version }}</dd>
-            </div>
-            <div v-if="props.version.program.from">
-              <dt>From</dt>
-              <dd>
-                {{
-                  {
-                    given: 'Given to this launch',
-                    'development-checkout': 'Development checkout',
-                    'native-installer':
-                      props.version.program.installerLabel ?? props.version.program.from,
-                    homebrew: 'Homebrew',
-                    winget: 'WinGet',
-                    npm: 'npm',
-                    path: 'PATH',
-                    carried: 'Comes with BroCrew',
-                  }[props.version.program.from]
-                }}
-              </dd>
-            </div>
-          </dl>
-          <details v-if="props.version.program.path" class="program-location">
-            <summary :title="props.version.program.path">
-              Location <code>{{ props.version.program.path }}</code>
-            </summary>
-            <div class="program-full-path">
-              <span>Full path</span>
-              <code>{{ props.version.program.path }}</code>
-            </div>
-          </details>
-          <p v-if="props.version.program.tested" class="line quiet program-range">
-            Tested with {{ props.version.program.tested.oldest }}–{{
-              props.version.program.tested.newest
-            }}
-          </p>
-          <div
-            class="bb-notice program-next"
-            :class="{ 'bb-notice--waiting': A_STANDING_WARNS[props.version.program.standing] }"
-          >
-            <p
-              class="line"
-              :class="{ warn: A_STANDING_WARNS[props.version.program.standing] }"
-              data-cy="provider-version-said"
-              :data-standing="props.version.program.standing"
-            >
-              {{ props.version.program.said }}
-            </p>
-            <!-- An update a person made, seen to land: said until the next one. -->
-            <p
-              v-if="props.version.program.updatedFrom !== null && props.version.program.version"
-              class="line"
-              data-cy="provider-version-updated"
-              role="status"
-            >
-              Updated to {{ props.version.program.version }}, from
-              {{ props.version.program.updatedFrom }}.
-            </p>
-            <a
-              v-if="props.version.program.help"
-              class="bb-button"
-              :class="{ 'bb-button--primary': props.version.program.standing === 'missing' }"
-              :href="props.version.program.help.url"
-              target="_blank"
-              rel="noopener"
-              data-cy="provider-version-help"
-            >
-              {{ props.version.program.help.label }}
-            </a>
-          </div>
-          <!-- The other copies on this computer, which a launch does not run: why updating one of
-             them can change nothing here. -->
-          <details v-if="props.version.program.others.length > 0" data-cy="provider-version-others">
-            <summary>
-              {{ props.version.program.others.length }} other
-              {{ props.version.program.others.length === 1 ? 'copy' : 'copies' }} found
-            </summary>
-            <ul class="others">
-              <li
-                v-for="copy in props.version.program.others"
-                :key="copy.path"
-                class="line quiet"
-                data-cy="provider-version-other"
-              >
-                {{ copy.said }}
-              </li>
-            </ul>
-          </details>
-        </template>
-        <p
-          v-else-if="props.version.version === null"
-          class="line warn"
-          data-cy="provider-version-said"
-        >
-          {{ props.version.reason }}
-        </p>
-      </div>
-    </section>
+      :open="isOpen('version')"
+      :body-id="`${partIds}-version`"
+      :version="props.version"
+      :configured="configured"
+      @toggle="emit('toggle', 'version')"
+    />
 
-    <section
+    <ProviderUsagePart
       v-if="!programMissing"
-      class="part"
-      data-cy="provider-usage"
-      :data-open="isOpen('usage')"
-    >
-      <h3>
-        <button
-          type="button"
-          class="fold"
-          :aria-expanded="isOpen('usage')"
-          :aria-controls="`${partIds}-usage`"
-          @click="emit('toggle', 'usage')"
-        >
-          <svg class="icon section-icon" aria-hidden="true"><use href="#i-activity" /></svg
-          >Usage<svg class="icon chevron" :class="{ folded: !isOpen('usage') }" aria-hidden="true">
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-      </h3>
-      <div v-show="isOpen('usage')" :id="`${partIds}-usage`" class="part-body">
-        <!-- The warnings' own read: said only when it adds something to the readings below. -->
-        <p
-          v-if="props.limitsRead !== null || props.limit !== null || !readingLines?.length"
-          class="line"
-          :class="{ warn: usage.tone === 'warn' }"
-          :title="usage.title ?? undefined"
-          data-cy="provider-usage-says"
-        >
-          {{ usage.text }}
-        </p>
-        <p v-if="readingLines === null" class="line quiet">Reading…</p>
-        <p
-          v-else-if="readingLines.length === 0"
-          class="line quiet usage-empty"
-          data-cy="provider-usage-none"
-        >
-          Usage is unknown. No reading yet from {{ name }}.
-        </p>
-        <div v-else class="usage-windows">
-          <div v-for="(line, index) in readingLines" :key="line.key" class="usage-window">
-            <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
-            <p class="line" :title="line.title" data-cy="provider-usage-reading">
-              {{ line.text }}
-              <span v-if="line.status" class="quiet" data-cy="provider-usage-unconfirmed">
-                {{ line.status }}
-              </span>
-            </p>
-            <meter
-              v-if="props.readings?.[index]?.usedPercent != null"
-              min="0"
-              max="100"
-              :value="props.readings[index]!.usedPercent!"
-              :aria-label="line.status ? `${line.text} ${line.status}` : line.text"
-              :class="{
-                historical:
-                  props.readings[index]!.unconfirmed === true ||
-                  (props.readings[index]!.resetsAt !== null &&
-                    props.readings[index]!.resetsAt! <= props.clock),
-                ahead: line.time?.ahead,
-              }"
-            />
-            <span v-else class="empty-meter" aria-hidden="true"></span>
-            <template v-if="line.time">
-              <meter
-                class="time-meter"
-                min="0"
-                max="1"
-                :value="line.time.fraction"
-                :aria-label="
-                  line.status
-                    ? `Time gone in this window · ${line.status}`
-                    : 'Time gone in this window'
-                "
-                :aria-valuetext="line.time.words"
-                data-cy="provider-usage-time"
-              />
-              <p class="time-label" data-cy="provider-usage-time-words">{{ line.time.words }}</p>
-              <p
-                v-if="line.time.ahead"
-                class="pace-warning"
-                :title="line.paceTitle"
-                data-cy="provider-usage-ahead"
-              >
-                Usage ahead of time
-              </p>
-            </template>
-          </div>
-        </div>
-      </div>
-    </section>
+      :open="isOpen('usage')"
+      :body-id="`${partIds}-usage`"
+      :name="name"
+      :limit="props.limit"
+      :limits-read="props.limitsRead"
+      :readings="props.readings"
+      :clock="props.clock"
+      :usage="usage"
+      :reading-lines="readingLines"
+      @toggle="emit('toggle', 'usage')"
+    />
 
     <!-- Show this provider's running-agent count, memory and CPU on one line. -->
-    <section
+    <ProviderResourcesPart
       v-if="!programMissing"
-      class="part"
-      data-cy="provider-resources"
-      :data-open="isOpen('resources')"
-    >
-      <h3>
-        <button
-          type="button"
-          class="fold"
-          :aria-expanded="isOpen('resources')"
-          :aria-controls="`${partIds}-resources`"
-          @click="emit('toggle', 'resources')"
-        >
-          <svg class="icon section-icon" aria-hidden="true"><use href="#i-spark" /></svg>Running
-          now<svg class="icon chevron" :class="{ folded: !isOpen('resources') }" aria-hidden="true">
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-      </h3>
-      <div v-show="isOpen('resources')" :id="`${partIds}-resources`" class="part-body">
-        <p
-          class="line"
-          :class="{ warn: resourcesSays.tone === 'warn' }"
-          :title="resourcesTitle"
-          data-cy="provider-resources-says"
-        >
-          {{ resourcesSays.text }}
-          <span v-if="props.resourcesPaused && props.resources !== null" class="quiet">
-            · paused while BroCrew isn’t in front</span
-          >
-        </p>
-      </div>
-    </section>
+      :open="isOpen('resources')"
+      :body-id="`${partIds}-resources`"
+      :resources="props.resources"
+      :resources-paused="props.resourcesPaused"
+      :resources-error="props.resourcesError"
+      @toggle="emit('toggle', 'resources')"
+    />
 
-    <section
+    <ProviderModelsPart
       v-if="!programMissing"
-      class="part"
-      data-cy="provider-models"
-      :data-open="isOpen('models')"
-    >
-      <h3>
-        <button
-          type="button"
-          class="fold"
-          :aria-expanded="isOpen('models')"
-          :aria-controls="`${partIds}-models`"
-          @click="emit('toggle', 'models')"
-        >
-          <svg class="icon section-icon" aria-hidden="true"><use href="#i-list" /></svg>Models<svg
-            class="icon chevron"
-            :class="{ folded: !isOpen('models') }"
-            aria-hidden="true"
-          >
-            <use href="#i-chevron" />
-          </svg>
-        </button>
-      </h3>
-      <div v-show="isOpen('models')" :id="`${partIds}-models`" class="part-body">
-        <p v-if="list" class="line starts-on" data-cy="provider-starts-on">
-          <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
-          New conversations start on <strong>{{ startsOn }}</strong>
-          <span class="quiet"> — {{ startsOnWhy }}</span>
-        </p>
-        <p
-          v-if="listSays?.message"
-          class="line"
-          :class="{ warn: listSays.tone === 'warn' }"
-          data-cy="provider-models-said"
-          :title="'detail' in listSays ? listSays.detail : undefined"
-        >
-          {{ listSays.message }}
-          <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
-          <button
-            v-if="!modelsRefreshing && (held?.state === 'unread' || list?.notAsked)"
-            type="button"
-            class="link"
-            @click="readModelsAgain"
-          >
-            Try again
-          </button>
-        </p>
-        <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
-          <li
-            v-for="row in list.models"
-            :key="row.id"
-            class="model"
-            data-cy="provider-model-row"
-            :data-model="row.id"
-            :title="row.description ?? row.id"
-          >
-            <span class="model-name">{{ row.label }}</span>
-            <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
-            <span v-if="row.isDefault" class="tag">default</span>
-            <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
-            <button
-              v-if="row.addedBy === 'a-person'"
-              class="delete"
-              type="button"
-              data-cy="provider-model-delete"
-              :aria-label="`Delete ${row.id} from your ${name} models`"
-              :disabled="modelBusy"
-              @click="removeModel(row.id)"
-            >
-              <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-            </button>
-          </li>
-        </ul>
-        <form v-if="adding" class="key-form" @submit.prevent="addModel">
-          <input
-            v-model="addName"
-            type="text"
-            spellcheck="false"
-            data-cy="provider-model-add-name"
-            :placeholder="`its id, exactly as ${name} names it`"
-          />
-          <button type="submit" :disabled="modelBusy || addName.trim() === ''">Add</button>
-          <button type="button" @click="adding = false">Cancel</button>
-        </form>
-        <button
-          v-else
-          type="button"
-          class="link"
-          data-cy="provider-model-add-open"
-          @click="adding = true"
-        >
-          + Add a {{ name }} model…
-        </button>
-        <p v-if="modelSaid" class="line warn" role="status">{{ modelSaid }}</p>
-      </div>
-    </section>
+      :open="isOpen('models')"
+      :body-id="`${partIds}-models`"
+      :provider="props.provider"
+      :name="name"
+      :lists="lists"
+      :sign-in="signIn"
+      :reprovision="reprovision"
+      :models-refreshing="modelsRefreshing"
+      @toggle="emit('toggle', 'models')"
+      @said="(text) => (modelSaid = text)"
+    />
   </article>
   <p v-else data-cy="provider-catalogue-status" role="status">
     {{
