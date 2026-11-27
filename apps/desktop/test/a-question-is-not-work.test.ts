@@ -758,6 +758,49 @@ describe('415 · a question is not work', () => {
       ).toBe(true)
     })
 
+    it('card 103 · a reply to a stopped parent with nothing waiting starts it and is read as one turn, in these exact words', async () => {
+      const { pm, worker, workerTools, piece, label } = await aPmAndItsWorker()
+      await host.close(pm, window)
+      const words = 'the words a stopped parent reads'
+      const landed = await callOn(workerTools, 'reply_to_parent', {
+        piece,
+        outcome: 'done',
+        summary: words,
+      })
+      expect(landed).toMatchObject({
+        outcome: 'ok',
+        delivered: 'sent',
+        receipt: { recipient: { id: pm, state: { kind: 'started' } } },
+      })
+      await waitFor(
+        () => ledger(pm).some((event) => event.type === 'user_turn' && event.text.includes(words)),
+        'the reply to reach the stopped parent',
+      )
+      const events = ledger(pm)
+      const reopened = events.findIndex((event) => event.type === 'reopened')
+      expect(reopened).toBeGreaterThan(-1)
+      const turns = events
+        .slice(reopened)
+        .filter(
+          (event): event is Extract<TranscriptEvent, { type: 'user_turn' }> =>
+            event.type === 'user_turn',
+        )
+      // ⚑ The start's first and only turn is the reply.
+      expect(turns).toHaveLength(1)
+      const turn = turns[0]
+      expect(turn).toMatchObject({ attribution: 'app_authored', relayedFrom: worker })
+      expect(
+        turn?.text.startsWith(`${label} · the work this dispatch is about was answered by `),
+      ).toBe(true)
+      expect(turn?.text.endsWith(`: done.\n\n${words}`)).toBe(true)
+      // ⚑ What the model reads: the reply, then this app's block, and nothing else.
+      expect(turn?.sent?.startsWith(`${turn.text}\n\n—\n`)).toBe(true)
+      expect(turn?.sent?.slice(turn.text.length)).toMatch(
+        /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nNothing of yours is waiting on the person\.\nYour current work: task (W\d+) · untitled, in conversation \1 · [^\n]+\.\nUpdate outdated work with update_work\.$/,
+      )
+      expect(saidToProvider(pm).at(-1)).toBe(turn?.sent)
+    })
+
     it('🔴 D-010 · a parent already holding a message HOLDS the reply beside it — landed, not lost', async () => {
       // ⛔ **The state `393` named and could not finish**: *"a parent with two children that both
       // finish while it is busy hears from one of them."* ⚑ D-010 finished it: the mailbox holds
