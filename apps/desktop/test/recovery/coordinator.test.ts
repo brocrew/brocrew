@@ -30,7 +30,9 @@ import {
   isIntact,
   listCheckpoints,
   captureCheckpoint,
+  prune,
 } from '../../src/main/recovery/checkpoint'
+import { buildLineage } from '../../src/main/recovery/database-facts'
 import {
   createRecoveryService,
   createRecoveryServiceForTests,
@@ -39,7 +41,6 @@ import {
   KEEP_RECOVERY_WINDOW_SWITCH,
   hooksFor,
   inspect,
-  pruneTheCopies,
   whyItDidNotStart,
   type CoordinatorDeps,
   type Ownership,
@@ -788,9 +789,8 @@ describe('only the sole app on the folder changes its data', () => {
         checkpoints: [THIS_BUILD, THIS_BUILD, THIS_BUILD, THIS_BUILD, THIS_BUILD],
       })
       const before = await treeOf(userData)
-      expect(await pruneTheCopies(userData, MIGRATIONS_FOLDER, ownership, () => undefined)).toEqual(
-        [],
-      )
+      const lineage = await buildLineage(MIGRATIONS_FOLDER)
+      expect(await prune(userData, lineage, { ownership, warn: () => undefined })).toEqual([])
       expect(await treeOf(userData)).toEqual(before)
     })
 

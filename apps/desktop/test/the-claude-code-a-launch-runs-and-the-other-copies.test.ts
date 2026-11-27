@@ -20,7 +20,7 @@ import {
   type ClaudeProgramContext,
 } from '../src/main/providers/claude/program'
 import { claudeAnswer } from '../src/main/providers/claude/program-versions'
-import { providerVersionsReader } from '../src/main/providers/index'
+import { providerVersionsReader } from './helpers/provider-versions-reader'
 import { A_STANDING_WARNS } from '../src/shared/runtime-ipc'
 
 const versionProgram = vi.hoisted(() => ({

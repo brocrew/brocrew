@@ -51,16 +51,17 @@ it('builds optional strict usage fields for every registered descriptor', () => 
 })
 
 it('gives a newly registered provider its own persisted usage arrays and reads its rows', () => {
-  const { NO_USAGE_KEPT, usageKeptIn } = usage
-  expect(Object.keys(NO_USAGE_KEPT.readings)).toEqual(ids)
-  expect(Reflect.get(NO_USAGE_KEPT.readings, 'probe')).toEqual([])
-  expect(Reflect.get(NO_USAGE_KEPT.readings, 'probe')).not.toBe(NO_USAGE_KEPT.readings.claude)
+  const { usageKeptIn } = usage
   const directory = mkdtempSync(join(tmpdir(), 'registry-collections-'))
   const db = openDatabase(join(directory, 'brobot2.sqlite'))
   try {
     applyMigrations(db, join(__dirname, '../src/main/db/migrations'))
-    const readings = { ...NO_USAGE_KEPT.readings, probe: [reading] }
-    usageKeptIn(db).write({ ...NO_USAGE_KEPT, readings })
+    const empty = usageKeptIn(db).read()
+    expect(Object.keys(empty.readings)).toEqual(ids)
+    expect(Reflect.get(empty.readings, 'probe')).toEqual([])
+    expect(Reflect.get(empty.readings, 'probe')).not.toBe(empty.readings.claude)
+    const readings = { ...empty.readings, probe: [reading] }
+    usageKeptIn(db).write({ ...empty, readings })
     expect(Reflect.get(usageKeptIn(db).read().readings, 'probe')).toEqual([reading])
   } finally {
     db.close()

@@ -212,21 +212,6 @@ export const legacyStartRefusalWords = {
 import { ClaudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import { findClaudeProgramHere, LOOK_FOR_THE_INSTALLED_ONE } from './claude/program'
 import type { SetupServices } from '../provider-setup/service'
-import type { ProviderVersion } from '../../shared/runtime-ipc'
-import type { ClaudeProgram } from './claude/program'
-import type { CodexProgram } from './codex/program'
-import { claudeVersionReader } from './claude/program-versions'
-import { codexVersionReader } from './codex/program-versions'
-
-export function providerVersionsReader(
-  codexProgram: () => CodexProgram,
-  claudeProgram: () => ClaudeProgram,
-): () => Promise<Readonly<Record<Provider, ProviderVersion>>> {
-  return orderedProgramVersions({
-    claude: claudeVersionReader(claudeProgram),
-    codex: codexVersionReader(codexProgram),
-  })
-}
 
 /** Setup uses the official installed-program lookup, including in a development checkout. */
 export function providerSetupServices(

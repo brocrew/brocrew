@@ -1,4 +1,5 @@
 import type { PluginToolDiagnostic } from '../../src/main/plugins/tool-diagnostics'
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
@@ -12,7 +13,6 @@ import {
 import { createPluginToolBroker, type BrokerTool } from '../../src/main/plugins/tool-broker'
 import {
   createPrivatePluginPort,
-  createPluginCredential,
   openManagedPluginRoute,
 } from '../../src/main/plugins/managed-transport'
 
@@ -34,7 +34,7 @@ export async function pluginProviderFixture(
     onCall?: (params: CallToolRequest['params']) => void
   } = {},
 ) {
-  const credential = createPluginCredential()
+  const credential = randomBytes(32).toString('hex')
   const seen: { method: string; authenticated: boolean }[] = []
   const audit: unknown[] = []
   let allowed = true,

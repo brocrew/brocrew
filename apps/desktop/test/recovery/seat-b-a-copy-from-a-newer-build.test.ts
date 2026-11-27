@@ -10,7 +10,8 @@ import {
   type RecoveryService,
   type StartupVerdict,
 } from '../../src/shared/recovery'
-import { pruneTheCopies } from '../../src/main/recovery/coordinator'
+import { prune } from '../../src/main/recovery/checkpoint'
+import { buildLineage } from '../../src/main/recovery/database-facts'
 import { createHistoryReader } from '../../src/main/recovery/history-reader'
 import type { RecoveryFs } from '../../src/main/recovery/files'
 import {
@@ -346,12 +347,7 @@ describe('a copy this build must not restore', () => {
       ],
     })
     const ids = template.fixture.checkpoints.map((checkpoint) => checkpoint.id)
-    const removed = await pruneTheCopies(
-      template.userData,
-      MIGRATIONS_FOLDER,
-      'sole',
-      () => undefined,
-    )
+    const removed = await pruned(template.userData)
     const gone = removed.map((id) => ids.indexOf(id))
     // The newest whole copy stays, and later manifest versions remain untouched.
     for (const kept of [3, 7]) expect(gone, `copy ${String(kept)}`).not.toContain(kept)
@@ -383,7 +379,7 @@ describe('a copy this build must not restore', () => {
   it('an old damaged copy is removed after the newest intact replacement is selected', async () => {
     const { userData, ids } = await fiveCopies(true)
     const damaged = ids[3] ?? ''
-    const removed = await pruneTheCopies(userData, MIGRATIONS_FOLDER, 'sole', () => undefined)
+    const removed = await pruned(userData)
     expect([...removed].sort()).toEqual([ids[0], ids[1], ids[2], ids[3]].sort())
     expect(existsSync(checkpointDir(userData, damaged))).toBe(false)
     expect(removed).not.toContain(ids[4])
@@ -391,10 +387,16 @@ describe('a copy this build must not restore', () => {
 
   it('control: with no damage, the newest stays and four oldest go', async () => {
     const { userData, ids } = await fiveCopies(false)
-    const removed = await pruneTheCopies(userData, MIGRATIONS_FOLDER, 'sole', () => undefined)
+    const removed = await pruned(userData)
     expect([...removed].sort()).toEqual([ids[0], ids[1], ids[2], ids[3]].sort())
   })
 })
+
+/** The copies a sole app lets go, as a start prunes them. */
+async function pruned(userData: string): Promise<string[]> {
+  const lineage = await buildLineage(MIGRATIONS_FOLDER)
+  return prune(userData, lineage, { ownership: 'sole', warn: () => undefined })
+}
 
 describe('a folder with no manifest', () => {
   /** A workspace on this build's schema whose oldest copy never got its manifest, days ago. */
@@ -405,10 +407,6 @@ describe('a folder with no manifest', () => {
       checkpoints: [{ migrations: THIS_BUILD, fault: 'no-manifest' }, THIS_BUILD],
     })
   })
-
-  async function pruned(userData: string): Promise<string[]> {
-    return pruneTheCopies(userData, MIGRATIONS_FOLDER, 'sole', () => undefined)
-  }
 
   /** Dates a folder and what it holds two hours back, as one no writer has touched since. */
   function untouchedFor2Hours(folder: string): void {

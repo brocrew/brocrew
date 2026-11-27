@@ -2,10 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import {
-  importCodexRollout,
-  readCodexRolloutMeta,
-} from '../src/main/providers/codex/import-transcript'
+import { importCodexRollout } from '../src/main/providers/codex/import-transcript'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROLLOUT_FIXTURE = join(here, 'fixtures/codex-rollout.jsonl')
@@ -59,13 +56,5 @@ describe('the Codex rollout parser', () => {
       AT,
     )
     expect(timeless.entries[0]?.at).toBe(AT)
-  })
-
-  it('names the thread it belongs to, without parsing the whole file', () => {
-    const meta = readCodexRolloutMeta(lines(ROLLOUT_FIXTURE))
-    expect(meta).toMatchObject({
-      threadId: '019db5aa-6765-7d31-801f-bdceed422f03',
-      cwd: '/tmp/scratch',
-    })
   })
 })

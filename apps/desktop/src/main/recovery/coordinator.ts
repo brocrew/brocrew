@@ -316,19 +316,6 @@ const FAILURES: Readonly<Record<StartFailure, string>> = {
   'start-failed': 'BroCrew could not finish starting.',
 }
 
-export async function pruneTheCopies(
-  userData: string,
-  buildMigrationsFolder: string,
-  ownership: Ownership,
-  warn: (line: string) => void,
-  appVersion?: string,
-): Promise<string[]> {
-  if (ownership !== 'sole') return []
-  const lineage = await buildLineage(buildMigrationsFolder)
-  const options = { ownership, warn, currentAppVersion: appVersion }
-  return prune(userData, lineage, options)
-}
-
 const OPEN_NOT_NEEDED: StartupVerdict = { kind: 'open', checkpoint: 'not-needed' }
 
 function failed(reason: StartFailure, canRetry: boolean, detail?: string): StartupVerdict {

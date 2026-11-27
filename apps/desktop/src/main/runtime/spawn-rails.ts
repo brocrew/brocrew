@@ -2,7 +2,6 @@ import type { SendRecipientState, ToolOutcome } from '../../shared/tool-outcome'
 import type { AgentModelChoice, WhereItCameFrom } from '../../shared/model-choice-contracts'
 import type { TaskStallCause } from '../../shared/task-contracts'
 import { WORK_FIELD_WORDS } from '../../shared/work-fields'
-import { workStateWord } from '../../shared/work-state-words'
 import { refusalReason } from '../../shared/refusals'
 import { isAbsolute, join } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
@@ -22,7 +21,6 @@ import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
 import { aConversationTitle } from '../../shared/conversation-title'
 
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
-import { undrivenSentence } from '../../shared/tasks'
 // Import identity and delivery contracts from their defining modules, as types only.
 // They must stay erased so these contracts add no runtime initialization dependency.
 import type { CallerIdentity } from './conversation-caller'
@@ -282,25 +280,6 @@ export const labelsSaid = (labels: readonly string[] | undefined): string => {
 export interface AStallAGiveNames {
   readonly label: string
   readonly cause: TaskStallCause
-}
-
-/**
- * What a give's answer adds when the conversation it went to still holds pieces of the
- * giver's that stalled: each label with its cause, in the words `list_tasks` says it in, and the two
- * acts a stall asks for. Empty when there are none.
- */
-export function stalledPiecesSaid(stalled: readonly AStallAGiveNames[]): string {
-  if (stalled.length === 0) return ''
-  const them = stalled.length > 1 ? 'them' : 'it'
-  const named = labelsSaid(
-    stalled.map(({ label, cause }) => {
-      const reason = undrivenSentence(cause)
-      return cause === 'turn_ended'
-        ? `${label} (${workStateWord('stalled', cause)}, ${reason})`
-        : `${label} (${reason})`
-    }),
-  )
-  return `It still holds ${named} from you: follow ${them} up with message_agent , or take ${them} back with withdraw_task.`
 }
 
 /**

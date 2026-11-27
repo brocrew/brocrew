@@ -189,16 +189,3 @@ export function savedMethodLine(method: SavedMethod): string {
 export function savedMethodsHelp(folder: string): string {
   return `${OPENING}\n\n${howToSave(folder)}`
 }
-
-/** The saved-methods section as sent to the model and kept in its record. */
-export function savedMethodsParagraphs(reading: SavedMethodsReading): string[] {
-  const index = reading.kind === 'read' && reading.methods.length > 0 ? reading.index : null
-
-  return [
-    OPENING,
-    reading.kind === 'refused'
-      ? savedMethodsRefusalNotice(reading.refusal)
-      : (index ?? 'None saved yet.'),
-    howToSave(reading.folder),
-  ]
-}

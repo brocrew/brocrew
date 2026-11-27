@@ -23,10 +23,10 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import {
   importProviderUsageFile,
-  NO_USAGE_KEPT,
   PROVIDER_USAGE_FILE,
   usageKeptIn,
 } from '../src/main/provider-usage-file'
+import { NOTHING_KEPT } from './lib/usage-kept-fixture'
 import {
   USAGE_NEARS_ITS_LIMIT_AT,
   providerConditions,
@@ -121,7 +121,7 @@ describe('§1 · the readings, kept and imported', () => {
   })
 
   it('🔴 what is written is read back, per provider and window in order, with the windows seen', () => {
-    expect(usageKeptIn(db).read()).toEqual(NO_USAGE_KEPT)
+    expect(usageKeptIn(db).read()).toEqual(NOTHING_KEPT)
     const usage = {
       readings: {
         claude: [
@@ -147,7 +147,7 @@ describe('§1 · the readings, kept and imported', () => {
     const file = join(dir, PROVIDER_USAGE_FILE)
     writeFileSync(file, 'not json')
     importProviderUsageFile(db, dir)
-    expect(usageKeptIn(db).read()).toEqual(NO_USAGE_KEPT)
+    expect(usageKeptIn(db).read()).toEqual(NOTHING_KEPT)
     expect(readFileSync(file, 'utf8')).toBe('not json')
     writeFileSync(
       file,

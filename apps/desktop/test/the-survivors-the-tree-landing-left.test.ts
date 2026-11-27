@@ -1,7 +1,6 @@
 import { giveToSeededWorker } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { recordHistoricalReplacement } from './lib/historical-replacement'
-import { TASK_STALL_CAUSES } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,8 +17,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { stalledPiecesSaid } from '../src/main/runtime/spawn-rails'
-import { undrivenSentence } from '../src/shared/tasks'
 import { readOfferedResource } from '../src/main/resources/resources'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -27,13 +24,13 @@ import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/hos
 import { callAs } from './helpers/call-tool'
 
 /**
- * # The survivors the tree landing left — four mutation rows that no test killed
+ * # The survivors the tree landing left — mutation rows that no test killed
  *
  * ⚑ **What this file pins, and why it is one file.** The tree landing (D-016) deleted or reshaped
- * the fixtures that used to kill five mutation rows, and the rows survived. Four are pinned here,
- * each by the test below that kills it on the landed tree; the fifth was retired with its subject,
- * and its entry says why. ⛔ None of the tests touches product code, an old test, a mutation table
- * or a census.
+ * the fixtures that used to kill five mutation rows, and the rows survived. Three are pinned here,
+ * each by the test below that kills it on the landed tree; two were retired with their subjects,
+ * and their entries say why. ⛔ None of the tests touches product code, an old test, a mutation
+ * table or a census.
  *
  *  - **380 M17 · the cap is inclusive.** A text resource of EXACTLY 1,048,576 bytes is offered; one
  *    byte over is refused `resource-too-large`, naming both numbers. ⚑ The literal is written here,
@@ -42,9 +39,8 @@ import { callAs } from './helpers/call-tool'
  *    put two notices at ONE door; the second waits behind the first (`parent.telling`), so no two
  *    sends are ever in flight on the parent's handle. ⚑ Measured on the handle, because the end state
  *    is the same either way — a lost race is HELD and read later.
- *  - **428 M6 · a give's refusal never promises that trying again works.** `its-work-has-stalled`
- *    holds until the piece is answered, closed or taken back (a stopped holder included); waiting
- *    does nothing to it.
+ *  - ⛔ **428 M6 · retired with its subject.** It pinned the sentence a give would add about the
+ *    giver's stalled pieces. No give ever said it, so the sentence is gone, and so is the test.
  *  - ⛔ **711 M2 · retired with its subject (D-030).** It pinned R48's line after a push already
  *    READ — the snapshot taken as the answer was recorded. ⚑ A reply whose delivery fails is now
  *    held for its giver, so the answer itself follows the push and no line is composed; the
@@ -96,61 +92,6 @@ describe('the survivors the tree landing left', () => {
         expect(refused.refusal.rail).toBe('resource-too-large')
         expect(refused.refusal.detail).toEqual({ path: over, bytes: 1_048_577, limit: 1_048_576 })
       }
-    })
-  })
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // 428 M6 — the sentence a give says of a stalled piece
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  describe('428:M6 · the sentence of a stalled give', () => {
-    /**
-     * ⚑ Words that promise a retry will work. ⚠️ Kept broad on purpose: a sentence that grows a
-     * promise grows it in any of these.
-     */
-    const A_PROMISE_TO_RETRY =
-      /try again|again once|once it has finished|make the same call again|wait|retry/i
-
-    it("428:M6 · a give's sentence about a stalled piece never promises that waiting or trying again will work", () => {
-      // ⚑ **Paired positive — the reader can SEE a promise.** Two sentences that do make one, one
-      // of them this app's own words for a call that IS worth repeating.
-      expect('Make the same call again in a moment.').toMatch(A_PROMISE_TO_RETRY)
-      expect('nothing was given. Or try again once it has finished.').toMatch(A_PROMISE_TO_RETRY)
-      expect('Wait until it has finished.').toMatch(A_PROMISE_TO_RETRY)
-
-      for (const labels of [['W1.1'], ['W1.2', 'W1.3']]) {
-        const stalled = labels.map((label) => ({ label, cause: 'turn_ended' as const }))
-        const said = stalledPiecesSaid(stalled)
-        // ⚑ The acts it does name are there, in the tools' own words.
-        expect(said).toContain('withdraw_task')
-        expect(said).toContain('message_agent')
-        for (const label of labels) expect(said).toContain(label)
-        expect(said.endsWith('back with withdraw_task.')).toBe(true)
-        // ⛔ …and it promises nothing about waiting.
-        expect(said.replaceAll('no wait set', '')).not.toMatch(A_PROMISE_TO_RETRY)
-      }
-      // ⚑ A give that found no stall says nothing of one.
-      expect(stalledPiecesSaid([])).toBe('')
-    })
-
-    it('⚑ F146 · every stall cause is named, in the words list_tasks already says it in', () => {
-      for (const cause of TASK_STALL_CAUSES) {
-        const said = stalledPiecesSaid([{ label: 'W1.1', cause }])
-        const words =
-          cause === 'turn_ended'
-            ? `no wait set, ${undrivenSentence(cause)}`
-            : undrivenSentence(cause)
-        expect(said, cause).toContain(`W1.1 (${words})`)
-      }
-      // ⚑ Two pieces, each beside its own cause.
-      expect(
-        stalledPiecesSaid([
-          { label: 'W1.1', cause: 'turn_ended' },
-          { label: 'W1.2', cause: 'app_restarted' },
-        ]),
-      ).toContain(
-        `W1.1 (no wait set, ${undrivenSentence('turn_ended')}) and W1.2 (${undrivenSentence('app_restarted')}) from you`,
-      )
     })
   })
 

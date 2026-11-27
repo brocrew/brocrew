@@ -39,10 +39,6 @@ function textReply(message: string): { content: { type: 'text'; text: string }[]
   return { content: [{ type: 'text', text: message }], isError: true }
 }
 
-export function createPluginCredential(): string {
-  return randomBytes(32).toString('hex')
-}
-
 /** The downstream credential stays in this closure, outside provider configuration and diagnostics. */
 export function createPrivatePluginPort(options: {
   url: string

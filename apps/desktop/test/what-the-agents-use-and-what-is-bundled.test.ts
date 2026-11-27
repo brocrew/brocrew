@@ -15,7 +15,7 @@ import {
   resourcesFromTheListing,
   type ListedProcess,
 } from '../src/main/runtime/process-listing'
-import { providerVersionsReader } from '../src/main/providers/index'
+import { providerVersionsReader } from './helpers/provider-versions-reader'
 import type { CodexProgram } from '../src/main/providers/codex/program'
 
 type VersionFixture = {
@@ -125,7 +125,7 @@ describe('listProcesses', () => {
   })
 })
 
-describe('providerVersionsReader', () => {
+describe('the Claude and Codex version readers', () => {
   let dir: string
   const fixtures = new Map<string, VersionFixture>()
   beforeEach(() => {

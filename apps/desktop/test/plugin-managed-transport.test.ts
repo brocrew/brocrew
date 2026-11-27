@@ -1,7 +1,4 @@
-import {
-  createPrivatePluginPort,
-  createPluginCredential,
-} from '../src/main/plugins/managed-transport'
+import { createPrivatePluginPort } from '../src/main/plugins/managed-transport'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -312,12 +309,6 @@ it('keeps malformed downstream configuration errors closed', () => {
   noPrivateCredential(String(error), credential)
 })
 
-it('creates fresh fixed-length lowercase hex credentials', () => {
-  const a = createPluginCredential(),
-    b = createPluginCredential()
-  expect(/^[0-9a-f]{64}$/.test(a) && /^[0-9a-f]{64}$/.test(b)).toBe(true)
-  expect(a !== b).toBe(true)
-})
 it('records a closed connect-failure reason without arguments, credentials or raw transport errors', async () => {
   const reasons: string[] = []
   const port = createPrivatePluginPort({

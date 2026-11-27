@@ -24,7 +24,8 @@ import { savedMethodsFolder } from '../src/main/connections/homes'
 import {
   readSavedMethods,
   SAVED_METHODS_INDEX,
-  savedMethodsParagraphs,
+  savedMethodsHelp,
+  savedMethodsRefusalNotice,
   type SavedMethodsReading,
 } from '../src/main/saved-methods'
 
@@ -89,7 +90,13 @@ function wholeLead(savedMethods?: SavedMethodsReading): string {
 
 // Synthetic historical input. Older versions put the index in their launch lead.
 function legacyIndex(reading: SavedMethodsReading): string {
-  return ['## Saved methods', ...savedMethodsParagraphs(reading)].join('\n\n')
+  const index =
+    reading.kind === 'refused'
+      ? savedMethodsRefusalNotice(reading.refusal)
+      : reading.kind === 'read' && reading.methods.length > 0
+        ? reading.index
+        : 'None saved yet.'
+  return ['## Saved methods', index, savedMethodsHelp(reading.folder)].join('\n\n')
 }
 
 const holdsATitle = (text: string): boolean => TITLES.some((title) => text.includes(title))

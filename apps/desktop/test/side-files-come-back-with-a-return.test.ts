@@ -27,10 +27,10 @@ import {
 } from '../src/main/profile-execution-file'
 import {
   importProviderUsageFile,
-  NO_USAGE_KEPT,
   PROVIDER_USAGE_FILE,
   usageKeptIn,
 } from '../src/main/provider-usage-file'
+import { NOTHING_KEPT } from './lib/usage-kept-fixture'
 import {
   importScheduleAttemptsFile,
   SCHEDULE_ATTEMPTS_FILE,
@@ -97,7 +97,7 @@ const CASES: readonly Case[] = [
     said: { readings: { claude: [{ window: 'w', usedPercent: 1, resetsAt: null, at: 1 }] } },
     importFile: importProviderUsageFile,
     rows: (database) => usageKeptIn(database).read(),
-    change: (database) => usageKeptIn(database).write(NO_USAGE_KEPT),
+    change: (database) => usageKeptIn(database).write(NOTHING_KEPT),
   },
   {
     name: 'schedule attempts',

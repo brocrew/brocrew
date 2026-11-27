@@ -248,30 +248,3 @@ export function importCodexRollout(
   // to carry. The field exists because both importers return the shared shape.
   return { entries, unreadable, lastAt, edits: undefined }
 }
-
-/** What a rollout says about itself, from its `session_meta` line. Null when it has none. */
-export interface CodexRolloutMeta {
-  threadId: string
-  cwd: string
-  at: number | null
-}
-
-/** Read the identity line without parsing the whole file, which can be megabytes. */
-export function readCodexRolloutMeta(frames: string[]): CodexRolloutMeta | null {
-  for (const frame of frames) {
-    if (frame.trim() === '') continue
-    let record: unknown
-    try {
-      record = JSON.parse(frame)
-    } catch {
-      continue
-    }
-    if (!isRecord(record) || record['type'] !== 'session_meta') continue
-    const payload = record['payload']
-    if (!isRecord(payload)) continue
-    const threadId = readString(payload, 'id')
-    if (!threadId) return null
-    return { threadId, cwd: readString(payload, 'cwd'), at: parseAt(record) }
-  }
-  return null
-}

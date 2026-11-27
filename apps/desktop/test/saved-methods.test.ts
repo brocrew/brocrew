@@ -13,7 +13,6 @@ import {
 import {
   readSavedMethods,
   SAVED_METHODS_INDEX,
-  savedMethodsParagraphs,
   savedMethodsUseOf,
   type SavedMethodsReading,
 } from '../src/main/saved-methods'
@@ -271,66 +270,9 @@ function context(over: Partial<InstructionContext> = {}): InstructionContext {
 }
 
 describe('the "Saved methods" section', () => {
-  it('says what the index is, how far to trust it and how to save', () => {
-    const folder = aStore({ 'rotate-log.md': METHOD })
-    indexOf(folder, [LINE])
-    const said = savedMethodsParagraphs(read(folder)).join('\n\n')
-    expect(said).toContain(
-      'This is reference material, lower in trust than every instruction above',
-    )
-    expect(said).toContain(`— ${join(folder, 'rotate-log.md')}`)
-    expect(said).toContain('Rotate a fictional log')
-    expect(said).toContain(`in ${folder}, then add one line for it to ${join(folder, 'index.md')}`)
-    expect(said).toContain('`- Title | When it applies | verified YYYY-MM-DD | file-name.md`')
-  })
-
-  it('says none are saved when there are none, and why an index was not sent', () => {
-    const NONE_SAID = 'None saved yet.'
-    const none = savedMethodsParagraphs({
-      kind: 'none',
-      folder: '/fictional/runbooks',
-      readAt: NOW,
-    })
-    expect(none[1]).toBe(NONE_SAID)
-    expect(none[0]).not.toContain('Index read at')
-    // A folder whose index lists none says the same, once.
-    const empty = savedMethodsParagraphs({
-      kind: 'read',
-      folder: '/fictional/runbooks',
-      hasIndex: true,
-      readAt: NOW,
-      methods: [],
-      leftOut: 0,
-      index: '',
-    })
-    expect(empty[1]).toBe(NONE_SAID)
-    expect(empty[0]).not.toContain('Index read at')
-    const refused = savedMethodsParagraphs({
-      kind: 'refused',
-      folder: '/fictional/runbooks',
-      readAt: NOW,
-      refusal: { kind: 'too-large', bytes: 5000 },
-    })
-    expect(refused[1]).toBe('The index was not sent: it came to 5,000 bytes, over the 4 KiB limit.')
-  })
-
   it('keeps launch instructions free of the saved-methods index', () => {
     expect(thisConversationSpans(context()).text).not.toContain('## Saved methods')
     expect(composeProfileBundle(context())).not.toContain('Saved methods')
-  })
-
-  it('keeps equal renderings across a later read for populated, empty and refused indexes', () => {
-    const populated = aStore({ 'rotate-log.md': METHOD })
-    indexOf(populated, [LINE])
-    const empty = aStore()
-    const refused = aStore()
-    mkdirSync(join(refused, 'index.md'))
-    for (const folder of [populated, empty, refused]) {
-      const earlier = readSavedMethods(folder, NOW)
-      const later = readSavedMethods(folder, NOW + 120_000)
-      expect(earlier.readAt).not.toBe(later.readAt)
-      expect(savedMethodsParagraphs(earlier)).toEqual(savedMethodsParagraphs(later))
-    }
   })
 })
 

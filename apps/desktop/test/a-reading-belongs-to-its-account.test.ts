@@ -14,7 +14,8 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { NO_USAGE_KEPT, usageKeptIn } from '../src/main/provider-usage-file'
+import { usageKeptIn } from '../src/main/provider-usage-file'
+import { NOTHING_KEPT } from './lib/usage-kept-fixture'
 import {
   AN_ACCOUNT_ID,
   type KeptAccounts,
@@ -429,7 +430,7 @@ describe('a usage reading belongs to the account it was read on', () => {
       const first = readKeptAccounts(providerAccountsFile(userData)).claude?.id
       await host.closeAll()
       rmSync(providerAccountsFile(userData))
-      usageKeptIn(db).write(NO_USAGE_KEPT)
+      usageKeptIn(db).write(NOTHING_KEPT)
       clock += 25 * 60_000
       host = hostOn()
       await reading(await openOn(ONE, ACCOUNT_A), weekly(82))

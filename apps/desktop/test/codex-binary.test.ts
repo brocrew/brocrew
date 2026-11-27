@@ -20,7 +20,7 @@ import {
   resolveCodexProgram,
   type BundledCodex,
 } from '../src/main/providers/codex/program'
-import { providerVersionsReader } from '../src/main/providers/index'
+import { providerVersionsReader } from './helpers/provider-versions-reader'
 import { createProviderRuntime } from '../src/main/connections/homes'
 import { readableError } from '../src/renderer/src/lib/session-record'
 

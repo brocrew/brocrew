@@ -28,11 +28,6 @@ export interface KeptReading extends ProviderUsageReading {
   readonly account?: string
 }
 
-export const NO_USAGE_KEPT: KeptUsage = {
-  readings: providerRecord(() => []),
-  seen: providerRecord(() => []),
-}
-
 export interface UsageKept {
   read(): KeptUsage
   write(usage: KeptUsage): void
