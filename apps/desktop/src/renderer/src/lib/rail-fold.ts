@@ -6,9 +6,6 @@
  */
 export const RAIL_NARROW_BELOW = 1280
 
-/** The collapsed menu's width, mirrored from `tokens.css` (`--rail-w-collapsed`). */
-export const RAIL_W_COLLAPSED = 64
-
 export interface RailFoldState {
   /** The window is narrower than {@link RAIL_NARROW_BELOW}. */
   readonly narrow: boolean
