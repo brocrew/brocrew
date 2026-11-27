@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type { EffortLevel, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { ClaudeRuntime, CLAUDE_CAPABILITIES, type ClaudeQuery } from '../src/claude'
-import { CODEX_CAPABILITIES } from '../src/codex'
+import { ClaudeRuntime, type ClaudeQuery } from '../src/claude'
 import { capabilitiesFor, type ResumeOptions, type StartOptions } from '../src/index'
 
 /**
@@ -228,10 +227,10 @@ describe('ultracode does not survive a resume as a claimed state (106)', () => {
 
 describe('Codex’s `ultra` and Claude’s `ultracode` are not the same control (106)', () => {
   it('one provider declares the mode, the other says why it has none', () => {
-    expect(CLAUDE_CAPABILITIES.ultracode.state).toBe('available')
-    expect(CODEX_CAPABILITIES.ultracode.state).toBe('absent')
+    expect(capabilitiesFor('claude').ultracode.state).toBe('available')
+    expect(capabilitiesFor('codex').ultracode.state).toBe('absent')
 
-    const codex = CODEX_CAPABILITIES.ultracode
+    const codex = capabilitiesFor('codex').ultracode
     if (codex.state !== 'absent') throw new Error('unreachable: asserted above')
     // The reason has to send the reader to the OTHER axis, because that is where the thing they
     // are looking for actually is — Codex folded proactive multi-agent work into the effort list
@@ -242,7 +241,7 @@ describe('Codex’s `ultra` and Claude’s `ultracode` are not the same control 
   })
 
   it('Claude’s note promises a request, never a state', () => {
-    const claude = CLAUDE_CAPABILITIES.ultracode
+    const claude = capabilitiesFor('claude').ultracode
     if (claude.state !== 'available') throw new Error('unreachable: asserted above')
     const note = claude.note ?? ''
     // Three things the note must carry, because all three are things this app cannot check and a

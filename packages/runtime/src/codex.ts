@@ -1,7 +1,5 @@
 export { GENERATED_IMAGES_DIRNAME } from './codex/generated-image'
 
-export { CODEX_CAPABILITIES } from './codex/capabilities'
-
 export {
   CODEX_UNAUTHORIZED,
   CODEX_SIGN_IN_REFUSED_AT_ROUTING,

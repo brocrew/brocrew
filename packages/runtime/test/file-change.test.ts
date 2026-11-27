@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_CHANGED_FILES,
   MAX_FILE_DIFF_BYTES,
-  foldChanges,
-  isNetUnchanged,
   parseUnifiedDiff,
   runtimeEventSchema,
   type FileChange,
@@ -200,28 +198,6 @@ describe('the bounds, and what a bound is allowed to hide', () => {
     expect(parseUnifiedDiff('').changes).toEqual([])
     expect(parseUnifiedDiff('I did not change any files.').changes).toEqual([])
     expect(parseUnifiedDiff('{"not":"a diff"}').changes).toEqual([])
-  })
-})
-
-describe('folding, and the difference between absent and zero', () => {
-  it('later wins per path, and a file touched twice is ONE row', () => {
-    const first: FileChange[] = [{ path: 'a.ts', status: 'modified', added: 1, removed: 0 }]
-    const second: FileChange[] = [
-      { path: 'a.ts', status: 'modified', added: 9, removed: 2 },
-      { path: 'b.ts', status: 'added', added: 4, removed: 0 },
-    ]
-    const folded = foldChanges([first, second])
-    expect(folded).toHaveLength(2)
-    expect(by(folded, 'a.ts').added).toBe(9)
-  })
-
-  it('written and then reverted is `net unchanged`, and a file nobody counted is NOT', () => {
-    // ⚠️ 074, quoted by 092: don't claim what you didn't observe **and** don't hide what you did.
-    // The left case is a diff that was read and came to nothing. The right is Claude, which reports
-    // which file it touched and never what changed in it. Collapsing them would put `net unchanged`
-    // on every Claude row in the app.
-    expect(isNetUnchanged({ path: 'a.ts', status: 'modified', added: 0, removed: 0 })).toBe(true)
-    expect(isNetUnchanged({ path: 'a.ts', status: 'touched' })).toBe(false)
   })
 })
 

@@ -222,7 +222,7 @@ describe('CodexSessionHandle — thread scope, by what the frame carries (200)',
   })
 
   it('⛔ a STALE `turn/diff/updated` cannot overwrite the running turn — and the live one still wins', async () => {
-    // Each payload is a FULL SNAPSHOT and `foldChanges` is later-record-wins by path, so a late
+    // Each payload is a FULL SNAPSHOT and the change pane folds later-record-wins by path, so a late
     // frame from a finished turn does not add a stale row — it REPLACES the running turn's.
     const { transport, handle, events, consumer } = await startCodex()
     await handle.send('one')

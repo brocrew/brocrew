@@ -452,8 +452,8 @@ export const toolInventorySchema = z.object({
  * A `tool_call` says *the provider reported this call*. This says *the agent said it used this*.
  * The app-server parsed the claim and structured it; it did not watch a file being read. Every
  * surface built on this has to survive that distinction — see `memory-recall.ts` for the three
- * rules that follow from it, the first of which is that {@link MemoryRecallEvent} paths are
- * displayed and never opened.
+ * rules that follow from it, the first of which is that `memory_recall` paths are displayed and
+ * never opened.
  *
  * ## ⛔ One provider, and the silence of the other is not a finding
  *

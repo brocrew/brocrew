@@ -6,7 +6,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { AnswerRefused } from '../src/answer-refused'
-import { CLAUDE_CAPABILITIES } from '../src/claude/capabilities'
+import { capabilitiesFor } from '../src/capabilities'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude/claude-runtime'
 import type { RuntimeEvent } from '../src/events'
 import { AsyncQueue } from '../src/internal/async-queue'
@@ -269,7 +269,7 @@ describe('728 · R93 — a server’s form on Claude', () => {
   })
 
   it('⚑ the note a person reads says it — and says the CLI asks before EVERY tool of the server, whatever the server says of it (rule 5: by name)', () => {
-    const status = CLAUDE_CAPABILITIES.externalMcpServers
+    const status = capabilitiesFor('claude').externalMcpServers
     const note = status.state === 'available' ? (status.note ?? '') : ''
     // ⚑ Measured (`probe:tool-calls-as-the-cli`): the CLI asked before `readOnlyHint` tools too.
     expect(note).toContain('each of its tool calls asks you before it runs')

@@ -62,7 +62,6 @@ export {
   type UnknownCategory,
   type DiscardedPayload,
   type ContextReading,
-  type MemoryRecallEvent,
   type ProviderRefusal,
   type ProviderUsageEvent,
   MAX_USAGE_WINDOWS,
@@ -121,8 +120,6 @@ export {
 
 export {
   parseUnifiedDiff,
-  foldChanges,
-  isNetUnchanged,
   MAX_FILE_DIFF_BYTES,
   MAX_CHANGED_FILES,
   type FileChange,
@@ -214,7 +211,6 @@ export type { SessionAccount } from './session-account'
 
 export {
   blocksLaunch,
-  isUsable,
   A_CHECK_NOT_ANSWERED_SAYS,
   signInNotCheckedInTime,
   type AuthState,

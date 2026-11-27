@@ -171,7 +171,7 @@ describe('what Claude does with images — measured, and the answer is nothing (
    *  2. `claude/normalize.ts` contains no image handling of any kind.
    *  3. The app-managed Claude provider home holds no image file of any format — measured with
    *     `find` over the whole tree.
-   *  4. `CLAUDE_CAPABILITIES` declares `planMode`, `thinking`, `subAgents`, and nothing else.
+   *  4. Claude's capabilities declare `planMode`, `thinking`, `subAgents`, and nothing else.
    *
    * The SDK's image-shaped types are all INPUT: `FileReadOutput{type:'image'}` is a file Claude
    * READ, `REPLOutput.images` and `BashOutput.isImage` are base64 in a tool result. None of them is

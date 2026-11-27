@@ -4,8 +4,6 @@ export { assistantErrorWords } from './claude/assistant-error'
 
 export { THE_CLIS_OWN_MODEL } from './claude/provider-refusal'
 
-export { CLAUDE_CAPABILITIES } from './claude/capabilities'
-
 export {
   AUTO_MEMORY_INDEX,
   claudeAutoMemoryDir,

@@ -6,7 +6,7 @@ import {
   isCodexUnauthorized,
   probeCodexAuth,
 } from '../src/codex'
-import { blocksLaunch, isUsable, type AuthState } from '../src/index'
+import { blocksLaunch, type AuthState } from '../src/index'
 import type { CodexIncoming, CodexTransport } from '../src/codex'
 
 /**
@@ -48,13 +48,11 @@ describe('codexAuthStateFrom — the four states, each proved in both directions
     const stale = codexAuthStateFrom(STATUS_CHATGPT, ACCOUNT_NONE)
     expect(stale.state).toBe('stale')
     expect(blocksLaunch(stale)).toBe(true)
-    expect(isUsable(stale)).toBe(false)
 
     // The pairing, and the reason this needs two requests rather than one: `getAuthStatus` is
     // BYTE-IDENTICAL between the working case and the broken one. Only the account tells them apart.
     const working = codexAuthStateFrom(STATUS_CHATGPT, ACCOUNT_CHATGPT)
     expect(working.state).toBe('usable')
-    expect(isUsable(working)).toBe(true)
   })
 
   it('usable: reports the account identity when the provider gives one, and copes when it does not', () => {

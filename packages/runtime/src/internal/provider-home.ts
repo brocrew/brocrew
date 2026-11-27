@@ -17,7 +17,6 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs'
-import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
@@ -299,14 +298,6 @@ export function openNotThroughALink(path: string, flags: number): number {
   closeQuietly(fd)
   const error = new Error(`ELOOP: ${path} is a link, so it was not read`)
   throw Object.assign(error, { code: 'ELOOP', path, syscall: 'open' })
-}
-
-/**
- * A name for a file staged beside `path`, which nobody can know before it is made, and so nobody can
- * leave a link at: `<path>.brobot-<24 hex digits>`.
- */
-export function aStagingName(path: string): string {
-  return `${path}.brobot-${randomBytes(12).toString('hex')}`
 }
 
 /**

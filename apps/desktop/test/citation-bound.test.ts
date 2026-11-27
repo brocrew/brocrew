@@ -8,7 +8,7 @@ import {
   MAX_RECALL_NOTE,
   MAX_RECALL_PATH,
   MAX_RECALL_THREADS,
-  type MemoryRecallEvent,
+  type RuntimeEvent,
 } from '@brobot2/runtime'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -55,6 +55,8 @@ afterEach(() => {
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
+
+type MemoryRecallEvent = Extract<RuntimeEvent, { type: 'memory_recall' }>
 
 const replayed = (ordinal: number): MemoryRecallEvent =>
   store.events('sess_r')[ordinal]!.event as MemoryRecallEvent

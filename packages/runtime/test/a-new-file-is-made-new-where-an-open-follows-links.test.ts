@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { keepToolApproval, keptToolApprovalsFile } from '../src/codex/kept-tool-approvals'
 import { ensureCodexMemoryConfig } from '../src/codex/memory-config'
-import { aStagingName, createFreshFile, withProviderHomeLock } from '../src/internal/provider-home'
+import { createFreshFile, withProviderHomeLock } from '../src/internal/provider-home'
 import type { WindowsCreates } from './fixtures/an-open-that-follows-links'
 
 /**
@@ -157,13 +157,6 @@ describe('a new file, made new', () => {
     expect(codeOf(() => createFreshFile(at))).toBe('EEXIST')
 
     expect(existsSync(target)).toBe(false)
-  })
-
-  it('a staging name is the file’s, then a name nobody can know before it is made', () => {
-    const one = aStagingName(join(home, 'config.toml'))
-    expect(one.startsWith(`${join(home, 'config.toml')}.brobot-`)).toBe(true)
-    expect(one.slice(-24)).toMatch(/^[0-9a-f]{24}$/)
-    expect(aStagingName(join(home, 'config.toml'))).not.toBe(one)
   })
 })
 

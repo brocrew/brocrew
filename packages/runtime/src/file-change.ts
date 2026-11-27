@@ -299,27 +299,3 @@ export function parseUnifiedDiff(diff: string): ParsedDiff {
   flush()
   return { changes, dropped }
 }
-
-/**
- * Fold a stream of per-file records down to **one row per distinct path** — the pane's whole unit.
- *
- * Later records win, because each `turn/diff/updated` is a full snapshot of the turn rather than a
- * delta (measured: three payloads, byte-identical, one turn). Where two different SCOPES report the
- * same file — turn 1 modified it, turn 4 modified it again — the later one is also the right answer,
- * since the aggregate is cumulative against the same worktree.
- *
- * ⚠️ **A file that came back to where it started is kept, not dropped.** 092, from 074: *"the agent
- * wrote the file (mtime, side effects); the net diff is empty… don't claim what you didn't observe
- * and don't hide what you did."* That row is exactly `added === 0 && removed === 0` with a diff that
- * was read — which is why {@link FileChange.added} being ABSENT and being ZERO must stay different.
- */
-export function foldChanges(batches: readonly (readonly FileChange[])[]): FileChange[] {
-  const byPath = new Map<string, FileChange>()
-  for (const batch of batches) for (const change of batch) byPath.set(change.path, change)
-  return [...byPath.values()]
-}
-
-/** True when a diff was read for this file and it came to nothing — 092's `net unchanged` tag. */
-export function isNetUnchanged(change: FileChange): boolean {
-  return change.added === 0 && change.removed === 0
-}

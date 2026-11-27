@@ -130,10 +130,6 @@ export function signInNotCheckedInTime(tooSlow: string | null): string {
   return `${who} in time, so this sign-in was not checked. ${A_CHECK_NOT_ANSWERED_SAYS} Check again in a moment.`
 }
 
-export function isUsable(state: AuthState): boolean {
-  return state.state === 'usable'
-}
-
 /**
  * Whether this state should STOP a launch.
  *

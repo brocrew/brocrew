@@ -1,9 +1,8 @@
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { AsyncQueue } from '../src/internal/async-queue'
-import { CLAUDE_CAPABILITIES, ClaudeRuntime, type ClaudeQuery } from '../src/claude'
-import { CODEX_CAPABILITIES } from '../src/codex'
-import { type TurnProvenance } from '../src/index'
+import { ClaudeRuntime, type ClaudeQuery } from '../src/claude'
+import { capabilitiesFor, type TurnProvenance } from '../src/index'
 import { FakeRuntime } from './fake-runtime'
 
 /**
@@ -107,7 +106,7 @@ describe('662 · the Claude adapter says who wrote a turn in the SDK field for i
 
 describe('662 · each provider says what it can do with a stamp, in its own capability entry', () => {
   it('⚑ Claude: available — and the note says which half the bundled CLI keeps', () => {
-    const entry = CLAUDE_CAPABILITIES.turnProvenance
+    const entry = capabilitiesFor('claude').turnProvenance
     expect(entry.state).toBe('available')
     // ⛔ The load-bearing clauses BY NAME (standing rule 5): the keyword the person's mark enables,
     // and the peer mark the CLI drops. A note that lost either would claim more than the binary does.
@@ -117,7 +116,7 @@ describe('662 · each provider says what it can do with a stamp, in its own capa
   })
 
   it('⛔ Codex: absent, with the protocol it was checked against', () => {
-    const entry = CODEX_CAPABILITIES.turnProvenance
+    const entry = capabilitiesFor('codex').turnProvenance
     expect(entry.state).toBe('absent')
     if (entry.state !== 'absent') return
     expect(entry.checkedAgainst).toContain('0.160.0')

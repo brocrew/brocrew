@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { allProviderCapabilities, isNetUnchanged as runtimeNetUnchanged } from '@brobot2/runtime'
+import { allProviderCapabilities } from '@brobot2/runtime'
 import type { FileChange, RuntimeEvent, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import {
   changeSet,
@@ -371,29 +371,25 @@ describe('what review found in the fold, kept red-until-fixed', () => {
   })
 })
 
-describe('the one rule that lives in two places, checked rather than trusted', () => {
-  it('the renderer’s `isNetUnchanged` answers exactly what the runtime’s does', () => {
-    // ⚠️ Review found this duplicated and wanted it deleted. It cannot be: delegating would make the
-    // renderer take a VALUE import from `@brobot2/runtime`, which drags the package index — and
-    // `codex/generated-image.ts`'s `node:fs` — into the browser bundle. Measured, not assumed: the
-    // DOM project failed to import at all. So the copy stays and this is what stops it drifting.
-    const table: FileChange[] = [
-      { path: 'a', status: 'modified', added: 0, removed: 0 }, // written and put back
-      { path: 'b', status: 'modified', added: 1, removed: 0 },
-      { path: 'c', status: 'modified', added: 0, removed: 1 },
-      { path: 'd', status: 'touched' }, // Claude: no counts at all
-      { path: 'e', status: 'deleted', added: 0, removed: 44 },
-      { path: 'f', status: 'deleted', added: 0, removed: 0 }, // the refinement most likely to land
-      { path: 'g', status: 'added', added: 0, removed: 0 },
-      { path: 'h', status: 'modified', added: 0 }, // half-reported
-      { path: 'i', status: 'modified', removed: 0 },
+describe('`net unchanged`: a diff was read and came to nothing', () => {
+  it('the renderer’s `isNetUnchanged` holds only when both counts were read as zero', () => {
+    // 092, from 074: don't claim what you didn't observe and don't hide what you did. A file with no
+    // counts (Claude's `touched`) or half its counts is not `net unchanged`.
+    const table: [FileChange, boolean][] = [
+      [{ path: 'a', status: 'modified', added: 0, removed: 0 }, true], // written and put back
+      [{ path: 'b', status: 'modified', added: 1, removed: 0 }, false],
+      [{ path: 'c', status: 'modified', added: 0, removed: 1 }, false],
+      [{ path: 'd', status: 'touched' }, false], // Claude: no counts at all
+      [{ path: 'e', status: 'deleted', added: 0, removed: 44 }, false],
+      [{ path: 'f', status: 'deleted', added: 0, removed: 0 }, true],
+      [{ path: 'g', status: 'added', added: 0, removed: 0 }, true],
+      [{ path: 'h', status: 'modified', added: 0 }, false], // half-reported
+      [{ path: 'i', status: 'modified', removed: 0 }, false],
     ]
-    for (const change of table) {
+    for (const [change, expected] of table) {
       const row = { ...change, bodyReportId: null, source: 'test', turn: 1 }
-      expect(isNetUnchanged(row), change.path).toBe(runtimeNetUnchanged(change))
+      expect(isNetUnchanged(row), change.path).toBe(expected)
     }
-    // NON-VACUITY: the table is not all one answer, so "they agree" is a real comparison.
-    expect(new Set(table.map((change) => runtimeNetUnchanged(change))).size).toBe(2)
   })
 })
 
