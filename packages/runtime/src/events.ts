@@ -43,14 +43,10 @@ export type { ProviderRefusal } from './provider-refusal'
 
 // Provider-neutral UI/orchestration facts, never terminal scraping; schemas document native mappings.
 
-export {
-  errorPresentationSchema,
-  MAX_USAGE_WINDOWS,
-  unknownCategorySchema,
-} from './events-lifecycle'
+export { errorPresentationSchema, MAX_USAGE_WINDOWS } from './events-lifecycle'
 export { ASKED_QUESTION_LIMITS, MAX_MEMORY_PATH } from './events-conversation'
 export { MAX_PERMISSION_DETAIL_CHARS, boundPermissionDetail } from './events-requests'
-export type { ErrorCause, ErrorPresentation, UnknownCategory } from './events-lifecycle'
+export type { ErrorPresentation, UnknownCategory } from './events-lifecycle'
 export type { PlanStep } from './events-conversation'
 
 /** The full discriminated union of runtime events. */
@@ -91,11 +87,7 @@ export const runtimeEventSchema = z.discriminatedUnion('type', [
 
 export type RuntimeEvent = z.infer<typeof runtimeEventSchema>
 
-export type ConversationResetEvent = Extract<RuntimeEvent, { type: 'conversation_reset' }>
-export type ContextReadingEvent = Extract<RuntimeEvent, { type: 'context_reading' }>
-export type CompactionEvent = Extract<RuntimeEvent, { type: 'compaction' }>
-export type FileChangeEvent = Extract<RuntimeEvent, { type: 'file_change' }>
-export type WorkflowRunEvent = Extract<RuntimeEvent, { type: 'workflow_run' }>
+type ContextReadingEvent = Extract<RuntimeEvent, { type: 'context_reading' }>
 export type BackgroundWorkEvent = Extract<RuntimeEvent, { type: 'background_work' }>
 export type ScheduledWorkEvent = Extract<RuntimeEvent, { type: 'scheduled_work' }>
 /** One scheduling call the provider ran, as a `scheduled_work` row carries it. */

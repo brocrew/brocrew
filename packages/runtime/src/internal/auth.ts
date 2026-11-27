@@ -34,7 +34,7 @@ export interface ProviderSetup {
 }
 
 /** The two systems this app runs on, by the names a person knows them by. */
-export type SetupPlatform = 'macOS' | 'Windows'
+type SetupPlatform = 'macOS' | 'Windows'
 
 /** What a re-provision did. `unchanged` means the profile already held those exact bytes. */
 export type ReprovisionOutcome = 'replaced' | 'unchanged'

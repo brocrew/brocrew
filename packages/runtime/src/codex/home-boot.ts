@@ -26,7 +26,7 @@ import { resolve } from 'node:path'
  */
 
 /** How long a launch waits for the app-servers ahead of it before booting anyway. */
-export const BOOT_WAIT_MS = 15_000
+const BOOT_WAIT_MS = 15_000
 
 /**
  * Why a queued boot stopped waiting. `ahead-done` and `gave-up` (the fail-open) both proceed to

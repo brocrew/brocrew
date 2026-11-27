@@ -257,7 +257,7 @@ export function exactLstatOrNull(path: string): BigIntStats | null {
 }
 
 /** `stat` (it follows a link) with exact numbers, or null. */
-export function exactStatOrNull(path: string): BigIntStats | null {
+function exactStatOrNull(path: string): BigIntStats | null {
   try {
     return statSync(path, { bigint: true })
   } catch {
@@ -266,7 +266,7 @@ export function exactStatOrNull(path: string): BigIntStats | null {
 }
 
 /** `fstat` with exact numbers, or null. */
-export function exactFstatOrNull(fd: number): BigIntStats | null {
+function exactFstatOrNull(fd: number): BigIntStats | null {
   try {
     return fstatSync(fd, { bigint: true })
   } catch {

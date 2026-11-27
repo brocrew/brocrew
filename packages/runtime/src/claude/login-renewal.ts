@@ -40,7 +40,7 @@ export const CLAUDE_RENEWAL_ARGS: readonly string[] = [
 ]
 
 /** How long the run may take before it is asked to stop. */
-export const CLAUDE_RENEWAL_TIME_LIMIT_MS = 60_000
+const CLAUDE_RENEWAL_TIME_LIMIT_MS = 60_000
 
 /**
  * How long a login a run could not renew waits before a later check or start tries it again, so a

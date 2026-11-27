@@ -50,16 +50,16 @@ function configuredMemories(providerHome: string): Record<string, unknown> {
 export const CODEX_MEMORY_SUMMARY = 'memory_summary.md'
 
 /** Memory v1's consolidated handbook the agent searches. Claude's index has the same name. */
-export const CODEX_MEMORY_INDEX = 'MEMORY.md'
+const CODEX_MEMORY_INDEX = 'MEMORY.md'
 
 /** `raw_memories.md` — stage 1's dump, which phase 2 consolidates into the two files above. */
-export const CODEX_RAW_MEMORIES = 'raw_memories.md'
+const CODEX_RAW_MEMORIES = 'raw_memories.md'
 
 /** `rollout_summaries/` — one machine-written summary per conversation the extractor ate. */
-export const CODEX_ROLLOUT_SUMMARIES = 'rollout_summaries'
+const CODEX_ROLLOUT_SUMMARIES = 'rollout_summaries'
 
 /** Where `memories__add_ad_hoc_note` puts a note, relative to {@link codexMemoryDir}. */
-export const CODEX_AD_HOC_NOTES = ['extensions', 'ad_hoc', 'notes'] as const
+const CODEX_AD_HOC_NOTES = ['extensions', 'ad_hoc', 'notes'] as const
 
 export function codexMemorySummary(providerHome: string): string {
   return join(codexMemoryDir(providerHome), CODEX_MEMORY_SUMMARY)
@@ -77,7 +77,7 @@ export function codexAdHocNotesDir(providerHome: string): string {
  * Whether a file is in the prompt or merely on disk. `'on-request'` is a claim about availability,
  * never about what the model has read.
  */
-export type CodexMemoryReach = 'prompt' | 'on-request'
+type CodexMemoryReach = 'prompt' | 'on-request'
 
 /** One file in the store, with what it is and how it reaches the model. */
 export interface CodexMemoryStoreFile {

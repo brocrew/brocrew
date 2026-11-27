@@ -20,7 +20,7 @@ import { didNotAnswerInTime, withDeadline } from './internal/bounded'
  * (`507` §8, brief §4) — an authenticated server needs Keychain storage, a login/refresh/revoke
  * surface and redaction tests, and none of that is priced.
  */
-export interface ExternalMcpServer {
+interface ExternalMcpServer {
   /** ⛔ Folded, and it is the namespace both providers publish the server's tools under. */
   readonly name: string
   /** ⛔ The endpoint, immutable for the life of the row — see the desktop's `external-mcp.ts`. */

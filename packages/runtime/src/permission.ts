@@ -201,7 +201,7 @@ export function persistenceOf(offer: readonly PermissionOutcome[]): 'once' | 'se
  * OFFERS the amendment as a decision, and the rule it writes is in {@link permissionScopeSchema}'s
  * `grants`. A card's Allow is still the plain accept.
  */
-export const permissionAmendmentSchema = z.object({
+const permissionAmendmentSchema = z.object({
   /** `exec` = auto-allow similar commands; `network` = allow/deny a host for later requests. */
   kind: z.enum(['exec', 'network']),
   /** Human-readable amendment scope (the command pattern, or e.g. `allow api.example.com`). */
@@ -248,7 +248,7 @@ export type GrantRule = z.infer<typeof grantRuleSchema>
  * ⚠️ **Absent is not "nothing"**: an adapter that cannot say what a grant installs leaves it absent,
  * and a surface must not read a grant with no rules as one that covers nothing.
  */
-export const permissionGrantsSchema = z.object({
+const permissionGrantsSchema = z.object({
   /** What `allow_for_session` installs, for this conversation — the provider's own rule (R94). */
   allow_for_session: z.array(grantRuleSchema).optional(),
   /** What `allow_all_for_session` installs, for this conversation — the whole tool. */
@@ -353,9 +353,6 @@ export const permissionScopeSchema = z.object({
 })
 export type PermissionScope = z.infer<typeof permissionScopeSchema>
 
-/** {@link permissionScopeSchema}'s `noPositiveBecause` — the closed set of reasons, on its own. */
-export type NoPositiveBecause = NonNullable<PermissionScope['noPositiveBecause']>
-
 /**
  * The object half of {@link userInputOptionSchema} — what an option IS, once the legacy string form
  * has been coerced into it. Declared on its own so both union branches produce this exact type.
@@ -394,7 +391,7 @@ const userInputOptionObject = z.object({
  *
  * Apply the same option coercion on replay through {@link storedQuestionsParsed}. `session-store.ts`'s `toPersistedEvents` casts stored events without Zod parsing, so legacy string options otherwise reach a card expecting objects and render blank.
  */
-export const userInputOptionSchema = z.union([
+const userInputOptionSchema = z.union([
   z.string().transform((label): UserInputOption => ({ label })),
   userInputOptionObject,
 ])

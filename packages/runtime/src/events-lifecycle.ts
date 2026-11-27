@@ -232,7 +232,6 @@ export const statusEventSchema = z.object({
  * adapter's rewording into a silent UI regression. So the sentence stays and a value goes beside it.
  */
 const errorCauseSchema = z.enum(['auth', 'auth_stale'])
-export type ErrorCause = z.infer<typeof errorCauseSchema>
 
 /** Opaque display words and the existing transcript fold outcome, independent of session status. */
 export const errorPresentationSchema = z.object({
@@ -400,7 +399,7 @@ export const providerUsageSchema = z.object({
  * - `echo` — our own input reflected back (user message, hook prompt).
  * - `unrecognized` — the DEFAULT: novel, malformed, or unmapped. This is the loud one.
  */
-export const unknownCategorySchema = z.enum([
+const unknownCategorySchema = z.enum([
   'reasoning',
   'plan',
   'lifecycle',

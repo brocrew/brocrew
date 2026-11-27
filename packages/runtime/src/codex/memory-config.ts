@@ -1,5 +1,5 @@
 import { CODEX_MEMORY_SETTINGS, type CodexMemorySetting } from './memory-settings'
-export { CODEX_MEMORY_SETTINGS, type CodexMemorySetting } from './memory-settings'
+export { CODEX_MEMORY_SETTINGS } from './memory-settings'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
@@ -269,7 +269,7 @@ function errorText(error: unknown): string {
 }
 
 /** What one call did. Never a throw — see the module note. */
-export type CodexMemoryConfigOutcome =
+type CodexMemoryConfigOutcome =
   /** The merged file is on disk. */
   | 'written'
   /** The memory keys already said what we would write. */

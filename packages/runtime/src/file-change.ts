@@ -112,7 +112,7 @@ export const MAX_CHANGED_FILES = 500
  * Without it, 500 files × 32 KiB is a 16 MB event, five times a turn. Bodies are kept in the order
  * the diff listed them until the budget is gone; the rest keep their metadata and set `oversize`.
  */
-export const MAX_EVENT_DIFF_BYTES = 256 * 1024
+const MAX_EVENT_DIFF_BYTES = 256 * 1024
 
 /** What {@link parseUnifiedDiff} found, including what it had to leave out. */
 export interface ParsedDiff {

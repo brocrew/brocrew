@@ -6,12 +6,7 @@ import {
 } from '@brobot2/shared'
 
 export { isAvailable } from '@brobot2/shared'
-export type {
-  CapabilityState,
-  CapabilityStatus,
-  ProviderCapabilities,
-  ProviderMarkKind,
-} from '@brobot2/shared'
+export type { CapabilityState, CapabilityStatus, ProviderCapabilities } from '@brobot2/shared'
 
 /** Frozen declarations shared by every caller in the process. */
 const DECLARED: Record<Provider, ProviderCapabilities> = Object.freeze(

@@ -49,34 +49,6 @@ export interface WorkflowAgent {
   readonly durationMs?: number
 }
 
-/**
- * One frame for the fold to merge. Absent agents or phases mean the frame supplied no update.
- * An empty array is an explicit report of no rows.
- */
-export interface WorkflowRun {
-  /** `task_id` — stable for the run's whole life, and the only key `task_updated` carries. */
-  readonly taskId: string
-  /** The anchoring `tool_use_id`; the `Workflow` tool call's own id. Absent on `task_updated`. */
-  readonly toolUseId?: string
-  /** `workflow_name`, from `task_started`. */
-  readonly name?: string
-  /** The run's `description` / `summary` — what it was asked to do. */
-  readonly description?: string
-  readonly phases?: readonly WorkflowPhase[]
-  readonly agents?: readonly WorkflowAgent[]
-  /** The run-level totals the provider reports on every frame. */
-  readonly usage?: { readonly tokens?: number; readonly toolCalls?: number; readonly ms?: number }
-  /** Set only on an ending. `unknown` is a real answer: an ending we saw and could not read. */
-  readonly outcome?: 'completed' | 'failed' | 'unknown'
-  /** Where the run wrote its answer. Opened as a document on request, never inlined (107 §4). */
-  readonly outputFile?: string
-  /**
-   * Agents past {@link MAX_WORKFLOW_AGENTS}, so a cap can never be silent (092's rule, 096's
-   * precedent). Absent or 0 normally.
-   */
-  readonly droppedAgents?: number
-}
-
 /** Bound persisted roster size. Report any omitted rows through droppedAgents. */
 export const MAX_WORKFLOW_AGENTS = 200
 
