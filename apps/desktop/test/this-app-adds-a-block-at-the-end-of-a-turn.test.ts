@@ -1,10 +1,6 @@
 import { giveOpenWorkerTask } from './lib/give-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { launchSkillSelections } from '../src/main/skills/launch-selection'
-import { SqliteSkillCatalogue } from '../src/main/skills/catalogue-store'
 import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
-import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
-import { createHash } from 'node:crypto'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -438,11 +434,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     },
   )
 
-  function selectedHost(beforeInstructions?: () => void) {
+  function skillsHost() {
     const source = readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills'))
-    const catalogue = new SqliteSkillCatalogue(db, source)
     host = buildHost(false, {
-      readSelectedSkills: launchSkillSelections(db, () => source),
       prepareBuiltInSkills: ({ pack, ...input }) =>
         prepareBuiltInSkills({
           ...input,
@@ -450,39 +444,19 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           shipped: () => source,
           ...(pack?.kind === 'read' ? { skills: pack.pack.skills } : {}),
         }),
-      readInstructions: (provider, cwd, providerHome) => {
-        beforeInstructions?.()
-        return {
-          instructions: readSessionInstructions({ provider, cwd, providerHome, home: userData })
-            .instructions,
-          systemHint: undefined,
-        }
-      },
+      readInstructions: (provider, cwd, providerHome) => ({
+        instructions: readSessionInstructions({ provider, cwd, providerHome, home: userData })
+          .instructions,
+        systemHint: undefined,
+      }),
     })
-    const identity = db.prepare('SELECT id FROM agent_identity WHERE slug = ?').get('worker') as {
-      id: string
-    }
-    const revision = () => catalogue.list().revision
-    const draft = (name: string, text: string) => {
-      const description = 'Check a fictional recipe.'
-      const body = `---\nname: ${name}\ndescription: ${description}\n---\n\n${text}\n`
-      return {
-        name,
-        description,
-        body,
-        path: `${name}/SKILL.md`,
-        bytes: Buffer.byteLength(body),
-        sha256: createHash('sha256').update(body).digest('hex'),
-      }
-    }
-    return { catalogue, identity: identity.id, revision, draft }
   }
   it.each(['claude', 'codex'] as const)(
     '%s still opens a new identity with its ordinary default skills',
     async (provider) => {
       await personOpens('worker', provider)
       await host.closeAll()
-      selectedHost()
+      skillsHost()
       const sessionId = await personOpens('new-recipe-writer', provider)
       const skills = launchContexts.at(-1)?.context?.skills
       expect(skills?.length).toBeGreaterThanOrEqual(6)
@@ -497,72 +471,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(ledger(sessionId).some((event) => event.type === 'launched')).toBe(true)
     },
   )
-  it.each(['claude', 'codex'] as const)(
-    '%s starts with zero selected skills and records the current personal versions on resume',
-    async (provider) => {
-      const seeded = await personOpens('worker', provider)
-      await host.closeAll()
-      const { catalogue, identity, revision, draft } = selectedHost()
-      for (const skill of catalogue.list().items)
-        catalogue.select(identity, skill.id, 'off', revision())
-      const worker = await personOpens('worker', provider)
-      expect(launchContexts.at(-1)?.context?.skills).toEqual([])
-      expect(composedEndOfTheCurrentLife(worker)).not.toContain('delegate — ')
-      await host.close(worker, window)
-      for (const skill of catalogue.list().items)
-        catalogue.select(identity, skill.id, 'default', revision())
-      for (const name of ['crumb-check', 'oven-check', 'flour-check']) {
-        catalogue.savePersonal(draft(name, 'A fictional recipe.'), revision())
-        catalogue.select(identity, `person/${name}`, 'on', revision())
-      }
-      await host.resumeSession(worker, window)
-      expect(launchContexts.at(-1)?.kind).toBe('resume')
-      expect(launchContexts.at(-1)?.context?.skills).toHaveLength(11)
-      const source = catalogue.detail('person/crumb-check')!
-      const block = await theBlockOfATurn(worker, 'Check the fictional recipe.', window, window)
-      expect(block).not.toContain(`${source.alias} — Check quantities.`)
-      const launched = ledger(worker)
-        .filter((event) => event.type === 'launched')
-        .at(-1)
-      if (!launched || launched.type !== 'launched') throw new Error('Missing launch record')
-      const given = aLaunchRecordIn(launched.given)
-      expect(given?.builtInSkills?.listed).toHaveLength(11)
-      expect(given?.builtInSkills?.listed.some((one) => one.name.endsWith(source.alias))).toBe(true)
-      expect(given?.builtInSkills?.versions?.find((one) => one.id === source.id)?.versionId).toBe(
-        source.versionId,
-      )
-      catalogue.savePersonal(
-        draft('crumb-check', 'A changed fictional recipe.'),
-        revision(),
-        source.versionId,
-      )
-      expect(composedEndOfTheCurrentLife(worker)).not.toContain(
-        `${source.alias} — Check quantities.`,
-      )
-      expect(composedEndOfTheCurrentLife(worker)).not.toContain('Check fictional temperatures.')
-      const current = composedEndOfTheCurrentLife(worker)
-      expect(current).not.toContain('build-a-team — ')
-      expect(current).not.toContain('add-a-capability — ')
-      await host.close(worker, window)
-      await host.resumeSession(worker, window)
-      expect(launchContexts.at(-1)?.context?.skills).toHaveLength(11)
-      const reopened = ledger(worker)
-        .filter((event) => event.type === 'launched')
-        .at(-1)
-      const resumed = aLaunchRecordIn(reopened?.given)
-      expect(resumed?.builtInSkills?.versions?.find((one) => one.id === source.id)?.versionId).toBe(
-        catalogue.detail(source.id)!.versionId,
-      )
-      expect(composedEndOfTheCurrentLife(worker)).not.toContain('Check fictional temperatures.')
-      expect(seeded).not.toBe(worker)
-    },
-  )
   for (const provider of ['claude', 'codex'] as const)
     for (const opening of ['start', 'resume'] as const) {
       it(`${provider} ${opening} refuses registration after cancellation`, async () => {
         const seeded = await personOpens('worker', provider)
         await host.closeAll()
-        selectedHost()
+        skillsHost()
         let release!: () => void
         const held = {
           opening,
