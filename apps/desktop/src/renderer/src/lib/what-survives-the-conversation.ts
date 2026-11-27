@@ -173,20 +173,3 @@ export const SUBJECT_WORDS: Record<Subject, { readonly title: string; readonly s
     says: 'These are still here after it closes.',
   },
 }
-
-/** Every subject, so a walk can be exhaustive rather than a list somebody typed. */
-export const SUBJECTS: readonly Subject[] = ['conversation', 'agent'] as const
-
-/**
- * Whether an element's `data-cy` is this entry — exact, or the family the prefix names.
- *
- * ⛔ **A trailing `-` is what makes an entry a FAMILY**, and it is read off the string rather than
- * declared beside it: `a-hook-family-must-be-built-from-a-template-literal` is the neighbouring
- * rule, and a second field saying *this one is a prefix* is a second place to get it wrong.
- */
-export function factOf(cy: string): FactEntry | null {
-  for (const entry of WHOSE_FACT) {
-    if (entry.cy.endsWith('-') ? cy.startsWith(entry.cy) : cy === entry.cy) return entry
-  }
-  return null
-}
