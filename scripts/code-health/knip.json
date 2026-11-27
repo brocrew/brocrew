@@ -123,8 +123,6 @@
         "test/fixtures/quit-active-sqlite.child.ts",
         "test/fixtures/owner-lock-supervisor.child.ts",
         "smoke/packaged-plugin-service.ts",
-        "smoke/plugin-ui-isolation.ts",
-        "smoke/run-plugin-ui-isolation.mjs",
         "test/themes/native-pictures.smoke.ts"
       ],
       "paths": {

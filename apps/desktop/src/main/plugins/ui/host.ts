@@ -13,7 +13,6 @@ import {
 } from '../../../shared/plugin-ui'
 import { PluginUiAssets } from './assets'
 import { PluginUiRpc, type PluginUiBinding, type PluginUiPeer } from './rpc'
-import { markPluginSender, markPluginSession } from './senders'
 
 interface Registered {
   generation: string
@@ -107,7 +106,6 @@ export async function openPluginConfigurationView(
   )
     throw refusal('binding')
   const isolated = session.fromPartition(`plugin-ui:${id}`, { cache: false })
-  markPluginSession(isolated)
   isolated.setPermissionCheckHandler(() => false)
   isolated.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
   isolated.setDevicePermissionHandler(() => false)
@@ -130,7 +128,6 @@ export async function openPluginConfigurationView(
     },
   })
   const contents = view.webContents
-  markPluginSender(contents)
   let closed = false,
     frame: WebFrameMain | null = null,
     loaded = false,

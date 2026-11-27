@@ -47,11 +47,4 @@ WebRTC/ICE is not a security boundary here: curated first-party plugins run with
 ## Inert verification
 
 The three `test/plugin-ui-*.test.ts` suites exercise the actual preload and host
-wiring with a fake peer and fake Electron boundary. The separate
-`node apps/desktop/smoke/run-plugin-ui-isolation.mjs` probe bundles the fixed
-preload and actual host and runs a fictional verified page in Electron, with a
-fake peer. It imports no application entry, supervisor or provider. It uses a
-scratch user-data folder, forces `BROBOT_TESTS_START_NO_PROGRAM`, and emits only
-counts/booleans. `BROBOT_TEST_ELECTRON_BINARY` can select an already-installed
-Electron binary; otherwise the package's Electron is used. It is not a live
-plugin or application smoke.
+wiring with a fake peer and fake Electron boundary.

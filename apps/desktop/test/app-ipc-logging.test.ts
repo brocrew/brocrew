@@ -5,7 +5,6 @@ import { logInfo, setDebug } from '../src/main/logging/log'
 import { captureLog } from './lib/log-file'
 
 vi.mock('electron', () => ({ ipcMain: {} }))
-vi.mock('../src/main/plugins/ui/senders', () => ({ isPluginSender: () => false }))
 
 const captures: Awaited<ReturnType<typeof captureLog>>[] = []
 afterEach(async () => {
