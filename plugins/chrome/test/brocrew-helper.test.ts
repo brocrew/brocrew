@@ -16,7 +16,6 @@ import {
   offInLastSession,
 } from '../src/browser/brocrewHelper.js'
 import { HELPER_ID, listExtensions } from '../src/extensions.js'
-import { silentLogger } from '../src/logger.js'
 
 const shipped = fileURLToPath(new URL('../helper/', import.meta.url))
 const workerSource = fs.readFileSync(path.join(shipped, 'worker.js'), 'utf8')
@@ -149,6 +148,10 @@ function setup(opts: { profileName?: string; allowed?: () => boolean; off?: bool
   fs.mkdirSync(profileDir)
   const fixture = new Fixture()
   const remembered = { off: opts.off === true, calls: [] as boolean[] }
+  // The helper's own reasons, so a failed install names its cause.
+  const logged: string[] = []
+  const keep = (msg: string, fields?: Record<string, unknown>) =>
+    logged.push(`${msg} ${JSON.stringify(fields ?? {})}`)
   const helper = new BrocrewHelper({
     context: fixture as unknown as BrowserContext,
     profileDir,
@@ -159,9 +162,12 @@ function setup(opts: { profileName?: string; allowed?: () => boolean; off?: bool
       remembered.off = off
       remembered.calls.push(off)
     },
-    logger: silentLogger,
+    logger: { info: keep, warn: keep, error: keep },
   })
-  return { fixture, helper, profileDir, home, remembered }
+  /** Installs, and requires it to be ready, naming the helper's reason when it is not. */
+  const installed = async () =>
+    expect(await helper.install(), `the helper did not install: ${logged.join('; ')}`).toBe('ready')
+  return { fixture, helper, installed, profileDir, home, remembered }
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 const methods = (fixture: Fixture) => fixture.sent.map((s) => s.method)
@@ -429,14 +435,14 @@ describe('installing the helper', () => {
 
 describe('placing a tab with the helper', () => {
   it('asks the live worker for an inactive tab in the requested window', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     expect(await helper.place(7, MARKER)).toEqual({ created: true, windowId: 7 })
     expect(fixture.workers[0].created).toEqual([{ windowId: 7, url: MARKER, active: false }])
   })
   it('wakes a worker that slept for five minutes, while Chrome says the helper is on', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     fixture.sleep()
     const loads = () => methods(fixture).filter((m) => m === 'Extensions.loadUnpacked').length
     expect(loads()).toBe(1)
@@ -445,8 +451,8 @@ describe('placing a tab with the helper', () => {
     expect(fixture.detached).toBe(fixture.sessions)
   })
   it('notices an off switch made in chrome://extensions when the worker stops, and remembers it', async () => {
-    const { fixture, helper, remembered } = setup()
-    await helper.install()
+    const { fixture, helper, installed, remembered } = setup()
+    await installed()
     fixture.installed = false
     fixture.sleep()
     await settle()
@@ -456,8 +462,8 @@ describe('placing a tab with the helper', () => {
     expect(methods(fixture).filter((m) => m === 'Extensions.loadUnpacked')).toHaveLength(1)
   })
   it('never reloads a helper the person turned off while it slept, and remembers off', async () => {
-    const { fixture, helper, remembered } = setup()
-    await helper.install()
+    const { fixture, helper, installed, remembered } = setup()
+    await installed()
     // It slept while still on; the person switches it off later, so only the next tab finds out.
     fixture.sleep()
     await settle()
@@ -469,8 +475,8 @@ describe('placing a tab with the helper', () => {
     expect(remembered.off).toBe(true)
   })
   it('never reloads when Chrome cannot say whether the helper is on', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     fixture.sleep()
     fixture.getExtensionsMissing = true
     expect(await helper.place(7, MARKER)).toEqual({
@@ -480,8 +486,8 @@ describe('placing a tab with the helper', () => {
     expect(methods(fixture).filter((m) => m === 'Extensions.loadUnpacked')).toHaveLength(1)
   })
   it('works again when the person switches it back on in chrome://extensions in the same session', async () => {
-    const { fixture, helper, remembered } = setup()
-    await helper.install()
+    const { fixture, helper, installed, remembered } = setup()
+    await installed()
     fixture.sleep()
     fixture.installed = false
     expect(await helper.place(7, MARKER)).toEqual({ created: false, helper: 'off' })
@@ -498,8 +504,8 @@ describe('placing a tab with the helper', () => {
     expect(remembered.calls).toEqual([])
   })
   it('a Turn on installs fresh over a disabled copy Chrome still lists', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     fixture.installed = false
     fixture.sleep()
     // Uninstall clears it; the fixture's next load enables it again.
@@ -519,25 +525,29 @@ describe('placing a tab with the helper', () => {
     expect(await helper.place(7, MARKER)).toEqual({ created: true, windowId: 7 })
   })
   it('a refusal from Chrome means nothing was created', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     fixture.refuse = true
     expect(await helper.place(7, MARKER)).toEqual({ created: false, helper: 'refused' })
   })
   it('an evaluation that fails or never answers after dispatch is uncertain and throws', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
+    const placeTab = ['place-tab', { windowId: 7, url: MARKER }]
     fixture.evaluateFails = true
     await expect(helper.place(7, MARKER)).rejects.toThrow()
+    expect(fixture.evaluated.at(-1)).toEqual(placeTab)
     fixture.evaluateFails = false
     fixture.evaluateHangs = true
+    const dispatched = fixture.evaluated.length
     const placing = helper.place(7, MARKER)
+    expect(fixture.evaluated.slice(dispatched)).toEqual([placeTab])
     fixture.emit('close')
     await expect(placing).rejects.toThrow('closed')
   })
   it('keeps a late refusal observable after the caller cancels a dispatched evaluation', async () => {
-    const { fixture, helper } = setup()
-    await helper.install()
+    const { fixture, helper, installed } = setup()
+    await installed()
     const reply = Promise.withResolvers<unknown>()
     const evaluate = vi.spyOn(fixture.workers[0], 'evaluate').mockReturnValue(reply.promise)
     const request = new AbortController()
@@ -549,8 +559,8 @@ describe('placing a tab with the helper', () => {
   })
   it('dispatches nothing once the profile changes or extensions are turned off', async () => {
     let allowed = true
-    const { fixture, helper } = setup({ allowed: () => allowed })
-    await helper.install()
+    const { fixture, helper, installed } = setup({ allowed: () => allowed })
+    await installed()
     allowed = false
     const before = fixture.evaluated.length
     expect(await helper.place(7, MARKER)).toEqual({
