@@ -237,15 +237,3 @@ export function scheduleLine(job: ScheduledJob): ScheduleLine {
       : {}),
   }
 }
-
-/**
- * ⛔ **What the row's cut says, in {@link cutNote}'s exact shape one registry over** (092).
- *
- * ⚑ Reachable only on a payload larger than the schema admits — see {@link SCHEDULE_WHEN_CHARS} —
- * so it is a backstop that says so rather than a routine notice. It still says a COUNT and never a
- * browser's ellipsis, because a `…` the layout engine draws cannot be told from one the prompt ends
- * with, and says nothing about how much is behind it.
- */
-export function scheduleCutNote(cut: number): string {
-  return cut === 1 ? '+1 more character' : `+${cut} more characters`
-}
