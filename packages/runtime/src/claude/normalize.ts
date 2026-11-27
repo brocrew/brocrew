@@ -612,8 +612,7 @@ function workflowRunEvent(
   const roster = readField(message, 'workflow_progress')
   if (!admitsWorkflow(subtype, taskId, message, Array.isArray(roster), runs)) return null
 
-  runs.anchor(taskId, readString(message, 'tool_use_id'))
-  const toolUseId = runs.anchorOf(taskId)
+  const toolUseId = runs.anchor(taskId, readString(message, 'tool_use_id'))
   const usage = subAgentUsage(readField(message, 'usage'))
   const parsed = Array.isArray(roster) ? readWorkflowProgress(roster) : null
   const description = truncate(

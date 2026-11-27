@@ -176,17 +176,15 @@ describe('the workflow gate — which tracked tasks become a run (108)', () => {
     // unreachable from there and therefore impossible to pin through it.
     const runs = new WorkflowTasks()
     // Never admitted: naming an anchor must not smuggle it into the registry.
-    runs.anchor('ghost', 'toolu_ghost')
+    expect(runs.anchor('ghost', 'toolu_ghost')).toBe('')
     expect(runs.knows('ghost')).toBe(false)
-    expect(runs.anchorOf('ghost')).toBe('')
     // Admitted, then anchored — and a SECOND id does not move a live run onto someone else's row.
     expect(runs.start('real', 'local_workflow', '', false)).toBe(true)
-    runs.anchor('real', 'toolu_first')
-    runs.anchor('real', 'toolu_second')
-    expect(runs.anchorOf('real')).toBe('toolu_first')
+    expect(runs.anchor('real', '')).toBe('')
+    expect(runs.anchor('real', 'toolu_first')).toBe('toolu_first')
+    expect(runs.anchor('real', 'toolu_second')).toBe('toolu_first')
     // An empty id is not an anchor and must not overwrite one either.
-    runs.anchor('real', '')
-    expect(runs.anchorOf('real')).toBe('toolu_first')
+    expect(runs.anchor('real', '')).toBe('toolu_first')
   })
 
   it('a run joined mid-flight names itself by carrying a roster — and only by that', () => {

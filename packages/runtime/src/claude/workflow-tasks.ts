@@ -65,19 +65,17 @@ export class WorkflowTasks {
   }
 
   /**
-   * Remember the anchoring tool-use id the first time a message carries one. First wins: every
-   * message carrying it carries the same one, so a later value could only be another run's id under a
-   * task id we already know, which would move a live tree onto someone else's tool call.
+   * Remember the anchoring tool-use id the first time a message carries one, and return the run's
+   * anchor: the `Workflow` tool call it hangs off, or `''` if no message has ever named one (or the
+   * task was never admitted). First wins: every message carrying it carries the same one, so a later
+   * value could only be another run's id under a task id we already know, which would move a live
+   * tree onto someone else's tool call.
    */
-  anchor(taskId: string, toolUseId: string): void {
-    if (!toolUseId) return
-    if (this.runs.get(taskId)) return
-    if (!this.runs.has(taskId)) return
+  anchor(taskId: string, toolUseId: string): string {
+    const known = this.runs.get(taskId)
+    if (known === undefined) return ''
+    if (known || !toolUseId) return known
     this.runs.set(taskId, toolUseId)
-  }
-
-  /** The `Workflow` tool call this run hangs off, or `''` if no message has ever named one. */
-  anchorOf(taskId: string): string {
-    return this.runs.get(taskId) ?? ''
+    return toolUseId
   }
 }
