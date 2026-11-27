@@ -22,7 +22,6 @@ import {
   type PinnableApp,
 } from '../src/main/data-folder'
 import {
-  DEVELOPMENT_BUILD_REFUSAL,
   OTHER_BUILD_REFUSAL,
   PACKAGED_WORKSPACE_REFUSAL,
   WORKSPACE_LIST_REFUSAL,
@@ -64,7 +63,6 @@ function policy() {
     JSON.stringify({
       version: 1,
       firstWorkspace: first,
-      packagedForbidden: [defaultDataFolder(appData)],
       developmentForbidden: [first, second, third],
     }),
   )
@@ -173,14 +171,6 @@ it('a damaged packaged list cannot trigger a policy bypass or overwrite legacy s
   expect(() => pinTheDataFolder(a.fake)).toThrow("couldn't read its list of workspaces")
   expect(a.set).toEqual([])
 })
-it('explicit packaged launches cannot open the main default either', () => {
-  policy()
-  list(PACKAGED_WORKSPACE_LIST, [[first, 1]])
-  const a = app(true, defaultDataFolder(appData), true)
-  expect(() => pinTheDataFolder(a.fake)).toThrow('opens only in a development build')
-  expect(a.set).toEqual([])
-  expect(existsSync(defaultDataFolder(appData))).toBe(false)
-})
 it.each([0, 1, 2])(
   'dev startup refuses reserved workspace %i before making or selecting it',
   (index) => {
@@ -219,10 +209,7 @@ it.skipIf(process.platform === 'win32')(
 it('keeps policy wording and reports an actual startup error', () => {
   expect(OTHER_BUILD_REFUSAL).toBe('This workspace opens in the BroCrew app in Applications.')
   expect(PACKAGED_WORKSPACE_REFUSAL).toBe("This workspace can't be opened in this app.")
-  expect(DEVELOPMENT_BUILD_REFUSAL).toBe('This workspace opens only in a development build.')
-  expect(workspaceLaunchMessage(new Error(DEVELOPMENT_BUILD_REFUSAL))).toBe(
-    DEVELOPMENT_BUILD_REFUSAL,
-  )
+  expect(workspaceLaunchMessage(new Error(OTHER_BUILD_REFUSAL))).toBe(OTHER_BUILD_REFUSAL)
   expect(WORKSPACE_LIST_REFUSAL).toBe("BroCrew couldn't read its list of workspaces.")
   expect(workspaceLaunchMessage(new Error('fictional read denied'))).toBe('fictional read denied')
 })
@@ -316,73 +303,18 @@ it('a missing last workspace is refused rather than recreated empty', () => {
   expect(existsSync(defaultDataFolder(appData))).toBe(false)
 })
 
-it('policy conflict: packaged launch skips a forbidden row and opens the latest allowed row', () => {
+it('the installed app opens its latest listed workspace, the default folder included', () => {
   policy()
   mkdirSync(first)
-  mkdirSync(second)
+  mkdirSync(defaultDataFolder(appData), { recursive: true })
   list(PACKAGED_WORKSPACE_LIST, [
     [defaultDataFolder(appData), 100],
     [first, 1],
-    [second, 2],
   ])
   const a = app(true, undefined, true)
   pinTheDataFolder(a.fake)
-  expect(a.set).toEqual([second])
-  expect(packagedWorkspaceOwners(appData)).not.toContain(defaultDataFolder(appData))
-})
-
-it('policy conflict: a forbidden list row does not fence the development workspace', () => {
-  policy()
-  list(PACKAGED_WORKSPACE_LIST, [
-    [defaultDataFolder(appData), 100],
-    [first, 1],
-  ])
-  const routing = workspaceRouting(appData, false)
-  expect(routing.refusal(defaultDataFolder(appData))).toBeNull()
-  expect(routing.known(defaultDataFolder(appData))).toBe(false)
-  expect(routing.refusal(first)).toBe(OTHER_BUILD_REFUSAL)
-})
-
-it('policy conflict: the skipped row diagnostic names the reason, list, policy and folder', () => {
-  policy()
-  list(PACKAGED_WORKSPACE_LIST, [
-    [defaultDataFolder(appData), 100],
-    [first, 1],
-  ])
-  const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  try {
-    workspaceRouting(appData, true, false, { readOnly: true })
-    const lines = warning.mock.calls.flat().join(' ')
-    expect(lines).toContain('forbidden-row')
-    expect(lines).toContain(join(config, PACKAGED_WORKSPACE_LIST))
-    expect(lines).toContain(join(config, WORKSPACE_POLICY_FILE))
-    expect(lines).toContain(defaultDataFolder(appData))
-  } finally {
-    warning.mockRestore()
-  }
-})
-
-it('policy conflict: a policy installed after first run falls back to its first workspace', () => {
-  const original = app(true)
-  pinTheDataFolder(original.fake)
-  rememberWorkspace(join(config, PACKAGED_WORKSPACE_LIST), defaultDataFolder(appData), 1)
-  const before = readFileSync(join(config, PACKAGED_WORKSPACE_LIST), 'utf8')
-  policy()
-  mkdirSync(first)
-  const reopened = app(true, undefined, true)
-  pinTheDataFolder(reopened.fake)
-  expect(reopened.set).toEqual([first])
-  expect(readFileSync(join(config, PACKAGED_WORKSPACE_LIST), 'utf8')).toBe(before)
-})
-
-it('policy conflict: direct list and owner writers never record a forbidden folder or child', () => {
-  policy()
-  for (const folder of [defaultDataFolder(appData), join(defaultDataFolder(appData), 'child')]) {
-    rememberWorkspace(join(config, PACKAGED_WORKSPACE_LIST), folder, 1)
-    claimPackagedWorkspace(appData, folder)
-  }
-  expect(existsSync(join(config, PACKAGED_WORKSPACE_LIST))).toBe(false)
-  expect(packagedWorkspaceOwners(appData)).toEqual([])
+  expect(a.set).toEqual([defaultDataFolder(appData)])
+  expect(packagedWorkspaceOwners(appData)).toContain(defaultDataFolder(appData))
 })
 
 function routingSnapshot(): unknown {
@@ -414,10 +346,9 @@ it('the routing check reports both builds and conflicts without changing any rou
     { encoding: 'utf8' },
   )
   expect(check.status, check.stderr).toBe(1)
-  expect(check.stdout).toContain(`packaged: first workspace: ${first}`)
+  expect(check.stdout).toContain(`packaged: first workspace: ${defaultDataFolder(appData)}`)
   expect(check.stdout).toContain('development: first workspace:')
-  expect(check.stderr).toContain('forbidden-row')
-  expect(check.stderr).toContain(defaultDataFolder(appData))
+  expect(check.stderr).toContain('development: first workspace is reserved')
   expect(routingSnapshot()).toEqual(before)
 })
 
@@ -483,23 +414,6 @@ it('an explicit durable owner still fences the development build after a policy 
     OTHER_BUILD_REFUSAL,
   )
 })
-
-it.skipIf(process.platform === 'win32')(
-  'forbidden folder aliases cannot enter the list or owners',
-  () => {
-    const forbidden = defaultDataFolder(appData)
-    mkdirSync(forbidden, { recursive: true })
-    const alias = join(root, 'alias')
-    symlinkSync(forbidden, alias)
-    policy()
-    list(PACKAGED_WORKSPACE_LIST, [[first, 1]])
-    const before = readFileSync(join(config, PACKAGED_WORKSPACE_LIST), 'utf8')
-    rememberWorkspace(join(config, PACKAGED_WORKSPACE_LIST), join(alias, 'child'), 2)
-    claimPackagedWorkspace(appData, alias)
-    expect(readFileSync(join(config, PACKAGED_WORKSPACE_LIST), 'utf8')).toBe(before)
-    expect(packagedWorkspaceOwners(appData)).toEqual([])
-  },
-)
 
 it('an update reopen selects the captured existing workspace and retains its database fence', () => {
   policy()

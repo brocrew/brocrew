@@ -54,7 +54,6 @@ function configure() {
     JSON.stringify({
       version: 1,
       firstWorkspace: first,
-      packagedForbidden: [defaultDataFolder(appData)],
       developmentForbidden: [first, second],
     }),
   )

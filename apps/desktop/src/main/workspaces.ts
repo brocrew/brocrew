@@ -2,11 +2,6 @@ import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { isInside } from '@brobot2/shared/paths'
 import { PACKAGED_WORKSPACE_LIST } from './workspace-routing'
 import {
-  packagedWorkspaceIsForbidden,
-  routingWarning,
-  WORKSPACE_POLICY_FILE,
-} from './workspace-routing-store'
-import {
   existsSync,
   mkdirSync,
   readdirSync,
@@ -165,18 +160,6 @@ export function asStartedOn(folder: string, platform: NodeJS.Platform = process.
  * it is (the caller logs it).
  */
 export function rememberWorkspace(file: string, path: string, now: number): void {
-  if (
-    basename(file) === PACKAGED_WORKSPACE_LIST &&
-    packagedWorkspaceIsForbidden(dirname(dirname(file)), path)
-  ) {
-    routingWarning(
-      'forbidden-workspace-write',
-      file,
-      path,
-      join(dirname(file), WORKSPACE_POLICY_FILE),
-    )
-    return
-  }
   const others = readToRewrite(file).filter((one) => !samePath(one.path, path))
   writeWorkspaceList(file, [{ path, lastOpenedAt: now }, ...others], now)
 }

@@ -8,19 +8,14 @@ import {
   readWorkspacePolicy,
   routingFailure,
   routingPath,
-  routingWarning,
   withinWorkspace as within,
   WorkspaceRoutingError,
-  WORKSPACE_POLICY_FILE,
-  type RoutingDiagnostic,
 } from './workspace-routing-store'
 export { WORKSPACE_LIST_REFUSAL, WORKSPACE_POLICY_FILE } from './workspace-routing-store'
 
 export const PACKAGED_WORKSPACE_LIST = 'packaged-workspaces.json'
 export const OTHER_BUILD_REFUSAL = 'This workspace opens in the BroCrew app in Applications.'
 export const PACKAGED_WORKSPACE_REFUSAL = "This workspace can't be opened in this app."
-/** A folder the policy keeps for a development build of BroCrew, as the packaged app is told. */
-export const DEVELOPMENT_BUILD_REFUSAL = 'This workspace opens only in a development build.'
 export function workspaceLaunchMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -65,7 +60,6 @@ export function workspaceRouting(
   options: { readOnly?: boolean } = {},
 ) {
   const root = join(appData, '@brobot2')
-  const policyPath = join(root, WORKSPACE_POLICY_FILE)
   const policy = readWorkspacePolicy(appData, required)
   const listFile = join(root, PACKAGED_WORKSPACE_LIST)
   let list = readRoutingFile(listFile)
@@ -87,12 +81,7 @@ export function workspaceRouting(
       list = readRoutingFile(listFile)
     }
   }
-  const diagnostics: RoutingDiagnostic[] = []
-  const rows = (list ? entries(list.value, listFile) : []).filter((row) => {
-    if (!policy?.packagedForbidden.some((root) => within(row.path, root))) return true
-    diagnostics.push(routingWarning('forbidden-row', listFile, row.path, policyPath))
-    return false
-  })
+  const rows = list ? entries(list.value, listFile) : []
   if (packaged && !options.readOnly) {
     for (const row of rows) claimPackagedWorkspace(appData, row.path)
   }
@@ -100,14 +89,10 @@ export function workspaceRouting(
   const known = (folder: string): boolean =>
     [...rows.map((row) => row.path), ...owners].some((root) => within(folder, root))
   const forbidden = packaged
-    ? (policy?.packagedForbidden ?? [])
+    ? []
     : [...(policy?.developmentForbidden ?? []), ...rows.map((row) => row.path), ...owners]
   const refusal = (folder: string): string | null =>
-    forbidden.some((one) => within(folder, one))
-      ? packaged
-        ? DEVELOPMENT_BUILD_REFUSAL
-        : OTHER_BUILD_REFUSAL
-      : null
+    forbidden.some((one) => within(folder, one)) ? OTHER_BUILD_REFUSAL : null
   const reserved = policy ? [policy.firstWorkspace, ...policy.developmentForbidden] : []
   const creationRefusal = (folder: string): string | null =>
     refusal(folder) ??
@@ -119,8 +104,6 @@ export function workspaceRouting(
     policy || !packaged ? ordered[0] : ordered.find((row) => existingFolder(row.path, listFile))
   )?.path
   const first = latest ?? policy?.firstWorkspace
-  if (first && packaged && refusal(first))
-    return routingFailure('forbidden-first-workspace', policyPath, first)
   return {
     listFile,
     first,
@@ -128,7 +111,6 @@ export function workspaceRouting(
     creationRefusal,
     known,
     configured: policy !== undefined,
-    diagnostics,
   }
 }
 

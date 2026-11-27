@@ -32,12 +32,11 @@ An optional `<appData>/@brobot2/workspace-policy.json` can reserve separate fold
 {
   "version": 1,
   "firstWorkspace": "/example/packaged-workspace",
-  "packagedForbidden": ["/example/development-workspace"],
   "developmentForbidden": ["/example/packaged-workspace"]
 }
 ```
 
-Use absolute paths for your machine. The packaged app skips recent-list rows inside `packagedForbidden`, opens the most recent allowed row, and otherwise uses `firstWorkspace`. It never adds a forbidden folder to its recent list or owner records. A skipped row is logged with `forbidden-row`, the list, policy and folder paths. Unreadable or malformed routing files still stop startup; the dialog includes a short reason and the log names the affected file.
+Use absolute paths for your machine. The installed app opens its most recent listed workspace, and otherwise uses `firstWorkspace`. A development build refuses any folder in `developmentForbidden`, any folder the installed app lists, and any folder it has claimed, so it doesn't take over the installed app's data. Unreadable or malformed routing files still stop startup; the dialog includes a short reason and the log names the affected file.
 
 Treat `workspace-policy.json`, `packaged-workspaces.json` and `packaged-workspace-owners/` as one unit when moving or restoring this configuration. Back them up together. Owner records are durable: removing a recent row does not release its owner record, and policy changes do not delete existing records. Check those separately before reassigning a workspace between builds.
 

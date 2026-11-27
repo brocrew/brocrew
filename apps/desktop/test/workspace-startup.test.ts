@@ -66,7 +66,6 @@ beforeEach(() => {
     JSON.stringify({
       version: 1,
       firstWorkspace: workspace,
-      packagedForbidden: [],
       developmentForbidden: [workspace],
     }),
   )

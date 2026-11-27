@@ -28,7 +28,6 @@ export type RoutingReason =
   | 'malformed-list'
   | 'list-seed-failed'
   | 'workspace-stat-failed'
-  | 'forbidden-first-workspace'
   | 'malformed-bundle-metadata'
   | 'bundle-read-failed'
   | 'not-an-owners-directory'
@@ -38,12 +37,6 @@ export type RoutingReason =
   | 'owner-write-failed'
   | 'too-many-owners'
   | 'owners-read-failed'
-export interface RoutingDiagnostic {
-  reason: RoutingReason | 'forbidden-row' | 'forbidden-workspace-write'
-  file: string
-  path: string
-}
-
 export class WorkspaceRoutingError extends Error {
   readonly reason: RoutingReason
   readonly file: string
@@ -69,18 +62,6 @@ export function routingFailure(
   const error = new WorkspaceRoutingError(reason, file, path, cause)
   console.error(error.message)
   throw error
-}
-
-export function routingWarning(
-  reason: 'forbidden-row' | 'forbidden-workspace-write',
-  file: string,
-  path: string,
-  policyFile: string,
-): RoutingDiagnostic {
-  console.warn(
-    `[workspace-routing:${reason}] ${file}: ${path} is reserved by ${policyFile} for development builds.`,
-  )
-  return { reason, file, path }
 }
 
 export function readRoutingFile(file: string): { text: string; value: unknown } | undefined {
@@ -119,7 +100,6 @@ export function routingPath(value: unknown): value is string {
 export interface WorkspacePolicy {
   version: 1
   firstWorkspace: string
-  packagedForbidden: string[]
   developmentForbidden: string[]
 }
 
@@ -137,8 +117,6 @@ export function readWorkspacePolicy(
   if (
     data.version !== 1 ||
     !routingPath(data.firstWorkspace) ||
-    !Array.isArray(data.packagedForbidden) ||
-    !data.packagedForbidden.every(routingPath) ||
     !Array.isArray(data.developmentForbidden) ||
     !data.developmentForbidden.every(routingPath)
   )
@@ -164,13 +142,6 @@ export function canonicalWorkspacePath(folder: string): string {
 export function withinWorkspace(folder: string, root: string): boolean {
   return (
     isInside(root, folder) || isInside(canonicalWorkspacePath(root), canonicalWorkspacePath(folder))
-  )
-}
-
-export function packagedWorkspaceIsForbidden(appData: string, folder: string): boolean {
-  return (
-    readWorkspacePolicy(appData)?.packagedForbidden.some((root) => withinWorkspace(folder, root)) ??
-    false
   )
 }
 
@@ -201,15 +172,6 @@ function ownerPath(file: string): string {
 
 /** Ownership entries are published once and are never replaced by recent-list writers. */
 export function claimPackagedWorkspace(appData: string, folder: string): void {
-  if (packagedWorkspaceIsForbidden(appData, folder)) {
-    routingWarning(
-      'forbidden-workspace-write',
-      join(appData, '@brobot2', OWNERS),
-      folder,
-      join(appData, '@brobot2', WORKSPACE_POLICY_FILE),
-    )
-    return
-  }
   const root = ownersRoot(appData, true)!
   const path = canonicalWorkspacePath(folder)
   if (!routingPath(path)) return routingFailure('owner-path-invalid', root, path)

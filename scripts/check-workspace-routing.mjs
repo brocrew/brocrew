@@ -38,7 +38,6 @@ if (
         })
         const first = packaged ? routing.first : join(args[1], '@brobot2', 'desktop')
         console.log(`${mode}: first workspace: ${first ?? join(args[1], '@brobot2', 'desktop')}`)
-        if (routing.diagnostics.length) process.exitCode = 1
         if (first && routing.refusal(first)) {
           console.error(`${mode}: first workspace is reserved: ${first}`)
           process.exitCode = 1

@@ -63,7 +63,6 @@ it('pins and opens a configured workspace through a directory link', () => {
     JSON.stringify({
       version: 1,
       firstWorkspace: alias,
-      packagedForbidden: [],
       developmentForbidden: [],
     }),
   )
