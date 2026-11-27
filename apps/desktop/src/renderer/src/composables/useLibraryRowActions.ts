@@ -1,7 +1,12 @@
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import type { ClientApi } from '../../../shared/client-api'
+import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import type { ImportedFromHome, LibraryEntry, RebuiltLedger } from '../../../shared/runtime-ipc'
-import { archiveConversation, restoreConversation } from '../lib/archive-and-delete'
+import {
+  archiveConversation,
+  restoreConversation,
+  type ArchiveBridge,
+} from '../lib/archive-and-delete'
 import { readableError } from '../lib/session-record'
 
 /** What the library's row actions need from the page that hosts them. */
@@ -221,62 +226,50 @@ export function useLibraryRowActions({
   const archiving = ref<Record<string, boolean>>({})
   const archiveRefused = ref<Record<string, string>>({})
 
-  /** Archive a recorded conversation and every helper below it, from its row. */
-  async function archiveEntry(entry: LibraryEntry): Promise<void> {
-    if (entry.recordId === null || archiving.value[entry.id]) return
-    archiving.value = { ...archiving.value, [entry.id]: true }
-    archiveRefused.value = Object.fromEntries(
-      Object.entries(archiveRefused.value).filter(([id]) => id !== entry.id),
+  function sessionsToAsk() {
+    const sessions = selectedClientApi.sessions
+    if (!sessions) throw new Error('Session library is unavailable')
+    return sessions
+  }
+  const sessionCalls: Pick<ArchiveBridge, 'archiveConversation' | 'restoreConversation'> = {
+    archiveConversation: (input) => sessionsToAsk().archiveConversation(input),
+    restoreConversation: (input) => sessionsToAsk().restoreConversation(input),
+  }
+
+  /** One archive or restore on a row: one press at a time, a success told on before the reload. */
+  async function runOnRow(
+    pending: { busy: Ref<Record<string, boolean>>; refused: Ref<Record<string, string>> },
+    entry: LibraryEntry,
+    run: (bridge: typeof sessionCalls, sessionId: string) => Promise<ArchiveOutcome>,
+    told?: (done: Extract<ArchiveOutcome, { done: true }>) => void,
+  ): Promise<void> {
+    if (entry.recordId === null || pending.busy.value[entry.id]) return
+    pending.busy.value = { ...pending.busy.value, [entry.id]: true }
+    pending.refused.value = Object.fromEntries(
+      Object.entries(pending.refused.value).filter(([id]) => id !== entry.id),
     )
     try {
-      const outcome = await archiveConversation(
-        {
-          archiveConversation: (input) => {
-            const sessions = selectedClientApi.sessions
-            if (!sessions) throw new Error('Session library is unavailable')
-            return sessions.archiveConversation(input)
-          },
-        },
-        entry.recordId,
-      )
+      const outcome = await run(sessionCalls, entry.recordId)
       if (!outcome.done) {
-        archiveRefused.value = { ...archiveRefused.value, [entry.id]: outcome.refusal }
+        pending.refused.value = { ...pending.refused.value, [entry.id]: outcome.refusal }
         return
       }
-      archived(outcome.conversations)
+      told?.(outcome)
       await load()
     } finally {
-      archiving.value = { ...archiving.value, [entry.id]: false }
+      pending.busy.value = { ...pending.busy.value, [entry.id]: false }
     }
   }
 
-  /** Bring an archived conversation and its archived tree back to the lists. */
-  async function restoreEntry(entry: LibraryEntry): Promise<void> {
-    if (entry.recordId === null || bringingBack.value[entry.id]) return
-    bringingBack.value = { ...bringingBack.value, [entry.id]: true }
-    restoreRefused.value = Object.fromEntries(
-      Object.entries(restoreRefused.value).filter(([id]) => id !== entry.id),
+  /** Archive a recorded conversation and every helper below it, from its row. */
+  const archiveEntry = (entry: LibraryEntry): Promise<void> =>
+    runOnRow({ busy: archiving, refused: archiveRefused }, entry, archiveConversation, (done) =>
+      archived(done.conversations),
     )
-    try {
-      const outcome = await restoreConversation(
-        {
-          restoreConversation: (input) => {
-            const sessions = selectedClientApi.sessions
-            if (!sessions) throw new Error('Session library is unavailable')
-            return sessions.restoreConversation(input)
-          },
-        },
-        entry.recordId,
-      )
-      if (!outcome.done) {
-        restoreRefused.value = { ...restoreRefused.value, [entry.id]: outcome.refusal }
-        return
-      }
-      await load()
-    } finally {
-      bringingBack.value = { ...bringingBack.value, [entry.id]: false }
-    }
-  }
+
+  /** Bring an archived conversation and its archived tree back to the lists. */
+  const restoreEntry = (entry: LibraryEntry): Promise<void> =>
+    runOnRow({ busy: bringingBack, refused: restoreRefused }, entry, restoreConversation)
 
   return {
     outcomes,
