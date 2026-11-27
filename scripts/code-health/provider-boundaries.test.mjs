@@ -14,6 +14,18 @@ const cli = path.join(here, 'node_modules/dependency-cruiser/bin/dependency-crui
 // Use the real resolver so package exports and re-exports cannot hide adapter edges.
 for (const [name, importer, target, rule] of [
   [
+    'engine to storage read machinery',
+    'apps/desktop/src/main/runtime/host.ts',
+    'apps/desktop/src/main/db/window-read-cache.ts',
+    'engine-not-to-storage-read-machinery',
+  ],
+  [
+    'engine names a storage read type',
+    'apps/desktop/src/main/runtime/host-types.ts',
+    'apps/desktop/src/main/db/window-read-protocol.ts',
+    null,
+  ],
+  [
     'package subpath',
     'apps/desktop/src/main/work.ts',
     'packages/runtime/src/claude.ts',
@@ -101,7 +113,7 @@ for (const [name, importer, target, rule] of [
       put('package.json', '{"type":"module"}')
       put(
         target,
-        name === 'window types'
+        name === 'window types' || name === 'engine names a storage read type'
           ? 'export interface Value { value: string }\n'
           : 'export const value = 1\n',
       )
@@ -125,7 +137,7 @@ for (const [name, importer, target, rule] of [
       }
       put(
         importer,
-        name === 'window types'
+        name === 'window types' || name === 'engine names a storage read type'
           ? `import type { Value } from '${relative}'; export type Result = Value\n`
           : `export { value } from '${relative}'\n`,
       )
