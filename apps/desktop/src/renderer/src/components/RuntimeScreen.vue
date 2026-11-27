@@ -1957,11 +1957,7 @@ onUnmounted(() => {
       />
 
       <!-- A provider that isn't ready opens its setup once at launch, until it is closed. -->
-      <ProviderSetupAtLaunch
-        :capabilities="capabilities"
-        @open-providers="openSettings('providers')"
-        @start-conversation="place = 'new'"
-      />
+      <ProviderSetupAtLaunch @open-providers="openSettings('providers')" />
 
       <!-- One overlay at a time, over everything. Its chrome is real even where its confirms are not. -->
       <RuntimeOverlaySheets

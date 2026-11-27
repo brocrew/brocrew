@@ -243,7 +243,7 @@ it.each([false, true])(
           : emptyKey(provider),
       )
     const open = vi.fn()
-    surface(ProviderSetupAtLaunch, out.api, { capabilities: null, onOpenProviders: open })
+    surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
     await settle()
     expect(open).toHaveBeenCalledTimes(unreadable ? 1 : 0)
     expect(out.api.providerVersions).toHaveBeenCalledExactlyOnceWith()

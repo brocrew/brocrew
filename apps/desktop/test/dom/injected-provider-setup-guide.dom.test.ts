@@ -108,7 +108,7 @@ it('the real Providers screen displays selected tool, command and instructions r
 it('the real launch caller retains selected native facts and native null entries', async () => {
   const out = fixture()
   const open = vi.fn()
-  surface(ProviderSetupAtLaunch, out.api, { capabilities: caps, onOpenProviders: open })
+  surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
   await settle()
   expect(out.api.providerSetup).toHaveBeenCalledExactlyOnceWith()
   expect(out.ambient).not.toHaveBeenCalled()
@@ -125,7 +125,7 @@ it.each(['null', 'error'] as const)(
     if (kind === 'null') out.api.providerSetup.mockResolvedValue({ claude: null, codex: null })
     else out.api.providerSetup.mockRejectedValue(new Error('Selected guide unavailable'))
     const open = vi.fn()
-    surface(ProviderSetupAtLaunch, out.api, { capabilities: caps, onOpenProviders: open })
+    surface(ProviderSetupAtLaunch, out.api, { onOpenProviders: open })
     await settle()
     expect(out.api.providerSetup).toHaveBeenCalledExactlyOnceWith()
     expect(out.ambient).not.toHaveBeenCalled()

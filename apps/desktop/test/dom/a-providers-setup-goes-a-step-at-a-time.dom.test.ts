@@ -173,7 +173,7 @@ describe('first run routes only when no provider is ready', () => {
     async (claudeAuth, codexAuth, count) => {
       theBridge({ claude: version('tested'), claudeAuth, codexAuth })
       const open = vi.fn()
-      const m = mount(ProviderSetupAtLaunch, { capabilities: CAPS, onOpenProviders: open })
+      const m = mount(ProviderSetupAtLaunch, { onOpenProviders: open })
       await settled()
       expect(open).toHaveBeenCalledTimes(count)
       expect(m.all('provider-setup-dialog')).toHaveLength(0)
@@ -374,7 +374,7 @@ it.each([true, false, undefined])(
       codexAuth: { ...ON_A_KEY, loginBehindTheKey: behind } as AuthState,
       codexKey: { set: true, setAt: 1, inUse: false, readState: 'unreadable' },
     })
-    mount(ProviderSetupAtLaunch, { capabilities: CAPS })
+    mount(ProviderSetupAtLaunch, {})
     await settled()
     const said = readiness.seen.mock.calls
       .map(([facts]) => facts.keyUnreadable)

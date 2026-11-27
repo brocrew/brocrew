@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { useClientProviders } from '../client-provider/injection'
 import { onMounted, ref, shallowRef, watchEffect } from 'vue'
-import type {
-  ApiKeyStatus,
-  Provider,
-  ProviderCapabilityMap,
-  ProviderVersion,
-} from '../../../shared/runtime-ipc'
+import type { ApiKeyStatus, Provider, ProviderVersion } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { useProfileSignIn, type ProfileSignIn } from '../composables/useProfileSignIn'
 import { readProviderSetup } from '../lib/provider-setup'
@@ -14,11 +9,8 @@ import { isReady, type SetupFacts } from '../lib/provider-setup-steps'
 import { keyCantBeRead, unreadableKeySays } from '../lib/saved-key'
 import { readableError } from '../lib/session-record'
 
-defineProps<{ capabilities: ProviderCapabilityMap | null }>()
-
 const emit = defineEmits<{
   openProviders: []
-  startConversation: []
 }>()
 
 const client = useClientProviders()
