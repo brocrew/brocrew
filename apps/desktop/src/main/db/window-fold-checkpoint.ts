@@ -18,10 +18,6 @@ import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
  */
 const CHECKPOINT_TABLE = 'window_fold_checkpoint'
 
-/** The first checkpoint, once the first lists have been read. */
-export const WINDOW_CHECKPOINT_FIRST_MS = 2 * 60_000
-/** How often the checkpoint takes in the folds kept since. */
-export const WINDOW_CHECKPOINT_EVERY_MS = 10 * 60_000
 /** Rows per write, so a first checkpoint never holds the main thread long. */
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
 

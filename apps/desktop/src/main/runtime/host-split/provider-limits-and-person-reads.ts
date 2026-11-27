@@ -10,7 +10,7 @@ import {
   type LimitsWriterStamp,
   completeCanonicalLimits,
   freshLimitsSnapshot,
-} from '../../db/fresh-limits-snapshot'
+} from '../../database/limits-checks'
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'
@@ -22,8 +22,8 @@ import { type SessionSlot, onItsWayOut } from './session-slot'
 import { type SessionStore, ledgersSkippedOf } from '../../db/session-store'
 import type { StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import { WindowReadUnavailable } from '../../db/window-read-protocol'
-import { WindowRoutingReads } from '../../db/window-routing-reads'
+import { WindowReadUnavailable } from '../../database/window-reads'
+import type { WindowRoutingReads } from '../../db/window-routing-reads'
 import { aPersonsOwn } from './whose-words'
 import { aStallItsGiverCanBeToldOf } from '../../../shared/tasks'
 import { limitsForDisplay } from '../../providers/limit-meaning'

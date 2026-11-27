@@ -38,8 +38,12 @@ import type {
   ForestNodesPage,
 } from '../../../shared/the-whole-forest'
 import type { ForestListingAsked } from '../../db/forest-listing'
-import { WindowReadUnavailable } from '../../db/window-read-protocol'
-import { type ForestFirstRead, readTheForestFirst, listedInOrder } from '../../db/forest-first-read'
+import { WindowReadUnavailable } from '../../database/window-reads'
+import {
+  type ForestFirstRead,
+  readTheForestFirst,
+  listedInOrder,
+} from '../../database/forest-first-read'
 import type { HostedSession } from './hosted-session'
 import type { WorkspaceReadsHost } from './workspace-reads-host'
 

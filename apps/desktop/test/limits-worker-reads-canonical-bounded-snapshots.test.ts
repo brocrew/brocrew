@@ -9,7 +9,8 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
 import { LimitsMaterialization } from '../src/main/db/bounded-limits-statements'
-import { LIMITS_READ_BOUNDS, type LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import { type LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import { LIMITS_READ_BOUNDS } from '../src/main/database/limits-bounds'
 import {
   foldProviderLimits,
   wallsFromUsage,

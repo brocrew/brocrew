@@ -12,9 +12,9 @@ import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import {
   windowReadQuery,
   windowReadResult,
-  WindowReadUnavailable,
   type WindowStoreReader,
 } from '../src/main/db/window-read-protocol'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { recentActivity } from '../src/main/db/recent-activity'
@@ -332,6 +332,7 @@ it('a closed host cannot publish a skill-import reading that arrived after it cl
   const answer = read()
   Object.assign(live, {
     launches: life,
+    windowReads: { readActivity: async () => answer },
     deps: {
       windowReader: { read: async () => answer },
       skillImports: async () => {

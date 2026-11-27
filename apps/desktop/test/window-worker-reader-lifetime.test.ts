@@ -5,7 +5,7 @@ import {
   WindowWorkerReader,
   type WindowReadWorker,
 } from '../src/main/db/window-worker-reader'
-import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/db/window-read-protocol'
+import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
 
 class ReadWorker extends EventEmitter implements WindowReadWorker {
   readonly sent: unknown[] = []

@@ -8,13 +8,11 @@ import { readWindowWork, projectWindowPieces, type WindowPieces } from './window
 import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore, type ThreadLeadRow } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
-import { readTheForestFirst } from './forest-first-read'
+import { readTheForestFirst } from '../database/forest-first-read'
 import { TASK_IS_OPEN } from '../../shared/tasks'
 import type { StatusLine } from '../../shared/task-contracts'
 import {
-  WINDOW_READ_BOUNDS,
   windowReadQuery,
-  WindowReadUnavailable,
   recordedReadKey,
   type RecordedRead,
   type RoutingReading,
@@ -26,6 +24,7 @@ import {
   type WindowRoutes,
   type WindowListingStates,
 } from './window-read-protocol'
+import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../database/window-reads'
 
 /** How many of its capabilities an engine still honours. */
 const TOKENS_KEPT = 256

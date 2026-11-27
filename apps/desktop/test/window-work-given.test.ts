@@ -5,12 +5,8 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
-import {
-  WINDOW_READ_BOUNDS,
-  WindowReadUnavailable,
-  type WindowReadResult,
-  type WindowStoreReader,
-} from '../src/main/db/window-read-protocol'
+import { type WindowReadResult, type WindowStoreReader } from '../src/main/db/window-read-protocol'
+import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
 import { filesLibraryRevision } from '../src/main/db/files-library-windows'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'

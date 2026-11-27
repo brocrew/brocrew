@@ -1,8 +1,8 @@
 import type { AgentState } from '../../shared/agent-state-contracts'
 import { agentStateWords } from '../../shared/agent-state'
 import type { LinkResolution } from '../../shared/link-resolution'
-import type { LimitsWriterStamp } from '../db/fresh-limits-snapshot'
-import { sameWindowContent, type WindowContentStamp } from '../db/window-routing-reads'
+import type { LimitsWriterStamp } from '../database/limits-checks'
+import { sameWindowContent, type WindowContentStamp } from '../database/window-stamps'
 import type { WindowWriterStamp } from '../db/window-writer-stamp'
 
 export const LINK_ANSWER_LIMIT = 512

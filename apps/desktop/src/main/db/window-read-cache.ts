@@ -1,5 +1,5 @@
 import type { PublicationEpoch } from '../../shared/data-version'
-import type { LimitsWriterStamp } from './fresh-limits-snapshot'
+import type { LimitsWriterStamp } from '../database/limits-checks'
 import {
   checkpointMaker,
   WINDOW_CHECKPOINT_ROWS_AT_ONCE,
@@ -11,15 +11,16 @@ import {
   REMEMBERED_WINDOW_READ_MISSES,
   whyTheWorkerMissed,
   WindowReadMissed,
-} from './window-read-misses'
-import {
   WINDOW_READ_BOUNDS,
   WindowReadUnavailable,
+} from '../database/window-reads'
+import {
+  windowReadQuery,
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from './window-read-protocol'
-import { sameWindowWriter } from './window-routing-reads'
+import { sameWindowWriter } from '../database/window-stamps'
 import type { WindowWriterStamp } from './window-writer-stamp'
 
 /** The listing a read was asked at: the publication's epoch and sequence, and which read it is. */
@@ -527,6 +528,13 @@ class WindowReadCache {
     }
   }
 
+  /** Reads the recent activity between two instants off the worker. */
+  async readActivity(input: { from: number; to: number }): Promise<WindowReadResult> {
+    const reader = this.host.windowReader()
+    if (reader === undefined || this.host.closed()) throw new WindowReadUnavailable()
+    return reader.read(windowReadQuery.parse({ kind: 'activity', ...input }))
+  }
+
   /** Forgets every kept answer and the fold token; reads in flight are left to settle. */
   forgetKept(): void {
     this.windowRoutesKept = undefined
@@ -557,4 +565,4 @@ class WindowReadCache {
   }
 }
 
-export { type ListingReadFloor, WindowReadCache }
+export { type ListingReadFloor, WindowReadCache, type WindowReadHost }

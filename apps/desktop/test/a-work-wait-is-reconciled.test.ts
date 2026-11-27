@@ -33,11 +33,8 @@ import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
-import {
-  WINDOW_READ_BOUNDS,
-  WindowReadUnavailable,
-  type WindowStoreReader,
-} from '../src/main/db/window-read-protocol'
+import { type WindowStoreReader } from '../src/main/db/window-read-protocol'
+import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'

@@ -2,11 +2,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { serialize } from 'node:v8'
 import type { SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
-import type { LimitsWriterStamp } from './fresh-limits-snapshot'
+import type { LimitsWriterStamp } from '../database/limits-checks'
 import type { WindowWriterStamp } from './window-writer-stamp'
-import { sameWindowContent, type WindowContentStamp } from './window-routing-reads'
+import { sameWindowContent, type WindowContentStamp } from '../database/window-stamps'
 import {
-  WindowReadUnavailable,
   type IncidentReading,
   type IncidentFact,
   type IncidentHistory,
@@ -16,6 +15,7 @@ import {
   type RecordedRead,
   recordedReadKey,
 } from './window-read-protocol'
+import { WindowReadUnavailable } from '../database/window-reads'
 
 export const INCIDENT_READ_LIMIT = { entries: 512, bytes: 4 * 1024 * 1024 } as const
 type Kept = { value: unknown; bytes: number }

@@ -7,13 +7,13 @@ import { limitsOfTheAccountInUse } from '../providers/limits-in-use'
 import { createSessionStore } from './session-store'
 import { LimitsMaterialization, type LimitsReadBounds } from './bounded-limits-statements'
 import {
-  LIMITS_READ_BOUNDS,
   limitsReadInput,
   limitsReadResult,
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
 } from './limits-read-protocol'
+import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 
 /** Owns a read-only connection and creates a new canonical store for each snapshot. */
 export class LimitsReadEngine {

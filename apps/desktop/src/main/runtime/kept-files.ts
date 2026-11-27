@@ -28,11 +28,11 @@ import type {
   WorkRow,
 } from '../db/session-store'
 import {
-  WindowReadUnavailable,
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from '../db/window-read-protocol'
+import { WindowReadUnavailable } from '../database/window-reads'
 import {
   MOST_BYTES_A_WINDOW_DRAWS,
   MOST_PIXELS_A_WINDOW_DRAWS,

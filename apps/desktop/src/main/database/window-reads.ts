@@ -1,4 +1,47 @@
-import { WindowReadUnavailable } from './window-read-protocol'
+import { z } from 'zod'
+
+/**
+ * What the engine may know of storage's window reads: the bounds a caller is held to and the
+ * refusals a read can end in. Storage's window and limits readers import these from here.
+ */
+
+/** The first checkpoint, once the first lists have been read. */
+export const WINDOW_CHECKPOINT_FIRST_MS = 2 * 60_000
+/** How often the checkpoint takes in the folds kept since. */
+export const WINDOW_CHECKPOINT_EVERY_MS = 10 * 60_000
+
+export const WINDOW_READ_BOUNDS = {
+  pending: 16,
+  callers: 16,
+  leadPageRows: 256,
+} as const
+
+export const windowReadFailure = z.enum([
+  'rows',
+  'bytes',
+  'reply',
+  'sessions',
+  'cancelled',
+  'worker-read-failed',
+])
+export type WindowReadFailure = z.infer<typeof windowReadFailure>
+
+/** `busy`: all native permits are held; `failed`: the worker could not complete its read. */
+export class WindowReadUnavailable extends Error {
+  constructor(
+    readonly why: 'unavailable' | 'failed' | 'restart' | 'busy' = 'unavailable',
+    readonly reason?: WindowReadFailure,
+    readonly readCause?: string,
+  ) {
+    super(
+      (why === 'restart'
+        ? 'The window’s record could not be read. Restart BroCrew to try again.'
+        : 'The window’s record could not be read. Please try again.') +
+        (reason === undefined ? '' : ` (${reason})`) +
+        (readCause === undefined ? '' : ` Cause: ${readCause}`),
+    )
+  }
+}
 
 /**
  * Why the worker did not serve a window read: the writer moved under both tries, or could not be

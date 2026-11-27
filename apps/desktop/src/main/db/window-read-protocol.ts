@@ -2,18 +2,12 @@ import { z } from 'zod'
 import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
-import type { ForestFirstRead } from './forest-first-read'
+import type { ForestFirstRead } from '../database/forest-first-read'
 import type { SessionStore, ThreadLeadRow } from './session-store'
 import type { SkipNote } from './rows-unread'
 import type { WindowWorkReading } from './window-work-reading'
 
 import type { CheckpointRow } from './window-fold-checkpoint'
-
-export const WINDOW_READ_BOUNDS = {
-  pending: 16,
-  callers: 16,
-  leadPageRows: 256,
-} as const
 
 const conversationId = z.string().min(1).max(512)
 const conversationIds = z.array(conversationId)
@@ -434,31 +428,4 @@ export const windowReadResult = z.discriminatedUnion('kind', [
 export interface WindowStoreReader {
   read(query: WindowReadQuery, signal?: AbortSignal): Promise<WindowReadResult>
   close(): Promise<void>
-}
-
-export const windowReadFailure = z.enum([
-  'rows',
-  'bytes',
-  'reply',
-  'sessions',
-  'cancelled',
-  'worker-read-failed',
-])
-export type WindowReadFailure = z.infer<typeof windowReadFailure>
-
-/** `busy`: all native permits are held; `failed`: the worker could not complete its read. */
-export class WindowReadUnavailable extends Error {
-  constructor(
-    readonly why: 'unavailable' | 'failed' | 'restart' | 'busy' = 'unavailable',
-    readonly reason?: WindowReadFailure,
-    readonly readCause?: string,
-  ) {
-    super(
-      (why === 'restart'
-        ? 'The window’s record could not be read. Restart BroCrew to try again.'
-        : 'The window’s record could not be read. Please try again.') +
-        (reason === undefined ? '' : ` (${reason})`) +
-        (readCause === undefined ? '' : ` Cause: ${readCause}`),
-    )
-  }
 }

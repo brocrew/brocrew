@@ -3,11 +3,8 @@ import { WorkAncestryRead } from '../work-ancestry'
 import type { ResumableSession, SessionStore, ThreadLeadRow } from '../../db/session-store'
 import type { LiveHistoryState } from './hosted-session'
 import type { RowsUnread } from '../../db/rows-unread'
-import {
-  WindowReadUnavailable,
-  type WindowReadQuery,
-  type WindowReadResult,
-} from '../../db/window-read-protocol'
+import { type WindowReadQuery, type WindowReadResult } from '../../db/window-read-protocol'
+import { WindowReadUnavailable } from '../../database/window-reads'
 import { providerDefinitions } from '../../providers/index'
 import { transcriptMessageForDisplay } from '../../providers/error-presentation'
 import { isTheProvidersRecord, readLines } from '../../archive/native-file'

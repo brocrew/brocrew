@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LinkAnswers, LINK_ANSWER_LIMIT } from '../src/main/runtime/link-answers'
 import type { WindowWriterStamp } from '../src/main/db/window-writer-stamp'
-import type { LimitsWriterStamp } from '../src/main/db/fresh-limits-snapshot'
+import type { LimitsWriterStamp } from '../src/main/database/limits-checks'
 import type { ReadLinkAnswer } from '../src/main/runtime/link-answers'
 
 const available = (title = 'Fictional plan'): ReadLinkAnswer => ({
