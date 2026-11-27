@@ -550,7 +550,6 @@ onUnmounted(() => {
           data-cy="pane-sign-in"
         >
           <SignInPanel
-            :provider="props.record.meta!.provider"
             :display-name="providerName(props.record.meta!.provider)"
             :state="profileSignIn.auth"
             :sign-in="
