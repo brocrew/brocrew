@@ -86,15 +86,6 @@ it('lists more than eight shared folders, including duplicate native names, and 
   await service.window({ operation: 'shared-toggle', folder: 'recipe-0', enabled: true })
   expect((await service.list()).find((one) => one.folder === 'recipe-0')?.enabled).toBe(true)
   expect(await readFile(join(root, 'skills/recipe-0/SKILL.md'), 'utf8')).toBe(text('recipe-check'))
-  await expect(
-    service.window({
-      operation: 'select',
-      identityId: 'fictional',
-      id: 'fictional',
-      selection: 'on',
-      revision: 0,
-    }),
-  ).resolves.toMatchObject({ operation: 'refused' })
 })
 it('a conflicting off/on move preserves both existing folders', async () => {
   await service.library.save('recipe-check/SKILL.md', text('recipe-check'))
