@@ -5,15 +5,6 @@ export interface ProviderConfigLayout {
   readonly files: readonly { readonly name: string; readonly note: string }[]
 }
 
-type OptionStance = 'passed' | 'pinned' | 'absent'
-
-export interface SdkOptionClaim {
-  readonly option: string
-
-  readonly label: string
-  readonly stance: OptionStance
-}
-
 export function humanList(items: readonly string[]): string {
   if (items.length === 0) return 'nothing'
   if (items.length === 1) return items[0]!

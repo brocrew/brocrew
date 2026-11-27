@@ -1,37 +1,7 @@
-import {
-  humanList,
-  type ProviderConfigLayout,
-  type SdkOptionClaim,
-} from '../provider-configuration'
-type OptionStance = SdkOptionClaim['stance']
-const CLAUDE_SDK_OPTIONS: readonly SdkOptionClaim[] = [
-  { option: 'tools', label: 'tools', stance: 'passed' },
-  { option: 'systemPrompt', label: 'the prompt', stance: 'passed' },
-  { option: 'settingSources', label: 'settingSources: []', stance: 'pinned' },
-  { option: 'strictMcpConfig', label: 'strictMcpConfig: true', stance: 'pinned' },
-  {
-    option: 'mcpServers',
-    label: "this session's own tools and any external servers granted to it, as MCP servers",
-    stance: 'passed',
-  },
-  {
-    option: 'settings',
-    label:
-      "the permission rules kept in this home's settings.json and in the project's .claude/settings.local.json",
-    stance: 'passed',
-  },
-]
-
-const labelsFor = (stance: OptionStance): string[] =>
-  CLAUDE_SDK_OPTIONS.filter((claim) => claim.stance === stance).map((claim) => claim.label)
+import type { ProviderConfigLayout } from '../provider-configuration'
 
 const CLAUDE_MODEL_NOTE =
-  `programmatic — ${humanList(labelsFor('passed'))} are passed as SDK query() options; ` +
-  `the adapter pins ${humanList(labelsFor('pinned'))}, so other file settings here are ignored by design.` +
-  (labelsFor('absent').length === 0
-    ? ''
-    : ` ${humanList(labelsFor('absent'))}: NOT passed — this app configures none, and the pins above` +
-      ` mean none are read from a file either`)
+  "programmatic — tools, the prompt, this session's own tools and any external servers granted to it, as MCP servers and the permission rules kept in this home's settings.json and in the project's .claude/settings.local.json are passed as SDK query() options; the adapter pins settingSources: [] and strictMcpConfig: true, so other file settings here are ignored by design."
 
 export const CLAUDE_CONFIG_LAYOUT: ProviderConfigLayout = {
   homeEnv: 'CLAUDE_CONFIG_DIR',

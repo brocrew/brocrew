@@ -1,31 +1,13 @@
-import {
-  humanList,
-  type ProviderConfigLayout,
-  type SdkOptionClaim,
-} from '../provider-configuration'
+import { humanList, type ProviderConfigLayout } from '../provider-configuration'
 import { CODEX_MEMORY_SETTINGS } from './memory-settings'
 
 const CODEX_MEMORY_KEYS = CODEX_MEMORY_SETTINGS.map((one) => `${one.table}.${one.key}`)
-
-const CODEX_THREAD_START_CLAIMS: readonly SdkOptionClaim[] = [
-  {
-    option: 'dynamicTools',
-    label: "this session's own tools",
-    stance: 'passed',
-  },
-  {
-    option: 'config',
-    label:
-      "the external MCP servers this identity was granted, and Codex's planning tool switched on",
-    stance: 'passed',
-  },
-]
 
 const CODEX_MODEL_NOTE =
   'file-based — config.toml in this home is where Codex reads its own MCP servers and ' +
   `preferences, and where BroCrew switches this profile's memory on: ${humanList(CODEX_MEMORY_KEYS)} ` +
   'are merged into the tables already there on every launch, and nothing else in the file is ' +
-  `touched — and ${humanList(CODEX_THREAD_START_CLAIMS.map((claim) => claim.label))} are not in ` +
+  "touched — and this session's own tools and the external MCP servers this identity was granted, and Codex's planning tool switched on are not in " +
   'that file at all: they are declared on the wire when the conversation starts. The tools the ' +
   'app-server remembers, so a resumed conversation comes back with the same ones; the servers and ' +
   'the planning switch it does not, so BroCrew sends them again every time it reopens the conversation'
