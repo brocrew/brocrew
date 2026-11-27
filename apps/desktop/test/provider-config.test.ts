@@ -6,6 +6,50 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/runtime'
 import { readProviderConfig } from '../src/main/runtime/provider-config'
 
 /**
+ * Every character each provider's layout says, as one literal: `toMatch` on a fragment cannot see
+ * a changed apostrophe, a lost space or a comma added before "and".
+ */
+const CLAUDE_LAYOUT = {
+  homeEnv: 'CLAUDE_CONFIG_DIR',
+  model:
+    "programmatic — tools, the prompt, this session's own tools and any external servers granted to it, as MCP servers and the permission rules kept in this home's settings.json and in the project's .claude/settings.local.json are passed as SDK query() options; the adapter pins settingSources: [] and strictMcpConfig: true, so other file settings here are ignored by design.",
+  authNote:
+    'auth: Claude Code’s own login (the Keychain on a Mac, its own file on Windows) — the token is injected per launch, never written here',
+  files: [
+    { name: '.claude.json', note: "the SDK's own state — not a file you edit to add tools" },
+    {
+      name: 'settings.json',
+      note: "this identity's own settings — its permission rules are read at every launch, and nothing else in it is loaded; a rule chosen to outlive one conversation is kept in the project's .claude/settings.local.json, where the CLI keeps it",
+    },
+  ],
+}
+
+const CODEX_LAYOUT = {
+  homeEnv: 'CODEX_HOME',
+  model:
+    "file-based — config.toml in this home is where Codex reads its own MCP servers and preferences, and where BroCrew switches this profile's memory on: features.memories, memories.dedicated_tools, memories.use_memories and memories.generate_memories are merged into the tables already there on every launch, and nothing else in the file is touched — and this session's own tools and the external MCP servers this identity was granted, and Codex's planning tool switched on are not in that file at all: they are declared on the wire when the conversation starts. The tools the app-server remembers, so a resumed conversation comes back with the same ones; the servers and the planning switch it does not, so BroCrew sends them again every time it reopens the conversation",
+  authNote: null,
+  files: [
+    {
+      name: 'auth.json',
+      note: 'the credential this profile runs on — the workspace’s one Codex sign-in, or a key login',
+    },
+    {
+      name: 'config.toml',
+      note: 'MCP servers + preferences, and the memory keys above — Codex writes here too, so BroCrew merges and never rewrites it',
+    },
+    {
+      name: 'brobot-kept-tool-approvals.json',
+      note: 'MCP tools always allowed here — declared with their server at every launch, so Codex does not ask about them',
+    },
+    {
+      name: 'rules/default.rules',
+      note: 'Codex\'s own "don\'t ask again for commands that start with …" rules — Codex writes and reads them itself',
+    },
+  ],
+}
+
+/**
  * The info block exists to answer "where is this session's config?", so every line
  * of it has to be true. The first version guessed the file list and got it wrong in
  * both directions — it printed a `config.toml` that was not on disk and hid the
@@ -90,4 +134,25 @@ describe('readProviderConfig', () => {
       }
     }
   })
+
+  it.each([
+    ['claude', CLAUDE_LAYOUT],
+    ['codex', CODEX_LAYOUT],
+  ] as const)(
+    'says exactly this about %s, character for character, in this order',
+    (provider, layout) => {
+      expect(readProviderConfig(provider, home)).toStrictEqual({
+        home,
+        homeEnv: layout.homeEnv,
+        model: layout.model,
+        authNote: layout.authNote,
+        files: layout.files.map(({ name, note }) => ({
+          name,
+          path: join(home, name),
+          note,
+          exists: false,
+        })),
+      })
+    },
+  )
 })
