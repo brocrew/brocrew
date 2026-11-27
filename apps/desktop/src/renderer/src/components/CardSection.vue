@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 
 /**
@@ -10,33 +10,53 @@ import { usePersistentToggle } from '../composables/usePersistentToggle'
  *
  * A section given `fold` folds: a chevron takes the icon's place, the heading is the button, and
  * folding hides the content alone, keeping the heading, the count and the action. Whether it is
- * folded is remembered on this computer under the `fold` key.
+ * folded is remembered on this computer under the `fold` key, or, given `open`, held by the caller,
+ * which hears `toggle`.
  */
-const props = defineProps<{
-  /** ⚑ A sprite symbol, `#i-…`. */
-  icon: string
-  /** ⚑ How many the section holds, drawn after the title — absent where it counts nothing. */
-  count?: number
-  /** ⚑ The title in the accent, for the section a person looks at first. */
-  accent?: boolean
-  /** The storage key that remembers whether this section is folded; absent, it does not fold. */
-  fold?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** ⚑ A sprite symbol, `#i-…`. */
+    icon: string
+    /** ⚑ How many the section holds, drawn after the title — absent where it counts nothing. */
+    count?: number
+    /** ⚑ The title in the accent, for the section a person looks at first. */
+    accent?: boolean
+    /** The storage key that remembers whether this section is folded; absent, it does not fold. */
+    fold?: string
+    /** Whether it is open, when the caller holds that; the section then folds and says `toggle`. */
+    open?: boolean
+    /** The id of the body, when the caller needs to name it; otherwise one is made. */
+    bodyId?: string
+    /** Draw the heading as a heading, for a screen that is read by its headings. */
+    heading?: boolean
+  }>(),
+  // Absent is not closed: a Boolean prop would otherwise read as `false` and hold the section folded.
+  { open: undefined },
+)
 
-const folded = usePersistentToggle(props.fold ?? '', false, props.fold ? undefined : null)
-const bodyId = useId()
+const emit = defineEmits<{ toggle: [] }>()
+
+const kept = usePersistentToggle(props.fold ?? '', false, props.fold ? undefined : null)
+const foldable = computed(() => props.fold !== undefined || props.open !== undefined)
+const folded = computed(() => (props.open !== undefined ? !props.open : kept.value))
+function press(): void {
+  if (props.open !== undefined) emit('toggle')
+  else kept.value = !kept.value
+}
+const madeId = useId()
+const bodyId = computed(() => props.bodyId ?? madeId)
 </script>
 
 <template>
-  <section class="card-section" :data-folded="props.fold ? folded : undefined">
-    <p class="head">
+  <section class="card-section" :data-folded="foldable ? folded : undefined">
+    <component :is="heading ? 'h3' : 'p'" class="head">
       <button
-        v-if="props.fold"
+        v-if="foldable"
         type="button"
         class="fold"
         :aria-expanded="!folded"
         :aria-controls="bodyId"
-        @click="folded = !folded"
+        @click="press"
       >
         <svg class="icon chevron" :class="{ accent, folded }" aria-hidden="true">
           <use href="#i-chevron" />
@@ -51,8 +71,8 @@ const bodyId = useId()
       </template>
       <!-- ⚑ W4.183 · one act on the heading's right, as v3's "View all". -->
       <span v-if="$slots.action" class="action"><slot name="action" /></span>
-    </p>
-    <div v-if="props.fold" v-show="!folded" :id="bodyId" class="body">
+    </component>
+    <div v-if="foldable" v-show="!folded" :id="bodyId" class="body">
       <slot />
     </div>
     <slot v-else />
@@ -77,6 +97,7 @@ const bodyId = useId()
   min-width: 0;
   align-items: center;
   margin: 0;
+  font: inherit;
   gap: var(--space-3);
 }
 

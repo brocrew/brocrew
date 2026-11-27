@@ -37,7 +37,7 @@ import ProviderConnections from './ProviderConnections.vue'
 import LoadingCards from './LoadingCards.vue'
 import ProviderKeyPart from './ProviderKeyPart.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
-import ProviderPartHead from './ProviderPartHead.vue'
+import CardSection from './CardSection.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
 import ProviderUsagePart from './ProviderUsagePart.vue'
 import ProviderVersionPart from './ProviderVersionPart.vue'
@@ -505,7 +505,7 @@ function toTheKeyField(): void {
     setTimeout(() => {
       const part = keyPart.value?.$el as HTMLElement | undefined
       part?.scrollIntoView({ block: 'center' })
-      part?.querySelector<HTMLElement>('.part-body :is(input, button)')?.focus()
+      part?.querySelector<HTMLElement>('.body :is(input, button)')?.focus()
     }, 0),
   )
 }
@@ -769,133 +769,131 @@ defineExpose({ beginSetup })
       </p>
     </section>
 
-    <section
+    <CardSection
       v-if="!programMissing && !settingUp"
-      class="part"
+      class="provider-part"
       data-cy="provider-status"
       :data-open="isOpen('login')"
+      heading
+      accent
+      icon="#i-user"
+      :open="isOpen('login')"
+      :body-id="`${partIds}-login`"
+      @toggle="emit('toggle', 'login')"
     >
-      <ProviderPartHead
-        icon="#i-user"
-        title="Login"
-        :open="isOpen('login')"
-        :controls="`${partIds}-login`"
-        @toggle="emit('toggle', 'login')"
-      />
-      <div v-show="isOpen('login')" :id="`${partIds}-login`" class="part-body">
-        <template v-if="auth?.state === 'usable'">
-          <p v-if="loginSays !== null" class="line" data-cy="provider-account">{{ loginSays }}</p>
+      <template #title>Login</template>
+      <template v-if="auth?.state === 'usable'">
+        <p v-if="loginSays !== null" class="line" data-cy="provider-account">{{ loginSays }}</p>
+        <div class="actions">
+          <button type="button" :disabled="authBusy !== 'idle'" @click="aPersonChecksAgain()">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+            {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
+          </button>
+          <button
+            v-if="canSignInAgain && auth.login !== 'api-key'"
+            type="button"
+            data-cy="native-sign-in-again"
+            :disabled="setupBusy || keyStatus?.set !== false"
+            @click="signInHere"
+          >
+            Sign in again
+          </button>
+          <button
+            v-else-if="auth.login !== 'api-key'"
+            type="button"
+            disabled
+            title="Sign out is not available yet"
+          >
+            Sign out
+          </button>
+          <button
+            v-if="authBusy === 'signing-in' || (nativeSignIn && nativeSetup.busy.value)"
+            type="button"
+            data-cy="provider-cancel-sign-in"
+            @click="cancelSignIn"
+          >
+            Cancel sign-in
+          </button>
+        </div>
+        <ProviderSetupProgress
+          v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
+          :progress="nativeSetup.state.value?.progress ?? ''"
+          :auth-url="nativeSetup.state.value?.authUrl ?? null"
+          :error="nativeSetup.error.value"
+        />
+      </template>
+      <p v-else-if="auth === null" class="line quiet">Asking {{ name }}…</p>
+      <template v-else>
+        <div v-if="nativeSignIn" class="native-sign-in">
+          <p
+            v-if="auth.state === 'stale' || auth.state === 'unknown'"
+            class="line"
+            data-cy="provider-auth-result"
+          >
+            {{ auth.reason }}
+          </p>
+          <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
           <div class="actions">
-            <button type="button" :disabled="authBusy !== 'idle'" @click="aPersonChecksAgain()">
-              <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
-              {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-            </button>
             <button
-              v-if="canSignInAgain && auth.login !== 'api-key'"
               type="button"
-              data-cy="native-sign-in-again"
+              class="bb-button bb-button--primary"
+              data-cy="native-sign-in"
               :disabled="setupBusy || keyStatus?.set !== false"
               @click="signInHere"
             >
-              Sign in again
+              {{ auth.state === 'stale' ? 'Sign in again' : 'Sign in' }}
             </button>
             <button
-              v-else-if="auth.login !== 'api-key'"
+              v-if="nativeSetup.busy.value"
               type="button"
-              disabled
-              title="Sign out is not available yet"
-            >
-              Sign out
-            </button>
-            <button
-              v-if="authBusy === 'signing-in' || (nativeSignIn && nativeSetup.busy.value)"
-              type="button"
-              data-cy="provider-cancel-sign-in"
+              class="bb-button"
               @click="cancelSignIn"
             >
               Cancel sign-in
             </button>
+            <button
+              type="button"
+              class="bb-button"
+              :disabled="setupBusy"
+              @click="aPersonChecksAgain()"
+            >
+              {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
+            </button>
           </div>
           <ProviderSetupProgress
-            v-if="nativeSignIn && nativeSetup.state.value?.phase !== 'idle'"
             :progress="nativeSetup.state.value?.progress ?? ''"
             :auth-url="nativeSetup.state.value?.authUrl ?? null"
             :error="nativeSetup.error.value"
           />
-        </template>
-        <p v-else-if="auth === null" class="line quiet">Asking {{ name }}…</p>
-        <template v-else>
-          <div v-if="nativeSignIn" class="native-sign-in">
-            <p
-              v-if="auth.state === 'stale' || auth.state === 'unknown'"
-              class="line"
-              data-cy="provider-auth-result"
-            >
-              {{ auth.reason }}
-            </p>
-            <p class="line">Sign in with {{ props.setup?.tool ?? name }}.</p>
-            <div class="actions">
-              <button
-                type="button"
-                class="bb-button bb-button--primary"
-                data-cy="native-sign-in"
-                :disabled="setupBusy || keyStatus?.set !== false"
-                @click="signInHere"
-              >
-                {{ auth.state === 'stale' ? 'Sign in again' : 'Sign in' }}
-              </button>
-              <button
-                v-if="nativeSetup.busy.value"
-                type="button"
-                class="bb-button"
-                @click="cancelSignIn"
-              >
-                Cancel sign-in
-              </button>
-              <button
-                type="button"
-                class="bb-button"
-                :disabled="setupBusy"
-                @click="aPersonChecksAgain()"
-              >
-                {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-              </button>
-            </div>
-            <ProviderSetupProgress
-              :progress="nativeSetup.state.value?.progress ?? ''"
-              :auth-url="nativeSetup.state.value?.authUrl ?? null"
-              :error="nativeSetup.error.value"
-            />
-          </div>
-          <SignInPanel
-            v-else
-            :display-name="name"
-            :state="auth"
-            :sign-in="signIn"
-            :reprovision="reprovision"
-            :busy="authBusy"
-            :notice="authNotice"
-            @check="aPersonChecksAgain()"
-            @reprovision="copyMachineSignIn"
-            @sign-in="signInHere"
-            @cancel-sign-in="cancelSignIn"
-          />
-          <p v-if="keyStatus !== null && !keyStatus.set" class="line" data-cy="provider-key-prompt">
-            Or add an API key below.
-          </p>
-        </template>
-        <p
-          v-if="auth?.state === 'usable' && authNotice"
-          class="line quiet"
-          data-cy="provider-auth-notice"
-        >
-          {{ authNotice }}
+        </div>
+        <SignInPanel
+          v-else
+          :display-name="name"
+          :state="auth"
+          :sign-in="signIn"
+          :reprovision="reprovision"
+          :busy="authBusy"
+          :notice="authNotice"
+          @check="aPersonChecksAgain()"
+          @reprovision="copyMachineSignIn"
+          @sign-in="signInHere"
+          @cancel-sign-in="cancelSignIn"
+        />
+        <p v-if="keyStatus !== null && !keyStatus.set" class="line" data-cy="provider-key-prompt">
+          Or add an API key below.
         </p>
-        <p v-if="renewalSends !== null" class="line quiet" data-cy="provider-login-renewal">
-          {{ renewalSends }}
-        </p>
-      </div>
-    </section>
+      </template>
+      <p
+        v-if="auth?.state === 'usable' && authNotice"
+        class="line quiet"
+        data-cy="provider-auth-notice"
+      >
+        {{ authNotice }}
+      </p>
+      <p v-if="renewalSends !== null" class="line quiet" data-cy="provider-login-renewal">
+        {{ renewalSends }}
+      </p>
+    </CardSection>
 
     <ProviderKeyPart
       v-if="!programMissing && !settingUp"
@@ -967,5 +965,4 @@ defineExpose({ beginSetup })
   </p>
 </template>
 
-<style scoped src="./fold-heading-presentation.css"></style>
 <style scoped src="./ProviderCard.css"></style>

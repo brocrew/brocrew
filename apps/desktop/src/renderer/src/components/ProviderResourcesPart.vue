@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { ProviderResources } from '../../../shared/runtime-ipc'
 import { fullTime } from '../lib/clock'
 import type { resourcesSays as resourcesSaid } from '../lib/provider-card-says'
-import ProviderPartHead from './ProviderPartHead.vue'
+import CardSection from './CardSection.vue'
 
 /** A provider card's Running now part: its running agents, their memory and CPU, on one line. */
 const props = defineProps<{
@@ -27,28 +27,30 @@ const resourcesTitle = computed(() =>
 </script>
 
 <template>
-  <section class="part" data-cy="provider-resources" :data-open="open">
-    <ProviderPartHead
-      icon="#i-spark"
-      title="Running now"
-      :open="open"
-      :controls="bodyId"
-      @toggle="emit('toggle')"
-    />
-    <div v-show="open" :id="bodyId" class="part-body">
-      <p
-        class="line"
-        :class="{ warn: resourcesSays.tone === 'warn' }"
-        :title="resourcesTitle"
-        data-cy="provider-resources-says"
+  <CardSection
+    class="provider-part"
+    data-cy="provider-resources"
+    :data-open="open"
+    heading
+    accent
+    icon="#i-spark"
+    :open="open"
+    :body-id="bodyId"
+    @toggle="emit('toggle')"
+  >
+    <template #title>Running now</template>
+    <p
+      class="line"
+      :class="{ warn: resourcesSays.tone === 'warn' }"
+      :title="resourcesTitle"
+      data-cy="provider-resources-says"
+    >
+      {{ resourcesSays.text }}
+      <span v-if="props.resourcesPaused && props.resources !== null" class="quiet">
+        · paused while BroCrew isn’t in front</span
       >
-        {{ resourcesSays.text }}
-        <span v-if="props.resourcesPaused && props.resources !== null" class="quiet">
-          · paused while BroCrew isn’t in front</span
-        >
-      </p>
-    </div>
-  </section>
+    </p>
+  </CardSection>
 </template>
 
 <style scoped src="./ProviderCard.css"></style>

@@ -4,8 +4,8 @@ import type { Provider } from '../../../shared/runtime-ipc'
 import { theListedRow } from '../../../shared/model-choice'
 import type { modelListSays } from '../lib/provider-card-says'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from '../lib/model-lists'
+import CardSection from './CardSection.vue'
 import LoadingCards from './LoadingCards.vue'
-import ProviderPartHead from './ProviderPartHead.vue'
 
 /** A provider card's Models part: what new conversations start on, the list, and a person's own. */
 const props = defineProps<{
@@ -80,88 +80,90 @@ function readModelsAgain(): void {
 </script>
 
 <template>
-  <section class="part" data-cy="provider-models" :data-open="open">
-    <ProviderPartHead
-      icon="#i-list"
-      title="Models"
-      :open="open"
-      :controls="bodyId"
-      @toggle="emit('toggle')"
-    />
-    <div v-show="open" :id="bodyId" class="part-body">
-      <p v-if="list" class="line starts-on" data-cy="provider-starts-on">
-        <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
-        New conversations start on <strong>{{ startsOn }}</strong>
-        <span class="quiet"> — {{ startsOnWhy }}</span>
-      </p>
-      <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
-      <p
-        v-else-if="listSays?.message"
-        class="line"
-        :class="{ warn: listSays.tone === 'warn' }"
-        data-cy="provider-models-said"
-        :title="'detail' in listSays ? listSays.detail : undefined"
-      >
-        {{ listSays.message }}
-        <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
-        <button
-          v-if="!modelsRefreshing && (held?.state === 'unread' || list?.notAsked)"
-          type="button"
-          class="link"
-          @click="readModelsAgain"
-        >
-          Try again
-        </button>
-      </p>
-      <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
-        <li
-          v-for="row in list.models"
-          :key="row.id"
-          class="model"
-          data-cy="provider-model-row"
-          :data-model="row.id"
-          :title="row.description ?? row.id"
-        >
-          <span class="model-name">{{ row.label }}</span>
-          <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
-          <span v-if="row.isDefault" class="tag">default</span>
-          <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
-          <button
-            v-if="row.addedBy === 'a-person'"
-            class="delete"
-            type="button"
-            data-cy="provider-model-delete"
-            :aria-label="`Delete ${row.id} from your ${name} models`"
-            :disabled="modelBusy"
-            @click="removeModel(row.id)"
-          >
-            <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-          </button>
-        </li>
-      </ul>
-      <form v-if="adding" class="key-form" @submit.prevent="addModel">
-        <input
-          v-model="addName"
-          type="text"
-          spellcheck="false"
-          data-cy="provider-model-add-name"
-          :placeholder="`its id, exactly as ${name} names it`"
-        />
-        <button type="submit" :disabled="modelBusy || addName.trim() === ''">Add</button>
-        <button type="button" @click="adding = false">Cancel</button>
-      </form>
+  <CardSection
+    class="provider-part"
+    data-cy="provider-models"
+    :data-open="open"
+    heading
+    accent
+    icon="#i-list"
+    :open="open"
+    :body-id="bodyId"
+    @toggle="emit('toggle')"
+  >
+    <template #title>Models</template>
+    <p v-if="list" class="line starts-on" data-cy="provider-starts-on">
+      <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
+      New conversations start on <strong>{{ startsOn }}</strong>
+      <span class="quiet"> — {{ startsOnWhy }}</span>
+    </p>
+    <LoadingCards v-if="held === null || held.state === 'asking'" :count="2" />
+    <p
+      v-else-if="listSays?.message"
+      class="line"
+      :class="{ warn: listSays.tone === 'warn' }"
+      data-cy="provider-models-said"
+      :title="'detail' in listSays ? listSays.detail : undefined"
+    >
+      {{ listSays.message }}
+      <strong v-if="listSays.remedy">{{ listSays.remedy }}</strong>
       <button
-        v-else
+        v-if="!modelsRefreshing && (held?.state === 'unread' || list?.notAsked)"
         type="button"
         class="link"
-        data-cy="provider-model-add-open"
-        @click="adding = true"
+        @click="readModelsAgain"
       >
-        + Add a {{ name }} model…
+        Try again
       </button>
-      <p v-if="modelSaid" class="line warn" role="status">{{ modelSaid }}</p>
-    </div>
-  </section>
+    </p>
+    <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
+      <li
+        v-for="row in list.models"
+        :key="row.id"
+        class="model"
+        data-cy="provider-model-row"
+        :data-model="row.id"
+        :title="row.description ?? row.id"
+      >
+        <span class="model-name">{{ row.label }}</span>
+        <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
+        <span v-if="row.isDefault" class="tag">default</span>
+        <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
+        <button
+          v-if="row.addedBy === 'a-person'"
+          class="delete"
+          type="button"
+          data-cy="provider-model-delete"
+          :aria-label="`Delete ${row.id} from your ${name} models`"
+          :disabled="modelBusy"
+          @click="removeModel(row.id)"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      </li>
+    </ul>
+    <form v-if="adding" class="key-form" @submit.prevent="addModel">
+      <input
+        v-model="addName"
+        type="text"
+        spellcheck="false"
+        data-cy="provider-model-add-name"
+        :placeholder="`its id, exactly as ${name} names it`"
+      />
+      <button type="submit" :disabled="modelBusy || addName.trim() === ''">Add</button>
+      <button type="button" @click="adding = false">Cancel</button>
+    </form>
+    <button
+      v-else
+      type="button"
+      class="link"
+      data-cy="provider-model-add-open"
+      @click="adding = true"
+    >
+      + Add a {{ name }} model…
+    </button>
+    <p v-if="modelSaid" class="line warn" role="status">{{ modelSaid }}</p>
+  </CardSection>
 </template>
 
 <style scoped src="./ProviderCard.css"></style>

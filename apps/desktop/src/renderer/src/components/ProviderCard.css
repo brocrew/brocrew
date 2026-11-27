@@ -75,9 +75,6 @@
   padding: var(--space-7) 0 var(--space-7) var(--space-16);
   gap: var(--space-3);
 }
-.part + .part {
-  border-top: var(--border-width) solid var(--line);
-}
 .part:last-child {
   padding-bottom: 0;
 }
@@ -89,17 +86,6 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   line-height: var(--leading-normal);
-}
-/* The content lays out as the part's own children, folded or not. */
-.part-body {
-  display: contents;
-}
-.section-icon {
-  position: absolute;
-  left: 0;
-  top: var(--space-7);
-  width: var(--icon);
-  height: var(--icon);
 }
 .line {
   margin: 0;
@@ -323,14 +309,10 @@ meter.time-meter::-webkit-meter-optimum-value {
 .pace-warning {
   color: var(--waiting);
 }
-.program-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+.provider-part + .provider-part {
+  margin-top: var(--space-5);
 }
-.program-heading .bb-chip {
+.provider-part .bb-chip {
   white-space: normal;
 }
 .program-facts {
