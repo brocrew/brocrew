@@ -693,12 +693,6 @@ const versionLine = computed(() => {
   gap: var(--space-3);
 }
 
-.popup-intro {
-  margin-top: var(--space-3);
-  color: var(--muted);
-  font-size: var(--type-small);
-}
-
 .popup-acts {
   display: flex;
   align-items: center;
