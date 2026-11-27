@@ -52,7 +52,6 @@
   "html|apps/desktop/src/renderer/src/components/ChildWorkViewer.vue|apps/desktop/src/renderer/src/components/WorkflowOutputViewer.vue",
   "html|apps/desktop/src/renderer/src/components/ContextDialog.vue|apps/desktop/src/renderer/src/components/DeleteConversation.vue",
   "html|apps/desktop/src/renderer/src/components/SessionInfo.vue|apps/desktop/src/renderer/src/components/SessionInstructions.vue",
-  "javascript|apps/desktop/smoke/run-plugin-settings-isolation.mjs|apps/desktop/smoke/run-plugin-ui-isolation.mjs",
   "javascript|apps/desktop/test/dom/tab-flow.dom.test.ts|scripts/lib/tab-flow.mjs",
   "javascript|packages/runtime/smoke/claude-plan-resume-probe.smoke.ts|scripts/lib/scripted-claude.mjs",
   "javascript|plugins/chrome/build.mjs|plugins/whatsapp/build.mjs",

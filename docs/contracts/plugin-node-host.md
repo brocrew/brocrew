@@ -41,4 +41,4 @@ This is not an OS sandbox for hostile plugin code. The approved package runs wit
 
 ## Checks
 
-Desktop controls use private scratch roots, a fixture app runtime and an inert browser executable. The offline native check `node scripts/plugin-node-host-check.mjs <fresh-chrome.tar> <evidence-directory>` uses the real built Chrome package and verifier, then checks fake-browser descendants on stop, server crash, quit and host-process death. It never starts real Chrome or a provider. Build the real package from `plugins/chrome` with its locked dependencies and disabled install hooks before running that check. Mac development tests require `pnpm --filter @brobot2/desktop prepare:plugin-node`; Linux unit fixtures can copy the CI-provided standalone Node into a fictional app bundle.
+Desktop controls use private scratch roots, a fixture app runtime and an inert browser executable. Mac development tests require `pnpm --filter @brobot2/desktop prepare:plugin-node`; Linux unit fixtures can copy the CI-provided standalone Node into a fictional app bundle.
