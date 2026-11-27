@@ -584,13 +584,41 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
     return stored === null ? null : { ...stored, at: found.created_at, revision: found.ordinal }
   }
 
+  // A window read titles thousands of pieces in one snapshot, so it reads each conversation's
+  // retitles once, newest first; a piece takes the newest line that names it, as `newestLine` does.
+  const retitlesRead = oneSnapshot
+    ? new Map<string, ReadonlyMap<string, Record<string, unknown>>>()
+    : undefined
+  const newestRetitleOf = (
+    piece: WorkDbRow,
+    generation: number,
+  ): Record<string, unknown> | null => {
+    if (retitlesRead === undefined) return newestLineAbout(piece, generation, 'work_retitled')
+    const key = `${String(generation)}:${piece.owner_session_id}`
+    let newest = retitlesRead.get(key)
+    if (newest === undefined) {
+      const lines = new Map<string, Record<string, unknown>>()
+      for (const row of workSql().retitlesIn.all(piece.owner_session_id, generation) as {
+        payload: string
+      }[]) {
+        const stored = aStoredObject(row.payload)
+        const named = stored?.piece
+        if (typeof named !== 'string' || lines.has(named)) continue
+        const bytes = Buffer.byteLength(named)
+        if (bytes >= 1 && bytes <= 512) lines.set(named, stored!)
+      }
+      retitlesRead.set(key, (newest = lines))
+    }
+    return newest.get(piece.id) ?? null
+  }
+
   const titleNow = (
     piece: WorkDbRow,
     generation: number,
-    newestRetitle: (piece: WorkDbRow, generation: number) => Record<string, unknown> | null = (
-      one,
-      itsGeneration,
-    ) => newestLineAbout(one, itsGeneration, 'work_retitled'),
+    newestRetitle: (
+      piece: WorkDbRow,
+      generation: number,
+    ) => Record<string, unknown> | null = newestRetitleOf,
   ): string | null => {
     return currentWorkTitle(piece.title, newestRetitle(piece, generation))
   }

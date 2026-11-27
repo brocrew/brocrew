@@ -253,3 +253,102 @@ it('the worker reuses unchanged routing folds between committed snapshots', () =
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+it('a window read takes a conversation’s retitles once, however many of its pieces it titles', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'fictional-worker-titles-'))
+  const file = join(directory, 'fictional.sqlite')
+  const db = openDatabase(file)
+  applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
+  const store = createSessionStore(db)
+  store.create({
+    id: 'giver',
+    provider: 'codex',
+    cwd: directory,
+    approvalMode: 'ask',
+    profileId: 'fictional',
+  })
+  store.create({
+    id: 'holder',
+    provider: 'codex',
+    cwd: directory,
+    approvalMode: 'ask',
+    profileId: 'fictional',
+    parentSessionId: 'giver',
+  })
+  const parent = store.rootOf('giver')!
+  const pieces: string[] = []
+  for (let index = 0; index < 30; index++) {
+    const piece = `fictional-piece-${String(index)}`
+    const number = store.numberUnder(parent.piece)
+    const given = {
+      type: 'work_given' as const,
+      piece,
+      label: `${parent.label}.${String(number)}`,
+      parent: parent.piece,
+      givenBy: 'giver',
+      title: `Given title ${String(index)}`,
+      brief: 'Fictional brief',
+    }
+    store.recordGive(
+      { ...given, number, owner: 'holder', folder: null, inputs: [] },
+      store.nextOrdinal('holder'),
+      given,
+      index + 1,
+    )
+    pieces.push(piece)
+  }
+  const retitle = (piece: string, title: string) =>
+    store.append(
+      'holder',
+      store.nextOrdinal('holder'),
+      { type: 'work_retitled', piece, title, by: null },
+      100,
+    )
+  retitle('fictional-piece-0', 'Older title')
+  retitle('fictional-piece-0', 'Newest title')
+  retitle('fictional-piece-7', 'Another title')
+  const engine = new WindowReadEngine(file)
+  const worker = (engine as unknown as { db: AppDatabase }).db
+  let oneByOne = 0
+  let wholeLedger = 0
+  const prepare = worker.prepare.bind(worker)
+  vi.spyOn(worker, 'prepare').mockImplementation((sql) => {
+    const statement = prepare(sql)
+    if (sql.includes('END END = ?')) {
+      const get = statement.get.bind(statement)
+      vi.spyOn(statement, 'get').mockImplementation((...args) => {
+        if (args[2] === 'work_retitled') oneByOne++
+        return get(...args)
+      })
+    } else if (sql.includes("AND type = 'work_retitled'")) {
+      const iterate = statement.iterate.bind(statement)
+      vi.spyOn(statement, 'iterate').mockImplementation((...args) => {
+        wholeLedger++
+        return iterate(...args)
+      })
+    }
+    return statement
+  })
+  try {
+    const result = engine.read({ kind: 'routes' })
+    if (result.kind !== 'routes') throw new Error(`expected routes, read ${result.kind}`)
+    const titles = new Map(
+      (result.work?.namesUnder ?? [])
+        .filter(([owner]) => owner === 'holder')
+        .map(([, piece, name]) => [piece, name.value?.title]),
+    )
+    for (const piece of pieces)
+      expect(titles.get(piece)).toBe(store.workThatNamesUnder('holder', piece)?.title)
+    expect(titles.get('fictional-piece-0')).toBe('Newest title')
+    expect(titles.get('fictional-piece-7')).toBe('Another title')
+    expect(titles.get('fictional-piece-3')).toBe('Given title 3')
+    expect(oneByOne).toBe(0)
+    expect(wholeLedger).toBeGreaterThan(0)
+    expect(wholeLedger).toBeLessThanOrEqual(2)
+  } finally {
+    engine.close()
+    vi.restoreAllMocks()
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
