@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { lstat, realpath, rename } from 'node:fs/promises'
+import { lstat, realpath, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errorCode, nodeFs, retrying, writeAtomically } from '../recovery/files'
 import {
@@ -52,16 +52,12 @@ export type ThemeFolderState =
 
 export async function themeFolderState(
   path: string,
-  look: (path: string) => Promise<Stats> = lstat,
+  look: (path: string) => Promise<Stats> = stat,
 ): Promise<ThemeFolderState> {
   try {
-    const before = await retrying(() => look(path))
-    if (!before.isDirectory() || before.isSymbolicLink()) return { kind: 'absent' }
-    const root = await retrying(() => realpath(path))
-    const after = await retrying(() => look(root))
-    return before.dev === after.dev && before.ino === after.ino
-      ? { kind: 'here', root }
-      : { kind: 'unresolved' }
+    const here = await retrying(() => look(path))
+    if (!here.isDirectory()) return { kind: 'absent' }
+    return { kind: 'here', root: await retrying(() => realpath(path)) }
   } catch (error) {
     return saysAbsent(error) ? { kind: 'absent' } : { kind: 'unresolved' }
   }

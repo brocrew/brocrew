@@ -394,7 +394,8 @@ export class ThemeStore implements ThemeAssetRegistry {
       if (saysAbsent(error)) throw error
     })
     this.options.assertWorkspace?.()
-    const library = await themeFolderState(this.options.library, this.files.lstat)
+    // The library is written to, so a link at its name is not followed.
+    const library = await themeFolderState(this.options.library, this.files.lstat ?? lstat)
     this.libraryRoot = library.kind === 'here' ? library.root : null
     const unlisted = new Set<ThemeSource>(library.kind === 'unresolved' ? ['mine'] : [])
     const next = new Map<string, ThemeEntry>()

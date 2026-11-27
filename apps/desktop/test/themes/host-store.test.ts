@@ -545,7 +545,7 @@ describe('theme intake and publication', () => {
     expect(await readdir(fixture.library)).toEqual([])
   })
 
-  it('refuses invalid unused files and linked folders during library loading', async () => {
+  it('refuses invalid unused files and follows a linked folder during library loading', async () => {
     await putTheme(fixture.library, 'unused-invalid', childTheme('unused-invalid'), {
       'assets/unused.png': Buffer.from('invalid'),
     })
@@ -554,12 +554,12 @@ describe('theme intake and publication', () => {
     const store = fixture.store()
     const snapshot = await store.start()
     expect(snapshot.themes.filter((row) => row.source === 'mine').map((row) => row.status)).toEqual(
-      ['refused', 'refused'],
+      ['ok', 'refused'],
     )
     expect(store.raw('unused-invalid')).toBeNull()
-    expect(store.raw('linked')).toBeNull()
+    expect(store.raw('linked')).toEqual(childTheme('linked'))
   })
-  it('loads linked JSON bytes but retains the upstream linked-asset-parent refusal', async () => {
+  it('loads linked JSON bytes and a linked assets folder', async () => {
     const target = childTheme('linked-json', 'Linked target')
     const outside = await putTheme(fixture.outside, target.id, target)
     const jsonFolder = await putTheme(fixture.library, 'linked-json', childTheme('linked-json'))
@@ -570,15 +570,16 @@ describe('theme intake and publication', () => {
       'linked-assets',
       childTheme('linked-assets'),
     )
-    await writeFile(join(fixture.outside, 'red.png'), RED_PNG)
-    await symlink(fixture.outside, join(assetsFolder, 'assets'), 'dir')
+    await mkdir(join(fixture.outside, 'pictures'))
+    await writeFile(join(fixture.outside, 'pictures', 'red.png'), RED_PNG)
+    await symlink(join(fixture.outside, 'pictures'), join(assetsFolder, 'assets'), 'dir')
     const store = fixture.store()
     await store.start()
     const themes = store.snapshot().themes
     expect(themes.find((row) => row.id === target.id)?.status).toBe('ok')
     expect(store.raw(target.id)).toEqual(target)
-    expect(themes.find((row) => row.id === 'linked-assets')?.status).toBe('refused')
-    expect(store.raw('linked-assets')).toBeNull()
+    expect(themes.find((row) => row.id === 'linked-assets')?.status).toBe('ok')
+    expect(store.raw('linked-assets')).toEqual(childTheme('linked-assets'))
   })
   it('keeps an existing theme unless replacement is explicit and forbids built-in replacement', async () => {
     const store = fixture.store()

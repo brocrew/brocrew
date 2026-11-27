@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { lstat, opendir, realpath } from 'node:fs/promises'
+import { opendir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   assetLimitProblems,
@@ -196,14 +196,8 @@ export async function loadThemeFolder(
   })
   const readFiles = loader.readFiles ?? THEME_READ_FILES
   try {
-    const rootStat = await lstat(offeredRoot)
-    if (rootStat.isSymbolicLink()) return failed('theme.json', 'link')
-    if (!rootStat.isDirectory()) return failed('theme.json', 'unreadable')
-    const root = await realpath(offeredRoot)
-    if (root !== resolve(offeredRoot)) return failed('theme.json', 'link')
-    const realRootStat = await lstat(root)
-    if (realRootStat.dev !== rootStat.dev || realRootStat.ino !== rootStat.ino)
-      return failed('theme.json', 'changed')
+    const root = resolve(offeredRoot)
+    if (!(await stat(root)).isDirectory()) return failed('theme.json', 'unreadable')
     const document = await readThemeFile(root, 'theme.json', THEME_JSON_BYTES, readFiles)
     if (!document.ok)
       return document.failure === 'too-large'
@@ -239,17 +233,14 @@ export async function loadThemeFolder(
     ): Promise<ThemeLoad | null> => {
       if (folders >= THEME_FOLDER_LIMIT) return failed(prefix, 'files')
       folders++
-      const stat = await lstat(directory)
-      if (stat.isSymbolicLink()) return failed(prefix, 'link')
-      if (!stat.isDirectory() || depth > THEME_ASSET_DEPTH) return failed(prefix, 'files')
+      const here = await stat(directory)
+      if (!here.isDirectory() || depth > THEME_ASSET_DEPTH) return failed(prefix, 'files')
       const entries = await (loader.readDirectory ?? readDirectory)(directory)
       if (entries.length > LIMITS.files) return failed(prefix, 'files')
       for (const entry of entries) {
         const path = `${prefix}/${entry.name}`
         const at = join(directory, entry.name)
-        const one = await lstat(at)
-        if (one.isSymbolicLink()) return failed(path, 'link')
-        if (one.isDirectory()) {
+        if ((await stat(at)).isDirectory()) {
           const result = await walk(at, path, depth + 1)
           if (result) return result
         } else {
@@ -284,7 +275,7 @@ export async function loadThemeFolder(
     const assetsRoot = join(root, 'assets')
     let hasAssets = true
     try {
-      await lstat(assetsRoot)
+      await stat(assetsRoot)
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
         return failed('assets', 'unreadable', readRefused(error) ? error : undefined)
@@ -296,13 +287,6 @@ export async function loadThemeFolder(
     }
     const checked = validateThemeBytes(raw, files, bases, loader, builtIn, unread)
     if (!checked.ok) return checked
-    const finalRootStat = await lstat(offeredRoot)
-    if (
-      finalRootStat.isSymbolicLink() ||
-      finalRootStat.dev !== rootStat.dev ||
-      finalRootStat.ino !== rootStat.ino
-    )
-      return failed('theme.json', 'changed')
     const assets = new Map<string, AdmittedThemeAsset>()
     for (const file of files) {
       assets.set(file.path, {

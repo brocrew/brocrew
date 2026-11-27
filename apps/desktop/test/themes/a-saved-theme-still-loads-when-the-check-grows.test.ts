@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, readFile, symlink } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentToolsFor, type AgentToolHost } from '../../src/main/runtime/agent-tools'
@@ -113,19 +113,10 @@ describe('a person’s low-contrast theme', () => {
     expect(mine!.reason).toBeUndefined()
   })
 
-  it('a broken or unsafe theme of one’s own is still refused', async () => {
+  it('a broken theme of one’s own is still refused', async () => {
     await putTheme(fixture.library, 'unknown-setting', { ...COPY, id: 'unknown-setting', glow: 1 })
-    const linked = await putTheme(
-      fixture.library,
-      'linked-picture',
-      { ...COPY, id: 'linked-picture' },
-      await pictures(),
-    )
-    await mkdir(join(linked, 'assets', 'more'), { recursive: true })
-    await symlink(join(fixture.outside), join(linked, 'assets', 'more', 'elsewhere'))
     await store.start()
     expect(row('unknown-setting')).toMatchObject({ source: 'mine', status: 'refused' })
-    expect(row('linked-picture')).toMatchObject({ source: 'mine', status: 'refused' })
     expect(await store.set('unknown-setting')).toMatchObject({ outcome: 'refused' })
   })
 
