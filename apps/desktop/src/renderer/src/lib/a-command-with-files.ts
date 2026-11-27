@@ -1,3 +1,9 @@
+import {
+  isOnTheList,
+  LOOKS_LIKE_A_COMMAND,
+  THE_SLASH,
+  theCommandItNames,
+} from '../../../shared/slash-command'
 import type { CommandRegistry } from './transcript'
 
 /**
@@ -28,44 +34,12 @@ import type { CommandRegistry } from './transcript'
  *
  * ## ⛔ A copy of the host's rule, held to it by a test rather than by a memory
  *
- * ⚠️ **The host's decision is `aPersonsCommand` in `main/runtime/a-command-goes-as-typed.ts`**, which
- * the renderer cannot import. ⚑ So {@link aCommandInTheBox} is that function over the window's list,
+ * The parser is the host's own, from `shared/slash-command.ts`. ⚠️ **The host's decision is
+ * `aPersonsCommand` in `main/runtime/a-command-goes-as-typed.ts`**, which the renderer cannot
+ * import. ⚑ So {@link aCommandInTheBox} is that function over the window's list,
  * for a person — and `a-command-in-the-box.test.ts` runs BOTH over one corpus and asserts they agree
  * wherever the window holds a list, so the day either one moves the other goes red.
  */
-
-/** ⚑ `R42`'s own character — the rule says `/<name>`, and `$` skills are not in its scope. */
-const THE_SLASH = '/'
-
-/**
- * ⛔ **The CLI's own test for a command name**, as the host states it — asked only of a name a
- * list that was cut short did not carry.
- */
-const SHAPED_LIKE_A_COMMAND = /^[a-zA-Z0-9_][a-zA-Z0-9:_-]*$/
-
-/** ⚑ The CLI's marker for an MCP prompt, which follows the name as a separate word. */
-const MCP_MARK = '(MCP)'
-
-/**
- * ⚑ **What a message's first word names, as the CLI reads it — or `null`.** Trimmed first, then the
- * slash; the name runs to the first whitespace, with ` (MCP)` joined back on, and `sub` is the first
- * argument the CLI's plugin retry joins on (`base:sub`).
- */
-function theCommandItNames(
-  text: string,
-): { readonly name: string; readonly base: string; readonly sub: string | null } | null {
-  const trimmed = text.trim()
-  if (!trimmed.startsWith(THE_SLASH)) return null
-  const rest = trimmed.slice(THE_SLASH.length)
-  const end = rest.search(/\s/)
-  const base = end === -1 ? rest : rest.slice(0, end)
-  if (base === '') return null
-  const args = end === -1 ? '' : rest.slice(end + 1).trim()
-  const mcp =
-    args === MCP_MARK || (args.startsWith(MCP_MARK) && /\s/.test(args.charAt(MCP_MARK.length)))
-  const sub = mcp || args === '' ? null : (args.split(/\s/)[0] ?? null)
-  return { name: mcp ? `${base} ${MCP_MARK}` : base, base, sub }
-}
 
 /** The command the box holds: as typed, and whether the provider's list named it. */
 export interface ACommandInTheBox {
@@ -92,11 +66,8 @@ export function aCommandInTheBox(text: string, commands: CommandRegistry): AComm
   const named = theCommandItNames(text)
   if (named === null) return null
   const word = `${THE_SLASH}${named.name}`
-  const on = (name: string): boolean =>
-    set.commands.some((command) => command.name === name || (command.aliases ?? []).includes(name))
-  if (on(named.name)) return { word, listed: true }
-  if (named.sub !== null && on(`${named.base}:${named.sub}`)) return { word, listed: true }
-  return commands.dropped > 0 && SHAPED_LIKE_A_COMMAND.test(named.base)
+  if (isOnTheList(named, set.commands)) return { word, listed: true }
+  return commands.dropped > 0 && LOOKS_LIKE_A_COMMAND.test(named.base)
     ? { word, listed: false }
     : null
 }

@@ -141,7 +141,6 @@
   "typescript|apps/desktop/src/main/providers/claude/program-versions.ts|scripts/claude-code-newest.mjs",
   "typescript|apps/desktop/src/main/providers/kept-rule-io.ts|packages/runtime/src/claude/persisted-rules.ts",
   "typescript|apps/desktop/src/main/recovery/database-facts.ts|apps/desktop/src/main/recovery/history-reader.ts",
-  "typescript|apps/desktop/src/main/runtime/a-command-goes-as-typed.ts|apps/desktop/src/renderer/src/lib/a-command-with-files.ts",
   "typescript|apps/desktop/src/main/runtime/agent-memory.ts|apps/desktop/src/main/runtime/agent-memory.ts",
   "typescript|apps/desktop/src/main/runtime/agent-tools.ts|apps/desktop/src/main/runtime/agent-tools.ts",
   "typescript|apps/desktop/src/main/runtime/digest.ts|apps/desktop/src/main/runtime/digest.ts",

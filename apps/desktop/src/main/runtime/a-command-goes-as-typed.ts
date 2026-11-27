@@ -1,4 +1,10 @@
 import type { ProviderCommandAnswer } from '@brobot2/runtime'
+import {
+  isOnTheList,
+  LOOKS_LIKE_A_COMMAND,
+  THE_SLASH,
+  theCommandItNames,
+} from '../../shared/slash-command'
 import type { TurnOrigin } from './turn-origin'
 
 /**
@@ -64,55 +70,6 @@ import type { TurnOrigin } from './turn-origin'
  * the words are spelled, because the words never move `from` (`662`'s rule, one layer up).
  */
 
-/** ⚑ **`R42`'s own character** — the rule says `/<name>`, and `$` skills are not in its scope. */
-export const THE_SLASH = '/'
-
-/**
- * ⛔ **The CLI's own test for a command name**: a letter, digit or `_`, then only letters, digits,
- * `:`, `_` and `-`.
- *
- * ⚑ **It is what "shaped like a command" means when no list can be had** (`R42`'s third clause):
- * the CLI's own shape test, so a path — whose "name" carries a further `/` — is never one. ⚠️ **Not
- * the CLI's whole question**: an unknown name that passes this is still sent as a prompt when `/<name>`
- * exists on disk (`/tmp is full`), which a host cannot ask of the child's filesystem. Such a message
- * goes without its sender line when no list can be had — `R42`'s price, stated.
- */
-export const LOOKS_LIKE_A_COMMAND = /^[a-zA-Z0-9_][a-zA-Z0-9:_-]*$/
-
-/**
- * ⚑ **The CLI's marker for an MCP prompt**, which follows the name as a separate word: the CLI
- * joins it back onto the name when the arguments are that marker, or start with it and a space.
- */
-const MCP_MARK = '(MCP)'
-
-/**
- * ⚑ **The command a message's first word names, as the CLI reads it — or `null`.**
- *
- * ⛔ **Trimmed first, then the slash**: the CLI trims the input before it looks for the slash, so a
- * leading space does not stop a command and must not stop this either. The name
- * runs to the first whitespace; what follows is the command's arguments and travels with it.
- *
- * - `name` — what the CLI looks the command up by: the first word, with ` (MCP)` joined back on when
- *   the arguments are that marker or start with it (see {@link MCP_MARK}).
- * - `base` — the first word alone, which is what {@link LOOKS_LIKE_A_COMMAND} is asked of.
- * - `sub` — the first argument, or `null`: what the CLI's plugin retry joins on (`base:sub`).
- */
-export function theCommandItNames(
-  text: string,
-): { readonly name: string; readonly base: string; readonly sub: string | null } | null {
-  const trimmed = text.trim()
-  if (!trimmed.startsWith(THE_SLASH)) return null
-  const rest = trimmed.slice(THE_SLASH.length)
-  const end = rest.search(/\s/)
-  const base = end === -1 ? rest : rest.slice(0, end)
-  if (base === '') return null
-  const args = end === -1 ? '' : rest.slice(end + 1).trim()
-  const mcp =
-    args === MCP_MARK || (args.startsWith(MCP_MARK) && /\s/.test(args.charAt(MCP_MARK.length)))
-  const sub = mcp || args === '' ? null : (args.split(/\s/)[0] ?? null)
-  return { name: mcp ? `${base} ${MCP_MARK}` : base, base, sub }
-}
-
 /**
  * 🔴 **The whole of `R42`'s decision: the command a person's message IS, or `null`.**
  *
@@ -144,14 +101,7 @@ export function aPersonsCommand(
     return prefix === THE_SLASH && shaped ? { word, listed: false } : null
   }
   if (heard.prefix !== THE_SLASH) return null
-  const on = (name: string): boolean =>
-    heard.commands.some(
-      (command) => command.name === name || (command.aliases ?? []).includes(name),
-    )
-  const published = on(named.name)
-  if (published) return { word, listed: true }
-  // ⚑ **The CLI's plugin retry**: an unknown name with arguments is looked up as `name:first`.
-  if (named.sub !== null && on(`${named.base}:${named.sub}`)) return { word, listed: true }
+  if (isOnTheList(named, heard.commands)) return { word, listed: true }
   return (heard.dropped ?? 0) > 0 && shaped ? { word, listed: false } : null
 }
 

@@ -82,7 +82,6 @@
   "exports|apps/desktop/src/main/providers/instruction-io.ts|isSymlinkError",
   "exports|apps/desktop/src/main/providers/instruction-io.ts|resolves",
   "exports|apps/desktop/src/main/resources/resources.ts|RESOURCES_DIRNAME",
-  "exports|apps/desktop/src/main/runtime/a-command-goes-as-typed.ts|THE_SLASH",
   "exports|apps/desktop/src/main/runtime/agent-memory.ts|memory.correctMemoryEntry",
   "exports|apps/desktop/src/main/runtime/agent-memory.ts|memory.observeMemoryEntry",
   "exports|apps/desktop/src/main/runtime/agent-memory.ts|memory.undoMemoryRestoration",

@@ -25,10 +25,9 @@ import {
 import {
   aCommandTakesNoAttachments,
   aPersonsCommand,
-  LOOKS_LIKE_A_COMMAND,
   mightBeAPersonsCommand,
-  theCommandItNames,
 } from '../src/main/runtime/a-command-goes-as-typed'
+import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../src/shared/slash-command'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName } from '../src/shared/runtime-ipc'
