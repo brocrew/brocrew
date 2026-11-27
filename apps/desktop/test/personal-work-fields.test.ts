@@ -323,8 +323,13 @@ describe('personal work fields and their existing ownership boundaries', () => {
 
   it('keeps committed personal work when its giver notice cannot be delivered, and its reply stays here', async () => {
     const { caller, given } = await child()
+    // ⚑ Card 103 · the giver notice goes through the host's kept-first delivery; a failure that
+    // kept nothing is still not-delivered.
+    const delivery = host as unknown as {
+      deliverKeptFirst: (...args: unknown[]) => Promise<unknown>
+    }
     const push = vi
-      .spyOn(host, 'queueMessage')
+      .spyOn(delivery, 'deliverKeptFirst')
       .mockRejectedValueOnce(new Error('fictional notice failure'))
     const yes = await call(given.owner, 'take_on_work', requested)
     expect(yes.structured).toMatchObject({ outcome: 'ok', notice: 'not-delivered' })
