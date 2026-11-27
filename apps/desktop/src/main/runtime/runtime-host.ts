@@ -98,6 +98,7 @@ import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
 import { HomeLaunchesAndSignIns } from './host-split/home-launches-and-sign-ins'
 import { SessionBundles } from './host-split/session-bundles'
+import { FirstMessageStarts } from './host-split/first-message-starts'
 import { ProviderUsage } from './host-split/provider-usage'
 import { ProviderCredentials } from './host-split/provider-credentials'
 import { ActionsAndTakeBacks } from './host-split/actions-and-take-backs'
@@ -225,7 +226,6 @@ import { PROFILES_PER_PAGE } from './agent-records'
 export type { ProfileReading, WhoStartedIt, ConversationOnARecord } from './agent-records'
 import {
   errorMessage,
-  aSentence,
   theGoAheadWasNotSent,
   effectiveApprovalOf,
   approvalDisclosure,
@@ -414,7 +414,7 @@ import type {
 import { userProviderHomePath } from '../adopt/user-homes'
 
 import { recheckHandedPaths } from './handed-path'
-import { modelSetupRequired, whyALaunchWasRefused } from './launch-refusal'
+import { modelSetupRequired } from './launch-refusal'
 import { ReopenQueue } from './reopen-queue'
 import { type InstructionContext, type TheBuildRunning } from './factory-text'
 import { notesThatAppeared } from './memory-notes'
@@ -431,7 +431,6 @@ import {
   agentName,
   NOTHING_TO_SEND,
   hasSomethingToSend,
-  A_FIRST_MESSAGE_IS_STARTING_IT,
   PROVIDER_NAME,
 } from '../../shared/runtime-ipc'
 import type {
@@ -459,9 +458,6 @@ import {
   AStartThatDidNotHappen,
   SessionUnavailable,
   describeUnavailable,
-  saidOfAReopen,
-  unavailableContextOf,
-  unavailableOf,
 } from './session-unavailable'
 import {
   labelsSaid,
@@ -566,8 +562,6 @@ import {
   type ReleasedSession,
   type ResumedSession,
   type FirstMessageAnswer,
-  type FirstMessageRefusal,
-  type LaunchRefusal,
   type RuntimeEventMessage,
   type QueuedMessageDisclosure,
   type QueueOutcome,
@@ -1857,12 +1851,6 @@ export class RuntimeHost implements LiveHost {
    * Gone once the row is down.
    */
   private readonly answeredInThisRun = new Map<string, 'answered' | 'rejected'>()
-
-  /**
-   * 🔴 **735 · the conversations a first message is starting right now** — {@link startAndSend}'s
-   * first step: one start per conversation, whoever sends the second.
-   */
-  private readonly firstMessagesInFlight = new Set<string>()
 
   get themes(): RuntimeHostDeps['themes'] {
     return this.deps.themes
@@ -23701,243 +23689,43 @@ export class RuntimeHost implements LiveHost {
     return this.sessionBundles.importBundle(bundle, profileId)
   }
 
-  /** Send in arrival order, starting a stopped conversation when necessary.
-   * A running conversation keeps its stream owner; a recorded view receives an updated record.
-   * Only a provider started by this act may be undone when its first send fails.
-   */
-  async startAndSend(
+  private readonly firstMessageStarts = new FirstMessageStarts(() => this.deps, {
+    slots: () => this.slots,
+    startsInFlight: () => this.startsInFlight,
+    ownedWaits: () => this.ownedWaits,
+    providerFailedWith: () => this.providerFailedWith,
+    wakingForItsJobs: () => this.wakingForItsJobs,
+    archived: () => this.archived,
+    theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
+    afterWhatArrivedFirst: (sessionId, deliver) => this.afterWhatArrivedFirst(sessionId, deliver),
+    sendAs: (sessionId, text, by, attachments, how) =>
+      this.sendAs(sessionId, text, by, attachments, how),
+    recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
+    attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
+    aPersonsWindowTakesIt: (sessionId, window) => this.aPersonsWindowTakesIt(sessionId, window),
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
+    close: (sessionId, by) => this.close(sessionId, by),
+    resumeSession: (sessionId, sink, launchKey, because, page, restoreArchive) =>
+      this.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive),
+  })
+
+  startAndSend(
     sessionId: string,
     text: string,
     sink: RuntimeEventSink,
     attachments: readonly HandedPath[] = [],
     launchKey: string | null = null,
   ): Promise<FirstMessageAnswer> {
-    const notSent = (
-      refusedBy: FirstMessageRefusal,
-      said: string,
-      cause?: unknown,
-      then: { launch?: LaunchRefusal | null; running?: ResumedSession | null } = {},
-    ): FirstMessageAnswer => {
-      console.warn(
-        `runtime host did not send ${sessionId} a person's message (${refusedBy}): ${said}`,
-        ...(cause === undefined ? [] : [cause]),
-      )
-      return {
-        notSent: {
-          refusedBy,
-          said,
-          launch: then.launch ?? null,
-          running: then.running ?? null,
-        },
-      }
-    }
-    if (this.firstMessagesInFlight.has(sessionId)) {
-      return notSent('already-starting', A_FIRST_MESSAGE_IS_STARTING_IT)
-    }
-    this.firstMessagesInFlight.add(sessionId)
-    // ⚑ **D-017 · R10 — one that could never be reopened is the one in its place**, for these words
-    // as for any other message to it.
-    const at = this.theOneInItsPlace(sessionId)
-    try {
-      if (!hasSomethingToSend(text, attachments.length)) {
-        return notSent('before-the-start', NOTHING_TO_SEND)
-      }
-      const cwd = this.slots.get(at)?.session?.cwd ?? this.deps.store.recordedOne(at)?.cwd ?? null
-      if (cwd !== null) {
-        const handed = await recheckHandedPaths(attachments, cwd)
-        if ('refusal' in handed) return notSent('before-the-start', handed.refusal)
-      }
-      // ⚑ **D-017 · R1 — the start and this message are ONE entry in the conversation's arrivals**
-      // ({@link afterWhatArrivedFirst}): a delivery that arrives while it starts waits behind this
-      // message, so the message that caused the start goes first. ⛔ Hence {@link sendAs} and not
-      // {@link send} below: `send` would join the chain behind this very entry and wait on it.
-      return await this.afterWhatArrivedFirst(at, async (): Promise<FirstMessageAnswer> => {
-        const inFlight = this.startsInFlight.get(at)
-        if (inFlight !== undefined) {
-          try {
-            await inFlight
-          } catch {
-            // The ordinary reopen below reports the launch failure.
-          }
-        }
-        const slot = this.slots.get(at)
-        if (slot?.session != null && !onItsWayOut(slot) && !mayControl(slot, sink)) {
-          const session = slot.session
-          try {
-            await this.sendAs(at, text, sink, attachments, {
-              facts: {},
-              ifItLosesTheRace: 'hold-it',
-            })
-            return { sent: this.recordedHandover(at, sink) }
-          } catch (error) {
-            // The refusal describes the same life that was asked to send, if it still runs.
-            const current = this.slots.get(at)
-            const stillHere =
-              current === slot &&
-              current.session === session &&
-              !onItsWayOut(current) &&
-              session.handle.status() !== 'ended'
-            return notSent('after-the-start', aSentence(errorMessage(error)), error, {
-              running: stillHere
-                ? { ...this.recordedHandover(at, sink), liveness: livenessFor(session) }
-                : null,
-            })
-          }
-        }
-        const running =
-          this.attachHeldSession(at, sink, 'attach') ?? this.attachHeldSession(at, sink, 'claim')
-        let resumed: ResumedSession
-        if (running !== null) resumed = running
-        else {
-          try {
-            resumed = await this.reopenForAPerson(at, sink, launchKey, 'message')
-          } catch (error) {
-            return notSent('the-start', errorMessage(error), error, {
-              launch: whyALaunchWasRefused(error),
-            })
-          }
-        }
-        return this.sendTheFirstMessage(
-          resumed.sessionId,
-          text,
-          sink,
-          attachments,
-          resumed,
-          notSent,
-        )
-      })
-    } finally {
-      this.firstMessagesInFlight.delete(sessionId)
-    }
+    return this.firstMessageStarts.startAndSend(sessionId, text, sink, attachments, launchKey)
   }
 
-  /**
-   * ⚑ **D-017 · R1 — {@link startAndSend}'s send and its undo**, inside its one arrivals entry:
-   * the send, as the person's own, and — when only the started conversation could refuse it — the
-   * start undone.
-   */
-  private async sendTheFirstMessage(
-    sessionId: string,
-    text: string,
-    sink: RuntimeEventSink,
-    attachments: readonly HandedPath[],
-    resumed: ResumedSession,
-    notSent: (
-      refusedBy: FirstMessageRefusal,
-      said: string,
-      cause?: unknown,
-      then?: { launch?: LaunchRefusal | null; running?: ResumedSession | null },
-    ) => FirstMessageAnswer,
-  ): Promise<FirstMessageAnswer> {
-    // ⚑ **The slot this start made, taken in the run the reopen answered in** — the undo acts on
-    // it and on no other.
-    const started = this.slots.get(sessionId)
-    try {
-      await this.sendAs(sessionId, text, sink, attachments, {
-        facts: {},
-        ifItLosesTheRace: 'hold-it',
-      })
-    } catch (error) {
-      // ⚑ **One this act attached or took was running before this message**: nothing it did is
-      // this door's to undo, and a stop would stop what started it.
-      if (resumed.handover !== 'attached') {
-        await this.undoAStartNoMessageReached(sessionId, started)
-      }
-      const slot = this.slots.get(sessionId)
-      const stillHere =
-        slot !== undefined &&
-        slot === started &&
-        slot.session !== null &&
-        !onItsWayOut(slot) &&
-        slot.ownerId === sink.ownerId
-      // ⚑ **D-017 — a provider that failed between the start and the send is what refused it**:
-      // its own words, never the door's *unknown session* about the slot the failure took away.
-      // ⚑ **D-017b · led by what happened to the message**, never by a stop (`05` rule 5).
-      const failedWith = this.providerFailedWith.get(sessionId)
-      const why =
-        failedWith === undefined ? errorMessage(error) : `Your message did not go in: ${failedWith}`
-      // ⚑ Handed back as the refusal left it, not as it was attached: the refusal can change what its
-      // window draws (a moved sign-in's bar), and the window takes this in place of what was
-      // published meanwhile.
-      const running = stillHere ? (slot?.session ?? null) : null
-      return notSent('after-the-start', aSentence(why), error, {
-        running: running === null ? null : { ...resumed, liveness: livenessFor(running) },
-      })
-    }
-    return { sent: resumed }
-  }
-
-  /**
-   * ⚑ **D-017 · R1 — a person's own Reopen, inside {@link ensureRunning}'s single flight**: a start
-   * already in flight is joined, and then the window takes what it started (R5) or attaches its own;
-   * otherwise this start is the one every delivery joins. ⚑ The window's Reopen and its first
-   * message ({@link startAndSend}) both start through here.
-   *
-   * If the record already names a conversation in its place, reopen that conversation.
-   */
-  async reopenForAPerson(
+  reopenForAPerson(
     sessionId: string,
     sink: RuntimeEventSink,
     launchKey: string | null,
     intent: 'reopen' | 'message' = 'reopen',
   ): Promise<ResumedSession> {
-    const at = this.theOneInItsPlace(sessionId)
-    const restoreArchive = intent === 'reopen'
-    const inFlight = this.startsInFlight.get(at)
-    if (inFlight !== undefined) {
-      // ⚑ **D-029 · and a person's, a wake-up's start** — {@link ensureRunning}'s rule.
-      this.wakingForItsJobs.delete(at)
-      const ran = await inFlight
-      return (
-        (restoreArchive && this.archived.has(ran) ? null : this.aPersonsWindowTakesIt(ran, sink)) ??
-        (await this.resumeSession(ran, sink, launchKey, undefined, 'handed-on', restoreArchive))
-      )
-    }
-    const start = this.resumeSession(at, sink, launchKey, undefined, 'handed-on', restoreArchive)
-    const joined = start.then((resumed) => resumed.sessionId)
-    this.startsInFlight.set(at, joined)
-    // ⚑ **D-019** — {@link ensureRunning}'s marks, for a person's start.
-    this.stateMayHaveMoved(at)
-    const done = (): void => {
-      if (this.startsInFlight.get(at) !== joined) return
-      this.startsInFlight.delete(at)
-      this.stateMayHaveMoved(at)
-    }
-    void joined.then(done, done)
-    return start
-  }
-
-  /**
-   * ⚑ **{@link startAndSend}'s undo — stop what a person's message started when the message itself
-   * did not go.** ⚑ **Only the start this act made, still running, with nothing but it in there**:
-   * a provider that ended as it started or a stop already under way is that stop's; a slot that is
-   * not this act's own is somebody else's; and a conversation another message has reached — a turn
-   * under way, something held for it, a flush in flight — is running for that sender now. ⚑ The
-   * app's own stop ({@link THE_APP_ITSELF}): a stop ends nothing, and the next message starts it
-   * again.
-   */
-  private async undoAStartNoMessageReached(
-    sessionId: string,
-    started: SessionSlot | undefined,
-  ): Promise<void> {
-    const slot = this.slots.get(sessionId)
-    if (slot === undefined || slot !== started || slot.session === null || onItsWayOut(slot)) return
-    const session = slot.session
-    if (
-      session.handle.status() !== 'idle' ||
-      somethingRunnableIsHeld(session) ||
-      session.flushing !== null
-    )
-      return
-    try {
-      await this.close(sessionId, THE_APP_ITSELF)
-    } catch (error) {
-      console.warn(
-        `runtime host could not stop ${sessionId}, started for a message that was refused: ${errorMessage(
-          error,
-        )}`,
-      )
-    }
+    return this.firstMessageStarts.reopenForAPerson(sessionId, sink, launchKey, intent)
   }
 
   /**
@@ -24182,80 +23970,23 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * Claim ownership of work that has not reached a slot yet — synchronous, and it must stay so.
-   *
-   * The value is a fresh object rather than the owner id: two reopens from one window are two waits,
-   * and {@link ownedWaits}`.delete` has to remove the caller's own.
-   *
-   * ⚠️ **Only a SURFACE registers one** (652): a reopen with no sink has no departure that could
-   * release it, so {@link resumeSession} registers nothing rather than a wait under an owner id no
-   * release will ever name.
-   */
   private beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean } {
-    const waiting = { ownerId, released: false }
-    this.ownedWaits.add(waiting)
-    return waiting
+    return this.firstMessageStarts.beginOwnedWait(ownerId)
   }
 
-  /**
-   * Refuse work whose surface was released while it waited.
-   *
-   * ⚠️ **A throw and not a silent return**, for `SessionUnavailable`'s own reason: the caller is a
-   * command with a reply, and the reply — read by a replacement document or by nobody — has to say
-   * what happened rather than describe a session that was never opened.
-   */
   private assertSurfaceIsStillThere(
     waiting: { readonly ownerId: string; released: boolean },
     sessionId: string,
   ): void {
-    if (!waiting.released) return
-    throw new SessionUnavailable(
-      'surface-gone',
-      `session ${sessionId} was not reopened: ${waiting.ownerId} was released while the reopen ` +
-        'was waiting for a teardown, so the document that asked for it no longer exists',
-    )
+    return this.firstMessageStarts.assertSurfaceIsStillThere(waiting, sessionId)
   }
 
-  /**
-   * **085's cure, on the class 085 never reached** (100).
-   *
-   * `RuntimeHost.refuseAnswer` logs the adapter's full diagnostic and throws a hand-written, id-free
-   * sentence in its place, because *"he should never see a request key"*. Every refusal in the
-   * open/reopen class was a plain `throw new Error` with the id interpolated in — which is why the
-   * report reads `session is already open: sess_53d78fdf-3e9b-4b80-bbd0-dce624508cbd`.
-   *
-   * The raw text still goes to the log, in full, including the ids and the elapsed times that make
-   * it diagnosable. What crosses IPC is the sentence.
-   *
-   * ⚠️ **It does NOT reach the ledger, and that is a limit rather than a decision.** 085's refusals
-   * belong to a live session with an open ledger to write to; a refused reopen has no session at
-   * all — that is what it is refusing to make — so there is nothing to append to without inventing
-   * a row. The log is the whole durable record of one of these.
-   *
-   * Anything that is not a {@link SessionUnavailable} passes through untouched: it is not this
-   * function's business to invent a sentence for a failure it does not recognise.
-   */
   private refusalTranslated(error: unknown, refused = 'open a session'): unknown {
-    const reason = unavailableOf(error)
-    if (reason === null) return error
-    console.warn(`runtime host refused to ${refused}: ${errorMessage(error)}`)
-    // ⚑ **657 · the original rides along as `cause`**, so a caller that classifies by TYPE — `give_work`
-    // answering a failed launch — still can. ⛔ The message is unchanged, and Electron sends a person
-    // the message, not the cause.
-    return new Error(describeUnavailable(reason, unavailableContextOf(error)), { cause: error })
+    return this.firstMessageStarts.refusalTranslated(error, refused)
   }
 
-  /**
-   * The same translation for a synchronous refusal, so the two cannot drift apart — ⚑ said of a
-   * reopen when `reopening` is set (`716`, {@link saidOfAReopen}).
-   */
   private refusalsTranslated<T>(run: () => T, reopening = false): T {
-    try {
-      return run()
-    } catch (error) {
-      throw this.refusalTranslated(reopening ? saidOfAReopen(error) : error)
-    }
+    return this.firstMessageStarts.refusalsTranslated(run, reopening)
   }
 
   private async reopenSession(
