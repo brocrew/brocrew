@@ -40,7 +40,7 @@ export const SkillRelease = SkillDraft.extend({
 })
 export type SkillRelease = z.infer<typeof SkillRelease>
 
-export interface SkillSummary {
+interface SkillSummary {
   readonly id: string
   readonly origin: SkillOrigin
   readonly name: string
@@ -60,7 +60,7 @@ export interface SkillDetail extends SkillSummary {
   readonly body: string
   readonly createdAt: number
 }
-export interface SkillChoice {
+interface SkillChoice {
   readonly skill: SkillSummary
   readonly selection: SkillSelection
   readonly selected: boolean
@@ -92,16 +92,3 @@ export type SkillRefusal =
   | 'source-unavailable'
   | 'limit'
   | 'corrupt'
-
-/** Private host service; none of these methods grants tools or starts a provider. */
-export interface SkillCatalogue {
-  list(offset?: number, limit?: number): SkillPage
-  detail(id: string, versionId?: string): SkillDetail | null
-  resolve(identityId: string): SkillResolution
-  savePersonal(
-    draft: SkillDraft,
-    expectedRevision: number,
-    expectedVersionId?: string | null,
-  ): number
-  select(identityId: string, id: string, value: SkillSelection, expectedRevision: number): number
-}

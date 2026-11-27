@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createHash } from 'node:crypto'
 import {
   cpSync,
   copyFileSync,
@@ -16,10 +15,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { howTheDatabaseFits } from '../src/main/db/newer-database'
 import { SKILL_CATALOGUE_TABLES } from '../src/main/db/skill-catalogue-tables'
-import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
-import { SqliteSkillCatalogue } from '../src/main/skills/catalogue-store'
-import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
-import { SKILL_CATALOGUE_RECOVERY, APP_STATE_FILES } from '../src/main/recovery/state-files'
+import { APP_STATE_FILES } from '../src/main/recovery/state-files'
 import {
   buildLineage,
   migrationsRecordedIn,
@@ -28,10 +24,15 @@ import {
 import { makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { restore, returnToNewer } from '../src/main/recovery/restore'
 import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import {
+  chooseLegacySkill,
+  legacySkillBody,
+  legacySkillChoice,
+  writeLegacySkill,
+} from './lib/legacy-skill-rows'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
-const resources = join(here, '../resources/built-in-skills')
 const journal = JSON.parse(readFileSync(join(migrations, 'meta/_journal.json'), 'utf8')) as {
   entries: { tag: string; when: number }[]
 }
@@ -39,27 +40,24 @@ const catalogueMigration = journal.entries.findIndex(
   (entry) => entry.tag === '0012_skills_catalogue',
 )
 if (catalogueMigration < 1) throw new Error('The skills catalogue migration boundary is missing')
-const source = () =>
-  verifyBuiltInSkills(
-    JSON.parse(readFileSync(join(resources, 'manifest.json'), 'utf8')),
-    new Map(
-      BUILT_IN_SKILL_NAMES.map((name) => [
-        name,
-        readFileSync(join(resources, name, 'SKILL.md'), 'utf8'),
-      ]),
-    ),
-  )
-const draft = (text: string) => {
-  const body = `---\nname: recipe-check\ndescription: Check a fictional recipe.\n---\n\n${text}`
-  return {
+const recipe = (db: AppDatabase, text: string, version: string) =>
+  writeLegacySkill(db, {
+    origin: 'person',
     name: 'recipe-check',
     description: 'Check a fictional recipe.',
-    path: 'recipe-check/SKILL.md',
-    body,
-    bytes: Buffer.byteLength(body),
-    sha256: createHash('sha256').update(body).digest('hex'),
-  }
-}
+    body: `---\nname: recipe-check\ndescription: Check a fictional recipe.\n---\n\n${text}`,
+    version,
+  })
+const delegate = (db: AppDatabase) =>
+  writeLegacySkill(db, {
+    origin: 'built-in',
+    name: 'delegate',
+    description: 'A fictional built-in.',
+    body: '---\nname: delegate\ndescription: A fictional built-in.\n---\n\nFictional.',
+    version: 'v1',
+  })
+const skillRows = (db: AppDatabase) =>
+  (db.prepare('SELECT count(*) AS n FROM skill_current').get() as { n: number }).n
 let root: string
 let handles: AppDatabase[]
 beforeEach(() => {
@@ -109,10 +107,6 @@ describe('skills follow the database upgrade and recovery boundary', () => {
       )
       .all() as { name: string }[]
     expect(names.map((one) => one.name)).toEqual([...SKILL_CATALOGUE_TABLES])
-    expect(SKILL_CATALOGUE_RECOVERY).toMatchObject({
-      tables: SKILL_CATALOGUE_TABLES,
-      restore: 'with-the-database',
-    })
     expect(
       APP_STATE_FILES.filter((one) => /skill/.test(one.name)).map((one) => [one.name, one.restore]),
     ).toEqual([
@@ -121,15 +115,11 @@ describe('skills follow the database upgrade and recovery boundary', () => {
       ['skills-conversion.json', 'with-the-database'],
     ])
     expectUpgradedIdentities(db, before)
-    const catalogue = new SqliteSkillCatalogue(db, source())
-    expect(catalogue.list().total).toBe(8)
-    catalogue.select('aid:recipe-worker', 'built-in/delegate', 'off', catalogue.list().revision)
+    const old = delegate(db)
+    chooseLegacySkill(db, 'aid:recipe-worker', old.id, 'off')
     applyMigrations(db, migrations)
-    expect(
-      new SqliteSkillCatalogue(db, source())
-        .resolve('aid:recipe-worker')
-        .choices.find((one) => one.skill.id === 'built-in/delegate')?.selection,
-    ).toBe('off')
+    expect(legacySkillBody(db, old.id)).toBe(old.body)
+    expect(legacySkillChoice(db, 'aid:recipe-worker', old.id)).toBe('off')
   })
   it('rolls back an interrupted migration wholly, and retries without changing previous rows', () => {
     const db = database(join(root, 'interrupted.sqlite'))
@@ -149,14 +139,15 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     expect(db.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'skill_%'").all()).toEqual([])
     expect(db.prepare('SELECT id FROM agent_identity').all()).toEqual([{ id: 'aid:recipe-worker' }])
     applyMigrations(db, migrations)
-    expect(new SqliteSkillCatalogue(db, source()).list().total).toBe(8)
+    const saved = recipe(db, 'A fictional recipe.', 'v1')
+    expect(legacySkillBody(db, saved.id)).toBe(saved.body)
   })
   it('an older build refuses the migrated skills database before opening it', async () => {
     const old = await buildLineage(priorMigrations())
     const current = await buildLineage(migrations)
     const db = database(join(root, 'newer.sqlite'))
     applyMigrations(db, migrations)
-    new SqliteSkillCatalogue(db, source())
+    delegate(db)
     expect(howTheDatabaseFits(db, current).kind).toBe('fits')
     expect(howTheDatabaseFits(db, old).kind).toBe('newer')
   })
@@ -183,17 +174,10 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     })
     db = database(file)
     applyMigrations(db, migrations)
-    let catalogue = new SqliteSkillCatalogue(db, source())
-    catalogue.savePersonal(draft('First fictional recipe.'), catalogue.list().revision)
-    const first = catalogue.detail('person/recipe-check')!
-    catalogue.select('aid:recipe-worker', first.id, 'on', catalogue.list().revision)
-    catalogue.savePersonal(
-      draft('Second fictional recipe.'),
-      catalogue.list().revision,
-      first.versionId,
-    )
-    catalogue.select('aid:recipe-worker', first.id, 'off', catalogue.list().revision)
-    const second = catalogue.detail(first.id)!
+    const first = recipe(db, 'First fictional recipe.', 'v1')
+    chooseLegacySkill(db, 'aid:recipe-worker', first.id, 'on')
+    const second = recipe(db, 'Second fictional recipe.', 'v2')
+    chooseLegacySkill(db, 'aid:recipe-worker', first.id, 'off')
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', journal.entries.length)
     db.close()
     const lineage = await buildLineage(migrations)
@@ -210,24 +194,19 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     expect(db.prepare('SELECT * FROM agent_identity').all()).toEqual(oldRows)
     expect(db.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'skill_%'").all()).toEqual([])
     applyMigrations(db, migrations)
-    catalogue = new SqliteSkillCatalogue(db, source())
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', journal.entries.length)
-    expect(catalogue.list().total).toBe(8)
+    expect(skillRows(db)).toBe(0)
     expectUpgradedIdentities(db, oldRows)
     expect(db.prepare('SELECT * FROM skill_selection').all()).toEqual([])
-    expect(catalogue.detail(first.id)).toBeNull()
+    expect(legacySkillBody(db, first.id)).toBeUndefined()
     db.close()
     await returnToNewer({ userData })
     db = database(file)
-    catalogue = new SqliteSkillCatalogue(db, source())
     expect(migrationsRecordedIn(db)).toHaveProperty('migrations.length', journal.entries.length)
     expectUpgradedIdentities(db, oldRows)
-    expect(catalogue.detail(first.id)?.body).toBe(second.body)
-    expect(catalogue.detail(first.id, first.versionId)?.body).toBe(first.body)
-    expect(
-      catalogue.resolve('aid:recipe-worker').choices.find((one) => one.skill.id === first.id)
-        ?.selection,
-    ).toBe('off')
+    expect(legacySkillBody(db, first.id)).toBe(second.body)
+    expect(legacySkillBody(db, first.id, first.versionId)).toBe(first.body)
+    expect(legacySkillChoice(db, 'aid:recipe-worker', first.id)).toBe('off')
   })
   it('real checkpoint restore and return keep source bodies and choices from the same database', async () => {
     const userData = join(root, 'workspace')
@@ -236,10 +215,8 @@ describe('skills follow the database upgrade and recovery boundary', () => {
     let db = database(file)
     applyMigrations(db, migrations)
     identity(db)
-    let catalogue = new SqliteSkillCatalogue(db, source())
-    catalogue.savePersonal(draft('First fictional recipe.'), catalogue.list().revision)
-    const first = catalogue.detail('person/recipe-check')!
-    catalogue.select('aid:recipe-worker', first.id, 'on', catalogue.list().revision)
+    const first = recipe(db, 'First fictional recipe.', 'v1')
+    chooseLegacySkill(db, 'aid:recipe-worker', first.id, 'on')
     db.close()
     const checkpoint = await makeCheckpoint({
       verifyCopy: checkTheCopyHere,
@@ -252,13 +229,8 @@ describe('skills follow the database upgrade and recovery boundary', () => {
       log: () => {},
     })
     db = database(file)
-    catalogue = new SqliteSkillCatalogue(db, source())
-    catalogue.savePersonal(
-      draft('Second fictional recipe.'),
-      catalogue.list().revision,
-      first.versionId,
-    )
-    catalogue.select('aid:recipe-worker', first.id, 'off', catalogue.list().revision)
+    const second = recipe(db, 'Second fictional recipe.', 'v2')
+    chooseLegacySkill(db, 'aid:recipe-worker', first.id, 'off')
     db.close()
     const lineage = await buildLineage(migrations)
     await restore({
@@ -270,21 +242,15 @@ describe('skills follow the database upgrade and recovery boundary', () => {
       const copy = join(root, `${name}.sqlite`)
       copyFileSync(file, copy)
       const db = database(copy)
-      const view = new SqliteSkillCatalogue(db, source())
       const result = {
-        body: view.detail(first.id)?.body,
-        selection: view
-          .resolve('aid:recipe-worker')
-          .choices.find((one) => one.skill.id === first.id)?.selection,
+        body: legacySkillBody(db, first.id),
+        selection: legacySkillChoice(db, 'aid:recipe-worker', first.id),
       }
       db.close()
       return result
     }
     expect(inspect('restored')).toEqual({ body: first.body, selection: 'on' })
     await returnToNewer({ userData })
-    expect(inspect('returned')).toEqual({
-      body: draft('Second fictional recipe.').body,
-      selection: 'off',
-    })
+    expect(inspect('returned')).toEqual({ body: second.body, selection: 'off' })
   })
 })
