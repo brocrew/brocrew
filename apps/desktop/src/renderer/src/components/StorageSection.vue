@@ -534,12 +534,6 @@ onMounted(() => {
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
 }
-.backup-count {
-  color: var(--muted);
-  font-size: var(--type-small);
-  font-weight: var(--fw-normal);
-  margin-left: var(--space-8);
-}
 .storage-size {
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
