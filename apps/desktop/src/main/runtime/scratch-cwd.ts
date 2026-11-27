@@ -1,9 +1,10 @@
-import { accessSync, constants, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { CwdVerdict } from '../../shared/runtime-ipc'
 import { profileHome } from '../connections/homes'
+import { realPathOrResolved } from '../real-path'
 
 /**
  * Where a session runs. A session cwd is chosen at creation and never re-derived later: the chosen
@@ -175,15 +176,15 @@ function cwdSpelling(requested: string): string {
  * before it reads** (371) — the resources reader, placing a kept file inside its own tree
  * (`resources/resources.ts`).
  *
- * ⚠️ **It answers the path itself when nothing is there to resolve**, which is {@link real}'s
- * honest default.
+ * ⚠️ **It answers the path itself when nothing is there to resolve**, which is
+ * {@link realPathOrResolved}'s honest default.
  *
  * ⛔ **Not called `realPathOf`, because `read-text-file.ts` already exports one** and it answers a
  * different shape about a different question. Two functions of one name reaching one file is how a
  * reader comes to believe a call did the other thing — `runtime-host.ts` imports both.
  */
 export function filesystemSpelling(path: string): string {
-  return real(path)
+  return realPathOrResolved(path)
 }
 
 /*
@@ -193,26 +194,3 @@ export function filesystemSpelling(path: string): string {
  * the reason R92 now makes general: *"Brobot like any other Codex or Claude Code CLI … should have
  * access to all folders."*
  */
-
-/**
- * The path the filesystem agrees with, or the path itself when nothing is there to resolve.
- *
- * 🔴 **`realpathSync.native`** (371): both spellings resolve symlinks; only the native one
- * canonicalises CASE. Measured on this machine's APFS volume, uid 501, with `<tmp>/Root/pkg` on
- * disk:
- *
- *   | asked for          | `realpathSync`      | `realpathSync.native` |
- *   |--------------------|---------------------|-----------------------|
- *   | `<tmp>/root/pkg`   | `…/root/pkg`        | **`…/Root/pkg`**      |
- *
- * ⛔ **So the plain one hands back the caller's own case**, and a comparison against a real
- * spelling then answers *not inside* for a directory APFS says is the same one. (It was a hole in
- * the cwd wall `726` removed; it still matters to the documents writer's own placement.)
- */
-function real(path: string): string {
-  try {
-    return realpathSync.native(path)
-  } catch {
-    return resolve(path)
-  }
-}

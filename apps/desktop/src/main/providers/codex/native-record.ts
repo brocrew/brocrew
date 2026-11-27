@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { basename, join, sep } from 'node:path'
+import { realPathOrResolved as real } from '../../real-path'
 import { readCodexRolloutPath } from '../../database/sqlite/evidence/codex'
 import type { SessionRef } from '@brobot2/runtime'
 
@@ -24,13 +25,6 @@ export function nativePath(home: string, ref: SessionRef): string | null {
   return found !== null && existsSync(found) ? found : null
 }
 export function ownsRecord(home: string, file: string): boolean {
-  const real = (one: string): string => {
-    try {
-      return realpathSync.native(one)
-    } catch {
-      return resolve(one)
-    }
-  }
   const resolved = real(file)
   const under = (folder: string): boolean => resolved.startsWith(join(real(home), folder) + sep)
   return (

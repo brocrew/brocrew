@@ -1,5 +1,6 @@
-import { closeSync, existsSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { realPathOrResolved as real } from '../../real-path'
 import { claudeTranscriptPath } from '@brobot2/runtime/claude'
 import { type SessionRef } from '@brobot2/runtime'
 
@@ -73,13 +74,6 @@ export function nativePath(home: string, ref: SessionRef): string | null {
   return found !== null && existsSync(found) ? found : null
 }
 export function ownsRecord(home: string, file: string): boolean {
-  const real = (one: string): string => {
-    try {
-      return realpathSync.native(one)
-    } catch {
-      return resolve(one)
-    }
-  }
   const resolved = real(file)
   return resolved.startsWith(join(real(home), 'projects') + sep) && resolved.endsWith('.jsonl')
 }
