@@ -389,15 +389,6 @@ onUnmounted(() => document.removeEventListener('pointerdown', pressedOutside))
   white-space: nowrap;
 }
 
-.p-note {
-  margin: var(--space-3) 0 0;
-  padding-top: var(--space-3);
-  border-top: var(--border-width) solid var(--line);
-  color: var(--faint);
-  font-size: var(--type-caption);
-  line-height: var(--leading-normal);
-}
-
 .spacer {
   flex: 1 1 auto;
 }
