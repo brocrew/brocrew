@@ -259,7 +259,6 @@ export function aLoginRunsWithoutAKey(
   return providerAuthPolicies[provider].key.loginRunsWithoutAKey(platform, readClaudeLogin)
 }
 
-export { KEY_CHECK_TIMEOUT_MS } from '../providers/key-check'
 export { theCheapestModel } from '../providers/index'
 
 export async function askTheProvider(

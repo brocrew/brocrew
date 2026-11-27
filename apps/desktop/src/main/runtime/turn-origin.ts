@@ -769,7 +769,7 @@ function whoAskedTheStop(
  * another tool since), and a person's Stop can widen a stop asked for words to every command the
  * turn started. The list is what happened, on every one of those.
  */
-export function theStopBehindIt(who: string): string {
+function theStopBehindIt(who: string): string {
   return (
     `${who} asked for the turn you were in to be stopped, so that you would read this message ` +
     `without waiting for that turn to end. If that cut something short, check where it stands ` +

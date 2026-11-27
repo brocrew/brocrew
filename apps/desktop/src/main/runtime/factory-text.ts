@@ -104,7 +104,7 @@ import { agentPreamble, type PromptIdentity } from './agent-preamble'
  * homeless**: HO-009 §2.2 makes *relayed from user* its own authorization, so it is TOLD and lives
  * in the configured or learned layers. **There was nothing to build.**
  */
-export const FACTORY_TEXT_VERSION = 1
+const FACTORY_TEXT_VERSION = 1
 
 /**
  * 🔴 **497 · what a bump would change, measured, because the answer is *nothing*.**
