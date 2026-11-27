@@ -1300,14 +1300,10 @@ h2 {
 .recent-conversations {
   min-width: 0;
 }
-.recent-intro,
 .recent-empty {
   color: var(--muted);
   font-size: var(--type-small);
   line-height: var(--leading-relaxed);
-}
-.recent-intro {
-  margin: var(--space-4) 0 var(--space-8);
 }
 .recent-grid {
   display: grid;
