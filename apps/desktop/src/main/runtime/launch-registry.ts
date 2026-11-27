@@ -183,9 +183,13 @@ export function createLaunchRegistry(): LaunchRegistry {
         if (entry.launch !== launch) continue
         if (entry.finished) return
         entry.finished = true
-        if (terminated === undefined) {
+        // Delete BEFORE the receipt resolves: whoever waits on `settled` must find the id free.
+        const letGo = (): void => {
           entries.delete(entry)
           entry.release()
+        }
+        if (terminated === undefined) {
+          letGo()
           return
         }
         // ⚠️ **The ownership outlives the waiting, and this line is the whole of 068 finding 2's
@@ -193,16 +197,7 @@ export function createLaunchRegistry(): LaunchRegistry {
         // cannot hang a quit) must not thereby declare the process gone. The entry stays — so
         // `refuse` keeps refusing and `pending` keeps counting it — until the real termination
         // settles, however long that is and whether it succeeds or throws.
-        void Promise.resolve(terminated).then(
-          () => {
-            entries.delete(entry)
-            entry.release()
-          },
-          () => {
-            entries.delete(entry)
-            entry.release()
-          },
-        )
+        void Promise.resolve(terminated).then(letGo, letGo)
         return
       }
     },
