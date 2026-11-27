@@ -80,8 +80,6 @@ const emit = defineEmits<{
   authChanged: [profileId: string]
   /** ⚑ W4.63 · a provider's usage moved: the walls (and so *at its limit*) are worth reading now. */
   usageMoved: []
-  /** A provider's setup reached Ready and the person chose to start a conversation. */
-  startConversation: []
 }>()
 
 const client = useClientProviders()
@@ -544,7 +542,6 @@ const runningOf = (provider: Provider) => {
             @auth-changed="(profileId) => emit('authChanged', profileId)"
             :read-versions="readVersions"
             @checked-again="readVersions"
-            @start-conversation="emit('startConversation')"
           />
           <KeptRules
             v-if="versions?.[selected]?.program?.standing !== 'missing'"

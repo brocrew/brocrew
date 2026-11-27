@@ -46,7 +46,6 @@ const emit = defineEmits<{
   'update:tab': [tab: SettingsTab]
   authChanged: [profileId: string]
   usageMoved: []
-  startConversation: []
   addServer: []
 }>()
 
@@ -186,7 +185,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         :lists="props.lists"
         @auth-changed="(profileId) => emit('authChanged', profileId)"
         @usage-moved="emit('usageMoved')"
-        @start-conversation="emit('startConversation')"
       />
     </div>
     <div

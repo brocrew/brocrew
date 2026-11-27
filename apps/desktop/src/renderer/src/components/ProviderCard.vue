@@ -111,8 +111,6 @@ const emit = defineEmits<{
   authChanged: [profileId: string]
   /** A person pressed Check again: the program and its version are read again with the login. */
   checkedAgain: []
-  /** Setup reached Ready and the person chose to start a conversation. */
-  startConversation: []
 }>()
 
 const nativeSetup = useProviderSetup(
