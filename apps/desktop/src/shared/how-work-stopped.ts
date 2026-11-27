@@ -333,8 +333,7 @@ export const YOU_ASKED_IT_TO_STOP = 'you asked it to stop'
  * @param agent the words for the asking conversation, when there is one. ⚠️ Every main-process
  *   sentence hands its NAME here (`reply-rails.ts`' `theAskNamed`, over `RuntimeHost.nameByItsWork`
  *   — its agent's name and the piece it owns, D-016 · R3), never the `sess_…` handle — ⚑ and the
- *   reader's OWN ask never reaches here: it is {@link YOU_ASKED_IT_TO_STOP} (R90). ⛔ One caller
- *   still hands an ID: {@link whoAskedClause}, a reading's `asker` — which has no caller. ⚑ **The
+ *   reader's OWN ask never reaches here: it is {@link YOU_ASKED_IT_TO_STOP} (R90). ⚑ **The
  *   renderer hands the NAME or nothing** (`stop-unanswered.ts`' `whoAskedItToStop`, for both rows an
  *   agent's ask writes): the agent's `agentName` where the row carries its identity and the window
  *   has the roster, else `null` — the category, never *"asked to stop by sess_…"*.
@@ -460,7 +459,7 @@ export interface LastEndedTurn extends StopReading {
  * ⚑ **The clause a surface adds beside a sentence that reports an ask** — `''` when nobody is
  * named.
  *
- * ⛔ **{@link whoAskedClause}'s shape for the other subject.** That one answers about a TURN's
+ * ⛔ **`whoAskedClause`'s shape (`test/lib/who-asked-clause.ts`) for the other subject.** That one answers about a TURN's
  * reading and returns `null`; this one answers about a stall's actor and returns the words already
  * punctuated for the sentence they follow, because its two callers both append rather than compose.
  *
