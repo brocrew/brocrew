@@ -86,7 +86,7 @@ function sameRows(was: readonly object[], now: readonly object[]): boolean {
   return true
 }
 
-/** A loop rather than `Object.keys(...).every`, which allocates far more per row: ~4 ms for 43,000, not ~10. */
+/** A loop rather than `Object.keys(...).every`, which allocated per row and cost more than it saved. */
 function sameFields(was: unknown, now: unknown, deeper: boolean): boolean {
   if (was === now) return true
   if (typeof was !== 'object' || typeof now !== 'object' || was === null || now === null)
