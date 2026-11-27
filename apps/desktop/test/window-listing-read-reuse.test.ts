@@ -85,7 +85,7 @@ it('admits the seventeenth window caller and those behind it in arrival order', 
   )
   const settled = Promise.allSettled(overflow)
   try {
-    expect(f.host['windowReadCallers']).toBe(16)
+    expect(f.host['windowReads'].callers).toBe(16)
     expect(f.read.mock.calls.map(([query]) => query.kind)).toEqual(['listing'])
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(order).toEqual([])
@@ -95,7 +95,7 @@ it('admits the seventeenth window caller and those behind it in arrival order', 
     )
     expect(await settled).toEqual([1, 2, 3].map((value) => ({ status: 'fulfilled', value })))
     expect(order).toEqual(['first', 'second', 'third'])
-    expect(f.host['windowReadCallers']).toBe(0)
+    expect(f.host['windowReads'].callers).toBe(0)
     expect(f.read.mock.calls.map(([query]) => query.kind)).toEqual(['listing', 'routes'])
   } finally {
     await f.close()
@@ -114,15 +114,15 @@ it('queues incidents and the initial people-queue reconciliation under the same 
   const settled = Promise.allSettled([queue, incidents])
   try {
     await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(f.host['windowReadCallers']).toBe(16)
+    expect(f.host['windowReads'].callers).toBe(16)
     expect(f.read).toHaveBeenCalledOnce()
     f.release()
     await f.active
-    expect(f.host['windowReadCallers']).toBeGreaterThan(0)
+    expect(f.host['windowReads'].callers).toBeGreaterThan(0)
     finishReconciliation()
     expect(await queue).not.toHaveProperty('refused')
     expect((await incidents).rows).toEqual([])
-    expect(f.host['windowReadCallers']).toBe(0)
+    expect(f.host['windowReads'].callers).toBe(0)
   } finally {
     finishReconciliation()
     await f.close()
@@ -144,7 +144,7 @@ it('hands off caller slots after a genuine worker failure', async () => {
     }
     expect(await f.active).toEqual(Array.from({ length: 16 }, () => failed))
     expect(await queued).toEqual([{ status: 'fulfilled', value: 'routes' }, failed])
-    expect(f.host['windowReadCallers']).toBe(0)
+    expect(f.host['windowReads'].callers).toBe(0)
   } finally {
     await f.close()
     await queued
@@ -169,7 +169,7 @@ it('rejects every queued caller at quit before the active read settles', async (
         reason: expect.any(WindowReadUnavailable),
       })),
     )
-    expect(f.host['windowReadCallers']).toBe(0)
+    expect(f.host['windowReads'].callers).toBe(0)
   } finally {
     await f.close()
     await queued

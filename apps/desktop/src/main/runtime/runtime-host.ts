@@ -739,12 +739,10 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../db/limits-read-protocol'
 import { PersonsQuestions } from './persons-questions'
-import { sameWindowWriter, WindowRoutingReads } from '../db/window-routing-reads'
+import { WindowRoutingReads } from '../db/window-routing-reads'
 import { WindowIncidentReads } from '../db/window-incident-reads'
-import type { WindowWriterStamp } from '../db/window-writer-stamp'
 import type { StateWork } from '../db/window-work-reading'
 import {
-  WINDOW_READ_BOUNDS,
   windowReadQuery,
   WindowReadUnavailable,
   type WindowReadQuery,
@@ -752,10 +750,8 @@ import {
   type WindowReadResult,
 } from '../db/window-read-protocol'
 import {
-  checkpointMaker,
   WINDOW_CHECKPOINT_EVERY_MS,
   WINDOW_CHECKPOINT_FIRST_MS,
-  WINDOW_CHECKPOINT_ROWS_AT_ONCE,
 } from '../db/window-fold-checkpoint'
 // ⚑ **624 · the app's own report, as a subject a turn carries** — see `app-notice.ts`.
 import { NOTICE_MEANS, type AppNotice } from '../../shared/app-notice'
@@ -985,13 +981,8 @@ import {
   type OneLook,
   type ListingReadFloor,
 } from './host-split/answer-reads'
-import {
-  WindowReadMissed,
-  whyTheWorkerMissed,
-  A_FAILED_WINDOW_READ_WAITS_MS,
-  A_FAILED_WINDOW_READ_WAITS_AT_MOST_MS,
-  REMEMBERED_WINDOW_READ_MISSES,
-} from './host-split/window-query-coordination'
+import { WindowReadMissed } from '../db/window-read-misses'
+import { WindowReadCache } from '../db/window-read-cache'
 import {
   type ItsToolsMoved,
   type WordsForTheNextStart,
@@ -1616,7 +1607,6 @@ export class RuntimeHost implements LiveHost {
   private initialReconciliation: Promise<void> | undefined
   private reconciliationTimer: ReturnType<typeof setInterval> | undefined
   private windowCheckpointTimer: ReturnType<typeof setTimeout> | undefined
-  private windowCheckpointing = false
   /** When the last start in that line ended, on a clock that is never set. */
   private lastPacedStart = Number.NEGATIVE_INFINITY
   /**
@@ -1815,84 +1805,23 @@ export class RuntimeHost implements LiveHost {
   private readonly personsQuestions: PersonsQuestions
   private readonly windowRoutingReads = new WindowRoutingReads()
   private readonly windowIncidentReads = new WindowIncidentReads(
-    () => this.sampleWindowWriter({ kind: 'routes' }),
+    () => this.windowReads.sample({ kind: 'routes' }),
     () => this.deps.limitsWriterStamp?.() ?? null,
   )
   /** Live hosts share the supplied writer's identity, independent of the scoped window view. */
   private readonly ledgerIdentity: object
-  private windowReadCallers = 0
-  private readonly windowReadWaiters: Array<{
-    resolve: () => void
-    reject: (error: WindowReadUnavailable) => void
-  }> = []
-  /**
-   * True while a window answer is composed from a worker snapshot a writer overtook: its facts are
-   * older than the current versions, so nothing kept at those versions is read or written, and what
-   * it publishes covers nothing completely.
-   */
-  private composingAnOvertakenSnapshot = false
-  private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
-  /** When the last incidents read was asked: the worker's kept readings are as of then or later. */
-  private windowIncidentsAskedAt: WindowWriterStamp | undefined
-  private windowListingRead = 0
-  private windowRoutesPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
-      }
-    | undefined
-  private windowRoutesKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
-  private windowListingPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
-      }
-    | undefined
-  private windowListingKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
-  private windowIncidentsPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
-      }
-    | undefined
-  /** A shared window read the worker failed, by kind: at which stamp, why, and until when. */
-  private readonly windowReadsFailed = new Map<
-    'routes' | 'listing' | 'incidents',
-    {
-      readonly stamp: WindowWriterStamp
-      readonly missed: WindowReadMissed
-      readonly wait: number
-      readonly until: number
-    }
-  >()
-  private windowIncidentsKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
+  private readonly windowReads = new WindowReadCache({
+    windowReader: () => this.deps.windowReader,
+    windowWriterStamp: () => this.deps.windowWriterStamp,
+    limitsWriterStamp: () => this.deps.limitsWriterStamp,
+    checkCommitted: () => this.deps.store.checkCommitted(),
+    closed: () => this.launches.closed,
+    now: () => this.now(),
+    publicationEpoch: () => this.publicationEpoch,
+    publicationSeq: () => this.publicationSeq,
+    keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
+      this.deps.store.keepWindowFoldCheckpoint(madeBy, rows, seenAt),
+  })
 
   private readonly locationAccess: LocationAccess
   private readonly workReads: WorkReads
@@ -1955,14 +1884,14 @@ export class RuntimeHost implements LiveHost {
     this.conversationInspection = new ConversationInspection(this.deps, {
       providerHomeFor: (row) => this.providerHomeFor(row),
       liveSessionForHistory: (id) => this.slots.get(id)?.session,
-      freshWindowQuery: (query, compose, signal) => this.freshWindowQuery(query, compose, signal),
+      freshWindowQuery: (query, compose, signal) => this.windowReads.query(query, compose, signal),
       slotOf: (sessionId) => this.slots.get(sessionId),
       assertMayControl: (slot, by) => this.assertMayControl(slot, by),
     })
     this.scheduleAttemptBook = createScheduleAttemptsOwner(deps.scheduleAttempts)
     this.workspaceAnswers = new WorkspaceAnswers({
       checkCommitted: () => this.deps.store.checkCommitted(),
-      overtaken: () => this.composingAnOvertakenSnapshot,
+      overtaken: () => this.windowReads.overtaken,
       personsVersion: () => this.personsVersion,
       listingVersion: () => this.listingVersion,
     })
@@ -4310,7 +4239,7 @@ export class RuntimeHost implements LiveHost {
         await this.readForWindow(() => publish(this.statesThatMoved(asked), []))
         return
       }
-      await this.freshWindowQuery(
+      await this.windowReads.query(
         {
           kind: 'publication',
           kept: keptOn.map(({ piece, resources }) => ({ piece, resources: [...resources] })),
@@ -9735,24 +9664,6 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  private async withWindowReadSlot<T>(read: () => Promise<T>): Promise<T> {
-    if (this.launches.closed) throw new WindowReadUnavailable()
-    if (this.windowReadCallers >= WINDOW_READ_BOUNDS.callers) {
-      await new Promise<void>((resolve, reject) => this.windowReadWaiters.push({ resolve, reject }))
-    } else {
-      this.windowReadCallers++
-    }
-    try {
-      if (this.launches.closed) throw new WindowReadUnavailable()
-      return await read()
-    } finally {
-      // Hand over the slot before a new caller can take it.
-      const next = this.windowReadWaiters.shift()
-      if (next === undefined) this.windowReadCallers--
-      else next.resolve()
-    }
-  }
-
   /** Compose a window answer only after its canonical routing snapshot was read off main. */
   async readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
@@ -9775,228 +9686,7 @@ export class RuntimeHost implements LiveHost {
         if (refresh) this.listingKept = undefined
       }
     }
-    return this.withWindowReadSlot(() => this.freshWindowQuery({ kind }, compose))
-  }
-
-  private sampleWindowWriter(query: WindowReadQuery): WindowWriterStamp | null {
-    if (this.deps.windowWriterStamp !== undefined) return this.deps.windowWriterStamp(query)
-    const stamp = this.deps.limitsWriterStamp?.() ?? null
-    return stamp === null
-      ? null
-      : {
-          writer: stamp.writer,
-          watcher: 0,
-          revision: stamp.totalChanges,
-          dataVersion: stamp.dataVersion,
-          at: stamp.at,
-        }
-  }
-
-  private async freshWindowQuery<T>(
-    query: WindowReadQuery,
-    compose: (result: WindowReadResult, floor?: ListingReadFloor, refresh?: boolean) => T,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    const reader = this.deps.windowReader
-    if (reader === undefined) throw new WindowReadMissed('worker-gone')
-    // Set when an attempt's reused folds were overtaken by a rewrite; Work and Files then read cold.
-    let rewriteSeen = false
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (this.launches.closed) throw new WindowReadUnavailable()
-      if (signal?.aborted === true) throw new WindowReadUnavailable()
-      const before = this.sampleWindowWriter(query)
-      if (before === null) {
-        this.windowRoutesKept = undefined
-        this.windowListingKept = undefined
-        this.windowIncidentsKept = undefined
-        this.windowFoldKept = undefined
-        throw new WindowReadMissed('writer-unsampled')
-      }
-      const reusable =
-        query.kind === 'routes' || query.kind === 'listing' || query.kind === 'incidents'
-      const kept =
-        query.kind === 'incidents'
-          ? this.windowIncidentsKept
-          : query.kind === 'listing'
-            ? this.windowListingKept
-            : this.windowRoutesKept
-      if (
-        reusable &&
-        kept !== undefined &&
-        sameWindowWriter(kept.stamp, before) &&
-        (query.kind !== 'listing' || kept.floor?.seq === this.publicationSeq)
-      ) {
-        this.deps.store.checkCommitted()
-        if (
-          sameWindowWriter(before, this.sampleWindowWriter(query)) &&
-          (query.kind !== 'listing' || kept.floor?.seq === this.publicationSeq)
-        )
-          return compose(kept.result, kept.floor)
-        continue
-      }
-      const kind =
-        query.kind === 'incidents' ? 'incidents' : query.kind === 'listing' ? 'listing' : 'routes'
-      const failed = reusable ? this.windowReadsFailed.get(kind) : undefined
-      if (
-        failed !== undefined &&
-        sameWindowWriter(failed.stamp, before) &&
-        this.now() < failed.until
-      )
-        throw failed.missed
-      const requested = (): WindowReadQuery => {
-        const previous = this.windowFoldKept
-        if (
-          (query.kind === 'routes' ||
-            query.kind === 'listing' ||
-            query.kind === 'publication' ||
-            query.kind === 'incidents' ||
-            // Work and Files read cold after a rewrite overtook a reused read, so the second
-            // snapshot can still be composed while a writer keeps rewriting.
-            ((query.kind === 'work-given' || query.kind === 'files') && !rewriteSeen)) &&
-          previous !== undefined
-        ) {
-          const stamp = this.deps.windowWriterStamp
-          const changed = stamp?.changedOwners?.(previous.stamp, before)
-          // Incident readings are kept from one incidents read to the next, so what touched them
-          // counts from the last incidents read asked.
-          let touched: readonly string[] | null | undefined
-          if (query.kind === 'incidents') {
-            const since = this.windowIncidentsAskedAt
-            touched = since === undefined ? null : stamp?.touchedOwners?.(since, before)
-          }
-          if (changed != null)
-            return {
-              ...query,
-              reuse: {
-                token: previous.token,
-                changed: [...changed],
-                ...(touched == null ? {} : { touched: [...touched] }),
-              },
-            }
-        }
-        return query
-      }
-      let pending: Promise<WindowReadResult>
-      let origin = before
-      let floor: ListingReadFloor | undefined
-      let reused: boolean
-      if (reusable) {
-        const key =
-          query.kind === 'incidents'
-            ? 'windowIncidentsPending'
-            : query.kind === 'listing'
-              ? 'windowListingPending'
-              : 'windowRoutesPending'
-        let shared = this[key]
-        if (shared === undefined) {
-          const floor =
-            query.kind === 'listing'
-              ? {
-                  epoch: this.publicationEpoch,
-                  seq: this.publicationSeq,
-                  read: ++this.windowListingRead,
-                }
-              : undefined
-          const asked = requested()
-          shared = { stamp: before, floor, read: reader.read(asked), reused: 'reuse' in asked }
-          this[key] = shared
-          const owned = shared
-          // Settled before any caller's wait resumes, so they all find the failure remembered.
-          void owned.read.then(
-            () => {
-              this.windowReadsFailed.delete(kind)
-              // Only a read the worker answered moves the mark the next incidents read counts from.
-              if (kind === 'incidents') this.windowIncidentsAskedAt = owned.stamp
-            },
-            (error: unknown) => this.rememberAFailedWindowRead(kind, owned.stamp, error),
-          )
-          void owned.read
-            .finally(() => {
-              if (this[key] === owned) this[key] = undefined
-            })
-            .catch(() => {})
-        }
-        pending = shared.read
-        origin = shared.stamp
-        floor = shared.floor
-        reused = shared.reused
-      } else {
-        const asked = requested()
-        reused = 'reuse' in asked
-        pending = reader.read(asked, signal)
-      }
-      let result: WindowReadResult
-      try {
-        result = await this.waitForWindowRead(pending, signal)
-      } catch (error) {
-        throw whyTheWorkerMissed(error, signal)
-      }
-      if (this.launches.closed) throw new WindowReadUnavailable()
-      this.deps.store.checkCommitted()
-      const after = this.sampleWindowWriter(query)
-      // The worker read its snapshot after `origin`, so the owners changed since `origin` cover its
-      // folds, even when a writer overtook the read.
-      const folded =
-        result.kind === 'incidents'
-          ? result.routing
-          : result.kind === 'publication'
-            ? result.states
-            : result
-      if (folded?.kind === 'routes' || folded?.kind === 'listing')
-        this.windowFoldKept =
-          folded.cacheToken === undefined ? undefined : { stamp: origin, token: folded.cacheToken }
-      // The same writer and schema throughout: a consistent snapshot, at most one read behind.
-      const oneWriter =
-        after !== null &&
-        origin.writer === before.writer &&
-        origin.writer === after.writer &&
-        origin.watcher === before.watcher &&
-        origin.watcher === after.watcher &&
-        origin.schemaVersion === before.schemaVersion &&
-        origin.schemaVersion === after.schemaVersion &&
-        Number.isFinite(origin.at) &&
-        Number.isFinite(before.at) &&
-        Number.isFinite(after.at) &&
-        origin.at <= before.at &&
-        before.at <= after.at
-      // A worker that reused its kept folds answers an owner rewritten after `origin` from them, so
-      // its overtaken snapshot is composed only when the writer appended and rewrote no owner.
-      const changedOwners = this.deps.windowWriterStamp?.changedOwners
-      const rewritten =
-        reused &&
-        after !== null &&
-        changedOwners !== undefined &&
-        !sameWindowWriter(origin, after) &&
-        changedOwners(origin, after)?.length !== 0
-      if (query.kind === 'listing' && oneWriter) {
-        if (rewritten) continue
-        this.windowListingKept = { stamp: origin, result, floor }
-        return compose(result, floor, !sameWindowWriter(origin, after))
-      }
-      const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
-      // A writer that moves during every read still gets the last snapshot, kept under its origin
-      // so the next read asks again; a refused publication would ask again at once. Leads alone
-      // stay refused: a thread reopened from them must not miss a row, and reopens without them.
-      if (rewritten) rewriteSeen = true
-      if (current || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
-        const stamp = current ? after! : origin
-        if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
-        if (query.kind === 'incidents') {
-          this.windowIncidentsKept = { stamp, result }
-          if (result.kind === 'incidents') this.windowRoutesKept = { stamp, result: result.routing }
-        }
-        if (result.kind === 'publication' && result.states !== null)
-          this.windowRoutesKept = { stamp, result: result.states }
-        if (current) return compose(result)
-        this.composingAnOvertakenSnapshot = true
-        try {
-          return compose(result)
-        } finally {
-          this.composingAnOvertakenSnapshot = false
-        }
-      }
-    }
-    throw new WindowReadMissed('writer-moved')
+    return this.windowReads.withSlot(() => this.windowReads.query({ kind }, compose))
   }
 
   /** The first checkpoint once the first lists are read, then one every so often. */
@@ -10008,115 +9698,13 @@ export class RuntimeHost implements LiveHost {
     this.windowCheckpointTimer.unref?.()
   }
 
-  /**
-   * Keeps the window reader's folds, so the next start folds only the ledgers that moved since. The
-   * worker gives the folds it kept under the current token; a ledger rewritten while it answered is
-   * left out, and its fold is kept next time. A checkpoint not kept costs one full fold at start.
-   */
+  /** Keeps the window reader's folds now ({@link WindowReadCache.keepCheckpoint}). */
   private async keepTheWindowCheckpoint(): Promise<void> {
-    const reader = this.deps.windowReader
-    const madeBy = checkpointMaker()
-    const kept = this.windowFoldKept
-    const changedSince = this.deps.windowWriterStamp?.changedOwners
-    if (
-      reader === undefined ||
-      madeBy === undefined ||
-      kept === undefined ||
-      changedSince === undefined ||
-      this.windowCheckpointing ||
-      this.launches.closed
-    )
-      return
-    const before = this.sampleWindowWriter({ kind: 'routes' })
-    const changed = before === null ? null : changedSince(kept.stamp, before)
-    if (before === null || changed === null) return
-    this.windowCheckpointing = true
     try {
-      const result = await reader.read({
-        kind: 'checkpoint',
-        reuse: { token: kept.token, changed: [...changed] },
-      })
-      if (result.kind !== 'checkpoint' || result.rows.length === 0 || this.launches.closed) return
-      for (let at = 0; at < result.rows.length; at += WINDOW_CHECKPOINT_ROWS_AT_ONCE) {
-        if (this.launches.closed) return
-        // A ledger rewritten since the worker's snapshot, up to this very write, is left out.
-        this.deps.store.checkCommitted()
-        const now = this.sampleWindowWriter({ kind: 'routes' })
-        if (now === null) return
-        const moved = changedSince(before, now)
-        if (moved === null) return
-        const overtaken = new Set(moved)
-        // No await between the look and the write: this connection writes nothing in between,
-        // and the store refuses the write if another connection committed since.
-        if (
-          !this.deps.store.keepWindowFoldCheckpoint(
-            madeBy,
-            result.rows
-              .slice(at, at + WINDOW_CHECKPOINT_ROWS_AT_ONCE)
-              .filter((row) => !overtaken.has(row.sessionId)),
-            now.dataVersion,
-          )
-        )
-          return
-        await new Promise((resolve) => setImmediate(resolve))
-      }
+      await this.windowReads.keepCheckpoint()
     } catch (error) {
       console.warn(`runtime host could not keep the window checkpoint: ${errorMessage(error)}`)
-    } finally {
-      this.windowCheckpointing = false
     }
-  }
-
-  /**
-   * Remembers a shared read the worker failed at `stamp`, so callers at that
-   * stamp receive the same error until its wait passes, and the next asks again.
-   */
-  private rememberAFailedWindowRead(
-    kind: 'routes' | 'listing' | 'incidents',
-    stamp: WindowWriterStamp,
-    error: unknown,
-  ): void {
-    const missed = whyTheWorkerMissed(error, undefined)
-    if (!(missed instanceof WindowReadMissed) || !REMEMBERED_WINDOW_READ_MISSES.has(missed.missed))
-      return
-    const before = this.windowReadsFailed.get(kind)
-    const wait =
-      before !== undefined && sameWindowWriter(before.stamp, stamp)
-        ? Math.min(before.wait * 2, A_FAILED_WINDOW_READ_WAITS_AT_MOST_MS)
-        : A_FAILED_WINDOW_READ_WAITS_MS
-    this.windowReadsFailed.set(kind, {
-      stamp,
-      missed,
-      wait,
-      until: this.now() + wait,
-    })
-  }
-
-  /** Stop the caller's wait on abort; the worker still owns its native job until it settles. */
-  private waitForWindowRead(
-    read: Promise<WindowReadResult>,
-    signal?: AbortSignal,
-  ): Promise<WindowReadResult> {
-    if (signal === undefined) return read
-    return new Promise((resolve, reject) => {
-      const cleanUp = () => signal.removeEventListener('abort', aborted)
-      const aborted = () => {
-        cleanUp()
-        reject(new WindowReadUnavailable())
-      }
-      signal.addEventListener('abort', aborted, { once: true })
-      void read.then(
-        (result) => {
-          cleanUp()
-          resolve(result)
-        },
-        (error: unknown) => {
-          cleanUp()
-          reject(error)
-        },
-      )
-      if (signal.aborted) aborted()
-    })
   }
 
   /**
@@ -11242,52 +10830,36 @@ export class RuntimeHost implements LiveHost {
   }
 
   private async prepareReconciliationOwners() {
-    const query: WindowReadQuery = { kind: 'reconciliation-owners' }
-    const before = this.sampleWindowWriter(query)
-    const reader = this.deps.windowReader
-    if (before === null || reader === undefined || this.launches.closed) return undefined
-    try {
-      const result = await reader.read(query)
-      if (result.kind !== 'reconciliation-owners') return undefined
-      return () => {
-        if (this.launches.closed) return []
-        this.deps.store.checkCommitted()
-        return sameWindowWriter(before, this.sampleWindowWriter(query)) ? result.owners : undefined
-      }
-    } catch (error) {
-      if (error instanceof WindowReadUnavailable) return undefined
-      throw error
+    const read = await this.windowReads.readAtStamp({ kind: 'reconciliation-owners' })
+    if (read === undefined) return undefined
+    const { result } = read
+    if (result.kind !== 'reconciliation-owners') return undefined
+    return () => {
+      if (this.launches.closed) return []
+      return read.unmoved() ? result.owners : undefined
     }
   }
 
   private async prepareReconciliationPieces(holders: ReadonlySet<string>) {
     const query: WindowReadQuery = { kind: 'reconciliation-folds', holders: [...holders] }
-    const before = this.sampleWindowWriter(query)
-    const reader = this.deps.windowReader
-    if (before === null || reader === undefined || this.launches.closed) return undefined
-    try {
-      const result = await reader.read(query)
-      if (
-        result.kind !== 'reconciliation-folds' ||
-        result.owners.length !== holders.size ||
-        result.owners.some((owner, index) => owner.sessionId !== query.holders[index])
-      )
-        return undefined
-      // WorkReconciler invokes this after its await, immediately before applying the result.
-      return () => {
-        if (this.launches.closed) return []
-        this.deps.store.checkCommitted()
-        if (!sameWindowWriter(before, this.sampleWindowWriter(query))) return undefined
-        this.windowIncidentReads.run(() => this.reconcileProviderFailureNotices(holders), result)
-        // A failure notice recorded just now moves the writer, so the pieces are read here instead.
-        this.deps.store.checkCommitted()
-        return sameWindowWriter(before, this.sampleWindowWriter(query))
-          ? this.reconciliationPiecesForHolders(holders, result)
-          : this.reconciliationPiecesForHolders(holders)
-      }
-    } catch (error) {
-      if (error instanceof WindowReadUnavailable) return undefined
-      throw error
+    const read = await this.windowReads.readAtStamp(query)
+    if (read === undefined) return undefined
+    const { result } = read
+    if (
+      result.kind !== 'reconciliation-folds' ||
+      result.owners.length !== holders.size ||
+      result.owners.some((owner, index) => owner.sessionId !== query.holders[index])
+    )
+      return undefined
+    // WorkReconciler invokes this after its await, immediately before applying the result.
+    return () => {
+      if (this.launches.closed) return []
+      if (!read.unmoved()) return undefined
+      this.windowIncidentReads.run(() => this.reconcileProviderFailureNotices(holders), result)
+      // A failure notice recorded just now moves the writer, so the pieces are read here instead.
+      return read.unmoved()
+        ? this.reconciliationPiecesForHolders(holders, result)
+        : this.reconciliationPiecesForHolders(holders)
     }
   }
 
@@ -11411,9 +10983,9 @@ export class RuntimeHost implements LiveHost {
   ): Promise<T> {
     if (this.launches.closed) throw new WindowReadUnavailable()
     if (this.deps.windowReader === undefined) return onMain()
-    return this.withWindowReadSlot(() => {
-      if (this.windowIncidentsPending !== undefined) throw new WindowReadUnavailable('busy')
-      return this.freshWindowQuery({ kind: 'incidents' }, (result) => {
+    return this.windowReads.withSlot(() => {
+      if (this.windowReads.incidentsPending()) throw new WindowReadUnavailable('busy')
+      return this.windowReads.query({ kind: 'incidents' }, (result) => {
         if (result.kind !== 'incidents') throw new WindowReadMissed('worker-gone')
         return this.windowRoutingReads.run(result.routing, () =>
           this.windowIncidentReads.run(compose, result),
@@ -11429,7 +11001,7 @@ export class RuntimeHost implements LiveHost {
       await Promise.resolve()
       const initial = this.initialReconciliation
       if (this.deps.windowReader !== undefined && initial !== undefined)
-        await this.withWindowReadSlot(() => initial)
+        await this.windowReads.withSlot(() => initial)
       if (this.deps.windowReader !== undefined) {
         try {
           return await this.incidentsForWindow(() =>
@@ -11547,7 +11119,7 @@ export class RuntimeHost implements LiveHost {
       walk,
       seq,
       // Incidents from an overtaken snapshot are never published as the current ones.
-      validUntil: this.composingAnOvertakenSnapshot ? Number.NEGATIVE_INFINITY : boundary.next,
+      validUntil: this.windowReads.overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
       holders,
       live: this.incidentsLiveFacts(holders),
     }
@@ -11601,7 +11173,7 @@ export class RuntimeHost implements LiveHost {
         published: {
           epoch: this.publicationEpoch,
           seq,
-          covers: personsCoverage(parts, this.composingAnOvertakenSnapshot),
+          covers: personsCoverage(parts, this.windowReads.overtaken),
         },
       }
     }
@@ -11740,7 +11312,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {
-    return this.freshWindowQuery({ kind: 'work-given', sessionId }, (result) => {
+    return this.windowReads.query({ kind: 'work-given', sessionId }, (result) => {
       if (result.kind !== 'work-given') throw new WindowReadUnavailable()
       return result.work
     })
@@ -11840,7 +11412,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store.checkCommitted()
       return here()
     }
-    return this.freshWindowQuery(query, compose)
+    return this.windowReads.query(query, compose)
   }
 
   /**
@@ -12355,7 +11927,7 @@ export class RuntimeHost implements LiveHost {
     return this.keptFiles.filesKeptForWindow(conversation, asOf, async (query) => {
       let result: WindowReadResult
       try {
-        result = await this.freshWindowQuery(query, (read) => read)
+        result = await this.windowReads.query(query, (read) => read)
       } catch (error) {
         // With no writer stamp to name what changed, the worker reads its own snapshot cold.
         if (!(error instanceof WindowReadMissed) || error.missed !== 'writer-unsampled') throw error
@@ -18061,7 +17633,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly linkAnswers = new LinkAnswers(
-    () => this.sampleWindowWriter({ kind: 'routes' }),
+    () => this.windowReads.sample({ kind: 'routes' }),
     () => this.deps.limitsWriterStamp?.() ?? null,
     () => this.now(),
   )
@@ -22408,12 +21980,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   heldRootCounts(): string {
-    const incidents = this.windowIncidentsKept?.result
-    const routes = this.windowRoutesKept?.result
-    const pendingWindowReads =
-      Number(this.windowRoutesPending !== undefined) +
-      Number(this.windowListingPending !== undefined) +
-      Number(this.windowIncidentsPending !== undefined)
+    const { incidents, routes, pending: pendingWindowReads } = this.windowReads.held()
     return (
       `filesToSayEntries=${this.filesToSay.length} stateSaidEntries=${this.stateSaid.size} ` +
       `waitEntries=${this.waitAsLastRead.size} workOutEntries=${this.workOutAsLastRead.size} ` +
@@ -22461,8 +22028,7 @@ export class RuntimeHost implements LiveHost {
       this.keepTheUsage()
     } finally {
       this.launches.closeAdmission()
-      for (const waiter of this.windowReadWaiters.splice(0))
-        waiter.reject(new WindowReadUnavailable())
+      this.windowReads.rejectWaiters()
       this.workReconciler?.close()
     }
   }
@@ -22500,10 +22066,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store.closePastWorkSearch?.()
       this.deps.closeSharedSkills?.()
       this.windowIncidentReads.invalidate()
-      this.windowRoutesKept = undefined
-      this.windowListingKept = undefined
-      this.windowIncidentsKept = undefined
-      this.windowFoldKept = undefined
+      this.windowReads.forgetKept()
       clearInterval(this.reconciliationTimer)
       clearTimeout(this.windowCheckpointTimer)
       this.launches.closeAdmission()

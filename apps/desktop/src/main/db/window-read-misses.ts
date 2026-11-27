@@ -1,4 +1,4 @@
-import { WindowReadUnavailable } from '../../db/window-read-protocol'
+import { WindowReadUnavailable } from './window-read-protocol'
 
 /**
  * Why the worker did not serve a window read: the writer moved under both tries, or could not be
