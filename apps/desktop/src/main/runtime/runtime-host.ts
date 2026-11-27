@@ -73,6 +73,7 @@ import { WorkCardReads } from './host-split/work-card-reads'
 import { EventDelivery } from './host-split/event-delivery'
 import { SendBlock, type CaughtSendHold } from './host-split/send-block'
 import { WorkspaceReads } from './host-split/workspace-reads'
+import { TranscriptReads } from './host-split/transcript-reads'
 import {
   GRANTS_MAY_MOVE,
   MOVES_A_LIVE_FACT,
@@ -481,13 +482,7 @@ import { agentIdentityRowId, foldProfileName } from '../db/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentNotes } from '../database/agents'
 import { LinkAnswers, type ReadLinkAnswer } from './link-answers'
-import type {
-  Exchange,
-  ReceivedInATurn,
-  TranscriptAsked,
-  TranscriptAuthor,
-  TranscriptTurn,
-} from '../../shared/last-exchange'
+import type { Exchange, ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
 // ⚑ **D-016 · commit 7 · a conversation named by the piece it owns** (R1, R3), and a person's
 // rename of a piece (R4) — beside the one spelling of a piece.
@@ -25245,62 +25240,21 @@ export class RuntimeHost implements LiveHost {
     return this.callerGates.requireToMessage(sessionId, by, messageAct)
   }
 
-  /** Read any known conversation's transcript, including an empty one. */
+  private readonly transcriptReads = new TranscriptReads(() => this.deps, {
+    slots: () => this.slots,
+    now: () => this.now(),
+    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+  })
+
   readTranscript(
     target: string,
     read: TranscriptAsked,
-  ):
-    | {
-        readonly ok: false
-        readonly refusal: 'no-such-agent' | 'no-piece-by-that-name'
-        readonly field?: 'from' | 'about'
-      }
-    | {
-        readonly ok: true
-        readonly name: string
-        readonly lastExchange: Exchange
-        readonly turns: readonly TranscriptTurn[]
-        readonly older: boolean
-        readonly matched: number
-        readonly readAt: number
-      } {
-    if (!this.mayReadTheTranscriptOf(target)) {
-      return { ok: false, refusal: 'no-such-agent' }
-    }
-    let from: TranscriptAuthor | undefined
-    if (read.from === 'a-person' || read.from === 'this-app') from = { is: read.from }
-    else if (read.from !== undefined) {
-      const conversation = resolveConversationAddress(read.from, this.deps.store)
-      if (!this.mayReadTheTranscriptOf(conversation)) {
-        return { ok: false, refusal: 'no-such-agent', field: 'from' }
-      }
-      from = { is: 'a-conversation', conversation }
-    }
-    let about: string | undefined
-    if (read.about !== undefined) {
-      const piece = this.deps.store.workByLabel(read.about)
-      if (piece === null) return { ok: false, refusal: 'no-piece-by-that-name', field: 'about' }
-      about = piece.piece
-    }
-    return {
-      ok: true,
-      name: this.whatToCallTheConversation(target),
-      lastExchange: this.deps.store.lastExchange(target),
-      readAt: this.now(),
-      ...this.deps.store.transcript(target, {
-        back: read.back,
-        search: read.search,
-        ...(from === undefined ? {} : { from }),
-        ...(read.since === undefined ? {} : { since: read.since }),
-        ...(read.until === undefined ? {} : { until: read.until }),
-        ...(about === undefined ? {} : { about }),
-        ...(read.kind === undefined ? {} : { kind: read.kind }),
-      }),
-    }
+  ): ReturnType<TranscriptReads['readTranscript']> {
+    return this.transcriptReads.readTranscript(target, read)
   }
 
   mayReadTheTranscriptOf(target: string): boolean {
-    return this.slots.has(target) || this.deps.store.recordedOne(target) !== null
+    return this.transcriptReads.mayReadTheTranscriptOf(target)
   }
 
   /**
