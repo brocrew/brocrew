@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextTick, reactive, watch } from 'vue'
-import { screenFacts, useWhoCalledWhom } from '../src/renderer/src/composables/useWhoCalledWhom'
+import { nextTick, reactive, ref, watch } from 'vue'
 import {
   addedBySays,
   distinctFiles,
@@ -12,6 +11,7 @@ import {
   showFilesOn,
   sizeWords,
   treeFileGroups,
+  type FilesRead,
 } from '../src/renderer/src/lib/files-kept'
 import type { KeptFile } from '../src/shared/runtime-ipc'
 
@@ -386,22 +386,19 @@ describe('a scope’s answer, kept by the band’s rule', () => {
     const stale = filesReadFor('sess_1', null, kept)
     expect(filesReadFor('sess_1', one, stale)).toEqual({ ...kept, answered: true })
   })
-  it('the screen writing an unchanged read into the cast wakes nothing that reads it', async () => {
-    const cast = useWhoCalledWhom()
-    const facts = screenFacts()
+  it('writing an unchanged read into a ref, as the screen writes the cast, wakes nothing that reads it', async () => {
+    // The cast's `write` is a plain ref assignment (useWhoCalledWhom); the DOM pin runs the real one.
+    const cast = ref<FilesRead | null>(null)
     const rows = (): KeptFile[] => [file('a', 'work_1', 1), file('b', 'work_1', 2)]
-    facts.update({ treeFiles: filesReadFor('sess_1', rows(), null) })
+    cast.value = filesReadFor('sess_1', rows(), null)
     let woke = 0
-    const stop = watch(cast.treeFiles, () => (woke += 1))
-    facts.update({ treeFiles: filesReadFor('sess_1', rows(), cast.treeFiles.value) })
+    const stop = watch(cast, () => (woke += 1))
+    cast.value = filesReadFor('sess_1', rows(), cast.value)
     await nextTick()
     expect(woke).toBe(0)
-    facts.update({
-      treeFiles: filesReadFor('sess_1', [...rows(), file('c', 'work_1', 3)], cast.treeFiles.value),
-    })
+    cast.value = filesReadFor('sess_1', [...rows(), file('c', 'work_1', 3)], cast.value)
     await nextTick()
     expect(woke).toBe(1)
     stop()
-    facts.release()
   })
 })
