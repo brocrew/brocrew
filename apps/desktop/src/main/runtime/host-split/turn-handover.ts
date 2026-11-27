@@ -12,6 +12,7 @@ import {
   aTurnOfSeveral,
   theStampOfSeveral,
   type ACallerWithAnId,
+  type WhatThisTurnHasSaid,
   type WhereTheSenderStands,
 } from '../turn-origin'
 import type { WhatTheGateDecided } from './whose-words'
@@ -330,23 +331,16 @@ export class TurnHandover {
     // what an unframed turn costs. ⚑ It is the order the SURFACE settled in `413` —
     // `RelayedEntry` puts the sender above the bubble — and the model reads the same string in the
     // same direction, so a different rule here would be two answers to *whose words are these*.
-    const framed = messageNamingThePiece(
-      messageNamingItsSender(
-        messageWithHandedPaths(this.withWhereItWasMovedFrom(text, authorship.movedFrom), handed),
-        from,
-        (sender) =>
-          this.host.whereTheSenderStands(
-            sender,
-            session.id,
-            handing,
-            drives,
-            about,
-            authorship.says,
-          ),
-        interrupting,
-      ),
+    const framed = this.frameOneMessage(session, {
+      words: this.withWhereItWasMovedFrom(text, authorship.movedFrom),
+      paths: handed,
+      origin: from,
       handing,
-    )
+      drives,
+      about,
+      says: authorship.says,
+      interrupting,
+    })
     // 🔴 **D-024 · R1 — and the first turn of a life carries what that life still owes in front**
     // ({@link withWhatThisLifeOwes}): on Codex, this conversation's own text. ⚑ Never a command's
     // (it goes as typed, above), so a person's command on a fresh life leaves it for the next turn.
@@ -441,23 +435,19 @@ export class TurnHandover {
     const soFar = aTurnThatHasSaidNothing()
     const turn = aTurnOfSeveral(
       messages.map(({ queued, words, handed, handing }) => ({
-        words: messageNamingThePiece(
-          messageNamingItsSender(
-            messageWithHandedPaths(words, handed.paths),
-            queued.origin ?? null,
-            (sender) =>
-              this.host.whereTheSenderStands(
-                sender,
-                session.id,
-                handing,
-                queued.drives ?? null,
-                queued.about ?? null,
-                queued.authorship.says,
-              ),
-            queued.interrupting,
-            soFar,
-          ),
-          handing,
+        words: this.frameOneMessage(
+          session,
+          {
+            words,
+            paths: handed.paths,
+            origin: queued.origin ?? null,
+            handing,
+            drives: queued.drives ?? null,
+            about: queued.about ?? null,
+            says: queued.authorship.says,
+            interrupting: queued.interrupting,
+          },
+          soFar,
         ),
         theAppWroteIt: queued.origin === undefined,
       })),
@@ -499,6 +489,46 @@ export class TurnHandover {
       nothingRuns,
     )
     return handover
+  }
+
+  /**
+   * 🔴 **Card 103 · one message's frame, the one rule both doors use** ({@link handToProvider} for a
+   * message alone, {@link handTogetherToProvider} for each message of a turn of several): its
+   * attachment block, then its sender line and where that sender stands, then its piece line.
+   * ⚑ `soFar` only for a turn of several (W4.187): a message alone names everyone in full.
+   */
+  private frameOneMessage(
+    session: HostedSession,
+    message: {
+      readonly words: string
+      readonly paths: readonly HandedPath[]
+      readonly origin: TurnOrigin | null
+      readonly handing: ThePieceATurnCarries | null
+      readonly drives: string | null
+      readonly about: string | null
+      readonly says: AgentMessageKind | undefined
+      readonly interrupting: AStopAskedFor | undefined
+    },
+    soFar?: WhatThisTurnHasSaid,
+  ): string {
+    return messageNamingThePiece(
+      messageNamingItsSender(
+        messageWithHandedPaths(message.words, message.paths),
+        message.origin,
+        (sender) =>
+          this.host.whereTheSenderStands(
+            sender,
+            session.id,
+            message.handing,
+            message.drives,
+            message.about,
+            message.says,
+          ),
+        message.interrupting,
+        soFar,
+      ),
+      message.handing,
+    )
   }
 
   /**
