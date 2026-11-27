@@ -139,19 +139,6 @@
       <rect x="6" y="6" width="12" height="12" rx="1.5" />
     </symbol>
 
-    <!-- The drawer's tabs and the narrowed lifecycle toggle (079/080), drawn in the sprite's own
-         line style. Two of them are a matched PAIR and must not be swapped: `i-lifecycle` is
-         discrete marks on a baseline — session start, turn boundaries, idle gaps — and `i-activity`
-         is one continuous trace. The first is the toggle that puts those marks in the conversation;
-         the second is the tab that shows every event there is. Reading them the same way is exactly
-         the confusion §3 retired the eye to end. -->
-    <symbol id="i-lifecycle" viewBox="0 0 24 24">
-      <path d="M3 18h18" />
-      <path d="M6 18v-4M12 18v-9M18 18v-6" />
-      <circle cx="6" cy="12" r="1.5" />
-      <circle cx="12" cy="7" r="1.5" />
-      <circle cx="18" cy="10" r="1.5" />
-    </symbol>
     <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6" /></symbol>
     <!-- 358 · a plug, for the tools a conversation has. ⚠️ **A new symbol rather than borrowing
          `#i-sliders` or `#i-terminal`**: both are already the drawer's own vocabulary — one is
