@@ -471,7 +471,7 @@ onUnmounted(() => {
       role="status"
       data-cy="plugins-list-loading"
     >
-      <p><span class="spinner" aria-hidden="true"></span>Loading plugins…</p>
+      <p><span class="bb-spinner" aria-hidden="true"></span>Loading plugins…</p>
     </div>
     <p v-if="listMessage" role="status" class="plugin-error" data-cy="plugins-list-status">
       {{ listMessage }}
@@ -948,25 +948,6 @@ button:disabled {
   align-items: center;
   gap: var(--space-4);
   margin: 0;
-}
-.spinner {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border: calc(var(--border-width) * 2) solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
 }
 .plugin-error {
   margin: 0;

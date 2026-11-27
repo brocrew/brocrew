@@ -103,6 +103,26 @@
   width: var(--icon);
   height: var(--icon);
 }
+/* A small spinner for a loading line, beside its muted words. */
+.bb-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: calc(var(--border-width) * 2) solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: bb-spin 1s linear infinite;
+}
+@keyframes bb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-spinner {
+    animation: none;
+  }
+}
 /* One entry in a card's list: its time, a tile in its state's colour, then its words (a main
    line and a quieter second one) and whatever follows them. */
 .bb-entry {

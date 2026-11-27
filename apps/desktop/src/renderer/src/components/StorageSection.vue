@@ -259,7 +259,7 @@ onMounted(() => {
       <p>What BroCrew keeps on this computer.</p>
     </header>
     <p v-if="loading" class="storage-loading" role="status" data-cy="storage-loading">
-      <span class="spinner" aria-hidden="true"></span>Measuring storage…
+      <span class="bb-spinner" aria-hidden="true"></span>Measuring storage…
     </p>
     <p v-if="notice" class="storage-alert" role="status" data-cy="storage-message">
       {{ notice }}
@@ -684,15 +684,6 @@ onMounted(() => {
   color: var(--muted);
   font-size: var(--type-small);
 }
-.spinner {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border: calc(var(--border-width) * 2) solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
 .storage-alert {
   margin: 0;
   color: var(--muted);
@@ -700,16 +691,6 @@ onMounted(() => {
 }
 .storage-head h2 {
   font-size: var(--type-title, var(--type-body));
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
 }
 @media (max-width: 1200px) {
   .storage-action {
