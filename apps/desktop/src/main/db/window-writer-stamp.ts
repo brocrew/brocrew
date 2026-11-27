@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { WindowReadQuery } from './window-read-protocol'
-import { ROUTED_REQUEST_EVENT_TYPES, THREAD_LEAD_EVENT_TYPES } from './session-store'
+import { THREAD_LEAD_EVENT_TYPES } from './session-store'
+import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
 import { setWindowWriteFence } from './window-write-fence'
 import { FOLD_EVENT_TYPES, FOLD_TYPE_LIST } from './fold-index'
 import { HISTORY_TYPES } from './event-retention-policy'

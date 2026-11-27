@@ -74,7 +74,6 @@ export {
   ledgersSkippedOf,
   mergeDescent,
   readOrSkip,
-  ROUTED_REQUEST_EVENT_TYPES,
   skipTheLedger,
   underWhat,
 } from './session-store-parts/store-helpers'

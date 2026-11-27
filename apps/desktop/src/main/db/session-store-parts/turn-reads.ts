@@ -10,6 +10,7 @@ import {
   deriveRoutedRequests,
   questionFilesOf,
 } from '../../../shared/questions'
+import { ROUTED_REQUEST_EVENT_TYPES } from '../../../shared/routed-request-events'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../committed-changes'
@@ -37,7 +38,7 @@ import type {
   RaisedQuestionRow,
   TurnEndReason,
 } from './session-store-rows'
-import { readOrSkip, ROUTED_REQUEST_EVENT_TYPES, theFoldIndexHolds } from './store-helpers'
+import { readOrSkip, theFoldIndexHolds } from './store-helpers'
 
 interface TurnReadsPartDeps {
   readonly db: AppDatabase

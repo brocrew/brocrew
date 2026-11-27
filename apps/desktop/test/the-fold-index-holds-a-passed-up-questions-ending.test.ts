@@ -14,11 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { FOLD_EVENT_TYPES, FOLD_TERM, FOLD_TYPE_LIST } from '../src/main/db/fold-index'
-import {
-  createSessionStore,
-  ROUTED_REQUEST_EVENT_TYPES,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { ROUTED_REQUEST_EVENT_TYPES } from '../src/shared/routed-request-events'
 import { listCheckpoints } from '../src/main/recovery/checkpoint'
 import { inspect, type CoordinatorDeps } from '../src/main/recovery/coordinator'
 import { databaseFile } from '../src/main/recovery/layout'
