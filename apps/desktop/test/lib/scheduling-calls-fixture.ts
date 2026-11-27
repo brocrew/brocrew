@@ -9,11 +9,29 @@ import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import {
   aConversationsScope,
-  scheduleEvidenceOf,
+  ScheduleEvidence,
+  type ClockEraAt,
   type ScheduleEvidenceRow,
 } from '../../src/main/runtime/schedule-evidence'
-import { planReceiptSchedule } from '../../src/shared/schedule-receipts'
+import {
+  planReceiptSchedule,
+  type ScheduleEvidenceLedger,
+} from '../../src/shared/schedule-receipts'
 import type { CalendarSource } from '../../src/shared/schedule-wake'
+
+/** The evidence in `rows`, oldest first, placed on `calendar`. */
+export function scheduleEvidenceOf(
+  conversation: string,
+  rows: readonly ScheduleEvidenceRow[],
+  eraAt: ClockEraAt,
+  calendar: CalendarSource,
+): ScheduleEvidenceLedger {
+  const evidence = new ScheduleEvidence(conversation, eraAt)
+  for (const row of [...rows].sort((a, b) => a.at - b.at || a.ordinal - b.ordinal)) {
+    evidence.add(row)
+  }
+  return evidence.on(calendar)
+}
 
 type ScheduledWorkEvent = Extract<RuntimeEvent, { type: 'scheduled_work' }>
 

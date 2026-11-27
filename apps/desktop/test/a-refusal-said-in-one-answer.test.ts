@@ -10,7 +10,6 @@ import {
   HOW_THE_LAST_TURN_ENDED,
   ITS_RULES_ARE_SAVED,
   RULES_PUT_BEFORE_A_PERSON,
-  RULES_WRITTEN,
   THE_PROVIDER_PROGRAM_IS_UNAVAILABLE,
   answerInWords,
   appOnlyRefusalQuote,
@@ -25,7 +24,6 @@ import {
   noFileHoldsThoseWords,
   permanenceInWords,
   theHolderIsNow,
-  tookOn,
   whatWasMadeForIt,
   windowsReported,
   type AnswerWordsContext,
@@ -755,13 +753,9 @@ describe('the approved success words, spelled once', () => {
   it('says each as W4 approved it', () => {
     expect(DONE).toBe('Done.')
     expect(doneWithThePiece('W1.2')).toBe('Done. W1.2.')
-    expect(tookOn('W1.7')).toBe('Took on W1.7.')
     expect(createdAndNamed('Ada')).toBe('Created; this app named it Ada.')
     expect(CREATED_UNDER_ITS_PROFILE_NAME).toBe('Created; it goes by its profile name.')
     expect(ITS_RULES_ARE_SAVED).toBe('Its rules are saved.')
-    expect(RULES_WRITTEN).toBe(
-      "Written: it reaches that agent's next conversation, not one already running.",
-    )
     expect(RULES_PUT_BEFORE_A_PERSON).toBe(
       'Put in front of a person: nothing is written unless they approve it.',
     )

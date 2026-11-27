@@ -546,20 +546,6 @@ export class ScheduleEvidence {
   }
 }
 
-/** The evidence in `rows`, oldest first, placed on `calendar`. */
-export function scheduleEvidenceOf(
-  conversation: string,
-  rows: readonly ScheduleEvidenceRow[],
-  eraAt: ClockEraAt,
-  calendar: CalendarSource,
-): ScheduleEvidenceLedger {
-  const evidence = new ScheduleEvidence(conversation, eraAt)
-  for (const row of [...rows].sort((a, b) => a.at - b.at || a.ordinal - b.ordinal)) {
-    evidence.add(row)
-  }
-  return evidence.on(calendar)
-}
-
 /**
  * One receipt as the planner's call and result. ⚑ The call is the hook's `PreToolUse` moment when
  * the receipt kept one, so the pair brackets the call; otherwise it is the result's own moment,

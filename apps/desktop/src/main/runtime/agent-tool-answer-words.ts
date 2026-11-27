@@ -30,10 +30,6 @@ export function tookOnForPerson(label: string, parent: string): string {
   return `Took on ${label} under ${parent} for the person.`
 }
 
-export function tookOn(label: string): string {
-  return `Took on ${label}.`
-}
-
 export function createdAndNamed(name: string): string {
   return `Created; this app named it ${name}.`
 }
@@ -41,9 +37,6 @@ export function createdAndNamed(name: string): string {
 export const CREATED_UNDER_ITS_PROFILE_NAME = 'Created; it goes by its profile name.'
 
 export const ITS_RULES_ARE_SAVED = 'Its rules are saved.'
-
-export const RULES_WRITTEN =
-  "Written: it reaches that agent's next conversation, not one already running."
 
 export const RULES_PUT_BEFORE_A_PERSON =
   'Put in front of a person: nothing is written unless they approve it.'

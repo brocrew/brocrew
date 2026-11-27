@@ -14,14 +14,13 @@ import {
   noticesWorthTelling,
   RECEIPTS_LEVEL_SOURCE,
   ScheduleEvidence,
-  scheduleEvidenceOf,
   theJobOfAMaking,
   type ScheduleEvidenceRow,
 } from '../src/main/runtime/schedule-evidence'
 import { planReceiptSchedule } from '../src/shared/schedule-receipts'
 import { readLocalTimeFrom, theZoneReadNow } from '../src/shared/local-time'
 import { createIntlCalendar, eligibilityBounds } from '../src/shared/schedule-wake'
-import { plannedFrom } from './lib/scheduling-calls-fixture'
+import { plannedFrom, scheduleEvidenceOf } from './lib/scheduling-calls-fixture'
 
 /**
  * **A conversation's schedule is planned from the receipts and levels in its own ledger.** Rows in
