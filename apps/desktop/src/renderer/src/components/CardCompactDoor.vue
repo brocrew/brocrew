@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import type { CapabilityStatus } from '../../../shared/runtime-ipc'
 import {
   COMPACT_IT,
@@ -23,13 +23,18 @@ const props = defineProps<{
 /** A press with its own content (a context figure) in place of the compact icon. */
 const slots = defineSlots<{ default?: () => unknown }>()
 
-const emit = defineEmits<{ compactNow: [intent: 'now' | 'queue'] }>()
+const emit = defineEmits<{
+  compactNow: [intent: 'now' | 'queue']
+  /** The question opened or shut, so a list that draws only what is near view keeps it drawn. */
+  confirming: [open: boolean]
+}>()
 
 const { offer, confirming, heading, compactIt } = useCompactConfirm(
   () => props.capability,
   () => props.conversation,
   (intent) => emit('compactNow', intent),
 )
+watch(confirming, (open) => emit('confirming', open))
 const why = computed(() => {
   const offerSaid = !offer.value.offered
     ? `${offer.value.lead} ${offer.value.why}`

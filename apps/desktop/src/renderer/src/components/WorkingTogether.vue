@@ -12,6 +12,7 @@ import { usePersistentChoice, usePersistentToggle } from '../composables/usePers
 import { onPurposeSaid, workerName, workerState } from '../lib/conversation-list'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import { useDrawnNearView } from '../composables/useDrawnNearView'
 import { NOT_MEASURED, NOT_RUNNING_NOW, type AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
@@ -212,6 +213,7 @@ function pickerOf(card: CastCard) {
     capabilities: props.capabilities ?? null,
   }
 }
+const nearView = useDrawnNearView(agents, (id) => pickers.get(id)?.isOpen === true)
 function openPicker(event: MouseEvent, conversation: string, at: 'model' | 'effort'): void {
   if (event.currentTarget instanceof HTMLElement)
     pickers.get(conversation)?.openedFrom(event.currentTarget, at)
@@ -390,9 +392,18 @@ function chipWord(card: CastCard): string | undefined {
           >
         </div>
         <ol v-if="agents.length" class="agent-chips" data-cy="cast-children-strip">
-          <li v-for="card in agents" :key="`chip-${card.conversation}`">
+          <li
+            v-for="(card, index) in agents"
+            :key="`chip-${card.conversation}`"
+            :ref="(cell) => nearView.watchCell(cell, card.conversation)"
+            v-bind="nearView.cellProps(card.conversation, index)"
+          >
             <!-- The card: its press opens that agent's conversation, and its figures sit under the press so the context figure can be a press of its own. -->
-            <div class="chip-card" :class="{ flat: !canOpen }">
+            <div
+              v-if="nearView.drawn(card.conversation, index)"
+              class="chip-card"
+              :class="{ flat: !canOpen }"
+            >
               <div
                 v-bind="canOpen ? { role: 'button', tabindex: 0, title: `Open ${card.name}` } : {}"
                 class="agent-chip"
@@ -513,6 +524,7 @@ function chipWord(card: CastCard): string | undefined {
                       :conversation="compactionOf(card)"
                       :hint="`${metric.label}: ${metric.value ?? metric.why}`"
                       @compact-now="compactCard(card.conversation)"
+                      @confirming="(open) => nearView.hold(card.conversation, open)"
                     >
                       <span class="chip-metric context" :class="{ missing: metric.value === null }"
                         ><svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
