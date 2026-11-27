@@ -23,7 +23,6 @@ import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { REPLY_DELIVERIES, REPLY_LANDED } from '../src/main/runtime/reply-rails'
-import { stillHeld } from '../src/shared/mailbox'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   fixtureProviderConfig,
@@ -31,6 +30,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { stillHeld } from './lib/mailbox-held'
 
 /**
  * 🔴 **415 · a question is not work** — HO-021 §1, the three properties, and the fourth this

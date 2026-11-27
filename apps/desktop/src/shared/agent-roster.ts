@@ -203,11 +203,6 @@ export function whatHoldsIt(use: IdentityUse): readonly WhatHoldsAnIdentity[] {
   return held
 }
 
-/** ⚑ Nothing points at it, so a removal would take nothing with it. */
-export function nothingHoldsIt(use: IdentityUse): boolean {
-  return whatHoldsIt(use).length === 0
-}
-
 /**
  * 🔴 **What the database knows about one identity's history** (558) — the store's half of
  * {@link IdentityUse}, before the two facts that are folds over the roster itself.
