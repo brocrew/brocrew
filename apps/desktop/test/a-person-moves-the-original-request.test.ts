@@ -525,7 +525,7 @@ describe('a person moves the stored request', () => {
         () => null,
         (error: unknown) => error,
       )
-      let c: Promise<void> | undefined
+      let c: Promise<unknown> | undefined
       try {
         await expect.poll(() => world.sent.filter((one) => one.as === 'source').length).toBe(2)
         await endFakeTurn(source)
@@ -861,7 +861,7 @@ describe('a person moves the stored request', () => {
     'the final %s refusal preserves every policy fact and app-only sentence',
     async (kind) => {
       let release: (() => void) | undefined
-      let delivery: Promise<void> | undefined
+      let delivery: Promise<unknown> | undefined
       try {
         if (kind === 'held') {
           await endFakeTurn(source)

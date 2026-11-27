@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { ResumeError } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -23,22 +24,34 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * # 🔴 670 M2 · a second send racing the conversation's OWN start is HELD, not rejected
  *
  * ⛔ **`RuntimeHost.send` on a conversation that is not running yet** (closed, or never opened)
- * does not call {@link RuntimeHost['sendAs']} straight away — it goes through
- * `deliverWhenItRuns`, which serialises every delivery for one session id behind an `arrivals`
- * chain, starting the conversation first. ⚑ **Two `send()` calls fired at a conversation before it
- * is running both enter that same chain.** The first one starts it and hands its words to the
- * provider; the second is delivered right after, against a session that is now running — but the
+ * does not call {@link RuntimeHost['sendAs']} straight away — since card 103 it goes through
+ * `keepThenStart`, which serialises every delivery for one session id behind an `arrivals` chain,
+ * keeping the words and then starting the conversation. ⚑ **Two `send()` calls fired at a
+ * conversation before it is running both enter that same chain.** The first one is kept, and the
+ * start delivers it; the second is delivered right after, against a session that is now running — but the
  * FIRST turn is still open, so the second's own handover meets it and loses, exactly the race
  * `657`/`670` made every other door (`queueMessage`, the plan go-ahead, interrupt-and-send) HOLD
  * rather than reject.
  *
  * ⚑ **`RuntimeHost.send`'s own deferred branch is where that hold is written**: the closure it
- * hands to `deliverWhenItRuns` calls `sendAs(..., { facts, ifItLosesTheRace: 'hold-it' })`, the one
+ * hands to `keepThenStart` calls `sendAs(..., { facts, ifItLosesTheRace: 'hold-it' })`, the one
  * line every person's send goes through once the conversation itself needs to start. This pins
  * that the hold is actually reached there, not merely written.
  */
 
 const RESUMED_HOME = 'the-second-send-races-the-first-start'
+
+/** Card 103 · a fake whose next resume fails once, so a start fails after the words were kept. */
+class ResumesAfterOneFailure extends FakeRuntime {
+  static failNext = false
+  override async resume(...args: Parameters<FakeRuntime['resume']>) {
+    if (ResumesAfterOneFailure.failNext) {
+      ResumesAfterOneFailure.failNext = false
+      throw new ResumeError(args[0], 'resume failed: once')
+    }
+    return super.resume(...args)
+  }
+}
 
 /** Card 103 · what the model reads before a person's words, today. */
 const A_PERSONS_LEAD =
@@ -56,6 +69,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
   let sessions: FakeProviderSessions
 
   beforeEach(() => {
+    ResumesAfterOneFailure.failNext = false
     userData = mkdtempSync(join(tmpdir(), 'brobot2-670-m2-'))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
@@ -65,7 +79,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
+      createRuntime: (provider: Provider) => new ResumesAfterOneFailure(provider, { sessions }),
       prepareProviderHome: (provider: Provider) => {
         const home = join(userData, 'provider-homes', RESUMED_HOME, provider)
         mkdirSync(home, { recursive: true })
@@ -99,6 +113,9 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     expect(reopened).toBeGreaterThan(-1)
     return events.slice(reopened).flatMap((event) => (event.type === 'user_turn' ? [event] : []))
   }
+  /** Card 103 · the conversation's record: a row kept while no window is attached is only here. */
+  const ledgerOf = (sessionId: string): TranscriptEvent[] =>
+    store.events(sessionId).map((one) => one.event as TranscriptEvent)
   const cardIds = (): string[] =>
     eventsOf()
       .filter((event) => event.type === 'permission_request')
@@ -151,12 +168,13 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
         eventsOf().some((event) => event.type === 'user_turn' && event.text === 'the second words'),
       'the held message to be recorded as a turn',
     )
+    // ⚑ Card 103 · the first was kept before the start, which delivered it: two held, two sent.
     expect(
       eventsOf().filter((event) => event.type === 'message_unqueued' && event.reason === 'sent'),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
   })
 
-  it('⚑ control: alone, a send that must start the conversation is sent directly, with no hold at all', async () => {
+  it('⚑ control: alone, a send that must start the conversation is kept, then sent by its start, and never held behind anything', async () => {
     const { sessionId } = await host.createSession(
       { provider: 'codex', approvalMode: 'ask' },
       window,
@@ -164,14 +182,18 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     await host.close(sessionId, window)
 
     // ⛔ **Nothing races it** — the same "conversation must start" shape as above, but only one
-    // sender, so there is no lost race and nothing should ever be held.
+    // sender, so there is no lost race: it is kept once (card 103) and its own start sends it.
     await expect(host.send(sessionId, 'nothing in the way', window)).resolves.toBeUndefined()
 
     expect(cardIds()).toHaveLength(1)
     expect(
       eventsOf().some((event) => event.type === 'user_turn' && event.text === 'nothing in the way'),
     ).toBe(true)
-    expect(eventsOf().filter((event) => event.type === 'message_queued')).toHaveLength(0)
+    const ledger = ledgerOf(sessionId)
+    expect(ledger.filter((event) => event.type === 'message_queued')).toHaveLength(1)
+    expect(
+      ledger.filter((event) => event.type === 'message_unqueued' && event.reason === 'sent'),
+    ).toHaveLength(1)
   })
 
   it('card 103 · a person whose words start a stopped conversation with nothing waiting is read as one turn, in these exact words', async () => {
@@ -192,5 +214,33 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     expect(whatThisAppAdded(sent)).toMatch(
       /^—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nNothing of yours is waiting on the person\.\nYour current work: task W1 · untitled, in conversation W1 · BroBot\.\nUpdate outdated work with update_work\.$/,
     )
+  })
+
+  it('card 103 · a person whose send meets a failed start keeps the words once and is told why; the next start delivers them with the next words, in one turn', async () => {
+    const { sessionId } = await host.createSession(
+      { provider: 'codex', approvalMode: 'ask' },
+      window,
+    )
+    await host.close(sessionId, window)
+    ResumesAfterOneFailure.failNext = true
+    const answer = await host.send(sessionId, 'kept when it would not start', window)
+    expect(ResumesAfterOneFailure.failNext).toBe(false)
+    // ⚑ The start's own reason, for the window's failure line.
+    expect(answer?.kept.why).toContain('resume failed: once')
+    // ⚑ One copy, the one the answer names, and nothing sent.
+    const kept = ledgerOf(sessionId).filter(
+      (event) => event.type === 'message_queued' && event.text === 'kept when it would not start',
+    )
+    expect(kept).toHaveLength(1)
+    expect(kept[0]?.type === 'message_queued' && kept[0].messageId).toBe(answer?.kept.messageId)
+    expect(ledgerOf(sessionId).some((event) => event.type === 'user_turn')).toBe(false)
+
+    // ⚑ They go at the next start, with the words that caused it, in one turn.
+    await expect(host.send(sessionId, 'and these start it', window)).resolves.toBeUndefined()
+    const turns = turnsOfTheLastStart(ledgerOf(sessionId))
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.sent).toContain('2 messages were held for you and are delivered together')
+    expect(turns[0]?.sent).toContain('kept when it would not start')
+    expect(turns[0]?.sent).toContain('and these start it')
   })
 })

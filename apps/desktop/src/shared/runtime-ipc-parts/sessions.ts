@@ -616,6 +616,14 @@ export type QueueOutcome =
   | { readonly outcome: 'sent' }
 
 /**
+ * Card 103 · a person's words to a conversation whose start failed: kept, as the one copy, for its
+ * next start, and the start's own reason. ⚑ `send` answers nothing when its words went.
+ */
+export interface WordsKeptForItsStart {
+  readonly kept: { readonly messageId: string; readonly why: string }
+}
+
+/**
  * What answering a card actually did — **including whether the request survived being refused**
  * (146, from 145 HIGH 1).
  *

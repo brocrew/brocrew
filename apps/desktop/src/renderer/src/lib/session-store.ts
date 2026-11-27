@@ -29,6 +29,7 @@ import type {
   LaunchRefusal,
   ProcessMemory,
   RuntimeEventMessage,
+  WordsKeptForItsStart,
 } from '../../../shared/runtime-ipc'
 import { markAnswerRefused, markReopened, markRequestFailed } from './transcript'
 import { createProviderBlockStore } from './provider-limit-facts'
@@ -1452,8 +1453,13 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           text,
           ...(attachments.length > 0 ? { attachments: overTheWire(attachments) } : {}),
         }
+        // Card 103 · words kept after a failed start are the one copy: the draft clears and the
+        // conversation's failure line says why it did not start.
+        const keptOrSent = (answer: WordsKeptForItsStart | void): void => {
+          if (answer) record.error = answer.kept.why
+        }
         // Honor the requested intent rather than infer interruption or queueing from status. The composer gives the person that choice during a running turn.
-        if (intent === 'interrupt') return await bridge.sendInterrupting(input)
+        if (intent === 'interrupt') return keptOrSent(await bridge.sendInterrupting(input))
         if (intent === 'queue') {
           await bridge.queueMessage(input)
           return
@@ -1474,7 +1480,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           await bridge.queueMessage(input)
           return
         }
-        await bridge.send(input)
+        keptOrSent(await bridge.send(input))
       })
       return ok
     },

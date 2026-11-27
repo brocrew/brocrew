@@ -165,6 +165,7 @@ import {
   type SendInput,
   type CancelQueuedMessageInput,
   type QueueOutcome,
+  type WordsKeptForItsStart,
   type SessionLivenessMessage,
   type SessionInput,
   type StopBackgroundWorkInput,
@@ -211,8 +212,9 @@ const runtime: RuntimeBridge = Object.freeze({
   createSession: ((input: CreateSessionInput & { readonly answerARefusal?: true }) =>
     command({ kind: 'createSession', ...input })) as RuntimeBridge['createSession'],
 
-  send: (input: SendInput): Promise<void> => command({ kind: 'send', ...input }),
-  sendInterrupting: (input: SendInput): Promise<void> =>
+  send: (input: SendInput): Promise<WordsKeptForItsStart | void> =>
+    command({ kind: 'send', ...input }),
+  sendInterrupting: (input: SendInput): Promise<WordsKeptForItsStart | void> =>
     command({ kind: 'sendInterrupting', ...input }),
   queueMessage: (input: SendInput): Promise<QueueOutcome> =>
     command({ kind: 'queueMessage', ...input }),

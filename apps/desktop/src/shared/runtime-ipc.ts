@@ -95,6 +95,7 @@ export type {
   FirstMessageAnswer,
   SendInput,
   QueueOutcome,
+  WordsKeptForItsStart,
   AnswerAck,
   ProviderAnswerAck,
   AnswerUnacknowledged,

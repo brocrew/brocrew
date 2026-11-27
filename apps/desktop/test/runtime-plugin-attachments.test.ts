@@ -114,7 +114,7 @@ it.each(['timeout', 'Stop', 'interrupt-and-send'] as const)(
       () => 'sent',
       (error: Error) => error.message,
     )
-    let stopping = Promise.resolve()
+    let stopping: Promise<unknown> = Promise.resolve()
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       await refreshing
