@@ -83,22 +83,33 @@ function startsAShare(src: string, at: number, end: number): boolean {
   )
 }
 
+/** The characters markdown's backslash escape applies to. */
+const ESCAPABLE = new Set('\\!"#$%&\'()*+,./:;<=>?@[]^_`{|}~-')
+
+/**
+ * Stands where an escape removed a backslash, in {@link renderChatMarkdownAsWritten} only. It is a
+ * noncharacter, and a message that holds one is read without it.
+ */
+export const REMOVED_BACKSLASH = '\uFDD0'
+
 /**
  * Markdown's backslash escape, applied only where it changes something. A backslash before
  * punctuation markdown would not read stays, so a Windows path keeps its separators; `\*`,
  * `snake\_case`, `1\.` and `\#` at the start of a line still escape.
  *
  * It emits the token the escape itself emits, over the same two characters, so linking and every
- * later rule see what they saw before; only the shown text keeps its backslash.
+ * later rule see what they saw before; only the shown text keeps its backslash. Read as written,
+ * a removed backslash leaves {@link REMOVED_BACKSLASH} in its place.
  */
 chatRenderer.inline.ruler.before('escape', 'escape-only-what-it-changes', (state, silent) => {
   const { src, pos, posMax } = state
   if (src.charCodeAt(pos) !== 0x5c || pos + 1 >= posMax) return false
-  if (!startsAShare(src, pos, posMax) && !escapeChangesNothing(src, pos, posMax)) return false
+  const kept = startsAShare(src, pos, posMax) || escapeChangesNothing(src, pos, posMax)
+  if (!kept && !(state.env?.asWritten === true && ESCAPABLE.has(src[pos + 1]!))) return false
   if (!silent) {
     const token = state.push('text_special', '', 0)
-    token.content = src.slice(pos, pos + 2)
-    token.markup = token.content
+    token.content = kept ? src.slice(pos, pos + 2) : `${REMOVED_BACKSLASH}${src[pos + 1]}`
+    token.markup = src.slice(pos, pos + 2)
     token.info = 'escape'
   }
   state.pos += 2
@@ -497,7 +508,19 @@ export function renderMarkdown(source: string): string {
 
 /** What an agent said, in the conversation stream. */
 export function renderChatMarkdown(source: string, lead?: string, streaming = false): string {
-  const html = chatRenderer.render(source, { streaming })
+  return withLead(chatRenderer.render(source, { streaming }), lead)
+}
+
+/**
+ * The same words for the path finder: {@link REMOVED_BACKSLASH} stands before each character
+ * whose escaping backslash the shown words drop, so a path reads as the agent wrote it.
+ */
+export function renderChatMarkdownAsWritten(source: string, lead?: string): string {
+  if (source.includes(REMOVED_BACKSLASH)) return renderChatMarkdown(source, lead)
+  return withLead(chatRenderer.render(source, { streaming: false, asWritten: true }), lead)
+}
+
+function withLead(html: string, lead: string | undefined): string {
   if (!lead) return html
   const label = `<span class="md-lead">${chatRenderer.utils.escapeHtml(lead)}</span>`
   return html.startsWith('<p>') ? `<p>${label} ${html.slice(3)}` : `<p>${label}</p>\n${html}`

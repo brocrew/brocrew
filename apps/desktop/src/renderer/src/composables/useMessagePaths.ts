@@ -141,8 +141,11 @@ export function useMessagePaths(
 
 /** One message's paths: what to draw, the line under it, and its one click handler. */
 export interface PathsInAMessage {
-  /** The message's rendered HTML with every found path marked. */
-  mark(html: string): string
+  /**
+   * The message's rendered HTML with every found path marked; `written` is the same message read
+   * as written, when it is markdown.
+   */
+  mark(html: string, written?: string): string
   /** Plain text as HTML with its found paths marked, or null when it has none to mark. */
   markText(text: string): string | null
   /** What the last press did not manage, in plain words. */
@@ -196,7 +199,8 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
 /**
  * Asks about one message's paths once it has settled, and only again if its texts change.
  *
- * @param htmls the message's rendered HTML pieces, or an empty list while it is still streaming.
+ * @param htmls the message's rendered HTML pieces, read as written when they are markdown, or an
+ *   empty list while it is still streaming.
  */
 export function usePathsIn(
   paths: () => PathsHere | null | undefined,
@@ -216,9 +220,9 @@ export function usePathsIn(
     { immediate: true },
   )
 
-  const mark = (html: string): string => {
+  const mark = (html: string, written?: string): string => {
     const here = paths()
-    return here ? markPathsIn(html, here.known, here.words) : html
+    return here ? markPathsIn(html, here.known, here.words, written) : html
   }
 
   return {

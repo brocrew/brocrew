@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { renderChatMarkdown } from '../lib/markdown'
+import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../lib/markdown'
 import { documentClicked, documentsNamedIn } from '../lib/the-documents-a-reply-names'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 
@@ -19,12 +19,18 @@ const here = useClientMessagePaths(
   () => !props.streaming && !props.paths && !!props.sessionId,
 )
 const html = computed(() => renderChatMarkdown(props.text, props.lead, props.streaming).trimEnd())
-const paths = usePathsIn(
-  () => (props.streaming ? null : (props.paths ?? here.value)),
-  () => [html.value],
-)
+const pathsHere = (): PathsHere | null => (props.streaming ? null : (props.paths ?? here.value))
+// Paths are read as written, so Copy and Open keep a backslash the shown words drop.
+const written = computed(() => {
+  if (!pathsHere()) return ''
+  if (!props.text.includes('\\')) return html.value
+  return renderChatMarkdownAsWritten(props.text, props.lead).trimEnd()
+})
+const marked = usePathsIn(pathsHere, () => [written.value])
 const rendered = computed(() =>
-  props.streaming ? html.value : paths.mark(documentsNamedIn(html.value, props.documents ?? [])),
+  props.streaming
+    ? html.value
+    : marked.mark(documentsNamedIn(html.value, props.documents ?? []), written.value),
 )
 
 function clicked(event: MouseEvent): void {
@@ -32,7 +38,7 @@ function clicked(event: MouseEvent): void {
   if (event.target instanceof Element && event.target.closest('.md-chat a, .md-chat button'))
     event.stopPropagation()
   const resource = documentClicked(event.target)
-  if (resource === null) return paths.clicked(event)
+  if (resource === null) return marked.clicked(event)
   event.preventDefault()
   emit('openDocument', resource)
 }
@@ -43,12 +49,12 @@ function clicked(event: MouseEvent): void {
     <!-- eslint-disable-next-line vue/no-v-html -- the shared chat renderer disables author HTML. -->
     <div class="md-chat" v-html="rendered"></div>
     <p
-      v-if="paths.failure.value"
+      v-if="marked.failure.value"
       class="message-path-failure"
       role="status"
       data-cy="message-path-failure"
     >
-      {{ paths.failure.value }}
+      {{ marked.failure.value }}
     </p>
   </div>
 </template>

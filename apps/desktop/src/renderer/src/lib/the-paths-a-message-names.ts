@@ -10,6 +10,7 @@ import {
   LOCAL_LINK_START,
   LOCAL_LINK_END,
   LOCAL_LABEL_END,
+  REMOVED_BACKSLASH,
 } from './markdown'
 import type { FoundMessagePath } from './message-paths'
 
@@ -22,11 +23,19 @@ import type { FoundMessagePath } from './message-paths'
  */
 
 /**
- * One line of characters that could contain paths. Quotes, brackets and the characters a
- * Windows path cannot hold end it; markdown-it has already turned `&`, `<`, `>` and `"` into
- * entities, which the walk steps around.
+ * One line of characters that could contain paths, as it is shown. Quotes, brackets and the
+ * characters a Windows path cannot hold end it; markdown-it has already turned `&`, `<`, `>` and
+ * `"` into entities, which the walk steps around.
  */
-const A_RUN = /[^\t\r\n<>"'`()[\]{}|]+/g
+const A_SHOWN_RUN = /[^\t\r\n<>"'`()[\]{}|]+/g
+/** The walk's run: a shown run, joined over any character whose backslash an escape removed. */
+const A_RUN = /(?:[^\t\r\n<>"'`()[\]{}|\uFDD0]|\uFDD0[^\s<>])+/g
+const REMOVED = new RegExp(REMOVED_BACKSLASH, 'g')
+
+/** A run as the agent wrote it: each removed backslash back in its place, at the same length. */
+const asWritten = (run: string): string => run.replace(REMOVED, '\\')
+/** A run as it is shown. */
+const asShown = (run: string): string => run.replace(REMOVED, '')
 const MAX_PREFIXES = 8
 
 /** Runs are already as long as they can be, so nothing next to one makes it part of a word. */
@@ -125,9 +134,42 @@ function candidatesIn(run: string, budget: PathBudget): PathCandidate[] {
   return candidates
 }
 
+/** A candidate placed in the walk's run, which may hold removed backslashes. */
+interface PlacedCandidate extends PathCandidate {
+  end: number
+}
+
+/**
+ * A run's candidates as it is shown, then, where an escape removed a backslash inside one, the
+ * Windows path as the agent wrote it. Only a drive-rooted path is read as written: elsewhere the
+ * backslash was markdown's escape, as in `my\_notes.md`.
+ */
+function placedIn(run: string, budget: PathBudget, writtenBudget: PathBudget): PlacedCandidate[] {
+  const placed: PlacedCandidate[] = []
+  A_SHOWN_RUN.lastIndex = 0
+  for (let part = A_SHOWN_RUN.exec(run); part !== null; part = A_SHOWN_RUN.exec(run)) {
+    const at: number[] = []
+    for (let index = 0; index < part[0].length; index += 1)
+      if (part[0][index] !== REMOVED_BACKSLASH) at.push(part.index + index)
+    for (const found of candidatesIn(asShown(part[0]), budget)) {
+      const start = at[found.start]!
+      const end = at[found.start + found.path.length - 1]! + 1
+      placed.push({ ...found, start, end })
+    }
+  }
+  if (!run.includes(REMOVED_BACKSLASH)) return placed
+  for (const found of candidatesIn(asWritten(run), writtenBudget)) {
+    const end = found.start + found.path.length
+    if (A_DRIVE.test(found.path) && run.slice(found.start, end).includes(REMOVED_BACKSLASH))
+      placed.push({ ...found, end })
+  }
+  return placed
+}
+
 /** Up to fifty candidates, with complete file/folder endings ahead of other prefixes. */
 export function pathsNamedIn(rendered: string): string[] {
   const budget = { starts: MAX_MESSAGE_PATHS }
+  const writtenBudget = { starts: MAX_MESSAGE_PATHS }
   const preferred = new Set<string>()
   const other = new Set<string>()
   const links = localLinksIn(rendered)
@@ -141,7 +183,7 @@ export function pathsNamedIn(rendered: string): string[] {
     pattern: A_RUN,
     boundary: NOTHING,
     mark: (run) => {
-      for (const found of candidatesIn(run, budget)) {
+      for (const found of placedIn(run, budget, writtenBudget)) {
         const named = found.preferred ? preferred : other
         if (named.size < MAX_MESSAGE_PATHS) named.add(found.path)
       }
@@ -233,24 +275,55 @@ function networkPathMarkup(path: string, label?: string): string {
 }
 
 /**
+ * The shown HTML with {@link REMOVED_BACKSLASH} put back from the same words read as written.
+ * Both readings hold the same text outside their tags but for those marks; anything else, or a
+ * mark already in the shown HTML, leaves the shown HTML as it is.
+ */
+function withRemovedBackslashes(shown: string, written: string): string {
+  if (shown.includes(REMOVED_BACKSLASH) || !written.includes(REMOVED_BACKSLASH)) return shown
+  const text = written.replace(/<[^>]*>/g, '')
+  let out = ''
+  let at = 0
+  for (let index = 0; index < shown.length; index += 1) {
+    if (shown[index] === '<') {
+      const close = shown.indexOf('>', index)
+      if (close === -1) return shown
+      out += shown.slice(index, close + 1)
+      index = close
+      continue
+    }
+    if (text[at] === REMOVED_BACKSLASH) out += text[at++]
+    if (text[at] !== shown[index]) return shown
+    out += text[at++]
+  }
+  return at === text.length ? out : shown
+}
+
+/**
  * Marks every path main found in one message's rendered HTML.
  *
  * @param known main's answer for a text, or undefined while it has not answered.
+ * @param written the same message from `renderChatMarkdownAsWritten`, so Copy and Open take a
+ *   path as the agent wrote it, backslashes and all, while the shown text stays as it is.
  */
 export function markPathsIn(
   rendered: string,
   known: (text: string) => MessagePath | undefined,
   words: PathWords,
+  written?: string,
 ): string {
   const budget = { starts: MAX_MESSAGE_PATHS }
-  const links = localLinksIn(rendered)
-  const html = localSlotsIn(rendered, links)
+  const writtenBudget = { starts: MAX_MESSAGE_PATHS }
+  const read = written === undefined ? rendered : withRemovedBackslashes(rendered, written)
+  const shownAs = read === rendered ? (text: string): string => text : asShown
+  const links = localLinksIn(read)
+  const html = localSlotsIn(read, links)
   const marked = markNamesIn(html, {
     pattern: A_RUN,
     boundary: NOTHING,
     mark: (run) => {
-      const found = candidatesIn(run, budget).sort(
-        (a, b) => a.start - b.start || b.path.length - a.path.length,
+      const found = placedIn(run, budget, writtenBudget).sort(
+        (a, b) => a.start - b.start || b.end - a.end,
       )
       let out = ''
       let end = 0
@@ -258,13 +331,14 @@ export function markPathsIn(
         if (candidate.start < end) continue
         const answer = known(candidate.path)
         if (!answer?.found) continue
-        out += run.slice(end, candidate.start) + pathMarkup(answer, words)
-        end = candidate.start + candidate.path.length
+        const shown = shownAs(run.slice(candidate.start, candidate.end))
+        out += run.slice(end, candidate.start) + pathMarkup(answer, words, shown)
+        end = candidate.end
       }
       return out + run.slice(end)
     },
   })
-  return markLocalLinksIn(markWebLinksIn(marked), links, known, words)
+  return shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words))
 }
 
 /** The attributes a web link's Copy and Open controls carry the address on. */
