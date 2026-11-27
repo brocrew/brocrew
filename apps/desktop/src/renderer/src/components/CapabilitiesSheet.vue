@@ -715,17 +715,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .sheet-state {
-  display: flex;
-  align-items: center;
   padding: var(--space-9);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  gap: var(--space-4);
-  line-height: 1.5;
-}
-
-.sheet-state.err {
-  color: var(--danger);
 }
 
 /* An agent no other agent can start a conversation with until a person chooses: the summons ink. */

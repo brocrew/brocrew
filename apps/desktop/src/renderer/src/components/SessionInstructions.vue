@@ -559,7 +559,7 @@ const fileManager = fileManagerHere()
               layer.count
             }}</span>
             <span
-              class="register"
+              class="chip"
               data-cy="told-register"
               :data-register="layer.register"
               :title="REGISTER_WORDS[layer.register].title"

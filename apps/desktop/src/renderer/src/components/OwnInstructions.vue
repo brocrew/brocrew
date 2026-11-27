@@ -686,20 +686,10 @@ async function reviewChanges(): Promise<void> {
   line-height: 1.5;
 }
 
-/* ⚠️ **Without the sheet's `padding: var(--space-9)`** — that is the whole sheet's loading state; a
-   line inside one section is not. `AgentModelChoice`'s `.agent-model-state` made the same cut. */
+/* No `padding: var(--space-9)` here: that is the whole sheet's loading state, and this line sits
+   inside one section. */
 .sheet-state {
-  display: flex;
-  align-items: center;
   margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  gap: var(--space-4);
-  line-height: 1.5;
-}
-
-.sheet-state.err {
-  color: var(--danger);
 }
 
 .sheet-state .icon {
@@ -767,3 +757,5 @@ async function reviewChanges(): Promise<void> {
   border-radius: var(--radius-sm);
 }
 </style>
+
+<style scoped src="./sheet-field-presentation.css"></style>

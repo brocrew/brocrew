@@ -55,3 +55,17 @@
   flex: 0 0 auto;
   margin-top: 1px;
 }
+
+/* A sheet's reading or refusal line. Each sheet sets its own spacing around it. */
+.sheet-state {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  gap: var(--space-4);
+  line-height: 1.5;
+}
+
+.sheet-state.err {
+  color: var(--danger);
+}

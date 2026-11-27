@@ -341,22 +341,9 @@
   color: var(--muted);
 }
 
-/* ⛔ **Four classes the layer rows have carried since `442` with no rule behind them**, found
-   photographing this sheet: the "register" chip was unstyled inline text sitting beside a real
-   chip. ⚑ Given the register `.scope` and `.chip` already use, so one vocabulary draws one way. */
 .layer-title {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.register {
-  flex: none;
-  padding: 0 var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-2xs);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  white-space: nowrap;
 }
 
 .count {

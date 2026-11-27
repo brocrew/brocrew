@@ -262,17 +262,12 @@ async function clear(): Promise<void> {
         {{ otherProvider }}
       </p>
 
-      <p
-        v-if="unreadable"
-        class="agent-model-state err"
-        data-cy="agent-model-unreadable"
-        role="alert"
-      >
+      <p v-if="unreadable" class="sheet-state err" data-cy="agent-model-unreadable" role="alert">
         <svg class="icon"><use href="#i-alert" /></svg>
         <span>Couldn't load the model. Close and reopen this sheet.</span>
       </p>
 
-      <p v-if="refusal" class="agent-model-state err" data-cy="agent-model-refusal" role="alert">
+      <p v-if="refusal" class="sheet-state err" data-cy="agent-model-refusal" role="alert">
         <svg class="icon"><use href="#i-alert" /></svg>
         <span>{{ refusal }}</span>
       </p>
@@ -338,18 +333,8 @@ async function clear(): Promise<void> {
   line-height: 1.5;
 }
 
-.agent-model-state {
-  display: flex;
-  align-items: center;
+.sheet-state {
   margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  gap: var(--space-4);
-  line-height: 1.5;
-}
-
-.agent-model-state.err {
-  color: var(--danger);
 }
 
 .icon {
@@ -358,3 +343,5 @@ async function clear(): Promise<void> {
   flex: 0 0 auto;
 }
 </style>
+
+<style scoped src="./sheet-field-presentation.css"></style>
