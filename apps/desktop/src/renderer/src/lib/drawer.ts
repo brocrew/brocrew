@@ -147,7 +147,7 @@ export type DrawerFit = 'docked' | 'overlay'
  * How the drawer sits in the width it is given — 079's squeeze, in one function.
  *
  * **The transcript always wins.** Docked, the drawer takes what is left above the transcript's
- * comfortable width, held between {@link DRAWER_W_MIN} and {@link DRAWER_W_MAX} ({@link drawerWidth});
+ * comfortable width, held between {@link DRAWER_W_MIN} and {@link DRAWER_W_MAX} (`drawerWidth` in `test/conversation-chrome.test.ts`);
  * below that it stays at its floor and the transcript gives way down to its own floor; when
  * even its floor cannot be seated it stops taking width altogether and floats over the transcript
  * instead. That last step is not a nicety: the alternative is a reading column that keeps shrinking
