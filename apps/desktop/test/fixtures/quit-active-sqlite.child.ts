@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { existsSync, statSync } from 'node:fs'
 import { Worker, MessageChannel } from 'node:worker_threads'
 import { ReaderWorkerLifetime } from '../../src/main/db/reader-worker-lifetime'
-import { closeDatabase } from '../../src/main/db/close-database'
+import { closeWorkspaceDatabase } from '../../src/main/storage/workspace-closing'
 import { createAppLifetime } from '../../src/main/app-lifetime'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { NULL_SESSION_STORE } from '../lib/null-session-store'
@@ -58,7 +58,7 @@ async function main() {
   })
   let closeSettled = false
   let cancellation: Int32Array | undefined
-  let checkpointResult: unknown
+  let storageStarted = false
   const wal = `${file}-wal`
   const walBeforeQuit = statSync(wal).size
   assert.ok(walBeforeQuit > 0, 'fixture must have committed WAL before Quit')
@@ -216,25 +216,30 @@ async function main() {
       assert.equal(finalWritesDone, true, 'sibling final writes must finish before checkpoint')
       const observedWriter = new Proxy(writer, {
         get(target, key) {
-          if (key === 'pragma')
-            return (sql: string) => {
-              const result = target.pragma(sql)
-              checkpointResult = result
-              assert.deepEqual(result, [{ busy: 0, log: 0, checkpointed: 0 }])
-              assert.equal(statSync(wal).size, 0, 'shutdown checkpoint must drain WAL before close')
-              order.push('checkpoint')
-              return result
-            }
           if (key === 'close')
             return () => {
-              assert.notEqual(checkpointResult, undefined)
               target.close()
+              assert.ok(statSync(wal).size > 0, 'writer close must leave the WAL for the worker')
               order.push('writer-closed')
             }
           return Reflect.get(target, key, target)
         },
       })
-      closeDatabase(observedWriter)
+      return closeWorkspaceDatabase(observedWriter, (options) => {
+        storageStarted = true
+        const worker = new Worker(process.argv[4]!, options)
+        worker.on('message', (answer) => {
+          if (!answer.ok) return
+          assert.equal(existsSync(wal) ? statSync(wal).size : 0, 0)
+          order.push('checkpointed-and-closed')
+        })
+        worker.once('exit', (code) => {
+          assert.equal(code, 0)
+          assert.equal(shutdownFinished, false)
+          order.push('storage-exit')
+        })
+        return worker
+      })
     },
     quit: () => {},
     exit: (code) => {
@@ -283,7 +288,7 @@ async function main() {
     assert.equal(Atomics.load(cancellation!, 0), 1, 'Quit must cancel the actual posted read')
     assert.equal(closeSettled, false, 'join must remain pending while iterator is held')
     assert.equal(exited, false)
-    assert.equal(checkpointResult, undefined)
+    assert.equal(storageStarted, false)
     assert.equal(writer.open, true)
     Atomics.store(gate, 0, 1)
     Atomics.notify(gate, 0)
@@ -296,7 +301,7 @@ async function main() {
     assert.equal(finalWritesDone, false)
     assert.equal(hostClosed, false, 'host returned before sibling final writes')
     assert.equal(shutdownFinished, false)
-    assert.equal(checkpointResult, undefined, 'checkpoint ran before final writes')
+    assert.equal(storageStarted, false, 'checkpoint worker started before final writes')
     assert.equal(writer.open, true)
     finishWrites()
     await shutdown
@@ -321,7 +326,14 @@ async function main() {
   assert.equal(reopened.pragma('integrity_check', { simple: true }), 'ok')
   reopened.close()
   assert.equal(existsSync(wal) ? statSync(wal).size : 0, 0)
-  assert.deepEqual(order, ['active', 'unwound', 'exit', 'checkpoint', 'writer-closed'])
+  assert.deepEqual(order, [
+    'active',
+    'unwound',
+    'exit',
+    'writer-closed',
+    'checkpointed-and-closed',
+    'storage-exit',
+  ])
   assert.equal(shutdownErrors.length, mode === 'success' ? 0 : 1)
   if (mode !== 'success')
     assert.ok(
@@ -340,9 +352,7 @@ async function main() {
       shutdownErrors,
       committedValues: [1, 2, 3, 4],
       integrity: 'ok',
-      checkpointResult,
       walBeforeQuit,
-      walAtCheckpoint: 0,
     }),
   )
 }

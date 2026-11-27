@@ -2,7 +2,6 @@ import { closeStartedHostAfterFailedStart } from './failed-start-cleanup'
 import { createMemoryJournalLifetime } from './memory-journal-lifetime'
 import { resolveMigrationsFolder } from './migrations-folder'
 import { withWorkerMemory } from './worker-memory'
-import { closeDatabase } from './db/close-database'
 import electronLog from 'electron-log/main'
 import { pluginStartupTrace } from './plugins/startup-failure'
 import { providerSetupServices } from './providers/index'
@@ -21,6 +20,7 @@ import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
 import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
 import { startEventRetention } from './storage/event-retention'
+import { closeWorkspaceDatabase } from './storage/workspace-closing'
 import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache, httpCacheFolder } from './storage/cache'
@@ -1748,8 +1748,11 @@ const lifetime = createAppLifetime({
     await (stoppingTheStart ?? host?.drainArchiveWork() ?? Promise.resolve())
     await themes?.close()
   },
-  closeDatabase: () => {
-    if (db !== null) closeDatabase(db)
+  closeDatabase: async () => {
+    if (db === null) return
+    await closeWorkspaceDatabase(db, (options) =>
+      withWorkerMemory('storage', () => startStorageWorker(options)),
+    )
     db = null
   },
   stopCommands: () => stopOrphanedCommands(app.getPath('userData')),

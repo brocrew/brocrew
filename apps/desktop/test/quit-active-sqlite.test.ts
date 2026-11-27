@@ -10,6 +10,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
   async (mode) => {
     const root = mkdtempSync(join(tmpdir(), 'fictional-quit-iterate-'))
     try {
+      const storage = await bundleAWorker('src/main/storage.worker.ts', root, 'storage.cjs')
       const child = await bundleAWorker(
         'test/fixtures/quit-active-sqlite.child.ts',
         root,
@@ -18,7 +19,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       const result = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
         execFile(
           process.execPath,
-          [child, root, mode],
+          [child, root, mode, storage],
           { timeout: 90_000, killSignal: 'SIGKILL' },
           (error, stdout, stderr) => {
             if (error)
@@ -33,12 +34,17 @@ it.each(['success', 'sign-in failure', 'session failure'])(
         workerErrors: [],
         shutdownErrors:
           mode === 'success' ? [] : [expect.stringContaining('Runtime shutdown did not finish')],
-        order: ['active', 'unwound', 'exit', 'checkpoint', 'writer-closed'],
+        order: [
+          'active',
+          'unwound',
+          'exit',
+          'writer-closed',
+          'checkpointed-and-closed',
+          'storage-exit',
+        ],
         committedValues: [1, 2, 3, 4],
         integrity: 'ok',
-        checkpointResult: [{ busy: 0, log: 0, checkpointed: 0 }],
         walBeforeQuit: expect.any(Number),
-        walAtCheckpoint: 0,
       })
       expect(JSON.parse(result.stdout.trim()).walBeforeQuit).toBeGreaterThan(0)
       expect(result.stderr).toBe('')

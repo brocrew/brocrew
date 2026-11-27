@@ -157,8 +157,8 @@ const IMPATIENT_EXIT_MS = 20_000
  *
  * ⛔ **`270` measured an idle ⌘Q leaving a live process and a held port for 60.489 s.** The four
  * ordered steps below cannot be where that went: on an idle app `closeAllSessions` walks two empty
- * maps, `drainArchiveWork` has nothing admitted to wait for, and `closeDatabase` is one synchronous
- * better-sqlite3 call — measured end to end at **0.4–2.6 s across eight quits** (SIGTERM ×7 and two
+ * maps, and `drainArchiveWork` has nothing admitted to wait for. Earlier shutdowns were
+ * measured end to end at **0.4–2.6 s across eight quits** (SIGTERM ×7 and two
  * real ⌘Q presses, one of them on `270`'s own surviving instance). ⚠️ **The minute did not reproduce
  * on this machine and this dispatch does not claim to know what spent it** — see the response. What
  * IS provable is where it CANNOT have been, and that leaves everything after {@link

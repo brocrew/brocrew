@@ -1,9 +1,11 @@
 import Database from 'better-sqlite3'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { Worker } from 'node:worker_threads'
+import { expect, it, vi } from 'vitest'
 import { closeDatabase } from '../src/main/db/close-database'
+import { closeWorkspaceDatabase } from '../src/main/storage/workspace-closing'
 
 it('reports a pinned WAL instead of closing the writer as though checkpointing succeeded', () => {
   const root = mkdtempSync(join(tmpdir(), 'fictional-checkpoint-busy-'))
@@ -35,3 +37,37 @@ it('reports a pinned WAL instead of closing the writer as though checkpointing s
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['spawn fails', 'exits before ready'])(
+  'closes the writer if the worker %s',
+  async (mode) => {
+    const root = mkdtempSync(join(tmpdir(), 'fictional-checkpoint-worker-'))
+    const file = join(root, 'copy.sqlite')
+    const writer = new Database(file)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      writer.pragma('journal_mode=WAL')
+      writer.pragma('wal_autocheckpoint=0')
+      writer.exec('CREATE TABLE kept(n); INSERT INTO kept VALUES(1)')
+      const wal = file + '-wal'
+      expect(statSync(wal).size).toBeGreaterThan(0)
+      await closeWorkspaceDatabase(writer, () => {
+        if (mode === 'spawn fails') throw new Error('fictional worker start failure')
+        return new Worker('', { eval: true })
+      })
+      expect(warn).toHaveBeenCalledOnce()
+      expect(writer.open).toBe(false)
+      expect(statSync(wal, { throwIfNoEntry: false })?.size ?? 0).toBe(0)
+      const reopened = new Database(file)
+      try {
+        expect(reopened.prepare('SELECT n FROM kept').get()).toEqual({ n: 1 })
+      } finally {
+        reopened.close()
+      }
+    } finally {
+      warn.mockRestore()
+      if (writer.open) writer.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  },
+)
