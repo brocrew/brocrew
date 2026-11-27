@@ -7,12 +7,7 @@ import type { ManagedPluginMcpServer } from '../../managed-plugin-mcp'
 import type { McpCallsInFlight } from '../external-mcp'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
 import { keptToolApprovals } from '../kept-tool-approvals'
-import {
-  approvalProfileProblems,
-  sandboxTypeOf,
-  threadStartParams,
-  threadResumeParams,
-} from './request-params'
+import { approvalProfileProblems, sandboxTypeOf, threadOpeningParams } from './request-params'
 
 // Both fresh and resumed threads discover the current owned MCP toolset.
 export function openingParams(
@@ -29,32 +24,21 @@ export function openingParams(
   managedPluginMcp: readonly ManagedPluginMcpServer[] | undefined,
   coreMcp?: AgentMcpLaunch,
 ) {
-  return opening === 'started'
-    ? threadStartParams(
-        cwd,
-        model,
-        systemHint,
-        approvalMode,
-        externalMcp,
-        kept,
-        workRoots,
-        managedPluginMcp,
-        coreMcp,
-        agentTools?.tools.map((one) => one.name),
-      )
-    : threadResumeParams(
-        targetRef!.sessionId,
-        cwd,
-        approvalMode,
-        model,
-        externalMcp,
-        systemHint,
-        kept,
-        workRoots,
-        managedPluginMcp,
-        coreMcp,
-        agentTools?.tools.map((one) => one.name),
-      )
+  return threadOpeningParams(
+    {
+      cwd,
+      model,
+      systemHint,
+      approvalMode,
+      externalMcp,
+      kept,
+      workRoots,
+      managedPluginMcp,
+      coreMcp,
+      coreToolNames: agentTools?.tools.map((one) => one.name),
+    },
+    opening === 'started' ? null : targetRef!.sessionId,
+  )
 }
 
 export function assertPromptingProfile(

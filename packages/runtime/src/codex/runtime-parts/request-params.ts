@@ -140,31 +140,44 @@ function threadConfigOverlay(
   return withCodexCoreMcp(withManagedPluginMcp(overlay, managedPluginMcp), coreMcp, coreToolNames)
 }
 
-// Current core tools arrive through MCP on both launches. Developer instructions remain additive.
-export function threadStartParams(
-  cwd: string,
-  model: string | undefined,
-  systemHint: string | undefined,
-  approvalMode: ApprovalMode | undefined,
-  externalMcp: ExternalMcpReach | undefined,
-  kept: readonly KeptToolApproval[] = [],
-  workRoots: readonly string[],
-  managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
-  coreMcp?: AgentMcpLaunch,
-  coreToolNames: readonly string[] = [],
-): ThreadStartParams {
-  const params: ThreadStartParams = { cwd, ...approvalProfileFor({ approvalMode }) }
-  if (model) params.model = model
-  params.config = threadConfigOverlay(
-    externalMcp,
-    kept,
-    workRoots,
-    managedPluginMcp,
-    coreMcp,
-    coreToolNames,
+export interface ThreadOpening {
+  cwd: string
+  model: string | undefined
+  systemHint: string | undefined
+  approvalMode: ApprovalMode | undefined
+  externalMcp: ExternalMcpReach | undefined
+  kept: readonly KeptToolApproval[]
+  workRoots: readonly string[]
+  managedPluginMcp: readonly ManagedPluginMcpServer[] | undefined
+  coreMcp: AgentMcpLaunch | undefined
+  coreToolNames: readonly string[] | undefined
+}
+
+// A fresh start and a resume send the same settings; they differ in the thread, the order of config
+// and hint, and excludeTurns, which spares loading the whole transcript on resume. Current core
+// tools arrive through MCP on both, and developer instructions stay additive. Resume re-sends the
+// overlay because it is per thread.
+export function threadOpeningParams(
+  opening: ThreadOpening,
+  resumeThread: string | null,
+): ThreadStartParams | ThreadResumeParams {
+  const { cwd, model, systemHint } = opening
+  const settings = {
+    ...approvalProfileFor({ approvalMode: opening.approvalMode }),
+    ...(model ? { model } : {}),
+  }
+  const config = threadConfigOverlay(
+    opening.externalMcp,
+    opening.kept,
+    opening.workRoots,
+    opening.managedPluginMcp,
+    opening.coreMcp,
+    opening.coreToolNames,
   )
-  if (systemHint) params.developerInstructions = systemHint
-  return params
+  const hint = systemHint ? { developerInstructions: systemHint } : {}
+  return resumeThread === null
+    ? { cwd, ...settings, config, ...hint }
+    : { threadId: resumeThread, cwd, excludeTurns: true, ...settings, ...hint, config }
 }
 
 // Reporting a launch phase must never throw into the launch it describes.
@@ -188,40 +201,6 @@ export function sayingTheRelease(settled: () => void, phase: StartPhaseSink): ()
     }
     settled()
   }
-}
-
-// Resume re-sends the thread config overlay (MCP servers, tool settings), since it is per thread.
-// excludeTurns avoids loading the full transcript while the provider restores its own model context.
-export function threadResumeParams(
-  threadId: string,
-  cwd: string,
-  approvalMode: ApprovalMode | undefined,
-  model: string | undefined,
-  externalMcp: ExternalMcpReach | undefined,
-  systemHint: string | undefined,
-  kept: readonly KeptToolApproval[] = [],
-  workRoots: readonly string[],
-  managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
-  coreMcp?: AgentMcpLaunch,
-  coreToolNames: readonly string[] = [],
-): ThreadResumeParams {
-  const params: ThreadResumeParams = {
-    threadId,
-    cwd,
-    excludeTurns: true,
-    ...approvalProfileFor({ approvalMode }),
-    ...(model ? { model } : {}),
-    ...(systemHint ? { developerInstructions: systemHint } : {}),
-  }
-  params.config = threadConfigOverlay(
-    externalMcp,
-    kept,
-    workRoots,
-    managedPluginMcp,
-    coreMcp,
-    coreToolNames,
-  )
-  return params
 }
 
 // An absent effort is distinct from a provider-reported effort; sparse reports set no flag.
@@ -255,7 +234,7 @@ export function aFailedStart(error: unknown): unknown {
  * This is latent, not live in the app's instruction path: the reason that sentence gives was RE-DERIVED
  * after the retired workspaceSystemHint helper. That name is historical, not a live citation.
  * readSessionInstructions in desktop/providers/codex/instructions.ts returns systemHint: null
- * and puts conversation text in firstTurnLead; threadStartParams omits that absent hint.
+ * and puts conversation text in firstTurnLead; threadOpeningParams omits that absent hint.
  *
  * null developer_instructions lets Codex supply its plan prompt or the default-mode ending.
  * A custom hint would replace those instructions rather than preserve the mode's behavior.
