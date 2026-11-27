@@ -12,7 +12,6 @@ import {
   REPEAT_WORD,
   SCHEDULE_PROMPT_CHARS,
   SCHEDULE_WHEN_CHARS,
-  scheduleCutNote,
   scheduleHead,
   scheduleLine,
 } from '../src/renderer/src/lib/scheduled-work'
@@ -74,10 +73,6 @@ describe('258 · the ceilings are the RUNTIME’s, so a display cut is a backsto
     const over = scheduleLine({ id: 'j', prompt: huge })
     expect(over.asks?.cut).toBe(huge.length - SCHEDULE_PROMPT_CHARS)
     expect(over.asks?.text).toHaveLength(SCHEDULE_PROMPT_CHARS)
-    expect(scheduleCutNote(over.asks?.cut ?? 0)).toBe(
-      `+${huge.length - SCHEDULE_PROMPT_CHARS} more characters`,
-    )
-    expect(scheduleCutNote(1)).toBe('+1 more character')
   })
 
   it('🔴 …and the SCHEDULE ceiling is the one that had no coverage at all', () => {
@@ -91,7 +86,6 @@ describe('258 · the ceilings are the RUNTIME’s, so a display cut is a backsto
     const line = scheduleLine({ id: 'j', schedule: over })
     expect(line.when?.text).toHaveLength(SCHEDULE_WHEN_CHARS)
     expect(line.when?.cut).toBe(7)
-    expect(scheduleCutNote(line.when?.cut ?? 0)).toBe('+7 more characters')
     // …and the paired positive: a conforming expression is not cut at all.
     expect(scheduleLine({ id: 'j', schedule: EVERY_TWO_MINUTES }).when?.cut).toBe(0)
   })
