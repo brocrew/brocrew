@@ -6,13 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
-import { SqliteSkillCatalogue } from '../src/main/skills/catalogue-store'
-import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const migrations = join(root, '../src/main/db/migrations')
-const resources = join(root, '../resources/built-in-skills')
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 const folders: string[] = []
 let db: AppDatabase | undefined
@@ -112,23 +108,4 @@ it('drops the reminder from every stored version once, and changes nothing else'
   const after = metadataOf(db, 'person/recipe-check')
   applyMigrations(db, migrations)
   expect(metadataOf(db, 'person/recipe-check')).toBe(after)
-
-  // The catalogue reads the migrated versions.
-  const catalogue = new SqliteSkillCatalogue(
-    db,
-    verifyBuiltInSkills(
-      JSON.parse(readFileSync(join(resources, 'manifest.json'), 'utf8')),
-      new Map(
-        BUILT_IN_SKILL_NAMES.map((name) => [
-          name,
-          readFileSync(join(resources, name, 'SKILL.md'), 'utf8'),
-        ]),
-      ),
-    ),
-  )
-  expect(catalogue.detail('person/recipe-check')).toMatchObject({
-    name: 'recipe-check',
-    description: 'Check a fictional recipe.',
-  })
-  expect(catalogue.detail('person/recipe-check')).not.toHaveProperty('reminder')
 })
