@@ -83,6 +83,19 @@ export async function preparePluginTools(root: string, scratch: string, packages
   }
 }
 
+async function callPerson(
+  person: PersonChannel,
+  request: { kind: string; pluginId?: string; [field: string]: unknown },
+) {
+  try {
+    return await person.call(request)
+  } catch (error) {
+    const plugin = request.pluginId ? ` (${request.pluginId})` : ''
+    console.error(`[plugin-service-check] person request ${request.kind}${plugin} failed`)
+    throw error
+  }
+}
+
 export async function callPluginTools(
   root: string,
   directory: string,
@@ -112,22 +125,22 @@ export async function callPluginTools(
       key: plan.personKey,
       handle: async () => true,
     })
-    await person.call({ kind: 'attach', workspaceId })
-    await person.call({ kind: 'mutation-policy', catalogueDigest: plan.catalogueSha256 })
+    await callPerson(person, { kind: 'attach', workspaceId })
+    await callPerson(person, { kind: 'mutation-policy', catalogueDigest: plan.catalogueSha256 })
     const catalogue = JSON.parse(await readFile(plan.catalogue, 'utf8')) as {
       entries: PluginRelease[]
     }
     for (const pluginId of ['chrome', 'whatsapp']) {
       const release = catalogue.entries.find((one) => one.id === pluginId)!
       const releaseDigest = release.archive.sha256
-      const { preparation } = (await person.call({
+      const { preparation } = (await callPerson(person, {
         kind: 'prepare-mutation',
         action: 'install',
         pluginId,
         releaseDigest,
       })) as { preparation: string }
       assert.equal(
-        await person.call({
+        await callPerson(person, {
           kind: 'install-prepared',
           pluginId,
           operationId: randomUUID(),
@@ -201,7 +214,7 @@ export async function callPluginTools(
     } finally {
       if (person) {
         try {
-          await person.call({ kind: 'detach' })
+          await callPerson(person, { kind: 'detach' })
         } finally {
           person.close()
         }
