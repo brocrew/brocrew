@@ -1,6 +1,6 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { sameWindowWriter } from '../src/main/db/window-routing-reads'
+import { sameWindowWriter } from '../src/main/database/window-stamps'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadResult } from '../src/main/db/window-read-protocol'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'

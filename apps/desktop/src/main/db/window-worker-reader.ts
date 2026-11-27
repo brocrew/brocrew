@@ -1,15 +1,17 @@
 import type { Worker } from 'node:worker_threads'
 import { isRecord } from '../archive/turn-reading'
 import {
-  WINDOW_READ_BOUNDS,
-  WindowReadUnavailable,
-  windowReadFailure,
   windowReadQuery,
   windowReadResult,
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from './window-read-protocol'
+import {
+  WINDOW_READ_BOUNDS,
+  WindowReadUnavailable,
+  windowReadFailure,
+} from '../database/window-reads'
 
 const monotonicUs = () => Number(process.hrtime.bigint() / 1_000n)
 

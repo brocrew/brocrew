@@ -3,11 +3,8 @@ import Database from 'better-sqlite3'
 import { expect, it, vi } from 'vitest'
 import { aServiceWorld } from './helpers/a-service-world'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import {
-  WindowReadUnavailable,
-  type WindowReadQuery,
-  type WindowReadResult,
-} from '../src/main/db/window-read-protocol'
+import { type WindowReadQuery, type WindowReadResult } from '../src/main/db/window-read-protocol'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'

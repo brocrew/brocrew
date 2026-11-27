@@ -1,5 +1,6 @@
 import type { AppDatabase, AppStatement } from './connection'
-import { LIMITS_READ_BOUNDS, LimitsReadUnavailable } from './limits-read-protocol'
+import { LimitsReadUnavailable } from './limits-read-protocol'
+import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 
 export interface LimitsReadBounds {
   readonly rows: number

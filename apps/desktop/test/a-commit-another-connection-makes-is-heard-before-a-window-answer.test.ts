@@ -3,11 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { openDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import {
-  WindowReadUnavailable,
-  type WindowRoutes,
-  type WindowStoreReader,
-} from '../src/main/db/window-read-protocol'
+import { type WindowRoutes, type WindowStoreReader } from '../src/main/db/window-read-protocol'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 
 /**
  * A commit another connection makes is heard before a window answer is composed — whether the

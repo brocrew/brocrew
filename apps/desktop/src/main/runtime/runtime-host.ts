@@ -656,12 +656,8 @@ import {
   skipTheLedger,
 } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
-import {
-  type Committed,
-  type CommittedRow,
-  type WholeChange,
-  whatACommitShows,
-} from '../db/committed-changes'
+import { type Committed, type CommittedRow, type WholeChange } from '../db/committed-changes'
+import { whatACommitShows } from '../database/commit-shows'
 import type {
   LeftRunning,
   LiveSessionRow,
@@ -801,28 +797,23 @@ import {
   completeCanonicalLimits,
   freshLimitsSnapshot,
   type LimitsWriterStamp,
-} from '../db/fresh-limits-snapshot'
-import {
-  LIMITS_READ_BOUNDS,
-  type LimitsReadInput,
-  type LimitsReadResult,
-} from '../db/limits-read-protocol'
+} from '../database/limits-checks'
+import { type LimitsReadInput, type LimitsReadResult } from '../db/limits-read-protocol'
+import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
-import { WindowRoutingReads } from '../db/window-routing-reads'
-import { WindowIncidentReads } from '../db/window-incident-reads'
 import type { StateWork } from '../db/window-work-reading'
-import {
-  WINDOW_READ_BOUNDS,
-  windowReadQuery,
-  WindowReadUnavailable,
-  type WindowReadQuery,
-  type WindowReconciliationFolds,
-  type WindowReadResult,
+import type {
+  WindowReadQuery,
+  WindowReconciliationFolds,
+  WindowReadResult,
 } from '../db/window-read-protocol'
 import {
   WINDOW_CHECKPOINT_EVERY_MS,
   WINDOW_CHECKPOINT_FIRST_MS,
-} from '../db/window-fold-checkpoint'
+  WINDOW_READ_BOUNDS,
+  WindowReadMissed,
+  WindowReadUnavailable,
+} from '../database/window-reads'
 // ⚑ **624 · the app's own report, as a subject a turn carries** — see `app-notice.ts`.
 import { NOTICE_MEANS, type AppNotice } from '../../shared/app-notice'
 // ⚑ **582 · the `configured` layer.** ⛔ Type-only but for the vocabulary the doors below spell —
@@ -880,7 +871,11 @@ import {
   type ForestTask,
   type NamedConversation,
 } from '../../shared/the-whole-forest'
-import { listedInOrder, readTheForestFirst, type ForestFirstRead } from '../db/forest-first-read'
+import {
+  listedInOrder,
+  readTheForestFirst,
+  type ForestFirstRead,
+} from '../database/forest-first-read'
 import type { ForestListingAsked } from '../db/forest-listing'
 import type { ActedBy } from '../../shared/who-did-it'
 // ⚑ **533** — this host hands the store's rows straight on, so the recogniser and its fold stay
@@ -1103,8 +1098,7 @@ import {
   type OneLook,
   type ListingReadFloor,
 } from './host-split/answer-reads'
-import { WindowReadMissed } from '../db/window-read-misses'
-import { WindowReadCache } from '../db/window-read-cache'
+import { openWindowReads } from '../database/open-window-reads'
 import {
   type ItsToolsMoved,
   type WordsForTheNextStart,
@@ -1948,14 +1942,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly personsQuestions: PersonsQuestions
-  private readonly windowRoutingReads = new WindowRoutingReads()
-  private readonly windowIncidentReads = new WindowIncidentReads(
-    () => this.windowReads.sample({ kind: 'routes' }),
-    () => this.deps.limitsWriterStamp?.() ?? null,
-  )
   /** Live hosts share the supplied writer's identity, independent of the scoped window view. */
   private readonly ledgerIdentity: object
-  private readonly windowReads = new WindowReadCache({
+  private readonly windowReading = openWindowReads({
     windowReader: () => this.deps.windowReader,
     windowWriterStamp: () => this.deps.windowWriterStamp,
     limitsWriterStamp: () => this.deps.limitsWriterStamp,
@@ -1967,6 +1956,9 @@ export class RuntimeHost implements LiveHost {
     keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
       this.deps.store.keepWindowFoldCheckpoint(madeBy, rows, seenAt),
   })
+  private readonly windowRoutingReads = this.windowReading.routing
+  private readonly windowIncidentReads = this.windowReading.incidents
+  private readonly windowReads = this.windowReading.cache
 
   private readonly locationAccess: LocationAccess
   private readonly workReads: WorkReads
@@ -13836,10 +13828,7 @@ export class RuntimeHost implements LiveHost {
 
   /** A window activity read never falls back to a main-thread ledger scan. */
   async recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading> {
-    const reader = this.deps.windowReader
-    if (reader === undefined || this.launches.closed) throw new WindowReadUnavailable()
-    const query = windowReadQuery.parse({ kind: 'activity', ...input })
-    const result = await reader.read(query)
+    const result = await this.windowReads.readActivity(input)
     if (result.kind !== 'activity' || this.launches.closed) throw new WindowReadUnavailable()
     const answer = {
       window: result.window,

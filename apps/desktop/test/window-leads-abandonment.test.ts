@@ -10,11 +10,8 @@ import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import {
-  WindowReadUnavailable,
-  type WindowReadResult,
-  WINDOW_READ_BOUNDS,
-} from '../src/main/db/window-read-protocol'
+import { type WindowReadResult } from '../src/main/db/window-read-protocol'
+import { WindowReadUnavailable, WINDOW_READ_BOUNDS } from '../src/main/database/window-reads'
 import { WindowWorkerReader, WindowReaderLifetime } from '../src/main/db/window-worker-reader'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
