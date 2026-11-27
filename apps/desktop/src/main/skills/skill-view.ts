@@ -4,7 +4,7 @@ import { type Provider } from '@brobot2/shared'
 import { SKILL_LIMITS } from '../../shared/skills-catalogue'
 import { skillDigest, type BuiltInSkill, type VerifiedBuiltInSkills } from './built-in-catalogue'
 
-export interface BuiltInSkillView {
+interface BuiltInSkillView {
   readonly provider: Provider
   readonly digest: string
   readonly files: ReadonlyMap<string, string>

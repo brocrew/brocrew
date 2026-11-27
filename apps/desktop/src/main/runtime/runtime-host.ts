@@ -346,7 +346,6 @@ import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
-import type { SkillLaunchSelection } from '../skills/launch-selection'
 import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type { TextPackRead } from '../skills/text-pack'
 import type {
@@ -11576,31 +11575,15 @@ export class RuntimeHost implements LiveHost {
     slot: SessionSlot,
     provider: Provider,
     providerHome: string,
-    profileId: string | null,
     pack: TextPackRead | undefined,
   ): Promise<PreparedBuiltInSkills | undefined> {
     if (!this.deps.prepareBuiltInSkills) return undefined
     const sharedRoot = await this.deps.sharedSkillsRoot?.()
     if (sharedRoot) await this.deps.prepareSharedSkills?.()
-    let selection: SkillLaunchSelection | undefined
-    try {
-      selection = this.deps.readSelectedSkills?.(
-        profileId === null ? null : foldProfileName(profileId),
-      )
-    } catch (cause) {
-      throw new Error(`${BUILT_IN_SKILLS_FAILURE} ${String(cause)}`, { cause })
-    }
-    const isCurrent = () => {
-      return (
-        this.whyNotOurs(slot) === null &&
-        !slot.launch.signal.aborted &&
-        (selection?.isCurrent() ?? true)
-      )
-    }
+    const isCurrent = () => this.whyNotOurs(slot) === null && !slot.launch.signal.aborted
     const installed = await this.deps.prepareBuiltInSkills({
       provider,
       providerHome,
-      ...(selection ? { selection } : {}),
       isCurrent,
       inUseUntil: slot.launch.settled,
       ...(pack ? { pack } : {}),
@@ -11718,13 +11701,7 @@ export class RuntimeHost implements LiveHost {
     // and keeps the items so the drawer can show what was sent. See `instructions.ts`.
     // One reading of a text pack for the whole launch: its skills and its core come from the same one.
     const pack = this.deps.readTextPack?.()
-    const builtInSkills = await this.theSkillsForALaunch(
-      slot,
-      input.provider,
-      providerHome,
-      profileId,
-      pack,
-    )
+    const builtInSkills = await this.theSkillsForALaunch(slot, input.provider, providerHome, pack)
     const instructions = this.readLaunchInstructions(
       input.provider,
       cwd,
@@ -19487,13 +19464,7 @@ export class RuntimeHost implements LiveHost {
     // its original leading text until a model switch or a compaction calls for a new start.
     // One reading of a text pack for the whole launch, as at a start.
     const pack = this.deps.readTextPack?.()
-    const builtInSkills = await this.theSkillsForALaunch(
-      slot,
-      row.provider,
-      providerHome,
-      row.profileId,
-      pack,
-    )
+    const builtInSkills = await this.theSkillsForALaunch(slot, row.provider, providerHome, pack)
     const kept = promptStartFor(this.deps.store, sessionId, model, this.now())
     const currentInstructions = this.readLaunchInstructions(
       row.provider,
