@@ -142,31 +142,41 @@ describe('the collapsed menu', () => {
 describe('when the menu is collapsed', () => {
   it('🔴 below the narrow width by itself; a press opens it only until the window widens; wide, the choice is remembered', async () => {
     localStorage.removeItem(CHOSEN_KEY)
-    await page.viewport(RAIL_NARROW_BELOW - 80, 800)
+    const narrowWidth = RAIL_NARROW_BELOW - 80
+    const wideWidth = RAIL_NARROW_BELOW + 120
     const fold = useRailFold()
-    const settle = async (): Promise<void> => {
-      await new Promise((done) => setTimeout(done, 30))
+    const narrow = window.matchMedia(`(max-width: ${String(RAIL_NARROW_BELOW - 0.02)}px)`)
+    async function resize(width: number): Promise<void> {
+      const willBeNarrow = width < RAIL_NARROW_BELOW
+      if (narrow.matches === willBeNarrow) {
+        await page.viewport(width, 800)
+        return
+      }
+      const changed = new Promise<void>((resolve) => {
+        narrow.addEventListener('change', () => resolve(), { once: true })
+      })
+      await page.viewport(width, 800)
+      await changed
       await nextTick()
     }
-    await settle()
+
+    await resize(narrowWidth)
     expect(fold.collapsed.value, 'narrow').toBe(true)
     fold.toggle()
     expect(fold.collapsed.value, 'opened while narrow').toBe(false)
     expect(localStorage.getItem(CHOSEN_KEY)).toBeNull()
 
-    await page.viewport(RAIL_NARROW_BELOW + 120, 800)
-    await settle()
+    await resize(wideWidth)
     expect(fold.collapsed.value, 'wide, nothing chosen').toBe(false)
     fold.toggle()
-    await settle()
+    await nextTick()
     expect(fold.collapsed.value, 'wide, collapsed by a press').toBe(true)
     expect(localStorage.getItem(CHOSEN_KEY)).toBe('true')
 
-    // ⚑ Narrow again: collapsed by itself, and the press made while narrow before is forgotten.
+    // Narrow again: the press made while narrow is forgotten.
     fold.toggle()
-    await settle()
-    await page.viewport(RAIL_NARROW_BELOW - 80, 800)
-    await settle()
+    await nextTick()
+    await resize(narrowWidth)
     expect(fold.collapsed.value, 'narrow again').toBe(true)
     localStorage.removeItem(CHOSEN_KEY)
   })
