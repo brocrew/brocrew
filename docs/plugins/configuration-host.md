@@ -4,10 +4,8 @@
 nonpersistent session and origin. It copies only verified, digest-checked UI assets
 into a private GET/HEAD map. Register `PLUGIN_SCHEME` before app readiness and call
 `installPluginUiRpc` once with the raw main IPC registrar. Existing application
-handlers use one shared `app-ipc` registrar so plugin-session senders cannot
-invoke them, even before navigation or without a registered RPC view. A source
-control rejects future raw Electron IPC imports outside the dedicated plugin
-registration and the shared registrar.
+handlers use one shared `app-ipc` registrar, which logs each call and passes every
+sender to its handler, plugin-session senders included.
 
 The controller supplies the verified package and its authenticated, immutable
 `PluginUiBinding` (plugin/release/install/incarnation/lease), an adapter to that
