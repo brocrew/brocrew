@@ -32,12 +32,8 @@ export function updateSettingsOf(where: {
 
 /** The settings in `file`, or `defaults` for anything it does not say plainly. */
 export function readUpdateSettings(file: string, defaults: UpdateSettings): UpdateSettings {
-  let said: unknown
-  try {
-    said = JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return defaults
-  }
+  const said = parseSettingsFile(file)
+  if (said === undefined) return defaults
   const updates =
     typeof said === 'object' && said !== null ? (said as { updates?: unknown }).updates : undefined
   const read =
@@ -54,17 +50,20 @@ export function writeUpdateSettings(file: string, settings: UpdateSettings): voi
   writeSettingsObject(file, { ...readSettingsObject(file), updates: settings })
 }
 
-function readSettingsObject(file: string): Record<string, unknown> {
-  let rest: Record<string, unknown> = {}
+/** The file's JSON, or `undefined` (which JSON never is) when it cannot be read or parsed. */
+function parseSettingsFile(file: string): unknown {
   try {
-    const said = JSON.parse(readFileSync(file, 'utf8')) as unknown
-    if (typeof said === 'object' && said !== null && !Array.isArray(said)) {
-      rest = said as Record<string, unknown>
-    }
+    return JSON.parse(readFileSync(file, 'utf8')) as unknown
   } catch {
-    // No file yet, or one that is not JSON: it is replaced.
+    return undefined
   }
-  return rest
+}
+
+function readSettingsObject(file: string): Record<string, unknown> {
+  const said = parseSettingsFile(file)
+  return typeof said === 'object' && said !== null && !Array.isArray(said)
+    ? (said as Record<string, unknown>)
+    : {}
 }
 
 function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
