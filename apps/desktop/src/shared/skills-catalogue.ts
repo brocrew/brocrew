@@ -40,44 +40,6 @@ export const SkillRelease = SkillDraft.extend({
 })
 export type SkillRelease = z.infer<typeof SkillRelease>
 
-interface SkillSummary {
-  readonly id: string
-  readonly origin: SkillOrigin
-  readonly name: string
-  readonly alias: string
-  readonly version: string
-  readonly versionId: string
-  readonly description: string
-  readonly bytes: number
-  readonly sha256: string
-  readonly package: { readonly version: string; readonly sha256: string } | null
-  readonly requirement: SkillRequirement
-  readonly active: boolean
-  readonly defaultEnabled: boolean
-}
-export interface SkillDetail extends SkillSummary {
-  readonly path: string
-  readonly body: string
-  readonly createdAt: number
-}
-interface SkillChoice {
-  readonly skill: SkillSummary
-  readonly selection: SkillSelection
-  readonly selected: boolean
-  readonly eligible: boolean
-  readonly ready: boolean
-  readonly reason: 'source-unavailable' | 'create-agents' | null
-}
-export interface SkillPage {
-  readonly revision: number
-  readonly total: number
-  readonly items: readonly SkillSummary[]
-}
-export interface SkillResolution {
-  readonly revision: number
-  readonly identityId: string
-  readonly choices: readonly SkillChoice[]
-}
 export type SkillRefusal =
   | 'invalid'
   | 'duplicate-name'
