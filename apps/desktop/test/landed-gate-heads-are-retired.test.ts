@@ -13,7 +13,7 @@ const holds = readFileSync(
   .trim()
   .split(/\r?\n/)
 
-it('retires branches whose work a push landed, squashed or not, and nothing that push did not carry or main no longer holds', () => {
+it('retires landed gates at once and other branches whose work main holds once settled, and nothing fresh or taken out again', () => {
   const root = mkdtempSync(join(tmpdir(), 'landed-gates-'))
   const env = {
     ...process.env,
@@ -21,6 +21,9 @@ it('retires branches whose work a push landed, squashed or not, and nothing that
     GIT_AUTHOR_EMAIL: '343827643+brocrew@users.noreply.github.com',
     GIT_COMMITTER_NAME: 'BroCrew',
     GIT_COMMITTER_EMAIL: '343827643+brocrew@users.noreply.github.com',
+    // Every commit here has settled (over an hour old) unless it is made with `fresh` below.
+    GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+    GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
   }
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], {
@@ -44,10 +47,22 @@ it('retires branches whose work a push landed, squashed or not, and nothing that
     const before = commit('before')
     const after = commit('after')
     const unlanded = commit('unlanded')
+    const settled = (tree: string, parent: string, message: string): string =>
+      git(source, 'commit-tree', tree, '-p', parent, '-m', message)
+    // A commit made just now: a branch that may still be in use.
+    const fresh = (tree: string, parent: string, message: string): string => {
+      const { GIT_AUTHOR_DATE: _a, GIT_COMMITTER_DATE: _c, ...now } = env
+      return execFileSync('git', ['commit-tree', tree, '-p', parent, '-m', message], {
+        cwd: source,
+        env: now,
+        encoding: 'utf8',
+      }).trim()
+    }
     // The same change as `after`, made on its own commit: what a squash landing leaves behind.
-    const squashed = git(source, 'commit-tree', `${after}^{tree}`, '-p', before, '-m', 'squashed')
-    // A gate cut from the new main with its own marker commit: the push carried none of its work.
-    const marker = git(source, 'commit-tree', `${after}^{tree}`, '-p', after, '-m', 'marker')
+    const squashed = settled(`${after}^{tree}`, before, 'squashed')
+    // The same change again, made just now: a fresh copy, or a gate cut with its own marker commit.
+    const copied = fresh(`${after}^{tree}`, before, 'fresh')
+    const marker = fresh(`${after}^{tree}`, after, 'marker')
     git(root, 'init', '--bare', '--initial-branch=main', origin)
     git(source, 'remote', 'add', 'origin', origin)
     const tips = new Map([
@@ -62,6 +77,8 @@ it('retires branches whose work a push landed, squashed or not, and nothing that
       ['recover/pin', after],
       ['carry/squashed', squashed],
       ['gate/prepare-marker', marker],
+      ['carry/fresh', copied],
+      ['carry/at-main', after],
       ...holds.map((branch): [string, string] => [branch, after]),
     ])
     git(
@@ -101,25 +118,20 @@ it('retires branches whose work a push landed, squashed or not, and nothing that
     expect(holds).toHaveLength(18)
     expect(git(origin, 'rev-parse', 'refs/tags/keep-tag')).toBe(after)
 
-    // The same push's job, running late: main has since reverted the change, so a squash of it is
-    // no longer in main and its branch is the only place its work still is.
-    const reverted = git(source, 'commit-tree', `${before}^{tree}`, '-p', after, '-m', 'revert')
-    const lateSquash = git(source, 'commit-tree', `${after}^{tree}`, '-p', before, '-m', 'late')
-    git(
-      source,
-      'push',
-      '-f',
-      'origin',
-      `${reverted}:refs/heads/main`,
-      `${lateSquash}:refs/heads/carry/late`,
-    )
+    // Main reverts the change after the job's scan read it: the re-check before the deletion sees
+    // the revert, and the settled squash, now the only place its work is, stays.
+    const lateSquash = settled(`${after}^{tree}`, before, 'late')
+    git(source, 'push', 'origin', `${lateSquash}:refs/heads/carry/late`)
     git(copy, 'fetch', '--prune', 'origin')
+    const reverted = git(source, 'commit-tree', `${before}^{tree}`, '-p', after, '-m', 'revert')
+    git(source, 'push', '-f', 'origin', `${reverted}:refs/heads/main`)
     const late = execFileSync(process.execPath, [script, before, after], {
       cwd: copy,
       env,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
+    expect(late).toContain(`Main moved, kept carry/late ${lateSquash}`)
     expect(late).not.toContain('Retired')
     expect(git(origin, 'rev-parse', 'refs/heads/carry/late')).toBe(lateSquash)
   } finally {

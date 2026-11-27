@@ -13,13 +13,13 @@ const held = new Set(
 )
 /** Long-lived kinds this workflow never retires, whatever main holds. */
 const KEPT_KINDS = /^(HEAD$|main$|release\/|source\/|recover\/)/
+/** A branch younger than this may still be in use (a running gate, a fresh copy): leave it. */
+const SETTLED_SECONDS = 60 * 60
 const heads = git(
   'for-each-ref',
-  '--format=%(objectname) %(refname:strip=3)',
+  '--format=%(objectname) %(committerdate:unix) %(refname:strip=3)',
   'refs/remotes/origin',
 )
-/** Main as it stands while this job runs: a later push may have taken the work out again. */
-const mainNow = git('rev-parse', 'refs/remotes/origin/main')
 /** `git` for a question whose "no" is exit status 1. */
 const asks = (...args) => {
   try {
@@ -29,25 +29,40 @@ const asks = (...args) => {
     throw error
   }
 }
-/**
- * The push could have carried this branch's work: the tip is a commit the push landed, or the
- * branch forked from main as it stood before the push. A branch cut from the new main, such as a
- * gate with its own marker commit, carried nothing to it.
- */
-const carriedBy = (tip) => {
-  if (asks('merge-base', '--is-ancestor', tip, after) !== null) return true
-  const fork = asks('merge-base', tip, after)
-  return fork !== null && asks('merge-base', '--is-ancestor', fork, before) !== null
+const contains = (commit, tip) => asks('merge-base', '--is-ancestor', tip, commit) !== null
+/** Main as it stands now, read again before each deletion: a later push may take work out. */
+const mainNow = () => {
+  git('fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+  return git('rev-parse', 'refs/remotes/origin/main')
 }
 /** A branch's work is in `commit` when merging it there changes nothing: landed as is or squashed. */
 const holds = (commit, tip) =>
+  asks('merge-base', tip, commit) !== null &&
   asks('merge-tree', '--write-tree', commit, tip) === git('rev-parse', `${commit}^{tree}`)
+/** A gate head this push landed as is: retired at once, as this workflow always did. */
+const landedGate = (branch, tip) =>
+  branch.startsWith('gate/prepare-') && contains(after, tip) && !contains(before, tip)
+/**
+ * Any other branch whose own work main holds, once it has settled. A branch that is only a point in
+ * main's history, such as a fresh ref at a main commit, has no work of its own and is left alone.
+ */
+const landedWork = (tip, committedAt, main) =>
+  Date.now() / 1000 - Number(committedAt) >= SETTLED_SECONDS &&
+  !contains(main, tip) &&
+  holds(main, tip)
 
 console.log(`Landing range ${before}..${after}`)
+const scanned = git('rev-parse', 'refs/remotes/origin/main')
 for (const line of heads.split('\n').filter(Boolean)) {
-  const [tip, branch] = line.split(' ')
+  const [tip, committedAt, branch] = line.split(' ')
   if (KEPT_KINDS.test(branch) || held.has(branch)) continue
-  if (!carriedBy(tip) || !holds(after, tip) || holds(before, tip) || !holds(mainNow, tip)) continue
+  const gate = landedGate(branch, tip)
+  if (!gate && !landedWork(tip, committedAt, scanned)) continue
+  // The re-check, right before this deletion: main may have moved since the scan.
+  if (!gate && !landedWork(tip, committedAt, mainNow())) {
+    console.log(`Main moved, kept ${branch} ${tip}`)
+    continue
+  }
   const ref = `refs/heads/${branch}`
   try {
     git('push', '--porcelain', `--force-with-lease=${ref}:${tip}`, 'origin', `:${ref}`)
