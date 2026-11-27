@@ -25,18 +25,8 @@ export type ComposerState =
    */
   | 'busy'
   /**
-   * The conversation is being OPENED, and nothing is running yet (103).
-   *
-   * ⚠️ **This is not `busy`, and telling the composer it was is what 102 had to paper over.** Every
-   * branch below that reads `busy` means "a turn is running": you may queue behind it, ⇧⌘↵ asks it
-   * to stop and sends once it has ended (or gives the words back), and `interrupt-session` is the name a quarter of `ui-live-smoke.mjs` waits on to mean
-   * exactly that. A launch is none of those things — there is no turn to queue behind, nothing to
-   * interrupt, and a second send starts a SECOND conversation rather than waiting for the first
-   * (102's review). 102 expressed the difference as two extra props and three added clauses; it is
-   * one state, and saying so deletes all of them.
-   *
-   * The box locks — see {@link canType} for the two data-loss paths that decided it — and the way
-   * out is the Cancel in the foot, which is 101's placement and 102's mechanism.
+   * The conversation is being opened and nothing runs yet: not busy, since there is no turn to queue
+   * behind or stop. The box locks, and Cancel in the foot is the way out.
    */
   | 'starting'
   /** A permission or a question is waiting on you — a message will not answer it. */
@@ -61,34 +51,9 @@ export function interruptKeyLabel(platform: string): string {
 }
 
 /**
- * Whether this text may be SENT from this state — the guard both send paths (button and
- * shortcut) run through. Trim decides emptiness only; what gets sent is the text itself.
- *
- * ⚠️ **`busy` is allowed since 077, and that reversal is the whole ticket.** It used to be
- * `state === 'idle'`, which is why redirecting an agent meant interrupting it, watching the turn
- * die, and only then being allowed to type — *"two actions, and the message you had ready is lost
- * between them"*. What a send MEANS while busy is a separate question, answered by
- * {@link sendIntentFor}; this only answers whether there is anything to send.
- *
- * `frozen` stays refused, for an unchanged reason: a card is waiting on a specific answer that a
- * message would not give (063). ⚑ D-017b · there is no ended conversation: every one takes a
- * message.
- *
- * ⚠️ **`starting` is refused too, and it is the one refusal that is about a conversation that does
- * not exist yet** (103). 102's review found a second ⌘↵ on the launcher starting a SECOND
- * conversation whose launch took the name the first was cancellable by, leaving the first
- * unstoppable — and fixed it in the launcher, one layer above this guard, which meant the box
- * cleared itself and the words had to be handed back. It belongs here, in the predicate both send
- * paths run through, because there is nothing to send to yet.
- * The launcher's own guard came out with it — one rule, one place; see `NewConversation.startWith`.
- *
- * ⛔ **`blocked` is the same move again, for a reason the STATE cannot see** (169 §1). The launcher
- * knows one thing this predicate never could: that the profile name typed above the box is not a
- * name a folder can have, so the launch it would start has nowhere to run. Before this, the launcher
- * let the gesture happen and refused it afterwards — Send lit, pressed, and answered with the words
- * handed back — which is exactly the *"no control that cannot act"* 106 forbids. The caller supplies
- * the sentence; this predicate makes it stop both send paths rather than only the one that goes
- * through the button.
+ * Whether this text may be sent from this state; both send paths (the button and the shortcut) ask
+ * this. A message may go while the agent works. A card waiting on an answer, a launch still
+ * opening, and a block the caller names all refuse it.
  */
 export function canSend(
   text: string,
@@ -199,60 +164,19 @@ const props = withDefaults(
      */
     stopUnanswered?: string | null
     /**
-     * ⛔ **Why a send cannot happen right now, in the caller's own words — every reason, most
-     * important first, or none** (169 §1).
-     *
-     * Not a boolean, and that is the whole of 118's rule: *"a greyed button still says 'this is the
-     * thing to do here, later'; there is no later"*. A disabled control is only honest when the
-     * later is reachable, so the reason travels WITH the refusal and is rendered where the press
-     * would have happened — the foot, beside the button, which is already this component's job:
-     * *"the one place a conversation is spoken to, and the place that says why you cannot speak"*.
-     *
-     * ⚠️ **It is about the SEND, not the text.** Typing stays open (a message worth writing is worth
-     * keeping while the thing that blocks it is fixed), and nothing here inspects why — the caller
-     * has the fact and the sentence, and this component has the two send paths.
+     * Why a send can't happen now, in the caller's words, most important first. Typing stays open;
+     * the reason is shown where the press would have been.
      */
     blocked?: readonly SendBlock[]
     /**
-     * ⛔ **The attachment TRANSACTION for this draft** (292 §2) — owned by the CALLER, keyed by
-     * conversation, for exactly the reason {@link draft} is.
-     *
-     * ⚠️ **It was a LIST and an `update:attachments` emit until 292, and that is what `288` H2
-     * was.** Held as a list the paths were safe — `019`'s bug with a filename on it, closed by
-     * `216` — but the OPERATIONS that produce them were still the component's, and
-     * `ConversationPane` keys this component by session id so a conversation switch tears it down.
-     * A screenshot pasted in A and answered while B was on screen reached neither: Vue drops
-     * emissions from an unmounted component, so the write had nowhere to go. ⛔ **Measured, both
-     * directions: A had no chip, no refusal and no attachment, and B was not contaminated either.**
-     *
-     * ⚑ **So the caller hands over the transaction rather than its result.** Staging, the refusal
-     * and the work in flight are all one object keyed by draft, and a late answer commits to the
-     * draft it was started for wherever the screen has gone. A composer that comes BACK to A finds
-     * the work still open and waits for it — which a component-local version could not do, however
-     * carefully it handed its results off.
-     *
-     * ⚠️ **Defaulted rather than required, and only for mounts that own no draft book.** SSR and
-     * unit mounts get a private transaction that behaves exactly like a real one and dies with
-     * them, which is the honest thing for a caller with nowhere to keep a draft. ⛔ **Both shipped
-     * mounts pass a real one and are typechecked into doing so** — `ConversationPane` and
-     * `NewConversation` both take it as a REQUIRED prop, so `RuntimeScreen` cannot forget it.
+     * The draft's attachments and the work that adds to them, owned by the caller and kept per
+     * conversation, so an answer that arrives after a switch still lands in its own draft. Mounts
+     * without a draft book get a private one.
      */
     handing?: DraftHanding
     /** This conversation's working directory, so the picker can say when a path is outside it. */
     cwd?: string
-    /**
-     * ⛔ **Whether this mount offers the paperclip at all** (216 §2, opened on the launcher by 217).
-     *
-     * ⚑ **Default `false`, and that default is what kept a half-wired version off the screen.** The
-     * control needs three things from its caller — somewhere to keep what is staged, a folder to
-     * judge it against, and a listener for `update:attachments` — and a mount that offered the
-     * button without them would open a native dialog and throw the answer away. Opt-in means the
-     * nine lines arrive together or not at all.
-     *
-     * ⚠️ **`217` turned it on for `NewConversation`**, because `013` makes the launcher's prompt the
-     * FIRST message: without it a conversation could not BEGIN with a file, which is the first thing
-     * a person tries. Both mounts pass it now; the default survives for whatever mounts this next.
-     */
+    /** Whether this mount offers the paperclip; off unless the caller can keep what is staged. */
     canAttach?: boolean
   }>(),
   {
@@ -301,22 +225,8 @@ const text = computed({
   set: (value: string) => emit('update:draft', value),
 })
 /**
- * ⚠️ **Typing is allowed while the agent works (077).** The field used to lock the moment a turn
- * started, so the only way to redirect an agent was to stop it and then type — and whatever you had
- * already written was lost in between. `frozen` still locks: it is waiting on a specific answer.
- *
- * ⚠️ **`starting` locks, and it took the review to work out why it must** (103). The first version
- * of this state left the box open — "the next thought is worth keeping" — and two verifiers traced
- * what that costs: the box already holds a message that was SENT and is still in flight, so a
- * second thought typed over it makes the two collide. On a failed launch the hand-back is skipped
- * (it refuses to overwrite live typing, 019) and the sent message is dropped; on a cancelled one
- * the sent message is written back and the live typing is dropped. Either way something a person
- * wrote disappears without being told.
- *
- * So this is `frozen`'s reason, not 077's: **a launch is not a turn, and there is nothing to type
- * INTO yet.** It costs almost nothing — a healthy Codex handshake was measured at 80–83 ms warm and
- * 530–916 ms cold (102) — and when it is not almost nothing, the answer is the Cancel in the foot,
- * not a second message.
+ * Typing is open while the agent works, so a next message can be ready. A card waiting on an answer
+ * and a launch still opening lock the box: there is nothing to type into yet.
  */
 const canType = computed(() => props.state === 'idle' || props.state === 'busy')
 const composer = useClientApi().composer
@@ -334,90 +244,13 @@ const voiceSettingsPane = voice.settingsPane
 /** The reason Send can't go, the first of the caller's, or `null` when it can. */
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
-/**
- * ⛔ **The staged list — the ONE thing every reader and every write here computes from.**
- *
- * ## ⚑ 236 §4's one-tick window is GONE rather than papered over (292 §2)
- *
- * This read `pendingStaged.value ?? props.attachments`, and the local copy existed because
- * `props.attachments` *does not change when the parent writes it — it changes when the parent
- * RE-RENDERS*, a scheduler tick away. Two drops resolving in one tick both computed from the
- * pre-drop list and the second one's answer won, so the first file was silently gone (`231` #10,
- * measured).
- *
- * ⛔ **The transaction answers synchronously, so there is no window to hold open.**
- * {@link DraftHanding.staged} reads the book the caller writes; a stage lands before the next
- * reader can run, whether or not anything has re-rendered. ⚑ Deleting the copy also deletes the one
- * way the two could disagree — which is what `232` widening this window (an awaited IPC round trip
- * instead of a `stat`) had made expensive.
- */
+/** The staged list: the draft's own, read synchronously, so two drops never overwrite each other. */
 const staged = computed<readonly HandedPath[]>(() => props.handing.staged)
 
 /**
- * # 🔴 The draft is a TRANSACTION, and acquiring an attachment is an operation inside it (262 §1)
- *
- * ## ⛔ What was wrong, in the five steps the reviewer wrote out
- *
- * 1. The composer holds `please inspect this` and nothing is staged.
- * 2. The person pastes a screenshot and **presses Send while it is still being written.**
- * 3. {@link onPaste} awaits `pasteImage` and then a classification before it reaches {@link stage},
- *    and main's half is not a token await — it encodes, sweeps the root, writes atomically and
- *    classifies.
- * 4. {@link send} is still enabled *by the text*. It reads an EMPTY {@link staged}, emits the
- *    text-only turn and clears the composer.
- * 5. The paste resolves and {@link stage} drops the screenshot into the now-empty composer.
- *
- * 🔴 **The provider got the prompt without the image it refers to, and the chip then appeared as if
- * it belonged to a draft that no longer existed — so the NEXT Send attached that old screenshot to
- * a new message.** ⛔ That is a silent message-integrity failure, not late decoration: the picture
- * arrives beside words that were never about it, and nothing on screen ever said so.
- *
- * ## ⚠️ Why the old one-tick window did not close it, though it is about the same gesture
- *
- * That window joined *completed* {@link stage} writes across a parent-render tick — it existed
- * because two drops that have both come BACK could compute from the same stale prop. ⛔ **There was
- * no state at all for an acquisition that has not reached `stage` yet**, which is the whole of this
- * defect: the composer could not tell "nothing is attached" from "nothing is attached *yet*".
- *
- * ## ⛔ One primitive, not a screenshot special case — the reviewer asked for this explicitly
- *
- * The picker, the drop and the paste have the identical shape: read what the gesture carries
- * synchronously, ask main, stage the answer. **All three go through {@link acquire}**, so the rule
- * is a property of *asking main* rather than a thing somebody remembered to do for ⌘V. A fourth
- * gesture gets it by being written the same way, and `one-way-to-stage.test.ts` already forbids
- * reaching the staging rules any other way.
- *
- * ## ⛔ The mechanism: {@link send} does not emit while this draft has an operation open
- *
- * The reviewer offered two, and they are not equal. **Binding a result to the draft that started
- * it** stops the screenshot riding the NEXT message but still lets THIS one go out without it —
- * which is the half of the failure that reaches the provider. **Holding the send** is the one that
- * makes both true at once: nothing is late, because nothing is emitted until everything that was
- * reserved has arrived.
- *
- * ⚑ **Waiting rather than disabling.** A Send refused because a file is mid-write is `106`'s *"the
- * gesture happened and quietly did nothing"*, and ⌘↵ has no button to grey. The press is honoured;
- * it lands a beat later, and {@link acquiringNow} puts that beat on screen.
- *
- * ⚠️ **The wait is ABOVE {@link canSend}, and that ordering is a second defect closed.** With an
- * empty box and a screenshot still being written there is nothing for `canSend` to say yes to — so
- * ⌘↵ pressed a moment after ⌘V was dropped on the floor in silence, and the chip then appeared over
- * a composer nobody had sent. The content of the message has not arrived yet; asking whether there
- * is anything to send before it has is asking the wrong question.
- *
- * ## 🔴 …and 292 §1 found the half of this that was still open
- *
- * ⛔ **The wait IS a window** (`288` H1, measured: two presses, two sends, the second one carrying
- * the same words and no attachment). Two `send()` calls both awaited the same acquisition and both
- * resumed; the first emitted and cleared the draft, and the second — reading a prop-backed draft
- * the parent had not patched yet — emitted the same words again. ⚑ {@link sending} is the latch,
- * set before the first await, and it is why this docblock's *"nothing is emitted until everything
- * reserved has arrived"* now also means *"and then exactly once"*.
- *
- * ⛔ **What is NOT here, and why**: an epoch stamped on each acquisition and compared at
- * {@link stage}. ⚑ **292 made it unnecessary rather than merely unreachable** — the operation is
- * stamped with its draft's key by {@link DraftHanding} and commits to that draft, so there is no
- * later moment at which the wrong one could be chosen.
+ * Work in flight that will add attachments to this draft (a picker open, a drop or paste being
+ * classified). A send waits for it, so a message never leaves without the file it refers to and a
+ * late file never lands in the next one.
  */
 const acquiringNow = computed(() => props.handing.acquiring)
 
@@ -435,27 +268,8 @@ async function settle(): Promise<void> {
 }
 
 /**
- * ⛔ **The button's own answer to the question both send paths already ask** (223).
- *
- * ## What was wrong, and how long it had been wrong
- *
- * `send-prompt`'s `:disabled` was `!canType || blocked !== null`. ⛔ **It never asked about
- * content.** So with an empty box and nothing attached — *the state the app spends most of its life
- * in* — Send was lit, full-accent and completely inert: `221` pressed it in the running app and
- * measured **no conversation, no rail row, the wire never reached**. `106` in its worst form, on the
- * most-seen button in the product.
- *
- * ⚑ **`canSend`, not a third term.** Writing `!canType || blocked !== null || !hasSomethingToSend(…)`
- * would have been a fourth transcription of a rule that already has one home. `canSend` IS
- * `blocked === null && canType && hasSomethingToSend(…)` — the same three clauses, in the predicate
- * `send()` and the ⌘↵ handler both run through. The button now asks the same question they do, which
- * is the whole of this fix.
- *
- * ⚠️ **This is NOT `221` §6 reversed, and the distinction is the reason 223 exists.** `221` forbade
- * darkening Send for an ATTACHMENT-ONLY message, because that message has content and a working
- * feature would have been hidden behind a dead control. `hasSomethingToSend` is the one predicate
- * that tells the two states apart: a staged file keeps the button lit, and an empty box with nothing
- * staged does not.
+ * Whether the send button is lit: the same canSend both send paths ask, so an empty box with
+ * nothing attached is dark and an attachment alone is enough.
  */
 const canSendNow = computed(
   () =>
@@ -463,38 +277,9 @@ const canSendNow = computed(
 )
 
 /**
- * ⛔ **WHY the button is dark, or null when it is not** (223, from an adversarial pass over 223's own
- * diff).
- *
- * ## The regression this exists to have prevented
- *
- * The first version of 223 put the new sentence into the `:title` ternary as one more branch, beside
- * `blocked` and `starting`. ⛔ **That was a second, independent reading of a rule `:disabled` was
- * already computing** — and the two disagreed immediately: on an `ended` conversation `canSend`
- * refuses on its STATE clause, no branch answered for that state, and the dark button read *"Type a
- * message, or attach a file, to send"* over a disabled textarea and a disabled paperclip, one line
- * above a foot saying the conversation had ended. Measured in Chromium through the real
- * `ConversationPane`, not a forced mount.
- *
- * ⚑ **So the reason is derived FROM the answer.** `canSendNow.value` is asked first: while it is
- * true there is no reason, and every branch below is unreachable. That is what makes the invariant —
- * *a dark button always has a sentence, and a lit one never does* — hold by construction rather than
- * by the two chains happening to enumerate the same clauses in the same order.
- *
- * ⚠️ **The order below is `canSend`'s own order, and it is the precedence decision** (219 §1, which
- * 223 §6 forbids weakening). `blocked` outranks everything: both it and an empty box can be true at
- * once, and an empty box is fixed by doing the thing the person was already about to do while
- * `blocked` is not. Then the STATE, which names a wait or an ending rather than a thing to type.
- * The content sentence is last because it is the fall-through: the button is dark, and nothing
- * above explains it.
- *
- * ⚠️ **`frozen` is here for completeness and is not reachable through either shipped mount** — but
- * the REASON changed at 234 §2 and the old one is dead (found in review). It used to be that a
- * frozen conversation always rendered `interrupt-session`, because `interruptible` defaulted to
- * true; the pane supplies it now, so frozen + closing renders the send button instead. What keeps
- * this branch unreached is the line above it: `blocked` carries `CLOSING_BLOCK` in exactly that
- * state and short-circuits first. It costs one line and stops the fall-through from ever answering
- * for a state.
+ * Why the send button is dark, or null while it is lit: derived from {@link canSendNow}, so a dark
+ * button always says why. The order is canSend's own: what blocks the send, then the state, then
+ * the empty box.
  */
 const sendRefusal = computed<string | null>(() => {
   if (voiceActive.value) return 'Finish dictating and review the text before sending'
@@ -510,22 +295,8 @@ const sendKey = sendKeyLabel(platform)
 const interruptKey = interruptKeyLabel(platform)
 
 /**
- * ⛔ **When the busy pair — Queue and Interrupt-and-send — is on offer** (234 §2, from `227` M4 /
- * `228` M1).
- *
- * ⚠️ **It read `state === 'busy' && text.trim() !== '' && blocked === null`, and the middle clause
- * is a fourth transcription of a rule that has one home.** `223` made {@link canSendNow} the
- * button's answer and `221` made it the wire's; this selector was written before either and never
- * asked. ⛔ **So with a file staged and no words, while a turn was running, the app offered
- * NOTHING**: no Queue, no Interrupt-and-send, and the fall-through put the plain stop button in the
- * slot. `221` made that message legal on the wire and `216` decided *"here, look at this"* is a real
- * thing to mean — ⌘↵ sent it perfectly well, and typing any word at all made both buttons appear.
- * A feature reachable only by knowing a shortcut is `106` from the other side.
- *
- * ⚑ **`canSendNow`, not a fourth clause.** It already IS `blocked === null && (idle|busy) &&
- * hasSomethingToSend(…)`, so pairing it with `busy` is the same three conditions asked once. The
- * hint below reads the same computed, because the sentence and the buttons describing different
- * states is how `223`'s tooltip went wrong.
+ * Whether Queue and Interrupt-and-send are offered while a turn runs: whenever there is something
+ * to send, words or a staged file alone.
  */
 const busyChoices = computed(
   () => props.state === 'busy' && !props.awaitingSend && canSendNow.value,
@@ -544,36 +315,8 @@ const busyChoices = computed(
 const frozenLook = computed(() => props.state === 'frozen' && blockedWords.value === null)
 
 /**
- * Whether the turn can be taken back — **`frozen` included, and that is 094's P2.**
- *
- * ⚠️ **Every stop affordance in this app used to be gated on `busy` alone**, and
- * `ConversationPane.vue` returns `frozen` — not `busy` — the moment a permission or a question is
- * waiting on you. So the one state where a turn is definitely not going to end on its own was the
- * one state you could not stop it from: the exits were to answer the card or to close the whole
- * conversation. 093 measured it by pressing stop with a card open and getting
- * `no [data-cy=interrupt-session]`.
- *
- * **This does not touch 034's rule**, which is about a MESSAGE: `canSend` still refuses `frozen`,
- * the textarea is still disabled, and the card still has to be answered for the turn to continue.
- * Stopping the turn is not answering the card — removing the stop button was never what kept a
- * typed message from looking like an answer, and 063's unattended card is untouched either way.
- * What the interrupt then does to the card is the runtime's existing 085 path: both adapters
- * `settleRequests()` inside `interrupt()`, and the terminal `turn` event settles the card through
- * `transcript.ts`'s one `settlePending` — measured live on both providers as `settled when the turn
- * was interrupted`, the same wording closing the conversation produces. **No second ending is
- * invented here**, which is the claim; not that no other ending exists — a session that dies in the
- * same breath still records `settled when the session failed`, because the first ending to speak
- * wins and that one is true too (review).
- *
- * Stop must also settle a frozen out-of-turn card. An `interrupt()` implementation that returns solely because no turn is active leaves the enabled control unable to change that state.
- *
- * ⚠️ **What makes it act depends on what is running, and a reviewer corrected this.** With a card
- * open and NO provider work behind it, `SessionMachine.forceEnd` finds nothing to end and emits
- * nothing; the button acts because `interrupt()`'s guard now asks *"is anything to do"* rather than
- * *"is a turn open"*, and `settleRequests()` then declines the card so the agent stops waiting.
- * `forceEnd` is what acts when a burst IS latched. `out-of-turn-work.test.ts` pins all three
- * halves — the provider is told, the card is settled, the composer comes back — because "not a
- * no-op" needs all three.
+ * Whether the turn can be stopped, frozen included: a turn waiting on a card will not end on its
+ * own. Stopping does not answer the card; the interrupt settles it.
  */
 const canInterrupt = computed(
   () => (props.state === 'busy' || props.state === 'frozen') && props.interruptible,
@@ -798,21 +541,8 @@ function onEnter(event: KeyboardEvent): void {
 // the caller now owns. A second way in would be a second place for the text to live.
 
 /**
- * 🔴 **Put the cursor here** (435, HO-025 §5) — an ACT, not a second way in.
- *
- * ⛔ **The line above is about `fill()` and it still stands.** That expose was a second place for
- * the words to live; this one moves nothing and holds nothing — it is the same gesture a person
- * makes with a click, made by the surface that mounted this composer.
- *
- * ⚑ **Exposed rather than done here on mount, because only ONE of this component's mounts wants
- * it.** HO-025's property is about the front door: *"Defaults applied, composer focused, the
- * choices present and out of the path."* A composer that focused itself would also steal the
- * caret every time a conversation opened, which is a change to a surface nobody asked about — and
- * `composer-parity` exists to keep the two mounts differing only in what they are handed.
- *
- * ⚠️ **Optional-chained, because the box is absent until the first paint** and a caller may reach
- * for this from `onMounted` before Vue has flushed — `CommandPalette` wraps its own call in a
- * `nextTick` for the same reason.
+ * Puts the caret in the box. Exposed rather than done on mount, because only the launcher wants it;
+ * the box is absent until the first paint, hence the optional chain.
  */
 defineExpose({
   focus(): void {
