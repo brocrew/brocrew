@@ -200,6 +200,23 @@ import type {
 
 if (process.isMainFrame) themeBeforePaint(ipcRenderer)
 
+/**
+ * One subscription on a channel: the listener gets the first payload only, never the `IpcRendererEvent`
+ * (its privileged `sender` stays here), and the returned function lets go of this registration's own
+ * wrapper, so one callback registered twice is two subscriptions.
+ */
+function subscription<Payload>(
+  channel: string,
+): (listener: (payload: Payload) => void) => () => void {
+  return (listener) => {
+    const forward = (_event: IpcRendererEvent, payload: Payload): void => listener(payload)
+    ipcRenderer.on(channel, forward)
+    return () => {
+      ipcRenderer.off(channel, forward)
+    }
+  }
+}
+
 const runtime: RuntimeBridge = Object.freeze({
   providerLaunchChoices: (input: ProviderProfileInput) =>
     command({ kind: 'providerLaunchChoices', ...input }),
@@ -762,14 +779,7 @@ const runtime: RuntimeBridge = Object.freeze({
   }): Promise<{ defaultApprovalMode: 'ask' | 'auto' }> =>
     command({ kind: 'setDefaultApprovalMode', ...input }),
 
-  onLiveness: (listener: (message: SessionLivenessMessage) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, message: SessionLivenessMessage): void =>
-      listener(message)
-    ipcRenderer.on(RUNTIME_LIVENESS_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(RUNTIME_LIVENESS_CHANNEL, forward)
-    }
-  },
+  onLiveness: subscription<SessionLivenessMessage>(RUNTIME_LIVENESS_CHANNEL),
 
   checkProviderAuth: (input: CheckProviderAuthInput): Promise<AuthState> =>
     command({ kind: 'checkProviderAuth', ...input }),
@@ -784,14 +794,7 @@ const runtime: RuntimeBridge = Object.freeze({
   cancelProviderSignIn: (input: ProviderProfileInput): Promise<void> =>
     command({ kind: 'cancelProviderSignIn', ...input }),
 
-  onEvent: (listener: (message: RuntimeEventMessage) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, message: RuntimeEventMessage): void =>
-      listener(message)
-    ipcRenderer.on(RUNTIME_EVENT_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(RUNTIME_EVENT_CHANNEL, forward)
-    }
-  },
+  onEvent: subscription<RuntimeEventMessage>(RUNTIME_EVENT_CHANNEL),
 
   /**
    * 🔴 **Something this window lists has moved** (534) — see {@link RUNTIME_CHANGED_CHANNEL}.
@@ -803,27 +806,13 @@ const runtime: RuntimeBridge = Object.freeze({
    * is written down. The renderer's subscriber refuses a subject it does not know — see
    * `renderer/src/lib/the-world-moved.ts`.
    */
-  onChanged: (listener: (message: RuntimeChangeMessage) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, message: RuntimeChangeMessage): void =>
-      listener(message)
-    ipcRenderer.on(RUNTIME_CHANGED_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(RUNTIME_CHANGED_CHANNEL, forward)
-    }
-  },
+  onChanged: subscription<RuntimeChangeMessage>(RUNTIME_CHANGED_CHANNEL),
 
   /**
    * ⚑ **A provider's login or usage moved** — see {@link PROVIDERS_CHANGED_CHANNEL}. ⚑ `onChanged`'s
    * forwarder, for its reasons.
    */
-  onProvidersChanged: (listener: (message: ProvidersChangedMessage) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, message: ProvidersChangedMessage): void =>
-      listener(message)
-    ipcRenderer.on(PROVIDERS_CHANGED_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(PROVIDERS_CHANGED_CHANNEL, forward)
-    }
-  },
+  onProvidersChanged: subscription<ProvidersChangedMessage>(PROVIDERS_CHANGED_CHANNEL),
 
   /**
    * 🔴 **D-019 · what an agent is doing moved, and, D-026, which files were kept** — see
@@ -831,14 +820,7 @@ const runtime: RuntimeBridge = Object.freeze({
    * `IpcRendererEvent` is dropped, and the message is passed through rather than validated, because
    * main is the only sender on this channel.
    */
-  onStates: (listener: (message: RuntimeStatesMessage) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, message: RuntimeStatesMessage): void =>
-      listener(message)
-    ipcRenderer.on(RUNTIME_STATES_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(RUNTIME_STATES_CHANNEL, forward)
-    }
-  },
+  onStates: subscription<RuntimeStatesMessage>(RUNTIME_STATES_CHANNEL),
 })
 
 const api = Object.freeze({
@@ -914,13 +896,7 @@ const api = Object.freeze({
    * forwarder, for its reasons: the `IpcRendererEvent` is dropped, and the zone is passed through
    * rather than validated, because main is the only sender on this channel.
    */
-  onLocalZone: (listener: (zone: LocalZone) => void): (() => void) => {
-    const forward = (_event: IpcRendererEvent, zone: LocalZone): void => listener(zone)
-    ipcRenderer.on(LOCAL_ZONE_MOVED_CHANNEL, forward)
-    return () => {
-      ipcRenderer.off(LOCAL_ZONE_MOVED_CHANNEL, forward)
-    }
-  },
+  onLocalZone: subscription<LocalZone>(LOCAL_ZONE_MOVED_CHANNEL),
   /** Open the native folder picker for a new conversation's cwd (076). */
   chooseCwd: (): Promise<ChosenCwd> => ipcRenderer.invoke('app:choose-cwd') as Promise<ChosenCwd>,
   /**
@@ -1075,14 +1051,7 @@ const api = Object.freeze({
       ipcRenderer.invoke(UPDATES_CHANNELS.restartNow) as Promise<UpdatesSnapshot>,
     cancelRestart: (): Promise<UpdatesSnapshot> =>
       ipcRenderer.invoke(UPDATES_CHANNELS.cancelRestart) as Promise<UpdatesSnapshot>,
-    onChanged: (listener: (snapshot: UpdatesSnapshot) => void): (() => void) => {
-      const forward = (_event: IpcRendererEvent, snapshot: UpdatesSnapshot): void =>
-        listener(snapshot)
-      ipcRenderer.on(UPDATES_CHANNELS.changed, forward)
-      return () => {
-        ipcRenderer.off(UPDATES_CHANNELS.changed, forward)
-      }
-    },
+    onChanged: subscription<UpdatesSnapshot>(UPDATES_CHANNELS.changed),
   }),
   /**
    * 🔴 **W4.131 · A2 — workspaces** (`main/workspaces.ts` decides): list them, open one, make one,

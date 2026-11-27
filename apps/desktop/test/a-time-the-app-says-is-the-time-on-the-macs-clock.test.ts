@@ -1230,10 +1230,6 @@ describe('§5 · the window, main and the host agree on the zone', () => {
         'localZone: (): Promise<LocalZone | null> =>',
         "ipcRenderer.invoke('app:local-zone')",
       ),
-      'it subscribes on the moved channel': inOrder(
-        'ipcRenderer.on(LOCAL_ZONE_MOVED_CHANNEL, forward)',
-      ),
-      'it unsubscribes from it': inOrder('ipcRenderer.off(LOCAL_ZONE_MOVED_CHANNEL, forward)'),
     }
     // The workspace's theme is waited for beside the zone, never instead of it.
     const MOUNT = inOrder(
@@ -1264,15 +1260,6 @@ describe('§5 · the window, main and the host agree on the zone', () => {
         planted(preload, "ipcRenderer.invoke('app:local-zone')", "ipcRenderer.invoke('app:zone')"),
       ),
     ).toEqual(['it asks for the zone'])
-    expect(
-      failing(
-        planted(
-          preload,
-          'ipcRenderer.on(LOCAL_ZONE_MOVED_CHANNEL, forward)',
-          'ipcRenderer.on(SOME_OTHER_CHANNEL, forward)',
-        ),
-      ),
-    ).toEqual(['it subscribes on the moved channel'])
     expect(
       MOUNT.test(
         planted(

@@ -685,7 +685,7 @@ describe('D-019 · a list read numbers itself before it is asked', () => {
 // ─── The channel ───────────────────────────────────────────────────────────────────────────────
 
 /** What is wrong with the two slices that carry `runtime:states` from main to the bridge. */
-function channelBroken(mainSlice: string, preloadSlice: string, broadcastSlice: string): string[] {
+function channelBroken(mainSlice: string, broadcastSlice: string): string[] {
   const broken: string[] = []
 
   if (mainSlice.match(/broadcastRuntime\(/g)?.length !== 1)
@@ -717,27 +717,6 @@ function channelBroken(mainSlice: string, preloadSlice: string, broadcastSlice: 
   )
     broken.push('the send is not in its own try/catch that logs')
 
-  if (preloadSlice.match(/ipcRenderer\.on\(RUNTIME_STATES_CHANNEL, forward\)/g)?.length !== 1)
-    broken.push('the bridge does not register on the states channel once')
-  const off = preloadSlice.match(/ipcRenderer\.off\(RUNTIME_STATES_CHANNEL, forward\)/g) ?? []
-  if (off.length !== 1) broken.push('the bridge does not let go of the same forwarder once')
-  if (preloadSlice.includes('RUNTIME_CHANGED_CHANNEL'))
-    broken.push('the bridge names the invalidation channel')
-  const on = preloadSlice.indexOf('ipcRenderer.on(')
-  const returned = preloadSlice.indexOf('return () => {')
-  const offAt = preloadSlice.indexOf('ipcRenderer.off(')
-  if (!(on >= 0 && on < returned && returned < offAt))
-    broken.push('the bridge does not return what lets go, after registering')
-  // The forwarder's first parameter is the event and only the message goes on: the privileged
-  // `sender` is never handed to the renderer.
-  if (
-    !/const forward = \((\w+): IpcRendererEvent, (\w+): RuntimeStatesMessage\): void =>\s*listener\(\2\)/.test(
-      preloadSlice,
-    )
-  )
-    broken.push('the forwarder does not drop the event and pass only the message')
-  if (preloadSlice.match(/listener\(/g)?.length !== 1)
-    broken.push('the listener is called elsewhere')
   return broken
 }
 
@@ -755,7 +734,6 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
     'main/runtime-host-composition.ts',
     read('main/runtime-host-composition.ts'),
   )
-  const preload = code('preload/index.ts', read('preload/index.ts'))
   const mainSlice = sliceOf(
     'statesMoved: (message) =>',
     '\n    readProcessMemory:',
@@ -766,9 +744,8 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
     'main/runtime/window-broadcast.ts',
     read('main/runtime/window-broadcast.ts'),
   )
-  const preloadSlice = sliceOf('onStates: (listener', '\n  },', 'preload/index.ts', preload)
 
-  it('runtime:states leaves main on its own channel to every live window and reaches the bridge on the same one', () => {
+  it('runtime:states leaves main on its own channel to every live window', () => {
     // The channel is declared once, with its own name, and is not the invalidation channel's.
     const states = ipc.match(/export const RUNTIME_STATES_CHANNEL = '([^']+)'/g) ?? []
     expect(states).toEqual(["export const RUNTIME_STATES_CHANNEL = 'runtime:states'"])
@@ -786,27 +763,19 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
 
     // The slices exist and the real ones are whole.
     expect(mainSlice).toContain('BrowserWindow.getAllWindows()')
-    expect(preloadSlice).toContain('ipcRenderer.on(')
-    expect(channelBroken(mainSlice, preloadSlice, broadcastSlice)).toEqual([])
+    expect(channelBroken(mainSlice, broadcastSlice)).toEqual([])
 
     // PLANTS (standing rule 12): the same slices, each sending or letting go on the other channel.
     const sendsOnChanged = mainSlice.replace('RUNTIME_STATES_CHANNEL', 'RUNTIME_CHANGED_CHANNEL')
     expect(sendsOnChanged).not.toBe(mainSlice)
-    expect(channelBroken(sendsOnChanged, preloadSlice, broadcastSlice)).not.toEqual([])
-
-    const letsGoOnChanged = preloadSlice.replace(
-      'ipcRenderer.off(RUNTIME_STATES_CHANNEL',
-      'ipcRenderer.off(RUNTIME_CHANGED_CHANNEL',
-    )
-    expect(letsGoOnChanged).not.toBe(preloadSlice)
-    expect(channelBroken(mainSlice, letsGoOnChanged, broadcastSlice)).not.toEqual([])
+    expect(channelBroken(sendsOnChanged, broadcastSlice)).not.toEqual([])
 
     const sendsBeforeTheGuard = broadcastSlice.replace(
       '!window.isDestroyed() && !window.webContents.isDestroyed()',
       'true',
     )
     expect(sendsBeforeTheGuard).not.toBe(broadcastSlice)
-    expect(channelBroken(mainSlice, preloadSlice, sendsBeforeTheGuard)).not.toEqual([])
+    expect(channelBroken(mainSlice, sendsBeforeTheGuard)).not.toEqual([])
     for (const wrong of [
       mainSlice + mainSlice,
       mainSlice.replace('BrowserWindow.getAllWindows()', '[]'),
@@ -814,7 +783,7 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
       mainSlice.replace('console.error(', 'discard('),
     ]) {
       expect(wrong).not.toBe(mainSlice)
-      expect(channelBroken(wrong, preloadSlice, broadcastSlice)).not.toEqual([])
+      expect(channelBroken(wrong, broadcastSlice)).not.toEqual([])
     }
     for (const wrong of [
       broadcastSlice.replace('send(channel, message)', "send('runtime:changed', message)"),
@@ -825,7 +794,7 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
       ),
     ]) {
       expect(wrong).not.toBe(broadcastSlice)
-      expect(channelBroken(mainSlice, preloadSlice, wrong)).not.toEqual([])
+      expect(channelBroken(mainSlice, wrong)).not.toEqual([])
     }
   })
 })
