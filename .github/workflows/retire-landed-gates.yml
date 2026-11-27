@@ -23,6 +23,7 @@ jobs:
         run: git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Retire newly landed heads
         env:
+          GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: node scripts/retire-landed-gates.mjs "$BEFORE" "$AFTER"
