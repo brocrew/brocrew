@@ -10,9 +10,10 @@ import {
   type WorkflowRunCard,
 } from '../src/renderer/src/lib/transcript'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
-import { attentionTraces, tracesOutsideDrawer } from '../src/renderer/src/lib/drawer'
+import { attentionTraces } from '../src/renderer/src/lib/drawer'
 import { workflowAgentFacets, workflowRunFacets } from '../src/renderer/src/lib/agent-state'
 import type { WorkflowAgent } from '../src/shared/runtime-ipc'
+import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * 108 · The workflow tree: what the fold does with twelve frames, and what the drawer does not do

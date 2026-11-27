@@ -10,7 +10,6 @@ import {
   TOOL_OUTCOMES_DONE,
   TOOL_OUTCOMES_IN_FLIGHT,
   TOOL_OUTCOME_WORD,
-  SAME_WORD,
   didNotPlainlySucceed,
   toolOutcome,
   type ToolOutcome,
@@ -27,6 +26,22 @@ import {
   type ToolItem,
   type TranscriptItem,
 } from '../src/renderer/src/lib/transcript'
+
+/**
+ * ⛔ **The one pair that deliberately shares a word, declared rather than discovered** (587).
+ *
+ * ⚠️ **`error` is the provider saying the CALL failed; `failed` is detached work reporting that IT
+ * failed.** They are two facts — and the card has painted them the same colour since `248`
+ * (`.status-dot.error, .status-dot.failed`, one rule, written as a selector list precisely so the
+ * two cannot drift apart). ⚑ **A person reading a collapsed line wants *how many went wrong*, not
+ * which side of a detachment they were on**, so the line collapses them too, exactly as
+ * {@link TOOL_OUTCOMES}' `unfinished` collapses its own two producers.
+ *
+ * 🔴 **It is here so that the NEXT collision is a failure rather than a coincidence.** A table of
+ * nine words is one careless edit away from two states reading as one, and on this line that is a
+ * count a person cannot check.
+ */
+const SAME_WORD: readonly (readonly ToolOutcome[])[] = [['error', 'failed']]
 
 /**
  * 🔴 **587 · the plumbing is quieter than the agent** — `EXT-013` §3.
