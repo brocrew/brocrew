@@ -43,7 +43,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FOLD = join(here, '../src/main/runtime/digest.ts')
-const REGISTER = join(here, '../src/shared/question-contracts.ts')
+const REGISTER = join(here, '../src/shared/ledger-walk.ts')
 
 const TO = 1_800_000_000_000
 const FROM = TO - 12 * 3_600_000
