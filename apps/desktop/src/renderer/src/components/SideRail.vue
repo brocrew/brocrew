@@ -649,9 +649,10 @@ const platform = platformHere()
       <div class="rail-section rail-conversations" data-wired="true" data-cy="rail-conversations">
         <p
           v-if="!looked && !listError"
-          class="rail-empty"
+          class="rail-empty rail-loading"
           role="status"
           data-cy="conversations-loading"
+          :title="props.collapsed ? 'Loading conversations…' : undefined"
         >
           Loading conversations…
         </p>

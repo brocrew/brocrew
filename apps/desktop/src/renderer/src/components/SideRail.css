@@ -613,9 +613,21 @@
 .rail[data-collapsed='true'] .rail-other-heading,
 .rail[data-collapsed='true'] .count:not(.badge),
 .rail[data-collapsed='true'] .rail-unread,
-.rail[data-collapsed='true'] .rail-empty,
+.rail[data-collapsed='true'] .rail-empty:not(.rail-loading),
 .rail[data-collapsed='true'] .rail-footer .who {
   display: none;
+}
+
+/* Folded, the loading line keeps its place until the whole list is in, as an ellipsis. */
+.rail[data-collapsed='true'] .rail-loading {
+  padding: 0;
+  font-size: 0;
+  text-align: center;
+}
+
+.rail[data-collapsed='true'] .rail-loading::after {
+  content: '…';
+  font-size: var(--type-body);
 }
 
 .rail[data-collapsed='true'] .rail-primary-action,

@@ -344,27 +344,38 @@ it('opens a recent conversation before its state arrives and then shows the full
   expect(m.all('open-session-temporary')).toHaveLength(0)
 })
 
-it("shows BroBot's own conversations from the first page and says the rest is still loading", async () => {
-  const helpers = Array.from({ length: 15 }, (_, i) => row(`helper-${i}`, 'reviewer', i / 100))
-  const brobot = row('brobot-root', 'brobot', 5)
-  let finishFull!: () => void
-  const full = new Promise<void>((resolve) => {
-    finishFull = resolve
-  })
-  const m = await rail([...helpers, brobot], {}, 266, {
-    rows: [...helpers, brobot].map((row) => ({ ...row, identity: null })),
-    until: full,
-  })
-  const brobots = () =>
-    [...m.q('rail-section-brobot').querySelectorAll<HTMLElement>('[data-session-id]')].map(
-      (element) => element.dataset.sessionId,
-    )
-  expect(brobots()).toEqual(['brobot-root'])
-  expect(m.all('conversations-loading')).toHaveLength(1)
-  finishFull()
-  await expect.poll(() => m.all('conversations-loading').length).toBe(0)
-  expect(brobots()).toEqual(['brobot-root'])
-})
+it.each([
+  ['open', false, 266],
+  ['folded', true, 64],
+])(
+  "shows BroBot's own conversations from the first page and, %s, shows the rest is still loading",
+  async (_, collapsed, width) => {
+    const helpers = Array.from({ length: 15 }, (_, i) => row(`helper-${i}`, 'reviewer', i / 100))
+    const brobot = row('brobot-root', 'brobot', 5)
+    let finishFull!: () => void
+    const full = new Promise<void>((resolve) => {
+      finishFull = resolve
+    })
+    const m = await rail([...helpers, brobot], { collapsed }, width, {
+      rows: [...helpers, brobot].map((row) => ({ ...row, identity: null })),
+      until: full,
+    })
+    const brobots = () =>
+      [...m.q('rail-section-brobot').querySelectorAll<HTMLElement>('[data-session-id]')].map(
+        (element) => element.dataset.sessionId,
+      )
+    expect(brobots()).toEqual(['brobot-root'])
+    const loading = m.all('conversations-loading')
+    expect(loading).toHaveLength(1)
+    // A folded rail has no room for the words, but the line still shows until the list is whole.
+    expect(loading[0]!.checkVisibility()).toBe(true)
+    expect(loading[0]!.getBoundingClientRect().height).toBeGreaterThan(0)
+    expect(loading[0]!.title).toBe(collapsed ? 'Loading conversations…' : '')
+    finishFull()
+    await expect.poll(() => m.all('conversations-loading').length).toBe(0)
+    expect(brobots()).toEqual(['brobot-root'])
+  },
+)
 
 it('puts Needs you first, then one Recent list across the existing profiles', async () => {
   const m = await rail(all, {
