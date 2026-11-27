@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFailed, vi } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createChromeBrowser } from '../src/index.js'
 import { silentLogger } from '../src/logger.js'
@@ -550,11 +550,32 @@ function realSharedFixture() {
 it.each(['off-on', 'permission'] as const)(
   'rereads a real shared registry after external %s while queued',
   async (change) => {
+    const startedAt = performance.now()
+    const timings: { stage: string; elapsedMs: number }[] = []
+    const mark = (stage: string) => {
+      timings.push({ stage, elapsedMs: Math.round(performance.now() - startedAt) })
+    }
+    if (change === 'off-on') {
+      onTestFailed(() => {
+        console.error(
+          'Chrome queued registry change',
+          JSON.stringify({
+            lastStage: timings.at(-1)?.stage,
+            elapsedMs: Math.round(performance.now() - startedAt),
+            timings,
+          }),
+        )
+      })
+    }
+    mark('fixture start')
     const f = realSharedFixture()
+    mark('fixture ready')
     const blocker = deferred()
     const blocking = f.deps.serializer.runExclusive(f.tab.id, () => blocker.promise)
+    mark('admission start')
     const call = f.call('fill', { tabId: f.tab.id, ref: 'e1', text: 'fictional', submit: true })
     // The queued operation is admitted; an independent process changes only the fictional registry.
+    mark('writer start')
     const child = spawnSync(
       process.execPath,
       [
@@ -584,14 +605,22 @@ it.each(['off-on', 'permission'] as const)(
       ],
       { encoding: 'utf8', windowsHide: true },
     )
+    mark('writer returned')
     expect(child.status, child.stderr).toBe(0)
+    mark('queue release')
     blocker.resolve()
     await blocking
+    mark('blocker settled')
     await until(() => vi.mocked(f.deps.browser.usePage).mock.calls.length > 0)
+    mark('page use entered')
     await f.filling.promise
+    mark('fill entered')
     f.filled.resolve()
+    mark('fill released')
     await expect(call).resolves.toBeDefined()
+    mark('tool settled')
     expect(f.press).toHaveBeenCalledOnce()
+    mark('assertions complete')
   },
 )
 it('launches against the real facade without treating lease or helper bookkeeping as revocation', async () => {

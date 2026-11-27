@@ -1,8 +1,65 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { execFile, type ExecFileException } from 'node:child_process'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { bootWitness, laterBoot, readBootWitness } from '../resources/plugin-host/boot-witness.mjs'
 
+type NativeResult = {
+  elapsedMs: number
+  code: string | number | null
+  signal: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+}
+
+let nativeChildren: { startedAt: number; result?: NativeResult }[] | undefined
+
+vi.mock(import('node:child_process'), async (importOriginal) => {
+  const original = await importOriginal()
+  const { promisify } = await import('node:util')
+  const run = promisify(original.execFile)
+  const observe = (...args: unknown[]) => {
+    const children = nativeChildren
+    if (!children) return Reflect.apply(run, undefined, args)
+
+    const child: (typeof children)[number] = { startedAt: performance.now() }
+    children.push(child)
+    const pending = Reflect.apply(run, undefined, args) as ReturnType<typeof run>
+    void pending.then(
+      ({ stdout, stderr }) => {
+        child.result = {
+          elapsedMs: Math.round(performance.now() - child.startedAt),
+          code: 0,
+          signal: null,
+          stdout: stdout.toString(),
+          stderr: stderr.toString(),
+        }
+      },
+      (error: ExecFileException & { stdout?: string; stderr?: string }) => {
+        child.result = {
+          elapsedMs: Math.round(performance.now() - child.startedAt),
+          code: error.code ?? null,
+          signal: error.signal ?? null,
+          stdout: error.stdout ?? '',
+          stderr: error.stderr ?? '',
+        }
+      },
+    )
+    return pending
+  }
+  return {
+    ...original,
+    // Observe the original promise without replacing the native reader or its options.
+    execFile: Object.defineProperty(original.execFile.bind(undefined), promisify.custom, {
+      value: observe,
+    }),
+  }
+})
+
 describe('native boot witnesses', () => {
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    nativeChildren = undefined
+    vi.unstubAllEnvs()
+  })
   it('reads the macOS boot-session property with the system executable', async () => {
     const read = vi.fn(async () => 'ABCDEFAB-1234-1234-1234-ABCDEFABCDEF\n')
     expect(await readBootWitness({ platform: 'darwin', read })).toEqual({
@@ -51,6 +108,17 @@ describe('native boot witnesses', () => {
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     'obtains two well-formed native same-boot observations',
     async () => {
+      if (process.platform === 'win32') {
+        const children: NonNullable<typeof nativeChildren> = []
+        nativeChildren = children
+        onTestFailed(() => {
+          const observations = children.map(
+            ({ startedAt, result }) =>
+              result ?? { elapsedMs: Math.round(performance.now() - startedAt), pending: true },
+          )
+          console.error('Windows boot witness children', JSON.stringify(observations))
+        })
+      }
       const a = await readBootWitness(),
         b = await readBootWitness()
       expect(a).not.toBeNull()
@@ -92,5 +160,3 @@ describe('native boot witnesses', () => {
     },
   )
 })
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
