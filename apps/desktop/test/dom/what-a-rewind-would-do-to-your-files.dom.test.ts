@@ -5,7 +5,7 @@ import { nextTick } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { CHANGES_OFF_THE_SCALE, CHANGES_TEXT } from '../lib/drawer-tab-roles'
 import { DRAWER_W_MAX, DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
-import { ROLE_ORDER, ROLE_SIZE, type TextRole } from '../../src/renderer/src/lib/text-roles'
+import { ROLE_SIZE, type TextRole } from '../../src/renderer/src/lib/text-roles'
 import {
   applyEvent,
   createTranscript,
@@ -16,6 +16,7 @@ import type { ProviderCapabilityMap } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE, CLAUDE_REWIND_REASON } from '../provider-capability-fixture'
 import { drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
 import { drawnReady, describeClip, lineCount, notDrawn, titleRecovers } from './drawn'
+import { ROLE_ORDER } from '../lib/text-role-order'
 
 /**
  * 🔴 **541 · what a rewind would do to your files, at the width the drawer opens at.**

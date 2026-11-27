@@ -119,16 +119,6 @@ export const ROLE_PROPERTIES: Readonly<Record<string, string>> = {
   '--role-field': `var(${ROLE_SIZE.field})`,
 }
 
-/**
- * ⛔ **Loudest first.** The tests assert this order STRICTLY, resolved from the cascade — so a
- * later edit that makes a timestamp bigger than the name of the thing it is timing reddens.
- *
- * ⚠️ **It is not the same claim as the five tokens above** and both are needed: the tokens could
- * all be correct names and still be assigned to the wrong things, and the order could hold while
- * every size drifted.
- */
-export const ROLE_ORDER: readonly TextRole[] = ['prose', 'label', 'value', 'meta', 'field']
-
 /** One kind of text on a surface, the selector that finds every instance of it, and its role. */
 export interface SurfaceText {
   /** A CSS selector, relative to the surface's root, matching every element of this kind. */

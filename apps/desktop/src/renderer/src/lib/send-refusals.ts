@@ -396,19 +396,6 @@ export const SEND_VERBS: readonly WireVerb[] = [
 /** All six, for the declarations they share. */
 export const ALL_VERBS: readonly WireVerb[] = [...SEND_VERBS, 'endPlanMode', 'sendToChild']
 
-/**
- * ⛔ **What each verb needs BESIDE the field a row is probing.**
- *
- * ⚠️ **Without this the probes would go vacuous for `sendToChild`, quietly.** The two shared
- * `sessionId` rows drive their probe through every verb in {@link ALL_VERBS}; `sendToChild` also
- * requires an `agentId`, so those probes would be refused for the MISSING ID rather than for the
- * empty session id — a red-for-the-wrong-reason that reads exactly like a pass. An assertion that
- * cannot fail for the reason it names is an assertion about nothing.
- */
-export const VERB_REQUIRES: Partial<Record<WireVerb, Record<string, unknown>>> = {
-  sendToChild: { agentId: 'agent_1' },
-}
-
 export interface WireRefusal {
   /** The field the rule is on, as the schema spells it. */
   readonly field: string

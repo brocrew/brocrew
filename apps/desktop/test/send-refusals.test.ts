@@ -6,9 +6,22 @@ import {
   SEND_REFUSALS,
   SEND_VERBS,
   SIGN_IN_SUPERSEDED_BLOCK,
-  VERB_REQUIRES,
   WIRE_REFUSALS,
+  type WireVerb,
 } from '../src/renderer/src/lib/send-refusals'
+
+/**
+ * ⛔ **What each verb needs BESIDE the field a row is probing.**
+ *
+ * ⚠️ **Without this the probes would go vacuous for `sendToChild`, quietly.** The two shared
+ * `sessionId` rows drive their probe through every verb in {@link ALL_VERBS}; `sendToChild` also
+ * requires an `agentId`, so those probes would be refused for the MISSING ID rather than for the
+ * empty session id — a red-for-the-wrong-reason that reads exactly like a pass. An assertion that
+ * cannot fail for the reason it names is an assertion about nothing.
+ */
+const VERB_REQUIRES: Partial<Record<WireVerb, Record<string, unknown>>> = {
+  sendToChild: { agentId: 'agent_1' },
+}
 
 describe('the knowable verdicts are true of the code today', () => {
   const row = (id: string) => SEND_REFUSALS.find((each) => each.id === id)!

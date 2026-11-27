@@ -6,7 +6,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { DROPPED_OFF_THE_SCALE, DROPPED_TEXT } from '../lib/drawer-tab-roles'
 import { DRAWER_TABS, DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
-import { ROLE_ORDER, ROLE_SIZE, type TextRole } from '../../src/renderer/src/lib/text-roles'
+import { ROLE_SIZE, type TextRole } from '../../src/renderer/src/lib/text-roles'
 import type { ContextReading, CreatedSession } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
@@ -20,6 +20,7 @@ import {
   visible,
   type Mounted,
 } from './harness'
+import { ROLE_ORDER } from '../lib/text-role-order'
 
 /**
  * 🔴 **529 · things you press, things you read, and a word that means the wrong thing.**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { capabilitiesFor } from '@brobot2/runtime'
 import { COMPACT_LINE, compactionOffer } from '../src/renderer/src/lib/compaction-offer'
-import { ROLE_ORDER, ROLE_PROPERTIES, ROLE_SIZE } from '../src/renderer/src/lib/text-roles'
+import { ROLE_PROPERTIES, ROLE_SIZE } from '../src/renderer/src/lib/text-roles'
 import {
   CHANGES_OFF_THE_SCALE,
   CHANGES_TEXT,
@@ -17,6 +17,7 @@ import {
   CLAUDE_REWIND_REASON,
   CODEX_COMPACTION_NOTE,
 } from './provider-capability-fixture'
+import { ROLE_ORDER } from './lib/text-role-order'
 
 /** One of `standing-grants.ts`' sentences, asserted to BE one. */
 function sentence(name: keyof typeof grants): string {

@@ -6,11 +6,10 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import {
   ROLE_SIZE,
-  SUBJECTS,
   SUBJECT_WORDS,
   WHOSE_FACT,
-  factOf,
   type Subject,
+  type FactEntry,
 } from '../../src/renderer/src/lib/what-survives-the-conversation'
 import {
   applyEvent,
@@ -31,6 +30,23 @@ import {
   unmountAll,
   visible,
 } from './harness'
+
+/** Every subject, so a walk can be exhaustive rather than a list somebody typed. */
+const SUBJECTS: readonly Subject[] = ['conversation', 'agent'] as const
+
+/**
+ * Whether an element's `data-cy` is this entry — exact, or the family the prefix names.
+ *
+ * ⛔ **A trailing `-` is what makes an entry a FAMILY**, and it is read off the string rather than
+ * declared beside it: `a-hook-family-must-be-built-from-a-template-literal` is the neighbouring
+ * rule, and a second field saying *this one is a prefix* is a second place to get it wrong.
+ */
+function factOf(cy: string): FactEntry | null {
+  for (const entry of WHOSE_FACT) {
+    if (entry.cy.endsWith('-') ? cy.startsWith(entry.cy) : cy === entry.cy) return entry
+  }
+  return null
+}
 
 /**
  * 🔴 **527 · close the conversation and see what is left.**

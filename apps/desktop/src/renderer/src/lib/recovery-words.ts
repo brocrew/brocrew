@@ -1,5 +1,5 @@
 import { localFields } from '../../../shared/local-time'
-import type { StartFailure, StartupVerdict } from '../../../shared/recovery'
+import type { StartupVerdict } from '../../../shared/recovery'
 
 export type RecoveryAction =
   | { readonly kind: 'restore'; readonly label: string; readonly checkpointId: string }
@@ -267,18 +267,6 @@ export function recoveryWords(verdict: StartupVerdict, now?: number): RecoveryWo
       return workingWords(verdict)
   }
 }
-
-/** Every reason a start can fail, for tests that walk them all. */
-export const START_FAILURES: readonly StartFailure[] = [
-  'not-the-only-app-on-this-folder',
-  'database-unreadable',
-  'checkpoint-failed',
-  'migration-failed',
-  'replaced-outside',
-  'recovery-unreadable',
-  'restore-failed',
-  'start-failed',
-]
 
 /** What the window says when it is opened anywhere but inside BroBot. */
 export const NO_BRIDGE_WORDS = 'Open recovery in BroCrew.'
