@@ -7,10 +7,12 @@ import {
   COLLAPSE_THE_MENU,
   EXPAND_THE_MENU,
   RAIL_NARROW_BELOW,
-  RAIL_W_COLLAPSED,
 } from '../../src/renderer/src/lib/rail-fold'
 import { drawnInFull, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+
+/** The collapsed menu's width, mirrored from `tokens.css` (`--rail-w-collapsed`). */
+const RAIL_W_COLLAPSED = 64
 
 /**
  * The left menu collapses to its icons: each destination keeps its icon and its name, and each
