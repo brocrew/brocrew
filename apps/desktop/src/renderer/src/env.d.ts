@@ -111,21 +111,6 @@ declare global {
       onClosing: (listener: () => void) => () => void
       runtime: RuntimeBridge
       /**
-       * 🔴 **W4.109 · B1 — updates** (`main/updates.ts` decides): every call answers the new
-       * snapshot, and `onChanged` is told every move.
-       */
-      updates: {
-        read: () => Promise<UpdatesSnapshot>
-        checkNow: () => Promise<UpdatesSnapshot>
-        set: (change: UpdatesSettingsChange) => Promise<UpdatesSnapshot>
-        download: () => Promise<UpdatesSnapshot>
-        restartPlan: () => Promise<readonly UpdateRestartWorkspace[]>
-        restartNow: () => Promise<UpdatesSnapshot>
-        restartWhenQuiet: () => Promise<UpdatesSnapshot>
-        cancelRestart: () => Promise<UpdatesSnapshot>
-        onChanged: (listener: (snapshot: UpdatesSnapshot) => void) => () => void
-      }
-      /**
        * 🔴 **W4.131 · A2 — workspaces** (`main/workspaces.ts` decides). ⛔ None of this chooses where
        * this window runs.
        */
