@@ -179,7 +179,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
       aria-labelledby="settings-tab-providers"
     >
       <ProvidersScreen
-        embedded
         :setup-provider="props.setupProvider"
         :capabilities="props.capabilities"
         :warnings="props.warnings"
@@ -198,7 +197,6 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
       aria-labelledby="settings-tab-tools"
     >
       <ToolsRegister
-        embedded
         :store="props.store"
         :capabilities="props.capabilities"
         :now="props.toolsNow"

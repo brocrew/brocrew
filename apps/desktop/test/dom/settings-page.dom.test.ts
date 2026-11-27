@@ -124,6 +124,7 @@ async function settings(
 it('opens Providers by default and moves the existing Settings content between tabs', async () => {
   const { m, tab } = await settings()
   expect(m.q('settings-screen').querySelector('h1')?.textContent).toBe('Settings')
+  expect(m.q('settings-screen').querySelectorAll('h1')).toHaveLength(1)
   const providers = visibleProviderDescriptors(false)
   expect(m.all('provider-row').map((row) => row.dataset['provider'])).toEqual(
     providers.map((provider) => provider.id),
@@ -144,6 +145,7 @@ it('opens Providers by default and moves the existing Settings content between t
   await nextTick()
   expect(tab.value).toBe('tools')
   expect(m.all('tools-register')).toHaveLength(1)
+  expect(m.q('settings-screen').querySelectorAll('h1')).toHaveLength(1)
   expect(m.all('provider-row')).toHaveLength(0)
   expect(m.all('provider-card')).toHaveLength(0)
   expect(m.all('provider-drawer')).toHaveLength(0)

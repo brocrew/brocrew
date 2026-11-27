@@ -69,9 +69,8 @@ const props = withDefaults(
      * argued in {@link registeredWords}.
      */
     now?: number
-    embedded?: boolean
   }>(),
-  { store: undefined, capabilities: null, now: () => Date.now(), embedded: false },
+  { store: undefined, capabilities: null, now: () => Date.now() },
 )
 
 const emit = defineEmits<{
@@ -116,7 +115,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
     <div class="page bb-register-page">
       <header class="page-head">
         <div class="head-copy">
-          <h1 v-if="!embedded" class="bb-page-title">Tools</h1>
           <p data-cy="tools-register-is">{{ EXTERNAL_MCP_REGISTER_IS }}</p>
         </div>
         <span class="head-spacer"></span>
@@ -255,11 +253,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
   align-items: flex-start;
   max-width: none;
   gap: var(--space-6);
-}
-
-.head-copy h1 {
-  margin: 0;
-  color: var(--text);
 }
 
 .head-copy p {

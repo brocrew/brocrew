@@ -71,10 +71,9 @@ const props = withDefaults(
     warnings: ProviderLimitsView | null
     clock: number
     lists?: ModelLists
-    embedded?: boolean
     setupProvider?: Provider | null
   }>(),
-  { lists: undefined, embedded: false },
+  { lists: undefined },
 )
 
 const emit = defineEmits<{
@@ -416,10 +415,6 @@ const runningOf = (provider: Provider) => {
   >
     <div class="page bb-register-page">
       <header class="page-head">
-        <span v-if="!embedded" class="page-icon" aria-hidden="true"
-          ><svg class="icon"><use href="#i-sliders" /></svg
-        ></span>
-        <h1 v-if="!embedded">Providers</h1>
         <p>Connect an AI service to start.</p>
         <!-- ⚑ A3 · a fact of every workspace (A2): saved API keys live in its own database. Sign-ins
              are expected to be per workspace too, but not yet confirmed, so not said. -->
@@ -576,29 +571,6 @@ const runningOf = (provider: Provider) => {
   flex: none;
   padding-left: calc(var(--space-28) + var(--space-12));
   min-height: var(--space-28);
-}
-.page-icon {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: var(--space-28);
-  height: var(--space-28);
-  left: 0;
-  top: 0;
-  border: var(--border-width) solid var(--accent-border-weak);
-  border-radius: var(--radius-card);
-  background: var(--accent-fill);
-  color: var(--accent);
-}
-.page-icon .icon {
-  width: var(--icon-display);
-  height: var(--icon-display);
-}
-.page-head h1 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--type-display);
-  font-weight: var(--fw-bold);
 }
 .page-head p {
   margin: 0;
