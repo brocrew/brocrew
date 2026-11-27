@@ -19,9 +19,6 @@ import {
   type StoragePartId,
 } from '../../shared/storage'
 
-/** The data folder's folder of per-piece output folders, made by earlier versions of the app. */
-export const WORKER_OUTPUT_DIRNAME = 'worker-output'
-
 export interface StorageRoots {
   readonly data: string
   readonly workspace: string
