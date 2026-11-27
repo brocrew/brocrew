@@ -548,13 +548,6 @@ describe('D-032 · why a file is not drawn, in plain words, with Show in Finder 
       without: "This file's name says it's a PDF, but its contents aren't one, so it isn't drawn.",
     },
     {
-      reason: 'changed',
-      result: IMAGE,
-      drawing: { ok: false, reason: 'changed' },
-      withFinder: `This file has changed since it was kept. Show it in ${FILE_MANAGER} to see what is there now.`,
-      without: 'This file has changed since it was kept.',
-    },
-    {
       reason: 'unreadable',
       result: IMAGE,
       drawing: { ok: false, reason: 'unreadable' },
@@ -663,7 +656,7 @@ describe('D-032 · what Show in Finder says', () => {
     expect(asked).toEqual(['res_png', 'res_png', 'res_png', 'res_png'])
   })
 
-  it('⛔ a read that names no kept file offers no Finder — ⚑ one whose bytes changed does, by the pressed id', async () => {
+  it('⛔ a read that names no kept file offers no Finder — ⚑ one that could not be read does, by the pressed id', async () => {
     const asked: string[] = []
     const reveal: ResourceRevealer = async (id) => {
       asked.push(id)
@@ -682,7 +675,7 @@ describe('D-032 · what Show in Finder says', () => {
 
     const changed = viewer({
       resourceId: 'res_moved',
-      result: { ok: false, reason: 'changed' },
+      result: { ok: false, reason: 'unreadable' },
       reveal,
     })
     changed.q('canonical-document-finder').click()

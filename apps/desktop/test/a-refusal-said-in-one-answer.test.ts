@@ -671,13 +671,6 @@ describe('nothing said twice, and nothing the caller sent said back', () => {
       answered(refuseQuestion('no-question-by-that-name', { question: 'req_asked' })),
       answered(refuseResource('no-such-resource', { resource: 'res_typed' })),
       answered(
-        refuseResource('resource-bytes-changed', {
-          resource: 'res_typed',
-          kept: 'abc123',
-          found: 'def456',
-        }),
-      ),
-      answered(
         refuseTool('agent-could-not-start-just-now', { profile: 'helper', because: 'EMFILE' }),
       ),
     ]

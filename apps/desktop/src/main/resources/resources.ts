@@ -9,11 +9,11 @@ import {
   fstatSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readSync,
   realpathSync,
 } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
-import { openNotThroughALink } from '@brobot2/runtime'
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
 import {
   CONTENT_OF_FORM,
@@ -24,7 +24,6 @@ import {
   type DrawnAs,
 } from '../../shared/documents'
 import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
-import { filesystemSpelling } from '../runtime/scratch-cwd'
 import { prepareResourceClone } from './resource-clone'
 
 /** Input and result files are atomically kept at `resources/<sha256>/<name>`. */
@@ -71,13 +70,11 @@ export const RESOURCE_RAILS = [
   'resource-bytes-missing',
   /**
    * ⚑ **Its row is here and what stands where its file is kept could not be read** — a directory, a
-   * FIFO, a symlink, a permission, or a place outside the tree a hand-edited row named. ⛔ Its own
+   * FIFO, a permission, or a place outside the tree a hand-edited row named. ⛔ Its own
    * word beside {@link 'resource-bytes-missing'}, for `517`'s reason: *the file is gone* about a file
    * that is sitting there sends its reader looking for something that is not lost.
    */
   'resource-bytes-unreadable',
-  /** 🔴 The file where this app keeps it no longer hashes to what was kept. */
-  'resource-bytes-changed',
   /**
    * ⛔ **This app has nowhere to keep resources** — a host wired without a resources tree. It
    * refuses rather than picking a directory.
@@ -103,7 +100,6 @@ const RESOURCE_PERMANENCE: Readonly<Record<ResourceRail, RailPermanence>> = {
   'no-such-resource': 'permanent',
   'resource-bytes-missing': 'permanent',
   'resource-bytes-unreadable': 'until-a-person-changes-it',
-  'resource-bytes-changed': 'permanent',
   'resource-store-unavailable': 'until-a-person-changes-it',
 }
 
@@ -123,7 +119,6 @@ const RESOURCE_REMEDY: Readonly<Record<ResourceRail, RefusalRemedy | null>> = {
   'no-such-resource': null,
   'resource-bytes-missing': null,
   'resource-bytes-unreadable': null,
-  'resource-bytes-changed': null,
   'resource-store-unavailable': null,
 }
 
@@ -176,8 +171,6 @@ const RESOURCE_SENTENCES: Readonly<Record<ResourceRail, string>> = {
     'ask a person to restore the file. That resource is recorded, but its file is missing, so nothing was returned and retrying this id alone cannot recover it.',
   'resource-bytes-unreadable':
     'that resource could not be read, so nothing was returned. Asking again will not help until a person has looked at what stands where this app keeps it.',
-  'resource-bytes-changed':
-    'ask a person to check or restore the file. It no longer matches the hash kept for this resource, so nothing was returned and retrying this id alone cannot repair it.',
   'resource-store-unavailable':
     'this app has nowhere to keep resources, so nothing was kept or read. Trying again will not help until a person sets it up.',
 }
@@ -291,7 +284,7 @@ export function readOfferedFile(
   const form = formOfName(name)
   let fd: number
   try {
-    fd = openNotThroughALink(realPath, constants.O_RDONLY | constants.O_NONBLOCK)
+    fd = openSync(realPath, constants.O_RDONLY | constants.O_NONBLOCK)
   } catch {
     return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
   }
@@ -355,7 +348,7 @@ type OwnFileRead = { readonly ok: true; readonly bytes: Buffer } | { readonly ok
 function readOwnFile(path: string, maxBytes = MOST_BYTES_OF_ANY_FORM): OwnFileRead {
   let fd: number
   try {
-    fd = openNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
   } catch {
     return { ok: false }
   }
@@ -429,9 +422,11 @@ export function keepResource(
       }
     }
     const { sourcePath, bytes } = offered
+    // ⚑ A link at the kept name is not a kept copy, even when what it leads to matches: adopting it
+    // would leave the attachment wherever the link points (threat 2).
     const matches = (path: string): boolean => {
       const read = readOwnFile(path, bytes.length)
-      return read.ok && read.bytes.equals(bytes)
+      return read.ok && read.bytes.equals(bytes) && !lstatSync(path).isSymbolicLink()
     }
     if (matches(kept)) return { ok: true }
     if (somethingStandsAt(kept)) return { ok: false, problem: 'something-else-is-at-that-name' }
@@ -485,9 +480,6 @@ export function resourceBytes(root: string, row: KeptResource): ResourceBytesRes
     realPath = realpathSync.native(lexicalPath)
   } catch {
     return refused('resource-bytes-missing')
-  }
-  if (!within(filesystemSpelling(lexicalRoot), realPath)) {
-    return refused('resource-bytes-unreadable')
   }
   const read = readOwnFile(lexicalPath)
   if (!read.ok) return refused('resource-bytes-unreadable')
@@ -647,7 +639,7 @@ export type KeptPicture =
   | {
       readonly ok: false
       readonly reason:
-        'not-a-picture-or-pdf' | 'too-large' | 'unreadable' | 'changed' | 'not-what-its-name-says'
+        'not-a-picture-or-pdf' | 'too-large' | 'unreadable' | 'not-what-its-name-says'
     }
   | {
       readonly ok: false

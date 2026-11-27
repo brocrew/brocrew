@@ -89,7 +89,7 @@ export type ResourceReading =
       /** The size of the bytes this reading read. */
       bytes: number
     }
-  | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' | 'changed' }
+  | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' }
 
 /**
  * 🔴 **D-032 · a kept picture or PDF, read for the PERSON who opened it** — its bytes, checked
@@ -160,7 +160,6 @@ export type ResourceDrawing =
         | 'no-such-resource'
         | 'no-store'
         | 'unreadable'
-        | 'changed'
         | 'not-a-picture-or-pdf'
         | 'not-what-its-name-says'
     }

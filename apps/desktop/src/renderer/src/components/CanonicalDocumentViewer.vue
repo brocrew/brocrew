@@ -103,7 +103,6 @@ const REFUSAL: Record<string, string> = {
   'no-such-resource': 'This app is not keeping a file with that id.',
   'no-store': 'No saved-file store available.',
   unreadable: "Couldn't read this file.",
-  changed: 'This file has changed since it was kept.',
 }
 
 /** Truthful fallback when this window received no supported preview. */
@@ -134,8 +133,6 @@ const notDrawnSays = computed((): string | null => {
       return `This file's name says it's ${kind}, but its contents aren't one, so it isn't drawn.`
     case 'not-a-picture-or-pdf':
       return "This file isn't an image or a PDF, so it isn't drawn."
-    case 'changed':
-      return `${REFUSAL.changed}${finder ? ` Show it in ${fileManager} to see what is there now.` : ''}`
     default:
       return REFUSAL[drawing.reason] ?? 'That file could not be opened.'
   }
@@ -177,7 +174,7 @@ const finderOffered = computed(
   () =>
     props.reveal !== undefined &&
     shownId.value !== undefined &&
-    (props.result.ok || props.result.reason === 'changed' || props.result.reason === 'unreadable'),
+    (props.result.ok || props.result.reason === 'unreadable'),
 )
 
 /** What the last Show in Finder said, when it has something to say. */

@@ -19,9 +19,10 @@ import { readTextPack, TEXT_PACK_VARIABLE } from '../src/main/skills/text-pack'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 
 /**
- * A file this app reads where a link must not lead it — a picture it draws, a kept resource, a
- * text pack's file — is never read through a link left at its name. Windows has no `O_NOFOLLOW`, and there an open follows such a link. Off Windows, this file's
- * `node:fs` behaves so; on Windows the system does. Scratch folders only.
+ * A file this app reads where a link must not lead it — a picture it draws, a text pack's file — is
+ * never read through a link left at its name. A kept resource is the person's own file, so a link
+ * they left there is followed. Windows has no `O_NOFOLLOW`, and there an open follows such a link.
+ * Off Windows, this file's `node:fs` behaves so; on Windows the system does. Scratch folders only.
  */
 
 const creates = vi.hoisted((): WindowsCreates => ({ windows: true, swap: null, swapped: false }))
@@ -74,7 +75,7 @@ describe('a kept resource', () => {
     return { resource: `res_${randomUUID()}`, name, sha256: sha(text), path: join(folder, name) }
   }
 
-  it('🔴 a link at its name, to another file inside the tree, is not read', () => {
+  it('a link a person left at its name is followed, and what it leads to is read', () => {
     const row = kept('report.md', '# A fictional report\n')
     const neighbour = join(root, 'resources', 'neighbour.md')
     writeFileSync(neighbour, '# Another file inside the tree\n')
@@ -83,7 +84,7 @@ describe('a kept resource', () => {
 
     const read = resourceBytes(join(root, 'resources'), row)
 
-    expect(!read.ok && read.refusal.rail).toBe('resource-bytes-unreadable')
+    expect(read.ok && Buffer.from(read.bytes).toString()).toBe('# Another file inside the tree\n')
   })
 
   it('the file at its name is read', () => {

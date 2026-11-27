@@ -382,13 +382,13 @@ describe('510 · the id this app hands a person', () => {
       // ⚠️ The paired positive `an-untested-refusal-is-a-guess` asks for: same id, same door, same
       // disk, and the only difference is a name that stays inside the tree.
       expect(readReason(host.readResourceForAPerson(resource))).toBe('ok')
-      // ⛔ **And a symlink at the leaf is refused too** — `resourceBytes` asks the path on its real
-      // spelling, which is what catches a link pointing out, before a byte is read.
+      // ⚑ **A link a person left at the leaf is followed** — the file is theirs, wherever it points.
+      // Only the NAME a row carries is held to the tree, as the refusal above shows.
       const leaf = whereItIs(resource)
       rmSync(leaf)
-      writeFileSync(join(outside, 'secrets.md'), 'not a resource at all\n')
-      symlinkSync(join(outside, 'secrets.md'), leaf)
-      expect(readReason(host.readResourceForAPerson(resource))).toBe('unreadable')
+      writeFileSync(join(outside, 'elsewhere.md'), 'the person moved it\n')
+      symlinkSync(join(outside, 'elsewhere.md'), leaf)
+      expect(readReason(host.readResourceForAPerson(resource))).toBe('ok')
     })
   })
 

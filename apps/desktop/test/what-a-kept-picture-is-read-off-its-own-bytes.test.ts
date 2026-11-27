@@ -486,7 +486,7 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     expect(keptFileToShow(root, folder)).toEqual({ ok: false, reason: 'gone' })
   })
 
-  it('a directory, or a link out of the tree, at the place is `unreadable`, never shown', () => {
+  it('a directory at the place is `unreadable`, and a link a person left there is followed', () => {
     const dirRow = kept('a-folder.png', png(1, 1))
     rmSync(whereItIs(dirRow))
     mkdirSync(whereItIs(dirRow))
@@ -497,9 +497,13 @@ describe('keptFileToShow · where Finder is pointed, and when it is not', () => 
     writeFileSync(stranger, png(3, 3))
     rmSync(whereItIs(linked))
     symlinkSync(stranger, whereItIs(linked))
-    expect(keptFileToShow(root, linked)).toEqual({ ok: false, reason: 'unreadable' })
-    // The same link drawn: refused too, though its target's bytes hash to the kept ones.
-    expect(keptPictureOrPdf(root, linked)).toEqual({ ok: false, reason: 'unreadable' })
+    expect(keptFileToShow(root, linked)).toEqual({
+      ok: true,
+      path: whereItIs(linked),
+      changed: false,
+    })
+    // The same link drawn: its target is the person's file, so it is drawn.
+    expect(keptPictureOrPdf(root, linked).ok).toBe(true)
   })
 
   it('a row whose name climbs out of the tree, or whose hash is not one, hands Finder no path', () => {

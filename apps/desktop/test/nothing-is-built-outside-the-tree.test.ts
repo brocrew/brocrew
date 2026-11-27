@@ -182,5 +182,22 @@ describe('521 · nothing is built outside the tree', () => {
       expect(keepResource(root, offered)).toEqual({ ok: true })
       expect(readdirSync(join(root, offered.sha256))).toEqual([offered.name])
     })
+
+    it('⚠️ a link at the kept name is never adopted as the kept copy, even when its target matches', () => {
+      const root = resourcesRoot(userData)
+      const offered = anOffer('the answer\n')
+      const target = join(outside, 'the-same-bytes.md')
+      writeFileSync(target, 'the answer\n')
+      mkdirSync(join(root, offered.sha256), { recursive: true })
+      symlinkSync(target, join(root, offered.sha256, offered.name))
+
+      expect(keepResource(root, offered)).toEqual({
+        ok: false,
+        problem: 'something-else-is-at-that-name',
+      })
+      // ⛔ The link and what it leads to are left as they were.
+      expect(lstatSync(join(root, offered.sha256, offered.name)).isSymbolicLink()).toBe(true)
+      expect(readFileSync(target, 'utf8')).toBe('the answer\n')
+    })
   })
 })

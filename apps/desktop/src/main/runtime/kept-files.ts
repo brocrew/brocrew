@@ -469,12 +469,7 @@ export class KeptFiles {
     const row = this.deps.store.resource(resourceId)
     if (row === null) return { ok: false, reason: 'no-such-resource' }
     const read = resourceBytes(root, row)
-    if (!read.ok) {
-      return {
-        ok: false,
-        reason: read.refusal.rail === 'resource-bytes-changed' ? 'changed' : 'unreadable',
-      }
-    }
+    if (!read.ok) return { ok: false, reason: 'unreadable' }
     return {
       ok: true,
       resourceId: row.resource,

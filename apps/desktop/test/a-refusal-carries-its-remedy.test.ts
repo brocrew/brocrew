@@ -716,7 +716,8 @@ describe('425 · a refusal carries its remedy', () => {
       // R03 removes the permanent ancestry-only read refusal; a known conversation is readable.
       // Two provider choices cannot be cleared by retrying: a fixed service and a full pool.
       // `the-conversation-that-asked-has-gone` left with the forced question route.
-      expect(quiet).toHaveLength(71)
+      // R-07 removes `resource-bytes-changed`, which nothing produced.
+      expect(quiet).toHaveLength(70)
       for (const [rail, permanence] of [
         ['service-provider-is-fixed', 'permanent'],
         ['its-provider-is-fixed', 'permanent'],
@@ -933,7 +934,8 @@ describe('425 · a refusal carries its remedy', () => {
       // The walk also includes the fixed service provider and a pool with no matching provider.
       // R03 removes the ancestry-only read refusal from the canonical vocabulary.
       // `the-conversation-that-asked-has-gone` left with the forced question route.
-      expect(walked).toHaveLength(97)
+      // R-07 removes `resource-bytes-changed`, which nothing produced.
+      expect(walked).toHaveLength(96)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })

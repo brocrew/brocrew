@@ -765,7 +765,6 @@ const ACT: Readonly<Record<string, string>> = {
     'Trying again will not help until a person sorts out what stopped it',
   'RESOURCE_RAILS|no-such-resource': 'check the id in the reply or piece record',
   'RESOURCE_RAILS|resource-bytes-missing': 'ask a person to restore the file',
-  'RESOURCE_RAILS|resource-bytes-changed': 'ask a person to check or restore the file',
   'RESOURCE_RAILS|resource-bytes-unreadable':
     'Asking again will not help until a person has looked',
   'RESOURCE_RAILS|resource-store-unavailable':

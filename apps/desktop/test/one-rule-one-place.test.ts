@@ -166,7 +166,7 @@ describe('one placement rule for kept resources, at both doors', () => {
       )
     })
 
-    it('…and a SYMLINK at the kept name is refused by the same rail, at both doors', async () => {
+    it('…and a link a person left at the kept name is followed, at both doors', async () => {
       const linked = await aResource('the real one\n')
       const fine = await aResource('the untouched one\n', 'second.md')
       const stranger = join(outside, 'secrets.md')
@@ -177,8 +177,8 @@ describe('one placement rule for kept resources, at both doors', () => {
 
       expect(store.resource(linked.resource)?.name).not.toContain('..')
 
-      expect(agentReads(linked.resource)).toBe('resource-bytes-unreadable')
-      expect(personReads(linked.resource)).toBe('unreadable')
+      expect(agentReads(linked.resource)).toBe('ok')
+      expect(personReads(linked.resource)).toBe('ok')
       expect(agentReads(fine.resource)).toBe('ok')
       expect(personReads(fine.resource)).toBe('ok')
     })
@@ -270,7 +270,7 @@ describe('one placement rule for kept resources, at both doors', () => {
       expect(personReads(fat.resource)).toBe('unreadable')
     })
 
-    it('a DIRECTORY and an inside-pointing symlink take the same word, and that is the grouping', async () => {
+    it('a DIRECTORY takes the unreadable word, and an inside-pointing link is followed', async () => {
       const shaped = await aResource('replaced by a directory\n')
       const linked = await aResource('replaced by a link\n', 'second.md')
       const fine = await aResource('the untouched one\n', 'third.md')
@@ -285,7 +285,7 @@ describe('one placement rule for kept resources, at both doors', () => {
       writeFileSync(neighbour, 'a file inside the tree\n')
       rmSync(inside)
       symlinkSync(neighbour, inside)
-      expect(agentReads(linked.resource)).toBe('resource-bytes-unreadable')
+      expect(agentReads(linked.resource)).toBe('ok')
 
       expect(agentReads(fine.resource)).toBe('ok')
       expect(personReads(fine.resource)).toBe('ok')

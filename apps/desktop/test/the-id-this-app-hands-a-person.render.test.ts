@@ -223,9 +223,9 @@ describe('510 · the row opens the document it names', () => {
     expect(html).not.toContain('data-cy="canonical-document-refusal"')
   })
 
-  it('⛔ each of the four refusals says a different true thing, and none of them says the others', async () => {
+  it('⛔ each of the three refusals says a different true thing, and none of them says the others', async () => {
     const said = new Map<string, string>()
-    for (const reason of ['no-such-resource', 'no-store', 'unreadable', 'changed'] as const) {
+    for (const reason of ['no-such-resource', 'no-store', 'unreadable'] as const) {
       const html = await panel({ ok: false, reason })
       expect(html, reason).toContain('data-cy="canonical-document-refusal"')
       // ⚑ The paired positive: no paper is drawn, so the refusal is instead of the document
@@ -233,9 +233,9 @@ describe('510 · the row opens the document it names', () => {
       expect(html, reason).not.toContain('data-cy="document-body"')
       said.set(reason, html.slice(html.indexOf('canonical-document-refusal')))
     }
-    // 🔴 **Four distinct sentences** (D-016: a resource has four ways not to open). A vocabulary whose members can render the same words is a
+    // 🔴 **Three distinct sentences** (D-016; R-07 removed the fourth, `changed`). A vocabulary whose members can render the same words is a
     // vocabulary with fewer members than it claims — `an-enumeration-whose-members-must-differ`.
-    expect(new Set(said.values()).size).toBe(4)
+    expect(new Set(said.values()).size).toBe(3)
     // ⛔ **And `unreadable` must not promise the file is gone.** ⚑ **517 · `documentBytes` now
     // tells absent from present-but-unreadable apart** (HO-043 §1.5) and this door still folds the
     // two, deliberately — both end with a person going to look — so the word must keep covering a

@@ -384,7 +384,7 @@ const PATHS = [
     cy: 'canonical-document-viewer',
     open: () =>
       h(CanonicalDocumentViewer, {
-        result: { ok: false, reason: 'changed' },
+        result: { ok: false, reason: 'unreadable' },
       }),
   },
   // 550 · the project room was the app's third surface to open this viewer, and `640` folded all
