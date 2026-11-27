@@ -9,24 +9,6 @@ import { type RowsUnread, rowsUnreadOnce, type SkipNote, THE_WHOLE_LEDGER } from
 import type { RecordedSession } from '../session-catalogue-read'
 import type { SessionStore } from './session-store-contract'
 
-export const ROUTED_REQUEST_EVENT_TYPES = [
-  'request_routed',
-  'user_decision',
-  'request_resolved',
-  'request_stranded',
-  'request_interrupted',
-  'work_taken_back',
-  'work_closed',
-  'work_replied',
-  'request_escalated',
-  'question_withdrawn',
-  'question_ended_with_its_piece',
-  'question_recipient_ended',
-  'question_asked',
-  'launched',
-  'status',
-] as const
-
 function noSuchConversation<Row>(): LedgerWalk<Row> {
   return { rows: [], walk: 'no-such-conversation', ledgers: 0, rowsUnread: 0 }
 }

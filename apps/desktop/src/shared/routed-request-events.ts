@@ -1,0 +1,17 @@
+export const ROUTED_REQUEST_EVENT_TYPES = [
+  'request_routed',
+  'user_decision',
+  'request_resolved',
+  'request_stranded',
+  'request_interrupted',
+  'work_taken_back',
+  'work_closed',
+  'work_replied',
+  'request_escalated',
+  'question_withdrawn',
+  'question_ended_with_its_piece',
+  'question_recipient_ended',
+  'question_asked',
+  'launched',
+  'status',
+] as const

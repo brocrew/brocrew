@@ -768,7 +768,7 @@ describe('D-019 · runtime:states leaves main on a channel of its own', () => {
 const namesIn = (list: string): string[] => [...list.matchAll(/'([a-z_]+)'/g)].map((one) => one[1]!)
 
 /** What the two statements select, less `status`, which counts only through its state. */
-function selectedBy(store: string): string[] {
+function selectedBy(store: string, routedEvents: string): string[] {
   const source = code('db/session-store.ts', store)
   const routed = sliceOf(
     'const selectRoutedRequestEvents = db.prepare(',
@@ -788,8 +788,8 @@ function selectedBy(store: string): string[] {
   const shared = sliceOf(
     'export const ROUTED_REQUEST_EVENT_TYPES = [',
     '] as const',
-    'db/session-store.ts',
-    source,
+    'shared/routed-request-events.ts',
+    routedEvents,
   )
   const lists = (statement: string): string[] =>
     [...statement.matchAll(/type IN \(([^)]*)\)/g)].map((one) => one[1] ?? '')
@@ -817,9 +817,10 @@ const differences = (one: readonly string[], other: readonly string[]): string[]
 describe('D-019 · the three lists of row types a wait read selects say the same words', () => {
   const storeText = sessionStoreSource()
   const questionsText = readFileSync(join(SRC, 'shared/questions.ts'), 'utf8')
+  const routedText = readFileSync(join(SRC, 'shared/routed-request-events.ts'), 'utf8')
 
   it('the three lists of row types a wait read selects say the same words', () => {
-    const selected = selectedBy(storeText)
+    const selected = selectedBy(storeText, routedText)
     const set = theSetLiteral(questionsText)
     // Both parses found their lists before anything is compared.
     expect(selected.length).toBeGreaterThanOrEqual(10)
@@ -858,25 +859,25 @@ describe('D-019 · the three lists of row types a wait read selects say the same
     expect(oneShort).not.toBe(questionsText)
     expect(differences(selected, theSetLiteral(oneShort))).toEqual(['launched'])
 
-    const oneMore = storeText.replace(
+    const oneMore = routedText.replace(
       'export const ROUTED_REQUEST_EVENT_TYPES = [',
       "export const ROUTED_REQUEST_EVENT_TYPES = [\n  'an_invented_row',",
     )
-    expect(oneMore).not.toBe(storeText)
-    expect(differences(selectedBy(oneMore), set)).toEqual(['an_invented_row'])
+    expect(oneMore).not.toBe(routedText)
+    expect(differences(selectedBy(storeText, oneMore), set)).toEqual(['an_invented_row'])
 
     const oneMoreRaised = storeText.replace(
       "AND type IN ('user_input_request', 'question_asked')",
       "AND type IN ('an_invented_row', 'user_input_request', 'question_asked')",
     )
     expect(oneMoreRaised).not.toBe(storeText)
-    expect(differences(selectedBy(oneMoreRaised), set)).toEqual(['an_invented_row'])
+    expect(differences(selectedBy(oneMoreRaised, routedText), set)).toEqual(['an_invented_row'])
 
     const noSharedSelection = storeText.replace(
       "AND type IN (${ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')})",
       "AND type IN ('request_routed')",
     )
     expect(noSharedSelection).not.toBe(storeText)
-    expect(() => selectedBy(noSharedSelection)).toThrow()
+    expect(() => selectedBy(noSharedSelection, routedText)).toThrow()
   })
 })
