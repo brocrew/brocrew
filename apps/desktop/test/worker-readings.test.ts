@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { indexWorkerReadings, workerLine } from '../src/main/worker-readings'
+import { indexWorkerReadings } from '../src/main/worker-readings'
 import type { KeptProfileExecution, NormalWorkerPool } from '../src/main/profile-execution-file'
 
 const pool: NormalWorkerPool = {
@@ -88,9 +88,5 @@ describe('stable worker readings', () => {
         { identity: 'reader', giver: 'fictional-reviewer', number: 1, bornAs: 'first-reader' },
       ],
     ])
-  })
-  it('uses the exact primary and extra worker receipt lines', () => {
-    expect(workerLine('document-reader', 1)).toBe('Worker: document-reader.')
-    expect(workerLine('document-reader', 7)).toBe('Worker: document-reader (7).')
   })
 })

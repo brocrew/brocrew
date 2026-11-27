@@ -8,8 +8,8 @@ import { nativeTranscriptPath, readLines } from '../src/main/archive/native-file
 import {
   BUNDLE_VERSION,
   EXPORT_FRAME_BATCH,
-  buildBundle,
-  reassembleNativeFile,
+  type ExportableSession,
+  type SessionBundle,
 } from '../src/main/archive/export-session'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -22,6 +22,25 @@ import {
 } from './lib/hosts-over-a-scratch-database'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { HISTORY_WINDOW_MAX_EVENTS, HISTORY_WINDOW_TURNS } from '../src/shared/runtime-ipc'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+
+/**
+ * A provider's file as the in-memory export wrote it: each frame followed by a newline. The line
+ * reader does not keep whether the original ended with that newline, so a file that ended without
+ * one comes back one byte longer. The streaming writer is proven against this.
+ */
+function reassembleNativeFile(frames: string[]): string {
+  return frames.length === 0 ? '' : `${frames.join('\n')}\n`
+}
+
+/** A bundle as the in-memory export built it; the streamed bundle must serialize to the same bytes. */
+function buildBundle(
+  meta: ExportableSession,
+  raw: { format: string; frames: string[] },
+  ledger: { ordinal: number; at: number; event: TranscriptEvent }[],
+): SessionBundle {
+  return { bundleVersion: BUNDLE_VERSION, meta, raw, ledger }
+}
 
 /**
  * **The two paths that held a whole session in memory** (053, from 052's closing list).

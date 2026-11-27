@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import type { MenuItemConstructorOptions } from 'electron'
-import {
-  ENDS_EVERY_CONVERSATION,
-  MUST_STILL_WORK,
-  appMenuTemplate,
-  rolesIn,
-} from '../src/main/app-menu'
+import { appMenuTemplate, rolesIn } from '../src/main/app-menu'
+
+/**
+ * ⛔ **The roles this app must never offer**, as a value a test can walk.
+ *
+ * Both of them commit a navigation to our own document, which is the one thing
+ * the navigation guard exists to refuse and the one thing `did-navigate` treats as the end
+ * of every session in the window. Listed rather than merely omitted, so "we forgot" and "we decided"
+ * are different states of this file.
+ */
+const ENDS_EVERY_CONVERSATION = ['reload', 'forceReload'] as const
+
+/**
+ * ⚑ **The roles a macOS app cannot do without**, also as a value a test can walk — because the
+ * cheapest way to pass a test that says "no reload" is to ship a menu with nothing in it.
+ */
+const MUST_STILL_WORK = [
+  'quit',
+  'undo',
+  'redo',
+  'cut',
+  'copy',
+  'paste',
+  'selectAll',
+  'minimize',
+  'close',
+  'togglefullscreen',
+] as const
 
 const template = (devTools: boolean): MenuItemConstructorOptions[] =>
   appMenuTemplate({ appName: 'BroBot2', devTools })

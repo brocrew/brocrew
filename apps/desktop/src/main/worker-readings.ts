@@ -46,7 +46,3 @@ export function indexWorkerReadings(
   }
   return readings
 }
-
-export function workerLine(profile: string, number: number): string {
-  return number === 1 ? `Worker: ${profile}.` : `Worker: ${profile} (${number}).`
-}

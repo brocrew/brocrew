@@ -16,24 +16,6 @@ import { providerDefinitions } from '../providers/index'
  * frame or re-serializes one.
  */
 
-/**
- * The one rule that makes the round trip exact — the mirror of how the file is read.
- *
- * The result is newline-TERMINATED, which is what both providers write. There is one thing the
- * line reader does not keep: whether the original ended with that newline. `readLines` reads
- * `"a\nb"` and `"a\nb\n"` into the same lines, so a file that ended without one — a provider killed
- * mid-write, say — comes back one byte longer. Said here, and pinned by a test, rather than left
- * inside the phrase "byte-identical" to be discovered.
- *
- * ⚠️ **This holds the whole file, and is no longer how an export is written** (053). It is kept
- * because it states the rule in one line, and because that makes it the ORACLE
- * {@link writeNativeExport} is proven against: a streaming writer whose only specification is
- * itself is a writer whose bugs are invisible. Nothing in production calls it.
- */
-export function reassembleNativeFile(frames: string[]): string {
-  return frames.length === 0 ? '' : `${frames.join('\n')}\n`
-}
-
 /** Everything an export needs to know about a session, read off its row. */
 export interface ExportableSession {
   sessionId: string
@@ -78,20 +60,6 @@ export interface SessionBundle {
 export const BUNDLE_VERSION = 2
 
 /**
- * ⚠️ **This holds the whole session, and is no longer how a bundle is written** (053). Like
- * {@link reassembleNativeFile} it is kept as the ORACLE — {@link writeBundleExport} is asserted to
- * produce, byte for byte, `JSON.stringify(buildBundle(…), null, 2) + '\n'`, which is what makes
- * "streamed" a claim about memory only and not about the file. Nothing in production calls it.
- */
-export function buildBundle(
-  meta: ExportableSession,
-  raw: { format: string; frames: string[] },
-  ledger: { ordinal: number; at: number; event: TranscriptEvent }[],
-): SessionBundle {
-  return { bundleVersion: BUNDLE_VERSION, meta, raw, ledger }
-}
-
-/**
  * # Exports are written in windows, not assembled in memory (053)
  *
  * A whole session as one array, and then as ONE STRING — `frames.join('\n')` for a native file,
@@ -101,9 +69,9 @@ export function buildBundle(
  * batch instead of a session, and no string is ever larger than one row.
  *
  * **The output is byte-identical to what the in-memory version produced**, and that is not asserted
- * here — {@link reassembleNativeFile} and {@link buildBundle} are kept precisely so a test can
- * compare against them. An export that changed shape while becoming cheaper would break the round
- * trip 088/089 built, which is the one property this feature has.
+ * here: the export tests keep the in-memory forms and compare against them. An export that changed
+ * shape while becoming cheaper would break the round trip 088/089 built, which is the one property
+ * this feature has.
  */
 
 /**
@@ -169,9 +137,9 @@ export class EmptyNativeTranscript extends Error {
 /**
  * The provider's own file, reassembled a window at a time.
  *
- * Exactly {@link reassembleNativeFile}'s bytes: each frame followed by a newline is
- * `frames.join('\n') + '\n'`. A source with no lines is refused before promotion. Returns how many
- * frames went out, so the caller reports what it wrote rather than what it expected to.
+ * Each frame followed by a newline, which is `frames.join('\n') + '\n'`. A source with no lines is
+ * refused before promotion. Returns how many frames went out, so the caller reports what it wrote
+ * rather than what it expected to.
  */
 export async function writeNativeExport(
   path: string,
@@ -191,7 +159,7 @@ export async function writeNativeExport(
 }
 
 /**
- * A bundle, streamed — and byte-identical to `JSON.stringify(buildBundle(…), null, 2) + '\n'`.
+ * A bundle, streamed — and byte-identical to `JSON.stringify(bundle, null, 2) + '\n'`.
  *
  * The indentation is reproduced rather than re-derived: every value that is small (the meta block,
  * one frame, one ledger entry) is handed to `JSON.stringify` itself and then shifted to the depth it

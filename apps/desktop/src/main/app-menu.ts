@@ -52,33 +52,6 @@ import type { MenuItemConstructorOptions } from 'electron'
  */
 
 /**
- * ⛔ **The roles this app must never offer**, as a value a test can walk.
- *
- * Both of them commit a navigation to our own document, which is the one thing
- * {@link installNavigationGuard} exists to refuse and the one thing `did-navigate` treats as the end
- * of every session in the window. Listed rather than merely omitted, so "we forgot" and "we decided"
- * are different states of this file.
- */
-export const ENDS_EVERY_CONVERSATION = ['reload', 'forceReload'] as const
-
-/**
- * ⚑ **The roles a macOS app cannot do without**, also as a value a test can walk — because the
- * cheapest way to pass a test that says "no reload" is to ship a menu with nothing in it.
- */
-export const MUST_STILL_WORK = [
-  'quit',
-  'undo',
-  'redo',
-  'cut',
-  'copy',
-  'paste',
-  'selectAll',
-  'minimize',
-  'close',
-  'togglefullscreen',
-] as const
-
-/**
  * Build the template. **Pure**, and in this file rather than in `index.ts`, for the reason 202
  * recorded about that file: it imports `electron` as a VALUE, so nothing in the gate can load it and
  * no mutation can reach it. `single-instance.ts` is the shape being followed — the policy is here
