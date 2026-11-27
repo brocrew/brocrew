@@ -6,28 +6,14 @@ import type {
   MessagePathTarget,
   RevealResult,
 } from '../shared/runtime-ipc'
-import type {
-  HistoryConversation,
-  HistoryEvent,
-  RECOVERY_CHANNELS,
-  RecoveryBridge,
-  RecoveryProgress,
-  StartupVerdict,
+import {
+  RECOVERY_CHANNELS as CHANNELS,
+  type HistoryConversation,
+  type HistoryEvent,
+  type RecoveryBridge,
+  type RecoveryProgress,
+  type StartupVerdict,
 } from '../shared/recovery'
-
-const CHANNELS = {
-  verdict: 'recovery:verdict',
-  restore: 'recovery:restore',
-  return: 'recovery:return',
-  retry: 'recovery:retry',
-  quit: 'recovery:quit',
-  zone: 'recovery:zone',
-  conversations: 'recovery:conversations',
-  transcript: 'recovery:transcript',
-  messagePaths: 'recovery:message-paths',
-  revealMessagePath: 'recovery:reveal-message-path',
-  progress: 'recovery:progress',
-} as const satisfies typeof RECOVERY_CHANNELS
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>
