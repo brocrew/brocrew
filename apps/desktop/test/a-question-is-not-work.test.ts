@@ -703,10 +703,12 @@ describe('415 · a question is not work', () => {
         summary: 'nobody is there to read this',
       })
       refusing.mockRestore()
-      // ⚑ **The premise**: the start was tried and failed, and the parent's record refused the words
-      // once — so nothing holds them for it.
-      expect(ToolWatchingRuntime.nextResumeThrows).toBeNull()
-      expect(refused).toBe(1)
+      // ⚑ **The premise** (card 103: kept first, then started): the parent's record refused the
+      // words, and refused them again when the reply tried to keep them for the next start — so
+      // nothing holds them for it, and no start was tried for words with nowhere to wait.
+      expect(ToolWatchingRuntime.nextResumeThrows).not.toBeNull()
+      ToolWatchingRuntime.nextResumeThrows = null
+      expect(refused).toBe(2)
       expect(
         ledger(pm).some(
           (event) =>
@@ -799,6 +801,55 @@ describe('415 · a question is not work', () => {
         /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nNothing of yours is waiting on the person\.\nYour current work: task (W\d+) · untitled, in conversation \1 · [^\n]+\.\nUpdate outdated work with update_work\.$/,
       )
       expect(saidToProvider(pm).at(-1)).toBe(turn?.sent)
+    })
+
+    it('card 103 · move 1: a reply that starts a stopped parent joins what already waited there, in one turn under the held-messages heading', async () => {
+      const { pm, pmTools, workerTools, piece } = await aPmAndItsWorker()
+      await bringIdentityIntoBeing('worker-b')
+      const second = await callOn(
+        pmTools,
+        'give_work',
+        newConversationGive('worker-b', 'the second piece', 'the second piece'),
+      )
+      expect(second.outcome, JSON.stringify(second)).toBe('ok')
+      const secondTools = theToolsetJustHandedOut()
+      await host.close(pm, window)
+      const ref = store.find(pm)?.ref
+      if (ref === undefined) throw new Error('the parent has no provider ref')
+      // ⚑ The first reply's start fails, so it waits for the parent's next start.
+      ToolWatchingRuntime.nextResumeThrows = new ResumeError(ref, 'resume failed: once')
+      const kept = await callOn(workerTools, 'reply_to_parent', {
+        piece,
+        outcome: 'done',
+        summary: 'waited first',
+      })
+      expect(kept.delivered).toBe('kept')
+      // ⚑ The second reply's start works, and that start delivers both.
+      const landed = await callOn(secondTools, 'reply_to_parent', {
+        piece: second.piece,
+        outcome: 'done',
+        summary: 'arrived second',
+      })
+      expect(landed.delivered).toBe('sent')
+      await waitFor(
+        () =>
+          ledger(pm).some(
+            (event) => event.type === 'user_turn' && event.text.includes('arrived second'),
+          ),
+        'the second reply to reach the parent',
+      )
+      const events = ledger(pm)
+      const reopened = events.findIndex((event) => event.type === 'reopened')
+      const turns = events
+        .slice(reopened)
+        .filter(
+          (event): event is Extract<TranscriptEvent, { type: 'user_turn' }> =>
+            event.type === 'user_turn',
+        )
+      expect(turns).toHaveLength(1)
+      expect(turns[0]?.sent).toContain('2 messages were held for you and are delivered together')
+      expect(turns[0]?.sent).toContain('waited first')
+      expect(turns[0]?.sent).toContain('arrived second')
     })
 
     it('🔴 D-010 · a parent already holding a message HOLDS the reply beside it — landed, not lost', async () => {
