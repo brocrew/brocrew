@@ -9,6 +9,8 @@ import { APP_STATE_FILES, NOT_STATE } from '../../src/main/recovery/state-files'
 import { namesOnTheWorkspace } from './lib/names-on-the-workspace'
 
 const MAIN = fileURLToPath(new URL('../../src/main', import.meta.url))
+// The main process also names places by constants it imports from the shared vocabulary.
+const SHARED = fileURLToPath(new URL('../../src/shared', import.meta.url))
 
 function declared(name: string): boolean {
   if (APP_STATE_FILES.some((file) => file.name === name)) return true
@@ -52,14 +54,14 @@ describe('the registry', () => {
 
 describe('what the app puts in a workspace', () => {
   const undeclared = (root: string) =>
-    [...namesOnTheWorkspace(root).names].filter(([name]) => !declared(name))
+    [...namesOnTheWorkspace(root, [SHARED]).names].filter(([name]) => !declared(name))
 
   it('is each declared as state or as not state', () => {
     expect(undeclared(MAIN)).toEqual([])
   })
 
   it('names each place by a quoted name or a constant holding one', () => {
-    expect(namesOnTheWorkspace(MAIN).unread).toEqual([
+    expect(namesOnTheWorkspace(MAIN, [SHARED]).unread).toEqual([
       // Reads the list of workspaces, which sits beside them.
       'dock-label.ts: basename(listFile)',
       // Writes the state files, by their declared names.
