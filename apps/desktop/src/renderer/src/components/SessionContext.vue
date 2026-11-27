@@ -373,7 +373,7 @@ const reachable = computed(() => {
 }
 
 /* The primary quantity stays larger than prose, using the shared display role.
- * test/lib/drawer-tab-roles.ts retains its existing off-scale roster entry for Hana to review. */
+ * test/lib/drawer-tab-roles.ts keeps its off-scale roster entry. */
 .meter-figure {
   color: var(--text);
   font-size: var(--type-display);

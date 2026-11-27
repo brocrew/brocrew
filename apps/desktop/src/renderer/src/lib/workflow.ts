@@ -30,7 +30,7 @@ import type { WorkflowAgent, WorkflowPhase } from '../../../shared/runtime-ipc'
  *
  * Later wins per FIELD, not per record: a frame that omits `durationMs` for an agent it previously
  * reported one for has not withdrawn it. So an absent field never erases a present one, which is the
- * same asymmetry {@link WorkflowRun.agents} being optional expresses one level up.
+ * same asymmetry an optional `agents` roster expresses one level up.
  */
 export function mergeWorkflowAgents(
   known: readonly WorkflowAgent[],
