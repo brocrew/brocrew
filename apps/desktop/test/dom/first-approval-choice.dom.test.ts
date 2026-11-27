@@ -30,32 +30,32 @@ const settle = async () => {
   }
 }
 
+/** The launcher with a bakery draft; `over` sets the approval default under test. */
+const mountLauncher = (start: () => void, over: Record<string, unknown>) =>
+  mount(
+    NewConversation,
+    {
+      busy: false,
+      error: null,
+      draft: 'Write a bakery menu.',
+      recent: [],
+      defaultProvider: 'claude',
+      capabilities: CAPABILITY_FIXTURE,
+      choices: NO_LAUNCH_CHOICES,
+      lists: createModelLists(() => window.api.runtime),
+      handing: createAttachmentBook().handing(NEW_CONVERSATION),
+      onStart: start,
+      ...over,
+    },
+    { width: 1180, height: 1000 },
+  )
+
 it.each(['ask', 'auto'] as const)(
   'blocks button and keyboard until %s is chosen, without saving on selection',
   async (mode) => {
     providersBridge()
     const start = vi.fn()
-    const save = vi.fn()
-    const m = mount(
-      NewConversation,
-      {
-        busy: false,
-        error: null,
-
-        draft: 'Write a bakery menu.',
-        recent: [],
-        defaultProvider: 'claude',
-        defaultApprovalMode: 'ask',
-        approvalDefaultChosen: false,
-        capabilities: CAPABILITY_FIXTURE,
-        choices: NO_LAUNCH_CHOICES,
-        lists: createModelLists(() => window.api.runtime),
-        handing: createAttachmentBook().handing(NEW_CONVERSATION),
-        onStart: start,
-        onSetApprovalDefault: save,
-      },
-      { width: 1180, height: 1000 },
-    )
+    const m = mountLauncher(start, { defaultApprovalMode: 'ask', approvalDefaultChosen: false })
     await settle()
     await drawnReady()
     const send = m.q('send-prompt') as HTMLButtonElement
@@ -81,7 +81,6 @@ it.each(['ask', 'auto'] as const)(
         ? 'Asks when an action needs permission.'
         : 'Runs without asking. Use it only where you trust the agent with your files.',
     )
-    expect(save).not.toHaveBeenCalled()
     send.click()
     await settle()
     expect(start).toHaveBeenCalledTimes(1)
@@ -95,24 +94,7 @@ it.each([null, 'ask', 'auto'] as const)(
   async (mode) => {
     providersBridge()
     const start = vi.fn()
-    const m = mount(
-      NewConversation,
-      {
-        busy: false,
-        error: null,
-
-        draft: 'Write a bakery menu.',
-        recent: [],
-        defaultProvider: 'claude',
-        defaultApprovalMode: null,
-        capabilities: CAPABILITY_FIXTURE,
-        choices: NO_LAUNCH_CHOICES,
-        lists: createModelLists(() => window.api.runtime),
-        handing: createAttachmentBook().handing(NEW_CONVERSATION),
-        onStart: start,
-      },
-      { width: 1180, height: 1000 },
-    )
+    const m = mountLauncher(start, { defaultApprovalMode: null })
     await settle()
     if (mode !== null) {
       m.q('choose-' + mode).click()

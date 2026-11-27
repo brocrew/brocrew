@@ -122,16 +122,5 @@ export interface NewConversationEmits {
    * screen writes is always what this screen was last showing.
    */
   'update:choices': [choices: LaunchChoices]
-  /**
-   * 🔴 **A person set the mode every conversation they start begins in** (500) — the WHOLE value,
-   * not a toggle, so the press and the state it asks for are one fact.
-   *
-   * ⛔ **It is not `update:choices`' fifth field, and that is the whole point.** {@link LaunchChoices}
-   * is *"in memory, for this run of the app… nothing writes it to disk"*; this one is written to
-   * `app_policy` and outlives every launch. ⚠️ A persistent setting carried in the per-launch
-   * carrier would be the category error this surface is most able to cause: three controls beside
-   * it mean *this conversation*, and this one means *every conversation*.
-   */
   open: [sessionId: string]
-  setApprovalDefault: [mode: 'ask' | 'auto']
 }

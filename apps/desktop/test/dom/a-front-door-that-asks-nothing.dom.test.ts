@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { nextTick } from 'vue'
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
-import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
-import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
-import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
+import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { DEFAULT_PROFILE_ID, type CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, visible, type Mounted } from './harness'
+import { frontDoorFrame } from './front-door-frame'
 
 /**
  * 417 · **A front door that asks nothing** (HO-022 §2).
@@ -130,49 +129,24 @@ function installBridge(): void {
   }
 }
 
-/**
- * ⚠️ **The choices are held by the FRAME, not by the component** (435) — which is where
- * `RuntimeScreen` holds them, and for the reason `LaunchChoices` gives: this surface is torn down
- * whenever a conversation opens over it. A test that let the component own them would be driving a
- * shape the app does not have.
- */
 function open(over: Record<string, unknown> = {}): {
   m: Mounted
   started: CreateSessionInput[]
   choices: { value: LaunchChoices }
 } {
   installBridge()
-  const started: CreateSessionInput[] = []
-  const words = ref('work through the ticket')
-  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-  const book = createAttachmentBook()
-  const Frame = defineComponent({
-    name: 'FrontDoorFrame',
-    setup() {
-      return () =>
-        h(NewConversation as Component, {
-          busy: false,
-          error: null,
-
-          draft: words.value,
-          handing: book.handing(NEW_CONVERSATION),
-          defaultProvider: 'codex',
-          // 🔴 **500 · the mode a person set once** (HO-036 §3.1). ⛔ `'ask'` here is the mounted
-          // default and is what makes every unqualified assertion in this file a statement about a
-          // person who has not turned yolo on — the two other states (`'auto'`, and `null` for *the
-          // row has not been read*) are driven by `over` where they are the subject.
-          defaultApprovalMode: 'ask',
-          capabilities: allProviderCapabilities(),
-          // ⛔ **No list is held — nobody has answered yet** (435), which is this screen's first
-          // second and the state every assertion below that does not say otherwise is made in.
-          choices: choices.value,
-          onStart: (input: CreateSessionInput) => started.push(input),
-          'onUpdate:draft': (text: string) => (words.value = text),
-          'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
-          ...over,
-        })
-    },
-  })
+  const { Frame, started, choices } = frontDoorFrame('FrontDoorFrame', () => ({
+    defaultProvider: 'codex',
+    // 🔴 **500 · the mode a person set once** (HO-036 §3.1). ⛔ `'ask'` here is the mounted
+    // default and is what makes every unqualified assertion in this file a statement about a
+    // person who has not turned yolo on — the two other states (`'auto'`, and `null` for *the
+    // row has not been read*) are driven by `over` where they are the subject.
+    defaultApprovalMode: 'ask',
+    capabilities: allProviderCapabilities(),
+    // ⛔ **No list is held — nobody has answered yet** (435), which is this screen's first
+    // second and the state every assertion below that does not say otherwise is made in.
+    ...over,
+  }))
   // ⛔ **The pane's real width, inside the real window.** `page.viewport` puts the runner at
   // `1200×808`; this surface never occupies it — `SideRail` takes `--rail-w`, which is `208px`
   // below the 1400px step — so the box is what is left. ⚠️ Both numbers are needed and neither is

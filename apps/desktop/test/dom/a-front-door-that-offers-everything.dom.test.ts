@@ -3,12 +3,10 @@ import { createModelLists } from '../lib/provider-launch-fixture'
 import type { ModelCatalogue, ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { computed, defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
-import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import { providerForALaunch } from '../../src/renderer/src/lib/agent-store'
-import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
-import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
+import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { type ModelLists } from '../../src/renderer/src/lib/model-lists'
 import { theList } from '../../src/shared/model-choice'
 import {
@@ -18,6 +16,7 @@ import {
   type Provider,
 } from '../../src/shared/runtime-ipc'
 import { MEASURED_CLAUDE } from '../fixtures/effort-launches'
+import { frontDoorFrame } from './front-door-frame'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -137,36 +136,17 @@ interface Door {
  */
 function open(over: Record<string, unknown> = {}): Door {
   installBridge()
-  const started: CreateSessionInput[] = []
-  const words = ref('work through the ticket')
-  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
   const answers = ref<Partial<Record<Provider, Answer>>>({})
   const lists = listsOver(answers)
-  const book = createAttachmentBook()
+  const { Frame, started, choices } = frontDoorFrame('OffersEverythingFrame', () => ({
+    defaultProvider: resolved.value,
+    capabilities: allProviderCapabilities(),
+    lists,
+    ...over,
+  }))
   const resolved = computed<Provider>(() =>
     providerForALaunch(null, DEFAULT_PROFILE_ID, 'codex', choices.value.provider),
   )
-  const Frame = defineComponent({
-    name: 'OffersEverythingFrame',
-    setup() {
-      return () =>
-        h(NewConversation as Component, {
-          busy: false,
-          error: null,
-
-          draft: words.value,
-          handing: book.handing(NEW_CONVERSATION),
-          defaultProvider: resolved.value,
-          capabilities: allProviderCapabilities(),
-          lists,
-          choices: choices.value,
-          onStart: (input: CreateSessionInput) => started.push(input),
-          'onUpdate:draft': (text: string) => (words.value = text),
-          'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
-          ...over,
-        })
-    },
-  })
   return {
     m: mount(Frame, {}, { width: PANE.width, height: PANE.height }),
     started,

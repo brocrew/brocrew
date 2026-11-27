@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { nextTick, type Component } from 'vue'
 // ⚠️ The MODULE, not the barrel — `@brobot2/runtime`'s index pulls in `node:fs` and the whole file
 // fails to import in the browser project.
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
-import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
-import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
-import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { DEFAULT_PROFILE_ID, type CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { META, drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
+import { frontDoorFrame } from './front-door-frame'
 
 /**
  * # 🔴 The setting he should only ever make once — what a person SEES (500, `HO-036` §3.1)
@@ -62,38 +60,16 @@ function installBridge(): void {
 function openFrontDoor(over: Record<string, unknown> = {}): {
   m: Mounted
   started: CreateSessionInput[]
-  set: ('ask' | 'auto')[]
 } {
   installBridge()
-  const started: CreateSessionInput[] = []
-  const set: ('ask' | 'auto')[] = []
-  const words = ref('work through the ticket')
-  const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
-  const book = createAttachmentBook()
-  const Frame = defineComponent({
-    name: 'FrontDoorFrame',
-    setup() {
-      return () =>
-        h(NewConversation as Component, {
-          busy: false,
-          error: null,
-
-          draft: words.value,
-          handing: book.handing(NEW_CONVERSATION),
-          defaultProvider: 'codex',
-          defaultApprovalMode: 'ask',
-          capabilities: allProviderCapabilities(),
-          models: null,
-          choices: choices.value,
-          onStart: (input: CreateSessionInput) => started.push(input),
-          'onUpdate:draft': (text: string) => (words.value = text),
-          'onUpdate:choices': (next: LaunchChoices) => (choices.value = next),
-          onSetApprovalDefault: (mode: 'ask' | 'auto') => set.push(mode),
-          ...over,
-        })
-    },
-  })
-  return { m: mount(Frame, {}, PANE), started, set }
+  const { Frame, started } = frontDoorFrame('FrontDoorFrame', () => ({
+    defaultProvider: 'codex',
+    defaultApprovalMode: 'ask',
+    capabilities: allProviderCapabilities(),
+    models: null,
+    ...over,
+  }))
+  return { m: mount(Frame, {}, PANE), started }
 }
 
 afterEach(async () => {
@@ -109,7 +85,7 @@ describe('the saved mode reaches a new conversation', () => {
     'starts with the saved %s mode without another choice',
     async (mode) => {
       await page.viewport(REAL.width, REAL.height)
-      const { m, started, set } = openFrontDoor({
+      const { m, started } = openFrontDoor({
         defaultApprovalMode: mode,
         approvalDefaultChosen: true,
       })
@@ -119,7 +95,6 @@ describe('the saved mode reaches a new conversation', () => {
       ;(m.q('send-prompt') as HTMLButtonElement).click()
       await nextTick()
       expect(started[0]?.approvalMode).toBe(mode)
-      expect(set).toEqual([])
     },
   )
 })
