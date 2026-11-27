@@ -47,28 +47,11 @@ import QuestionCard from './QuestionCard.vue'
  * makes; this file still adds no facts to its rows.
  */
 
-const props = withDefaults(
-  defineProps<{
-    requests: AttentionRequest[]
-    /** The clock the ages are measured against — passed so a test can hand it a fixed one. */
-    now: number
-    /**
-     * ⛔ **Whether this queue is the ONLY list in its panel** (305 §1).
-     *
-     * `"Nothing needs you."` is a claim about the SCREEN, and this component may only make it when
-     * it is the whole screen's answer. `304` found it printed above four rows the same screen was
-     * drawing — three summaries reading one population while the rows below read the other. The
-     * screen decides this from `home-attention.ts`, where every such sentence is settled; the
-     * specific half — *"No conversation is frozen on a permission or a question"* — is this
-     * queue's own and is said either way.
-     *
-     * Defaults to `true` so a bare mount is the whole surface, which is what every direct test of
-     * this component is.
-     */
-    alone?: boolean
-  }>(),
-  { alone: true },
-)
+const props = defineProps<{
+  requests: AttentionRequest[]
+  /** The clock the ages are measured against — passed so a test can hand it a fixed one. */
+  now: number
+}>()
 
 const emit = defineEmits<{
   /** Answer without leaving this surface. */
@@ -100,7 +83,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
 
 <template>
   <div class="attention-live" data-wired="true" data-cy="attention-live">
-    <ol v-if="props.requests.length > 0" class="attention-rows">
+    <ol class="attention-rows">
       <li
         v-for="request in props.requests"
         :key="request.key"
@@ -182,30 +165,6 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
         </div>
       </li>
     </ol>
-
-    <!-- The good state, said out loud rather than left as an empty box (037's rule).
-
-         ⛔ **The headline and the ring are the WHOLE SCREEN's answer, and appear only when it is
-         one** (305 §1). Below a labelled group it does not own, this block keeps the sentence it
-         can back — no conversation is frozen — and drops the claim it cannot. ⚠️ **And since
-         `401` the kept sentence is NARROWED as well as kept**: what this queue can see is the
-         conversations this window is running, and there is now a group under it listing ones it
-         is not. -->
-    <div v-else class="attention-clear" :class="{ inline: !props.alone }" data-cy="attention-clear">
-      <template v-if="props.alone">
-        <div class="check-ring">
-          <svg class="icon"><use href="#i-check" /></svg>
-        </div>
-        <strong>Nothing needs you.</strong>
-        <span>No conversation is frozen on a permission or a question.</span>
-      </template>
-      <!-- ⛔ **QUALIFIED when this is not the whole answer** (401). The unqualified sentence is a
-           claim about every conversation there is, and `401` puts a list of questions escalated
-           from conversations this window is NOT running directly underneath it — two adjacent
-           sentences, one denying what the other states. ⚑ This one says only what this list can
-           see, which is what `alone` has meant since `305` §1. -->
-      <span v-else>No conversation on this list is frozen on a permission or a question.</span>
-    </div>
   </div>
 </template>
 
@@ -267,37 +226,5 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
 .request-limit {
   color: var(--faint);
   font-size: var(--type-caption);
-}
-
-.attention-clear {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-7);
-  color: var(--text-soft);
-  gap: var(--space-2);
-  text-align: center;
-}
-
-/* One quiet line under a group label, not a centred reassurance panel: the panel below it is not
-   empty, so this half of it must not read as the answer to the whole screen. */
-.attention-clear.inline {
-  flex: 0 0 auto;
-  align-items: start;
-  padding: 0 var(--space-9) var(--space-5);
-  color: var(--faint);
-  font-size: var(--type-caption);
-  text-align: left;
-}
-
-.check-ring {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  border: var(--border-width) solid var(--line);
-  border-radius: 50%;
-  place-items: center;
 }
 </style>

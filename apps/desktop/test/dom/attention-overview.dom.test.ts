@@ -361,15 +361,6 @@ describe('the overview, painted', () => {
     )
     expect(order).toEqual(['attention-request-sess_old', 'attention-request-sess_new'])
   })
-
-  it('says the good state out loud rather than drawing an empty box', async () => {
-    view = mount(AttentionQueue, { requests: [], now: NOW })
-    await nextTick()
-    const clear = view.host.querySelector('[data-cy="attention-clear"]')
-    expect(clear).not.toBeNull()
-    expect(visible(clear!)).toBe(true)
-    expect(clear!.textContent).toContain('Nothing needs you')
-  })
 })
 
 /**

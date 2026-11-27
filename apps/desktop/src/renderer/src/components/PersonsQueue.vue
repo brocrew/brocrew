@@ -809,9 +809,7 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
   gap: var(--space-3);
 }
 
-/* ⚠️ **The list's own gutter, taken from the label above it.** `.attention-list` has no padding of
-   its own — every child supplies it, which is why `.attention-clear.inline` carries the same three
-   values — so a group without this runs to the panel's edge while its label does not. */
+/* The list leaves padding to its children so each group aligns with its label. */
 .persons-queue:not(.floating) {
   padding: 0 var(--space-9) var(--space-5);
 }

@@ -183,8 +183,7 @@ if (!REQUEST) throw new Error('fixture is missing a permission card')
 const queue = (over: Partial<AttentionRequest> = {}): Promise<string> =>
   renderToString(
     createSSRApp({
-      render: () =>
-        h(AttentionQueue as never, { requests: [{ ...REQUEST, ...over }], alone: true }),
+      render: () => h(AttentionQueue as never, { requests: [{ ...REQUEST, ...over }] }),
     }),
   )
 

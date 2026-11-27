@@ -501,7 +501,6 @@ const drawsNothing = computed(
               v-if="one.from === 'live'"
               :requests="[one.request]"
               :now="props.clock"
-              :alone="false"
               @decide="(request, decision) => emit('decide', request, decision)"
               @open="(request) => emit('openRequest', request)"
             />
