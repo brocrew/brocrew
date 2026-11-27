@@ -24,7 +24,6 @@ import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourceBytes, resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { stillHeld } from '../src/shared/mailbox'
 import { pieceLine } from '../src/shared/piece-called'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
@@ -36,6 +35,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { stillHeld } from './lib/mailbox-held'
 
 /**
  * # D-016c · the giver's verbs — `update_work` briefs, closes and hands files; `give_work` hands inputs

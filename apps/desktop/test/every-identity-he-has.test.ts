@@ -20,15 +20,20 @@ import {
   type AgentIdentity,
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
+
 import {
   HOLDING_SAYS,
   WHAT_HOLDS_AN_IDENTITY,
   identityUse,
-  nothingHoldsIt,
   thisAppWouldMintIt,
   whatHoldsIt,
   type IdentityUse,
 } from '../src/shared/agent-roster'
+
+/** ⚑ Nothing points at it, so a removal would take nothing with it. */
+function nothingHoldsIt(use: IdentityUse): boolean {
+  return whatHoldsIt(use).length === 0
+}
 
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other

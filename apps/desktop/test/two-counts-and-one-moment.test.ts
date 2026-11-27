@@ -15,13 +15,24 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import {
-  aWholeReading,
   countedTogether,
   scopesOmittedFrom,
   scopesShortIn,
   type WorkspaceReading,
 } from '../src/shared/workspace-reading'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+
+/**
+ * ⚑ **v2.10's `complete`, DERIVED from the two above rather than carried beside them** — so a
+ * reading cannot claim to be whole while naming a scope it missed.
+ *
+ * ⛔ **Not a field on {@link WorkspaceReading}.** A boolean the host wrote and a list the host wrote
+ * are two answers to one question, free to disagree the day an arm is added; this is the one that
+ * cannot.
+ */
+function aWholeReading(reading: WorkspaceReading): boolean {
+  return scopesOmittedFrom(reading).length === 0 && scopesShortIn(reading).length === 0
+}
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
