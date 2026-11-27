@@ -1775,7 +1775,6 @@ onUnmounted(() => {
             :store="agentStore"
             @auth-changed="authChangedFor"
             @usage-moved="lookAfterAUsageNotice"
-            @start-conversation="place = 'new'"
             @add-server="overlays.open({ kind: 'externalMcpServers' })"
           />
 
