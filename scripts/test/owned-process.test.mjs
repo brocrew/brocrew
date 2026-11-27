@@ -6,41 +6,25 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { liveScriptSource } from './live-script-source.mjs'
 import {
-  captureProcessIdentity,
-  createOwnedProcessLifecycle,
-  defaultReadProcessIdentity,
-} from '../lib/owned-process.mjs'
+  childAfterItsLauncher,
+  fakeProcesses,
+  identity,
+  lifecycleOver,
+  recordedLifecycle,
+} from './owned-process-fakes.mjs'
+import { captureProcessIdentity, defaultReadProcessIdentity } from '../lib/owned-process.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-const identity = ({
-  pid,
-  start = `start-${pid}`,
-  executable = `/repo/bin/process-${pid}`,
-  parentPid = 900,
-  pgid = pid,
-  command = `process-${pid} --owned`,
-  // `S` — sleeping, which is what a live process reads as. It is carried on the identity and
-  // deliberately excluded from the saved authority; see the two tests directly below.
-  runState = 'S',
-}) => ({ pid, start, executable, parentPid, pgid, command, runState })
-
-function fakeProcesses(...initial) {
-  const processes = new Map(initial.map((item) => [item.pid, { ...item }]))
-  const reads = []
-  const unreadable = new Set()
-  return {
-    processes,
-    reads,
-    unreadable,
-    readIdentity(pid) {
-      reads.push(pid)
-      if (unreadable.has(pid)) throw new Error(`identity ${pid} is unreadable`)
-      const current = processes.get(pid)
-      return current ? { ...current } : null
-    },
-  }
-}
+/** What `stop()` answers when it could not verify the launcher and signalled nothing. */
+const launcherUnverified = (launcher) => ({
+  complete: false,
+  signals: 0,
+  remaining: [],
+  exiting: [],
+  unverifiable: [launcher.pid],
+  refused: [],
+})
 
 describe('owned process identity', () => {
   it('captures every immutable identity field twice and refuses an identity that changes mid-capture', () => {
@@ -163,11 +147,8 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher, listener)
     const events = new EventEmitter()
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
+    const lifecycle = lifecycleOver(fake, launcher, {
       eventEmitter: events,
-      timers: { pause: () => {} },
       killer(pid, signal) {
         signals.push([pid, signal])
         if (pid === -launcher.pid) {
@@ -198,15 +179,7 @@ describe('ownership-scoped teardown', () => {
   it('never signals a reused pid, and does not wait for one either', () => {
     const launcher = identity({ pid: 300, parentPid: 50, pgid: 300, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
-    const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      killer: (pid, signal) => signals.push([pid, signal]),
-      timers: { pause: () => {} },
-      attempts: 2,
-    })
+    const { signals, lifecycle } = recordedLifecycle(fake, launcher, { attempts: 2 })
 
     // The pid still exists and `lstart` says the kernel started it at a different moment, which is
     // the one thing a live process cannot arrange. It is somebody else's.
@@ -233,23 +206,9 @@ describe('ownership-scoped teardown', () => {
       executable: '/repo/Electron',
       command: '/repo/Electron --owned',
     })
-    const fake = fakeProcesses(launcher, child)
-    const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      killer: (pid, signal) => signals.push([pid, signal]),
-      timers: { pause: () => {} },
-      attempts: 2,
-    })
-    lifecycle.remember(child.pid)
-
     // Exactly what macOS `ps` reports for a process being torn down: the launcher is gone, and the
     // child keeps its pid, its start and its group while `comm` and `command` become `(Electron)`.
-    fake.processes.delete(launcher.pid)
-    fake.processes.set(child.pid, {
-      ...child,
+    const { fake, signals, lifecycle } = childAfterItsLauncher(launcher, child, {
       parentPid: 1,
       executable: '(Electron)',
       command: '(Electron)',
@@ -276,10 +235,7 @@ describe('ownership-scoped teardown', () => {
   it('does not wait for a pid that has already exited and is only waiting to be collected', () => {
     const launcher = identity({ pid: 310, parentPid: 50, pgid: 310, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
+    const lifecycle = lifecycleOver(fake, launcher, {
       // A freeze is not an ending: `kill9` sends `SIGSTOP` before it kills, and a fake that treated every
       // signal alike would collect the launcher before the kill, passing this test for the wrong reason.
       killer: (pid, signal) => {
@@ -291,7 +247,6 @@ describe('ownership-scoped teardown', () => {
           command: '<defunct>',
         })
       },
-      timers: { pause: () => {} },
       attempts: 40,
     })
 
@@ -314,16 +269,12 @@ describe('ownership-scoped teardown', () => {
     const launcher = identity({ pid: 350, parentPid: 50, pgid: 350, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         signals.push([pid, signal])
         if (signal === 'SIGSTOP') return
         fake.processes.set(launcher.pid, { ...launcher, runState: 'Z' })
       },
-      timers: { pause: () => {} },
       attempts: 40,
     })
 
@@ -341,12 +292,8 @@ describe('ownership-scoped teardown', () => {
     const dying = identity({ pid: 331, parentPid: 330, pgid: 330, command: '/repo/Electron' })
     const collected = identity({ pid: 332, parentPid: 330, pgid: 330, command: '/repo/Electron' })
     const fake = fakeProcesses(launcher, dying, collected)
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: () => {},
-      timers: { pause: () => {} },
       attempts: 1,
     })
     lifecycle.remember(dying.pid)
@@ -393,17 +340,13 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher)
     const signals = []
     let scans = 0
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         signals.push([pid, signal])
         if (signal === 'SIGSTOP') return
         if (pid === -launcher.pid) fake.processes.delete(launcher.pid)
         if (pid === late.pid) fake.processes.delete(late.pid)
       },
-      timers: { pause: () => {} },
       // The first scan is the one above `inspect()`; the app spawns during it, so only the second
       // scan — the one immediately before the signal — can see the child.
       discoverDescendants: () => {
@@ -440,11 +383,7 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher)
     const events = []
     let frozen = false
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         events.push(`${signal} ${String(pid)}`)
         if (signal === 'SIGSTOP') {
@@ -494,11 +433,7 @@ describe('ownership-scoped teardown', () => {
     })
     const fake = fakeProcesses(launcher, detached)
     const events = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         events.push(`${signal} ${String(pid)}`)
         if (signal === 'SIGSTOP') return
@@ -537,11 +472,7 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher)
     const stopped = new Set()
     const killed = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         if (signal === 'SIGSTOP') {
           stopped.add(Math.abs(pid))
@@ -575,11 +506,7 @@ describe('ownership-scoped teardown', () => {
     const launcher = identity({ pid: 365, parentPid: 50, pgid: 365, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => {
         signals.push(signal)
         if (signal !== 'SIGSTOP') fake.processes.delete(Math.abs(pid))
@@ -600,11 +527,7 @@ describe('ownership-scoped teardown', () => {
   it('⛔ refuses to call a teardown complete when the tree could not be frozen', () => {
     const launcher = identity({ pid: 370, parentPid: 50, pgid: 370, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       attempts: 1,
       killer: (pid, signal) => {
         if (signal === 'SIGSTOP') {
@@ -633,11 +556,7 @@ describe('ownership-scoped teardown', () => {
     const launcher = identity({ pid: 375, parentPid: 50, pgid: 375, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer: (pid, signal) => signals.push(signal),
     })
     fake.processes.delete(launcher.pid)
@@ -657,11 +576,7 @@ describe('ownership-scoped teardown', () => {
     const launcher = identity({ pid: 380, parentPid: 50, pgid: 380, command: 'pnpm launch' })
     const fake = fakeProcesses(launcher)
     let next = 381
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       attempts: 1,
       killer: (pid, signal) => {
         if (signal === 'SIGSTOP') return
@@ -693,20 +608,7 @@ describe('ownership-scoped teardown', () => {
   it('a foreign parent alone does not withdraw authority to WAIT — only to signal', () => {
     const launcher = identity({ pid: 320, parentPid: 50, pgid: 320, command: 'pnpm launch' })
     const child = identity({ pid: 321, parentPid: 320, pgid: 320, command: 'Electron owned' })
-    const fake = fakeProcesses(launcher, child)
-    const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      killer: (pid, signal) => signals.push([pid, signal]),
-      timers: { pause: () => {} },
-      attempts: 2,
-    })
-    lifecycle.remember(child.pid)
-
-    fake.processes.delete(launcher.pid)
-    fake.processes.set(child.pid, { ...child, parentPid: 777 })
+    const { signals, lifecycle } = childAfterItsLauncher(launcher, child, { parentPid: 777 })
 
     // Same pid, same start: it is the process we launched, whatever `ps` now says its parent is.
     expect(lifecycle.stop()).toMatchObject({ complete: false, exiting: [child.pid] })
@@ -717,11 +619,7 @@ describe('ownership-scoped teardown', () => {
     const launcher = identity({ pid: 400, parentPid: 50, pgid: 40, command: 'attached launcher' })
     const fake = fakeProcesses(launcher)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer(pid, signal) {
         signals.push([pid, signal])
         fake.processes.delete(pid)
@@ -744,11 +642,7 @@ describe('ownership-scoped teardown', () => {
     })
     const fake = fakeProcesses(launcher, listener, historicalPortOwner)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       killer(pid, signal) {
         signals.push([pid, signal])
         if (pid === -launcher.pid) fake.processes.delete(launcher.pid)
@@ -775,9 +669,7 @@ describe('ownership-scoped teardown', () => {
     const events = new EventEmitter()
     const signals = []
     const pauses = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
+    const lifecycle = lifecycleOver(fake, launcher, {
       eventEmitter: events,
       attempts: 2,
       intervalMs: 17,
@@ -790,14 +682,7 @@ describe('ownership-scoped teardown', () => {
     })
     fake.unreadable.add(launcher.pid)
 
-    expect(lifecycle.stop()).toEqual({
-      complete: false,
-      signals: 0,
-      remaining: [],
-      exiting: [],
-      unverifiable: [launcher.pid],
-      refused: [],
-    })
+    expect(lifecycle.stop()).toEqual(launcherUnverified(launcher))
     expect(pauses).toEqual([17])
     expect(signals).toEqual([])
     expect(events.listenerCount('exit')).toBe(1)
@@ -822,10 +707,8 @@ describe('ownership-scoped teardown', () => {
     const proven = identity({ pid: 651, parentPid: 650, pgid: 650, command: 'Electron proven' })
     const transient = identity({ pid: 652, parentPid: 650, pgid: 650, command: 'helper transient' })
     const fake = fakeProcesses(launcher, proven, transient)
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
+    const lifecycle = lifecycleOver(fake, launcher, {
+      timers: undefined,
       discoverDescendants() {
         // Discovery began under the captured launcher, but its pid changed hands before the
         // post-discovery provenance check. Only identities learned in this window are suspect.
@@ -844,12 +727,9 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher)
     const events = new EventEmitter()
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
+    const lifecycle = lifecycleOver(fake, launcher, {
       eventEmitter: events,
       attempts: 1,
-      timers: { pause: () => {} },
       discoverDescendants() {
         throw new Error('process tree unreadable')
       },
@@ -868,14 +748,7 @@ describe('ownership-scoped teardown', () => {
       refused: [],
     })
     expect(events.listenerCount('exit')).toBe(1)
-    expect(lifecycle.stop()).toEqual({
-      complete: false,
-      signals: 0,
-      remaining: [],
-      exiting: [],
-      unverifiable: [launcher.pid],
-      refused: [],
-    })
+    expect(lifecycle.stop()).toEqual(launcherUnverified(launcher))
     expect(events.listenerCount('exit')).toBe(1)
     expect(signals).toEqual([[-launcher.pid, 'SIGTERM']])
   })
@@ -885,9 +758,8 @@ describe('ownership-scoped teardown', () => {
     const fake = fakeProcesses(launcher)
     const events = new EventEmitter()
     let readable = false
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
+    const lifecycle = lifecycleOver(fake, launcher, {
+      timers: undefined,
       eventEmitter: events,
       discoverDescendants() {
         if (!readable) throw new Error('temporary process tree failure')
@@ -899,14 +771,7 @@ describe('ownership-scoped teardown', () => {
     readable = true
     expect(lifecycle.refreshDescendants()).toBe(false)
     fake.processes.delete(launcher.pid)
-    expect(lifecycle.stop()).toEqual({
-      complete: false,
-      signals: 0,
-      remaining: [],
-      exiting: [],
-      unverifiable: [launcher.pid],
-      refused: [],
-    })
+    expect(lifecycle.stop()).toEqual(launcherUnverified(launcher))
     expect(events.listenerCount('exit')).toBe(1)
   })
 
@@ -920,11 +785,7 @@ describe('ownership-scoped teardown', () => {
     })
     const fake = fakeProcesses(launcher, provider)
     const signals = []
-    const lifecycle = createOwnedProcessLifecycle({
-      launcherPid: launcher.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const lifecycle = lifecycleOver(fake, launcher, {
       discoverDescendants: () => [provider.pid],
       killer(pid, signal) {
         signals.push([pid, signal])
@@ -945,184 +806,6 @@ describe('ownership-scoped teardown', () => {
     ])
   })
 
-  /**
-   * The refusal has to name the state it refused on.
-   *
-   * `signal` answers a boolean, and the one `smoke:ui` step that signals one launch twice died on
-   * "its saved process identity no longer matches", a sentence true of exactly one of the six ways
-   * this can decline and false of the one at hand (a launcher that had simply finished). Each arm
-   * below is a DIFFERENT sentence: a shared one would pass over the defect this exists to remove.
-   */
-  describe('…and says which state it refused on', () => {
-    const twoStates = (mutate) => {
-      const launcher = identity({ pid: 900, parentPid: 1, pgid: 900, command: 'launcher' })
-      const fake = fakeProcesses(launcher)
-      const lifecycle = createOwnedProcessLifecycle({
-        launcherPid: launcher.pid,
-        readIdentity: fake.readIdentity,
-        eventEmitter: new EventEmitter(),
-        timers: { pause: () => {} },
-        killer: () => {},
-      })
-      mutate(fake, launcher)
-      return lifecycle.signalWhy('SIGINT')
-    }
-
-    it('⚑ says `sent` when it really signalled — the control the refusals differ from', () => {
-      expect(twoStates(() => {})).toEqual({ signalled: true, why: 'sent' })
-    })
-
-    /**
-     * `exiting` and `replaced` are separated by `start`, not by the command: the same pid with a
-     * different command line is still the process authority was saved for (mid-teardown), and only a
-     * different `lstart` means the number changed hands.
-     */
-    const REFUSALS = [
-      ['gone', (fake, launcher) => fake.processes.delete(launcher.pid)],
-      [
-        'collected',
-        (fake, launcher) => fake.processes.set(launcher.pid, { ...launcher, runState: 'Z' }),
-      ],
-      [
-        'exiting',
-        (fake, launcher) =>
-          fake.processes.set(launcher.pid, {
-            ...launcher,
-            command: 'the same process, tearing down',
-          }),
-      ],
-      [
-        'replaced',
-        (fake, launcher) =>
-          fake.processes.set(launcher.pid, { ...launcher, start: 'a whole new process here' }),
-      ],
-      ['unverifiable', (fake, launcher) => fake.unreadable.add(launcher.pid)],
-    ]
-
-    /**
-     * `ps` said alive and the KERNEL said no. This is its own state: it must not report as
-     * `unverifiable`, byte-identical to a `ps` that could not be read. The errno is carried into the
-     * sentence because it is the only refusal that has one.
-     */
-    it('⛔ a signal the kernel refuses is not reported as a ps that could not be asked', () => {
-      const launcher = identity({ pid: 930, parentPid: 1, pgid: 930, command: 'launcher' })
-      const fake = fakeProcesses(launcher)
-      const lifecycle = createOwnedProcessLifecycle({
-        launcherPid: launcher.pid,
-        readIdentity: fake.readIdentity,
-        eventEmitter: new EventEmitter(),
-        timers: { pause: () => {} },
-        killer: () => {
-          throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
-        },
-      })
-      const refused = lifecycle.signalWhy('SIGINT')
-      expect(refused).toEqual({
-        signalled: false,
-        why: 'the launcher reads unsignallable, not alive (ESRCH)',
-      })
-      expect(refused.why).not.toBe(twoStates((f, l) => f.unreadable.add(l.pid)).why)
-    })
-
-    // `startsWith`, not equality: the two refusals that carry an errno append it, and that detail is
-    // the whole content of an `unsignallable`. The kind is what this row is about.
-    it.each(REFUSALS)('⛔ a launcher that reads %s is refused in those words', (kind, mutate) => {
-      const result = twoStates(mutate)
-      expect(result.signalled).toBe(false)
-      expect(result.why.startsWith(`the launcher reads ${kind}, not alive`), result.why).toBe(true)
-    })
-
-    /**
-     * No two of them may read alike, and nothing else says so. A supervisor that finished, a zombie
-     * row, a process mid-teardown, a pid that changed hands and a `ps` that could not be asked are five
-     * different answers to "why did the second signal not happen".
-     */
-    it('⛔ the five refusals are five distinct sentences', () => {
-      const said = REFUSALS.map(([, mutate]) => twoStates(mutate).why)
-      expect(new Set(said).size).toBe(REFUSALS.length)
-    })
-
-    it('⛔ an untrustworthy descendant re-scan is named as such, with the launcher beside it', () => {
-      const launcher = identity({ pid: 910, parentPid: 1, pgid: 910, command: 'launcher' })
-      const fake = fakeProcesses(launcher)
-      const lifecycle = createOwnedProcessLifecycle({
-        launcherPid: launcher.pid,
-        readIdentity: fake.readIdentity,
-        eventEmitter: new EventEmitter(),
-        timers: { pause: () => {} },
-        discoverDescendants: () => {
-          throw new Error('ps went away mid-scan')
-        },
-        killer: () => {},
-      })
-      const result = lifecycle.signalWhy('SIGINT')
-      expect(result.signalled).toBe(false)
-      expect(result.why).toBe(
-        'the descendant re-scan could not be trusted, and the launcher reads alive',
-      )
-    })
-
-    it('⚑ `signal` still answers a plain boolean, because every caller tests it as one', () => {
-      const launcher = identity({ pid: 920, parentPid: 1, pgid: 920, command: 'launcher' })
-      const fake = fakeProcesses(launcher)
-      const lifecycle = createOwnedProcessLifecycle({
-        launcherPid: launcher.pid,
-        readIdentity: fake.readIdentity,
-        eventEmitter: new EventEmitter(),
-        timers: { pause: () => {} },
-        killer: () => {},
-      })
-      expect(lifecycle.signal('SIGINT')).toBe(true)
-      fake.processes.delete(launcher.pid)
-      expect(lifecycle.signal('SIGINT')).toBe(false)
-    })
-
-    /**
-     * The second quit reaches the APP once its launcher has gone. The launcher exits with `pnpm`,
-     * milliseconds into the first quit, while the app is still shutting down with its parent gone.
-     * `signalWhy` can only say `gone` there; `signalRememberedWhy` reaches the app by the identity
-     * saved while it was provably ours, refuses a pid that changed hands, and refuses one it never
-     * saved.
-     */
-    it('⚑ 722 · reaches the remembered app once its launcher is gone, and nothing it never saved', () => {
-      const launcher = identity({ pid: 940, parentPid: 1, pgid: 940, command: 'launcher' })
-      const app = identity({ pid: 941, parentPid: 940, pgid: 940, command: 'Electron --app' })
-      const fake = fakeProcesses(launcher, app)
-      const signals = []
-      const lifecycle = createOwnedProcessLifecycle({
-        launcherPid: launcher.pid,
-        readIdentity: fake.readIdentity,
-        eventEmitter: new EventEmitter(),
-        timers: { pause: () => {} },
-        killer: (pid, signal) => signals.push([pid, signal]),
-      })
-      lifecycle.remember(app.pid)
-      fake.processes.delete(launcher.pid)
-      fake.processes.set(app.pid, { ...app, parentPid: 1 })
-
-      expect(lifecycle.signalWhy('SIGINT').why).toBe('the launcher reads gone, not alive')
-      expect(lifecycle.signalRememberedWhy(app.pid, 'SIGINT')).toEqual({
-        signalled: true,
-        why: 'sent',
-      })
-      fake.processes.set(app.pid, { ...app, parentPid: 1, start: 'a whole new process here' })
-      expect(lifecycle.signalRememberedWhy(app.pid, 'SIGINT')).toEqual({
-        signalled: false,
-        why: `pid ${app.pid} reads replaced, not alive`,
-      })
-      expect(lifecycle.signalRememberedWhy(launcher.pid, 'SIGINT').why).toBe(
-        `pid ${launcher.pid} is not a process this launch remembered`,
-      )
-      expect(signals).toEqual([[app.pid, 'SIGINT']])
-
-      // The smoke aims its second signal there: one to the launch's group, then one to the app.
-      const smoke = liveScriptSource('ui-live-smoke.mjs')
-      expect(smoke).toMatch(
-        /own\.signal\('SIGINT'\)\s+await sleep\(50\)\s+own\.signalApp\('SIGINT'\)/,
-      )
-    })
-  })
-
   it('⛔ a same-port contender cannot adopt or signal the incumbent listener', () => {
     const incumbent = identity({ pid: 700, parentPid: 50, pgid: 700, command: 'incumbent launch' })
     const listener = identity({
@@ -1134,11 +817,7 @@ describe('ownership-scoped teardown', () => {
     const contender = identity({ pid: 800, parentPid: 50, pgid: 800, command: 'contender launch' })
     const fake = fakeProcesses(incumbent, listener, contender)
     const signals = []
-    const second = createOwnedProcessLifecycle({
-      launcherPid: contender.pid,
-      readIdentity: fake.readIdentity,
-      eventEmitter: new EventEmitter(),
-      timers: { pause: () => {} },
+    const second = lifecycleOver(fake, contender, {
       killer(pid, signal) {
         signals.push([pid, signal])
         if (pid === -contender.pid) fake.processes.delete(contender.pid)
