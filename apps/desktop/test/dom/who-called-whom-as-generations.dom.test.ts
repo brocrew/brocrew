@@ -14,14 +14,14 @@ import { mount, windowCleanup, type Mounted } from './harness'
 /**
  * # 🔴 668 · *Who called whom*, drawn as generations — on a real screen
  *
- * Draw a vertical graph in generations: all BroBot conversations, then their children, then
+ * Draw a graph in generations, left to right: all BroBot conversations, then their children, then
  * successive descendants. Clicking a stopped conversation must open it and update its visible
  * state without requiring manual reopen or a navigation round trip.
  *
  * ## ⛔ Why a DOM file
  *
- * ⚠️ **Every layout claim here is PIXELS** — `606`'s rule: a generation is below the one before it,
- * a child sits under its parent, siblings share a row, and the page never scrolls sideways. ⚑ The
+ * ⚠️ **Every layout claim here is PIXELS** — `606`'s rule: a generation is right of the one before it,
+ * a child sits beside its parent, siblings share a column, and the page never scrolls. ⚑ The
  * presses are CLICKS on the real Team page, and the ring is read off the mounted plate after a change
  * that did not remount it.
  */
@@ -104,7 +104,6 @@ const FAMILY: ForestNode[] = [
 ]
 
 const box = (m: Mounted, id: string): DOMRect => m.q(`forest-row-${id}`).getBoundingClientRect()
-const centre = (r: DOMRect): number => r.left + r.width / 2
 
 async function drawForest(view: ForestView, width = 1200): Promise<Mounted> {
   await page.viewport(width + 100, 1100)
@@ -121,50 +120,61 @@ async function drawForest(view: ForestView, width = 1200): Promise<Mounted> {
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('668 · who called whom, as generations', () => {
-  describe('§1 · rows top to bottom, each child under its parent', () => {
-    it('🔴 every node of generation n+1 is BELOW every node of generation n', async () => {
+  describe('§1 · columns left to right, each child beside its parent', () => {
+    it('🔴 every node of generation n+1 is RIGHT of every node of generation n', async () => {
       const m = await drawForest(viewOf(FAMILY))
-      const rows = [
+      const columns = [
         ['sess_b1', 'sess_b2'],
         ['sess_ana', 'sess_anh', 'sess_ada'],
         ['sess_amara', 'sess_ali'],
       ]
-      for (let g = 1; g < rows.length; g += 1) {
-        const above = Math.max(...rows[g - 1]!.map((id) => box(m, id).bottom))
-        for (const id of rows[g]!) expect(box(m, id).top, id).toBeGreaterThan(above)
+      for (let g = 1; g < columns.length; g += 1) {
+        const before = Math.max(...columns[g - 1]!.map((id) => box(m, id).right))
+        for (const id of columns[g]!) expect(box(m, id).left, id).toBeGreaterThan(before)
       }
     })
 
-    it('⛔ the CONTROL — siblings sit on ONE row, left to right in the order they were started', async () => {
+    it('⛔ the CONTROL — siblings stand in ONE column, stacked without overlap, none behind another', async () => {
       const m = await drawForest(viewOf(FAMILY))
-      const tops = ['sess_ana', 'sess_anh', 'sess_ada'].map((id) => box(m, id).top)
-      expect(new Set(tops).size).toBe(1)
-      expect(box(m, 'sess_ana').right).toBeLessThanOrEqual(box(m, 'sess_anh').left)
-      expect(box(m, 'sess_anh').right).toBeLessThanOrEqual(box(m, 'sess_ada').left)
-      expect(box(m, 'sess_b1').top).toBe(box(m, 'sess_b2').top)
+      const kids = ['sess_ana', 'sess_anh', 'sess_ada'].map((id) => box(m, id))
+      expect(new Set(kids.map((one) => one.left)).size).toBe(1)
+      const stacked = [...kids].sort((a, b) => a.top - b.top)
+      for (let i = 1; i < stacked.length; i += 1) {
+        expect(stacked[i]!.top).toBeGreaterThanOrEqual(stacked[i - 1]!.bottom)
+      }
+      expect(box(m, 'sess_b1').left).toBe(box(m, 'sess_b2').left)
     })
 
-    it('🔴 a parent is centred over its children — and an only child is exactly under its parent', async () => {
+    it('🔴 a parent is level with the middle of its children — and an only child is exactly level with its parent', async () => {
       const m = await drawForest(viewOf(FAMILY))
-      // Ada over Amara and Ali
-      const mid = (centre(box(m, 'sess_amara')) + centre(box(m, 'sess_ali'))) / 2
-      expect(Math.abs(centre(box(m, 'sess_ada')) - mid)).toBeLessThan(1)
-      // the second BroBot over the whole span of its family
-      const left = box(m, 'sess_ana').left
-      const right = box(m, 'sess_ali').right
-      expect(Math.abs(centre(box(m, 'sess_b2')) - (left + right) / 2)).toBeLessThan(1)
+      const middle = (r: DOMRect): number => r.top + r.height / 2
+      // Ada beside Amara and Ali: between the middles of its two children
+      const ada = middle(box(m, 'sess_ada'))
+      const [one, two] = [middle(box(m, 'sess_amara')), middle(box(m, 'sess_ali'))].sort(
+        (a, b) => a - b,
+      )
+      expect(ada).toBeGreaterThan(one!)
+      expect(ada).toBeLessThan(two!)
+      // the second BroBot within the span of the three it started
+      const top = Math.min(...['sess_ana', 'sess_anh', 'sess_ada'].map((id) => box(m, id).top))
+      const bottom = Math.max(
+        ...['sess_ana', 'sess_anh', 'sess_ada'].map((id) => box(m, id).bottom),
+      )
+      expect(middle(box(m, 'sess_b2'))).toBeGreaterThan(top)
+      expect(middle(box(m, 'sess_b2'))).toBeLessThan(bottom)
       const only = await drawForest(viewOf([conv('sess_p', null), conv('sess_c', 'sess_p')]))
-      expect(Math.abs(centre(box(only, 'sess_c')) - centre(box(only, 'sess_p')))).toBeLessThan(1)
+      expect(Math.abs(middle(box(only, 'sess_c')) - middle(box(only, 'sess_p')))).toBeLessThan(1)
     })
 
     /**
      * ⚑ **2026-09-30 · the lines are Vue Flow's** — an edge per child, drawn from the parent card's
-     * bottom centre to the child card's top centre, whatever path it takes between them.
+     * right-hand middle to the child card's left-hand middle, whatever path it takes between them.
      */
-    it('🔴 a line runs from each parent’s card to each child’s — its ends at the two centres', async () => {
+    it('🔴 a line runs from each parent’s card to each child’s — its ends at the two sides', async () => {
       const m = await drawForest(viewOf(FAMILY))
       const edges = [...m.host.querySelectorAll<SVGGElement>('[data-id^="forest-edge-"]')]
       expect(edges).toHaveLength(5)
+      const middle = (r: DOMRect): number => r.top + r.height / 2
       for (const edge of edges) {
         const child = edge.dataset.id!.replace('forest-edge-', '')
         const parent = m.q(`forest-row-${child}`).dataset.parent!
@@ -178,42 +188,42 @@ describe('668 · who called whom, as generations', () => {
         const start = at(0)
         const end = at(path.getTotalLength())
         expect(
-          Math.abs(start.x - centre(box(m, parent))),
+          Math.abs(start.x - box(m, parent).right),
           `${child}'s line leaves its parent`,
         ).toBeLessThan(2)
         expect(
-          Math.abs(start.y - box(m, parent).bottom),
+          Math.abs(start.y - middle(box(m, parent))),
           `${child}'s line leaves its parent`,
         ).toBeLessThan(2)
-        expect(Math.abs(end.x - centre(box(m, child))), `${child}'s line reaches it`).toBeLessThan(
+        expect(Math.abs(end.x - box(m, child).left), `${child}'s line reaches it`).toBeLessThan(2)
+        expect(Math.abs(end.y - middle(box(m, child))), `${child}'s line reaches it`).toBeLessThan(
           2,
         )
-        expect(Math.abs(end.y - box(m, child).top), `${child}'s line reaches it`).toBeLessThan(2)
       }
     })
 
     /**
-     * ⚑ **2026-09-30 · a family wider than the box is PANNED inside it** — Vue Flow's canvas, with a
-     * pinch or the buttons to zoom and *Fit* to see all of it. ⛔ The page still never scrolls sideways.
+     * ⚑ **2026-09-30 · a family taller than the box is PANNED inside it** — Vue Flow's canvas, with a
+     * pinch or the buttons to zoom and *Fit* to see all of it. ⛔ The page still never scrolls.
      */
-    it('⛔ a family wider than the page is panned INSIDE the graph — the page never scrolls sideways', async () => {
-      const wide = [
+    it('⛔ a family taller than the page is panned INSIDE the graph — the page never scrolls', async () => {
+      const tall = [
         conv('sess_root', null),
-        ...Array.from({ length: 9 }, (_, i) => conv(`sess_kid${i}`, 'sess_root')),
+        ...Array.from({ length: 20 }, (_, i) => conv(`sess_kid${i}`, 'sess_root')),
       ]
-      const m = await drawForest(viewOf(wide), 700)
+      const m = await drawForest(viewOf(tall), 700)
       const section = m.q('team-forest')
       const drawing = m.q('forest-rows').getBoundingClientRect()
-      // ⚑ the premise: at a zoom a card can be read at, this family really is wider than the box
-      const kids = Array.from({ length: 9 }, (_, i) => box(m, `sess_kid${i}`))
+      // ⚑ the premise: at a zoom a card can be read at, this family really is taller than the box
+      const kids = Array.from({ length: 20 }, (_, i) => box(m, `sess_kid${i}`))
       expect(
-        Math.max(...kids.map((kid) => kid.right)) - Math.min(...kids.map((kid) => kid.left)),
-      ).toBeGreaterThan(drawing.width)
+        Math.max(...kids.map((kid) => kid.bottom)) - Math.min(...kids.map((kid) => kid.top)),
+      ).toBeGreaterThan(drawing.height)
       // ⛔ and the page does not scroll with it
-      expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth)
-      expect(m.host.scrollWidth).toBeLessThanOrEqual(m.host.clientWidth)
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
-        document.documentElement.clientWidth,
+      expect(section.scrollHeight).toBeLessThanOrEqual(section.clientHeight)
+      expect(m.host.scrollHeight).toBeLessThanOrEqual(m.host.clientHeight)
+      expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(
+        document.documentElement.clientHeight,
       )
       // The control family fits this page width: every card lies inside the box.
       const fits = await drawForest(viewOf(FAMILY), 1100)
@@ -230,6 +240,8 @@ describe('668 · who called whom, as generations', () => {
         const card = box(fits, id)
         expect(card.left, id).toBeGreaterThanOrEqual(inner.left)
         expect(card.right, id).toBeLessThanOrEqual(inner.right)
+        expect(card.top, id).toBeGreaterThanOrEqual(inner.top)
+        expect(card.bottom, id).toBeLessThanOrEqual(inner.bottom)
       }
     })
   })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { forestView, type ForestView } from '../src/renderer/src/lib/the-forest'
-import { forestGraph, waitsOnIt, type GraphNode } from '../src/renderer/src/lib/forest-graph'
+import { forestNodes, waitsOnIt, type GraphNode } from '../src/renderer/src/lib/forest-graph'
+import { rightwardForest } from '../src/renderer/src/lib/forest-layout'
 import { OPEN_IN_ANOTHER_WINDOW } from '../src/renderer/src/lib/taking-over'
 import {
   STANDING_LABEL,
@@ -12,9 +13,9 @@ import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
 
 /**
  * *Who called whom*, drawn as generations: the graph groups conversations and successive
- * generations vertically.
+ * generations left to right.
  *
- * This file covers what can be decided without a screen: the placement (`forest-graph.ts`), the
+ * This file covers what can be decided without a screen: the placement (`forest-graph.ts` and `forest-layout.ts`), the
  * one fact about where each node is, and the live plate a held conversation wears. What a person
  * sees (pixels, the press reaching its act, the ring following a reopen without a remount) is
  * `test/dom/who-called-whom-as-generations.dom.test.ts`.
@@ -105,88 +106,101 @@ const FAMILY: ForestNode[] = [
   task('sess_ali', 'task_ali5', 5),
 ]
 
-const nodeOf = (nodes: readonly (readonly GraphNode[])[], id: string): GraphNode => {
-  const found = nodes.flat().find((node) => node.row.conversation === id)
+const nodeOf = (nodes: readonly GraphNode[], id: string): GraphNode => {
+  const found = nodes.find((node) => node.row.conversation === id)
   expect(found, `${id} is not in the graph`).toBeDefined()
   return found!
 }
+
+// The sizes TeamForest passes to the layout: a card's width, the gap between generations, the
+// gutter between siblings, and the height a card has before it is measured.
+const CARD = 192
+const BAND = 48
+const GUTTER = 16
+const UNMEASURED = 96
+
+const placed = (nodes: readonly GraphNode[], heights: ReadonlyMap<string, number> = new Map()) =>
+  rightwardForest(nodes, heights, CARD, BAND, GUTTER, UNMEASURED)
+
+const generationsOf = (nodes: readonly GraphNode[]): string[][] =>
+  nodes.reduce<string[][]>((rows, node) => {
+    ;(rows[node.generation] ??= []).push(node.row.conversation)
+    return rows
+  }, [])
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · the placement
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('§1 · generations, top to bottom, each parent over its children', () => {
-  it('🔴 row 1 is what a person started; row n+1 what row n started — the person’s family', () => {
-    const graph = forestGraph(viewOf(FAMILY))
-    const names = graph.generations.map((row) => row.map((node) => node.row.conversation))
-    expect(names).toEqual([
+describe('§1 · generations, left to right, each parent before its children', () => {
+  it('🔴 generation 1 is what a person started; generation n+1 what n started — the person’s family', () => {
+    const cards = forestNodes(viewOf(FAMILY))
+    expect(generationsOf(cards)).toEqual([
       ['sess_b1', 'sess_b2'],
       ['sess_ana', 'sess_anh', 'sess_ada'],
       ['sess_amara', 'sess_ali'],
     ])
-    // ⚑ each node knows its parent, and the parent is in the row above
-    for (const [g, row] of graph.generations.entries()) {
-      for (const node of row) {
-        expect(node.generation).toBe(g)
-        if (g === 0) expect(node.parent).toBeNull()
-        else
-          expect(graph.generations[g - 1]!.map((up) => up.row.conversation)).toContain(node.parent)
-      }
+    // ⚑ each node knows its parent, and the parent is one generation earlier
+    for (const node of cards) {
+      if (node.generation === 0) expect(node.parent).toBeNull()
+      else expect(nodeOf(cards, node.parent!).generation).toBe(node.generation - 1)
     }
   })
 
-  it('🔴 a parent sits at the centre of its children; a leaf takes one slot — the tidy placement', () => {
-    const graph = forestGraph(viewOf(FAMILY))
-    const at = (id: string): number => nodeOf(graph.generations, id).centre
-    // b1 is a leaf in slot 0; b2 spans Ana, Anh and Ada's two — slots 1 to 5
-    expect(at('sess_b1')).toBe(0.5)
-    expect([at('sess_ana'), at('sess_anh'), at('sess_ada')]).toEqual([1.5, 2.5, 4])
-    expect([at('sess_amara'), at('sess_ali')]).toEqual([3.5, 4.5])
-    expect(at('sess_b2')).toBe(3)
-    expect(graph.slots).toBe(5)
-    // ⛔ **the claim, in general**: every parent's centre is the midpoint of its children's outer edges
-    for (const node of graph.generations.flat()) {
-      const kids = graph.generations.flat().filter((kid) => kid.parent === node.row.conversation)
-      if (kids.length === 0) continue
-      const span = (kid: GraphNode): [number, number] => {
-        const leaves = graph.generations
-          .flat()
-          .filter((one) => one.parent === kid.row.conversation).length
-        const width = Math.max(1, leaves)
-        return [kid.centre - width / 2, kid.centre + width / 2]
-      }
-      const left = Math.min(...kids.map((kid) => span(kid)[0]))
-      const right = Math.max(...kids.map((kid) => span(kid)[1]))
-      expect(node.centre, node.row.conversation).toBe((left + right) / 2)
+  it('🔴 each generation is one column, one band to the right of the last — measured, not assumed', () => {
+    const cards = forestNodes(viewOf(FAMILY))
+    const at = placed(cards)
+    for (const node of cards) {
+      expect(at.get(node.row.conversation)!.x, node.row.conversation).toBe(
+        node.generation * (CARD + BAND),
+      )
     }
-    // ⚑ every centre is a half — what lets the component draw a row as ONE half-slot grid
-    for (const node of graph.generations.flat()) expect((node.centre * 2) % 1).toBe(0)
   })
 
-  it('⛔ the CONTROL — siblings share a row, and a single child sits exactly under its parent', () => {
-    const graph = forestGraph(viewOf([conv('sess_p', null), conv('sess_only', 'sess_p')]))
-    expect(nodeOf(graph.generations, 'sess_only').centre).toBe(
-      nodeOf(graph.generations, 'sess_p').centre,
-    )
-    const siblings = forestGraph(
-      viewOf([conv('sess_p', null), conv('sess_x', 'sess_p'), conv('sess_y', 'sess_p')]),
-    )
-    expect(siblings.generations[1]!.map((node) => node.row.conversation)).toEqual([
-      'sess_x',
-      'sess_y',
-    ])
+  it('⛔ the CONTROL — siblings share a column and never overlap, and an only child is level with its parent', () => {
+    const heights = new Map([['sess_ana', 150]])
+    const cards = forestNodes(viewOf(FAMILY))
+    const at = placed(cards, heights)
+    const height = (id: string): number => heights.get(id) ?? UNMEASURED
+    const column = ['sess_ana', 'sess_anh', 'sess_ada'].map((id) => ({ id, ...at.get(id)! }))
+    expect(new Set(column.map((one) => one.x)).size).toBe(1)
+    const ordered = [...column].sort((a, b) => a.y - b.y)
+    for (let i = 1; i < ordered.length; i += 1) {
+      const above = ordered[i - 1]!
+      // ⚑ the gutter is the whole gap: a taller card pushes the next one down by exactly its height
+      expect(ordered[i]!.y - (above.y + height(above.id)), ordered[i]!.id).toBe(GUTTER)
+    }
+    const only = forestNodes(viewOf([conv('sess_p', null), conv('sess_only', 'sess_p')]))
+    const both = placed(only)
+    expect(both.get('sess_only')!.y).toBe(both.get('sess_p')!.y)
+  })
+
+  it('🔴 a card measured taller makes room — live sizing moves its neighbours, never its column', () => {
+    const cards = forestNodes(viewOf(FAMILY))
+    const before = placed(cards)
+    const after = placed(cards, new Map([['sess_ana', 240]]))
+    const ids = ['sess_ana', 'sess_anh', 'sess_ada']
+    const extent = (at: typeof before, ana: number): number =>
+      Math.max(...ids.map((id) => at.get(id)!.y + (id === 'sess_ana' ? ana : UNMEASURED))) -
+      Math.min(...ids.map((id) => at.get(id)!.y))
+    // ⚑ the column grows by exactly what the card grew by
+    expect(extent(after, 240) - extent(before, UNMEASURED)).toBe(240 - UNMEASURED)
+    for (const node of cards) {
+      expect(after.get(node.row.conversation)!.x, node.row.conversation).toBe(
+        before.get(node.row.conversation)!.x,
+      )
+    }
   })
 
   it('🔴 each task stays on the conversation that HOLDS it — never on its parent', () => {
-    const graph = forestGraph(viewOf(FAMILY))
-    const tasksOf = (id: string): string[] =>
-      nodeOf(graph.generations, id).tasks.map((row) => row.key)
+    const cards = forestNodes(viewOf(FAMILY))
+    const tasksOf = (id: string): string[] => nodeOf(cards, id).tasks.map((row) => row.key)
     expect(tasksOf('sess_ana')).toEqual(['task_ana1', 'task_ana2'])
     expect(tasksOf('sess_ada')).toEqual(['task_ada1'])
     expect(tasksOf('sess_ali')).toEqual(['task_ali2', 'task_ali5'])
     expect(tasksOf('sess_b2')).toEqual([])
     // ⚑ none lost, none doubled
-    const drawn = graph.generations.flat().flatMap((node) => node.tasks.map((row) => row.key))
+    const drawn = cards.flatMap((node) => node.tasks.map((row) => row.key))
     expect(drawn.sort()).toEqual(
       FAMILY.filter((row) => row.node === 'a-task')
         .map((row) => (row.node === 'a-task' ? row.work.piece : ''))
@@ -194,33 +208,25 @@ describe('§1 · generations, top to bottom, each parent over its children', () 
     )
   })
 
-  it('⚑ one line per child, from its parent’s centre to its own, in the band above its row', () => {
-    const graph = forestGraph(viewOf(FAMILY))
-    expect(graph.edges).toHaveLength(5)
-    for (const edge of graph.edges) {
-      const child = nodeOf(graph.generations, edge.child)
-      const parent = nodeOf(graph.generations, child.parent!)
-      expect(edge).toEqual({
-        generation: child.generation,
-        from: parent.centre,
-        to: child.centre,
-        child: edge.child,
-      })
-    }
+  it('⚑ one line per child — every card that has a parent, and that parent is drawn', () => {
+    const cards = forestNodes(viewOf(FAMILY))
+    const children = cards.filter((node) => node.parent !== null)
+    expect(children).toHaveLength(5)
+    for (const child of children) expect(nodeOf(cards, child.parent!)).toBeDefined()
   })
 
-  it('⛔ depth is unbounded — a chain of 3,000 folds and places without a stack a person’s data could overflow', () => {
-    // ⚠️ **Through the FOLD as well as the placement** — the fold's own comment said *iterative*
-    // while it recursed, and this chain is what found it (`668`). The bound today is 500.
+  it('⛔ depth is unbounded — a chain of 3,000 folds without a stack a person’s data could overflow', () => {
+    // ⚠️ **Through the FOLD** — the fold's own comment said *iterative* while it recursed, and this
+    // chain is what found it (`668`). The bound today is 500.
     const chain = Array.from({ length: 3000 }, (_, i) =>
       conv(`sess_${i}`, i === 0 ? null : `sess_${i - 1}`),
     )
     const view = viewOf(chain)
     expect(view.rows.map((row) => row.depth)).toEqual(chain.map((_, i) => i))
-    const graph = forestGraph(view)
-    expect(graph.generations).toHaveLength(3000)
-    expect(graph.slots).toBe(1)
-    expect(graph.generations[2999]![0]!.centre).toBe(0.5)
+    const cards = forestNodes(view)
+    expect(cards).toHaveLength(3000)
+    expect(cards[2999]!.generation).toBe(2999)
+    expect(cards[2999]!.parent).toBe('sess_2998')
   })
 
   it('⚑ the fold’s order is PRE-order — a parent, its tasks, then each child’s whole family in turn', () => {
@@ -242,19 +248,18 @@ describe('§1 · generations, top to bottom, each parent over its children', () 
     ])
   })
 
-  it('⚑ an empty reading is an empty graph, one slot wide — never a throw', () => {
-    const graph = forestGraph(viewOf([]))
-    expect(graph).toEqual({ generations: [], edges: [], slots: 1 })
+  it('⚑ an empty reading is an empty graph — never a throw', () => {
+    expect(forestNodes(viewOf([]))).toEqual([])
+    expect(placed([]).size).toBe(0)
   })
 
-  it('⚠️ a conversation whose starter this reading did not draw is in the FIRST row, and says so', () => {
+  it('⚠️ a conversation whose starter this reading did not draw is in the FIRST generation, and says so', () => {
     const view = viewOf([
       conv('sess_orphan', null, {
         under: { is: 'a-conversation-this-reading-did-not-draw', conversation: 'sess_gone' },
       }),
     ])
-    const graph = forestGraph(view)
-    const node = nodeOf(graph.generations, 'sess_orphan')
+    const node = nodeOf(forestNodes(view), 'sess_orphan')
     expect(node.generation).toBe(0)
     expect(node.row.conversationRow?.parentNotDrawn).toBe('sess_gone')
   })
@@ -359,11 +364,7 @@ describe('§5 · UI-004 · a line is dashed while the parent holds an open piece
     }) as unknown as ForestNode
 
   const nodesOf = (rows: readonly ForestNode[]): Map<string, GraphNode> =>
-    new Map(
-      forestGraph(viewOf(rows)).generations.flatMap((generation) =>
-        generation.map((node) => [node.row.conversation, node] as const),
-      ),
-    )
+    new Map(forestNodes(viewOf(rows)).map((node) => [node.row.conversation, node] as const))
 
   const family = (state: string): ForestNode[] => [
     conv('sess_boss', null),

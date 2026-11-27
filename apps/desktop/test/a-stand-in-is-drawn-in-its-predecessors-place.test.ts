@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { forestView, type ForestRow } from '../src/renderer/src/lib/the-forest'
-import { forestGraph, waitsOnIt } from '../src/renderer/src/lib/forest-graph'
+import { forestNodes, waitsOnIt } from '../src/renderer/src/lib/forest-graph'
 import type { ForestNode, NamedConversation, TheWholeForest } from '../src/shared/the-whole-forest'
 
 /**
@@ -91,9 +91,7 @@ const nodesOf = (rows: readonly ForestRow[]) =>
   rows.filter((row) => row.kind === 'a-conversation').map((row) => [row.conversation, row.depth])
 
 const graphNode = (rows: readonly ForestRow[], id: string) =>
-  forestGraph({ rows } as never)
-    .generations.flat()
-    .find((node) => node.row.conversation === id)!
+  forestNodes({ rows } as never).find((node) => node.row.conversation === id)!
 
 describe('D-034 · a stand-in is drawn in its predecessor’s place', () => {
   it('🔴 a child replaced: the stand-in hangs under the parent, the old one is not drawn, and its open piece dashes the line', () => {

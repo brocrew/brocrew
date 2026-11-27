@@ -1,6 +1,6 @@
 import type { ForestRow, ForestView } from './the-forest'
 
-/** Fold the pre-order rows into cards, and place Team's tree in rows of generations. */
+/** Fold the pre-order rows into cards with their parent links; `forest-layout.ts` places them. */
 
 /** ⚑ One conversation in the graph, with the tasks it holds. */
 export interface GraphNode {
@@ -12,27 +12,8 @@ export interface GraphNode {
   readonly waitingOnParent?: boolean
   /** 0 for a conversation a person started (or whose starter this reading did not draw). */
   readonly generation: number
-  /** Its centre in slots for Team's row layout; unused for Dagre. */
-  readonly centre: number
   /** The conversation that started it, or `null` for a node in the first generation. */
   readonly parent: string | null
-}
-
-/** ⚑ A line from a parent to one conversation it started. */
-export interface GraphEdge {
-  /** The generation the CHILD is in — the edge is drawn in the band above that row. */
-  readonly generation: number
-  readonly from: number
-  readonly to: number
-  readonly child: string
-}
-
-export interface ForestGraph {
-  /** ⚑ **Row by row, top to bottom**; within a row, left to right. */
-  readonly generations: readonly (readonly GraphNode[])[]
-  readonly edges: readonly GraphEdge[]
-  /** ⚑ **How many slots wide the widest arrangement is** — at least one. */
-  readonly slots: number
 }
 
 interface Building {
@@ -41,8 +22,6 @@ interface Building {
   readonly children: Building[]
   parent: Building | null
   readonly generation: number
-  span: number
-  centre: number
   members?: readonly GraphNode[]
   waitingOnParent?: boolean
 }
@@ -70,8 +49,6 @@ function buildForest(view: ForestView, grouped = false): { all: Building[]; root
       children: [],
       parent,
       generation: parent === null ? 0 : parent.generation + 1,
-      span: 1,
-      centre: 0,
     }
     if (parent === null) roots.push(node)
     else parent.children.push(node)
@@ -143,7 +120,6 @@ function asGraphNode(node: Building): GraphNode {
     row: node.row,
     tasks: node.tasks,
     generation: node.generation,
-    centre: node.centre,
     parent: node.parent?.row.conversation ?? null,
     ...(node.members ? { members: node.members } : {}),
     ...(node.waitingOnParent === undefined ? {} : { waitingOnParent: node.waitingOnParent }),
@@ -153,53 +129,6 @@ function asGraphNode(node: Building): GraphNode {
 /** Cards and parent links without placement, for a library to lay out. */
 export function forestNodes(view: ForestView, grouped = false): GraphNode[] {
   return buildForest(view, grouped).all.map(asGraphNode)
-}
-
-export function forestGraph(view: ForestView, grouped = false): ForestGraph {
-  const { all, roots } = buildForest(view, grouped)
-  // ⚑ **Spans, children first** — pre-order reversed visits every child before its parent.
-  for (let i = all.length - 1; i >= 0; i -= 1) {
-    const node = all[i]!
-    node.span = Math.max(
-      1,
-      node.children.reduce((sum, child) => sum + child.span, 0),
-    )
-  }
-
-  // ⚑ **Places, parents first** — each node's children share its span, left to right.
-  const leftOf = new Map<Building, number>()
-  let cursor = 0
-  for (const root of roots) {
-    leftOf.set(root, cursor)
-    cursor += root.span
-  }
-  for (const node of all) {
-    const left = leftOf.get(node) ?? 0
-    node.centre = left + node.span / 2
-    let childLeft = left
-    for (const child of node.children) {
-      leftOf.set(child, childLeft)
-      childLeft += child.span
-    }
-  }
-
-  const generations: GraphNode[][] = []
-  const edges: GraphEdge[] = []
-  for (const node of all) {
-    const row = (generations[node.generation] ??= [])
-    row.push(asGraphNode(node))
-    if (node.parent !== null) {
-      edges.push({
-        generation: node.generation,
-        from: node.parent.centre,
-        to: node.centre,
-        child: node.row.conversation,
-      })
-    }
-  }
-  // ⚑ Left to right within a row — pre-order already is, and a sort says so rather than trusting it.
-  for (const row of generations) row.sort((a, b) => a.centre - b.centre)
-  return { generations, edges, slots: Math.max(1, cursor) }
 }
 
 /**

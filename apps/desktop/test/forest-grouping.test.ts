@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forestGraph, forestNodes, waitsOnIt } from '../src/renderer/src/lib/forest-graph'
+import { forestNodes, waitsOnIt } from '../src/renderer/src/lib/forest-graph'
 import { conv, task, viewOf } from './lib/forest-fixture'
 
 const repeated = () =>
@@ -23,17 +23,16 @@ describe('same-agent conversations share a card under their recorded parent', ()
       conv('root-one', null, { identity: 'neri' }),
       conv('root-two', null, { identity: 'neri' }),
     ])
-    for (const cards of [forestNodes(view, true), forestGraph(view, true).generations.flat()]) {
-      expect(cards).toHaveLength(3)
-      expect(
-        cards.map((node) => node.members!.map((member) => member.row.conversation).sort()).sort(),
-      ).toEqual([
-        ['left-one', 'left-two'],
-        ['right-one', 'right-two'],
-        ['root-one', 'root-two'],
-      ])
-      expect(cards.every((node) => node.parent === null)).toBe(true)
-    }
+    const cards = forestNodes(view, true)
+    expect(cards).toHaveLength(3)
+    expect(
+      cards.map((node) => node.members!.map((member) => member.row.conversation).sort()).sort(),
+    ).toEqual([
+      ['left-one', 'left-two'],
+      ['right-one', 'right-two'],
+      ['root-one', 'root-two'],
+    ])
+    expect(cards.every((node) => node.parent === null)).toBe(true)
   })
 
   it('uses the newest member for status, retains every member and keeps a different parent separate', () => {
@@ -47,14 +46,8 @@ describe('same-agent conversations share a card under their recorded parent', ()
     )
     expect(cards.find((node) => node.row.conversation === 'teo-elsewhere')!.members).toBeUndefined()
     expect(waitsOnIt(group)).toBe(true)
-    const placed = forestGraph(repeated(), true)
-    expect(
-      placed.generations
-        .flat()
-        .map((node) => node.row.conversation)
-        .sort(),
-    ).toEqual(cards.map((node) => node.row.conversation).sort())
-    expect(placed.edges).toHaveLength(3)
+    // One line per card that has a parent: aster to the group, the group to helper, the other pair.
+    expect(cards.filter((node) => node.parent !== null)).toHaveLength(3)
   })
 
   it('keeps context parents separate even if their identities match admitted siblings', () => {

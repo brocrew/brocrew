@@ -299,8 +299,6 @@ function pressForest(row: ForestRow): void {
       data-cy="team-panel-forest"
     >
       <TeamForest
-        fill
-        direction="right"
         :view="props.forest"
         :pending="props.forestPending"
         :error="props.forestError"

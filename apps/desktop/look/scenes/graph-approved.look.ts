@@ -135,8 +135,6 @@ scene('graph-approved', async (stage) => {
             ? h(TeamForest, {
                 view: fixture,
                 current: 'aster-root',
-                direction: 'right',
-                fill: true,
               })
             : h(TeamWorkspace, {
                 agents: null,

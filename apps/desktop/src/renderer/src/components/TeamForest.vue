@@ -19,7 +19,7 @@ import ForestCard from './ForestCard.vue'
 import ForestGroupCard from './ForestGroupCard.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { RootFiles } from '../lib/files-kept'
-import { forestGraph, forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
+import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { rightwardForest } from '../lib/forest-layout'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
@@ -32,10 +32,6 @@ const props = defineProps<{
   error?: string | null
   /** ⚑ The conversation a person is in, outlined — absent on the Team page. */
   current?: string | null
-  /** Team uses generation rows; a conversation uses columns from left to right. */
-  direction?: 'down' | 'right'
-  /** ⚑ Take the parent's whole height — the main panel's Graph tab. */
-  fill?: boolean
   /** ⚑ **UI-002 · each piece's file count** — the Graph tab's; absent on the Team page. */
   fileCounts?: ReadonlyMap<string, number>
   /** ⚑ **UI-002 · the files on the current conversation's own root** — drawn on its card only. */
@@ -53,26 +49,16 @@ const emit = defineEmits<{
   files: [piece: string]
 }>()
 
-/**
- * ⚑ **One slot, in pixels** — a node's card plus the gutter beside it — and the gap between two
- * generations, where their lines run.
- */
-const SLOT = 208
+/** ⚑ **One card's width, in pixels**, the gutter between siblings, and the gap between generations. */
+const CARD = 192
 const GUTTER = 16
-const CARD = SLOT - GUTTER
 const BAND = 48
 /** ⚑ A card's height before it is measured — only its first frame is placed with it. */
 const UNMEASURED = 96
 /** ⚑ The smallest zoom the first view takes — below it a card cannot be read, so it centres instead. */
 const LEAST_ZOOM = 0.6
 
-const rightward = computed(() => props.direction === 'right')
-const graph = computed(() => {
-  if (props.view === null) return null
-  if (!rightward.value) return forestGraph(props.view, true)
-  const cards = forestNodes(props.view, true)
-  return { generations: cards.length ? [cards] : [] }
-})
+const cards = computed(() => (props.view === null ? null : forestNodes(props.view, true)))
 
 /** ⚑ **One Vue Flow store per drawing** — the Team page and a conversation's tab never share one. */
 forestDrawings += 1
@@ -92,35 +78,22 @@ function measured(changes: NodeChange[]): void {
   if (next) heights.value = next
 }
 
-/** Place measured cards with Dagre for columns, or the existing Team layout for rows. */
+/** Place measured cards with Dagre, one column per generation, left to right. */
 const nodes = computed((): Node<GraphNode>[] => {
-  const drawn = graph.value
+  const drawn = cards.value
   if (drawn === null) return []
-  const placed: Node<GraphNode>[] = []
-  const coordinates = rightward.value
-    ? rightwardForest(drawn.generations.flat(), heights.value, CARD, BAND, GUTTER, UNMEASURED)
-    : null
-  let top = 0
-  for (const generation of drawn.generations) {
-    let tallest = 0
-    for (const node of generation) {
-      const id = node.row.conversation
-      tallest = Math.max(tallest, heights.value.get(id) ?? UNMEASURED)
-      placed.push({
-        id,
-        type: 'agent',
-        position: coordinates ? coordinates.get(id)! : { x: node.centre * SLOT - CARD / 2, y: top },
-        sourcePosition: rightward.value ? Position.Right : Position.Bottom,
-        targetPosition: rightward.value ? Position.Left : Position.Top,
-        data: node,
-        draggable: false,
-        selectable: false,
-        connectable: false,
-      })
-    }
-    top += tallest + BAND
-  }
-  return placed
+  const coordinates = rightwardForest(drawn, heights.value, CARD, BAND, GUTTER, UNMEASURED)
+  return drawn.map((node) => ({
+    id: node.row.conversation,
+    type: 'agent',
+    position: coordinates.get(node.row.conversation)!,
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
+    data: node,
+    draggable: false,
+    selectable: false,
+    connectable: false,
+  }))
 })
 
 /**
@@ -129,20 +102,18 @@ const nodes = computed((): Node<GraphNode>[] => {
  * dashed while the child was mid-turn, which said nothing about the work between them.
  */
 const edges = computed((): Edge[] =>
-  (graph.value?.generations ?? []).flatMap((generation) =>
-    generation.flatMap((node): Edge[] =>
-      node.parent === null
-        ? []
-        : [
-            {
-              id: `forest-edge-${node.row.conversation}`,
-              source: node.parent,
-              target: node.row.conversation,
-              type: 'smoothstep',
-              animated: waitsOnIt(node),
-            },
-          ],
-    ),
+  (cards.value ?? []).flatMap((node): Edge[] =>
+    node.parent === null
+      ? []
+      : [
+          {
+            id: `forest-edge-${node.row.conversation}`,
+            source: node.parent,
+            target: node.row.conversation,
+            type: 'smoothstep',
+            animated: waitsOnIt(node),
+          },
+        ],
   ),
 )
 
@@ -210,7 +181,6 @@ function toggle(conversation: string): void {
 <template>
   <section
     class="forest"
-    :class="{ fill: props.fill }"
     data-cy="team-forest"
     aria-label="Who called whom"
     :aria-busy="props.pending"
@@ -255,13 +225,8 @@ function toggle(conversation: string): void {
     </p>
     <template v-else>
       <!-- 🔴 **The forest, on Vue Flow** (2026-09-30) — pan, zoom and fit inside this box, never the
-           page; the placement is `forest-graph.ts`'s, the lines are Vue Flow's. -->
-      <div
-        v-if="graph && graph.generations.length"
-        class="flow"
-        :class="{ fill: props.fill }"
-        data-cy="forest-rows"
-      >
+           page; the placement is `forest-layout.ts`'s, the lines are Vue Flow's. -->
+      <div v-if="cards && cards.length" class="flow" data-cy="forest-rows">
         <!-- Handle a single press through Vue Flow's node click listener. Without a listener, a non-draggable, non-selectable node gets `pointer-events: none`, causing card clicks to pan the canvas instead. -->
         <VueFlow
           :id="flowId"
@@ -288,11 +253,7 @@ function toggle(conversation: string): void {
                 :data-context="node.row.conversationRow?.context ? 'parent' : undefined"
                 :style="{ width: `${CARD}px` }"
               >
-                <Handle
-                  type="target"
-                  :position="rightward ? Position.Left : Position.Top"
-                  :connectable="false"
-                />
+                <Handle type="target" :position="Position.Left" :connectable="false" />
                 <ForestGroupCard
                   v-if="node.members"
                   :node="node"
@@ -319,11 +280,7 @@ function toggle(conversation: string): void {
                   @files="(piece) => emit('files', piece)"
                   @toggle="toggle(node.row.conversation)"
                 />
-                <Handle
-                  type="source"
-                  :position="rightward ? Position.Right : Position.Bottom"
-                  :connectable="false"
-                />
+                <Handle type="source" :position="Position.Right" :connectable="false" />
               </div>
             </template>
           </template>
@@ -357,13 +314,10 @@ function toggle(conversation: string): void {
   display: flex;
   width: 100%;
   min-width: 0;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.forest.fill {
   min-height: 0;
   flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .quiet {
@@ -398,19 +352,13 @@ function toggle(conversation: string): void {
    ⚠️ Vue Flow needs a box with a height: a page gets a tall one, the Graph tab the whole column. */
 .flow {
   position: relative;
-  height: clamp(360px, 62vh, 880px);
-  min-width: 0;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--wash-1);
-}
-
-.flow.fill {
   height: auto;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   border: 0;
   border-radius: 0;
+  background: var(--wash-1);
 }
 
 /* ⚑ The lines, in the app's strong hairline; dashed and moving while the parent waits on the child. */

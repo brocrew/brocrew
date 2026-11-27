@@ -124,11 +124,9 @@ const fileCount = computed(() => library?.count.value ?? null)
         :pending="props.forestPending"
         :error="props.forestError"
         @retry="emit('refreshForest')"
-        direction="right"
         :current="props.conversation"
         :file-counts="fileCounts"
         :root-files="rootFiles"
-        fill
         @press="(row) => emit('select', row.conversation)"
         @files="showFiles"
       />

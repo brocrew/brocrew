@@ -13,11 +13,11 @@ import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 /**
  * # ⚑ The Graph is moved by hand, grows with its cards, and is fed by the screen
  *
- * Vue Flow supports scroll panning, button zoom, and Fit. Each generation’s height follows
- * its tallest measured card; the first view is taken once. The Graph tab fills its column
- * while a page uses its own height, and the screen supplies the forest for the on-screen
- * conversation. Neighboring suites cover card content and placement; this suite checks these
- * gestures, row heights, initial-view timing, and screen binding.
+ * Vue Flow supports scroll panning, button zoom, and Fit. A card that grows makes room for
+ * its neighbours; the first view is taken once. The drawing fills the column it is given, on the
+ * Graph tab and on its own, and the screen supplies the forest for the on-screen conversation.
+ * Neighboring suites cover card content and placement; this suite checks these gestures, card
+ * spacing, initial-view timing, and screen binding.
  *
  * ## ⛔ Why a DOM file
  *
@@ -134,8 +134,8 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
     })
   })
 
-  describe('§2 · a generation is as tall as its tallest card, and the first view is taken once', () => {
-    it('🔴 a card that grows pushes the next generation down — each row is as tall as its tallest card, measured', async () => {
+  describe('§2 · a card that grows makes room for its neighbours, and the first view is taken once', () => {
+    it('🔴 a card that grows pushes the next sibling down — its column keeps its place, measured', async () => {
       // ⚑ A holds six pieces, so it draws three and a *3 earlier* press; B holds none and is the
       // shorter card, LAST in its row.
       const m = await drawForest(
@@ -152,13 +152,19 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
       await forestDrawn()
       const a = (): HTMLElement => m.q('forest-row-sess_a')
 
-      // ⚑ Closed: a gap between the generations, one row for the children, and B's row is A's height.
+      // ⚑ Closed: A and B share a column with a gutter between them; the children are one band
+      // to the right, in one column of their own.
       expect(a().querySelectorAll('[data-cy="forest-task-number"]')).toHaveLength(3)
-      const gapClosed = box(m, 'sess_a1').top - box(m, 'sess_a').bottom
-      expect(gapClosed).toBeGreaterThan(10)
-      expect(Math.abs(box(m, 'sess_a1').top - box(m, 'sess_b1').top)).toBeLessThan(0.5)
-      expect(box(m, 'sess_b1').top).toBeGreaterThan(box(m, 'sess_a').bottom)
+      const [upper, lower] =
+        box(m, 'sess_a').top < box(m, 'sess_b').top ? ['sess_a', 'sess_b'] : ['sess_b', 'sess_a']
+      const gutterClosed = box(m, lower!).top - box(m, upper!).bottom
+      expect(gutterClosed).toBeGreaterThan(8)
+      expect(box(m, 'sess_a').left).toBe(box(m, 'sess_b').left)
+      const bandClosed = box(m, 'sess_a1').left - box(m, 'sess_a').right
+      expect(bandClosed).toBeGreaterThan(10)
+      expect(Math.abs(box(m, 'sess_a1').left - box(m, 'sess_b1').left)).toBeLessThan(0.5)
       const heightClosed = box(m, 'sess_a').height
+      const leftClosed = box(m, 'sess_a').left
 
       // ⚑ Open A's earlier pieces: it grows, and the next generation goes down with it.
       const more = a().querySelector<HTMLElement>('[data-cy="forest-more"]')
@@ -171,12 +177,14 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
       expect((a().querySelector('[data-cy="forest-more"]')!.textContent ?? '').trim()).toBe('Fewer')
       expect(box(m, 'sess_a').height - heightClosed).toBeGreaterThan(20)
 
-      // ⚑ The band between the generations is a constant: the same gap open as closed, one row
-      // still, and still below A however tall A is.
-      const gapOpen = box(m, 'sess_a1').top - box(m, 'sess_a').bottom
-      expect(Math.abs(gapOpen - gapClosed)).toBeLessThan(2)
-      expect(Math.abs(box(m, 'sess_a1').top - box(m, 'sess_b1').top)).toBeLessThan(0.5)
-      expect(box(m, 'sess_b1').top).toBeGreaterThanOrEqual(box(m, 'sess_a').bottom)
+      // ⚑ The gutter and the band are constants: the same gap open as closed, the columns where
+      // they were, and the lower sibling still clear of the upper one however tall it is.
+      const [top2, bottom2] =
+        box(m, 'sess_a').top < box(m, 'sess_b').top ? ['sess_a', 'sess_b'] : ['sess_b', 'sess_a']
+      expect(Math.abs(box(m, bottom2!).top - box(m, top2!).bottom - gutterClosed)).toBeLessThan(2)
+      expect(Math.abs(box(m, 'sess_a1').left - box(m, 'sess_a').right - bandClosed)).toBeLessThan(2)
+      expect(Math.abs(box(m, 'sess_a1').left - box(m, 'sess_b1').left)).toBeLessThan(0.5)
+      expect(Math.abs(box(m, 'sess_a').left - leftClosed)).toBeLessThan(0.5)
     })
 
     it('🔴 the first view is taken once — a conversation that arrives in a re-read leaves a person’s zoom alone', async () => {
@@ -229,10 +237,8 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
       externalMcpServerIds: [],
     })
 
-    it('🔴 the Graph tab’s drawing takes the whole column — a page’s forest takes only its own height', async () => {
-      // ⚑ The viewport is read back, in case the engine caps it: the page's box is `clamp(360, 62vh, 880)`.
+    it('🔴 the drawing takes the whole column it is given — on the Graph tab and on its own', async () => {
       await page.viewport(1200, 2000)
-      const clamp = Math.min(880, Math.max(360, 0.62 * window.innerHeight))
       const forest = viewOf(
         [conv('sess_boss', null), conv('sess_ana', 'sess_boss')],
         [identity('brobot', 'BroBot'), identity('inspector', 'Ana')],
@@ -262,7 +268,7 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
 
       // ⚑ It is drawn: cards are there, so the heights below are a forest's and not an empty box's.
       expect(tab.all('forest-row-sess_ana')).toHaveLength(1)
-      expect(tab.q('forest-rows').getBoundingClientRect().height).toBeGreaterThan(clamp + 150)
+      expect(tab.q('forest-rows').getBoundingClientRect().height).toBeGreaterThan(1000)
       // ⚑ …and it reaches the bottom of the tab: only the tab's own padding is below the canvas.
       const column = tab.q('conversation-graph')
       const padding = parseFloat(getComputedStyle(column).paddingBottom)
@@ -270,19 +276,16 @@ describe('the Graph is moved by hand, grows with its cards, and is fed by the sc
         column.getBoundingClientRect().bottom - tab.q('forest-rows').getBoundingClientRect().bottom,
       ).toBeLessThanOrEqual(padding + 2)
 
-      // (b) The control: the same forest on a page, at the same viewport, with the same room.
+      // (b) The same forest on its own, at the same viewport, with the same room: it fills it too.
       const alone = mount(TeamForest, { view: forest }, { width: 1100, height: 1900 })
       await forestDrawn()
       await forestDrawn()
       expect(alone.all('forest-row-sess_ana')).toHaveLength(1)
-      expect(Math.abs(alone.q('forest-rows').getBoundingClientRect().height - clamp)).toBeLessThan(
-        4,
-      )
-      // ⚑ A page's forest does not stretch to the room it is given.
+      expect(alone.q('forest-rows').getBoundingClientRect().height).toBeGreaterThan(1000)
       expect(
         alone.host.getBoundingClientRect().bottom -
           alone.q('forest-rows').getBoundingClientRect().bottom,
-      ).toBeGreaterThan(300)
+      ).toBeLessThanOrEqual(2)
     })
   })
 })

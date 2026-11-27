@@ -122,7 +122,7 @@ describe('§1 · the order a person reads, and where a child sits', () => {
    * Place the person at the top, then all BroBot conversations, followed by their successive
    * generations of children.
    */
-  it('🔴 a child is drawn BELOW its parent and UNDER it, both measured', async () => {
+  it('🔴 a child is drawn to the RIGHT of its parent and level with it, both measured', async () => {
     const m = await draw(
       viewOf([
         conversation({ conversation: 'sess_root' }),
@@ -134,11 +134,11 @@ describe('§1 · the order a person reads, and where a child sits', () => {
     )
     const root = m.q('forest-row-sess_root').getBoundingClientRect()
     const kid = m.q('forest-row-sess_kid').getBoundingClientRect()
-    // ⛔ **Below**, and in pixels rather than in the source — the whole of its parent's card above it.
-    expect(kid.top).toBeGreaterThanOrEqual(root.bottom)
-    // An only child is centered beneath its parent in the generations layout.
+    // ⛔ **To the right**, and in pixels rather than in the source — the whole of its parent's card left of it.
+    expect(kid.left).toBeGreaterThanOrEqual(root.right)
+    // An only child is level with its parent in the left-to-right layout.
     // `who-called-whom-as-generations.dom.test.ts` covers the remaining layout rules.
-    const centre = (r: DOMRect): number => r.left + r.width / 2
+    const centre = (r: DOMRect): number => r.top + r.height / 2
     expect(Math.abs(centre(kid) - centre(root))).toBeLessThan(1)
   })
 

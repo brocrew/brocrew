@@ -18,7 +18,7 @@ import {
   STANDING_LABEL,
   type SizeName,
 } from '../src/renderer/src/lib/agent-state'
-import { forestGraph } from '../src/renderer/src/lib/forest-graph'
+import { forestNodes } from '../src/renderer/src/lib/forest-graph'
 import { forestView } from '../src/renderer/src/lib/the-forest'
 import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import {
@@ -574,16 +574,14 @@ describe('§3 · one proof per declaration', () => {
       held: new Set<string>(),
     })!
 
-  /** ⚑ Every card of the forest, in the order `forest-graph.ts` places them — the page's own cards. */
+  /** ⚑ Every card of the forest, in the fold's order — the page's own cards. */
   const drawn = (holder: TaskWait | null): Promise<string> =>
     renderToString(
       createSSRApp({
         render: () =>
           h(
             'div',
-            forestGraph(view(holder))
-              .generations.flat()
-              .map((node) => h(ForestCard, { node })),
+            forestNodes(view(holder)).map((node) => h(ForestCard, { node })),
           ),
       }),
     )

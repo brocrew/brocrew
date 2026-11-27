@@ -446,7 +446,6 @@
   "types|apps/desktop/src/renderer/src/composables/useSurface.ts|SurfaceName",
   "types|apps/desktop/src/renderer/src/composables/useSurface.ts|View",
   "types|apps/desktop/src/renderer/src/lib/agent-panel.ts|Fact",
-  "types|apps/desktop/src/renderer/src/lib/forest-graph.ts|GraphEdge",
   "types|apps/desktop/src/renderer/src/lib/request-order.ts|Piece",
   "types|apps/desktop/src/renderer/src/lib/sign-in-gesture.ts|SignInWords",
   "types|apps/desktop/src/renderer/src/lib/team-roster.ts|AtWorkNow",
