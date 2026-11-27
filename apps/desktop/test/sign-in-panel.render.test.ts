@@ -28,7 +28,6 @@ const CODEX_COPY: CapabilityStatus = { state: 'available', note: 'A fictional co
 const CLAUDE_COPY: CapabilityStatus = capabilitiesFor('claude').reprovisionAuth
 
 const base = {
-  provider: 'codex',
   displayName: 'Codex',
   signIn: CODEX_SIGN_IN,
   reprovision: CODEX_COPY,
@@ -108,7 +107,6 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     const claude = await render({
       ...base,
       state: ABSENT,
-      provider: 'claude',
       displayName: 'Claude',
       signIn: CLAUDE_SIGN_IN,
       reprovision: CLAUDE_COPY,
@@ -125,7 +123,6 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     const claude = await render({
       ...base,
       state: ABSENT,
-      provider: 'claude',
       displayName: 'Claude',
       signIn: CLAUDE_SIGN_IN,
       reprovision: CLAUDE_COPY,

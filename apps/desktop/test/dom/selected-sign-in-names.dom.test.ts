@@ -239,7 +239,6 @@ it.each([
   ['unknown', "Couldn't check this agent's Fern sign-in"],
 ] as const)('names the %s panel without rewriting the supplied reason', async (state, heading) => {
   const props = reactive({
-    provider: 'claude' as const,
     displayName: 'Fern',
     state: { state, reason: 'Exact selected reason.' },
     signIn: capability,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Provider, AuthState, CapabilityStatus } from '../../../shared/runtime-ipc'
+import type { AuthState, CapabilityStatus } from '../../../shared/runtime-ipc'
 // ⛔ **The labels are shared rather than written here** (310). 310's model field points a person at
 // one of these two gestures when a catalogue probe is refused, and it must do so in the button's own
 // words — see `credential-words.ts` for why a second phrasing would be a second gesture.
@@ -33,7 +33,6 @@ import { COPY_MACHINE_SIGN_IN, SIGN_IN_HERE } from '../lib/credential-words'
  */
 
 const props = defineProps<{
-  provider: Provider
   displayName?: string | null
   /** The credential's standing, or `null` before anyone has asked. */
   state: AuthState | null
