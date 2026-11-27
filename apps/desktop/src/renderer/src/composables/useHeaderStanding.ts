@@ -1,0 +1,84 @@
+import { computed, onScopeDispose, ref } from 'vue'
+import { standingOf, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
+import { stillThinkingSays } from '../lib/still-thinking'
+import type { SessionHeaderProps } from '../lib/session-header-props'
+
+/**
+ * The header's standing and the provider's silence (moved out of `SessionHeader.vue` unchanged).
+ */
+export function useHeaderStanding(
+  props: Readonly<
+    Pick<SessionHeaderProps, 'session' | 'facets' | 'providerLimit' | 'waitsOnPurpose' | 'ownWait'>
+  >,
+) {
+  /**
+   * ⚠️ **This component decides NOTHING about what the session is doing** (099) — the same sentence
+   * `ActivityPill` carries, for the same reason, one component further round the bar.
+   *
+   * Derive the status pill through {@link standingOf} from the same `facets` object as the plate. A separate status-to-word map can disagree with the plate during updates.
+   *
+   * ⚠️ **`props.status` is still a prop, and still on `data-status`.** It is the host's raw word,
+   * which is what three live smokes read the attribute for and what a diagnostic should say; the
+   * LABEL is the app's one answer. Do not re-introduce a visible string derived from it.
+   */
+  const standing = computed(() => standingOf(props.facets))
+  const onPurpose = computed(() =>
+    standing.value === 'elsewhere' ? (props.waitsOnPurpose ?? null) : null,
+  )
+  const holderWait = computed(() => (standing.value === 'idle' ? (props.ownWait ?? null) : null))
+  const statusLabel = computed(() =>
+    props.facets.being === 'starting'
+      ? 'Starting'
+      : (props.providerLimit?.word ??
+        onPurpose.value?.says ??
+        (holderWait.value === null
+          ? STANDING_LABEL[standing.value]
+          : holderWait.value.word.charAt(0).toUpperCase() + holderWait.value.word.slice(1))),
+  )
+  const statusDetail = computed(
+    () => props.providerLimit?.detail ?? onPurpose.value?.whole ?? holderWait.value?.detail,
+  )
+  const statusTone = computed(() => STANDING_TONE[standing.value])
+
+  /**
+   * Provider liveness. The state is decided host-side; all the renderer does is show it and count
+   * the seconds off `since`, so "silent 40s" keeps climbing instead of freezing at whatever it was
+   * when the message was sent. The `pid` moved to the Info tab (079 §1 #5): the state is a
+   * glance-state, the process is something you copy.
+   */
+  const now = ref(Date.now())
+  const ticker = setInterval(() => (now.value = Date.now()), 1000)
+  onScopeDispose(() => clearInterval(ticker))
+
+  const liveness = computed(() => props.session?.liveness ?? null)
+  const silentFor = computed(() =>
+    liveness.value ? Math.max(0, Math.round((now.value - liveness.value.since) / 1000)) : 0,
+  )
+  /**
+   * ⚑ **D-017b · only the silence is said** — *"silent 40s"*: a turn said it was working and nothing
+   * has arrived since. ⛔ *provider live*, *ended* and *errored* were whether a process runs (`05` rule
+   * 5), so the pill is drawn only while the provider is silent. The amber is a condition, not an error.
+   */
+  const providerSilent = computed(() => liveness.value?.state === 'silent')
+  /** Why the provider is quiet: how long the model has been thinking, counted here, or the host's line. */
+  const livenessDetail = computed(() => {
+    const said = liveness.value
+    if (said === null) return null
+    if (said.state === 'silent' && said.thinking === true) {
+      return stillThinkingSays(now.value - said.since)
+    }
+    return said.detail ?? null
+  })
+
+  return {
+    standing,
+    onPurpose,
+    statusLabel,
+    statusDetail,
+    statusTone,
+    liveness,
+    silentFor,
+    providerSilent,
+    livenessDetail,
+  }
+}

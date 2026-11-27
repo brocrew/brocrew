@@ -1,37 +1,18 @@
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
+import { useHeaderStanding } from '../composables/useHeaderStanding'
+import { useHeaderTools } from '../composables/useHeaderTools'
 import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
-import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
-import type { OwnWait, aGiverWaitsOnPurposeSays } from '../lib/conversation-list'
-import { computed, onScopeDispose, ref, watch } from 'vue'
-import {
-  type CreatedSession,
-  type ProviderCapabilityMap,
-  type SessionStatus,
-} from '../../../shared/runtime-ipc'
-import type {
-  ConversationIdentity,
-  ConversationRenameInput,
-  ConversationRenameResult,
-} from '../../../shared/conversation-title'
-import { theWorkThatNamesItSaid, type WorkThatNamesIt } from '../../../shared/piece-called'
+import { computed, ref, watch } from 'vue'
+import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
-import {
-  activityWords,
-  standingOf,
-  STANDING_LABEL,
-  STANDING_TONE,
-  type ActivityLine,
-  type AgentFacets,
-} from '../lib/agent-state'
+import { activityWords } from '../lib/agent-state'
 import { fullTime } from '../lib/clock'
 import { handBackOffer } from '../lib/handing-it-back'
 import { basenameOf } from '../lib/paths'
-import { inventoryAsOf, inventorySummary, readInventory } from '../lib/tool-inventory'
-import { stillThinkingSays } from '../lib/still-thinking'
-import type { ToolRegistry } from '../lib/transcript'
+import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
 
 /**
@@ -69,121 +50,19 @@ import ConversationTitleEditor from './ConversationTitleEditor.vue'
  * act's word was clipped to three letters because a fixed run of pills was winning a fight the
  * layout never told it to have.
  */
-const props = withDefaults(
-  defineProps<{
-    /** The running session, or null for a thread that has not been started. */
-    session: CreatedSession | null
-    status: SessionStatus | null
-
-    /**
-     * Whether the drawer is showing (080). Optional, and the launcher passes neither this nor
-     * `waiting`: there is no conversation yet, so the button that would toggle it is not rendered
-     * at all rather than rendered dead.
-     */
-    drawerOpen?: boolean
-    /**
-     * How many things in this conversation are blocked on the user, from the control projection
-     * (064) — the same one the drawer's Open tab renders. It is on the button so that closing the
-     * drawer hides the LIST and never the fact, which is what makes a shut default defensible at
-     * all (080 §1). When the drawer is shut and this is above zero the button also goes amber:
-     * a number is a reading, a colour is a summons.
-     */
-    waiting?: number
-    /** The provider a new conversation would start on, when there is no session yet. */
-    defaultProvider?: string
-    /**
-     * Every provider's declared capabilities (039), for the one sentence in {@link yoloTitle} that
-     * differs between them. Optional and read defensively: the launcher renders this header with no
-     * session at all, and `RuntimeScreen` leaves the map null when the capabilities fetch fails —
-     * in both cases the tooltip loses a sentence rather than the mark losing its state.
-     */
-    capabilities?: ProviderCapabilityMap | null
-    /**
-     * What the agent is doing, is, and needs (082) — **derived by the pane and handed down, never
-     * worked out here.**
-     *
-     * Two of the three facets need fields this component does not have (`activity` and
-     * `streamingId` live on the control projection) and the third needs the panel's own counts. A
-     * header that computed what it could and guessed the rest would be a second opinion about the
-     * session standing next to the pills that state the first — which is the drift 074 spent a
-     * whole task removing.
-     *
-     * ⚠️ **Required, though every field on it is optional.** It defaulted to `{}` at first, which
-     * TypeScript accepts and which draws a faceless plate under no line — a component that looks
-     * broken, with no diagnostic. A future surface that forgets it now fails to compile instead.
-     * The launcher passes a real `unstarted` answer, built by the same function (see
-     * `NewConversation.LAUNCHER_FACETS`).
-     */
-    facets: AgentFacets
-    providerLimit?: ProviderLimitDisplay | null
-    /**
-     * While a piece this conversation gave waits on purpose: whom it waits on and why, said in
-     * place of the wait's own word (`says`), and with the status line whole on its title.
-     */
-    waitsOnPurpose?: ReturnType<typeof aGiverWaitsOnPurposeSays>
-    /** While this conversation holds a piece with a typed wait: that wait, said in place of "Idle". */
-    ownWait?: OwnWait | null
-    /**
-     * Whether the conversation this bar is titling is being OPENED right now (101 §9, 103).
-     *
-     * Only meaningful with no `session` — it is the launcher's own read, and while it is true the
-     * plate-and-chip cluster is replaced by a single "Starting…" rather than having a third thing
-     * added beside them. The Cancel is deliberately NOT up here: 101 asked for *"one slot, not
-     * two"*, and the slot is the composer foot, where the launch was pressed.
-     */
-    starting?: boolean
-    /**
-     * 🔴 **What tools this conversation has** (358) — the fold's registry, handed down for the one
-     * button that opens the sheet and for the count on it.
-     *
-     * ⚠️ **Optional, and absent means the button is not drawn at all.** The launcher renders this
-     * header with no session; a tools button there would open a sheet about a conversation that
-     * does not exist, which is `106`'s rule — a control that cannot act is not offered.
-     */
-    tools?: ToolRegistry
-    /** Linked task details and marks from the conversation list. */
-    named?: WorkThatNamesIt | null
-    identity?: ConversationIdentity | null
-    openTask?: () => void
-    /** Write the conversation's title through the host. */
-    rename?: (input: ConversationRenameInput) => Promise<ConversationRenameResult>
-    /**
-     * Archive this conversation: resolves `null` once it is archived, or the words that refused
-     * it, drawn under the bar as they are. Absent draws neither Archive nor Delete, as on the
-     * launcher, where there is no conversation to act on.
-     */
-    archive?: () => Promise<string | null>
-    /**
-     * {@link activityLine}'s answer, for the end of the status line. `null` draws nothing: the
-     * standing beside the plate already says the agent is idle. Never `control.activity`, which
-     * outlives its turn.
-     */
-    activity?: ActivityLine | null
-    /**
-     * The newest recorded event's own time, a stamp and not a freshness claim: a clock time, with
-     * the whole instant on hover. `null` draws nothing.
-     */
-    lastReportAt?: number | null
-    /**
-     * Whether the small plate is drawn beside the standing. The pane passes `false` while the
-     * right panel sits beside the conversation showing its card, whose large plate says who it is.
-     */
-    plate?: boolean
-  }>(),
-  {
-    plate: true,
-    drawerOpen: false,
-    waiting: 0,
-    defaultProvider: undefined,
-    starting: false,
-    tools: undefined,
-    named: null,
-    rename: undefined,
-    archive: undefined,
-    activity: null,
-    lastReportAt: null,
-  },
-)
+const props = withDefaults(defineProps<SessionHeaderProps>(), {
+  plate: true,
+  drawerOpen: false,
+  waiting: 0,
+  defaultProvider: undefined,
+  starting: false,
+  tools: undefined,
+  named: null,
+  rename: undefined,
+  archive: undefined,
+  activity: null,
+  lastReportAt: null,
+})
 
 const emit = defineEmits<{
   /** 523 · give this conversation back to nobody — see `handing-it-back.ts`. */
@@ -196,15 +75,6 @@ const emit = defineEmits<{
 }>()
 
 /**
- * 🔴 **The tools read, for the button's tooltip and its count** (358).
- *
- * ⛔ **The SAME function the sheet uses**, not a second summary written for a header. `169` §1: one
- * rule spelled in two places drifts, and here a drift would be a button promising a number the
- * sheet behind it does not show.
- *
- * ⚠️ `null` where there is no session or no registry — the button is not rendered then.
- */
-/**
  * 🔴 **Whether this conversation can be handed back** (523).
  *
  * ⛔ **`handBackOffer` and no second opinion.** The decision is `CreatedSession.mayHandItBack` —
@@ -215,40 +85,7 @@ const emit = defineEmits<{
  */
 const handBack = computed(() => handBackOffer(props.session))
 
-const toolsRead = computed(() => (props.session && props.tools ? readInventory(props.tools) : null))
-
-/**
- * The count on the button — BroBot's own tools, and nothing else.
- *
- * ⛔ **Not the published total.** 37 is what a Claude child publishes and 32 of them are the
- * provider's own built-ins; a `37` on this button would answer a question nobody asked and bury the
- * five that this app put there. The built-ins are counted inside the sheet, where there is room to
- * say which is which.
- *
- * ⚠️ **Absent, never `0`, when nothing has been reported** — the `changes` tab's rule (092 §2),
- * because a `0` here would say this conversation has no tools while the registry is still `null`.
- */
-const toolCount = computed(() => toolsRead.value?.own?.tools.length ?? null)
-
-/**
- * 🔴 **The badge's hover, and it says WHEN as well as how many** (444 relay 1).
- *
- * ⛔ **A count with no moment is a count a person cannot read.** A conversation started before
- * `441` showed 15 and a new one showed 16; both were true, and this bar was one of the places that
- * would not say of what instant. ⚑ **The number in the chip stays bare** — a timestamp in a 20px
- * badge is not readable — and the moment goes here, which is where every other read-only fact
- * about the conversation already lives.
- *
- * ⚠️ **Composed by `inventoryAsOf`, not spelled here.** {@link inventorySummary}'s own docblock is
- * the rule: one fact spelled in two places drifts, and the workbench draws the same moment.
- */
-const toolsTitle = computed(() => {
-  const read = toolsRead.value
-  if (read === null) return ''
-  const asOf = inventoryAsOf(read)
-  const head = `The tools this conversation has — ${inventorySummary(read)}`
-  return asOf === null ? head : `${head} · ${asOf}`
-})
+const { toolCount, toolsTitle } = useHeaderTools(props)
 
 const identity = computed(() =>
   props.identity?.conversation === props.session?.sessionId ? (props.identity ?? null) : null,
@@ -388,64 +225,17 @@ const pendingMarker = computed(() => {
   return parts.length === 0 ? null : `${parts.join(' · ')} requested`
 })
 
-/**
- * ⚠️ **This component decides NOTHING about what the session is doing** (099) — the same sentence
- * `ActivityPill` carries, for the same reason, one component further round the bar.
- *
- * Derive the status pill through {@link standingOf} from the same `facets` object as the plate. A separate status-to-word map can disagree with the plate during updates.
- *
- * ⚠️ **`props.status` is still a prop, and still on `data-status`.** It is the host's raw word,
- * which is what three live smokes read the attribute for and what a diagnostic should say; the
- * LABEL is the app's one answer. Do not re-introduce a visible string derived from it.
- */
-const standing = computed(() => standingOf(props.facets))
-const onPurpose = computed(() =>
-  standing.value === 'elsewhere' ? (props.waitsOnPurpose ?? null) : null,
-)
-const holderWait = computed(() => (standing.value === 'idle' ? (props.ownWait ?? null) : null))
-const statusLabel = computed(() =>
-  props.facets.being === 'starting'
-    ? 'Starting'
-    : (props.providerLimit?.word ??
-      onPurpose.value?.says ??
-      (holderWait.value === null
-        ? STANDING_LABEL[standing.value]
-        : holderWait.value.word.charAt(0).toUpperCase() + holderWait.value.word.slice(1))),
-)
-const statusDetail = computed(
-  () => props.providerLimit?.detail ?? onPurpose.value?.whole ?? holderWait.value?.detail,
-)
-const statusTone = computed(() => STANDING_TONE[standing.value])
-
-/**
- * Provider liveness. The state is decided host-side; all the renderer does is show it and count
- * the seconds off `since`, so "silent 40s" keeps climbing instead of freezing at whatever it was
- * when the message was sent. The `pid` moved to the Info tab (079 §1 #5): the state is a
- * glance-state, the process is something you copy.
- */
-const now = ref(Date.now())
-const ticker = setInterval(() => (now.value = Date.now()), 1000)
-onScopeDispose(() => clearInterval(ticker))
-
-const liveness = computed(() => props.session?.liveness ?? null)
-const silentFor = computed(() =>
-  liveness.value ? Math.max(0, Math.round((now.value - liveness.value.since) / 1000)) : 0,
-)
-/**
- * ⚑ **D-017b · only the silence is said** — *"silent 40s"*: a turn said it was working and nothing
- * has arrived since. ⛔ *provider live*, *ended* and *errored* were whether a process runs (`05` rule
- * 5), so the pill is drawn only while the provider is silent. The amber is a condition, not an error.
- */
-const providerSilent = computed(() => liveness.value?.state === 'silent')
-/** Why the provider is quiet: how long the model has been thinking, counted here, or the host's line. */
-const livenessDetail = computed(() => {
-  const said = liveness.value
-  if (said === null) return null
-  if (said.state === 'silent' && said.thinking === true) {
-    return stillThinkingSays(now.value - said.since)
-  }
-  return said.detail ?? null
-})
+const {
+  standing,
+  onPurpose,
+  statusLabel,
+  statusDetail,
+  statusTone,
+  liveness,
+  silentFor,
+  providerSilent,
+  livenessDetail,
+} = useHeaderStanding(props)
 
 /** The pill's rule: the word, and the tool's name when there is one. */
 const activityText = computed(() => {
