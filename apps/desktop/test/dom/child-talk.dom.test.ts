@@ -53,7 +53,7 @@ const working: ChildThreadState = { ...idle, status: 'working' }
 /** A viewer with the whole channel, and a record of everything that crossed it. */
 function viewer(options: {
   state?: () => ChildStateResult
-  send?: (text: string) => ChildSendResult
+  send?: (text: string) => ChildSendResult | Promise<ChildSendResult>
   onRefresh?: () => void
   result?: ChildWorkResult
 }): {
@@ -140,6 +140,30 @@ describe('296 · the button is dark for exactly the states that refuse', () => {
     // ⚠️ **The box is cleared only on the way through.** A sent message must not sit there waiting
     // to be sent twice into a conversation the person is not watching.
     expect(box(talk.view).value).toBe('')
+  })
+
+  it('round 4: keeps words typed while the previous message is being sent', async () => {
+    let accept!: (value: ChildSendResult) => void
+    const pending = new Promise<ChildSendResult>((resolve) => {
+      accept = resolve
+    })
+    const talk = viewer({ send: () => pending })
+    await expect.poll(() => note(talk.view)).toContain('idle')
+    await type(talk.view, 'First message')
+    expect(button(talk.view).disabled).toBe(false)
+    button(talk.view).click()
+    await settle()
+    expect(talk.sent).toEqual(['First message'])
+    expect(button(talk.view).disabled).toBe(true)
+    expect(box(talk.view).disabled).toBe(false)
+    await type(talk.view, 'Second message, still a draft')
+
+    accept({ ok: true, turnId: 'tn_1' })
+    await expect
+      .poll(() => talk.view.host.querySelector('[data-cy=child-talk-sent]'))
+      .not.toBeNull()
+    expect(box(talk.view).value).toBe('Second message, still a draft')
+    expect(talk.sent).toEqual(['First message'])
   })
 
   it('an EMPTY draft cannot be sent to an idle child — the same rule the wire holds', async () => {

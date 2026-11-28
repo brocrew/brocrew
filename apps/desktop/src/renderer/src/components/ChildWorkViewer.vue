@@ -324,8 +324,10 @@ async function send(): Promise<void> {
   try {
     const answer = await offer(agent, text)
     sent.value = answer
-    // Cleared only on the way through: a refused message stays in the box.
-    if (answer.ok) draft.value = ''
+    // Cleared only on the way through, and only if the box still holds what was sent: a refused
+    // message stays in the box, and so do words typed while the send was pending — the rule the
+    // conversation composer keeps in `sendKeptDraftOnce` (`drafts.ts`).
+    if (answer.ok && draft.value === text) draft.value = ''
     // The child is working now if it took it, and its own record will say so within one refresh.
     await refresh()
   } finally {
