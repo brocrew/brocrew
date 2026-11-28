@@ -253,7 +253,9 @@ it.each([
     view.q('rail-sessions').click()
     await expect.poll(() => view.all(control).length).toBe(1)
     expect(view.all('conversation-pane')).toHaveLength(0)
-    view.q(control).click()
+    const button = view.q(control)
+    expect(button.querySelector('span[aria-hidden="true"]')?.textContent).toBe('›')
+    button.click()
     await expect.poll(() => view.all('conversation-pane').length).toBe(1)
     expect(screenRuntime.look).toHaveBeenCalledExactlyOnceWith({
       sessionId: `record-${kind}`,

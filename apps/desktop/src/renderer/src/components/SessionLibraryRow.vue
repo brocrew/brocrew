@@ -441,7 +441,7 @@ function size(bytes: number | null): string {
         @click="emit('read', entry)"
       >
         {{ entry.recordId ? 'Open' : 'Read' }}
-        <span v-if="entry.readable" aria-hidden="true">›</span>
+        <span aria-hidden="true">›</span>
       </button>
     </div>
   </li>
