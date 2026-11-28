@@ -170,6 +170,22 @@ describe('importing one conversation from a provider home', () => {
     expect(result.readable).toBe(false)
   })
 
+  it('reports the saved ledger as readable when a repeated import finds its source gone', async () => {
+    const session = plant()
+    discovery = { found: [session], skipped: [] }
+    const first = await host.importUserHomeSession(session.provider, session.sessionId)
+    expect(first).toMatchObject({ outcome: 'imported', readable: true })
+
+    rmSync(session.path)
+    discovery = { found: [], skipped: [] }
+    const repeated = await host.importUserHomeSession(session.provider, session.sessionId)
+    const [saved] = (await host.listLibrary()).entries
+    expect(saved).toMatchObject({ recordId: first.sessionId, readable: true, onDisk: false })
+    expect(repeated).toMatchObject({ outcome: 'missing', sessionId: saved?.recordId })
+
+    expect(repeated.readable).toBe(saved?.readable)
+  })
+
   it('does not import a conversation from a different provider under the same id', async () => {
     discovery = { found: [plant()], skipped: [] }
     // The id matches; the provider does not. Ids are only unique WITHIN a provider, so a merge or a
