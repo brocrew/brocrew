@@ -16,7 +16,8 @@ import {
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
-import type { SavedDrafts } from '../../src/shared/saved-drafts'
+import type { SavedDraft, SavedDrafts } from '../../src/shared/saved-drafts'
+import { draftsKeptBy } from './draft-saves.fixture'
 import type {
   AgentIdentities,
   RuntimeBridge,
@@ -86,8 +87,15 @@ const agents: AgentIdentities = {
   defaultApprovalMode: 'ask',
   externalMcpServers: [],
 }
-/** The window's draft saves, and the call that makes it save its last words as a quit does. */
-export function recordDraftSaves(): { saves: SavedDrafts[]; lastSave: () => void } {
+/**
+ * The window's draft saves, and the call that makes it save its last words as a quit does. `onDisk`
+ * is what main's book held when the window started.
+ */
+export function recordDraftSaves(onDisk: SavedDrafts = { drafts: [] }): {
+  saves: SavedDrafts[]
+  lastSave: () => void
+  onFile: () => SavedDraft[]
+} {
   const saves: SavedDrafts[] = []
   let listener: (() => void) | undefined
   window.api = {
@@ -102,7 +110,7 @@ export function recordDraftSaves(): { saves: SavedDrafts[]; lastSave: () => void
       }
     },
   }
-  return { saves, lastSave: () => listener?.() }
+  return { saves, lastSave: () => listener?.(), onFile: () => draftsKeptBy([onDisk, ...saves]) }
 }
 
 export const walk = () => ({
