@@ -120,6 +120,7 @@
         "test/**/*.worker.ts",
         "test/helpers/plugin-disclosure-reader-worker.ts",
         "test/helpers/measured-window-worker.ts",
+        "test/fixtures/give-ends-with-main.child.ts",
         "test/fixtures/quit-active-sqlite.child.ts",
         "test/fixtures/owner-lock-supervisor.child.ts",
         "smoke/packaged-plugin-service.ts",
