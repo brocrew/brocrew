@@ -295,6 +295,12 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     answers: `(e.type = 'assistant_message'
              AND json_extract(e.payload, '$.parentToolCallId') IS NULL)`,
   }
+  // SQLite's own `lower()` folds only A to Z, so a search word folded in JavaScript would never meet
+  // "Über" or "Émile" there: both sides fold with the one function.
+  const foldForSearch = (text: string) => text.toLocaleLowerCase('en')
+  db.function('fold_for_search', { deterministic: true }, (text: unknown) =>
+    typeof text === 'string' ? foldForSearch(text) : null,
+  )
   const searchTurnStartsIn = (rows: string) =>
     db.prepare(
       `SELECT DISTINCT (SELECT MAX(u.ordinal) FROM events u
@@ -304,7 +310,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         FROM events e
         WHERE e.session_id = ? AND e.generation = ? AND json_valid(e.payload)
           AND ${rows}
-          AND instr(lower(json_extract(e.payload, '$.text')), ?) > 0
+          AND instr(fold_for_search(json_extract(e.payload, '$.text')), ?) > 0
           AND start IS NOT NULL`,
     )
   const selectSearchTurnStarts = {
@@ -650,7 +656,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
           selectSearchTurnStarts[read.kind ?? 'both'].all(
             sessionId,
             generation,
-            read.search.toLowerCase(),
+            foldForSearch(read.search),
           ) as { start: number }[]
         ).map((one) => one.start),
       )

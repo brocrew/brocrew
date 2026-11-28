@@ -115,6 +115,13 @@ describe('read_transcript filters, and a long answer kept in a temp file', () =>
     expect(day.structured).toMatchObject({ outcome: 'ok', matched: 4 })
   })
 
+  it('search finds words with a capital accented letter, in any case', async () => {
+    turn(AT + 4 * HOUR, { text: 'Über die Ölpreise in Zürich' }, 'Émile has the numbers')
+    expect((await read({ search: 'Über die' })).structured).toMatchObject({ matched: 1 })
+    expect((await read({ search: 'über die' })).structured).toMatchObject({ matched: 1 })
+    expect((await read({ search: 'émile' })).structured).toMatchObject({ matched: 1 })
+  })
+
   it('an empty range matches nothing and says so', async () => {
     const answer = await read({
       since: new Date(AT + 10 * HOUR).toISOString(),
