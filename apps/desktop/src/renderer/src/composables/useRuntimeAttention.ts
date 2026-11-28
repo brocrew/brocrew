@@ -212,12 +212,16 @@ export function useRuntimeAttention({
     // ⚑ W4.63 · and while a provider's limit stands: the Providers card says when it lifts, by day.
     // ⚑ F097 · and while a reply is owed or work has stopped: each of those rows says how long ago,
     // and a clock that stood still would say *0s ago* for hours.
+    // ⚑ And while a piece waits to pick up again or needs a look: a recovery says its day against
+    // this clock, so one that stood still overnight would say *tomorrow* on the day itself.
     () =>
       needsYou.value.length > 0 ||
       (persons.view.value?.count ?? 0) > 0 ||
       (persons.limits.value?.walls.length ?? 0) > 0 ||
       (persons.waitingOnWhoWrote.value?.rows.length ?? 0) > 0 ||
-      (persons.stalled.value?.rows.length ?? 0) > 0,
+      (persons.stalled.value?.rows.length ?? 0) > 0 ||
+      persons.workWaits.value.incidents.rows.length > 0 ||
+      persons.workWaits.value.recoveries.rows.length > 0,
     (waiting) => {
       if (waiting && ticking === null) {
         clock.value = Date.now()
