@@ -24,8 +24,8 @@ import {
   paneProps,
   parseColor,
   show,
-  unmountAll,
   visible,
+  windowCleanup,
   type Mounted,
 } from './harness'
 
@@ -53,12 +53,7 @@ import {
  * So they are called only inside subjects; on `main` a subject fails on what `main` draws.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 /** ⚑ R44's and R73's words — `undefined` on `main`, which has none. */
 const { inItsRulesWords, inTheAgentsWords } = since725

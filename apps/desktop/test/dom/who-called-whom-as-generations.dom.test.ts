@@ -9,7 +9,7 @@ import type { AgentFacets, RailSays } from '../../src/renderer/src/lib/agent-sta
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import type { ForestNode, TheWholeForest } from '../../src/shared/the-whole-forest'
-import { mount, unmountAll, type Mounted } from './harness'
+import { mount, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 668 · *Who called whom*, drawn as generations — on a real screen
@@ -27,12 +27,7 @@ import { mount, unmountAll, type Mounted } from './harness'
  */
 
 const NOW = 1_800_000_000_000
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const conv = (id: string, parent: string | null, over: Record<string, unknown> = {}): ForestNode =>
   ({

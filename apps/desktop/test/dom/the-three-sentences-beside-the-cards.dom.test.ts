@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { agentCardSides } from './harness'
+import { agentCardSides, windowCleanup } from './harness'
 import { aNameRow } from './identity-fixture'
 import { expandAgentCards } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -32,12 +32,7 @@ import { META, mount, paneProps, record, unmountAll, type Mounted } from './harn
  * words must not change, so a repair that rewrote everything cannot pass.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const ident = aNameRow
 

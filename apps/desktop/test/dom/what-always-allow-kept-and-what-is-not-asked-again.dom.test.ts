@@ -7,7 +7,7 @@ import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady } from './drawn'
 import { liveRecord } from './conversation-records'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, visible, type Mounted, windowCleanup } from './harness'
 
 /**
  * # 🔴 739 · Draw 1, DRAWN — what *Always allow* KEPT beside what is only *not asked again*, in a real engine
@@ -46,12 +46,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
  * `test/what-always-allow-kept-and-what-is-not-asked-again.render.test.ts`.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 type StandingGrants = typeof import('../../src/renderer/src/lib/standing-grants')
 const STANDING_GRANTS = import.meta.glob<StandingGrants>(

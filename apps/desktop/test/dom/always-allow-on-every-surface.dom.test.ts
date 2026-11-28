@@ -29,7 +29,7 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { asTheWireWouldCarry } from '../lib/the-wire'
 import { assertDrawn, drawnReady } from './drawn'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 739 · Draw 1 (the button) and `737` F-5, DRAWN — *Always allow* where a person reads it
@@ -66,12 +66,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
  * main's own host, every surface — is `test/always-allow-on-every-surface.render.test.ts`.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const AT = 1_700_000_000_000
 const RAIL_W = 208

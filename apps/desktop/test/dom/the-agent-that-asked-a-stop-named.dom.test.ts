@@ -3,11 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import {
-  acceptEvent,
-  createSessionRecord,
-  type SessionRecord,
-} from '../../src/renderer/src/lib/session-record'
+import { createSessionRecord, type SessionRecord } from '../../src/renderer/src/lib/session-record'
 import { ASKED_TO_STOP, stoppedBy } from '../../src/shared/how-work-stopped'
 import {
   AGENT_DISPLAY_NAME_CHARS,
@@ -18,7 +14,8 @@ import {
   type CreatedSession,
 } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady, lineCount } from './drawn'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { feed } from './conversation-records'
+import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 737 · Draw 2, first half, DRAWN — the agent that asked a turn to stop, named in a real engine
@@ -48,12 +45,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
  * awaited only inside subjects, after the drawing was asserted.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 type Since737 = typeof import('../../src/renderer/src/lib/stop-unanswered')
 const SINCE_737 = import.meta.glob<Since737>('../../src/renderer/src/lib/stop-unanswered.ts')
@@ -148,12 +140,6 @@ const agentsUnanswered = (agentProfile?: string): TranscriptEvent => ({
   agent: HANDLE,
   ...(agentProfile === undefined ? {} : { agentProfile }),
 })
-
-/** ⚑ One row through the one door, at the next ordinal — as the store feeds a live record. */
-function feed(record: SessionRecord, event: TranscriptEvent): void {
-  const ordinal = record.nextOrdinal
-  acceptEvent(record, { sessionId: record.sessionId, ordinal, at: AT + ordinal * 1_000, event })
-}
 
 /** ⚑ `reactive`, as the store holds a record. */
 function conversation(...events: TranscriptEvent[]): SessionRecord {

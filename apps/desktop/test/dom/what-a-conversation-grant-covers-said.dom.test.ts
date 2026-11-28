@@ -14,7 +14,7 @@ import {
 import { whatThisAnswerDoes } from '../../src/renderer/src/lib/user-input-offer'
 
 import { assertDrawn, drawnReady } from './drawn'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 739 · Draw 3, DRAWN — the conversation grant says what its rule covers (`726` F-14, R94)
@@ -51,12 +51,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
  * `test/what-a-conversation-grant-covers-said.render.test.ts`.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 /** ⚑ Asked forty seconds ago — so the frozen header reads as a live card does. */
 const ASKED_AT = Date.now() - 40_000

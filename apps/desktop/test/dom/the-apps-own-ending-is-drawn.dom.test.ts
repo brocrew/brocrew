@@ -11,7 +11,7 @@ import * as transcriptLib from '../../src/renderer/src/lib/transcript'
 import { ASKED_TO_STOP, stoppedBy } from '../../src/shared/how-work-stopped'
 
 import { assertDrawn, drawnReady } from './drawn'
-import { mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { mount, paneProps, record, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 725 · Draw 3 — R71, on a real screen: the app’s own ending, read where a person reads it
@@ -31,12 +31,7 @@ import { mount, paneProps, record, unmountAll, visible, type Mounted } from './h
  * runtime, the Events tab and the export — is `test/the-apps-own-ending-is-drawn.test.ts`.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 

@@ -5,7 +5,7 @@ import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesShe
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { AgentIdentity, RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
 /**
  * **355 · the capabilities sheet is complete at the geometry the reference clips in.**
@@ -23,12 +23,7 @@ import { mount, unmountAll } from './harness'
  *
  * ⛔ **The viewport is shared, so this file puts it back** (`dom-project-viewport-is-shared`).
  */
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const CROWDED: AgentIdentity[] = [
   {

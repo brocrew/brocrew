@@ -1,5 +1,5 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { agentCardSides } from './harness'
+import { agentCardSides, windowCleanup } from './harness'
 import { expandAgentCards } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -8,7 +8,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { AgentIdentities, AgentIdentity, RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
+import { mount, paneProps, record, type Mounted } from './harness'
 import { assertDrawn, drawnReady } from './drawn'
 
 /**
@@ -25,12 +25,7 @@ import { assertDrawn, drawnReady } from './drawn'
  * derived through the code under test.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const ident = (slug: string, displayName: string | null): AgentIdentity =>
   ({ id: `aid:${slug}`, slug, displayName }) as unknown as AgentIdentity

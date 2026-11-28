@@ -22,11 +22,14 @@ export function liveRecord(events: TranscriptEvent[], meta: CreatedSession): Ses
   const record = reactive(createSessionRecord('sess_1')) as SessionRecord
   record.meta = meta
   record.phase = 'open'
-  for (const event of events) {
-    const ordinal = record.nextOrdinal
-    acceptEvent(record, { sessionId: record.sessionId, ordinal, at: AT + ordinal * 1_000, event })
-  }
+  for (const event of events) feed(record, event)
   return record
+}
+
+/** One row through the one door, at the next ordinal, as the store feeds a live record. */
+export function feed(record: SessionRecord, event: TranscriptEvent): void {
+  const ordinal = record.nextOrdinal
+  acceptEvent(record, { sessionId: record.sessionId, ordinal, at: AT + ordinal * 1_000, event })
 }
 
 /** A Codex conversation: the host's echo of its provider on `meta`. */

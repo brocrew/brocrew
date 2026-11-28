@@ -1,11 +1,11 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { expandAgentCards } from './harness'
+import { expandAgentCards, windowCleanup } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
-import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, record, visible, type Mounted } from './harness'
 
 /**
  * # 🔴 What became of the question — the asker's card, read as TEXT and as PAINT on a real screen
@@ -39,12 +39,7 @@ import { META, mount, paneProps, record, unmountAll, visible, type Mounted } fro
  * person in a conversation the person can answer from draws them as presses.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const ev = (event: Record<string, unknown>): TranscriptEvent => event as unknown as TranscriptEvent
 

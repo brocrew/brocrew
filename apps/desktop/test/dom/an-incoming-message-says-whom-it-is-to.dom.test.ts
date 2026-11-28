@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { WorkReport } from '../../src/shared/task-contracts'
-import { agentCardSides } from './harness'
+import { agentCardSides, windowCleanup } from './harness'
 import { aNameRow } from './identity-fixture'
 import { expandAgentCards } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,19 +17,13 @@ import {
   parseColor,
   record,
   show,
-  unmountAll,
   type Mounted,
   type Rgba,
 } from './harness'
 
 /** Incoming and outgoing agent cards share one edge; the participants keep their own treatment. */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const ident = aNameRow
 

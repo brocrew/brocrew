@@ -3,14 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import {
-  acceptEvent,
-  createSessionRecord,
-  type SessionRecord,
-} from '../../src/renderer/src/lib/session-record'
-import type { CreatedSession } from '../../src/shared/runtime-ipc'
+import { createSessionRecord, type SessionRecord } from '../../src/renderer/src/lib/session-record'
 import { assertDrawn, drawnReady, lineCount } from './drawn'
-import { META, mount, paneProps, permission, unmountAll, visible, type Mounted } from './harness'
+import { CODEX_META, feed } from './conversation-records'
+import { mount, paneProps, permission, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 730 · Draw 3, DRAWN — a Stop Codex has not answered, in a real engine
@@ -41,12 +37,7 @@ import { META, mount, paneProps, permission, unmountAll, visible, type Mounted }
  * `import.meta.glob`, which matches nothing on `main` and is awaited only inside subjects.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 type Since730 = typeof import('../../src/renderer/src/lib/stop-unanswered')
 const SINCE_730 = import.meta.glob<Since730>('../../src/renderer/src/lib/stop-unanswered.ts')
@@ -58,7 +49,6 @@ async function since730(): Promise<Since730> {
   return load()
 }
 
-const AT = 1_700_000_000_000
 const RAIL_W = 208
 const PANE_W = 972
 const PANE_H = 900
@@ -74,14 +64,6 @@ const FROZEN_TITLE = 'Stop instead of answering — the turn is asked to stop (E
 const BUSY_FOOT_TAIL =
   'is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
 
-/** ⚑ A Codex conversation — the host's echo of its provider on `meta`, as `725`'s suite builds it. */
-const CODEX_META: CreatedSession = {
-  ...META,
-  provider: 'codex',
-  providerHome: '/homes/codex',
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-}
-
 const started = {
   type: 'session',
   state: 'started',
@@ -92,12 +74,6 @@ const working = { type: 'status', state: 'working' } as TranscriptEvent
 const aPersonsAsk: TranscriptEvent = { type: 'work_interrupted', by: 'a-person' }
 /** ⚑ The row as the host writes it at its default bound, for a person's Stop. */
 const unanswered: TranscriptEvent = { type: 'stop_unanswered', waitedMs: 2_000, by: 'a-person' }
-
-/** ⚑ One row through the one door, at the next ordinal — as the store feeds a live record. */
-function feed(record: SessionRecord, event: TranscriptEvent): void {
-  const ordinal = record.nextOrdinal
-  acceptEvent(record, { sessionId: record.sessionId, ordinal, at: AT + ordinal * 1_000, event })
-}
 
 /** ⚑ `reactive`, as the store holds a record — a row fed after the mount has to reach the screen. */
 function conversation(...events: TranscriptEvent[]): SessionRecord {

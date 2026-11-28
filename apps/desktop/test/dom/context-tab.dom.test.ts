@@ -14,7 +14,7 @@ import {
   permission,
   record,
   show,
-  unmountAll,
+  windowCleanup,
   type Mounted,
   type Rgba,
 } from './harness'
@@ -36,12 +36,7 @@ import { CLAUDE_COMPACTION_NOTE } from '../provider-capability-fixture'
  * test that asks "is any of this amber" is the rule.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const reading = (r: ContextReading): TranscriptEvent[] =>
   r.kind === 'unknown'

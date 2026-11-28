@@ -9,7 +9,7 @@ import { ASKED_TO_STOP } from '../../src/shared/how-work-stopped'
 import { agentName } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady } from './drawn'
 import { CODEX_META, liveCodexRecord } from './conversation-records'
-import { mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { mount, paneProps, unmountAll, visible, type Mounted, windowCleanup } from './harness'
 
 /**
  * # 🔴 739 · Draw 5, DRAWN — *Stop and send* says the turn is ASKED to stop (`737` F-7), in a real engine
@@ -52,12 +52,7 @@ import { mount, paneProps, unmountAll, visible, type Mounted } from './harness'
  * `737`'s. The SSR half is `test/stop-and-send-says-it-asks.render.test.ts`.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 type StopWords = typeof import('../../src/renderer/src/lib/stop-unanswered')
 const STOP_WORDS = import.meta.glob<StopWords>('../../src/renderer/src/lib/stop-unanswered.ts')

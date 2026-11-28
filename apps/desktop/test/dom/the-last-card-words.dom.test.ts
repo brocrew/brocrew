@@ -18,7 +18,7 @@ import {
 } from '../../src/renderer/src/lib/transcript'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady } from './drawn'
-import { mount, unmountAll, visible, type Mounted } from './harness'
+import { mount, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 743 · The last card words, DRAWN — `739` F-1 (ruled), F-7 and F-8 where a person reads them
@@ -41,12 +41,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
  * subjects fail on what `main` draws and the controls run.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const AT = 1_700_000_000_000
 const RAIL_W = 208

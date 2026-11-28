@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import ToolsRegister from '../../src/renderer/src/components/ToolsRegister.vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
@@ -9,7 +8,7 @@ import type {
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
 /**
  * ⛔ **423 M2 · the spacer in the Tools page head is what puts `Add server…` at the far end.**
@@ -47,12 +46,7 @@ const LIST: AgentIdentities = {
   externalMcpServers: [],
 }
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 describe('423 M2 · the Add server… button sits at the far end of the Tools page head', () => {
   it('🔴 with the copy cut to a word, the button ends where the head ends and the copy starts where it starts', async () => {

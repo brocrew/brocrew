@@ -21,9 +21,9 @@ import {
   type SessionRecord,
 } from '../../src/renderer/src/lib/session-record'
 import { CANCEL_STOPS_NOTHING } from '../../src/renderer/src/lib/user-input-offer'
-import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady, lineCount } from './drawn'
-import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
+import { CODEX_META } from './conversation-records'
+import { mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 737 · Draw 5, DRAWN — an MCP server’s zero-field form, in a real engine
@@ -53,12 +53,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
  * not have would fail the whole file there — controls included. ⚑ So they are read only in subjects.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 /** ⚑ Asked forty seconds ago — so the frozen header reads as a live card does. */
 const ASKED_AT = Date.now() - 40_000
@@ -116,14 +111,6 @@ function unmarkedCard(): PermissionRequest {
 }
 
 /* ------------------------------------------------------------------ mounting */
-
-/** ⚑ A Codex conversation — the host's echo of its provider on `meta`. */
-const CODEX_META: CreatedSession = {
-  ...META,
-  provider: 'codex',
-  providerHome: '/homes/codex',
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-}
 
 /** ⚑ One row through the one door, at the next ordinal — as the store feeds a live record. */
 function feed(record: SessionRecord, event: TranscriptEvent): void {

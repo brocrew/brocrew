@@ -45,7 +45,7 @@ import {
   type Provider,
   type RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll, visible, type Mounted } from './harness'
+import { mount, visible, windowCleanup, type Mounted } from './harness'
 
 /**
  * # 🔴 712 — an identity NAMED where a person reads it, and a clear SAID before the press
@@ -69,12 +69,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
  * `bookkeeper` is *Pam*.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 /** ⚑ What a person reads: the engine's own `innerText`, whitespace folded as a reader folds it. */
 const said = (el: HTMLElement): string => el.innerText.replace(/\s+/g, ' ').trim()

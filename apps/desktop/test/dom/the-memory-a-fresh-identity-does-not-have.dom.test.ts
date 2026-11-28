@@ -8,14 +8,9 @@ import { page } from 'vitest/browser'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
 import SessionInfo from '../../src/renderer/src/components/SessionInfo.vue'
 import { assertDrawn, drawnReady } from './drawn'
-import { META, launchRecordProps, mount, unmountAll, type Mounted } from './harness'
+import { META, launchRecordProps, mount, type Mounted, windowCleanup } from './harness'
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(windowCleanup())
 
 const FRESH = META.instructions
 

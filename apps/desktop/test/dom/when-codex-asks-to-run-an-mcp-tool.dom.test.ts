@@ -29,10 +29,10 @@ import {
 } from '../../src/renderer/src/lib/transcript'
 import { whatThisAnswerDoes } from '../../src/renderer/src/lib/user-input-offer'
 import * as said730 from '../../src/renderer/src/lib/user-input-offer'
-import type { CreatedSession, RuntimeEventMessage } from '../../src/shared/runtime-ipc'
+import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { assertDrawn, clipsOf, describeClip, drawnReady, lineCount } from './drawn'
+import { CODEX_META } from './conversation-records'
 import {
-  META,
   mount,
   paneProps,
   visible,
@@ -206,14 +206,6 @@ async function aCard(
   // ⚑ The whole card in the window — a photograph of this mount shows every button.
   expect(m.q('permission-card').getBoundingClientRect().bottom).toBeLessThanOrEqual(900)
   return m
-}
-
-/** ⚑ A Codex conversation — the host's echo of its provider on `meta`. */
-const CODEX_META: CreatedSession = {
-  ...META,
-  provider: 'codex',
-  providerHome: '/homes/codex',
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
 }
 
 /** ⚑ The pane, frozen on its one card, in a window as wide as the pane plus the rail. */
