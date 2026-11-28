@@ -15,6 +15,8 @@ import type { ResumableSession, SessionStore } from '../../db/session-store'
 import { type DeriveOutcome, deriveLedger } from '../../archive/derive-ledger'
 import type { LedgerGenerations } from '../../database/ledger-generations'
 import { asyncLedgerGenerations } from '../../database/sqlite/ledger/generations'
+import type { DiscoveredRowTerms, LibraryAdoption } from '../../database/library-adoption'
+import { asyncLibraryAdoption } from '../../database/sqlite/ledger/library-adoption'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import type { Provider } from '@brobot2/shared'
 import { readLines } from '../../archive/native-file'
@@ -78,6 +80,8 @@ export class LibraryImport {
   private readonly copiesFilled = { visited: 0, matched: 0, saidAt: Number.NEGATIVE_INFINITY }
   /** The generations every import and rebuild builds into. */
   private readonly generations: LedgerGenerations
+  /** What recording one discovered conversation writes. */
+  private readonly adoption: LibraryAdoption
 
   constructor(
     private readonly deps: { readonly store: SessionStore } & Pick<
@@ -92,6 +96,7 @@ export class LibraryImport {
     private readonly host: LibraryImportHost,
   ) {
     this.generations = asyncLedgerGenerations(deps.store)
+    this.adoption = asyncLibraryAdoption(deps.store)
   }
 
   /**
@@ -144,72 +149,53 @@ export class LibraryImport {
         ]),
     )
 
-    for (const session of found) {
-      const known = this.deps.store.findByProviderRef(session.provider, session.sessionId)
-      if (known !== null) {
-        // 🔴 **727 · R87 — a launch of ours that never got its ref is given the one read here**:
-        // killed between the CLI's first write and `system/init`, errored before init, or closed
-        // past its exit receipt. ⛔ Only a row with NO ref, and only by the id it launched with —
-        // see `nameItsLaunch`. Without this the conversation would be known and unreachable: not
-        // adopted as a second row, and not reopenable as its own.
-        // ⛔ **Not a LIVE one** (the `727` review, round 2): a launch still running before its init
-        // is named by its own init or close, and a scan that named it would tell a person a running
-        // conversation *"can be reopened again"*. ⚑ `runningStateOf`, so a slot on its way out —
-        // R87's close-receipt timeout — is not live here.
-        if (
-          this.host.runningStateOf(known) === 'not-running' &&
-          this.deps.store.nameItsLaunch(known, {
-            provider: session.provider,
-            sessionId: session.sessionId,
-            cwd: session.cwd,
-            rotation: 0,
-          })
-        ) {
-          named++
-          changedRecords.add(known)
-        }
-        // Already ours. Carry the provider's newer timestamp over so the list stays in the
-        // order the conversations were actually last used.
-        //
-        // ⚑ **…and the descent, which was right here and was being thrown away** (119). `111`
-        // recorded it on INSERT and only on INSERT, so every row adopted before that migration
-        // stayed NULL — and `118` hangs the Resume refusal on that column, which made it a rule
-        // that held only for rows recorded after a certain date. This branch is the one place the
-        // live home and our row are both in scope. What the store does with the two answers, and
-        // in particular what it refuses to erase, is `mergeDescent`.
-        const refreshed = this.deps.store.refreshAdopted(known, session.updatedAt, session.child)
-        if (refreshed.descentChanged) descentsLearned++
-        if (refreshed.timestampChanged || refreshed.descentChanged) changedRecords.add(known)
-        alreadyKnown++
-        continue
-      }
-      if (
+    const terms: DiscoveredRowTerms = {
+      isRunning: (session) =>
         live.has(`${session.provider}\u0000${session.sessionId}`) ||
-        live.has(`${session.provider}\u0000cwd:${session.cwd}`)
-      ) {
+        live.has(`${session.provider}\u0000cwd:${session.cwd}`),
+      // 🔴 **727 · R87 — a launch of ours that never got its ref is given the one read here**:
+      // killed between the CLI's first write and `system/init`, errored before init, or closed
+      // past its exit receipt. ⛔ Only a row with NO ref, and only by the id it launched with —
+      // see `nameItsLaunch`. Without this the conversation would be known and unreachable: not
+      // adopted as a second row, and not reopenable as its own.
+      // ⛔ **Not a LIVE one** (the `727` review, round 2): a launch still running before its init
+      // is named by its own init or close, and a scan that named it would tell a person a running
+      // conversation *"can be reopened again"*. ⚑ `runningStateOf`, so a slot on its way out —
+      // R87's close-receipt timeout — is not live here.
+      mayName: (id) => this.host.runningStateOf(id) === 'not-running',
+      newId: () => this.deps.newSessionId(),
+    }
+    for (const session of found) {
+      // One operation a row: the lookup, the naming, the refresh and the insert, each as its own
+      // write, so a name stands when the refresh after it fails. A row already ours takes the
+      // provider's newer timestamp, so the list stays in the
+      // order the conversations were actually last used — and the descent, which was right here and
+      // was being thrown away (119): `111` recorded it on INSERT only, so every row adopted before
+      // that migration stayed NULL, and `118` hangs the Resume refusal on that column. What the
+      // store does with the two answers, and in particular what it refuses to erase, is
+      // `mergeDescent`.
+      const recorded = await this.adoption.recordDiscovered(session, terms)
+      if (recorded.kind === 'known') {
+        if (recorded.named) {
+          named++
+          changedRecords.add(recorded.id)
+        }
+        if (recorded.descentChanged) descentsLearned++
+        if (recorded.timestampChanged || recorded.descentChanged) changedRecords.add(recorded.id)
         alreadyKnown++
         continue
       }
-      const id = this.deps.newSessionId()
-      this.deps.store.adopt({
-        id,
-        provider: session.provider,
-        sessionId: session.sessionId,
-        cwd: session.cwd,
-        profileId: session.profileId,
-        updatedAt: session.updatedAt,
-        createdAt: session.createdAt,
-        // 111 — recorded HERE or nowhere. Discovery can read the descent only while the provider
-        // still holds the thread; the row outlives the file.
-        ...(session.child ? { child: session.child } : {}),
-      })
+      if (recorded.kind === 'running') {
+        alreadyKnown++
+        continue
+      }
       // ⚑ **This branch counts too, and the first version did not** (review). A descent written on
       // INSERT is as recorded as one merged into an existing row — so the first scan of a home
       // holding twenty children would have reported "20 adopted" and no descents, about twenty
       // descents it had just written and which the Kind facet was already showing.
       if (session.child) descentsLearned++
       adopted++
-      changedRecords.add(id)
+      changedRecords.add(recorded.id)
     }
 
     // 🔴 **534 · the scan's own rows, announced before the slow half below.**
