@@ -1240,13 +1240,18 @@ function archivedFromTheSheet(conversations: readonly string[]): void {
 
 /**
  * A delete took these conversations' records: their views close, the window's unsent words and
- * attached paths for each are dropped, and the library reads again.
+ * attached paths for each are dropped. A delete pressed here also reads the library again; one that
+ * came from elsewhere arrives with the notice that reads it.
  */
-function deletedFromTheSheet(conversations: readonly string[]): void {
+function deletedHere(conversations: readonly string[]): void {
   places.markGone(conversations)
   historyMoved.value += 1
   theyLeft(conversations)
   dropTheirDrafts(drafts, conversations)
+}
+
+function deletedFromTheSheet(conversations: readonly string[]): void {
+  deletedHere(conversations)
   library.value?.reread()
 }
 
@@ -1482,7 +1487,7 @@ const readings = useRuntimeScreenReadings({
   refreshConversationStars,
   authChangedFor,
   archivedHere,
-  deletedHere: deletedFromTheSheet,
+  deletedHere,
   draftedConversations: () => [
     ...new Set(
       [...drafts.keys(), ...drafts.paths.keys()]
