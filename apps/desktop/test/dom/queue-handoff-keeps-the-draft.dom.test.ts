@@ -27,6 +27,7 @@ function openQueue() {
     refuse = reject
   })
   const queue = vi.fn(() => reply)
+  const interrupt = vi.fn(async () => {})
   const store = createSessionStore({
     attachOpen: async () => [],
     onEvent: (listener: Parameters<ClientSessionApi['onEvent']>[0]) => {
@@ -35,6 +36,7 @@ function openQueue() {
     },
     onLiveness: () => () => {},
     queueMessage: queue,
+    sendInterrupting: interrupt,
   } as unknown as ClientSessionApi)
   hear({ sessionId: 'sess_A', ordinal: 0, at: 1, event: { type: 'status', state: 'working' } })
   const session = store.get('sess_A')!
@@ -52,6 +54,7 @@ function openQueue() {
         h(ConversationPane as Component, {
           ...paneProps({ record: session }),
           draft: book.read(key),
+          awaitingSend: book.awaitingSend(key),
           handing: book.paths.handing(key),
           'onUpdate:draft': (text: string) => book.write(key, text),
           submit: (text: string, intent: 'now' | 'queue' | 'interrupt', paths: (typeof FILE)[]) => {
@@ -71,6 +74,7 @@ function openQueue() {
     key,
     view,
     queue,
+    interrupt,
     accept,
     refuse,
     settled: () => finished,
@@ -229,6 +233,64 @@ it('retains the submitted files within the existing attachment capacity while th
     q.refuse(new Error('Fictional queue refusal'))
     await q.settled()
     expect(q.book.paths.handing(q.key).staged).toEqual(files)
+  } finally {
+    q.accept()
+    await q.settled()
+    q.stop()
+  }
+})
+
+it('honours Stop and send for new words while the first Queue acknowledgement is pending', async () => {
+  const q = openQueue()
+  const replacement = 'Stop and check the blue square'
+  try {
+    q.view.q('queue-prompt').click()
+    await nextTick()
+    expect(q.queue).toHaveBeenCalledOnce()
+
+    const input = q.view.q('prompt-input') as HTMLTextAreaElement
+    input.value = replacement
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const button = q.view.q('interrupt-send-prompt') as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    button.click()
+
+    q.accept()
+    await q.settled()
+    await vi.waitFor(() => {
+      expect(q.interrupt).toHaveBeenCalledExactlyOnceWith({
+        sessionId: 'sess_A',
+        text: replacement,
+      })
+    })
+  } finally {
+    q.accept()
+    await q.settled()
+    q.stop()
+  }
+})
+
+it('sends no Stop and send when the Queue it waited for is refused, and keeps both texts', async () => {
+  const q = openQueue()
+  const replacement = 'Stop and check the blue square'
+  try {
+    q.view.q('queue-prompt').click()
+    await nextTick()
+    const input = q.view.q('prompt-input') as HTMLTextAreaElement
+    input.value = replacement
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    ;(q.view.q('interrupt-send-prompt') as HTMLButtonElement).click()
+
+    q.refuse(new Error('Fictional queue refusal'))
+    await q.settled()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+
+    expect(q.interrupt).not.toHaveBeenCalled()
+    expect(q.book.read(q.key)).toContain(TEXT)
+    expect(q.book.read(q.key)).toContain(replacement)
   } finally {
     q.accept()
     await q.settled()

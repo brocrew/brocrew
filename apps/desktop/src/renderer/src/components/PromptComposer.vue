@@ -595,22 +595,34 @@ const stopWordOnly = computed(
 /**
  * Coalesce presses while attachment acquisition is pending. An unmounted composer does not submit
  * after acquisition. Once submitted, the draft book owns pending acceptance across remounts.
- * A later interrupting press updates the pending gesture's intent.
+ * A later interrupting press updates the pending gesture's intent. Once that gesture has gone as a
+ * Queue, the composer still offers Stop and send, so that press runs after the Queue settles (745),
+ * on the words it was pressed on. A refused Queue puts its words back into the box, so then nothing
+ * is sent and the person presses again on what the box now holds.
  */
 let mounted = true
 onBeforeUnmount(() => {
   mounted = false
 })
 
-const sending = shallowRef<{
+interface SendLatch {
   run: Promise<void>
   interrupting: boolean
   voiceVersion: number
-} | null>(null)
+  chosen: SendIntent | null
+  after?: Promise<void>
+}
+
+const sending = shallowRef<SendLatch | null>(null)
 
 function send(interrupting = false): Promise<void> {
   if (voiceActive.value) return Promise.resolve()
   const already = sending.value
+  if (already?.chosen === 'queue' && interrupting) {
+    const pressedOn = text.value
+    const next = () => (text.value === pressedOn ? send(true) : undefined)
+    return (already.after ??= already.run.then(next, next))
+  }
   if (already !== null) {
     // A new dictation invalidates the old gesture. Within one version, keep a deliberate interrupt.
     if (already.voiceVersion !== voice.version.value) already.interrupting = false
@@ -618,7 +630,12 @@ function send(interrupting = false): Promise<void> {
     already.voiceVersion = voice.version.value
     return already.run
   }
-  const latch = { run: Promise.resolve(), interrupting, voiceVersion: voice.version.value }
+  const latch: SendLatch = {
+    run: Promise.resolve(),
+    interrupting,
+    voiceVersion: voice.version.value,
+    chosen: null,
+  }
   // ⚠️ Assigned before `emitOnce` runs, so a press that arrives inside it coalesces rather than
   // seeing an empty latch. `run` is replaced immediately below with the real promise.
   sending.value = latch
@@ -628,7 +645,7 @@ function send(interrupting = false): Promise<void> {
   return latch.run
 }
 
-async function emitOnce(latch: { interrupting: boolean; voiceVersion: number }): Promise<void> {
+async function emitOnce(latch: SendLatch): Promise<void> {
   // 🔴 **Nothing is emitted while this draft still has an attachment on the way** (262 §1). See
   // {@link acquiringNow}: an empty `staged` is not the same fact as nothing having been attached,
   // and this is the line that tells the two apart. ⚠️ ABOVE `canSend` on purpose — an empty box
@@ -653,6 +670,7 @@ async function emitOnce(latch: { interrupting: boolean; voiceVersion: number }):
     props.state,
     latch.interrupting && props.interruptible && props.stopAndSend,
   )
+  latch.chosen = intent
   // ⚑ **D-010 · no refusal here**: several messages may wait — and since D-027 they go together, in
   // one turn, oldest first, a command alone.
   // trimEnd, not trim: a message that opens with indented code keeps its indentation — with a
