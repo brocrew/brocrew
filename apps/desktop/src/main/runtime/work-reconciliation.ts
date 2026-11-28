@@ -79,6 +79,27 @@ export function currentIncident(
   return receipts.filter((one) => one.incident === latest.incident)
 }
 
+/**
+ * When an incident's holder and giver were told of it: the steps whose notice was delivered. A notice
+ * handed over and then taken off the queue unsent told nobody.
+ */
+export function whoWasTold(
+  episode: readonly ReconciliationReceipt[],
+  delivery: (target: string, messageId: string) => ReminderProgress,
+): { holder?: number; giver?: number } {
+  const told: { holder?: number; giver?: number } = {}
+  for (const receipt of episode) {
+    if (receipt.outcome !== 'delivered') continue
+    if (receipt.step !== 'holder' && receipt.step !== 'giver') continue
+    const lost =
+      receipt.target !== undefined &&
+      receipt.messageId !== undefined &&
+      delivery(receipt.target, receipt.messageId) === 'not-delivered'
+    if (!lost) told[receipt.step] = receipt.at
+  }
+  return told
+}
+
 /** A serial ladder; neither a tick nor a restart supplies evidence that a turn has finished. */
 export class WorkReconciler {
   private running: Promise<void> | null = null
