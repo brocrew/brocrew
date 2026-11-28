@@ -18146,7 +18146,7 @@ export class RuntimeHost implements LiveHost {
     return this.finalizeAndArchive.publishArchiveRestoration(archived)
   }
 
-  restoreArchiveForNewWork(conversation: string): ArchiveOutcome | null {
+  private restoreArchiveForNewWork(conversation: string): (() => void) | null {
     return this.finalizeAndArchive.restoreArchiveForNewWork(conversation)
   }
 
