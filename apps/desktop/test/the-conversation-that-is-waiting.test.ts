@@ -1,24 +1,12 @@
 import { waitFor } from './lib/f093-host'
 import { deferredRelease as deferred } from './helpers/test-timing'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  AgentToolset,
-  ResumeOptions,
-  SessionHandle,
-  SessionRef,
-  StartOptions,
-} from '@brobot2/runtime'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
@@ -29,13 +17,10 @@ import {
   whereTheWorkItHoldsStands,
 } from '../src/shared/tasks'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { ToolWatchingResumeRuntime } from './lib/provider-double'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * 🔴 **621 · the conversation that is waiting, with no task to say so** — `EXT-014` §5 and
@@ -70,8 +55,6 @@ import { callOn } from './helpers/call-tool'
  * ⚠️ **`HO-095` §5.1's *all three waits should reach every surface that shows an agent's state*
  * is half runtime and half renderer, and this is the runtime half.**
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * ⚑ **`421`'s proxy, and it is the ONLY way to stand inside the `closing` window** — `575` says so
@@ -97,115 +80,46 @@ function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHan
 }
 
 describe('621 · the conversation that is waiting', () => {
-  class ToolWatchingRuntime extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly handed: AgentToolset[],
-      sessions: FakeProviderSessions,
-    ) {
-      super(provider, { sessions })
-    }
-    override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-      const handle = await super.start(options)
-      if (options.agentTools) this.handed.push(options.agentTools)
-      // ⚑ **One launch at a time may have its close held** — see {@link holdingItsClose}.
+  let holdNextClose: Promise<void> | null = null
+  const world = aToolWatchingWorld({
+    prefix: '621',
+    clockStart: 9_000_000,
+    runtime: ToolWatchingResumeRuntime,
+    hostClass: RuntimeHost,
+    // ⚑ **One launch at a time may have its close held** — see {@link holdingItsClose}.
+    decorateStart: (handle) => {
       const gate = holdNextClose
       holdNextClose = null
-      return (gate === null ? handle : holdingItsClose(handle, gate)) as never
-    }
-    override async resume(
-      ref: SessionRef,
-      options: ResumeOptions,
-    ): ReturnType<FakeRuntime['resume']> {
-      const handle = await super.resume(ref, options)
-      if (options.agentTools) this.handed.push(options.agentTools)
-      return handle
-    }
-  }
-
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let holdNextClose: Promise<void> | null
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
+      return gate === null ? handle : holdingItsClose(handle, gate)
+    },
+  })
+  const { personOpens, theToolsetJustHandedOut, ledger, tick, clearTheCard } = world
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-621-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-621-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
     holdNextClose = null
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
+  /** The worker, claimed from `surface`, parked on its permission card. */
+  const parksOnItsCard = async (worker: string, surface: RecordingSink): Promise<void> => {
+    world.host.claimSession(worker, surface)
+    await waitFor(
+      () => ledger(worker).some((event) => event.type === 'permission_request'),
+      'the worker to park on its card',
     )
-    return sessionId
   }
 
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  /**
-   * ⛔ **Answer the card the Fake parks every turn on.** ⚠️ Without it every conversation below
-   * would read `waiting-on-a-person`, because that arm beats the worker arm — which is exactly
-   * `a-comparison-tested-where-both-sides-agree-measures-nothing`.
-   */
-  const clearTheCard = async (sessionId: string, surface: RecordingSink): Promise<void> => {
-    const card = ledger(sessionId)
-      .filter(
-        (event): event is TranscriptEvent & { type: 'permission_request'; id: string } =>
-          event.type === 'permission_request',
-      )
-      .at(-1)
-    if (card === undefined) throw new Error(`${sessionId} is not parked on anything`)
-    await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, surface)
+  /** Its card answered, and the piece it holds stalled because its turn ended. */
+  const itsTurnEnds = async (
+    worker: string,
+    piece: string,
+    surface: RecordingSink,
+  ): Promise<void> => {
+    await clearTheCard(worker, surface)
+    await waitFor(
+      () =>
+        world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state === 'stalled',
+      'the worker’s turn to end',
+    )
   }
 
   /**
@@ -221,7 +135,7 @@ describe('621 · the conversation that is waiting', () => {
     const turnsIn = (): number => ledger(pm).filter((event) => event.type === 'turn').length
     await waitFor(() => cardsIn() >= cards, `the PM's card number ${String(cards)}`)
     const turns = turnsIn()
-    await clearTheCard(pm, window)
+    await clearTheCard(pm, world.window)
     await waitFor(() => turnsIn() > turns, 'the PM’s turn to end')
   }
 
@@ -264,7 +178,7 @@ describe('621 · the conversation that is waiting', () => {
   const aChildOpen = { childrenOpen: new Set(['work_1']) }
 
   const waitOf = (conversation: string): string | null | undefined =>
-    host
+    world.host
       .whatEachConversationIsWaitingOn()
       .conversations.find((row) => row.conversation === conversation)?.waiting
 
@@ -337,7 +251,7 @@ describe('621 · the conversation that is waiting', () => {
   describe('§3 · a conversation with NO task of its own', () => {
     it('🔴 it gave out work, it holds no task row, and it reports `waiting-on-a-worker`', async () => {
       const seeded = await personOpens('worker')
-      await host.close(seeded, window)
+      await world.host.close(seeded, world.window)
       const pm = await personOpens(DEFAULT_PROFILE_ID)
       const tools = theToolsetJustHandedOut()
 
@@ -360,13 +274,13 @@ describe('621 · the conversation that is waiting', () => {
       // 🔴 **THE PM's SIDE OF `HO-095` §5.1, and the half nothing could say.** ⛔ A conversation a
       // PERSON started holds no task row — ⚑ since D-016 it owns a ROOT, and a root is never a row
       // (R1) — so there is nowhere to write the wait on a row.
-      expect(store.rootOf(pm)?.parent).toBeNull()
-      expect(store.piecesOwnedBy(pm)).toEqual([])
-      expect(composeWhatEachPieceIsWaitingOn(store.piecesOwnedBy(pm), () => outstanding())).toEqual(
-        [],
-      )
+      expect(world.store.rootOf(pm)?.parent).toBeNull()
+      expect(world.store.piecesOwnedBy(pm)).toEqual([])
+      expect(
+        composeWhatEachPieceIsWaitingOn(world.store.piecesOwnedBy(pm), () => outstanding()),
+      ).toEqual([])
       // ⚑ **…and the fact was there the whole time.** The piece it gave is what says so.
-      expect(store.piecesGivenBy(pm).some((one) => TASK_IS_OPEN[one.state])).toBe(true)
+      expect(world.store.piecesGivenBy(pm).some((one) => TASK_IS_OPEN[one.state])).toBe(true)
       expect(waitOf(pm)).toBe('waiting-on-a-worker')
     })
   })
@@ -401,7 +315,7 @@ describe('621 · the conversation that is waiting', () => {
 
     it('⚑ END TO END: a conversation that holds work still reads exactly as it did', async () => {
       const seeded = await personOpens('worker')
-      await host.close(seeded, window)
+      await world.host.close(seeded, world.window)
       const pm = await personOpens(DEFAULT_PROFILE_ID)
       const tools = theToolsetJustHandedOut()
       const given = await callOn(tools, 'give_work', {
@@ -413,27 +327,18 @@ describe('621 · the conversation that is waiting', () => {
         brief: 'do it',
       })
       const worker = given.agent as string
-      const mine = store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
+      const mine = world.store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
       if (mine === undefined) throw new Error('the give never opened a piece')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
-      await waitFor(
-        () => ledger(worker).some((event) => event.type === 'permission_request'),
-        'the worker to park on its card',
-      )
-      await clearTheCard(worker, surface)
-      await waitFor(
-        () =>
-          store.piecesOwnedBy(worker).find((one) => one.piece === mine.piece)?.state === 'stalled',
-        'the worker’s turn to end',
-      )
+      await parksOnItsCard(worker, surface)
+      await itsTurnEnds(worker, mine.piece, surface)
       // ⚑ **D-017 · R19** — the stall notice opened a turn in the PM, parked on a card that is a
       // person's; cleared, so the PM's wait is about its worker again.
       await thePmClearsItsOwnCards(pm, 1)
       // ⛔ **THE ROW is untouched by this dispatch**: nothing is driving the work and the row says
       // so, with its cause, exactly as it did before `621`.
-      const row = host.pieceBoard(pm).gave.find((one) => one.piece === mine.piece)
+      const row = world.host.pieceBoard(pm).gave.find((one) => one.piece === mine.piece)
       expect(row?.state).toBe('stalled')
       expect(row?.stalledBecause).toBe('turn_ended')
       // 🔴 **AND THE TWO QUESTIONS ARE NOT CONFLATED** (`621` §4.4). ⚑ The worker's own row is
@@ -452,7 +357,7 @@ describe('621 · the conversation that is waiting', () => {
     it('⛔ COMPLETE over the running population, and a conversation it is not running is absent', async () => {
       const first = await personOpens(DEFAULT_PROFILE_ID)
       const second = await personOpens(DEFAULT_PROFILE_ID)
-      const reading = host.whatEachConversationIsWaitingOn()
+      const reading = world.host.whatEachConversationIsWaitingOn()
       // ⚑ **Every running conversation appears, `waiting: null` included** — an absence has to be
       // readable, which is `WhatIsBeingDone.conversations`' own argument.
       expect(reading.conversations.map((one) => one.conversation).sort()).toEqual(
@@ -488,9 +393,9 @@ describe('621 · the conversation that is waiting', () => {
       // 🔴 **A conversation this app is not running is ABSENT**, which is `runningStateOf`'s
       // decision asked rather than re-derived — so a wait can never appear beside a band drawing
       // *this app is not running it*.
-      await host.close(second, window)
+      await world.host.close(second, world.window)
       expect(
-        host.whatEachConversationIsWaitingOn().conversations.map((one) => one.conversation),
+        world.host.whatEachConversationIsWaitingOn().conversations.map((one) => one.conversation),
       ).toEqual([first])
     })
 
@@ -505,25 +410,25 @@ describe('621 · the conversation that is waiting', () => {
       holdNextClose = gate.promise
       const leaving = await personOpens(DEFAULT_PROFILE_ID)
       expect(
-        host
+        world.host
           .whatEachConversationIsWaitingOn()
           .conversations.map((one) => one.conversation)
           .sort(),
       ).toEqual([staying, leaving].sort())
 
-      const closing = host.close(leaving, window)
+      const closing = world.host.close(leaving, world.window)
       // ⚑ **D-016 · read off the window's one list**, whose rows carry the same `runningStateOf`
       // the project's list did before projects went.
       await waitFor(
         () =>
-          host.resumableSessions().find((row) => row.sessionId === leaving)?.running ===
+          world.host.resumableSessions().find((row) => row.sessionId === leaving)?.running ===
           'not-running',
         'the slot to enter its teardown',
       )
       // ⛔ **The band already says this app is not running it**, so a wait here would be two
       // surfaces disagreeing about one question inside one window (`304`).
       expect(
-        host.whatEachConversationIsWaitingOn().conversations.map((one) => one.conversation),
+        world.host.whatEachConversationIsWaitingOn().conversations.map((one) => one.conversation),
       ).toEqual([staying])
       gate.release()
       await closing
@@ -542,7 +447,7 @@ describe('621 · the conversation that is waiting', () => {
   describe('§6 · what one reading costs', () => {
     it('⛔ THREE narrow reads per conversation, and the memo is what keeps it three', async () => {
       const counts = new Map<string, number>()
-      const counting = new Proxy(store, {
+      const counting = new Proxy(world.store, {
         get(target, key: string | symbol) {
           const value = Reflect.get(target, key) as unknown
           if (typeof value !== 'function' || typeof key !== 'string') return value
@@ -552,27 +457,35 @@ describe('621 · the conversation that is waiting', () => {
           }
         },
       }) as SessionStore
+      let madeIds = 0
       const counted = new RuntimeHost({
         store: counting,
-        ...neutralHostDeps(() => userData),
-        createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
+        ...neutralHostDeps(() => world.userData),
+        createRuntime: (provider: Provider) =>
+          new ToolWatchingResumeRuntime(provider, world.handed, world.issued),
         prepareProviderHome: (provider: Provider, profileId?: string) => {
-          const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
+          const home = join(world.userData, 'provider-homes', profileId ?? 'default', provider)
           mkdirSync(home, { recursive: true })
           return home
         },
-        providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-        resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-        newSessionId: () => `sess_c${++counter}`,
+        providerHomePath: (provider: Provider) => join(world.userData, 'provider-homes', provider),
+        resolveCwd: (sessionId, requested) =>
+          resolveSessionCwd(world.userData, sessionId, requested),
+        newSessionId: () => `sess_c${++madeIds}`,
         now: tick,
         readProviderConfig: fixtureProviderConfig,
       })
-      hosts.push(counted)
+      world.hosts.push(counted)
       const living: string[] = []
       for (let made = 0; made < 3; made++) {
         const { sessionId } = await counted.createSession(
-          { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'ask', cwd: root },
-          window,
+          {
+            provider: 'claude',
+            profileId: DEFAULT_PROFILE_ID,
+            approvalMode: 'ask',
+            cwd: world.root,
+          },
+          world.window,
         )
         living.push(sessionId)
       }
@@ -609,7 +522,7 @@ describe('621 · the conversation that is waiting', () => {
    */
   describe('§7 · D-006 · where the work a conversation holds stands', () => {
     const workOf = (conversation: string): unknown =>
-      host
+      world.host
         .whatEachConversationIsWaitingOn()
         .conversations.find((row) => row.conversation === conversation)?.work
 
@@ -653,7 +566,7 @@ describe('621 · the conversation that is waiting', () => {
 
     it('🔴 END TO END: a worker whose turn ended holding its work reads stalled, and after its reply, answered', async () => {
       const seeded = await personOpens('worker')
-      await host.close(seeded, window)
+      await world.host.close(seeded, world.window)
       const pm = await personOpens(DEFAULT_PROFILE_ID)
       const tools = theToolsetJustHandedOut()
       // ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn** — so
@@ -668,25 +581,16 @@ describe('621 · the conversation that is waiting', () => {
       })
       const worker = given.agent as string
       const workersTools = theToolsetJustHandedOut()
-      const mine = store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
+      const mine = world.store.piecesOwnedBy(worker).find((one) => TASK_IS_OPEN[one.state])
       if (mine === undefined) throw new Error('the give never opened a piece')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(worker, surface)
-      await waitFor(
-        () => ledger(worker).some((event) => event.type === 'permission_request'),
-        'the worker to park on its card',
-      )
+      await parksOnItsCard(worker, surface)
       // ⚑ While its turn is on the work (parked on a card), the wait speaks and the work does not.
       expect(waitOf(worker)).toBe('waiting-on-a-person')
       expect(workOf(worker)).toBeNull()
 
-      await clearTheCard(worker, surface)
-      await waitFor(
-        () =>
-          store.piecesOwnedBy(worker).find((one) => one.piece === mine.piece)?.state === 'stalled',
-        'the worker’s turn to end',
-      )
+      await itsTurnEnds(worker, mine.piece, surface)
       // ⚑ **D-017 · R19** — the stall notice opened a turn in the PM, parked on a card that is a
       // person's; cleared, so the PM's wait is about its worker again.
       await thePmClearsItsOwnCards(pm, 1)
