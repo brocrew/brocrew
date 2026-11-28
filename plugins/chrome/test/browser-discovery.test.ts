@@ -133,6 +133,15 @@ it('leaves the Chrome channel choice on a Mac with no Chrome installed', () => {
   expect(chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')).toBeUndefined()
   expect(launchTarget(browserChoice('chrome', undefined))).toEqual({ channel: 'chrome' })
 })
+it('keeps the system install and the Chrome channel when the account cannot be read on a Mac', () => {
+  vi.spyOn(os, 'userInfo').mockImplementation(() => {
+    throw new Error('fictional: no such account')
+  })
+  disk([macChrome('/Applications')])
+  expect(chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')).toBe(macChrome('/Applications'))
+  disk([])
+  expect(chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')).toBeUndefined()
+})
 it('keeps an injected executable authoritative on a Mac', () => {
   const stat = disk([macChrome('/Applications')])
   const info = macUser()
