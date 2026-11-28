@@ -32,7 +32,7 @@ export interface MessageCall {
   act?: string
 }
 
-/** Calls and spent identities live together; saturation disables correlation instead of eviction. */
+/** Calls awaiting their result; a settled call leaves, and saturation disables correlation instead of eviction. */
 export class MessageActCalls {
   private readonly calls = new Map<string, MessageCall>()
   private open = true
@@ -68,10 +68,9 @@ export class MessageActCalls {
     decode: (call: MessageCall) => string | undefined,
   ): string | undefined {
     const call = this.calls.get(id)
-    if (!this.open || call === undefined || call.spent || !call.own || call.context !== context)
-      return undefined
-    call.spent = true
-    return decode(call)
+    if (!this.open || call === undefined || call.context !== context) return undefined
+    this.calls.delete(id)
+    return call.spent || !call.own ? undefined : decode(call)
   }
 
   close(): void {
