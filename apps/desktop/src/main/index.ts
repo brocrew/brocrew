@@ -785,6 +785,7 @@ function registerIpc(
 }
 
 function createWindow(): void {
+  if (BrowserWindow.getAllWindows().some((win) => appSetupWindows.has(win.webContents))) return
   const window = new BrowserWindow({
     width: 1200,
     height: 840,
@@ -828,7 +829,6 @@ function createWindow(): void {
   window.on('closed', () => whatTheAppWasDoing.outOfSight())
   installAppNavigation(window)
   logWhenThePageStopsAnswering(window, intoTheStallLog)
-
   const entry = appDocument()
   installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
 
