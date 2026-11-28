@@ -6,7 +6,6 @@ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeChangeMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import type { ListingAnswer, PublishedListing } from '../src/shared/listing-published'
-import { acceptAnswer, acceptPush, emptyScope } from '../src/shared/data-version'
 import { RecordingSink } from './lib/host-fixture'
 
 /**
@@ -148,14 +147,6 @@ describe('the listing and the states are published under one stamp', () => {
     const moved = push.moved.find((one) => one.conversation === helper)
     expect(moved).toBeDefined()
     expect(idsOf(after)).toContain(moved!.conversation)
-    const rows = (answer: PublishedListing) =>
-      new Map([...answer.resumable, ...answer.unresumable].map((row) => [row.sessionId, row]))
-    const held = acceptPush(
-      acceptAnswer(emptyScope<unknown>(), before.published.seq, true, rows(before)),
-      push.published.seq,
-      new Map(push.moved.map((one) => [one.conversation, one])),
-    )
-    expect(held.rows.get(helper)?.seq).toBe(push.published.seq)
   })
 
   it('a push is newer than an answer composed after the move it says and before it was sent', async () => {

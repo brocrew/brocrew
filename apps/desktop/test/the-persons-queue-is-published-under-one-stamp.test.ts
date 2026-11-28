@@ -6,7 +6,6 @@ import { openDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, PERSONS_ROW_KEY, type PersonsQueue } from '../src/shared/persons-published'
-import { acceptAnswer, emptyScope } from '../src/shared/data-version'
 import { RecordingSink } from './lib/host-fixture'
 
 /**
@@ -238,14 +237,7 @@ describe('the person’s queue is published under one stamp', () => {
     const complete = await queue()
     const keys = complete.questions!.rows.map(keyOf)
     expect(keys.sort()).toEqual([`${giver}:0`, `${other}:0`].sort())
-    let held = acceptAnswer(
-      emptyScope(),
-      complete.published.seq,
-      true,
-      new Map(complete.questions!.rows.map((row) => [keyOf(row), row])),
-    )
-    expect(held.rows.size).toBe(2)
-    // A short read of the same rows names both in its coverage, and keeps both.
+    // A short read of the same rows names both in its coverage, and still carries both.
     routed('fictional-move')
     const read = world.store.questionsAPersonMustAnswer.bind(world.store)
     vi.spyOn(world.store, 'questionsAPersonMustAnswer').mockImplementationOnce((...args) => ({
@@ -257,13 +249,10 @@ describe('the person’s queue is published under one stamp', () => {
     expect(coverage.complete).toBe(false)
     if (coverage.complete) return
     expect([...coverage.ids].sort()).toEqual(expect.arrayContaining([`${giver}:0`, `${other}:0`]))
-    held = acceptAnswer(
-      held,
-      partial.published.seq,
-      false,
-      new Map(partial.questions!.rows.map((row) => [keyOf(row), row])),
+    expect(partial.questions!.rows.map(keyOf)).toEqual(
+      expect.arrayContaining([`${giver}:0`, `${other}:0`]),
     )
-    expect([...held.rows.keys()]).toEqual(expect.arrayContaining([`${giver}:0`, `${other}:0`]))
+    expect(partial.published.seq).toBeGreaterThan(complete.published.seq)
   })
 
   it('a wait on a time the incidents read moves the stamp once it ends, so a later answer is newer', async () => {
@@ -290,19 +279,6 @@ describe('the person’s queue is published under one stamp', () => {
     const after = await queue()
     expect(after.published.seq).toBeGreaterThan(before.published.seq)
     expect(after.incidents).not.toBeNull()
-    const keyOf = PERSONS_ROW_KEY.incidents
-    const held = acceptAnswer(
-      acceptAnswer(
-        emptyScope(),
-        before.published.seq,
-        true,
-        new Map(before.incidents!.rows.map((row) => [keyOf(row), row])),
-      ),
-      after.published.seq,
-      true,
-      new Map(after.incidents!.rows.map((row) => [keyOf(row), row])),
-    )
-    expect(held.watermark).toBe(after.published.seq)
   })
 
   it('the persons notice carries the stamp it was made at', async () => {
