@@ -302,7 +302,7 @@ describe('deleting a conversation', () => {
     })
   })
 
-  it('ends the questions others asked it, in their own ledgers', async () => {
+  it('keeps the recipient and the open question if its ending cannot be written', async () => {
     const root = await world.open(host, 'claude', 'pm')
     const asker = await world.open(host, 'claude', 'pm')
     await host.close(asker, world.window)
@@ -330,12 +330,28 @@ describe('deleting a conversation', () => {
     expect(verdict.ends.filter((line) => line.endsWith('ends unanswered.'))).toHaveLength(1)
     expect(verdict.ends.join(' ')).toContain('stopped first if the records or its transcript')
 
-    await host.deleteConversation(root, ['records'])
-    expect(world.ledger(asker)).toContainEqual({
+    const ending = {
       type: 'question_recipient_ended',
       requestId: 'req_1',
       recipient: root,
+    }
+    world.db.exec(`CREATE TRIGGER fictional_question_ending_fault BEFORE INSERT ON events
+      WHEN NEW.type = 'question_recipient_ended'
+      BEGIN SELECT RAISE(ABORT, 'fictional question ending fault'); END`)
+    const failed = await host.deleteConversation(root, ['records'])
+    world.db.exec('DROP TRIGGER fictional_question_ending_fault')
+
+    expect(failed).toMatchObject({ done: true, removed: [], recordsKept: expect.any(String) })
+    expect(world.store.recordedOne(root)).not.toBeNull()
+    expect(world.ledger(asker)).not.toContainEqual(ending)
+
+    expect(await host.deleteConversation(root, ['records'])).toMatchObject({
+      done: true,
+      removed: ['records'],
+      recordsKept: null,
     })
+    expect(world.store.recordedOne(root)).toBeNull()
+    expect(world.ledger(asker).filter((row) => row.type === ending.type)).toEqual([ending])
   })
 
   it('refuses a list that changed since it was read, and an empty one', async () => {
