@@ -46,7 +46,7 @@ const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) =
   'wait-target-missing': (one) =>
     `${one.label} with ${one.holderName} is waiting on something this app can no longer find.`,
   'notice-not-delivered': (one) =>
-    `${one.label} with ${one.holderName} stopped, and the notice to ${one.giverName ?? 'its giver'} did not arrive.`,
+    `${one.label} with ${one.holderName} stopped, and the notice to ${one.giverName ?? one.holderName} did not arrive.`,
   'recovery-pending': (one, now) => {
     const recovery = recoveryOf(one)
     if (recovery === undefined) return `${one.label} with ${one.holderName} picks up again.`
