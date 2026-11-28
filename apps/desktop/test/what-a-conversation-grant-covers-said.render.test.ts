@@ -1,4 +1,4 @@
-import { permissionAnswers } from './helpers/rendered-markup'
+import { decode, escapeRegExp, permissionAnswers, render, shown } from './helpers/rendered-markup'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CanUseTool, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { render } from './helpers/rendered-markup'
 import {
   askedOfTheChannel,
   CHANNEL_REFUSAL_SENTENCES,
@@ -298,18 +297,6 @@ function cardItem(record: SessionRecord): PermissionItem {
 
 const renderCard = (card: PermissionRequest, provider: 'claude' | 'codex' = 'claude') =>
   render(PermissionCard, { item: cardItem(frozenOn(card, provider)), provider })
-
-const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const textsOf = (markup: string, cy: string): string[] =>
   [

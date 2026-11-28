@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render as draw } from './helpers/rendered-markup'
+import { render as draw, shown as visible } from './helpers/rendered-markup'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -99,8 +99,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /* ─────────────────────────── what a person reads, out of rendered markup ─────────────────────────── */
 
-/** ⚑ The markup with its HTML comments removed — this repo's templates carry their reasoning inline. */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 const decode = (text: string): string =>
   text
     .replace(/&quot;/g, '"')

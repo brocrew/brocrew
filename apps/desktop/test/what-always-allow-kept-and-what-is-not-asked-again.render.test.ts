@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { render } from './helpers/rendered-markup'
+import { decode, render, shown } from './helpers/rendered-markup'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -260,16 +260,6 @@ const pane = (record: SessionRecord, over: Record<string, unknown> = {}): Promis
 
 const infoOf = (record: SessionRecord): Promise<string> =>
   pane(record, { drawerOpen: true, drawerTab: 'info' })
-
-const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
 
 const squash = (text: string): string => decode(text).replace(/\s+/g, ' ').trim()
 

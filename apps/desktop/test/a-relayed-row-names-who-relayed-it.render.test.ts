@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { personOpener } from './helpers/person-opens-session'
@@ -184,15 +185,6 @@ const pane = (
         }),
     }),
   )
-
-/**
- * ⚑ **What a person actually reads** — the markup with its HTML comments removed.
- *
- * ⛔ **Needed rather than tidy**: this repo's templates carry their reasoning inline, so a raw
- * `not.toContain('BroBot')` over a pane's markup is answered by a COMMENT and never by a word on
- * screen (`a-source-census-must-strip-prose-before-it-asserts`, one surface over).
- */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 
 /** The compact heading names its sender before the arrow; body-only hooks mount on expansion. */
 const headings = (markup: string, cy: string): string[] => {

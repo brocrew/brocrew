@@ -1,7 +1,7 @@
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { render as markup } from './helpers/rendered-markup'
+import { render as markup, shown as visible } from './helpers/rendered-markup'
 import AgentCard from '../src/renderer/src/components/AgentCard.vue'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {
@@ -190,9 +190,6 @@ function openRecord(...events: TranscriptEvent[]) {
   for (const event of events) applyEvent(record.transcript, event)
   return record
 }
-
-/** What a person reads: this repo's templates carry their reasoning inline, as comments. */
-const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '')
 
 describe('§5 · the pane of a conversation this window holds says it owes, off the host’s state of it', () => {
   const pane = (listedState: AgentState): Promise<string> =>

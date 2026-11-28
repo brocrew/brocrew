@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { MOVE_SEND_UNCONFIRMED } from '../src/shared/move-request'
 import { describe, expect, it, vi } from 'vitest'
@@ -284,9 +285,6 @@ const pane = (over: Record<string, unknown> = {}): Promise<string> =>
         }),
     }),
   )
-
-/** The markup without HTML comments: templates carry prose that would answer a negative. */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 
 /** The author of each turn, as the meta row's `<strong>` draws it. */
 const authors = (markup: string): string[] =>

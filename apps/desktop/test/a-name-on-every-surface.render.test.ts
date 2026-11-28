@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -142,9 +143,6 @@ function record(spelling: string = MINTED_SLUG): SessionRecord {
   applyEvent(r.transcript, { type: 'status', state: 'working' })
   return r
 }
-
-/** ⚑ **What a person actually reads** — markup with its HTML comments removed (`537`'s device). */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 
 /**
  * ⛔ **The AUTHOR of an assistant turn, and not simply the first `<strong>` on the page.**

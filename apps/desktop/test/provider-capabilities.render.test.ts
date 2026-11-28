@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -35,9 +36,6 @@ const launcher = (over: Record<string, unknown> = {}): Record<string, unknown> =
   capabilities: allProviderCapabilities(),
   ...over,
 })
-
-/** Vue keeps template comments in SSR output. */
-const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '')
 
 const CAPABILITIES = Object.keys(
   capabilitiesFor(SUPPORTED_PROVIDERS[0] as (typeof SUPPORTED_PROVIDERS)[number]),

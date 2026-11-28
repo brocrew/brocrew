@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
 import { runtimeEventSchema } from '../../../packages/runtime/src/events'
@@ -91,15 +92,6 @@ const pane = (events: TranscriptEvent[]): Promise<string> =>
         }),
     }),
   )
-
-/**
- * ⚑ **What a person actually reads** — the markup with its HTML comments removed.
- *
- * ⛔ **Needed rather than tidy**: this repo's templates carry their reasoning inline, so a raw
- * `not.toContain('BroBot')` over a pane's markup is answered by a COMMENT and never by a word on
- * screen (`a-source-census-must-strip-prose-before-it-asserts`, one surface over).
- */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 
 const WORKING = { type: 'status', state: 'working' } as TranscriptEvent
 const IDLE = { type: 'status', state: 'idle' } as TranscriptEvent

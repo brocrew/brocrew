@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { render } from './helpers/rendered-markup'
+import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import NoticeEntry from '../src/renderer/src/components/NoticeEntry.vue'
 import ReadingPane from '../src/renderer/src/components/ReadingPane.vue'
@@ -181,19 +181,6 @@ function theUnanswered(items: readonly TranscriptItem[]): NoticeItem {
   expect(found, 'the fold drew no notice for `stop_unanswered`').toHaveLength(1)
   return found[0]!
 }
-
-/** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
-const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** ⚑ Every text a `data-cy` element holds, decoded, in document order — the element's own text only. */
 const textsOf = (markup: string, cy: string): string[] =>

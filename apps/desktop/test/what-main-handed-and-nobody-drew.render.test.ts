@@ -1,4 +1,9 @@
-import { permissionAnswers } from './helpers/rendered-markup'
+import {
+  decode,
+  escapeRegExp,
+  permissionAnswers,
+  shown as visible,
+} from './helpers/rendered-markup'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -58,19 +63,6 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-/** What a person reads: templates carry comments. */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 interface Tagged {
   /** The opening tag's attributes, raw. */

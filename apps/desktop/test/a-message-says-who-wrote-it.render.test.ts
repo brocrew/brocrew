@@ -1,3 +1,4 @@
+import { shown as visible } from './helpers/rendered-markup'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -81,15 +82,6 @@ const pane = (events: TranscriptEvent[]): Promise<string> =>
         }),
     }),
   )
-
-/**
- * ⚑ **What a person actually reads** — the markup with its HTML comments removed.
- *
- * ⛔ **Needed rather than tidy**: this repo's templates carry their reasoning inline, so a raw
- * `not.toContain('You')` over a pane is answered by a COMMENT and never by a word on screen
- * (`a-source-census-must-strip-prose-before-it-asserts`, one surface over).
- */
-const visible = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
 
 /** Every value a `data-cy` draws, in document order — the CLOSING tag, because scoped styles stamp the opener. */
 const textsOf = (markup: string, cy: string): string[] =>
