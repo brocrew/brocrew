@@ -388,13 +388,22 @@ export class FinalizeAndArchive {
     this.host.announceStarredRecordsChanged(archived)
   }
 
-  /** A committed give brings its archived destination back even if the provider cannot start. */
-  restoreArchiveForNewWork(conversation: string): ArchiveOutcome | null {
-    if (!this.host.archived().has(conversation)) return null
-    if (this.deps.store.recordedOne(conversation) === null) {
-      return { done: false, refusal: 'There is no conversation by that name to restore.' }
+  /** Removes an eligible archive mark in the give's transaction and publishes after commit. */
+  restoreArchiveForNewWork(conversation: string): (() => void) | null {
+    const archived = this.host.archived()
+    if (
+      !archived.has(conversation) ||
+      this.deps.store.recordedOne(conversation) === null ||
+      this.host.settingAside().has(conversation)
+    ) {
+      return null
     }
-    return this.restoreArchivedConversations([conversation])
+    const ids = [conversation]
+    const publishRemoval = archived.removeInTransaction(ids)
+    return () => {
+      publishRemoval()
+      this.publishArchiveRestoration(ids)
+    }
   }
 
   private removeArchiveMarks(archived: readonly string[]): void {

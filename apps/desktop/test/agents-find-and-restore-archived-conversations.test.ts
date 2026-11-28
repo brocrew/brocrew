@@ -166,6 +166,43 @@ describe('the person’s Restore', () => {
     expect(agentsIn(await call(helper, 'list_agents', { archived: true }), 'archived')).toEqual([])
   })
 
+  it('keeps a new give and its required archive restoration consistent', async () => {
+    const { archivedConversationsIn } = await import('../src/main/archived-file')
+    await host.closeAll()
+    host = world.buildHost(false, { archived: archivedConversationsIn(world.db) })
+    const { pm, helper, label } = await aGiverAndItsHelper()
+    expect(await host.archiveConversation(helper)).toMatchObject({ done: true })
+
+    world.db.exec(`
+      CREATE TEMP TRIGGER reject_archive_removal BEFORE DELETE ON archived_conversation
+      BEGIN SELECT RAISE(ABORT, 'fictional archive write failed'); END
+    `)
+    let answer: Said
+    try {
+      answer = await call(pm, 'give_work', {
+        profile: 'helper',
+        to: label,
+        title: 'Sort the remaining letters',
+        brief: 'Put the remaining fictional letters in order.',
+        definition_of_done: 'The remaining letters have dates.',
+      })
+    } finally {
+      world.db.exec('DROP TRIGGER reject_archive_removal')
+    }
+
+    const accepted = answer.structured['outcome'] === 'ok'
+    const recorded = world.store
+      .piecesOwnedBy(helper)
+      .some((piece) => piece.title === 'Sort the remaining letters')
+    expect({
+      recorded,
+      restored: host.whenItWasArchived(helper) === null,
+      restoredOnDisk: !archivedConversationsIn(world.db).has(helper),
+    }).toEqual({ recorded: accepted, restored: accepted, restoredOnDisk: accepted })
+    expect(answer.structured).toMatchObject({ outcome: 'refused' })
+    expect(answer.text).toContain('This conversation could not save the change.')
+  })
+
   it('keeps archive membership when its write fails and succeeds once writing works', async () => {
     const { pm, helper } = await aGiverAndItsHelper()
     expect(await host.archiveConversation(helper)).toMatchObject({ done: true })
