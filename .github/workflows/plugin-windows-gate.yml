@@ -1,10 +1,6 @@
-# Private, disposable offline proof of the Chrome plugin on Windows x64: the packaged app installs
-# it from a local fake list, an agent uses it through the Node CDP fixture browser, and its live tabs,
-# restart, uninstall and reinstall are checked, with Windows' own facts: the plugin root's access
-# list, a second account's view of the root and the supervisor's pipe, a Chrome a person opened left
-# running, nothing of the plugin left after the app quits. No signing key, token or provider account.
-# WhatsApp, built on Linux as its release builds it, is installed, started, shown not linked on its
-# Configure page and uninstalled, with nothing of it left running. No phone is linked.
+# Retired: this private-only Windows plugin gate counts nowhere and gates nothing. BroCrew's one
+# hosted plugin check is plugin-review.yml (scripts/gates/plugin-v2/README.md), which replaced it.
+# The jobs below stay dormant: they run only in a private copy of the repository.
 name: Windows plugin gate
 on:
   push:

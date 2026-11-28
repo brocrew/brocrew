@@ -1,6 +1,6 @@
 # Plugin review
 
-BroCrew's one hosted plugin check, run by `.github/workflows/plugin-review.yml`. The Windows job runs on every push to `main` that touches the plugin area, and on `workflow_dispatch` before a plugin release. The Mac job runs only on `workflow_dispatch`, because hosted Mac runners are paid. Both keep their job timeouts.
+BroCrew's one hosted plugin check, run by `.github/workflows/plugin-review.yml`. It replaced the private-only `plugin-windows-gate.yml`, which is retired and counts nowhere. The Windows job runs on every push to `main` that touches the plugin area, and on `workflow_dispatch` before a plugin release. The Mac job runs only on `workflow_dispatch`, because hosted Mac runners are paid. Both keep their job timeouts.
 
 The checkout HEAD must match `GITHUB_SHA`. That tested source SHA travels in `observedIdentity.routeCommit` through staging, installation and each result. The app is that source, built with its own `apps/desktop/package.json` version.
 
