@@ -353,6 +353,7 @@ describe('an archive keeps the words a person had typed', () => {
     expect(book.paths.read(draftKey(A))).toEqual([attached])
     dropTheirDrafts(book, [A])
     expect(book.read(draftKey(A))).toBe('')
+    expect(book.paths.read(draftKey(A))).toEqual([])
     sweep.stop()
   })
 
