@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js'
-import type { Tool } from '@modelcontextprotocol/sdk/types.js'
+import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { AgentAttachmentView } from './contracts'
 import type { PluginFailureStage } from '@brobot2/runtime/plugin-failure'
 import { reportPluginToolFailure, type PluginToolDiagnostic } from '../tool-diagnostics'
@@ -41,14 +41,9 @@ export async function admittedPluginTools(
       }),
     )
     progress('binding-inventory')
-    const signal = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MSEC)
-    const admitted: Tool[] = []
-    let cursor: string | undefined
-    do {
-      const inventory = await client.listTools({ cursor }, { signal })
-      admitted.push(...inventory.tools)
-      cursor = inventory.nextCursor
-    } while (cursor !== undefined)
+    const admitted = await listEveryTool(client, {
+      signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MSEC),
+    })
     progress('binding-current')
     if (!view.current()) throw new Error('unavailable')
     return { connection, endpoint, credential, admitted }

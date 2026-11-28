@@ -3,7 +3,8 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { McpError } from '@modelcontextprotocol/sdk/types.js'
+import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js'
+import { McpError, type Tool } from '@modelcontextprotocol/sdk/types.js'
 import { ZodError } from 'zod'
 import { didNotAnswerInTime, withDeadline } from './internal/bounded'
 
@@ -82,6 +83,18 @@ export class ExternalMcpDiscoveryError extends Error {
   }
 }
 
+/** Every tool a connected server lists, following `nextCursor` until the last page. */
+export async function listEveryTool(client: Client, options?: RequestOptions): Promise<Tool[]> {
+  const tools: Tool[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listTools({ cursor }, options)
+    tools.push(...page.tools)
+    cursor = page.nextCursor
+  } while (cursor !== undefined)
+  return tools
+}
+
 /**
  * 🔴 **Ask one external server what it offers — `initialize` then `tools/list`, and nothing else**
  * (516, `507` §4.2).
@@ -134,11 +147,11 @@ export async function discoverExternalMcpTools(
       `${url} (MCP initialize)`,
     )
     const listed = await withDeadline(
-      Promise.race([client.listTools(), decodeFailure]),
+      Promise.race([listEveryTool(client), decodeFailure]),
       deadline,
       `${url} (MCP tools/list)`,
     )
-    return listed.tools.map((one) => one.name)
+    return listed.map((one) => one.name)
   } catch (error) {
     if (error instanceof ExternalMcpDiscoveryError) throw error
     if (didNotAnswerInTime(error)) throw new ExternalMcpDiscoveryError('timeout', null)

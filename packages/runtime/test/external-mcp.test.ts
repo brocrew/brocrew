@@ -5,6 +5,9 @@ import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { AsyncQueue } from '../src/internal/async-queue'
 import { claudeMcpServersFor, forbiddenExternalSpellings } from '../src/claude/agent-tools'
@@ -59,6 +62,40 @@ describe('516 §1 · asking a local server what it offers', () => {
       'create_issue',
       'search_issues',
     ])
+  })
+
+  it('answers every page of a server that lists its tools in pages', async () => {
+    const pages: Record<string, { tools: string[]; nextCursor?: string }> = {
+      first: { tools: ['search_issues'], nextCursor: 'page-2' },
+      'page-2': { tools: ['create_issue'] },
+    }
+    const http = createServer((req, res) => {
+      void (async () => {
+        const server = new Server(
+          { name: 'paged-fixture', version: '1' },
+          { capabilities: { tools: {} } },
+        )
+        server.setRequestHandler(ListToolsRequestSchema, async (request) => {
+          const page = pages[request.params?.cursor ?? 'first'] ?? { tools: [] }
+          return {
+            tools: page.tools.map((name) => ({ name, inputSchema: { type: 'object' as const } })),
+            ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+          }
+        })
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+        await server.connect(transport)
+        res.on('close', () => void transport.close())
+        await transport.handleRequest(req, res)
+      })()
+    })
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+    const port = (http.address() as AddressInfo).port
+    try {
+      const offered = await discoverExternalMcpTools(`http://127.0.0.1:${String(port)}/mcp`)
+      expect([...offered].sort()).toEqual(['create_issue', 'search_issues'])
+    } finally {
+      await new Promise<void>((resolve) => http.close(() => resolve()))
+    }
   })
 
   it('⛔ a server that is not there is NOT PERFORMED — it rejects rather than answering empty', async () => {
