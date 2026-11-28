@@ -129,6 +129,10 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
       )
       .get(ids) as { n: number }
     if (left.n > 0) throw new Error('a piece of work outside this conversation hangs below its own')
+    db.prepare(
+      `DELETE FROM starred_conversation
+        WHERE library_id IN (SELECT id FROM provider_session WHERE id IN (SELECT value FROM json_each(?)))`,
+    ).run(ids)
     const conversation = db.prepare(`DELETE FROM provider_session WHERE id = ?`)
     for (const id of [...tree].reverse()) conversation.run(id)
     return { filesNoOneNames: kept.filter(noOneNames), noOneNames }

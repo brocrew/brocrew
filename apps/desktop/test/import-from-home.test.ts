@@ -407,6 +407,43 @@ describe('importing one conversation from a provider home', () => {
       expect(readDescriptions).not.toHaveBeenCalled()
     })
 
+    it('removes a record-only star when its conversation record is deleted', async () => {
+      const recordId = 'sess_never_named'
+      store.create({
+        id: recordId,
+        provider: 'claude',
+        cwd: join(dir, 'work'),
+        approvalMode: 'ask',
+        profileId: 'default',
+      })
+      expect(store.recordedOne(recordId)?.providerSessionId).toBeNull()
+      host.setStarredConversation({ target: { recordId }, starred: true })
+      expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
+
+      store.deleteTheTree([recordId])
+      expect(store.recordedOne(recordId)).toBeNull()
+      readHomes.mockClear()
+      expect(await host.listStarredConversations()).toEqual([])
+      expect(readHomes).not.toHaveBeenCalled()
+      expect(store.starredLibraryIds().size).toBe(0)
+    })
+
+    it('keeps a provider star when its local conversation record is deleted', async () => {
+      const found = plant()
+      discovery = { found: [found], skipped: [] }
+      const imported = await host.importUserHomeSession(found.provider, found.sessionId)
+      const recordId = imported.sessionId
+      if (recordId === null) throw new Error('The import did not return a record')
+      host.setStarredConversation({ target: { recordId }, starred: true })
+
+      store.deleteTheTree([recordId])
+
+      expect(await host.listStarredConversations()).toMatchObject([
+        { provider: found.provider, providerSessionId: found.sessionId, recordId: null },
+      ])
+      expect(store.starredLibraryIds().size).toBe(1)
+    })
+
     it('refuses to start import work once the app has begun shutting down', async () => {
       discovery = { found: [plant('thread-1'), plant('thread-2')], skipped: [] }
 
