@@ -12564,7 +12564,8 @@ export class RuntimeHost implements LiveHost {
           },
         }
         const ledgerOf = this.oneStateLedgerReadPerAnswer(counting)
-        const outstanding = this.oneWaitReadPerAnswer(counting, ledgerOf)(owner)
+        const givenOf = this.oneStateWorkOutReadPerAnswer(counting)
+        const outstanding = this.oneWaitReadPerAnswer(counting, ledgerOf, givenOf)(owner)
         const held = new Map(
           composeWhatEachPieceIsWaitingOn(
             this.deps.store.openPiecesOf(owner, counting),
@@ -12644,9 +12645,9 @@ export class RuntimeHost implements LiveHost {
           }
           // 🔴 799 · a timed wait fires at its time even while this conversation owes the person
           // something: an agent waiting on the person still resumes its own timed work. Its newest
-          // word decides (W1): a question about this piece, to the person or another agent, holds it
-          // only when asked after the timed wait was set. The fold's three waits below are these
-          // same facts.
+          // word decides (W1): a question about this piece, to the person or another agent, or a
+          // piece it gave out, holds it only when asked or given after the timed wait was set. The
+          // fold's three waits below are these same facts.
           const timedWaitSetAt =
             line?.waiting === true && line.on?.kind === 'time' && waitProblem !== null
               ? line.at
@@ -12661,10 +12662,16 @@ export class RuntimeHost implements LiveHost {
                   openQuestionsByWork(asked.ledger.routings, asked.ledger.raised).get(work.piece) ??
                   []
                 ).some((one) => one.at >= asked.since)
+          const heldByAChild =
+            asked === null
+              ? outstanding.childrenOpen.has(work.piece)
+              : givenOf(owner).some(
+                  (one) => one.parent === work.piece && one.givenAt >= asked.since,
+                )
           if (
             heldByThePerson ||
             heldByAnAnswer ||
-            outstanding.childrenOpen.has(work.piece) ||
+            heldByAChild ||
             (folded?.state.startsWith('waiting-on-') &&
               folded.state !== 'waiting-on-purpose' &&
               folded.state !== 'waiting-on-an-answer' &&

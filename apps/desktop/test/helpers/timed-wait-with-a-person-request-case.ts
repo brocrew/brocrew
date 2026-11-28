@@ -108,9 +108,11 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     expect(accepted.structured).toMatchObject({ outcome: 'ok' })
   }
 
-  it('wakes a timed backstop set after an open question to another agent about the same piece', async () => {
+  // Each dependency, made before the timed backstop, leaves it to wake at its time; made after, it
+  // still holds the piece.
+  const wakesWhenSetAfter = (add: (owner: string, label: string) => Promise<void>) => async () => {
     const { owner, work } = await context.create()
-    await askAnotherAgent(owner, work.label)
+    await add(owner, work.label)
     await settle()
     context.advanceTo(context.now() + 60_000)
     const at = context.now() + 60_000
@@ -122,19 +124,57 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     await context.cycle()
 
     expect(theTimeHasCome(context, owner)).toHaveLength(1)
-  })
-
-  it('a question to another agent asked after the timed backstop still holds the piece', async () => {
+  }
+  const heldWhenAddedAfter = (add: (owner: string, label: string) => Promise<void>) => async () => {
     const { owner, work } = await context.create()
     const at = context.now() + 60_000
     await backstop(owner, work.label, at)
     context.advanceTo(context.now() + 1_000)
-    await askAnotherAgent(owner, work.label)
+    await add(owner, work.label)
     await settle()
 
     context.advanceTo(at)
     await context.cycle()
 
     expect(theTimeHasCome(context, owner)).toHaveLength(0)
-  })
+  }
+
+  it(
+    'wakes a timed backstop set after an open question to another agent about the same piece',
+    wakesWhenSetAfter(askAnotherAgent),
+  )
+  it(
+    'a question to another agent asked after the timed backstop still holds the piece',
+    heldWhenAddedAfter(askAnotherAgent),
+  )
+
+  // W1 (19:44Z), third case (Felix, 72c7e859): an open piece given out holds the parent's expired
+  // timed wait only when given after the wait was set.
+  const giveAChild = async (owner: string) => {
+    const tools = agentToolsFor(context.host(), owner).tools
+    const made = await tools
+      .find((one) => one.name === 'create_agent')!
+      .call({ profile_slug: 'fictional-backstop-worker' })
+    expect(made.structured).toMatchObject({ outcome: 'ok' })
+    const given = await tools
+      .find((one) => one.name === 'give_work')!
+      .call({
+        profile: 'fictional-backstop-worker',
+        title: 'Fictional check',
+        brief: 'Check the sample result.',
+        definition_of_done: 'A checked sample result.',
+        to: 'new',
+        conversation_title: 'Fictional check',
+      })
+    expect(given.structured).toMatchObject({ outcome: 'ok' })
+  }
+
+  it(
+    'wakes a timed backstop set after the piece gave out work that stays open',
+    wakesWhenSetAfter(giveAChild),
+  )
+  it(
+    'work given out after the timed backstop still holds the piece',
+    heldWhenAddedAfter(giveAChild),
+  )
 }
