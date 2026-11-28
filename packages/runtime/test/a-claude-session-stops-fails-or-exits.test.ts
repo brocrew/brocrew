@@ -569,6 +569,42 @@ describe('202 · the receipt, and the turn that must not start (191 H3, H5)', ()
   })
 })
 
+it('does not end a later turn when acknowledgement of an earlier Stop arrives', async () => {
+  const { fq, handle, events, consumer } = await startFake()
+  fq.emit(init('sess_stop_ack', '/tmp/x'))
+  await vi.waitFor(has(events, (event) => event.type === 'session'))
+
+  let acknowledge!: () => void
+  const acknowledgement = new Promise<void>((resolve) => {
+    acknowledge = resolve
+  })
+  vi.spyOn(fq, 'interrupt').mockReturnValueOnce(acknowledgement)
+  await handle.send('first question')
+  const stopping = handle.interrupt()
+  try {
+    fq.emit({ type: 'result', subtype: 'success', is_error: false })
+    await vi.waitFor(has(events, (event) => event.type === 'turn' && event.state === 'completed'))
+    await handle.send('second question')
+
+    acknowledge()
+    await stopping
+
+    expect(handle.status()).toBe('working')
+    fq.emit({ type: 'result', subtype: 'success', is_error: false })
+    await vi.waitFor(() =>
+      expect(events.filter((event) => event.type === 'turn').map((event) => event.state)).toEqual([
+        'completed',
+        'completed',
+      ]),
+    )
+  } finally {
+    acknowledge()
+    await stopping
+    await handle.close()
+    await consumer
+  }
+})
+
 /**
  * ⛔ **`terminated` must mean terminated** (233, from 229 H1, verified by the PM).
  *

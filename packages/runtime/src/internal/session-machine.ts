@@ -494,6 +494,11 @@ export class SessionMachine {
     return this.turn?.id ?? null
   }
 
+  /** Whether the open turn or burst was asked to stop: work opened since then was not. */
+  get stopAskedOfTheOpenWork(): boolean {
+    return this.turn?.interruptRequested ?? this.stopAskedOfTheBurst
+  }
+
   /** The burst is over, whoever ended it; whether a stop was asked of it. */
   private endBurst(): boolean {
     const stopAsked = this.stopAskedOfTheBurst
