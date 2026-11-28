@@ -1332,9 +1332,11 @@ export class ClaudeSessionHandle implements SessionHandle {
         await this.query.reloadPlugins()
       }
 
+      // Each setting adopts the value it sent: a choice made while Claude acknowledges stays pending.
       if (this.models.pending) {
-        await this.query?.setModel?.(this.models.requested)
-        this.models.adopt()
+        const model = this.models.requested
+        await this.query?.setModel?.(model)
+        this.models.adoptSent(model)
         this.contextWindow.selectModel(this.models.effective)
       }
       if (this.efforts.pending) {
@@ -1344,7 +1346,7 @@ export class ClaudeSessionHandle implements SessionHandle {
           effortLevel: wanted === undefined ? null : claudeEffort(wanted),
           ...(this.ultracodeAsked ? { ultracode: true } : {}),
         })
-        this.efforts.adopt()
+        this.efforts.adoptSent(wanted)
       }
       if (this.folders.pending) {
         const next = this.folders.requested
@@ -1360,11 +1362,12 @@ export class ClaudeSessionHandle implements SessionHandle {
             permissions: flagPermissionsOf(this.keptRules, this.withSharedSkills(next)),
           })
         }
-        this.folders.adopt()
+        this.folders.adoptSent(next)
       }
       if (this.plan.pending) {
-        await this.query?.setPermissionMode?.(permissionModeFor(this.plan.requested))
-        this.plan.adopt()
+        const phase = this.plan.requested
+        await this.query?.setPermissionMode?.(permissionModeFor(phase))
+        this.plan.adoptSent(phase)
       }
     } catch (error) {
       if (this.machine.activeTurnId === turnId)

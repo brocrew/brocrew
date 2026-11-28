@@ -76,6 +76,16 @@ export class NextTurnSetting<T> {
   }
 
   /**
+   * Adopt the value an adapter SENT, for an adapter that waits for the provider to acknowledge it:
+   * a request made during that wait stays {@link pending} for the next turn instead of being
+   * recorded as applied. `undefined` is a value here like any other.
+   */
+  adoptSent(sent: T): T {
+    this._effective = sent
+    return this._effective
+  }
+
+  /**
    * Un-adopt: the turn that was going to carry the new value never started, so put
    * {@link effective} back to what it was before {@link adopt}.
    *

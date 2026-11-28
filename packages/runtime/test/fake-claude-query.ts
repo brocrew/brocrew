@@ -92,6 +92,7 @@ export class FakeQuery implements ClaudeQuery {
           ? '(undefined)'
           : settings.effortLevel
     this.calls.push(`effort:${level}`)
+    if (this.holdSettings) await this.holdSettings
   }
   async setPermissionMode(mode: string): Promise<void> {
     this.calls.push(`permissionMode:${mode}`)
