@@ -36,11 +36,20 @@ import type { AgentNotes, AgentRulesBook } from '../../database/agents'
 import { foldProfileName } from '../../db/identity'
 import { newInstructionAskId } from '../../db/ids'
 import { whoDidIt, type Caller } from '../conversation-caller'
+import { ANSWERED_FIRST } from './server-requests'
 import type {
   AgentOwnNotesOutcome,
   AgentRulesOutcome,
   ProposeRulesOutcome,
 } from './host-command-contracts'
+
+/** Shows a row once the write that recorded it is kept. */
+type ShowOnceKept = () => void
+
+const NOTHING_TO_SHOW: ShowOnceKept = () => {}
+
+/** Records one request's ending in the write under way; false when it no longer waits. */
+type EndAsk = (askId: string, ending: InstructionEnding, by: ActedBy) => boolean
 
 interface InstructionDecisionOperations {
   store(): Pick<
@@ -58,19 +67,23 @@ interface InstructionDecisionOperations {
     | 'agentIdentityOf'
     | 'instructionUnread'
     | 'undoOwnInstructions'
+    | 'atomically'
   >
   rules(): AgentRulesBook
   readCurrentAgentRules: SessionStore['readCurrentAgentRules']
   writeDirectAgentRules: SessionStore['writeDirectAgentRules']
   notes(): Pick<AgentNotes, 'currentOwnNotesOf' | 'writeOwnNotes' | 'undoOwnNotes' | 'ownNotesOf'>
   rulesAuthor(me: string, by: Caller): RulesAuthor | null
-  /** Capture the current live session; invoke the returned publisher synchronously at the write. */
+  /**
+   * Capture the current live session. The returned publisher records the row in the write under
+   * way and answers how to show it once that write is kept.
+   */
   instructionPublisher(
     conversation: string,
   ):
     | ((
         event: InstructionProposedEvent | InstructionChangedEvent | InstructionSettledEvent,
-      ) => void)
+      ) => ShowOnceKept)
     | null
   agentInstructions(profile: string): AgentInstructionsReading
   theWorldMoved(what: 'agents'): void
@@ -276,7 +289,7 @@ export class InstructionDecisions {
       basedOnVersion,
       text: said.text,
       why: said.why.trim(),
-    })
+    })()
     return { ok: true, wrote: 'a-request', askId }
   }
 
@@ -383,13 +396,20 @@ export class InstructionDecisions {
         expectedVersion: said.expectedVersion,
       },
       this.ops.now(),
+      // Inside the rules' own write, so the requests it ends are kept with it or not at all; what
+      // it recorded is shown as soon as that write is kept, before anything else can publish.
       (committed) => {
-        this.supersedeInstructionAsks(profile, actor)
+        const shown: ShowOnceKept[] = []
+        this.supersedeInstructionAsks(profile, actor, this.endingInto(shown))
         const publish = this.ops.instructionPublisher(me)
-        if (publish !== null) publish({ type: 'instruction_changed', ...receiptOf(committed) })
-        this.ops.theWorldMoved('agents')
+        if (publish !== null)
+          shown.push(publish({ type: 'instruction_changed', ...receiptOf(committed) }))
+        return () => {
+          for (const show of shown) show()
+        }
       },
     )
+    if (commit !== null) this.ops.theWorldMoved('agents')
     if (commit === null)
       return {
         ok: false,
@@ -424,22 +444,25 @@ export class InstructionDecisions {
     const expected = baseline ?? {
       expectedVersion: current?.version ?? 0,
     }
-    const written = this.ops.store().writeOwnInstructions(
-      {
-        profileSlug,
-        text,
-        expectedVersion: expected.expectedVersion,
-        // This entry point writes the person as author; proposals use their own entry point.
-        whoWroteIt: 'a-person',
-        by: whoDidIt(by),
-        conversation: null,
-        said: null,
-        broughtBack: broughtBack ?? null,
-      },
-      this.ops.now(),
-    )
+    const written = this.inOneWrite((end) => {
+      const version = this.ops.store().writeOwnInstructions(
+        {
+          profileSlug,
+          text,
+          expectedVersion: expected.expectedVersion,
+          // This entry point writes the person as author; proposals use their own entry point.
+          whoWroteIt: 'a-person',
+          by: whoDidIt(by),
+          conversation: null,
+          said: null,
+          broughtBack: broughtBack ?? null,
+        },
+        this.ops.now(),
+      )
+      if (version !== null) this.supersedeInstructionAsks(profileSlug, whoDidIt(by), end)
+      return version
+    })
     if (written === null) return null
-    this.supersedeInstructionAsks(profileSlug, whoDidIt(by))
     // Rules are identity data, so identity listings must be invalidated.
     this.ops.theWorldMoved('agents')
     return this.ops.agentInstructions(profileSlug)
@@ -456,11 +479,14 @@ export class InstructionDecisions {
   ): AgentInstructionsReading | null {
     const actor = whoDidIt(by)
     if (actor.who !== 'a-person') return null
-    const written = this.ops
-      .store()
-      .undoOwnInstructions(profile, expectedVersion, actor, this.ops.now())
+    const written = this.inOneWrite((end) => {
+      const version = this.ops
+        .store()
+        .undoOwnInstructions(profile, expectedVersion, actor, this.ops.now())
+      if (version !== null) this.supersedeInstructionAsks(profile, actor, end)
+      return version
+    })
     if (written === null) return null
-    this.supersedeInstructionAsks(profile, actor)
     this.ops.theWorldMoved('agents')
     return this.ops.agentInstructions(profile)
   }
@@ -497,7 +523,7 @@ export class InstructionDecisions {
         (this.ops.store().ownInstructionsOf(waiting.asked.about).versions[0]?.version ?? 0) !==
           waiting.asked.basedOnVersion
       ) {
-        this.endInstructionAsk(askId, 'superseded', THE_APP_DID_IT)
+        this.endOne(askId, 'superseded', THE_APP_DID_IT)
         return {
           outcome: 'refused',
           reason:
@@ -505,24 +531,32 @@ export class InstructionDecisions {
           stillOpen: false,
         }
       }
-      const written = this.ops.store().writeOwnInstructions(
-        {
-          profileSlug: waiting.asked.about,
-          text: waiting.asked.text,
-          whoWroteIt: 'an-agents-proposal',
-          expectedVersion: waiting.asked.basedOnVersion,
-          ...(waiting.asked.author === undefined ? {} : { author: waiting.asked.author }),
-          // The person approves; the proposing conversation remains separate provenance.
-          by: actor,
-          conversation: waiting.conversation,
-          said: waiting.asked.why,
-          broughtBack: null,
-        },
-        this.ops.now(),
-      )
+      // The rules and this request's ending are one write: both are kept or neither is.
+      const committed = this.inOneWrite((end): 'taken' | 'not-written' => {
+        const written = this.ops.store().writeOwnInstructions(
+          {
+            profileSlug: waiting.asked.about,
+            text: waiting.asked.text,
+            whoWroteIt: 'an-agents-proposal',
+            expectedVersion: waiting.asked.basedOnVersion,
+            ...(waiting.asked.author === undefined ? {} : { author: waiting.asked.author }),
+            // The person approves; the proposing conversation remains separate provenance.
+            by: actor,
+            conversation: waiting.conversation,
+            said: waiting.asked.why,
+            broughtBack: null,
+          },
+          this.ops.now(),
+        )
+        if (written === null) return 'not-written'
+        // Found waiting above in this same synchronous call, so it still waits here.
+        end(askId, 'approved', actor)
+        this.supersedeInstructionAsks(waiting.asked.about, actor, end, askId)
+        return 'taken'
+      })
       // A changed or vanished identity ends the request instead of leaving an unusable approval.
-      if (written === null) {
-        this.endInstructionAsk(askId, 'refused', THE_APP_DID_IT)
+      if (committed === 'not-written') {
+        this.endOne(askId, 'refused', THE_APP_DID_IT)
         return {
           outcome: 'refused',
           reason:
@@ -530,40 +564,71 @@ export class InstructionDecisions {
           stillOpen: false,
         }
       }
-      this.supersedeInstructionAsks(waiting.asked.about, actor, askId)
       this.ops.theWorldMoved('agents')
+      return { outcome: 'taken' }
     }
-    if (!this.endInstructionAsk(askId, approve ? 'approved' : 'refused', actor)) {
-      // Approval may have written even when another window wins the final settlement.
-      return {
-        outcome: 'refused',
-        reason: 'somebody answered that request first',
-        stillOpen: false,
-      }
-    }
+    if (!this.endOne(askId, 'refused', actor)) return ANSWERED_FIRST
     return { outcome: 'taken' }
   }
 
-  private supersedeInstructionAsks(profile: string, by: ActedBy, except?: string): void {
+  /**
+   * One write: `work` and every request ending it records are kept together or not at all. The
+   * rows a running asking conversation is shown appear only once the write is kept.
+   */
+  private inOneWrite<T>(work: (end: EndAsk) => T): T {
+    const shown: ShowOnceKept[] = []
+    const result = this.ops.store().atomically(() => {
+      shown.length = 0
+      return work(this.endingInto(shown))
+    })
+    for (const show of shown) show()
+    return result
+  }
+
+  /** One request's ending, as a write of its own. */
+  private endOne(askId: string, ending: InstructionEnding, by: ActedBy): boolean {
+    return this.inOneWrite((end) => end(askId, ending, by))
+  }
+
+  /** Records endings in the write under way, collecting into `shown` what to show once it is kept. */
+  private endingInto(shown: ShowOnceKept[]): EndAsk {
+    return (askId, ending, by) => {
+      const show = this.endInstructionAsk(askId, ending, by)
+      if (show === false) return false
+      shown.push(show)
+      return true
+    }
+  }
+
+  private supersedeInstructionAsks(
+    profile: string,
+    by: ActedBy,
+    end: EndAsk,
+    except?: string,
+  ): void {
     for (const waiting of this.ops.store().instructionAsksWaiting()) {
       if (waiting.asked.about === foldProfileName(profile) && waiting.asked.askId !== except) {
-        this.endInstructionAsk(waiting.asked.askId, 'superseded', by)
+        end(waiting.asked.askId, 'superseded', by)
       }
     }
   }
 
-  // Publication writes and sends the live row; offline settlement uses the stored row.
-  private endInstructionAsk(askId: string, ending: InstructionEnding, by: ActedBy): boolean {
+  // A running asking conversation records the row in its own ledger; otherwise the stored row is
+  // settled. Either way it is recorded in the write under way.
+  private endInstructionAsk(
+    askId: string,
+    ending: InstructionEnding,
+    by: ActedBy,
+  ): ShowOnceKept | false {
     const waiting = this.ops
       .store()
       .instructionAsksWaiting()
       .find((one) => one.asked.askId === askId)
     if (waiting === undefined) return false
     const publish = this.ops.instructionPublisher(waiting.conversation)
-    if (publish === null) {
-      return this.ops.store().settleInstructionAsk(askId, ending, by, this.ops.now())
-    }
-    publish({ type: 'instruction_settled', askId, ending, by })
-    return true
+    if (publish !== null) return publish({ type: 'instruction_settled', askId, ending, by })
+    return this.ops.store().settleInstructionAsk(askId, ending, by, this.ops.now())
+      ? NOTHING_TO_SHOW
+      : false
   }
 }

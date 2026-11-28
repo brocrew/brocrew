@@ -673,8 +673,8 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     currentOwnInstructionsOf: knowledgeHistory.currentOwnInstructionsOf,
     readCurrentAgentRules: knowledgeHistory.readCurrentAgentRules,
     configuredLayerFor: knowledgeHistory.configuredLayerFor,
-    writeDirectAgentRules(said, at, afterCommit) {
-      return knowledgeHistory.writeDirectAgentRules(this, said, at, afterCommit)
+    writeDirectAgentRules(said, at, inTheSameWrite) {
+      return knowledgeHistory.writeDirectAgentRules(this, said, at, inTheSameWrite)
     },
 
     writeOwnInstructions(said, at) {

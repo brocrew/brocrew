@@ -203,7 +203,11 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   writeDirectAgentRules(
     said: OwnInstructionsWrite,
     at: number,
-    afterCommit: (commit: OwnInstructionsCommit) => void,
+    /**
+     * Runs in the rules' own write: what it records is kept with them or not at all. What it
+     * answers runs once that write is kept, before this call returns.
+     */
+    inTheSameWrite: (commit: OwnInstructionsCommit) => () => void,
   ): Promise<OwnInstructionsCommit | null>
   undoOwnInstructions(
     profileSlug: string,

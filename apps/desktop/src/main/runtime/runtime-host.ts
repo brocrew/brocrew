@@ -13852,7 +13852,8 @@ export class RuntimeHost implements LiveHost {
       | RequestRoutedEvent
       // ⚑ **437's question row, recorded beside the routing above for that row's reason exactly.**
       | QuestionAskedEvent
-      // ⚑ **582's pair** — see {@link RuntimeHost.publishOurs}, whose union this one mirrors.
+      // ⚑ **582's rows**, recorded inside the write they belong to and shown once it is kept
+      // (`InstructionDecisions`' publisher); an ask settled offline is the store's own row.
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent
@@ -21119,7 +21120,11 @@ export class RuntimeHost implements LiveHost {
     rulesAuthor: (me, by) => this.rulesAuthor(me, by),
     instructionPublisher: (conversation) => {
       const session = this.slots.get(conversation)?.session ?? null
-      return session === null ? null : (event) => this.publishOurs(session, event)
+      if (session === null) return null
+      return (event) => {
+        const recorded = this.recordOurs(session, event)
+        return () => this.publishRecordedOurs(session, recorded)
+      }
     },
     agentInstructions: (profile) => this.agentInstructions(profile),
     theWorldMoved: (what) => this.theWorldMoved(what),

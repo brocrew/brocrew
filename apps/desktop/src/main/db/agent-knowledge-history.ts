@@ -61,7 +61,11 @@ interface AgentKnowledgeHistory {
     receiver: KnowledgeHistoryReceiver,
     said: OwnInstructionsWrite,
     at: number,
-    afterCommit: (commit: OwnInstructionsCommit) => void,
+    /**
+     * Runs in the rules' own write: what it records is kept with them or not at all. What it
+     * answers runs once that write is kept, before this call returns.
+     */
+    inTheSameWrite: (commit: OwnInstructionsCommit) => () => void,
   ): Promise<OwnInstructionsCommit | null>
   undoOwnInstructions(
     receiver: KnowledgeHistoryReceiver,
@@ -485,9 +489,14 @@ export function createAgentKnowledgeHistory(
       return commitOwnInstructions(receiver, said, at)?.written ?? null
     },
 
-    async writeDirectAgentRules(receiver, said, at, afterCommit) {
-      const commit = commitOwnInstructions(receiver, said, at)
-      if (commit !== null) afterCommit(commit)
+    async writeDirectAgentRules(receiver, said, at, inTheSameWrite) {
+      let onceKept = (): void => {}
+      const commit = db.transaction(() => {
+        const written = commitOwnInstructions(receiver, said, at)
+        if (written !== null) onceKept = inTheSameWrite(written)
+        return written
+      })()
+      onceKept()
       return commit
     },
 

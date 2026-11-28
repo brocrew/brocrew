@@ -11,9 +11,6 @@ import type {
   MemoryNoteEvent,
   MemoryLoadedEvent,
   PendingCompactionEvent,
-  InstructionProposedEvent,
-  InstructionChangedEvent,
-  InstructionSettledEvent,
   McpServerRequestedEvent,
   StopUnansweredEvent,
   ToolRefusedEvent,
@@ -783,9 +780,6 @@ export class SendBlock {
       // (`SessionStore.settleInstructionAsk`) and that is not a duplicate: an ask can be answered
       // from an identity's sheet while nobody has the asking conversation open at all, and only a
       // live session has a sink to publish into. See `RuntimeHost.endInstructionAsk`, which chooses.
-      | InstructionProposedEvent
-      | InstructionChangedEvent
-      | InstructionSettledEvent
       // An agent's request to register an MCP server, in its own ledger. Its ending is written in
       // the transaction that decides it (`RuntimeHost.appendTheSettledRow`).
       | McpServerRequestedEvent
