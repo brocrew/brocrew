@@ -43,16 +43,22 @@ describe('an approved rules proposal answers what was written', () => {
   }
 
   /**
-   * The rules either were written and the person is told so with nothing left waiting, or were not
-   * written at all.
+   * The rules either were written, and the person is told so with nothing left waiting; or the
+   * write rolled back, and the person is not told "taken", the proposal still waits, and no
+   * ending reached the window.
    */
-  const answersWhatWasWritten = (answer: unknown): void => {
-    const said = whatHappened(answer)
-    expect(said.rulesWritten ? said : { ...said, personToldTaken: true, stillWaiting: 0 }).toEqual({
-      rulesWritten: said.rulesWritten,
-      personToldTaken: true,
-      stillWaiting: 0,
-    })
+  const answersWhatWasWritten = (askId: string): void => {
+    const before = world.window.messages.length
+    const said = whatHappened(approve(askId))
+    const ending = world.window.messages
+      .slice(before)
+      .filter((message) => JSON.stringify(message).includes('instruction_settled'))
+    if (said.rulesWritten) {
+      expect(said).toEqual({ rulesWritten: true, personToldTaken: true, stillWaiting: 0 })
+    } else {
+      expect(said).toEqual({ rulesWritten: false, personToldTaken: false, stillWaiting: 1 })
+      expect(ending).toEqual([])
+    }
   }
 
   it('control: with every write working, approval writes the rules and says so', async () => {
@@ -67,13 +73,13 @@ describe('an approved rules proposal answers what was written', () => {
   it('while the asking conversation is open', async () => {
     const { askId } = await anAskIsWaiting()
     world.theEndingRowCannotBeSaved()
-    answersWhatWasWritten(approve(askId))
+    answersWhatWasWritten(askId)
   })
 
   it('after the asking conversation has closed', async () => {
     const { asking, askId } = await anAskIsWaiting()
     await world.host.close(asking, world.window)
     world.theEndingRowCannotBeSaved()
-    answersWhatWasWritten(approve(askId))
+    answersWhatWasWritten(askId)
   })
 })
