@@ -13,7 +13,8 @@ import {
   MCP_SERVER_URL_CHARS,
   type McpServerRequestWho,
 } from '../../../shared/mcp-server-requests'
-import { PATH_SEGMENT_RULE, isPathSegment } from '../../../shared/runtime-ipc'
+import { isPathSegment } from '../../../shared/runtime-ipc'
+import { PATH_SEGMENT_SHAPE_RULE } from '../../../shared/profile-name'
 import { REPLY_SUMMARY_LIMIT } from '../reply-rails'
 import { type ToolRefusal, refuseTool } from './refusals'
 import { answer, refusalAnswer, refusedAsk, sendAnswer } from './answers'
@@ -82,7 +83,7 @@ export function createRequestMcpServerTool(
       name: z
         .string()
         .describe(
-          `A short name for the server, which its tools are published under: ${PATH_SEGMENT_RULE}, never two underscores together, and not ${AGENT_TOOL_SERVER}.`,
+          `A short name for the server, which its tools are published under: ${PATH_SEGMENT_SHAPE_RULE}, never two underscores together, and not ${AGENT_TOOL_SERVER}.`,
         ),
       url: z
         .string()

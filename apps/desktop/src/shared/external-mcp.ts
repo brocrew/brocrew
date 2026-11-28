@@ -1,4 +1,4 @@
-import { foldProfileName, isPathSegment, PATH_SEGMENT_RULE } from './profile-name'
+import { foldProfileName, isPathSegmentShape, PATH_SEGMENT_SHAPE_RULE } from './profile-name'
 
 /**
  * 🔴 **One external MCP server a person registered, and who may reach it** (HO-040 §4.2, `HO-042`
@@ -151,7 +151,7 @@ export const MAX_EXTERNAL_MCP_GRANTS = 32
 export const EXTERNAL_MCP_FORBIDDEN_IN_A_NAME = '__'
 
 /** How to say the name rule, once, wherever a bad one has to be explained. */
-export const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_RULE}, and never two underscores together`
+export const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_SHAPE_RULE}, and never two underscores together`
 
 /**
  * 🔴 **Why a name is refused, as the sentence a person reads — or null when it is fine.**
@@ -169,7 +169,7 @@ export const EXTERNAL_MCP_NAME_RULE = `${PATH_SEGMENT_RULE}, and never two under
 export function externalMcpNameRefusal(said: string, reservedServer: string): string | null {
   const name = foldProfileName(said.trim())
   if (name === '') return 'A server needs a name.'
-  if (!isPathSegment(name))
+  if (!isPathSegmentShape(name))
     return `“${said}” is not a usable server name — use ${EXTERNAL_MCP_NAME_RULE}.`
   if (name.includes(EXTERNAL_MCP_FORBIDDEN_IN_A_NAME)) {
     return (

@@ -177,6 +177,18 @@ describe('238 · one identity per home, in the database (208 H1)', () => {
       expect(profileAlreadyNamed('Developer', ['developer'])).toBe('developer')
       expect(agentIdentityRowId('Developer')).toBe(agentIdentityRowId('developer'))
     })
+
+    it('a name ending in a dot, which Windows keeps as another folder, is never a new profile', () => {
+      // Windows drops a trailing dot from a folder's name, so `notes.` is the folder `notes`.
+      // A profile is its folder, so each is either refused or found as the profile it would be.
+      for (const [name, existing] of [
+        ['notes.', ['notes']],
+        ['notes..', ['notes']],
+      ] as const) {
+        const refusedOrFound = !isPathSegment(name) || profileAlreadyNamed(name, existing) !== null
+        expect(refusedOrFound, name).toBe(true)
+      }
+    })
   })
 
   describe('⛔ §2 · a bundle that names the variant joins the identity', () => {
