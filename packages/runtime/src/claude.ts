@@ -16,6 +16,7 @@ export {
   ClaudeSessionHandle,
   claudeProjectDirName,
   claudeTranscriptPath,
+  isClaudeProjectDirFor,
   type ClaudeQuery,
   type QueryFactory,
 } from './claude/claude-runtime'
