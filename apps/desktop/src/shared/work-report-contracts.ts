@@ -1,5 +1,3 @@
-import type { PieceRow, WorkGivenOut } from './task-contracts'
-
 export type TaskState = (typeof TASK_STATES)[number]
 
 /**
@@ -729,28 +727,4 @@ export function isAWorkReport(value: unknown): value is WorkReport {
   return (
     typeof one.piece === 'string' && typeof one.label === 'string' && typeof one.state === 'string'
   )
-}
-
-/**
- * ⛔ **{@link WorkGivenOut} from the row it is derived from, in one place** (508).
- *
- * ⚠️ **Here rather than in the store, because it is a fact about the two SHAPES** and neither of
- * them can reach a database. ⛔ The absences are built the way the wire spells them —
- * `...(x === null ? {} : { x })` — so a row this app wrote and a row read back out of a
- * `.brobot` bundle are the same value.
- */
-export function workGivenOut(row: PieceRow, givenToProfile: string | null): WorkGivenOut {
-  return {
-    piece: row.piece,
-    label: row.label,
-    title: row.title,
-    ...(row.definitionOfDone === undefined ? {} : { definitionOfDone: row.definitionOfDone }),
-    state: row.state,
-    ...(row.outcome === null ? {} : { outcome: row.outcome }),
-    ...(row.needsUserAction ? { needsUserAction: true as const } : {}),
-    ...(row.stalledBecause === null ? {} : { stalledBecause: row.stalledBecause }),
-    givenToProfile,
-    givenAt: row.givenAt,
-    ...(row.givenFolder === undefined ? {} : { givenFolder: row.givenFolder }),
-  }
 }

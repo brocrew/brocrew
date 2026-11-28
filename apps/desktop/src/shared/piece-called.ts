@@ -2,7 +2,7 @@
 // reach a database, a host, a clock or a filesystem, and an edge that is erased at build time
 // cannot give it one. ⚠️ `questions.ts` does not import this file, so the checker sees no cycle.
 import type { WorkInHand } from './question-contracts'
-import type { HeldWork, PieceRow, TaskState } from './task-contracts'
+import type { HeldWork, PieceRow, TaskState, WorkGivenOut } from './task-contracts'
 import { TASK_IS_OPEN } from './work-report-contracts'
 
 /**
@@ -116,6 +116,30 @@ export function openWorkOf(pieces: readonly PieceRow[]): readonly WorkInHand[] {
   return pieces
     .filter((piece) => TASK_IS_OPEN[piece.state])
     .map((piece) => ({ label: piece.label }))
+}
+
+/**
+ * ⛔ **{@link WorkGivenOut} from the row it is derived from, in one place** (508).
+ *
+ * ⚠️ **Here rather than in the store, because it is a fact about the two SHAPES** and neither of
+ * them can reach a database. ⛔ The absences are built the way the wire spells them —
+ * `...(x === null ? {} : { x })` — so a row this app wrote and a row read back out of a
+ * `.brobot` bundle are the same value.
+ */
+export function workGivenOut(row: PieceRow, givenToProfile: string | null): WorkGivenOut {
+  return {
+    piece: row.piece,
+    label: row.label,
+    title: row.title,
+    ...(row.definitionOfDone === undefined ? {} : { definitionOfDone: row.definitionOfDone }),
+    state: row.state,
+    ...(row.outcome === null ? {} : { outcome: row.outcome }),
+    ...(row.needsUserAction ? { needsUserAction: true as const } : {}),
+    ...(row.stalledBecause === null ? {} : { stalledBecause: row.stalledBecause }),
+    givenToProfile,
+    givenAt: row.givenAt,
+    ...(row.givenFolder === undefined ? {} : { givenFolder: row.givenFolder }),
+  }
 }
 
 /**
