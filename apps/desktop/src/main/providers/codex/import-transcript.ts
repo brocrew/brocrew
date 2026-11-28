@@ -197,6 +197,27 @@ function imageEvent(payload: Record_, resolveImage?: ResolveImagePath): Transcri
 }
 
 /**
+ * A generated image's fields, from either form Codex writes it in: the legacy `image_generation_end`
+ * event, or a paginated history's completed `ImageGeneration` item, which names its id `id`. Never
+ * the item's `result`, which is the whole PNG.
+ */
+function generatedImage(payload: Record_): Record_ | null {
+  if (payload['type'] === 'image_generation_end') return payload
+  const item = payload['item']
+  if (
+    payload['type'] !== 'item_completed' ||
+    !isPlainRecord(item) ||
+    item['type'] !== 'ImageGeneration'
+  )
+    return null
+  return {
+    call_id: item['id'],
+    saved_path: item['saved_path'],
+    revised_prompt: item['revised_prompt'],
+  }
+}
+
+/**
  * The whole rollout, in order. Same contract as {@link importClaudeTranscript}: raw lines in,
  * `{at, event}` out, and `unreadable` counts lines that were not JSON. `fallbackAt` is required so
  * a file naming no time does not render a confident "12:00 AM" dated to 1970.
@@ -230,8 +251,9 @@ export function importCodexRollout(
     // `event_msg` duplicates `response_item`, except a generated image, which appears only here.
     // Named exactly so a second `event_msg` kind cannot arrive through the same door.
     if (record['type'] === 'event_msg') {
-      if (payload['type'] !== 'image_generation_end') continue
-      for (const event of imageEvent(payload, options.resolveImage))
+      const image = generatedImage(payload)
+      if (image === null) continue
+      for (const event of imageEvent(image, options.resolveImage))
         entries.push({ at: lastAt, event })
       continue
     }
