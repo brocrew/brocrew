@@ -9,7 +9,10 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
-import { LimitsReaderLifetime, type LimitsReader } from '../src/main/db/limits-reader-lifetime'
+import {
+  LimitsReaderLifetime,
+  type LimitsReader,
+} from '../src/main/database/limits-reader-lifetime'
 import type { LimitsReadInput, LimitsReadResult } from '../src/main/db/limits-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { CurrentProviderLimitFacts } from '../src/main/runtime/current-provider-limit-facts'

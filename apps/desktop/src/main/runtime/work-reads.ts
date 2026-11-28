@@ -13,7 +13,7 @@ import { ledgersSkippedOf, readOrSkip } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../db/rows-unread'
-import type { StateWork } from '../db/window-work-reading'
+import type { StateWork } from '../database/window-work-reading'
 import {
   composeWhatEachPieceIsWaitingOn,
   TASK_IS_OPEN,

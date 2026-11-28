@@ -801,7 +801,7 @@ import {
 import { type LimitsReadInput, type LimitsReadResult } from '../db/limits-read-protocol'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
-import type { StateWork } from '../db/window-work-reading'
+import type { StateWork } from '../database/window-work-reading'
 import type {
   WindowReadQuery,
   WindowReconciliationFolds,
@@ -876,7 +876,7 @@ import {
   readTheForestFirst,
   type ForestFirstRead,
 } from '../database/forest-first-read'
-import type { ForestListingAsked } from '../db/forest-listing'
+import type { ForestListingAsked } from '../database/forest-listing'
 import type { ActedBy } from '../../shared/who-did-it'
 // ⚑ **533** — this host hands the store's rows straight on, so the recogniser and its fold stay
 // where the store is; what a person is told is the account in use's ({@link limitsOfTheAccountInUse}).

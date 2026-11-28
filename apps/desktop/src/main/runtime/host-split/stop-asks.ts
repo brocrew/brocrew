@@ -26,7 +26,7 @@ import type {
 } from '../../../shared/conversation-events'
 import type { CardReads } from './answer-reads'
 import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
-import type { StateWork } from '../../db/window-work-reading'
+import type { StateWork } from '../../database/window-work-reading'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { TurnOrigin } from '../turn-origin'
 import type { HandedPath } from '../../../shared/attachment-contracts'
