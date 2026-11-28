@@ -647,16 +647,11 @@ export class LibraryImport {
       (entry) => entry.provider === provider && entry.sessionId === providerSessionId,
     )
 
-    if (!found) {
-      // Not a failure of the import: the conversation is simply not in the home any more. Saying
-      // "import failed" for a file the provider has deleted would send someone looking for a bug.
-      return {
-        outcome: 'missing',
-        ...this.readBack(provider, providerSessionId),
-        note: `It is no longer in ${providerName(provider)}'s own folder, so there is nothing left to import.`,
-      }
-    }
+    if (!found) return this.noLongerInHome(provider, providerSessionId)
     const source = toHomeConversation(found)
+    // Whether the import's own read found the file gone: the provider can remove it while the
+    // import waits in the queue, and that is the same ending as not finding it at all.
+    const read = { foundItGone: false }
 
     const outcome = this.archives.backgroundClosed
       ? 'stopped'
@@ -666,7 +661,14 @@ export class LibraryImport {
               store: this.deps.store,
               generations: this.generations,
               newSessionId: () => this.deps.newSessionId(),
-              lines: (path) => (from, maxLines) => readLines(path, from, maxLines),
+              lines: (path) => (from, maxLines) => {
+                try {
+                  return readLines(path, from, maxLines)
+                } catch (error) {
+                  if ((error as NodeJS.ErrnoException).code === 'ENOENT') read.foundItGone = true
+                  throw error
+                }
+              },
               // A `saved_path` may only be believed against the home this conversation ran in.
               resolveImage: this.imageResolver(source.provider, source.sessionId, source.profileId),
             },
@@ -680,12 +682,26 @@ export class LibraryImport {
           }),
         )
 
-    const saved = this.readBack(provider, providerSessionId)
-    if (saved.sessionId !== null) {
+    const result = read.foundItGone
+      ? this.noLongerInHome(provider, providerSessionId)
+      : { outcome, ...this.readBack(provider, providerSessionId), note: describeOutcome(outcome) }
+    if (result.sessionId !== null) {
       this.host.theWorldMoved('conversations')
-      this.announceStarredRecordsChanged([saved.sessionId])
+      this.announceStarredRecordsChanged([result.sessionId])
     }
-    return { outcome, ...saved, note: describeOutcome(outcome) }
+    return result
+  }
+
+  /**
+   * Not a failure of the import: the conversation is simply not in the home any more. Saying
+   * "import failed" for a file the provider has deleted would send someone looking for a bug.
+   */
+  private noLongerInHome(provider: Provider, providerSessionId: string): ImportedFromHome {
+    return {
+      outcome: 'missing',
+      ...this.readBack(provider, providerSessionId),
+      note: `It is no longer in ${providerName(provider)}'s own folder, so there is nothing left to import.`,
+    }
   }
 
   /**

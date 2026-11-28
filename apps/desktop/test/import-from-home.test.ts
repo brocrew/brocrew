@@ -203,6 +203,18 @@ describe('importing one conversation from a provider home', () => {
     expect(result.outcome).toBe('missing')
   })
 
+  it('still reports a provider file that fails to read for another reason as unreadable', async () => {
+    const session = plant()
+    discovery = { found: [session], skipped: [] }
+    const importing = host.importUserHomeSession(session.provider, session.sessionId)
+    // The path is still there, but reading it fails: a folder now stands where the file was.
+    rmSync(session.path)
+    mkdirSync(session.path)
+    const result = await importing
+
+    expect(result).toMatchObject({ outcome: 'unreadable', readable: false })
+  })
+
   it('does not import a conversation from a different provider under the same id', async () => {
     discovery = { found: [plant()], skipped: [] }
     // The id matches; the provider does not. Ids are only unique WITHIN a provider, so a merge or a
