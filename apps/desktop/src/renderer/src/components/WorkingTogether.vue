@@ -147,6 +147,7 @@ const hiddenIdleCount = computed(
     allAgents.value.filter((card) => idleAgents.value.has(card.conversation) && !showsIdle(card))
       .length,
 )
+const shownIdleCount = computed(() => idleAgents.value.size - hiddenIdleCount.value)
 /**
  * The card's one task line: its newest piece, label first, and how many more it holds. A
  * conversation that owns a root is named by that root, which has no title until someone gives it
@@ -372,7 +373,7 @@ function chipWord(card: CastCard): string | undefined {
           <button
             v-if="canOpen"
             type="button"
-            class="cast-toggle"
+            class="cast-control"
             :aria-pressed="latestFirst"
             data-cy="cast-latest-first"
             @click="latestFirst = !latestFirst"
@@ -381,12 +382,18 @@ function chipWord(card: CastCard): string | undefined {
           </button>
           <label v-if="canOpen" class="cast-idle-choice">
             Show idle
-            <select v-model="idleRange" class="bb-input" data-cy="cast-show-idle">
+            <select v-model="idleRange" class="cast-control" data-cy="cast-show-idle">
               <option v-for="choice in idleChoices" :key="choice.value" :value="choice.value">
                 {{ choice.label }}
               </option>
             </select>
           </label>
+          <span
+            v-if="canOpen && idleRange !== 'false' && idleAgents.size"
+            class="quiet"
+            data-cy="cast-idle-shown"
+            >{{ shownIdleCount }} shown</span
+          >
           <span v-if="hiddenIdleCount" class="quiet" data-cy="cast-idle-hidden"
             >{{ hiddenIdleCount }} idle hidden</span
           >
@@ -957,16 +964,15 @@ function chipWord(card: CastCard): string | undefined {
   align-items: center;
   gap: var(--space-2);
 }
-.cast-idle-choice select {
-  width: auto;
-}
 .cast-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
-.cast-toggle {
+/* The order button and the idle window share one size, so the row reads as one line. */
+.cast-control {
+  height: calc(1lh + 2 * var(--space-1) + 2 * var(--border-width));
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
@@ -974,9 +980,13 @@ function chipWord(card: CastCard): string | undefined {
   color: var(--muted);
   font: inherit;
   font-size: var(--type-caption);
+  line-height: var(--leading-normal);
   cursor: pointer;
 }
-.cast-toggle[aria-pressed='true'] {
+select.cast-control {
+  color: var(--text);
+}
+.cast-control[aria-pressed='true'] {
   color: var(--accent-text);
   background: var(--panel);
 }
