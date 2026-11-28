@@ -246,7 +246,7 @@ describe('working counts in the title bar', () => {
     const read = vi.fn().mockReturnValueOnce(older.promise).mockReturnValue(newer.promise)
     setReply(read)
     const oldRead = rail.value!.refreshResumable()
-    await rail.value!.refreshResumable()
+    const joined = rail.value!.refreshResumable()
     newer.resolve([row('fresh', 'codex', { is: 'active' })])
     await nextTick()
     expect(read).toHaveBeenCalledTimes(1)
@@ -258,6 +258,7 @@ describe('working counts in the title bar', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
     expect(read).toHaveBeenCalledTimes(2)
+    await joined
     expect(text(m)).toContain('1 agents · 1 working')
     expect(m.q('shelf-usage-agents').textContent).toContain('Codex 1 (1 working)')
   })
@@ -275,7 +276,7 @@ describe('working counts in the title bar', () => {
       .mockResolvedValue([row('fresh', 'codex', { is: 'active' })])
     setReply(read)
     const oldRead = rail.value!.refreshResumable()
-    await rail.value!.refreshResumable()
+    const joined = rail.value!.refreshResumable()
     expect(read).toHaveBeenCalledTimes(1)
     reject(new Error('Fictional older read failed'))
     await oldRead
@@ -285,6 +286,7 @@ describe('working counts in the title bar', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
     expect(read).toHaveBeenCalledTimes(2)
+    await joined
     expect(text(m)).toContain('1 agents · 1 working')
     expect(m.all('conversations-error')).toHaveLength(0)
   })

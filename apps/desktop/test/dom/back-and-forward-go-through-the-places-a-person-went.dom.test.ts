@@ -19,6 +19,7 @@ import {
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
 import { mount, META } from './harness'
+import { unresumableRow } from './unresumable-row-fixture'
 import { settleFrames as settle } from './settle-dom'
 
 // The computer the window runs on, set by each test rather than read from the runner's.
@@ -895,5 +896,34 @@ it('keeps the model a person picked when changing the front-door provider', asyn
     expect(m.q('model-picker-face').textContent).toContain('high')
   } finally {
     Reflect.deleteProperty(window.api.runtime, 'modelList')
+  }
+})
+
+it('leaves an archived conversation when the archive notice joins an active list read', async () => {
+  const listed = unresumableRow('recorded-a')
+  runtime.listUnresumable.mockResolvedValue([listed] as never[])
+  try {
+    const { m } = await screen()
+    await expect.poll(() => m.all('open-session-recorded-a').length).toBe(1)
+    runtime.look.mockResolvedValue(handed('recorded-a', 'Words kept in the archive.'))
+    m.q('open-session-recorded-a').click()
+    await expect.poll(() => m.q('transcript').textContent).toContain('Words kept in the archive.')
+    changed({ what: 'conversations' } as never)
+    await settle()
+
+    let answerOlder!: (rows: never[]) => void
+    const older = new Promise<never[]>((resolve) => (answerOlder = resolve))
+    runtime.listUnresumable.mockReturnValueOnce(older).mockResolvedValue([])
+    changed({ what: 'work' } as never)
+    changed({ what: 'conversations' } as never)
+    await settle()
+    answerOlder([listed] as never[])
+
+    await expect.poll(() => m.all('open-session-recorded-a').length, { timeout: 3000 }).toBe(0)
+    expect(
+      m.all('transcript').some((part) => part.textContent?.includes('Words kept in the archive.')),
+    ).toBe(false)
+  } finally {
+    runtime.listUnresumable.mockReset()
   }
 })

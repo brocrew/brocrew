@@ -20,6 +20,10 @@ export function useConversationListRecovery(workspace: () => string | null, rese
   let reading = false
   let again = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Callers that asked while a read ran: the read owed to them answers them, not the one running. */
+  let owed: (() => void)[] = []
+  /** Callers the running read answers when it finishes. */
+  let answering: (() => void)[] = []
   const cancel = () => {
     clearTimeout(timer)
     timer = undefined
@@ -31,6 +35,13 @@ export function useConversationListRecovery(workspace: () => string | null, rese
     failedSince = undefined
     reading = false
     again = false
+    // The read these callers waited for will not finish. A replacement read answers them; once the
+    // rail is gone or the app is closing, none will, so they are answered now.
+    const waiting = [...answering, ...owed]
+    answering = []
+    owed = []
+    if (disposed || appClosing.value) for (const answered of waiting) answered()
+    else owed = waiting
   }
   watch(
     workspace,
@@ -61,8 +72,15 @@ export function useConversationListRecovery(workspace: () => string | null, rese
       cancel()
       reading = true
       again = false
+      answering = owed
+      owed = []
       return generation
     },
+    /** Settles once the read owed to a refresh asked while another read ran has finished. */
+    owed: (): Promise<void> =>
+      reading && current(generation)
+        ? new Promise((resolve) => owed.push(resolve))
+        : Promise.resolve(),
     current,
     succeeded: () => {
       failedSince = undefined
@@ -74,6 +92,8 @@ export function useConversationListRecovery(workspace: () => string | null, rese
     finish: (read: number, retry: boolean, refresh: () => void): void => {
       if (!current(read)) return
       reading = false
+      for (const answered of answering) answered()
+      answering = []
       if (!retry && !again) return
       again = false
       cancel()
@@ -187,7 +207,9 @@ export function useRecoveredConversationList(
 
   async function refreshListed(): Promise<void> {
     const cycle = listRecovery.begin()
-    if (cycle === undefined) return
+    // Asked while a read runs: that read began before what was asked about, so the caller waits for
+    // the read owed to it.
+    if (cycle === undefined) return listRecovery.owed()
     let retry = false
     let accepted = false
     const asked = ++readsAsked

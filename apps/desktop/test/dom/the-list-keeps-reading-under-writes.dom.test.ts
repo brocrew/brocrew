@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ListingAnswer, PublishedListing } from '../../src/shared/listing-published'
-import type { UnresumableSessionInfo, RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
+import type { RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
 import { appClosing } from '../../src/renderer/src/lib/app-closing'
 import { useConversationListRecovery } from '../../src/renderer/src/composables/useConversationListRecovery'
 import { mount, unmountAll, type Mounted } from './harness'
+import { unresumableRow } from './unresumable-row-fixture'
 
 vi.mock('../../src/renderer/src/lib/app-closing', async () => {
   const { ref } = await import('vue')
@@ -14,23 +15,7 @@ vi.mock('../../src/renderer/src/lib/app-closing', async () => {
 })
 
 const epoch = { run: 'fictional-run', n: 0 }
-const row = (id: string): UnresumableSessionInfo => ({
-  sessionId: id,
-  provider: 'codex',
-  cwd: '/fictional',
-  profileId: 'recipe-worker',
-  status: 'idle',
-  state: { is: 'idle' },
-  named: null,
-  running: 'not-running',
-  updatedAt: 1,
-  reason: 'no-provider-session',
-  adoptedAt: null,
-  hasTranscript: true,
-  foundInUserHome: false,
-  restoredFromBundle: false,
-  lastEnding: null,
-})
+const row = unresumableRow
 const answer = (
   seq: number,
   readAsOf: number,
@@ -87,7 +72,9 @@ it('shows a completed read despite newer asks and coalesces all asks into one re
     .mockReturnValueOnce(first.promise)
     .mockResolvedValue(answer(2, 2, ['new']))
   const view = rail(read)
-  for (let i = 0; i < 30; i++) await refresh(view)
+  // Asked while the first read runs: each settles after the one read owed to them all.
+  const asks = Array.from({ length: 30 }, () => refresh(view))
+  await tick()
   expect(read).toHaveBeenCalledOnce()
   first.resolve(answer(1, 1, ['first']))
   await tick()
@@ -95,6 +82,7 @@ it('shows a completed read despite newer asks and coalesces all asks into one re
   await vi.advanceTimersByTimeAsync(1_000)
   await tick()
   expect(read).toHaveBeenCalledTimes(2)
+  await Promise.all(asks)
   expect(listed(view, 'new')).not.toBeNull()
   expect(listed(view, 'first')).toBeNull()
   await vi.advanceTimersByTimeAsync(5_000)

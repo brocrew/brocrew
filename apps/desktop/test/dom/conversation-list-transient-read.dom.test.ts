@@ -206,7 +206,8 @@ it('a queued refresh follows the active read and preserves pushes received durin
         }),
     )
   const older = out.refresh()
-  await out.refresh()
+  // Asked while that read runs: settles after the read owed to it, not the one running.
+  const joined = out.refresh()
   expect(out.read).toHaveBeenCalledTimes(2)
   out.rail.value!.hearStates({
     moved: [{ conversation: rows[0]!.sessionId, state: { is: 'needs-you' } }],
@@ -222,6 +223,7 @@ it('a queued refresh follows the active read and preserves pushes received durin
     kept: [],
   })
   newAnswer(rows)
+  await joined
   await flush()
   expect(count(out)).toBe(1)
   expect(out.rail.value!.theOneList![0]!.state).toEqual({ is: 'active' })
@@ -331,4 +333,18 @@ it('changing workspace directly cancels a scheduled retry without a superseding 
   await vi.advanceTimersByTimeAsync(2_000)
   expect(out.read).toHaveBeenCalledTimes(3)
   expect(errors(out)).toHaveLength(0)
+})
+
+it('a refresh asked while a read runs is answered when the rail goes away before that read ends', async () => {
+  const out = open()
+  await flush()
+  out.read.mockImplementationOnce(() => new Promise<ResumableSessionInfo[]>(() => {}))
+  void out.refresh()
+  let answered = false
+  void out.refresh().then(() => (answered = true))
+  await flush()
+  expect(answered).toBe(false)
+  out.m.unmount()
+  await flush()
+  expect(answered).toBe(true)
 })
