@@ -359,9 +359,12 @@ export function useRuntimeAttention({
    * {@link lookAtTheQueue}, so a burst of asks costs at most one more look, and a look a `notice`
    * asks for waits for the look tick's spacing.
    */
-  async function lookForWhatIsYours(scheduled = false, notice = false): Promise<void> {
-    void refreshLimitsDisplay(scheduled)
-    await lookAtTheQueue(notice || (scheduled ? 'scheduled' : undefined))
+  async function lookForWhatIsYours(
+    scheduled: boolean | 'action' = false,
+    notice = false,
+  ): Promise<void> {
+    void refreshLimitsDisplay(scheduled === true)
+    await lookAtTheQueue(notice || (scheduled === true ? 'scheduled' : scheduled || undefined))
   }
 
   /**

@@ -378,7 +378,7 @@ export function useRuntimeQueueActions({
     response: UserInputResponse,
   ): Promise<string | null> {
     const said = await store.respondUserInput(row.sessionId, row.requestId, response)
-    await lookForWhatIsYours()
+    await lookForWhatIsYours('action')
     if (said === null) return null
     const stillListed =
       !lastLookAnswered.value.questions ||

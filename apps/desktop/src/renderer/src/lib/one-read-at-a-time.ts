@@ -1,6 +1,16 @@
 /** A spaced read starts at most once per this: the queue's own look tick. */
 const SPACE_MS = 5_000
 
+function readCompletion() {
+  let resolve!: () => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<void>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
 /**
  * Coalesce a burst into one in-flight read and one follow-up that sees its last change.
  *
@@ -8,13 +18,14 @@ const SPACE_MS = 5_000
  * last read started, and at least as long as that read took (at most {@link SPACE_MS} after it
  * ended), so a stream of asks cannot keep the reader busy. The last ask is still read. Any other
  * ask ends the wait and reads now, except that `ask('scheduled')`, which carries no change of its
- * own, rides on a read already in flight.
+ * own, rides on a read already in flight. An action waits for the round owned by its ask.
  */
 export function oneReadAtATime(
   read: () => Promise<void>,
   options: { readonly spaced?: boolean } = {},
-): (patient?: boolean | 'scheduled') => Promise<void> {
+) {
   let running: Promise<void> | null = null
+  let nextAction: ReturnType<typeof readCompletion> | null = null
   let owed = false
   let hurried = false
   let endWait: (() => void) | null = null
@@ -45,6 +56,8 @@ export function oneReadAtATime(
         owed = false
         hurried = false
         failed = null
+        const action = nextAction
+        nextAction = null
         lastStarted = performance.now()
         reading = true
         try {
@@ -54,6 +67,8 @@ export function oneReadAtATime(
         }
         reading = false
         lastEnded = performance.now()
+        if (failed === null) action?.resolve()
+        else action?.reject(failed.error)
       }
       if (failed !== null) throw failed.error
     } finally {
@@ -61,7 +76,8 @@ export function oneReadAtATime(
     }
   }
 
-  return (patient?: boolean | 'scheduled') => {
+  return (patient?: boolean | 'scheduled' | 'action'): Promise<void> => {
+    const action = patient === 'action' ? (nextAction ??= readCompletion()) : null
     if (patient === 'scheduled' && reading && running !== null) return running
     owed = true
     // Only an explicit `true` may wait; an event object handed in by a listener must not.
@@ -69,23 +85,20 @@ export function oneReadAtATime(
       hurried = true
       endWait?.()
     }
-    if (running !== null) return running
+    if (running !== null) return action?.promise ?? running
     // ⛔ **`running` is set BEFORE the first read is called.** `read()` runs synchronously up to
     // its first `await`, and an ask made inside that stretch — a listener the read itself wakes —
     // must find a read in flight, not start a second one beside it. Found by this module's own
     // test: calling `drain()` and assigning its promise afterwards left exactly that gap.
-    let resolve!: () => void
-    let reject!: (error: unknown) => void
-    const mine = new Promise<void>((yes, no) => {
-      resolve = yes
-      reject = no
-    })
+    const { promise: mine, resolve, reject } = readCompletion()
     running = mine
     void drain().then(resolve, reject)
     // ⚠️ **`mine`, not `running`** (`672` review): a read that throws before its first `await`
     // makes `drain()` finish INSIDE the call above — its `finally` has already set `running` back
     // to `null`, and returning that would hand the caller no promise at all and leave the rejection
     // with nobody holding it.
-    return mine
+    if (action === null) return mine
+    void mine.catch(() => {})
+    return action.promise
   }
 }

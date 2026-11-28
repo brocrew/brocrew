@@ -204,6 +204,28 @@ describe('a spaced read starts at most once per look tick, and still reads the l
     expect(timed.starts).toHaveLength(2)
   })
 
+  it('an action waits for the read that includes it and settles while later notices wait', async () => {
+    useClock()
+    const timed = timedReads(400)
+    const ask = oneReadAtATime(timed.read, { spaced: true })
+    const initial = ask(true)
+    const action = ask('action')
+    let settled = false
+    void action.then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(settled).toBe(false)
+    expect(timed.starts).toHaveLength(2)
+    const notice = ask(true)
+    await vi.advanceTimersByTimeAsync(400)
+    expect(settled).toBe(true)
+    expect(timed.starts).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await Promise.all([initial, action, notice])
+    expect(timed.starts).toHaveLength(3)
+  })
+
   it('a patient ask just after a read ended waits for the same five seconds', async () => {
     useClock()
     const timed = timedReads(400)
