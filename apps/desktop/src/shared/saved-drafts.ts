@@ -58,8 +58,13 @@ export function newAgentDraftSlot(profileSlug: string): string {
   return `${NEW_AGENT_SLOT}${profileSlug}`
 }
 
-export function isNewAgentDraftSlot(slot: string): boolean {
+function isNewAgentDraftSlot(slot: string): boolean {
   return slot.startsWith(NEW_AGENT_SLOT) && slot.length > NEW_AGENT_SLOT.length
+}
+
+/** The profile a "start as agent" slot belongs to, `null` for any other slot. */
+export function profileOfNewAgentSlot(slot: string): string | null {
+  return isNewAgentDraftSlot(slot) ? slot.slice(NEW_AGENT_SLOT.length) : null
 }
 
 const CONVERSATION_SLOT = 'session:'
