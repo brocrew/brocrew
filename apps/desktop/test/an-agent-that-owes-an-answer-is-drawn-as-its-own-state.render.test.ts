@@ -1,8 +1,7 @@
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { render as markup } from './helpers/rendered-markup'
 import AgentCard from '../src/renderer/src/components/AgentCard.vue'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import {
@@ -191,9 +190,6 @@ function openRecord(...events: TranscriptEvent[]) {
   for (const event of events) applyEvent(record.transcript, event)
   return record
 }
-
-const markup = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
 
 /** What a person reads: this repo's templates carry their reasoning inline, as comments. */
 const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '')

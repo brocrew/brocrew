@@ -1,7 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { render } from './helpers/rendered-markup'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
 import NoticeEntry from '../src/renderer/src/components/NoticeEntry.vue'
 import ReadingPane from '../src/renderer/src/components/ReadingPane.vue'
@@ -182,9 +181,6 @@ function theUnanswered(items: readonly TranscriptItem[]): NoticeItem {
   expect(found, 'the fold drew no notice for `stop_unanswered`').toHaveLength(1)
   return found[0]!
 }
-
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
 
 /** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
 const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { render } from './helpers/rendered-markup'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import SubAgentEntry from '../src/renderer/src/components/SubAgentEntry.vue'
 import type {
@@ -20,9 +19,6 @@ import type {
  * real DOM, so `smoke:ui` owns it. An SSR test that reached into the component's `open` ref to
  * fake the click would assert that the template can render, which is not the claim.
  */
-
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
 
 const SCOPE = {
   cwd: '/tmp/scratch',

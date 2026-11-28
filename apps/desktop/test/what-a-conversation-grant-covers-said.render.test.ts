@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CanUseTool, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { render } from './helpers/rendered-markup'
 import {
   askedOfTheChannel,
   CHANNEL_REFUSAL_SENTENCES,
@@ -296,9 +295,6 @@ function cardItem(record: SessionRecord): PermissionItem {
   if (item?.kind !== 'permission') throw new Error('the fold made no permission card')
   return item
 }
-
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
 
 const renderCard = (card: PermissionRequest, provider: 'claude' | 'codex' = 'claude') =>
   render(PermissionCard, { item: cardItem(frozenOn(card, provider)), provider })

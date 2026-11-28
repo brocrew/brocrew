@@ -1,7 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
+import { render } from './helpers/rendered-markup'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -245,9 +244,6 @@ const BOTH = (): SessionRecord =>
     mcpCard('req_2', CREATE),
     decided('req_2', 'allow_always'),
   ])
-
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(createSSRApp({ render: () => h(component as never, props) }))
 
 const pane = (record: SessionRecord, over: Record<string, unknown> = {}): Promise<string> =>
   render(ConversationPane, {
