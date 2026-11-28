@@ -131,3 +131,35 @@ it('a commit by another connection after the writer looked keeps nothing, so no 
   expect(f.store.keepWindowFoldCheckpoint('fictional-build', kept.rows, looked)).toBe(false)
   expect(f.db.prepare('SELECT count(*) AS n FROM window_fold_checkpoint').get()).toEqual({ n: 0 })
 })
+
+it('offers checkpoint rows again after the first attempt was not saved', () => {
+  const f = fixture()
+  const madeBy = 'fictional-build'
+  const { engine } = anEngine(f.file, madeBy)
+  const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+  const checkpoint = () => {
+    const result = engine.read({
+      kind: 'checkpoint',
+      reuse: { token: listing.cacheToken, changed: [] },
+    })
+    if (result.kind !== 'checkpoint') throw new Error('no checkpoint')
+    return result.rows
+  }
+
+  const first = checkpoint()
+  expect(first.length).toBeGreaterThan(0)
+  const looked = seenAt(f.db)
+  const other = openDatabase(f.file)
+  try {
+    other
+      .prepare('UPDATE provider_session SET updated_at = updated_at + 1 WHERE id = ?')
+      .run(f.holder)
+  } finally {
+    other.close()
+  }
+  expect(f.store.keepWindowFoldCheckpoint(madeBy, first, looked)).toBe(false)
+
+  const retry = checkpoint()
+  expect(retry).toEqual(first)
+  expect(f.store.keepWindowFoldCheckpoint(madeBy, retry, seenAt(f.db))).toBe(true)
+})
