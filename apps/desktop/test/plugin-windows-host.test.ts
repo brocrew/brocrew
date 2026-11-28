@@ -2,7 +2,6 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import {
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, copyFile, type lstat } from 'node:fs/promises'
 import { createConnection } from 'node:net'
 import { setPriority, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -82,15 +81,15 @@ describe('the plugin host on Windows, by its platform seams', () => {
       '/fictional/owner.sock',
     )
   })
-  it('finds Chrome only where its installers put it, as a plain file at its own long path', () => {
+  it('finds Chrome only where its installers put it, as a plain file at its own long path', async () => {
     const files = new Map<string, { link?: boolean; real?: string }>()
     const disk = {
-      lstat: ((path: string) => {
+      lstat: (async (path: string) => {
         const file = files.get(path)
         if (!file) throw Object.assign(new Error('fictional missing'), { code: 'ENOENT' })
         return { isFile: () => !file.link, isSymbolicLink: () => !!file.link }
-      }) as unknown as typeof lstatSync,
-      realpath: (path: string) => files.get(path)?.real ?? path,
+      }) as unknown as typeof lstat,
+      realpath: async (path: string) => files.get(path)?.real ?? path,
     }
     const environment = {
       ProgramW6432: 'C:\\Program Files',
@@ -100,26 +99,26 @@ describe('the plugin host on Windows, by its platform seams', () => {
     const system = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
       older = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
       own = 'C:\\Users\\Fern\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe'
-    expect(installedChromeOnWindows(environment, disk)).toBeNull()
+    expect(await installedChromeOnWindows(environment, disk)).toBeNull()
     files.set(own, {})
-    expect(installedChromeOnWindows(environment, disk)).toBe(own)
+    expect(await installedChromeOnWindows(environment, disk)).toBe(own)
     files.set(older, {})
-    expect(installedChromeOnWindows(environment, disk)).toBe(older)
+    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
     files.set(system, { link: true })
-    expect(installedChromeOnWindows(environment, disk)).toBe(older)
+    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
     files.set(system, { real: 'D:\\Elsewhere\\chrome.exe' })
-    expect(installedChromeOnWindows(environment, disk)).toBe(older)
+    expect(await installedChromeOnWindows(environment, disk)).toBe(older)
     files.set(system, {})
-    expect(installedChromeOnWindows(environment, disk)).toBe(system)
+    expect(await installedChromeOnWindows(environment, disk)).toBe(system)
     expect(
-      installedChromeOnWindows(
+      await installedChromeOnWindows(
         { ProgramFiles: '\\\\server\\share' },
         {
           ...disk,
-          lstat: (() => ({
+          lstat: (async () => ({
             isFile: () => true,
             isSymbolicLink: () => false,
-          })) as unknown as typeof lstatSync,
+          })) as unknown as typeof lstat,
         },
       ),
     ).toBeNull()

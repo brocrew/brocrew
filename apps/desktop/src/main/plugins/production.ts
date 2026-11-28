@@ -592,6 +592,11 @@ export function productionPluginController() {
           }
           phase = 'storage'
           const personKey = await pluginPersonCapability(options.root)
+          const browserExecutable =
+            options.browserExecutable ??
+            (process.platform === 'win32'
+              ? ((await installedChromeOnWindows()) ?? undefined)
+              : undefined)
           storage.check()
           if (ended) return false
           phase = 'service-start'
@@ -601,11 +606,7 @@ export function productionPluginController() {
             resourcesRoot: options.resourcesRoot,
             sharedDataOwner:
               options.fixtureSource || devSource ? undefined : options.sharedDataOwner,
-            browserExecutable:
-              options.browserExecutable ??
-              (process.platform === 'win32'
-                ? (installedChromeOnWindows() ?? undefined)
-                : undefined),
+            browserExecutable,
             lifecycleForNewOwner:
               options.fixtureSource || devSource
                 ? undefined
