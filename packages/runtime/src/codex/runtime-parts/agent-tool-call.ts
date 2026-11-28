@@ -96,12 +96,16 @@ export async function handleAgentToolCall(
   context.emit(agentToolCard(id, call, context.cwd))
   context.machine.beginWait()
   const decision = await reservation.response.finally(() => deadline?.clear())
-  if (context.isShuttingDown() || context.turn() !== turn) {
+  if (context.isShuttingDown()) {
     context.machine.abandonWait()
     reply(safeRefusal({ kind: 'agentTool' }))
     return
   }
   context.machine.endWait()
+  if (context.turn() !== turn) {
+    reply(safeRefusal({ kind: 'agentTool' }))
+    return
+  }
   if (deadline?.timedOut()) {
     reply({ contentItems: [{ type: 'inputText', text: CORE_APPROVAL_TIMEOUT }], success: false })
     return
