@@ -367,6 +367,11 @@ describe('importing one conversation from a provider home', () => {
       expect(announce).toHaveBeenCalledWith({ what: 'starred-conversations' })
       expect(await host.listStarredConversations()).toMatchObject([{ updatedAt: later.updatedAt }])
       expect(readHomes).not.toHaveBeenCalled()
+      // The Library reads the homes itself, so it is read after the starred list was shown not to.
+      expect(await host.listLibrary()).toMatchObject({
+        entries: [{ providerSessionId: found.sessionId, updatedAt: later.updatedAt }],
+      })
+      expect(announce).toHaveBeenCalledWith(expect.objectContaining({ what: 'conversations' }))
 
       writeFileSync(found.path, '')
       discovery = { found: [found], skipped: [] }

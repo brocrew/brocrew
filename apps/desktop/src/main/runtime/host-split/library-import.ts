@@ -209,8 +209,11 @@ export class LibraryImport {
     // read would be an announcement timed to the wrong fact.
     // ⚑ **727 · …and a row this pass NAMED is written too**: it moves from the half a reopen cannot
     // reach to the half it can, and a rail that did not press the scan would keep saying otherwise.
-    if (adopted > 0 || named > 0) this.host.theWorldMoved('conversations')
-    if (changedRecords.size > 0) this.announceStarredRecordsChanged(changedRecords)
+    // ⚑ **A known row whose time or descent moved is written too**, and every Library draws that time.
+    if (changedRecords.size > 0) {
+      this.host.theWorldMoved('conversations')
+      this.announceStarredRecordsChanged(changedRecords)
+    }
 
     // Importing runs over EVERY recorded session, not just the ones adopted just now: a session
     // recorded before any of this existed has a provider file too, and this is the pass that
