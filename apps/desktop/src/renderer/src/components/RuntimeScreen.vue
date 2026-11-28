@@ -1485,7 +1485,6 @@ const readings = useRuntimeScreenReadings({
   authChangedFor,
   archivedHere,
   deletedHere: deletedFromTheSheet,
-  holdTheirWords: (conversations) => draftSweep.holdArchived(conversations),
   resolveMessageLink,
   goToTheWork: (sessionId) => goToTheWork(sessionId),
 })
