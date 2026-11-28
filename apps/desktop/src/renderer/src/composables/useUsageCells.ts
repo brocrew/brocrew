@@ -64,13 +64,16 @@ function readingIn(
   )
 }
 
+/** The amount a reading holds, or `null`; "was 95%" once its window has reset. */
+function amountWords(reading: ProviderUsageReading, now: number): string | null {
+  if (reading.usedPercent === null) return null
+  const past = reading.resetsAt !== null && reading.resetsAt <= now
+  return `${past ? 'was ' : ''}${String(Math.round(reading.usedPercent))}%`
+}
+
 /** "28% · resets in 3 h 12 min"; "was 95% · reset 2 days ago" once the window has reset. */
 function valueWords(reading: ProviderUsageReading, now: number): string {
-  const past = reading.resetsAt !== null && reading.resetsAt <= now
-  const used =
-    reading.usedPercent === null
-      ? 'Amount not said'
-      : `${past ? 'was ' : ''}${String(Math.round(reading.usedPercent))}%`
+  const used = amountWords(reading, now) ?? 'Amount not said'
   return `${used} · ${resetWords(reading.resetsAt, now) ?? 'reset time not said'}${reading.unconfirmed === true ? ` · ${UNCONFIRMED_USAGE}` : ''}`
 }
 
@@ -80,6 +83,13 @@ function titleWords(reading: ProviderUsageReading, now: number): string {
       ? 'Reset time not said'
       : `${reading.resetsAt > now ? 'Resets' : 'Reset'} ${fullTime(reading.resetsAt)}`
   return `${reset}\nRead ${fullTime(reading.at)}${reading.unconfirmed === true ? `\n${UNCONFIRMED_USAGE}` : ''}`
+}
+
+/** "95% used"; "was 95%" once its window has reset; "unknown" when no amount was said. */
+function usedWords(reading: ProviderUsageReading | null, now: number): string {
+  const amount = reading === null ? null : amountWords(reading, now)
+  if (amount === null) return 'unknown'
+  return amount.startsWith('was ') ? amount : `${amount} used`
 }
 
 export interface UsageCells {
@@ -228,6 +238,7 @@ export function useUsageCells(
   })
 
   const line = computed(() => {
+    const now = Math.max(minute.value, Date.now())
     const population = agentsNow.value
     const agents =
       population === null
@@ -239,19 +250,17 @@ export function useUsageCells(
       if (ready === true && theirs.every(({ reading }) => reading === null))
         return [`${nameOf(provider)} · Ready · usage not read yet`]
       return theirs.map(({ short, reading }, index) => {
-        const used =
-          reading?.usedPercent == null
-            ? NOT_READ_MARK
-            : `${String(Math.round(reading.usedPercent))}%`
+        const used = (reading === null ? null : amountWords(reading, now)) ?? NOT_READ_MARK
         return `${index === 0 ? `${nameOf(provider)}${ready === true ? ' · Ready' : ''} ` : ''}${short} ${used}`
       })
     })
-    const now = running.value
-    return [...providers, agents, now === null ? NOT_READ_MARK : now.memory].join(' · ')
+    const memory = running.value
+    return [...providers, agents, memory === null ? NOT_READ_MARK : memory.memory].join(' · ')
   })
 
-  const description = computed(() =>
-    [
+  const description = computed(() => {
+    const now = Math.max(minute.value, Date.now())
+    return [
       ...PROVIDERS.flatMap((provider) => {
         const ready = readiness()?.[provider]
         return ready === true
@@ -263,14 +272,14 @@ export function useUsageCells(
       ...windows.value.flatMap(({ provider, windows: theirs }) =>
         theirs.map(
           ({ word, reading }) =>
-            `${nameOf(provider)} ${word} usage: ${
-              reading?.usedPercent == null ? 'unknown' : `${Math.round(reading.usedPercent)}% used`
-            }${reading?.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''}`,
+            `${nameOf(provider)} ${word} usage: ${usedWords(reading, now)}${
+              reading?.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''
+            }`,
         ),
       ),
       ...totals.value.map((cell) => cell.name),
-    ].join('. '),
-  )
+    ].join('. ')
+  })
 
   return { cells: computed(() => [...usageCells.value, ...totals.value]), line, description }
 }
