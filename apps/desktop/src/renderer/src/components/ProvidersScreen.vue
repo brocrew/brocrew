@@ -358,9 +358,17 @@ onBeforeUnmount(() => {
   timer = null
 })
 
-/** The window's clock ticks only while something waits; a reset said as "in 2 h" must still move. */
+/**
+ * The newer reading of the window's clock, which ticks only while something waits, and this screen's
+ * minute: a reset said as "in 2 h" still moves, and a clock moved back counts from the new time.
+ */
 const minute = useMinuteClock()
-const now = computed(() => Math.max(props.clock, minute.value))
+const now = ref(minute.value)
+watch(
+  () => props.clock,
+  (clock) => (now.value = clock),
+)
+watch(minute, (sampled) => (now.value = sampled))
 
 const limitsRead = computed(() => (props.warnings === null ? null : !props.warnings.unread))
 

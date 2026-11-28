@@ -121,6 +121,38 @@ describe('the Providers list opens the existing controls in one drawer', () => {
     expect(row(m, 'codex').textContent).toContain('1 agent running')
     expect(m.all('provider-card')).toHaveLength(0)
   })
+  it('recomputes the usage reset countdown after the system clock moves back', async () => {
+    const hour = 3_600_000
+    const noon = Date.UTC(2026, 10, 28, 12)
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(noon)
+    window.api.runtime.providerUsage = async () => ({
+      claude: [
+        { window: 'Fictional limit', usedPercent: 28, resetsAt: noon + hour, at: noon - 2 * hour },
+      ],
+      codex: [],
+    })
+
+    try {
+      const m = screen({ clock: noon })
+      await vi.advanceTimersByTimeAsync(0)
+      await nextTick()
+      expect(row(m, 'claude').textContent).toContain('resets in 1 h.')
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      await nextTick()
+      expect(row(m, 'claude').textContent).toContain('resets in 59 min.')
+
+      vi.setSystemTime(noon - hour)
+      await vi.advanceTimersByTimeAsync(60_000)
+      await nextTick()
+      expect(row(m, 'claude').textContent).toContain('resets in 1 h 59 min.')
+    } finally {
+      unmountAll()
+      vi.useRealTimers()
+    }
+  })
+
   it('adds a made-up descriptor row and letter mark without another UI branch', async () => {
     const check = window.api.runtime.checkProviderAuth
     window.api.runtime.checkProviderAuth = async (asked) =>
