@@ -44,6 +44,7 @@ type SessionBundlesDeps = {
 interface SessionBundlesHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
+  announceStarredRecordsChanged(recordIds: Iterable<string>): void
 }
 
 /** Whole conversations written out as one bundle file, and bundles brought back in. */
@@ -373,6 +374,8 @@ export class SessionBundles {
       ledger,
     })
     this.host.theWorldMoved('conversations')
+    // A conversation starred before it was here is readable now, as after a home import.
+    this.host.announceStarredRecordsChanged([id])
     return { sessionId: id }
   }
 }
