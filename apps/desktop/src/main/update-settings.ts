@@ -47,23 +47,51 @@ export function readUpdateSettings(file: string, defaults: UpdateSettings): Upda
 }
 
 export function writeUpdateSettings(file: string, settings: UpdateSettings): void {
-  writeSettingsObject(file, { ...readSettingsObject(file), updates: settings })
+  writeSettingsObject(file, { ...settingsToKeep(file), updates: settings })
 }
+
+/** The file's text, or `undefined` when there is no file. Any other failure to read it throws. */
+function readSettingsText(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+const asObject = (said: unknown): Record<string, unknown> =>
+  typeof said === 'object' && said !== null && !Array.isArray(said)
+    ? (said as Record<string, unknown>)
+    : {}
 
 /** The file's JSON, or `undefined` (which JSON never is) when it cannot be read or parsed. */
 function parseSettingsFile(file: string): unknown {
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) as unknown
+    const text = readSettingsText(file)
+    return text === undefined ? undefined : (JSON.parse(text) as unknown)
   } catch {
     return undefined
   }
 }
 
+/** What a reader makes of the file: anything it cannot read or parse is an empty object. */
 function readSettingsObject(file: string): Record<string, unknown> {
-  const said = parseSettingsFile(file)
-  return typeof said === 'object' && said !== null && !Array.isArray(said)
-    ? (said as Record<string, unknown>)
-    : {}
+  return asObject(parseSettingsFile(file))
+}
+
+/**
+ * The settings a save keeps. Only a file that is absent, or that is not JSON, starts empty. A file
+ * that is there and cannot be read fails the save, so what it holds is never replaced unread.
+ */
+function settingsToKeep(file: string): Record<string, unknown> {
+  const text = readSettingsText(file)
+  if (text === undefined) return {}
+  try {
+    return asObject(JSON.parse(text))
+  } catch {
+    return {}
+  }
 }
 
 function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
@@ -78,11 +106,11 @@ export interface UpdateReopen {
 }
 
 export function rememberUpdateWorkspaces(file: string, reopen: UpdateReopen): void {
-  writeSettingsObject(file, { ...readSettingsObject(file), updateReopen: reopen })
+  writeSettingsObject(file, { ...settingsToKeep(file), updateReopen: reopen })
 }
 
 export function forgetUpdateWorkspaces(file: string): void {
-  const settings = readSettingsObject(file)
+  const settings = settingsToKeep(file)
   delete settings.updateReopen
   writeSettingsObject(file, settings)
 }
@@ -114,6 +142,12 @@ export function takeUpdateWorkspaces(
 ): readonly string[] {
   const reopen = updateWorkspacesToReopen(file, executable, version)
   if (reopen === null || reopen.folders[0] !== primary) return []
-  forgetUpdateWorkspaces(file)
+  // Clearing the list is housekeeping: a file that cannot be read now is left as it is, and the
+  // launch still reopens what it found. The entry goes at the next launch that can read it.
+  try {
+    forgetUpdateWorkspaces(file)
+  } catch (error) {
+    console.error('BroCrew could not clear the reopen list after updating:', error)
+  }
   return reopen.folders
 }
