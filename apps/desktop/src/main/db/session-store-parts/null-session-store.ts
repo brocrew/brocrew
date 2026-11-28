@@ -275,6 +275,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   searchPastWork: () => ({ ok: false, reason: 'unavailable' }),
   closePastWorkSearch: () => {},
   pastWorkSearchSource: () => null,
+  knowsProfile: () => false,
   replacements: () => [],
   newestScheduleLevels: () => [],
   newestScheduleLevel: () => null,

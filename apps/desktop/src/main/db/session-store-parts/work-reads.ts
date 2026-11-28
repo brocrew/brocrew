@@ -19,7 +19,7 @@ import {
 import { WORK_BRIEF_CHARS } from '../../../shared/work-fields'
 import { serviceRegistrationOf } from '../../service-registration'
 import type { AppDatabase } from '../connection'
-import { agentIdentityRowId } from '../identity'
+import { agentIdentityRowId, profileIsKnown } from '../identity'
 import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-work-search'
 import { type RowsUnread, rowsUnreadOnce } from '../rows-unread'
 import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
@@ -118,6 +118,7 @@ type WorkReadsMethods = Pick<
   | 'replyQuestionWithoutARequest'
   | 'searchPastWork'
   | 'pastWorkSearchSource'
+  | 'knowsProfile'
   | 'closePastWorkSearch'
   | 'piecesOwnedBy'
   | 'piecesOwnedBefore'
@@ -736,6 +737,10 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
 
     searchPastWork(caller, words, profile, cursor, transcript) {
       return searchPastWork(connection, this, caller, words, undefined, profile, cursor, transcript)
+    },
+
+    knowsProfile(name) {
+      return profileIsKnown(connection, name)
     },
 
     pastWorkSearchSource(caller, profile, after, recent) {
