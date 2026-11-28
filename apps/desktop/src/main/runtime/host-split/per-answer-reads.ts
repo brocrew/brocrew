@@ -469,6 +469,8 @@ export class PerAnswerReads {
           'Could not record the conversation title.',
         )
         this.host.theWorldMoved('work')
+        // Every list draws this title, so they are told as for a new or an ended conversation.
+        this.host.theWorldMoved('conversations')
       },
     })
   }
