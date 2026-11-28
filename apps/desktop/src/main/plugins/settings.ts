@@ -222,7 +222,9 @@ export function registerPluginSettings(
               typeof card.toolsPending === 'string' &&
               /^[a-z][a-z0-9-]{0,63}$/.test(card.toolsPending))) &&
           (card.toolsCause === undefined ||
-            ((card.toolsUnavailable === true || card.toolsPending || card.state === 'Installed') &&
+            ((card.toolsUnavailable === true ||
+              card.toolsPending ||
+              card.state === 'Unavailable') &&
               typeof card.toolsCause === 'string' &&
               /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/.test(card.toolsCause))) &&
           (card.action === undefined ||
