@@ -20974,6 +20974,7 @@ export class RuntimeHost implements LiveHost {
   private readonly sessionBundles = new SessionBundles(() => this.deps, {
     theWorldMoved: (what) => this.theWorldMoved(what),
     providerHomeFor: (session) => this.providerHomeFor(session),
+    announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
   })
 
   exportSession(said: ExportAsked): Promise<ExportedSession> {
