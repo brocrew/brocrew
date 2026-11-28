@@ -20,7 +20,7 @@ const SLOT = 'session:sess_openable'
 
 /** The window reads the list once more, and still holds the words under the conversation's slot. */
 async function theListIsReadAndTheWordsAreKept(
-  saves: ReturnType<typeof recordDraftSaves>['saves'],
+  onFile: ReturnType<typeof recordDraftSaves>['onFile'],
   lastSave: () => void,
 ): Promise<void> {
   changed({ what: 'conversations' })
@@ -28,14 +28,14 @@ async function theListIsReadAndTheWordsAreKept(
   await nextTick()
   lastSave()
   await nextTick()
-  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).toContain(SLOT)
+  expect(onFile().map((draft) => draft.slot)).toContain(SLOT)
 }
 
 it('a conversation deleted from another window takes its unsent words with it', async () => {
   const row: ResumableSessionInfo = openableRow('/work/notes', 1)
   let listed: ResumableSessionInfo[] = [row]
   window.api.runtime.listResumable = async () => listed
-  const { saves, lastSave } = recordDraftSaves()
+  const { onFile, lastSave } = recordDraftSaves()
   const view = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => view.all(`open-session-${row.sessionId}`).length).toBe(1)
   view.q(`open-session-${row.sessionId}`).click()
@@ -46,7 +46,7 @@ it('a conversation deleted from another window takes its unsent words with it', 
   await nextTick()
 
   // Control: the words are kept under the conversation's slot while it exists.
-  await theListIsReadAndTheWordsAreKept(saves, lastSave)
+  await theListIsReadAndTheWordsAreKept(onFile, lastSave)
 
   // Another window deletes it: its record is gone and the lists no longer name it.
   runtime.look.mockRejectedValue(new Error('There is no conversation with that id.'))
@@ -63,7 +63,7 @@ it('a conversation deleted from another window takes its unsent words with it', 
 
   lastSave()
   await nextTick()
-  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).not.toContain(SLOT)
+  expect(onFile().map((draft) => draft.slot)).not.toContain(SLOT)
 })
 
 it('a conversation archived from another window while not on screen keeps its unsent words', async () => {
@@ -77,7 +77,7 @@ it('a conversation archived from another window while not on screen keeps its un
   }
   let listed: ResumableSessionInfo[] = [kept, other]
   window.api.runtime.listResumable = async () => listed
-  const { saves, lastSave } = recordDraftSaves()
+  const { onFile, lastSave } = recordDraftSaves()
   const view = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => view.all(`open-session-${kept.sessionId}`).length).toBe(1)
   view.q(`open-session-${kept.sessionId}`).click()
@@ -99,7 +99,7 @@ it('a conversation archived from another window while not on screen keeps its un
       timeout: 5_000,
     })
     .toBe('')
-  await theListIsReadAndTheWordsAreKept(saves, lastSave)
+  await theListIsReadAndTheWordsAreKept(onFile, lastSave)
 
   // Another window archives the first one: its record stays, and the lists no longer name it.
   listed = [other]
@@ -108,5 +108,5 @@ it('a conversation archived from another window while not on screen keeps its un
 
   lastSave()
   await nextTick()
-  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).toContain(SLOT)
+  expect(onFile().map((draft) => draft.slot)).toContain(SLOT)
 })
