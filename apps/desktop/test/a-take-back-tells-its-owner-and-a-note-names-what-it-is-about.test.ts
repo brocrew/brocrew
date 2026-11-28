@@ -894,14 +894,14 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       }
     }
     // ⚑ …and one taken back while its give still waited behind the holder's turn: the row that
-    // ended it names nobody, so neither does the sentence.
+    // ended it names the giver, as any take-back does, so the sentence does too.
     const waited = await aGive(pmTools, 'worker', 'the piece that never reached it', label)
     expect(waited.agent).toBe(worker)
     const tookItBack = await callOn(pmTools, 'withdraw_task', { piece: waited.label })
     expect(tookItBack.outcome, JSON.stringify(tookItBack)).toBe('ok')
     const row = world.store.piecesOwnedBy(worker).find((one) => one.label === waited.label)
     expect(row?.state).toBe('withdrawn')
-    expect(row?.endedBy).toBeNull()
+    expect(row?.endedBy).toBe(pm)
     const at = row?.endedAt
     if (typeof at !== 'number') throw new Error(`${waited.label} has no moment it ended`)
     const refused = await callWithWords(workerTools, 'withdraw_task', { piece: waited.label })
@@ -909,11 +909,11 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       rail: 'that-piece-was-already-taken-back',
       detail: { piece: waited.label, label: waited.label, state: 'withdrawn', at },
     })
-    expect(refused.structured.detail).not.toHaveProperty('called')
+    expect(refused.structured.detail).toHaveProperty('called', thePm)
     expect(refused.text).toContain(
       `task ${waited.label} · the piece that never reached it has ended (withdrawn)`,
     )
-    expect(refused.text).toContain(`${waited.label} was taken back at `)
+    expect(refused.text).toContain(`${waited.label} was taken back by ${thePm} at `)
   })
 
   it('keeps the root open and lets another conversation withdraw a person-given child', async () => {
