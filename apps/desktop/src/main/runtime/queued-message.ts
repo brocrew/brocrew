@@ -45,13 +45,9 @@ export interface QueuedMessage {
   /**
    * 🔴 **Which kind of thing is waiting** (394) — one of `MAILBOX_KINDS`.
    *
-   * ⛔ **It decides — since `624` — whether a person may take it back** (and until D-010 it decided
-   * whether a second one could be held). ⚠️ **This read *"and nothing else: delivery, cancellation and the endings are
-   * identical for both"*, and the cancellation half went false**: `HO-095` §6.2 ruled that a
-   * person may not cancel the app's delivery of a fact, and {@link
-   * RuntimeHost.cancelQueuedMessage} refuses a `'notice'` by this word. ⚑ **Delivery is still
-   * identical for all three** — a kind that changed how a message is CARRIED would be three
-   * delivery paths with one name, which is what {@link RuntimeHost.deliverReply} refused to build.
+   * ⚑ **Delivery is identical for all three** — a kind that changed how a message is CARRIED would be
+   * three delivery paths with one name, which is what {@link RuntimeHost.deliverReply} refused to
+   * build; a person may cancel any of them.
    * 🔴 **690 · but not the endings any more**: only this app's own notices can end `retracted` — a
    * `'notice'` once a later fact made it false (R32), and a `'question'`, its notice of a question,
    * once that question has stopped waiting ({@link asks}).

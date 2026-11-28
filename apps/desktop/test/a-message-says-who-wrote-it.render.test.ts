@@ -135,19 +135,13 @@ describe('624 §1 · the carrier says who wrote it', () => {
 })
 
 // ────────────────────────────────────────────────────────────────────────────────────────────
-// §2 · no Cancel it on a delivery of a fact
+// §2 · a person may cancel the app's held notice, and take no words back from it
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('624 §2 · the app’s delivery offers nothing to press', () => {
-  it('🔴 the carrier has no Cancel it, and the person’s own held message still has one', async () => {
+describe('624 §2 · the app’s held delivery can be cancelled', () => {
+  it('the carrier and the person’s own held message each have a Cancel it', async () => {
     const markup = await pane([theHeldCarrier(), theirsHeld()])
-    // ⛔ **ONE control on TWO rows**, which is the A/B: a build that hid both would fail the
-    // second half, and a build that hid neither would fail the first.
-    expect(textsOf(markup, 'cancel-queued')).toEqual(['Cancel it'])
-    // ⚑ **And it belongs to the person's row.** The app's row is drawn FIRST, so the single
-    // control appearing after the second row's words is what places it.
-    const shown = visible(markup)
-    expect(shown.indexOf('cancel-queued')).toBeGreaterThan(shown.indexOf('and here is something'))
+    expect(textsOf(markup, 'cancel-queued')).toEqual(['Cancel it', 'Cancel it'])
   })
 
   it('⛔ and an ABANDONED carrier offers nothing back to the composer either', async () => {

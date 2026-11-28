@@ -134,7 +134,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         AND type IN ('work_stall_told', 'message_unqueued') AND ordinal > @after
         AND CASE WHEN type = 'work_stall_told' THEN 1
                  WHEN json_valid(payload) AND json_type(payload) = 'object'
-                   THEN json_extract(payload, '$.reason') IS 'abandoned'
+                   THEN json_extract(payload, '$.reason') IN ('abandoned', 'cancelled')
                  ELSE 1 END
       LIMIT 1`,
   )
@@ -709,7 +709,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const abandoned = new Set<string>()
     for (const entry of entries) {
       const event = entry.event
-      if (event.type !== 'message_unqueued' || event.reason !== 'abandoned') continue
+      if (event.type !== 'message_unqueued') continue
+      if (event.reason !== 'abandoned' && event.reason !== 'cancelled') continue
       if (event.messageId === undefined) continue
       abandoned.add(event.messageId)
     }

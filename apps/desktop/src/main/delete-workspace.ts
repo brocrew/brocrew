@@ -26,7 +26,7 @@ import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } fr
  * Electron's `shell.trashItem` in the app).
  *
  * ⛔ **What is never deleted**, each refused in words (`deleteVerdict`):
- *  - the Default workspace, and the one this window runs on;
+ *  - the one this window runs on (the Default workspace goes like any other);
  *  - one that is open — its gate answers, or Chromium's lock names a live process;
  *  - a folder that is not in the list;
  *  - a folder that is not BroBot's: it must hold BroBot's own files, and nothing at its top but
@@ -35,7 +35,7 @@ import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } fr
  *    `~/.codex`, a `CLAUDE_CONFIG_DIR` or `CODEX_HOME`), or the directory this app runs from — the
  *    reset's own anchor (`scripts/lib/safe-remove.mjs`' `trustedAnchor`, W4.124), which compares
  *    what folders ARE (device and file id, both of macOS's spellings), never how they are spelled;
- *  - a folder that holds another workspace, or is inside one — the default, this one, a listed one
+ *  - a folder that holds another workspace, or is inside one — this one, a listed one, or the Default's own folder
  *    (W4.155: where each listed folder IS, every link followed, never only how the list spells it),
  *    or any folder above or below it with a sign of one — or another disk mounted inside it.
  *
@@ -459,16 +459,10 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
   if (sameFolder(asked, context.thisOne)) {
     return refused('This is the workspace this window runs on.')
   }
-  if (sameFolder(asked, context.defaultFolder)) {
-    return refused('The Default workspace cannot be deleted.')
-  }
   const listedAs = await listedSpelling(asked, context.listed)
   if (listedAs === null) return refused(`This folder is not in the list of workspaces: ${asked}`)
   if (sameFolder(listedAs, context.thisOne)) {
     return refused('This is the workspace this window runs on.')
-  }
-  if (sameFolder(listedAs, context.defaultFolder)) {
-    return refused('The Default workspace cannot be deleted.')
   }
   const outside = context.outOfReach(listedAs)
   if (outside !== null) return refused(outside)
@@ -486,14 +480,16 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
   if (anchor.kind === 'refused') return refused(inPlainWords(anchor.why, listedAs))
   const { real } = anchor
 
-  // ⛔ Never with the default workspace or this one, by what the folders are.
-  for (const [folder, what] of [
-    [context.defaultFolder, 'the Default workspace'],
-    [context.thisOne, 'the workspace this window runs on'],
+  // ⛔ Never with the workspace this window runs on, nor one that holds or sits inside the Default
+  // workspace — by what the folders are. The Default workspace itself may go, like any other.
+  for (const [folder, what, ownIsFine] of [
+    [context.defaultFolder, 'the Default workspace', true],
+    [context.thisOne, 'the workspace this window runs on', false],
   ] as const) {
     const theirs = await whereItIs(folder)
     if (theirs === null) continue
     if (theirs === undefined) return refused(`BroCrew cannot reach ${what} (${folder}) to compare.`)
+    if (ownIsFine && whereItStands(real, theirs) === 'is') continue
     const refusal = againstAWorkspace(real, theirs, what)
     if (refusal !== null) return refused(refusal)
   }

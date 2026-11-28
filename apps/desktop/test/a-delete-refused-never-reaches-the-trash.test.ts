@@ -227,7 +227,7 @@ function aLock(folder: string, said: string): void {
 }
 
 describe('§1 · the two never deleted, by what they are — however they are reached', () => {
-  it('⛔ a link nobody listed to this window’s workspace, or to the Default: refused, the Trash never reached; a link to another workspace goes', async () => {
+  it('⛔ a link nobody listed to this window’s workspace: refused, the Trash never reached; a link to the Default or to another workspace goes', async () => {
     const root = aRoot()
     const context = aContext(root, [])
     // ⚑ A hidden launch lists neither: they are named by what they are, before the list is read.
@@ -237,7 +237,8 @@ describe('§1 · the two never deleted, by what they are — however they are re
     symlinkSync(context.thisOne, toThis)
     symlinkSync(context.defaultFolder, toDefault)
     await refusedBoth(toThis, unlisted, root, 'This is the workspace this window runs on.')
-    await refusedBoth(toDefault, unlisted, root, 'The Default workspace cannot be deleted.')
+    // ⚑ The Default is not one of the two any more: a link to it, listed, goes to the Trash.
+    await goesToTheTrash(toDefault, aContext(root, [toDefault]), root, context.defaultFolder)
     // ⚑ The pair: a link to a workspace that is neither — the folder goes, never the link.
     const other = aWorkspace(root, 'other')
     const toOther = join(root, 'to-other')
@@ -246,7 +247,7 @@ describe('§1 · the two never deleted, by what they are — however they are re
   })
 
   it.skipIf(!hasDataVolume)(
-    '⛔ this window’s workspace and the Default by macOS’s Data-volume spelling, unlisted: refused; another workspace so spelled goes, as the list spells it',
+    '⛔ this window’s workspace by macOS’s Data-volume spelling, unlisted: refused; another workspace so spelled goes, as the list spells it',
     async () => {
       const root = aRoot()
       const context = aContext(root, [])
@@ -256,12 +257,6 @@ describe('§1 · the two never deleted, by what they are — however they are re
         unlisted,
         root,
         'This is the workspace this window runs on.',
-      )
-      await refusedBoth(
-        `${DATA_VOLUME}${context.defaultFolder}`,
-        unlisted,
-        root,
-        'The Default workspace cannot be deleted.',
       )
       const other = aWorkspace(root, 'other')
       await goesToTheTrash(`${DATA_VOLUME}${other}`, aContext(root, [other]), root, other)

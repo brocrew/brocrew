@@ -1,12 +1,11 @@
 import type { PersonTakeBackRail, WorkTakenBackByAPerson } from '../../../shared/piece-called'
 import { readableError } from './session-record'
 
-/** The press on a service's current piece. */
+/** The press on a piece of work. */
 export const TAKE_BACK = 'Take back'
 
 /** What each refusal of a person's take-back says. */
 const NOT_TAKEN_BACK: Record<PersonTakeBackRail, string> = {
-  'not-a-piece-a-service-is-on': 'Not taken back: the service is no longer on this piece.',
   'not-a-stopped-piece': 'Not taken back: it is no longer stopped.',
   'that-conversation-has-not-started':
     'Not taken back: the service is still starting. Try again in a moment.',

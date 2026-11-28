@@ -185,7 +185,7 @@ describe('the Take back press on a service’s current piece', () => {
 
   it('says each refusal in its own words, in place, drawn whole', async () => {
     const refusals = [
-      ['not-a-piece-a-service-is-on', 'Not taken back: the service is no longer on this piece.'],
+      ['not-a-stopped-piece', 'Not taken back: it is no longer stopped.'],
       [
         'that-conversation-has-not-started',
         'Not taken back: the service is still starting. Try again in a moment.',

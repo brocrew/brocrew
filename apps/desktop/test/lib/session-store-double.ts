@@ -838,7 +838,7 @@ function fakeBridge() {
     }),
     takeBackWork: async () => ({
       ok: false as const,
-      rail: 'not-a-piece-a-service-is-on' as const,
+      rail: 'not-a-stopped-piece' as const,
     }),
     closeWork: async () => ({ ok: false as const, rail: 'not-a-stopped-piece' as const }),
     adoptSessions: async () => ({

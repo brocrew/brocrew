@@ -451,36 +451,27 @@ describe('a label names the conversation that owns the piece, and no more', () =
     expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the world')
   })
 
-  it('⛔ a piece a conversation gave is named by that conversation: a person’s rename of it, by label or by id, changes nothing and announces nothing', async () => {
+  it('a person can rename a piece a conversation gave, by label or by id, and it announces', async () => {
     const { brobot, ada, adaPiece } = await aFamily()
     expect(world.store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
-    const adaRows = ledger(ada).length
     const announcedBefore = worksAnnounced()
 
-    for (const spelled of ['W1.1', adaPiece]) {
-      const refused = world.host.retitleForAPerson(spelled, 'A title from a person')
-      expect(refused, spelled).toEqual({
-        ok: false,
-        rail: 'a-conversation-names-that-piece',
-        reason: RETITLE_SAID['a-conversation-names-that-piece'],
-      })
-    }
-    expect(RETITLE_SAID['a-conversation-names-that-piece']).toBe(
-      'Nothing was renamed: a conversation gave that piece, and that conversation names it.',
-    )
-    expect(retitlesIn(ada)).toHaveLength(0)
-    expect(ledger(ada)).toHaveLength(adaRows)
-    expect(world.store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
-    expect(world.host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
-    expect(worksAnnounced()).toBe(announcedBefore)
-
-    // ⚑ The paired positive, in the same test: the root piece, which nobody gave, is renamed by the
-    // same person through the same door, and that one announces.
-    const renamed = world.host.retitleForAPerson('W1', 'Build the site')
-    expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the site' })
-    expect(retitlesIn(brobot)).toHaveLength(1)
+    const byLabel = world.host.retitleForAPerson('W1.1', 'A title from a person')
+    expect(byLabel).toMatchObject({ ok: true, label: 'W1.1', title: 'A title from a person' })
+    expect(retitlesIn(ada)).toHaveLength(1)
+    expect(world.store.workThatNames(ada)).toEqual({
+      label: 'W1.1',
+      title: 'A title from a person',
+    })
     expect(worksAnnounced()).toBe(announcedBefore + 1)
-    expect(world.host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
+
+    const byId = world.host.retitleForAPerson(adaPiece, 'Another from a person')
+    expect(byId).toMatchObject({ ok: true, label: 'W1.1', title: 'Another from a person' })
+    expect(world.store.workThatNames(ada)).toEqual({
+      label: 'W1.1',
+      title: 'Another from a person',
+    })
+    expect(retitlesIn(brobot)).toHaveLength(0)
   })
 
   describe('a conversation holding several pieces', () => {
@@ -657,7 +648,6 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     expect(world.host.retitleForAPerson('W1', '   ').ok).toBe(false)
     expect(world.host.retitleForAPerson('W99', 'Build the pages').ok).toBe(false)
-    expect(world.host.retitleForAPerson('W1.1', 'Build the pages').ok).toBe(false)
     expect(worksAnnounced()).toBe(before)
 
     // The rename that lands: told once, and the world at that moment already has the row.

@@ -552,22 +552,18 @@ describe('624 · a message says who wrote it', () => {
       const noticeId = notice?.type === 'message_queued' ? (notice.messageId ?? '') : ''
       expect(noticeId).not.toBe('')
 
-      // ⛔ **Refused, and the sentence says WHY rather than naming a rule.**
-      await expect(host.cancelQueuedMessage(worker, noticeId, workerSurface)).rejects.toThrow(
-        /report something that happened/,
-      )
-      // ⚑ **Still there**: a refusal that removed the message would be the defect with a message
-      // attached (`assert-in-the-gap-not-after-the-repair`).
+      // ⚑ The person may cancel a held app notice like any held message.
+      await host.cancelQueuedMessage(worker, noticeId, workerSurface)
       expect(
         ledger(worker).some(
-          (event) => event.type === 'message_unqueued' && event.messageId === noticeId,
+          (event) =>
+            event.type === 'message_unqueued' &&
+            event.messageId === noticeId &&
+            event.reason === 'cancelled',
         ),
-        'the refused cancel took the notice anyway',
-      ).toBe(false)
+        'the cancel did not take the notice',
+      ).toBe(true)
 
-      // ⚑ **THE CONTROL, one fact over** — the same door, the same conversation, the same
-      // mailbox, and a message the person really wrote. ⛔ Without it the refusal above is
-      // satisfied by a build whose cancel never works.
       if (mine.outcome !== 'queued') throw new Error('the control was not held')
       await host.cancelQueuedMessage(worker, mine.messageId, workerSurface)
       expect(

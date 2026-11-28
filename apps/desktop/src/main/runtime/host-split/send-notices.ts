@@ -210,11 +210,6 @@ export class SendNotices {
    *
    * ⚠️ **The answers are asked in this order, and the order is what keeps each of them true:**
    *
-   * ⚑ **624 · this said *three* and there are four** — the count is gone rather than corrected
-   * (`a-number-can-survive-the-death-of-its-derivation`), and the fourth is placed LAST for the
-   * same reason the first is placed first: it reads a property of the held message, so it can
-   * only be asked once this method knows which message it has.
-   *
    *  1. **not one of the held ones** — asked FIRST, while the mailbox still says what this session
    *     is holding. Asked after the flush check it would have answered *"too late: that message is
    *     already being sent"* about a message that was never held at all, which is `340`'s finding (a
@@ -226,9 +221,6 @@ export class SendNotices {
    *     holding BOTH `cancelled` and `sent` for one message, and a turn row opened for a message the
    *     user had just taken back, with the provider already answering it.
    *  3. **nothing to cancel** — reached only when this session holds nothing, which is unchanged.
-   *  4. **this app put it there** (624, `HO-095` §6.2) — a `'notice'` is the app's delivery of a
-   *     fact and a person may not take one back. ⛔ Asked LAST because it is the only one of the
-   *     four that is about the MESSAGE rather than about whether there is one.
    *
    * ⚠️ **One window is still answered *"too late"* for any id**: between `runFlush` taking what it
    * sent out and its `finally` clearing `flushing`, a cancel for that id has nothing left to compare
@@ -269,42 +261,6 @@ export class SendNotices {
       throw new Error('too late to cancel: that message is already being sent')
     }
     if (!queued) throw new Error('there is no queued message to cancel')
-    // 🔴 **624 · a person may not cancel the app's delivery of a FACT** (`HO-095` §6.2).
-    //
-    // ## ⛔ What the press would have done, measured on the run rather than imagined
-    //
-    // An app notice reports a durable fact, such as an approved project already created. Refusing cancellation keeps the only queued explanation of that fact available to the model.
-    //
-    // ## 🔴 The rail is HERE and not in the template, and `HO-095` §6.2 asked for exactly that
-    //
-    // ⛔ **A hidden button is not a removed capability**
-    // (`a-conditional-override-is-not-a-bound`). ⚠️ `QueuedMessage.vue` has hidden these controls
-    // on a report and on a relay since `406`/`413` and the host never refused one: until `688` the
-    // renderer's Cancel named the HEAD of the mailbox whatever kind it was, so a person with a
-    // notice at the head could take it back from a row that was not even drawn for it. ⚑ Since
-    // `688` a press names its own row (700 swept this sentence) — and the rail still stands here,
-    // because any caller of the wire can name a notice's id.
-    //
-    // ## ⚠️ `'notice'` is the population and it is WIDER than {@link TurnFacts.appNotice}
-    //
-    // ⛔ **All three producers are the app delivering something it observed** — a decision
-    // (`615`), an answer (`591`), and work nothing is driving (`400`) — and the third one's
-    // cancel was already known to be harmful: `SessionStore.workReportedTo` withdraws `404`'s
-    // receipt on `abandoned` and never on `cancelled`, so a cancelled stall notice leaves the
-    // next launch inheriting a claim that this conversation was told something it never heard.
-    // ⚑ **The subject vocabulary answers a different question** — which ENTRY draws the row —
-    // and two of the three notices have no subject at all, so keying this on it would have left
-    // the stall notice cancellable.
-    //
-    // ⛔ **A take-back and a close do not meet this and do not need to**: they find a held message
-    // by {@link QueuedMessage.piece}, which only a brief or a new brief carries, so a notice is
-    // unreachable from those doors by construction rather than by a second copy of this rule.
-    if (queued.kind === 'notice') {
-      throw new Error(
-        'that is not a message to cancel: this app put it there to report something that ' +
-          'happened, and taking it back would leave this conversation never told',
-      )
-    }
     // ⚑ **429 · the body moved to {@link takeQueuedBack}, and the three answers above did not.**
     // A second caller needed the same writer and none of its rails, which is the split this file
     // already makes between a gate and the thing it gates.

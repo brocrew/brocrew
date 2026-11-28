@@ -6863,8 +6863,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * A person takes back, from the window ({@link takeBackPiece}), the piece a service is on, or a
-   * piece whose holder has stopped with it: the piece and whether its turn was asked to stop, or the
+   * A person takes back, from the window ({@link takeBackPiece}), a piece of work: the piece and whether its turn was asked to stop, or the
    * rail that refused it.
    */
   async takeBackForAPerson(spelled: string, by: Caller): Promise<WorkTakenBackByAPerson> {
@@ -6887,14 +6886,7 @@ export class RuntimeHost implements LiveHost {
     ) {
       return { ok: false, rail }
     }
-    // ⚑ A piece a conversation gave a holder that is no service was asked for as stopped work.
-    const row = this.pieceNamed(spelled)
-    const atANormalHolder =
-      row !== null && row.givenBy !== null && this.theServiceOf(row.owner) === null
-    return {
-      ok: false,
-      rail: atANormalHolder ? 'not-a-stopped-piece' : 'not-a-piece-a-service-is-on',
-    }
+    return { ok: false, rail: 'not-a-stopped-piece' }
   }
 
   async closeForAPerson(spelled: string, by: Caller): Promise<WorkClosedByAPerson> {
@@ -15691,7 +15683,6 @@ export class RuntimeHost implements LiveHost {
     if (trimmed === '') return refused('a-title-is-one-line')
     const row = this.pieceNamed(spelled)
     if (row === null) return refused('no-piece-by-that-name')
-    if (row.givenBy !== null) return refused('a-conversation-names-that-piece')
     this.writeIntoItsLedger(
       row.owner,
       {

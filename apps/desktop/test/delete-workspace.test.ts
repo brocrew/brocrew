@@ -118,29 +118,22 @@ describe('§1 · every refusal, in words', () => {
     )
   })
 
-  it('⛔ the workspace this window runs on, and the Default one — however they are spelled', async () => {
+  it('⛔ the workspace this window runs on — however it is spelled; the Default one may be deleted like any other', async () => {
     const root = aRoot()
     const context = aContext(root, [])
     expect(await refusalOf(context.thisOne, context)).toBe(
       'This is the workspace this window runs on.',
     )
-    expect(await refusalOf(context.defaultFolder, context)).toBe(
-      'The Default workspace cannot be deleted.',
-    )
-    // ⚑ …named first, listed or not: a hidden launch lists neither.
+    // ⚑ …named first, listed or not: a hidden launch lists none.
     const unlisted = { ...context, listed: [] }
     expect(await refusalOf(context.thisOne, unlisted)).toBe(
       'This is the workspace this window runs on.',
     )
-    expect(await refusalOf(context.defaultFolder, unlisted)).toBe(
-      'The Default workspace cannot be deleted.',
-    )
-    // ⚑ A link to the default folder, listed as a workspace of its own, is still the default.
+    // ⚑ The Default workspace is not refused: listed, it may be deleted, and so may a link to it.
+    expect(await refusalOf(context.defaultFolder, context)).toBe('(may be deleted)')
     const link = join(root, 'link-to-default')
     symlinkSync(context.defaultFolder, link)
-    expect(await refusalOf(link, aContext(root, [link]))).toBe(
-      'The Default workspace cannot be deleted.',
-    )
+    expect(await refusalOf(link, aContext(root, [link]))).toBe('(may be deleted)')
   })
 
   it('⛔ an open one: its gate answers', async () => {

@@ -145,14 +145,12 @@ export function anAddressOf(named: WorkThatNamesIt | null, id: string): string {
 
 /**
  * 🔴 **D-016 · commit 7 · R4 — why a person's rename was refused** — the door names a piece a person
- * gave (a root, or work taken on for a person); a conversation names what it gave. ⚑ See
+ * gave or a conversation gave. ⚑ See
  * {@link RETITLE_SAID} for what each says.
  */
 export const RETITLE_RAILS = [
   /** No piece has that label or id. */
   'no-piece-by-that-name',
-  /** A conversation gave it, and that conversation names it (R4). */
-  'a-conversation-names-that-piece',
   /**
    * Blank once trimmed. ⚑ The other bound every title has, {@link PIECE_TITLE_CHARS}, is held where
    * the title enters — the wire and the header's field — so a longer one never reaches the door.
@@ -165,8 +163,6 @@ export type RetitleRail = (typeof RETITLE_RAILS)[number]
 /** ⚑ **R4 · the words for each, a person's** — the header shows them under the field. */
 export const RETITLE_SAID: Readonly<Record<RetitleRail, string>> = {
   'no-piece-by-that-name': 'Nothing was renamed: this app holds no piece by that name.',
-  'a-conversation-names-that-piece':
-    'Nothing was renamed: a conversation gave that piece, and that conversation names it.',
   'a-title-is-one-line': `Nothing was renamed: a title is one line of 1 to ${String(PIECE_TITLE_CHARS)} characters.`,
 }
 
@@ -181,14 +177,13 @@ export type WorkRetitled =
   | { readonly ok: false; readonly rail: RetitleRail; readonly reason: string }
 
 /**
- * Why a person's take-back was refused: it names no piece a service is on, or a piece at another
- * agent whose holder is no longer stopped with it, or that conversation is still starting, or the
+ * Why a person's take-back was refused: the piece has moved on or is not there, or its
+ * conversation is still starting, or the
  * brief carrying the piece is on its way to it; or a conversation holding a question passed up
  * about it is starting, or its questions could not all be read, so the copies could not end with
  * it. The window says each.
  */
 export const PERSON_TAKE_BACK_RAILS = [
-  'not-a-piece-a-service-is-on',
   'not-a-stopped-piece',
   'that-conversation-has-not-started',
   'that-work-is-being-sent',

@@ -133,13 +133,12 @@ function openRow(row: WorkspaceRow): void {
 
 /**
  * 🔴 **F092 · a workspace deleted: its folder to the Trash, its row off the list.** ⚑ Offered on a
- * closed row that is neither the default nor this one; `checkDelete` has the last word, and its
+ * closed row that is not the one this window runs on; `checkDelete` has the last word, and its
  * refusal is shown as it is. ⚑ The confirmation names everything that goes — the folder, its size,
  * the files its conversations made and its exported conversations — and that it can be put back
  * from the Trash. ⛔ "Move to Trash" is never the default: Cancel takes focus, and Esc cancels.
  */
-const mayDelete = (row: WorkspaceRow): boolean =>
-  row.state === 'closed' && !row.isDefault && !row.isThisOne
+const mayDelete = (row: WorkspaceRow): boolean => row.state === 'closed' && !row.isThisOne
 
 type ToTrash = Extract<WorkspaceDeleteVerdict, { ok: true }>
 const deleting = ref<{ row: WorkspaceRow; verdict: ToTrash } | null>(null)

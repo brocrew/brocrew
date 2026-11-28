@@ -200,13 +200,6 @@ const theirs = computed(
   () =>
     props.item.report !== undefined ||
     props.item.relayed === true ||
-    // 🔴 **624 · and a row the APP wrote** (`HO-095` §6.2). ⛔ *Cancel it* on a delivered fact
-    // would leave the proposer never learning it was approved, which is the exact defect `615`
-    // built this carrier to close; *Put it back in the composer* would load this app's own
-    // sentence into the person's draft, to be sent under their name. ⚑ **The capability itself
-    // is refused at the host** — `RuntimeHost.cancelQueuedMessage` throws on a `'notice'` — so
-    // this is the surface agreeing with a rail rather than a hidden button standing in for one.
-    props.item.appNotice !== undefined ||
     // 🔴 **688 · R22 — and BroBot's plan go-ahead.** ⛔ *Put it back in the composer* would load
     // BroBot's sentence into the person's draft to be sent under their name, and *Cancel it* is
     // the PERSON's control over the PERSON's words. ⚑ The go-ahead has its own control instead
@@ -216,7 +209,7 @@ const theirs = computed(
 
 /**
  * 🔴 **688 · R33 — this row is BroBot's held go-ahead**, and it offers its own take-back.
- * ⚑ Main allows it (`cancelQueuedMessage` refuses only a `notice`); the words are the go-ahead's.
+ * ⚑ The words are the go-ahead's.
  */
 const goAhead = computed(() => props.item.goAhead === true)
 
@@ -506,7 +499,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
              conversation may be over. Handing the text back to the composer is the only useful
              thing left, and it is strictly better than making someone retype it. -->
           <button
-            v-else-if="!waiting() && props.canRestore"
+            v-else-if="!waiting() && props.canRestore && item.appNotice === undefined"
             type="button"
             class="link"
             data-cy="restore-queued"

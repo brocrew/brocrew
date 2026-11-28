@@ -193,7 +193,7 @@ describe('a service is reached through the piece it is on', () => {
       for (const piece of [root.label, 'W999']) {
         expect(await host.takeBackForAPerson(piece, world.window)).toEqual({
           ok: false,
-          rail: 'not-a-piece-a-service-is-on',
+          rail: 'not-a-stopped-piece',
         })
       }
       expect(await host.takeBackForAPerson(two.label, world.window)).toEqual({

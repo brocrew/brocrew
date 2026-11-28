@@ -546,12 +546,12 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     expect(await host.takeBackForAPerson('W1.1', window)).toMatchObject({ ok: true, piece })
     expect(pieceOf(ada, piece)?.state).toBe('withdrawn')
     // A conversation's own root is no piece anybody gave it: refused as no piece a person may take
-    // back, with the rail a service's take-back uses.
+    // back.
     const root = store.rootOf(brobot)
     if (root === null) throw new Error('BroBot holds no root')
     expect(await host.takeBackForAPerson(root.label, window)).toEqual({
       ok: false,
-      rail: 'not-a-piece-a-service-is-on',
+      rail: 'not-a-stopped-piece',
     })
   })
 

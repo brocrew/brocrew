@@ -509,10 +509,8 @@ describe('404 · the push that does not survive a launch', () => {
       expect(receiptsTo(pm)).toHaveLength(1)
     })
 
-    it('⛔ a receipt whose HELD notice was abandoned does not stand, and the parent is told again', async () => {
-      // 🔴 **`queueMessage` either sends or holds, and a held message can still be abandoned.** ⛔ A
-      // receipt that stood on one would silence the push for ever about a notice nobody read — which
-      // is `an-unenumerated-state-counts-as-success` with a row behind it.
+    /** A busy parent, a worker's notice held for it, and the receipt standing on that notice. */
+    const aNoticeHeldWithItsReceipt = async () => {
       const { pm, worker, task } = await aPmAndItsWorker()
       await cardOn(worker)
 
@@ -522,6 +520,14 @@ describe('404 · the push that does not survive a launch', () => {
       unplugTheWindow()
       await letTheTurnFinish(worker)
       await waitFor(() => receiptsTo(pm).length === 1, 'the receipt for the held notice')
+      return { pm, task }
+    }
+
+    it('⛔ a receipt whose HELD notice was abandoned does not stand, and the parent is told again', async () => {
+      // 🔴 **`queueMessage` either sends or holds, and a held message can still be abandoned.** ⛔ A
+      // receipt that stood on one would silence the push for ever about a notice nobody read — which
+      // is `an-unenumerated-state-counts-as-success` with a row behind it.
+      const { pm, task } = await aNoticeHeldWithItsReceipt()
 
       // ⛔ **Held, and the receipt NAMES the message that is holding it.**
       const receipt = receiptsTo(pm)[0]
@@ -549,6 +555,25 @@ describe('404 · the push that does not survive a launch', () => {
       await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the notice, said again')
       expect(receiptsTo(pm)).toHaveLength(2)
+    })
+
+    it('a person cancelling the HELD notice withdraws its receipt', async () => {
+      const { pm, task } = await aNoticeHeldWithItsReceipt()
+      const messageId = receiptsTo(pm)[0]?.messageId
+      expect(messageId).toBeTypeOf('string')
+      expect(world.store.workReportedTo(pm).has(task)).toBe(true)
+
+      await world.host.cancelQueuedMessage(pm, messageId as string, world.window)
+
+      expect(
+        events(pm).some(
+          (event) =>
+            event.type === 'message_unqueued' &&
+            event.reason === 'cancelled' &&
+            event.messageId === messageId,
+        ),
+      ).toBe(true)
+      expect(world.store.workReportedTo(pm).has(task)).toBe(false)
     })
 
     it('⛔ the paired positive: a receipt for a notice that WENT names no message and stands', async () => {
