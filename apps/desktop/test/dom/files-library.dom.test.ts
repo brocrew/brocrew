@@ -26,7 +26,8 @@ afterEach(() => {
 })
 function stage(dense = false, over?: LibraryApi) {
   const fixture = filesLibraryReplies(dense)
-  const selected = ref({ id: 'brobot', name: 'CODEX interim' }),
+  const selected = ref('brobot'),
+    titles = ref<Record<string, string>>({ brobot: 'CODEX interim', promo: 'Promotion' }),
     workspace = ref('fictional-workspace')
   let library!: FilesLibraryController
   const readResource = vi.fn(async (resourceId: string): Promise<ResourceReading> => {
@@ -49,6 +50,7 @@ function stage(dense = false, over?: LibraryApi) {
       library = createFilesLibrary({
         read: over ?? fixture.read,
         selected: () => selected.value,
+        conversationName: (id) => titles.value[id]!,
         workspace: () => workspace.value,
       })
       return () =>
@@ -67,6 +69,7 @@ function stage(dense = false, over?: LibraryApi) {
     component,
     fixture,
     selected,
+    titles,
     workspace,
     readResource,
     get library() {
@@ -158,13 +161,34 @@ it('pins held/given conversation work through rail moves and changes only on Use
   await vi.waitFor(() => expect(text(m.q('files-count'))).toBe('11 files · 15 keeps'))
   m.q('files-depth').click()
   await vi.waitFor(() => expect(text(m.q('files-count'))).toBe('10 files · 13 keeps'))
-  s.selected.value = { id: 'promo', name: 'Promotion' }
+  s.selected.value = 'promo'
   await nextTick()
   expect(text(m.q('files-scope-conversation'))).toBe('Work in CODEX interim')
   expect(text(m.q('files-count'))).toBe('10 files · 13 keeps')
   m.q('files-use-selected').click()
   await vi.waitFor(() => expect(text(m.q('files-count'))).toBe('1 files · 1 keeps'))
   expect(s.library.state.includeSubtasks).toBe(false)
+})
+
+it('refreshes the pinned conversation label when that conversation is renamed', async () => {
+  const { s, m } = await ready()
+  m.q('files-scope-conversation').click()
+  await vi.waitFor(() => expect(text(m.q('files-count'))).toBe('11 files · 15 keeps'))
+  expect(text(m.q('files-scope-conversation'))).toBe('Work in CODEX interim')
+
+  s.titles.value.brobot = 'Renamed conversation'
+  s.library.markStale()
+  await nextTick()
+  m.q('files-refresh').click()
+  await vi.waitFor(() => expect(m.all('files-stale')).toHaveLength(0))
+  expect(text(m.q('files-count'))).toBe('11 files · 15 keeps')
+  expect(text(m.q('files-scope-conversation'))).toBe('Work in Renamed conversation')
+
+  s.selected.value = 'promo'
+  s.titles.value.brobot = 'Pinned conversation renamed again'
+  await nextTick()
+  expect(text(m.q('files-scope-conversation'))).toBe('Work in Pinned conversation renamed again')
+  expect(text(m.q('files-count'))).toBe('11 files · 15 keeps')
 })
 
 it('stages task picker choices and depth, supports empty roots and cancels without changing scope', async () => {
@@ -215,7 +239,7 @@ it('filters with complete facets/counts and resets query/kind/role/sort/view/dep
     role: 'all',
     kind: 'all',
   })
-  expect(s.selected.value.id).toBe('brobot')
+  expect(s.selected.value).toBe('brobot')
 })
 
 it('opens the precise representative in the shared safe popup, retains it on rail changes, and shows full provenance', async () => {
@@ -233,7 +257,7 @@ it('opens the precise representative in the shared safe popup, retains it on rai
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
   expect(s.readResource).toHaveBeenLastCalledWith(group.file.resourceId)
   expect(m.q('overlay-host').getAttribute('aria-label')).toContain(group.file.title)
-  s.selected.value = { id: 'promo', name: 'Promotion' }
+  s.selected.value = 'promo'
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
   m.q('files-provenance').querySelector('summary')!.click()
@@ -286,7 +310,7 @@ it('keeps required metadata readable at 390px with long names and supports keybo
 
 it('keeps long pinned conversation and task names recoverable from their clamped scope buttons', async () => {
   const { s, m } = await ready(false, 390, 844)
-  s.selected.value = { id: 'brobot', name: 'A long fictional conversation name '.repeat(12) }
+  s.titles.value.brobot = 'A long fictional conversation name '.repeat(12)
   await nextTick()
   m.q('files-scope-conversation').click()
   await drawnReady()

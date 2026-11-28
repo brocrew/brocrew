@@ -40,7 +40,8 @@ scene('workspace-files', async (stage) => {
       const library = createFilesLibrary({
         read: fixture.read,
         workspace: () => 'fictional',
-        selected: () => ({ id: 'brobot', name: 'CODEX interim' }),
+        selected: () => 'brobot',
+        conversationName: () => 'CODEX interim',
       })
       provideFilesLibrary(library)
       provideMainTab(ref('files'))

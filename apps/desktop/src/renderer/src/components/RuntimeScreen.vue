@@ -661,8 +661,8 @@ const infoError = ref<string | null>(null)
 const filesLibrary = createFilesLibrary({
   read: (request) => runtime().filesLibrary(request),
   workspace: () => info.value?.workspace.path ?? null,
-  selected: () =>
-    activeId.value === null ? null : { id: activeId.value, name: conversationName(activeId.value) },
+  selected: () => activeId.value,
+  conversationName,
 })
 provideFilesLibrary(filesLibrary)
 const teamProfileGraph = createTeamProfileGraph({

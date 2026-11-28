@@ -181,7 +181,8 @@ describe('the viewer says what a file is', () => {
         const library = createFilesLibrary({
           read: keptFileLibraryReplies(() => [ROW]),
           workspace: () => 'fictional',
-          selected: () => ({ id: META.sessionId, name: 'Fictional conversation' }),
+          selected: () => META.sessionId,
+          conversationName: () => 'Fictional conversation',
         })
         provideFilesLibrary(library)
         return () =>

@@ -80,7 +80,8 @@ async function graph(files: readonly KeptFile[] | null, over: Record<string, unk
       library = createFilesLibrary({
         read: keptFileLibraryReplies(() => files ?? []),
         workspace: () => 'fictional',
-        selected: () => ({ id: shown.value.sessionId, name: 'Selected conversation' }),
+        selected: () => shown.value.sessionId,
+        conversationName: () => 'Selected conversation',
       })
       provideFilesLibrary(library)
       return () =>

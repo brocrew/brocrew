@@ -34,13 +34,19 @@ const defaults = (): FilesLibraryQuery => ({
 export function createFilesLibrary(options: {
   read: LibraryApi
   workspace: () => string | null
-  selected: () => { id: string; name: string } | null
+  selected: () => string | null
+  conversationName: (id: string) => string
 }) {
   const state = reactive({
     ...defaults(),
     view: 'icons' as 'icons' | 'list',
     includeSubtasks: true,
-    scopeName: 'All workspace',
+    taskScopeName: '',
+    get scopeName(): string {
+      if (this.scope.type === 'conversationWork')
+        return `Work in ${options.conversationName(this.scope.id)}`
+      return this.scope.type === 'task' ? this.taskScopeName : 'All workspace'
+    },
     scrollTop: 0,
     scrollVersion: 0,
   })
@@ -211,21 +217,19 @@ export function createFilesLibrary(options: {
   }
   function all(): void {
     state.scope = { type: 'workspace' }
-    state.scopeName = 'All workspace'
   }
   function pinSelected(): void {
     if (selected.value === null) return
     state.scope = {
       type: 'conversationWork',
-      id: selected.value.id,
+      id: selected.value,
       includeSubtasks: state.includeSubtasks,
     }
-    state.scopeName = `Work in ${selected.value.name}`
   }
   function task(task: Pick<LibraryTask, 'id' | 'label' | 'title'>, exact = false): void {
     if (exact) state.includeSubtasks = false
     state.scope = { type: 'task', id: task.id, includeSubtasks: state.includeSubtasks }
-    state.scopeName = `${task.label}${task.title === null ? '' : ` · ${task.title}`}`
+    state.taskScopeName = `${task.label}${task.title === null ? '' : ` · ${task.title}`}`
   }
   function graphTask(id: string, label = 'Selected task', title: string | null = null): void {
     state.query = ''
@@ -244,7 +248,7 @@ export function createFilesLibrary(options: {
     Object.assign(state, defaults(), {
       view: 'icons',
       includeSubtasks: true,
-      scopeName: 'All workspace',
+      taskScopeName: '',
     })
     state.scrollTop = 0
     state.scrollVersion++

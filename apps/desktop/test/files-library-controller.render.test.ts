@@ -45,10 +45,15 @@ const scopes: ReturnType<typeof effectScope>[] = []
 function controller(read: LibraryApi) {
   const scope = effectScope()
   scopes.push(scope)
-  const selected = ref({ id: 'a', name: 'First conversation' }),
+  const selected = ref('a'),
     workspace = ref<string | null>('workspace')
   const library = scope.run(() =>
-    createFilesLibrary({ read, selected: () => selected.value, workspace: () => workspace.value }),
+    createFilesLibrary({
+      read,
+      selected: () => selected.value,
+      conversationName: (id) => (id === 'a' ? 'First conversation' : 'Second conversation'),
+      workspace: () => workspace.value,
+    }),
   )!
   return { library, selected, workspace }
 }
@@ -78,7 +83,7 @@ it('defaults to the whole workspace and preserves filters/view/sort/depth and a 
   library.state.role = 'input'
   library.state.sort = 'name'
   library.state.view = 'list'
-  selected.value = { id: 'b', name: 'Second conversation' }
+  selected.value = 'b'
   await nextTick()
   expect(library.state.scope).toMatchObject({ type: 'conversationWork', id: 'a' })
   expect(library.state.scopeName).toBe('Work in First conversation')
@@ -104,7 +109,7 @@ it('defaults to the whole workspace and preserves filters/view/sort/depth and a 
     view: 'icons',
     includeSubtasks: true,
   })
-  expect(selected.value.id).toBe('b')
+  expect(selected.value).toBe('b')
 })
 
 it('sends cloneable plain request values over the preload wire in every scope', async () => {
@@ -213,7 +218,7 @@ it('retains popup identity over rail changes and enters exact task from a proven
   const { library, selected } = controller(read)
   await library.refresh()
   library.open(keep)
-  selected.value = { id: 'b', name: 'Second' }
+  selected.value = 'b'
   await nextTick()
   expect(library.opened.value?.file.resourceId).toBe('one')
   library.navigatePreviewTask(keep)

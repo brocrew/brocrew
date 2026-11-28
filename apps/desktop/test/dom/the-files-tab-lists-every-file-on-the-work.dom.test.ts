@@ -27,7 +27,7 @@ async function pane(read?: LibraryApi, narrow = false) {
   const width = narrow ? 390 : 1180
   await page.viewport(width, 880)
   const fixture = filesLibraryReplies()
-  const selected = shallowRef({ id: 'brobot', name: 'CODEX interim' })
+  const selected = shallowRef('brobot')
   const shown = shallowRef(record([], 'brobot'))
   let library!: FilesLibraryController
   const component = defineComponent({
@@ -36,6 +36,7 @@ async function pane(read?: LibraryApi, narrow = false) {
         read: read ?? fixture.read,
         workspace: () => 'fictional',
         selected: () => selected.value,
+        conversationName: (id) => (id === 'brobot' ? 'CODEX interim' : 'Promotion'),
       })
       provideFilesLibrary(library)
       return () =>
@@ -141,7 +142,7 @@ it('preserves library filters, loaded files, view and a pinned conversation acro
   await vi.waitFor(() => expect(library.page.value?.totalFiles).toBe(3))
   const ids = m.all('library-file').map((one) => one.dataset.document)
   shown.value = record([], 'promo')
-  selected.value = { id: 'promo', name: 'Promotion' }
+  selected.value = 'promo'
   await nextTick()
   expect(m.q('main-tab-files').getAttribute('aria-selected')).toBe('true')
   expect(m.q('files-scope-conversation').textContent).toContain('CODEX interim')
@@ -173,7 +174,7 @@ it('opens a library representative directly without recovering it from old tree/
   expect(m.q('canonical-document-id').textContent).toBe(id)
   expect(m.q('canonical-document-title').textContent).toBe(library.opened.value!.file.title)
   shown.value = record([], 'promo')
-  selected.value = { id: 'promo', name: 'Promotion' }
+  selected.value = 'promo'
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
 })
