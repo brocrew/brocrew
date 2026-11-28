@@ -263,16 +263,17 @@ function toldOf(one: ConversationAtWork, state?: AgentState): SessionFacetInput 
   // ⛔ `whatAPlateCanDraw` still withholds it when nothing has arrived, so a conversation that has
   // said nothing draws the faceless ring either way.
   const plate = whatAPlateCanDraw(one, one.status)
+  // ⚑ **UI-008 · and the host's one state** — a person needed, a worker or an answer waited on,
+  // background or scheduled work — through the mapping the shelf reads, since the stream cannot say
+  // any of them. Its DOING stays the stream's: `sessionFacets` derives that from the plate alone.
+  const held: Omit<AgentFacets, 'doing'> = state === undefined ? {} : facetsOfState(state)
   return {
     phase: null,
     status: plate.status,
     activity: plate.activity,
     streaming: plate.streaming,
     liveness: null,
-    // ⚑ **UI-008 · and the host's one state, where it says the person is needed** — the stream
-    // cannot say it, so the card's word and plate would read *idle* over a conversation that
-    // needs you.
-    ...(state?.is === 'needs-you' ? { waiting: 'waiting-on-a-person' as const } : {}),
+    ...held,
   }
 }
 

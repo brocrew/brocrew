@@ -21,6 +21,8 @@ import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/hos
 import { callOn } from './helpers/call-tool'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { conversationList } from '../src/renderer/src/lib/conversation-list'
+import { teamRoster, theirConversations } from '../src/renderer/src/lib/team-roster'
 
 /**
  * 🔴 **621 · the conversation that is waiting, with no task to say so** — `EXT-014` §5 and
@@ -249,6 +251,50 @@ describe('621 · the conversation that is waiting', () => {
    * task row end to end.
    */
   describe('§3 · a conversation with NO task of its own', () => {
+    it('shows the same worker wait on the Team profile card and its conversation shelf', async () => {
+      const seeded = await personOpens('worker')
+      await world.host.close(seeded, world.window)
+      const pm = await personOpens(DEFAULT_PROFILE_ID)
+      const tools = theToolsetJustHandedOut()
+      await world.host.send(pm, 'Prepare the fictional checklist', world.window)
+      await thePmClearsItsOwnCards(pm, 1)
+      await waitFor(
+        () =>
+          world.host.whatIsBeingDone().conversations.find((row) => row.conversation === pm)
+            ?.status === 'idle',
+        'the giver to become idle',
+      )
+      expect(waitOf(pm)).toBeNull()
+      const given = await callOn(tools, 'give_work', {
+        to: 'new',
+        conversation_title: 'Count tiles',
+        definition_of_done: 'The tile count is recorded.',
+        profile: 'worker',
+        title: 'Count tiles',
+        brief: 'Count the fictional tiles.',
+      })
+      expect(given.outcome).toBe('ok')
+
+      const listed = conversationList({
+        resumable: world.host.resumableSessions(),
+        unresumable: world.host.unresumableSessions(),
+      })
+      expect(listed.find((row) => row.sessionId === pm)?.state.is).toBe('waiting-on-a-worker')
+      const shelf = theirConversations(listed, DEFAULT_PROFILE_ID, new Set([pm]))
+      expect(shelf?.find((row) => row.conversation === pm)?.standing).toBe('elsewhere')
+      const beingDone = world.host.whatIsBeingDone()
+      const team = teamRoster({
+        source: world.host.agentIdentities(),
+        beingDone,
+        listed,
+        now: beingDone.readAt,
+        filter: 'all',
+        query: '',
+      })
+      const card = team?.members.find((member) => member.identity.slug === DEFAULT_PROFILE_ID)
+      expect(card?.doing).toEqual({ it: 'one-conversation', standing: 'elsewhere' })
+    })
+
     it('🔴 it gave out work, it holds no task row, and it reports `waiting-on-a-worker`', async () => {
       const seeded = await personOpens('worker')
       await world.host.close(seeded, world.window)
