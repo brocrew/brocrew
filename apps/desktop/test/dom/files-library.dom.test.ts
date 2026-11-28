@@ -617,3 +617,36 @@ it('shows approved lower bounds, scrolls a continuation, and replaces them with 
   await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
   expect(text(m.q('files-empty'))).toContain('No files match.')
 })
+
+it('uses the task title shown after refreshing an already selected task', async () => {
+  const fixture = filesLibraryReplies()
+  let renamed = false
+  const read: LibraryApi = async (request) => {
+    const answer = await fixture.read(request)
+    if (!renamed || answer.type !== 'tasks') return answer
+    return {
+      ...answer,
+      tasks: answer.tasks.map((task) =>
+        task.id === 't21' ? { ...task, title: 'Updated report title' } : task,
+      ),
+    }
+  }
+  const { s, m } = await ready(false, 1180, 880, read)
+  const task = () => m.all('files-task-option').find((row) => row.dataset.task === 't21')!
+  m.q('files-scope-task').click()
+  await vi.waitFor(() => expect(task()).toBeDefined())
+  expect(task().textContent).not.toContain('Updated report title')
+  task().click()
+
+  renamed = true
+  s.library.markStale()
+  await nextTick()
+  await page.getByRole('button', { name: 'Refresh tasks' }).click()
+  await vi.waitFor(() => expect(task().textContent).toContain('Updated report title'))
+  expect(task().getAttribute('aria-pressed')).toBe('true')
+  m.q('files-task-use').click()
+  await vi.waitFor(() => expect(m.all('files-task-picker')).toHaveLength(0))
+
+  expect(s.library.query.value.scope).toMatchObject({ type: 'task', id: 't21' })
+  expect(m.q('files-scope-task').textContent).toContain('Updated report title')
+})

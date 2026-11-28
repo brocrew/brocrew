@@ -2,7 +2,7 @@
 import MarkdownWords from './MarkdownWords.vue'
 import { vButtonKeys } from '../lib/button-keys'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
-import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
   libraryUnavailable,
   type LibraryTask,
@@ -32,8 +32,12 @@ const query = ref(''),
   parent = ref<string | null>(null),
   parentTask = shallowRef<LibraryTask | null>(null)
 const depth = ref(props.includeSubtasks),
-  selected = shallowRef<LibraryTask | null>(null)
+  selectedId = ref<string | null>(null)
 const result = shallowRef<Extract<FilesLibraryResult, { type: 'tasks' }> | null>(null)
+// The chosen task is the row as last read, so a refresh carries its current title to the choice.
+const selected = computed(
+  () => result.value?.tasks.find((task) => task.id === selectedId.value) ?? null,
+)
 const failure = ref<string | null>(null),
   busy = ref(false)
 let generation = 0,
@@ -81,7 +85,7 @@ function browse(task: LibraryTask): void {
   parent.value = task.id
   parentTask.value = task
   query.value = ''
-  selected.value = null
+  selectedId.value = null
 }
 function roots(): void {
   parent.value = null
@@ -91,7 +95,7 @@ watch([query, parent], () => {
   generation++
   busy.value = false
   result.value = null
-  selected.value = null
+  selectedId.value = null
   clearTimeout(timer)
   timer = setTimeout(() => void readTasks(), 140)
 })
@@ -171,7 +175,7 @@ onUnmounted(() => {
                 :aria-pressed="selected?.id === task.id"
                 data-cy="files-task-option"
                 :data-task="task.id"
-                @click="selected = task"
+                @click="selectedId = task.id"
               >
                 <MarkdownWords
                   class="task-title"
