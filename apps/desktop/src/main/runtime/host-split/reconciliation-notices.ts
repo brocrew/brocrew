@@ -76,7 +76,7 @@ interface ReconciliationNoticesHost {
     receipts: readonly HolderReconciliationReceipt[],
     target: string,
     episode: RecordedProviderFailure,
-  ): ProviderFailureReconciliationEvent | undefined
+  ): (ProviderFailureReconciliationEvent & { readonly at: number }) | undefined
   providerFailureRecipients(
     holder: string,
     episode: RecordedProviderFailure,
@@ -438,7 +438,7 @@ export class ReconciliationNotices {
     receipts: readonly HolderReconciliationReceipt[],
     target: string,
     episode: RecordedProviderFailure,
-  ): ProviderFailureReconciliationEvent | undefined {
+  ): (ProviderFailureReconciliationEvent & { readonly at: number }) | undefined {
     for (let at = receipts.length - 1; at >= 0; at--) {
       const receipt = receipts[at]
       if (

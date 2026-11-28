@@ -1,5 +1,8 @@
 import { waitFor } from './lib/f093-host'
-import { registerProviderFailureFallbackCases } from './helpers/provider-failure-fallback-cases'
+import {
+  registerOrphanedFailurePlanCase,
+  registerProviderFailureFallbackCases,
+} from './helpers/provider-failure-fallback-cases'
 import { registerTimedWaitDeadlineCase } from './helpers/timed-wait-deadline-case'
 import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-case'
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
@@ -66,6 +69,7 @@ describe('a work wait is reconciled without a window', () => {
   registerTimedWaitDeadlineCase(waitContext)
   registerProviderFailureFallbackCases(waitContext, tick, cycle, (owner) => notices(owner).length)
   registerTimedWaitWithAPersonRequestCase(waitContext)
+  registerOrphanedFailurePlanCase(waitContext, tick, cycle)
   registerReconciliationPersistedReadCases(waitContext, tick)
   registerUndeliveredHolderNoticeCase(waitContext, tick)
   registerCircularWaitCases(waitContext)
