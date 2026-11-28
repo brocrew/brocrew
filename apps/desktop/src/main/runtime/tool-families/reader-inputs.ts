@@ -145,7 +145,7 @@ export function readerFields() {
         .string()
         .optional()
         .describe(
-          'Only turns that began at or before this time: an ISO 8601 date, or a date and time with its zone.',
+          'Only turns that began at or before this time: an ISO 8601 date (all of that day), or a date and time with its zone.',
         ),
       about: z
         .string()

@@ -457,10 +457,11 @@ export function createReadTranscriptTool(
         const timeOf = (field: 'since' | 'until'): number | undefined => {
           const value = args[field]
           if (value === undefined) return undefined
+          const dateOnly = typeof value === 'string' && ISO_DATE.safeParse(value).success
           const at =
-            typeof value === 'string' &&
-            (ISO_DATE.safeParse(value).success || ISO_DATE_TIME.safeParse(value).success)
-              ? Date.parse(value)
+            typeof value === 'string' && (dateOnly || ISO_DATE_TIME.safeParse(value).success)
+              ? // A date alone for `until` is the whole of that day, as the other readers take it.
+                Date.parse(value) + (field === 'until' && dateOnly ? 86_399_999 : 0)
               : Number.NaN
           if (Number.isNaN(at)) problems.push(`${field}, when given, must be an ISO 8601 time`)
           return at

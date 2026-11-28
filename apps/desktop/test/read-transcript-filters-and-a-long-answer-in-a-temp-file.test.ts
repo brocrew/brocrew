@@ -106,6 +106,15 @@ describe('read_transcript filters, and a long answer kept in a temp file', () =>
     expect(answer.text).not.toContain('budget')
   })
 
+  it('until a calendar date keeps the turns of that whole day, as search_work and list_agents do', async () => {
+    // The four turns above began on 2026-11-25, between 08:00 and 11:00 UTC; the give that opened
+    // the conversation is long before, so until alone keeps it too.
+    const answer = await read({ until: '2026-11-25', turns_back: 20 })
+    expect(answer.structured).toMatchObject({ outcome: 'ok', matched: 5 })
+    const day = await read({ since: '2026-11-25', until: '2026-11-25', turns_back: 20 })
+    expect(day.structured).toMatchObject({ outcome: 'ok', matched: 4 })
+  })
+
   it('an empty range matches nothing and says so', async () => {
     const answer = await read({
       since: new Date(AT + 10 * HOUR).toISOString(),
