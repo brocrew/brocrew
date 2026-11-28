@@ -578,7 +578,7 @@ export async function executeRuntimeCommand(
     case 'listStarredConversations':
       return (await host.listStarredConversations()) satisfies Answer<'listStarredConversations'>
     case 'setStarredConversation':
-      return host.setStarredConversation(command) satisfies Answer<'setStarredConversation'>
+      return (await host.setStarredConversation(command)) satisfies Answer<'setStarredConversation'>
     case 'importRecordedSession':
       return (await host.importRecordedSession(
         command.sessionId,

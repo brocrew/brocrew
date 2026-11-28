@@ -1,3 +1,5 @@
+import type { Provider } from '@brobot2/shared'
+import type { ChildDescent } from '../adopt/discover-sessions'
 import type { DiscoveredSession } from '../adopt/discovery-types'
 
 /** What recording one discovered conversation did. */
@@ -24,10 +26,30 @@ export interface DiscoveredRowTerms {
   newId(): string
 }
 
+/** A conversation a person imports out of a provider home, to be recorded under `id`. */
+interface HomeAdoption {
+  readonly id: string
+  readonly provider: Provider
+  /** The provider's own id. */
+  readonly sessionId: string
+  readonly cwd: string
+  readonly profileId: string | null
+  readonly updatedAt: number
+  readonly createdAt: number
+  readonly child?: ChildDescent
+}
+
 /** One discovered conversation, recorded: looked up, named, refreshed or inserted. */
 export interface LibraryAdoption {
   recordDiscovered(
     session: DiscoveredSession,
     terms: DiscoveredRowTerms,
   ): Promise<DiscoveredRowRecorded>
+  /** Give a row the descent the provider now reads for it; `true` when its descent changed. */
+  learnDescent(id: string, child: ChildDescent | undefined): Promise<boolean>
+  /**
+   * Record a conversation imported from a home under its new id, unless a row already holds its
+   * provider id: then nothing is written. The answer is the id of the row that holds it.
+   */
+  adoptFromHome(said: HomeAdoption): Promise<string>
 }
