@@ -121,6 +121,7 @@ it('a held quit whose drafts could not be kept leaves a later update free to qui
     reopen: () => log.push('reopen'),
     stayStopped: () => log.push('stays stopped'),
     remember: () => {},
+    forget: () => {},
     report: () => {},
     // Electron's app.quit() raises before-quit at once.
     quit: () => lifetime.beforeQuit(quitEvent().event),

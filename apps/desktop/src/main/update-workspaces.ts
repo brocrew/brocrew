@@ -34,6 +34,8 @@ interface WorkspaceUpdateDeps {
   /** Whether the person's own quit of this workspace is under way. */
   quitting(): boolean
   remember(version: string, folders: readonly string[]): void
+  /** Take back what {@link remember} wrote, for an update that did not happen. */
+  forget(): void
   report(error: unknown): void
   quit(): void
   install(): void
@@ -57,6 +59,8 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
   let asking = 0
   /** The person asked this workspace to quit while an update held that quit back. */
   let quitHeld = false
+  /** This workspace accepted an install and wrote its reopen set; the install is carried out by the quit that follows the others'. */
+  let accepted = false
 
   const quit = (): void => {
     if (quitChosen) return
@@ -95,6 +99,14 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
     }
     if (request.kind === 'cancel') {
       owner = null
+      if (accepted) {
+        accepted = false
+        try {
+          deps.forget()
+        } catch (error) {
+          deps.report(error)
+        }
+      }
       // The person's own quit, held back for the update: it is carried out as theirs, so a quit
       // they then abandon leaves nothing behind that would stop a later update from quitting.
       if (quitHeld) {
@@ -120,7 +132,15 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
     if (request.kind === 'prepare') return
     if (request.kind === 'install') {
       if (!deps.ready()) throw new Error('The chosen workspace no longer has the update ready')
+      // Accepted and written, not acted on: the others are told to quit only once this answer has
+      // come back, so a refusal or a failed write still finds every one of them running to hear
+      // the cancel.
       deps.remember(request.version, request.folders)
+      accepted = true
+      return
+    }
+    if (accepted) {
+      accepted = false
       installChosen = true
     }
     quit()
@@ -148,6 +168,9 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
         chosen.folder,
         ...peers.filter((peer) => !same(peer, chosen)).map((peer) => peer.folder),
       ]
+      // The installer accepts first, and only a confirmed acceptance goes on: a workspace that has
+      // quit cannot hear a cancel and reopen.
+      await call(chosen, { kind: 'install', owner: deps.self, version, folders })
       for (const peer of peers) {
         if (!same(peer, deps.self) && !same(peer, chosen)) {
           await call(peer, { kind: 'quit', owner: deps.self })
@@ -155,7 +178,7 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
       }
       installRequested = true
       try {
-        await call(chosen, { kind: 'install', owner: deps.self, version, folders })
+        await call(chosen, { kind: 'quit', owner: deps.self })
       } catch (error) {
         if (!(error as { updateRequestSent?: boolean }).updateRequestSent) {
           installRequested = false

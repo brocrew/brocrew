@@ -23,6 +23,7 @@ function cluster(held = false, ownerReady = false) {
   const lostDiscoveries = new Map<string, Promise<void>>()
   let remembered: readonly string[] | null = null
   let loseInstallReply = false
+  let installTarget: string | null = null
   let refuseInstall = false
   let refuseQuit = false
   for (let i = 0; i < 3; i += 1) {
@@ -49,7 +50,9 @@ function cluster(held = false, ownerReady = false) {
         if (request.kind === 'quit' && refuseQuit) throw new Error('quit not delivered')
         if (request.kind === 'install' && refuseInstall) throw new Error('not delivered')
         await target.receive(request)
-        if (request.kind === 'install' && loseInstallReply)
+        if (request.kind === 'install') installTarget = peer.folder
+        // The quit that carries the install out: its reply is the one that can be lost.
+        if (request.kind === 'quit' && peer.folder === installTarget && loseInstallReply)
           throw Object.assign(new Error('install reply lost'), { updateRequestSent: true })
       },
       prepare: async () => {
@@ -61,6 +64,9 @@ function cluster(held = false, ownerReady = false) {
       },
       remember: (_version, folders) => {
         remembered = folders
+      },
+      forget: () => {
+        remembered = null
       },
       report: (error) => journal.push(`reply error ${String(error)}`),
       quit: () => {
@@ -213,12 +219,12 @@ it('a quit the update held back is carried out when the update stops, instead of
   expect(c.journal).not.toContain('quit 2')
 })
 
-it('a workspace the update told to quit reopens when a later step stops the update', async () => {
+it('a refused install is found before any workspace is told to quit, and each stopped one reopens', async () => {
   const c = cluster()
   c.downloaded.delete('/workspace-2')
   c.refuseInstall()
   await expect(c.first.restart('0.2.24')).rejects.toThrow('not delivered')
-  expect(c.journal).toContain('quit 2')
+  expect(c.journal).not.toContain('quit 2')
   expect(c.journal.filter((step) => step.startsWith('reopen'))).toEqual(['reopen 2', 'reopen 0'])
 })
 
@@ -325,6 +331,23 @@ it('when the owner is the installer, all peer quit replies precede its local nat
   const c = cluster(false, true)
   await c.actors.get('/workspace-0')!.restart('0.2.24')
   expect(c.journal.slice(-4)).toEqual(['quit 1', 'quit 2', 'quit 0', 'native install 0'])
+})
+
+it('recovers a prepared peer that exits after its quit reply when install is refused', async () => {
+  const c = cluster()
+  const folder = '/workspace-2'
+  c.downloaded.delete(folder)
+  const receive = c.second.receive
+  c.second.receive = async (request) => {
+    await receive(request)
+    if (request.kind === 'quit') c.actors.delete(folder)
+  }
+  c.refuseInstall()
+
+  await expect(c.first.restart('0.2.24')).rejects.toThrow('not delivered')
+  expect(c.journal).toContain('closed database 2')
+  expect(c.journal).not.toContain('native install 1')
+  expect(c.actors.has(folder) || c.journal.includes('reopen 2')).toBe(true)
 })
 
 let folder: string | undefined

@@ -16,6 +16,7 @@ import { workspaceUpdate, type UpdateWorkspace } from './update-workspaces'
 import { startTheInstaller, theWayBack } from './reopen-after-update'
 import type { RuntimeHost } from './runtime/runtime-host'
 import {
+  forgetUpdateWorkspaces,
   readUpdateSettings,
   rememberUpdateWorkspaces,
   updateSettingsOf,
@@ -169,6 +170,7 @@ export function startUpdates(options: {
     },
     remember: (version, folders) =>
       rememberUpdateWorkspaces(settings.file, { executable: process.execPath, version, folders }),
+    forget: () => forgetUpdateWorkspaces(settings.file),
     report: (error) => console.error('BroCrew update could not confirm a workspace reply:', error),
     quit: () => app.quit(),
     install: installNative,
