@@ -19551,15 +19551,17 @@ export class RuntimeHost implements LiveHost {
       return refused('There is no conversation by that name to delete.')
     }
     const name = (conversation: string): string => this.whatToCallTheConversation(conversation)
-    if (this.deps.store.parentOf(sessionId) !== null) {
-      let top = sessionId
+    const firstParent = this.deps.store.parentOf(sessionId)
+    if (firstParent !== null) {
+      let top = firstParent
       for (let parent = this.deps.store.parentOf(top); parent !== null;) {
         top = parent
         parent = this.deps.store.parentOf(top)
       }
+      const topName = name(top)
       return refused(
-        `${name(sessionId)} was started as a helper, so it is deleted only with ${name(top)}, the ` +
-          `conversation at the top of its tree: delete ${name(top)}, or archive this one.`,
+        `${name(sessionId)} was started as a helper, so it is deleted only with ${topName}, the ` +
+          `conversation at the top of its tree: delete ${topName}, or archive this one.`,
       )
     }
     const tree = this.deps.store.conversationTree(sessionId)
@@ -23467,10 +23469,8 @@ export class RuntimeHost implements LiveHost {
     const plan = this.planItsSchedule(session.id, at)
     // ⛔ …nor a plan of a history read only in part with no level of its provider's in it: it
     // lists less than there may be, and the level this life holds stands.
-    const partOnly =
-      plan !== null &&
-      this.itsEvidence(session.id).historyIsCut &&
-      !this.itsEvidence(session.id).readALevel
+    const evidence = plan === null ? null : this.itsEvidence(session.id)
+    const partOnly = evidence !== null && evidence.historyIsCut && !evidence.readALevel
     if (plan === null || !plan.currentListing.publishable || partOnly) {
       // ⚑ With no plan, what its provider stated stands.
       if (stated !== null) {

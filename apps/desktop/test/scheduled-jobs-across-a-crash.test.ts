@@ -834,12 +834,18 @@ describe('scheduled jobs across a crash', () => {
       await lists(a, ONE_SHOT)
       expect(listedNow(a)).toEqual([ONE_SHOT.id])
       const told = heldWords(a).length
+      const evidenceReads = vi.spyOn(
+        now.host as unknown as { itsEvidence(conversation: string): unknown },
+        'itsEvidence',
+      )
       doubleOf(a).simulateScheduledWork(
         aJobCancelled(ONE_SHOT.id, ONE_SHOT.id, 'toolu_cancel', clock),
       )
       await settle()
       expect(now.store.scheduleEvidenceRows(a).cut).toBe(true)
       expect(listedNow(a)).toEqual([])
+      // The plan's own reads and one check of the cut history: the check does not read it twice.
+      expect(evidenceReads.mock.calls.filter(([id]) => id === a)).toHaveLength(4)
 
       // Its minute passes with the conversation stopped: a job that was cancelled is owed nothing.
       starts(AFTER_DUE)

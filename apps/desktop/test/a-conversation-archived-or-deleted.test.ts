@@ -40,13 +40,13 @@ const forest = async (): Promise<string[]> =>
   )
 
 /** A helper row below `parent`, as a give makes one, in the same agent's folder. */
-function aHelperOf(parent: string, id: string): string {
+function aHelperOf(parent: string, id: string, profileId = 'pm'): string {
   world.store.create({
     id,
     provider: 'claude',
     cwd: world.project,
     approvalMode: 'auto',
-    profileId: 'pm',
+    profileId,
     parentSessionId: parent,
   })
   return id
@@ -300,6 +300,37 @@ describe('deleting a conversation', () => {
       ok: false,
       refusal: expect.stringContaining('wrote to its helper'),
     })
+  })
+
+  it('refuses a helper two levels down in the words naming the top, asking each ancestor for its parent once', async () => {
+    for (const [slug, displayName] of [
+      ['fictional-lead', 'Fictional Lead'],
+      ['fictional-middle', 'Fictional Middle'],
+      ['fictional-leaf', 'Fictional Leaf'],
+    ] as const) {
+      world.store.createAgentIdentity({ slug, displayName, provider: 'claude' }, null)
+    }
+    const root = await world.open(host, 'claude', 'fictional-lead')
+    const middle = aHelperOf(root, 'helper_1', 'fictional-middle')
+    const leaf = aHelperOf(middle, 'helper_2', 'fictional-leaf')
+    const names = host as unknown as { whatToCallTheConversation(id: string): string }
+    const [rootName, leafName] = [
+      names.whatToCallTheConversation(root),
+      names.whatToCallTheConversation(leaf),
+    ]
+    expect(new Set([rootName, names.whatToCallTheConversation(middle), leafName]).size).toBe(3)
+    const asked = vi.spyOn(world.store, 'parentOf')
+    const named = vi.spyOn(host, 'whatToCallTheConversation')
+    expect(host.deleteVerdict(leaf)).toEqual({
+      ok: false,
+      refusal:
+        `${leafName} was started as a helper, so it is deleted only with ${rootName}, the ` +
+        `conversation at the top of its tree: delete ${rootName}, or archive this one.`,
+    })
+    const askedAbout = asked.mock.calls.map(([id]) => id)
+    for (const id of [leaf, middle, root])
+      expect(askedAbout.filter((one) => one === id)).toHaveLength(1)
+    expect(named.mock.calls.filter(([id]) => id === root)).toHaveLength(1)
   })
 
   function routeAQuestion(asker: string, root: string): void {
