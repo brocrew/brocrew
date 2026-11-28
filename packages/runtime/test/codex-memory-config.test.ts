@@ -71,6 +71,20 @@ trust_level = "trusted"
 
 describe('the two gates, merged in place (314 §1)', () => {
   describe('the merge itself, on text', () => {
+    it('enables memory when the features settings use dotted TOML keys', () => {
+      const config = 'features.apps = true\nfeatures.memories = false\n'
+      expect(parseToml(config)).toEqual({ features: { apps: true, memories: false } })
+
+      const merge = mergeCodexMemoryConfig(config)
+      expect(merge.kind, merge.kind === 'refused' ? merge.why : undefined).toBe('merged')
+      if (merge.kind !== 'merged') return
+      expect(parseToml(merge.text)).toMatchObject({
+        features: { apps: true, memories: true },
+        memories: { dedicated_tools: true, use_memories: true, generate_memories: true },
+      })
+      expect(merge.text).toContain('features.apps = true')
+    })
+
     it('⛔ a home with no config at all gets one, and it is 312’s exact positive', () => {
       const merge = mergeCodexMemoryConfig(null)
       expect(merge.kind).toBe('merged')

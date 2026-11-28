@@ -89,6 +89,26 @@ function assignedKey(line: string): string | null {
   return match ? decodeKey(match[1]!) : null
 }
 
+/**
+ * The `table.key = …` lines that spell a table as dotted keys, which TOML only allows before the
+ * first `[header]`. Keyed by the setting's key; `prefix` is the line up to and including its `=`.
+ */
+function dottedKeyLines(
+  lines: readonly string[],
+  table: string,
+): Map<string, { readonly index: number; readonly prefix: string }> {
+  const found = new Map<string, { readonly index: number; readonly prefix: string }>()
+  const part = String.raw`([A-Za-z0-9_-]+|"[^"\\]*"|'[^']*')`
+  const dotted = new RegExp(String.raw`^\s*${part}\s*\.\s*${part}\s*=`)
+  for (let index = 0; index < lines.length && !startsTable(lines[index]!); index++) {
+    const match = dotted.exec(lines[index]!)
+    if (!match || decodeKey(match[1]!) !== table) continue
+    const key = decodeKey(match[2]!)
+    if (key !== null && !found.has(key)) found.set(key, { index, prefix: match[0] })
+  }
+  return found
+}
+
 /** Where a table's header sits and where its body ends (exclusive). */
 interface TableSpan {
   readonly header: number
@@ -199,6 +219,21 @@ export function mergeCodexMemoryConfig(existing: string | null): CodexMemoryMerg
   for (const table of [...new Set(CODEX_MEMORY_SETTINGS.map((one) => one.table))]) {
     const settings = CODEX_MEMORY_SETTINGS.filter((one) => one.table === table)
     const span = findTable(lines, table)
+    const dotted = dottedKeyLines(lines, table)
+    if (span === null && dotted.size > 0) {
+      // The table is spelled as dotted keys, and a `[table]` header after them would define it twice:
+      // so a key is replaced or added in the same spelling, after the last of them.
+      const additions: string[] = []
+      for (const setting of settings) {
+        const line = `${table}.${setting.key} = ${JSON.stringify(setting.value)}`
+        const at = dotted.get(setting.key)
+        if (at) lines[at.index] = `${at.prefix} ${JSON.stringify(setting.value)}`
+        else additions.push(noteFor(setting), line)
+      }
+      const last = Math.max(...[...dotted.values()].map((one) => one.index))
+      lines.splice(last + 1, 0, ...additions)
+      continue
+    }
     if (span === null) {
       // Append at the end: the only position that cannot change an existing table's body.
       if (lines.length > 0 && lines[lines.length - 1]!.trim() !== '') lines.push('')
