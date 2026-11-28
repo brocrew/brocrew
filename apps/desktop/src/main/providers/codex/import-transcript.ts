@@ -13,7 +13,8 @@ import { isPlainRecord, readString, truncate } from '@brobot2/runtime/wire-value
  *
  * A rollout is the CLI's own record, not the app-server protocol `codex-runtime.ts` normalizes. Each
  * line is `{type, timestamp, payload}` with `type` one of `session_meta`, `turn_context`,
- * `response_item` (the model transcript: message, reasoning, function_call, function_call_output)
+ * `response_item` (the model transcript: message, reasoning, function_call, function_call_output and
+ * their freeform twins custom_tool_call, custom_tool_call_output)
  * and `event_msg` (the CLI's own view).
  *
  * `response_item` is read because it is complete: tool calls and their results appear only there.
@@ -74,6 +75,9 @@ function reasoningText(payload: Record_): string {
  * evidence that the call happened.
  */
 function callSummary(payload: Record_): string {
+  // A freeform call (`custom_tool_call`, `apply_patch` among them) carries its text as `input`.
+  const input = readString(payload, 'input')
+  if (input) return truncate(input)
   const raw = readString(payload, 'arguments')
   if (!raw) return ''
   try {
@@ -88,9 +92,11 @@ function callSummary(payload: Record_): string {
   }
 }
 
-/** The `output` of a `function_call_output`, which is itself a JSON string wrapping `{output}`. */
+/** The `output` of a call's answer: content items, or a JSON string wrapping `{output}`. */
 function outputSummary(payload: Record_): string {
   const raw = payload['output']
+  // Content items, as a freeform call answers: their text, never an image's data.
+  if (Array.isArray(raw)) return messageText(raw)
   if (typeof raw !== 'string') return typeof raw === 'undefined' ? '' : JSON.stringify(raw)
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -131,7 +137,8 @@ function lineEvents(payload: Record_): TranscriptEvent[] {
       // A reasoning item with nothing readable still says it thought, so it is marked redacted.
       return [{ type: 'thinking', phase: 'complete', ...(text ? { text } : { redacted: true }) }]
     }
-    case 'function_call': {
+    case 'function_call':
+    case 'custom_tool_call': {
       const id = readString(payload, 'call_id')
       if (!id) return []
       return [
@@ -143,7 +150,8 @@ function lineEvents(payload: Record_): TranscriptEvent[] {
         },
       ]
     }
-    case 'function_call_output': {
+    case 'function_call_output':
+    case 'custom_tool_call_output': {
       const id = readString(payload, 'call_id')
       if (!id) return []
       // A rollout records the output, not whether the caller judged it a success, so ok is assumed.
