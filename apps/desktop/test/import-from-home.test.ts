@@ -139,6 +139,33 @@ describe('importing one conversation from a provider home', () => {
     expect(rebuilt.status?.derived).toBe('current')
   })
 
+  it('does not leave a home import rebuilding after its final database write fails', async () => {
+    const session = plant()
+    discovery = { found: [session], skipped: [] }
+    const failure = Object.assign(new Error('fictional database is full'), { code: 'SQLITE_FULL' })
+    const promote = vi.spyOn(store, 'promoteGeneration').mockImplementationOnce(() => {
+      throw failure
+    })
+    try {
+      const failed = await host.importUserHomeSession(session.provider, session.sessionId)
+      expect(promote).toHaveBeenCalledOnce()
+      expect(failed).toMatchObject({ outcome: 'unreadable', readable: false })
+      const [during] = (await host.listLibrary()).entries
+      expect(during).toMatchObject({ recordId: failed.sessionId, readable: false })
+
+      const retry = await host.importUserHomeSession(session.provider, session.sessionId)
+      expect(retry).toMatchObject({
+        outcome: 'imported',
+        readable: true,
+        sessionId: failed.sessionId,
+      })
+
+      expect(during?.derived).not.toBe('rebuilding')
+    } finally {
+      promote.mockRestore()
+    }
+  })
+
   it('a rebuild of a conversation whose file is gone is refused, and keeps what was read', async () => {
     const session = plant()
     discovery = { found: [session], skipped: [] }
