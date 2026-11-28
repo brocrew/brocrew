@@ -1,10 +1,12 @@
 import type { SessionStatus } from '@brobot2/shared'
-// ⚑ **TYPES and nothing else, in both directions** (575) — `workspace-reading.ts`' rule, kept for
+// ⚑ **TYPES and nothing else from the packages** (575) — `workspace-reading.ts`' rule, kept for
 // its reason: an edge erased at build time cannot hand this module a database, a host, a clock or a
 // provider, and nothing here can cost a renderer a bundle
 // (`a-value-import-from-shared-costs-the-renderer-135kb`). ⛔ This file's own exports ARE values; it
 // lives in `apps/desktop/src/shared`, which is inside the app and free to import from both sides.
+// Its one value import, `foldProfileName`, is a pure function from a file that imports nothing.
 import type { ContextReading, RuntimeEvent } from '@brobot2/runtime'
+import { foldProfileName } from './profile-name'
 
 /**
  * 🔴 **What this app has been TOLD each conversation it is running is doing, as of ONE stated
@@ -130,17 +132,9 @@ export interface ConversationAtWork {
    * `agent_identity.slug = 'dev'` and a slot holding `'Dev'`**, and the two lists then do not join
    * on this field at all.
    *
-   * ⚑ **The sentence is corrected rather than the behaviour**, which is standing rule 19's
-   * corollary read honestly: folding here changes a field `team-roster.ts` and `632`'s cast band
-   * read, and that is a dispatch rather than a clause. ⚠️ **What is MEASURED and what is not**: a
-   * reader keyed on {@link conversation} (`byConversation`) is unharmed; `team-roster.ts` keys on
-   * `identity.slug`
-   * (`byIdentity`) and is the one surface that can miss — and no fixture reaches it with the two
-   * spellings apart, so the defect is reasoned from the two definitions rather than observed.
-   *
-   * 🔴 **So every reader of this list joins on {@link conversation}**, which is the id both sides
-   * spell the same way — `TheWholeForest`'s field list says so for the graph, and this is the
-   * reason.
+   * ⚑ A reader keyed on {@link conversation} (`byConversation`) joins either way. The Team page
+   * groups by identity, so {@link byIdentity} folds this field the way the slug is stored before it
+   * keys on it.
    *
    * ⚑ **It is here so the caller can ask its own question** — a conversation list matches these
    * rows by {@link conversation}, and a Team page groups them by this. ⛔ **And no name**:
@@ -343,8 +337,10 @@ export function byIdentity(
 ): ReadonlyMap<string, readonly ConversationAtWork[]> {
   const grouped = new Map<string, ConversationAtWork[]>()
   for (const one of reading.conversations) {
-    const held = grouped.get(one.identity)
-    if (held === undefined) grouped.set(one.identity, [one])
+    // Keyed by the stored slug, so a launch spelled `Cedar` joins the roster's `cedar`.
+    const identity = foldProfileName(one.identity)
+    const held = grouped.get(identity)
+    if (held === undefined) grouped.set(identity, [one])
     else held.push(one)
   }
   return grouped
