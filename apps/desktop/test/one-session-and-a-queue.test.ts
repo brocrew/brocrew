@@ -1,26 +1,12 @@
 import { waitFor } from './lib/f093-host'
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { PersistedEventInfo } from '../src/shared/conversation-events'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { mailboxOf, stillHeld } from '../src/shared/mailbox'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  fixtureFolder,
-  fixtureDatabase,
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -29,78 +15,21 @@ import { callOn } from './helpers/call-tool'
  */
 
 describe('one session, and the callers who wait', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-queue-')
-    root = fixtureFolder('brobot2-queue-root-')
-    db = fixtureDatabase(userData)
-    clock = 8_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
+  const world = aToolWatchingWorld({
+    prefix: 'queue',
+    clockStart: 8_000_000,
+    runtime: ToolWatchingRuntime,
+    hostClass: RuntimeHost,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const {
+    buildHost,
+    personOpens,
+    bringIdentityIntoBeing,
+    theToolsetJustHandedOut,
+    ledger,
+    cardOn,
+    letTheTurnFinish,
+  } = world
 
   const saidToProvider = (sessionId: string): string[] =>
     ledger(sessionId)
@@ -109,34 +38,7 @@ describe('one session, and the callers who wait', () => {
       .filter((text) => text.startsWith('echo: '))
       .map((text) => text.slice('echo: '.length))
 
-  const openPiecesOf = (sessionId: string) => store.openPiecesOf(sessionId)
-
-  const cardOn = async (sessionId: string): Promise<string> => {
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
-      'the card the turn parks on',
-    )
-    const asked = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
-
-  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
-    const id = await cardOn(sessionId)
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
-    }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'turn'),
-      'the turn to reach its own terminal',
-    )
-  }
+  const openPiecesOf = (sessionId: string) => world.store.openPiecesOf(sessionId)
 
   /**
    * One worker, started by the first caller's give and parked on its brief's card, and a second
@@ -169,11 +71,11 @@ describe('one session, and the callers who wait', () => {
     await cardOn(worker)
     const second = await personOpens('archivist')
     const secondTools = theToolsetJustHandedOut()
-    expect(store.parentOf(worker)).toBe(first)
+    expect(world.store.parentOf(worker)).toBe(first)
     expect(openPiecesOf(worker).map((one) => [one.label, one.giver])).toEqual([
       [given.label, first],
     ])
-    expect(store.agentIdentityOf('archivist')).not.toBeNull()
+    expect(world.store.agentIdentityOf('archivist')).not.toBeNull()
     return {
       worker,
       first,
@@ -233,7 +135,7 @@ describe('one session, and the callers who wait', () => {
       })
       expect(held2.delivery, JSON.stringify(held2)).toBe('queued')
 
-      expect(stillHeld(store.events(worker)).map((one) => one.text)).toEqual([
+      expect(stillHeld(world.store.events(worker)).map((one) => one.text)).toEqual([
         'do mine',
         'then mine',
       ])
@@ -257,7 +159,7 @@ describe('one session, and the callers who wait', () => {
       expect(
         theTurn?.type === 'user_turn' ? theMessagesOf(theTurn).map((one) => one.text) : [],
       ).toEqual(['do mine', 'then mine'])
-      expect(stillHeld(store.events(worker))).toEqual([])
+      expect(stillHeld(world.store.events(worker))).toEqual([])
 
       // The held piece's answer reaches the caller that gave it.
       expect(titlesOpenOn(worker)).toEqual(['the work this dispatch is about', 'do mine'])
@@ -306,9 +208,9 @@ describe('one session, and the callers who wait', () => {
 
     it('a person typing into a busy child is held and opens no piece', async () => {
       const { worker } = await oneWorkerAndTwoCallers()
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.queueMessage(worker, 'what are you doing?', window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.queueMessage(worker, 'what are you doing?', world.window)
       await waitFor(
         () =>
           ledger(worker).some(
@@ -354,29 +256,33 @@ describe('one session, and the callers who wait', () => {
         brief: 'do mine',
       })
       await callOn(secondTools, 'message_agent', { kind: 'note', agent: worker, text: 'then mine' })
-      expect(stillHeld(store.events(worker))).toHaveLength(2)
+      expect(stillHeld(world.store.events(worker))).toHaveLength(2)
 
-      for (const built of hosts) await built.closeAll()
-      hosts.length = 0
+      for (const built of world.hosts) await built.closeAll()
+      world.hosts.length = 0
       // No ending was written for either.
-      expect(stillHeld(store.events(worker)).map((one) => one.text)).toEqual([
+      expect(stillHeld(world.store.events(worker)).map((one) => one.text)).toEqual([
         'do mine',
         'then mine',
       ])
-      expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toEqual(['sent', null, null])
+      expect(mailboxOf(world.store.events(worker)).map((one) => one.ending)).toEqual([
+        'sent',
+        null,
+        null,
+      ])
 
-      host = buildHost()
-      claimed.clear()
+      world.host = buildHost()
+      world.claimed.clear()
       const before = saidToProvider(worker).length
-      await host.resumeSession(worker, window)
-      claimed.add(worker)
+      await world.host.resumeSession(worker, world.window)
+      world.claimed.add(worker)
       // Both go as the first turn of the new start, oldest first.
       await waitFor(() => saidToProvider(worker).length > before, 'the held messages to go')
       const [first = ''] = saidToProvider(worker).slice(before)
       expect(first.indexOf('do mine')).toBeGreaterThan(-1)
       expect(first.indexOf('do mine')).toBeLessThan(first.indexOf('then mine'))
-      expect(stillHeld(store.events(worker))).toEqual([])
-      expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toEqual([
+      expect(stillHeld(world.store.events(worker))).toEqual([])
+      expect(mailboxOf(world.store.events(worker)).map((one) => one.ending)).toEqual([
         'sent',
         'sent',
         'sent',

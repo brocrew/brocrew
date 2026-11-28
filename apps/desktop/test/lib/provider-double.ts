@@ -278,13 +278,15 @@ export class ToolWatchingRuntime extends FakeRuntime {
     provider: Provider,
     protected readonly handed: AgentToolset[],
     sessions: FakeProviderSessions,
+    /** What a test hands a started launch before the host gets it: a held close, a signed-in latch. */
+    private readonly decorateStart?: (handle: SessionHandle) => SessionHandle,
   ) {
     super(provider, { sessions })
   }
   override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
     const handle = await super.start(options)
     if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
+    return (this.decorateStart?.(handle) ?? handle) as typeof handle
   }
 }
 
