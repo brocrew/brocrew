@@ -1,6 +1,6 @@
 import { isInside } from '@brobot2/shared/paths'
 import { statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { resolve, win32 } from 'node:path'
 
 /**
  * Whether two paths are one folder — the questions a data folder is compared by (`launch-
@@ -10,19 +10,22 @@ import { resolve } from 'node:path'
 
 /** `path` resolved, and case-blind where the system's disks usually are (macOS, Windows). */
 function folded(path: string, platform: NodeJS.Platform): string {
-  return platform === 'win32' || platform === 'darwin' ? resolve(path).toLowerCase() : resolve(path)
+  if (platform === 'win32') return workspaceKeySpelling(path, platform)
+  return platform === 'darwin' ? resolve(path).toLowerCase() : resolve(path)
 }
 
 /**
  * The one spelling every name of a workspace folder shares, for what is keyed by it (the Windows
- * presence pipe, the owner records): Windows ignores case in folder names and drive letters, so
- * `C:\Work` and `c:\work` are one key there, as {@link samePath} holds them one folder.
+ * presence pipe, the owner records) and for {@link samePath}: Windows reads `C:/Work/`, `C:\Work\`
+ * and `c:\work` as `C:\Work`, so on Windows the folder is resolved by Windows' own rules and its
+ * case folded. Elsewhere it is kept as spelled. A path already resolved keeps its spelling, so the
+ * owner records, made from one, keep their keys.
  */
 export function workspaceKeySpelling(
   folder: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  return platform === 'win32' ? folder.toLowerCase() : folder
+  return platform === 'win32' ? win32.resolve(folder).toLowerCase() : folder
 }
 
 /** Whether `a` and `b` name one folder by their spelling alone ({@link folded}). ⚑ Touches no disk. */
