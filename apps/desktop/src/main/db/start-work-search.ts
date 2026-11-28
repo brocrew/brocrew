@@ -1,6 +1,6 @@
 import { withWorkerMemory } from '../worker-memory'
 import startWorker from '../work-search.worker?nodeWorker'
-import { WorkSearchWorkerReader } from './work-search-reader'
+import { WorkSearchWorkerReader } from '../database/work-search-reader'
 
 export function startWorkSearch(file: string): WorkSearchWorkerReader {
   return new WorkSearchWorkerReader((caller, query) =>

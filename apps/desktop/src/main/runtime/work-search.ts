@@ -9,9 +9,9 @@ import { conversationLink, pieceLink } from '../../shared/links'
 import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search'
 import type { ArchivedConversations } from '../archived-file'
 import { agentIdentityRowId } from '../db/identity'
-import type { PastWorkSearchReader } from '../db/past-work-search-reader'
+import type { PastWorkSearchReader } from '../database/past-work-search-reader'
 import type { SessionStore } from '../db/session-store'
-import type { WorkSearchReader } from '../db/work-search-reader'
+import type { WorkSearchReader } from '../database/work-search-reader'
 
 interface WorkSearchDependencies {
   readonly store: Pick<SessionStore, 'conversationBinding' | 'pastWorkSearchSource'>

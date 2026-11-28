@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { PastWorkSearchReader } from '../src/main/db/past-work-search-reader'
+import { PastWorkSearchReader } from '../src/main/database/past-work-search-reader'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 it.skipIf(!process.env.CI)(

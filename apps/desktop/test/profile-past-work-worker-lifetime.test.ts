@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { expect, it } from 'vitest'
-import { PastWorkSearchReader } from '../src/main/db/past-work-search-reader'
+import { PastWorkSearchReader } from '../src/main/database/past-work-search-reader'
 import type { PastWorkSource } from '../src/shared/past-work-search'
 
 it('answers a worker crash with an error and restarts for the next search', async () => {
