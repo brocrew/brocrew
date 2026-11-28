@@ -4,6 +4,7 @@ import {
   filesLibraryResult,
   libraryReadContext,
   libraryUnavailable,
+  replacesRead,
   type FilesLibraryReader,
   type FilesLibraryRequest,
   type FilesLibraryResult,
@@ -30,6 +31,7 @@ export class FilesLibraryLifetime implements FilesLibraryReader {
         retryAfterMs === undefined
           ? libraryUnavailable(cause)
           : libraryUnavailable(cause, 0, 0, retryAfterMs),
+      replaces: (newer, older) => replacesRead(newer.operation, older.operation),
       accept: (result, request) => {
         const parsed = filesLibraryResult.safeParse(result)
         const expected =
