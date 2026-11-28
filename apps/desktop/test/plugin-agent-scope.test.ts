@@ -58,7 +58,7 @@ async function twoPlugins(installWhatsapp: boolean) {
     controller.agentScope(agent.sink.workspaceId).entries.map((one) => [one.pluginId, one.is])
   const attached = () =>
     controller.agentAttachments(agent.sink.workspaceId).map((one) => one.installation.pluginId)
-  return { f, controller, agent, other, started, runs, scope, attached }
+  return { f, controller, agent, handle, other, started, runs, scope, attached }
 }
 function pend(
   state: Awaited<ReturnType<typeof fixture>>['state'],
@@ -151,3 +151,25 @@ it.each([true, false])(
     expect(t.started).toEqual(['chrome'])
   },
 )
+it("a refused Chrome update or uninstall during WhatsApp's unfinished uninstall leaves Chrome usable", async () => {
+  const t = await twoPlugins(true)
+  pend(t.f.state, 'uninstall', null)
+  // Nothing newer is offered, so the update is refused without changing anything.
+  await expect(t.controller.update(t.handle, 'chrome')).rejects.toMatchObject({
+    code: 'unavailable',
+  })
+  expect(t.scope()).toMatchObject([
+    ['chrome', 'admitted'],
+    ['whatsapp', 'pending'],
+  ])
+  // The single pending slot is WhatsApp's, so Chrome's uninstall never starts.
+  await expect(t.controller.uninstall(t.handle, 'chrome')).rejects.toThrow()
+  expect(t.f.state.inspect().guards.find((one) => one.pluginId === 'chrome')?.phase).not.toBe(
+    'removed',
+  )
+  expect(t.controller.shutdownBlockers()).not.toContain('chrome has not proven its cleanup')
+  expect((await t.controller.status()).cards.find((card) => card.id === 'chrome')).toMatchObject({
+    installed: true,
+    state: 'Running',
+  })
+})

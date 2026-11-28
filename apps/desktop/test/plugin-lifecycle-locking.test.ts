@@ -240,3 +240,30 @@ it('drain waits for an attach start already in flight and stops its late run', a
   expect(peers.stops).toEqual(['chrome'])
   expect(controller.cleanForShutdown()).toBe(true)
 })
+
+it('a failed install with another writer queued behind it still releases its plugin', async () => {
+  const f = await fixture()
+  const entered = deferred<void>(),
+    bytes = deferred<typeof f.pkg.archive>()
+  f.opts.download = async () => {
+    entered.resolve()
+    return bytes.promise
+  }
+  const install = f.controller.install(f.handle, 'chrome')
+  await entered.promise
+  // A catalogue refresh or another plugin's step queues for the state lock meanwhile.
+  const release = deferred<void>()
+  const writer = f.state.withExclusive(() => release.promise)
+  bytes.reject(new Error('fictional network'))
+  const error = await install.catch((caught: unknown) => caught)
+  release.resolve()
+  await writer
+  expect(error).toMatchObject({ code: 'unavailable' })
+  expect(f.controller.agentScope(f.local.sink.workspaceId).entries).toEqual([
+    { pluginId: 'chrome', is: 'off' },
+  ])
+  expect((await f.controller.status()).cards[0]).toMatchObject({
+    installed: false,
+    state: 'Available',
+  })
+})
