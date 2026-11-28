@@ -107,10 +107,10 @@ async function flip(event: Event, change: Parameters<typeof updates.set>[0]): Pr
 }
 
 // Focus moves in as it opens — to its first control, or to the menu itself where it has none (a
-// development build), so Esc and the keys reach it either way. A read that never answered is asked
-// again.
+// development build), so Esc and the keys reach it either way. It reads main again as it opens: the
+// switch is one per computer, and another workspace may have changed it since.
 onMounted(async () => {
-  if (snapshot.value === null) void updates.refresh()
+  void updates.refresh()
   await nextTick()
   ;(
     panel.value?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)') ??

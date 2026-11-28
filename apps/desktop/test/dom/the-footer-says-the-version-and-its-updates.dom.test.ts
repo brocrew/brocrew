@@ -272,6 +272,20 @@ describe('B2 · the menu, state by state', () => {
   })
 })
 
+it('the switch shows the computer’s choice when the menu opens again after another workspace changed it', async () => {
+  const { m, fake } = await menuIn({ kind: 'idle', checkedAt: null, upToDate: true })
+  // Control: the switch shows what main said when the window first read it.
+  expect((m.q('updates-automatically') as HTMLInputElement).checked).toBe(true)
+  m.unmount()
+  // Another workspace turns checking off: one switch per computer, so main now reads it as off.
+  fake.read.mockResolvedValue(
+    snapshotOf({ kind: 'idle', checkedAt: null, upToDate: true }, { checkAutomatically: false }),
+  )
+  const again = mount(UpdatesMenu, {}, { width: 300, height: 400 })
+  await settle()
+  expect((again.q('updates-automatically') as HTMLInputElement).checked).toBe(false)
+})
+
 describe('B2 · the footer opens it', () => {
   const rail = async (state: UpdateState) => {
     fakeUpdates(snapshotOf(state))
