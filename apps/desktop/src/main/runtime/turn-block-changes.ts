@@ -44,6 +44,7 @@ export function turnBlockChanges(
   input: {
     readonly promptUpdates?: readonly PromptUpdate[]
     readonly readCollections?: readonly PromptCollectionPrefix[]
+    readonly leftOutMethods?: { has(path: string): boolean }
     readonly editableMemoryFolders?: readonly string[]
     readonly now: number
     readonly person: boolean
@@ -94,8 +95,17 @@ export function turnBlockChanges(
       ) {
         const previous = promptUpdates[key]
         if (typeof previous === 'object') memoryChanges.push(`removed: \`${previous.path}\``)
-        else if (key.startsWith('method:'))
-          removedMethods.push(`- Removed: ${key.slice('method:'.length)}`)
+        else if (key.startsWith('method:')) {
+          const path = key.slice('method:'.length)
+          if (input.leftOutMethods?.has(path)) {
+            if (previous !== 'left-out') {
+              promptUpdates[key] = 'left-out'
+              baselineChanged = true
+            }
+            continue
+          }
+          removedMethods.push(`- Removed: ${path}`)
+        }
         delete promptUpdates[key]
         baselineChanged = true
       }
