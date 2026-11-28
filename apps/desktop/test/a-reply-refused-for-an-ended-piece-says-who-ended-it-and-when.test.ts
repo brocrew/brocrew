@@ -26,7 +26,8 @@ import {
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTime } from '../src/shared/clock'
-import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
 import {
   RecordingSink,
   syntheticProviderHome,

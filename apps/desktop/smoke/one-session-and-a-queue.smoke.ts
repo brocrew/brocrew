@@ -7,7 +7,7 @@ import { CodexRuntime, codexAuthHealth } from '@brobot2/runtime/codex'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import type { Provider } from '@brobot2/shared'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
 import {

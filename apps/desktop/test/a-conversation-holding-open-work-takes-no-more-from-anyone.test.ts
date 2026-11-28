@@ -16,12 +16,9 @@ import { giverStallNotices, RuntimeHost, type RuntimeEventSink } from './helpers
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import {
-  A_WAIT_ON_PURPOSE_OUTLASTS,
-  TASK_IS_OPEN,
-  derivePieces,
-  theStateAsRead,
-} from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces, theStateAsRead } from '../src/shared/tasks'
+import { A_WAIT_ON_PURPOSE_OUTLASTS } from '../src/shared/stalled-work'
 import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 

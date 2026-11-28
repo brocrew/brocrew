@@ -26,7 +26,7 @@ import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/gi
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { aChoiceIsInForce } from '../src/shared/model-choice'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'

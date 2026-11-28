@@ -19,7 +19,7 @@ import { openElsewhere } from '../src/renderer/src/lib/taking-over'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { walkCovers } from '../src/shared/questions'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
 import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 

@@ -1,3 +1,4 @@
+import { aPersonsOwnWords } from './a-persons-own-words'
 import type { TranscriptEvent } from './conversation-events'
 import type { AskToStop } from './how-work-stopped'
 import type { PieceRow, StoppedOnALimit, StoppedOnALogin, TaskStallCause } from './task-contracts'
@@ -39,6 +40,83 @@ export function aPersonDrove(authorship: PieceTurnAuthorship, piece: string): bo
     (authorship.everyPiece || authorship.theirPieces.has(piece)) &&
     !authorship.anotherNamed.has(piece)
   )
+}
+
+/**
+ * The fold and host use a delivery's `piece` or `drives` for `give_work` inference.
+ * A row carries at most one. If it carries neither, it drives every open piece.
+ */
+export function theDriveOf(event: {
+  readonly piece?: string
+  readonly drives?: string
+}): string | null {
+  return event.piece ?? event.drives ?? null
+}
+
+export function aNoteExpectsNoReply(
+  one: Pick<
+    Extract<TranscriptEvent, { type: 'user_turn' }>,
+    'says' | 'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'piece'
+  >,
+): boolean {
+  if (
+    one.appNotice === 'a-question-stayed-unanswered' ||
+    one.appNotice === 'an-answerer-was-stopped'
+  )
+    return true
+  return (
+    one.says === 'note' &&
+    !aPersonsOwnWords(one) &&
+    one.piece === undefined &&
+    one.work === undefined &&
+    one.appNotice === undefined
+  )
+}
+
+/** Personal words drive their targets unless another substantive message names the same piece. */
+export function aPersonOpenedTheTurnFor(
+  parts: readonly Pick<
+    Extract<TranscriptEvent, { type: 'user_turn' }>,
+    'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'piece' | 'drives' | 'says'
+  >[],
+): PieceTurnAuthorship {
+  const theirs = parts.filter(aPersonsOwnWords)
+  if (theirs.length === 0)
+    return { everyPiece: false, theirPieces: new Set(), anotherNamed: new Set() }
+  const everyPiece = theirs.some((one) => theDriveOf(one) === null)
+  const theirPieces = new Set(theirs.map(theDriveOf).filter((one): one is string => one !== null))
+  const anotherNamed = new Set(
+    parts
+      .filter((one) => !aPersonsOwnWords(one) && !aNoteExpectsNoReply(one))
+      .map(theDriveOf)
+      .filter((one): one is string => one !== null),
+  )
+  return { everyPiece, theirPieces, anotherNamed }
+}
+
+/**
+ * 🔴 **D-027 · the one piece a delivered turn drives** — {@link theDriveOf} of every message it
+ * delivered (`theMessagesOf`), when they all name the same one. ⛔ `null` when one of them names
+ * none — the turn drives every open piece — or two of them name different pieces: a turn that drives
+ * several is about no one piece. ⚑ A turn of one message answers what {@link theDriveOf} answers.
+ */
+export function theDriveOfTheTurn(
+  messages: readonly { readonly piece?: string; readonly drives?: string }[],
+): string | null {
+  const drives = new Set(messages.map(theDriveOf))
+  const [only] = drives
+  return drives.size === 1 ? (only ?? null) : null
+}
+
+/**
+ * The pieces a turn's messages name, each once, oldest first — where {@link theDriveOfTheTurn}
+ * answers `null` both for words that name none and for words that name different pieces, this
+ * tells the two apart. ⚑ Words that name none add nothing.
+ */
+export function thePiecesTheTurnNames(
+  messages: readonly { readonly piece?: string; readonly drives?: string }[],
+): readonly string[] {
+  return [...new Set(messages.flatMap((one) => theDriveOf(one) ?? []))]
 }
 
 /** A failed turn's limit, excluding a reset that had already passed. */

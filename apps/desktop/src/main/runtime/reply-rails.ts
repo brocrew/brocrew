@@ -18,7 +18,8 @@ import {
   aPieceNotEndedWhileAQuestionStarts,
   type UnreadQuestion,
 } from '../../shared/questions'
-import { A_PERSON_MUST_ACT_SENTENCE, TASK_IS_OPEN, undrivenSentence } from '../../shared/tasks'
+import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-report-contracts'
+import { undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
 import type { RailPermanence } from '../../shared/refusals'
 import { HELD_FORMS_SAID } from '../../shared/documents'
@@ -35,7 +36,6 @@ import { exchangePreviewLines, type AConversation, type Exchange } from '../../s
 import { pieceLine } from '../../shared/piece-called'
 // ⚑ **D-025 · the one clock time every surface says *when* in** (`shared/clock`).
 import { clockTime, clockTimeFrom } from '../../shared/clock'
-
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 
 /**

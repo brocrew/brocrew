@@ -13,8 +13,8 @@ import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore, type ThreadLeadRow } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
 import { readTheForestFirst } from '../database/forest-first-read'
-import { TASK_IS_OPEN } from '../../shared/tasks'
 import type { StatusLine } from '../../shared/task-contracts'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
   windowReadQuery,
   recordedReadKey,

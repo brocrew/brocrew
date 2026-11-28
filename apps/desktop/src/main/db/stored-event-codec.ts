@@ -15,7 +15,7 @@ import type {
   UserTurnPart,
 } from '../../shared/human-answer-contracts'
 import type { HandedPath } from '../../shared/attachment-contracts'
-import type { WorkReport } from '../../shared/task-contracts'
+import { isAWorkReport, type WorkReport } from '../../shared/work-report-contracts'
 import { moveOriginOf } from '../../shared/move-request'
 import { WORDS_CAP } from '../../shared/last-exchange'
 import {
@@ -36,7 +36,6 @@ import {
   MEMORY_NOTE_TEXT_CAP,
 } from '../../shared/runtime-ipc'
 import { REPLY_SUMMARY_LIMIT } from '../../shared/reply-summary-limit'
-import { isAWorkReport } from '../../shared/tasks'
 import { pieceNumbersOf } from '../../shared/piece-called'
 import { WORK_BRIEF_CHARS } from '../../shared/work-fields'
 import { serviceRegistrationOf } from '../service-registration'

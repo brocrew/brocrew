@@ -471,6 +471,8 @@ import type { WhatARestartWouldStopIn } from '../../shared/updates'
 // rename of a piece (R4) — beside the one spelling of a piece.
 import {
   anAddressOf,
+  // ⚑ **467 · the one derivation of *what work is this conversation holding*** — see `openWorkOf`.
+  openWorkOf,
   pieceLine,
   pieceNumbersOf,
   RETITLE_SAID,
@@ -677,25 +679,21 @@ import {
   type ReplyRefusal,
 } from './reply-rails'
 // ⚑ **`TASK_IS_OPEN` — what *open* means for a piece**, the one predicate every door asks.
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
-  TASK_IS_OPEN,
-  // ⚑ **467 · the one derivation of *what work is this conversation holding*** — see `openWorkOf`.
-  openWorkOf,
-  // ⚑ **557 · the one predicate both recipients of a stall notice are admitted by** — see its own
-  // docblock for why it is shared rather than written at each reader. ⚑ **D-016 · commit 6** — and
-  // it admits only a piece a CONVERSATION gave: a person's piece has nobody to tell.
   // ⚑ **D-016 · commit 6 — a piece a conversation gave**, for every reader that tells, delivers to
   // or retracts from its giver.
   givenByAConversation,
+} from '../../shared/tasks'
+import {
   // ⚑ **603/609 · the ONE composition every surface that reports a task's state reads**
   // (HO-091 §1). ⛔ It takes ONE source of everything a conversation is waiting on — `HO-088` §5.1:
   // *one mechanism, three sources — NOT three mechanisms*.
   composeWhatEachPieceIsWaitingOn,
-  // ⚑ **D-022 · R4 — what a delivery row drives**, the fold's own spelling — see
-  // `HostedSession.itsTurnDrives`; ⚑ D-027: of a turn that delivered several, the one they share.
-  theDriveOfTheTurn,
-  thePiecesTheTurnNames,
-} from '../../shared/tasks'
+} from '../../shared/task-wait-vocabulary'
+// ⚑ **D-022 · R4 — what a delivery row drives**, the fold's own spelling — see
+// `HostedSession.itsTurnDrives`; ⚑ D-027: of a turn that delivered several, the one they share.
+import { theDriveOfTheTurn, thePiecesTheTurnNames } from '../../shared/piece-fold'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
 import type {
   PieceAConversationGave,

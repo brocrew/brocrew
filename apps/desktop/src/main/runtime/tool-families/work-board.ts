@@ -27,7 +27,8 @@ import {
   theStoppedWork,
 } from '../reply-rails'
 import { type ToolName } from './catalog'
-import { TASK_IS_OPEN, WAITING_STANDS_FOR, theWaitIn } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
+import { WAITING_STANDS_FOR, theWaitIn } from '../../../shared/task-wait-vocabulary'
 import {
   type WhatToCallItUnder,
   countedBy,

@@ -19,7 +19,8 @@ import {
   aboutTheWork,
   escalationChain,
 } from '../src/shared/questions'
-import { derivePieces, openWorkOf, workNamed } from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { openWorkOf, workNamed } from '../src/shared/piece-called'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 

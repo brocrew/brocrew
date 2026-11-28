@@ -1,3 +1,10 @@
+// ⚑ **A TYPE and nothing else** (467), so this module's own rule survives the import: it cannot
+// reach a database, a host, a clock or a filesystem, and an edge that is erased at build time
+// cannot give it one. ⚠️ `questions.ts` does not import this file, so the checker sees no cycle.
+import type { WorkInHand } from './question-contracts'
+import type { HeldWork, PieceRow, TaskState } from './task-contracts'
+import { TASK_IS_OPEN } from './work-report-contracts'
+
 /**
  * 🔴 **D-016 · how a piece of work is named — its LABEL, `W1.4.2`, built and read in one module.**
  *
@@ -16,9 +23,8 @@
  * ⚑ **And a person's rename of a piece** (R4): {@link RETITLE_RAILS}, the words for each, and what
  * the door answers.
  *
- * ⚑ **In `shared/` and importing nothing**, as the task spelling it replaces was (`672`, `697`): main
- * composes notices and digest lines whole, and the renderer draws the same words, so the one spelling
- * must be reachable from both. ⚠️ Importing nothing is what keeps it free to the renderer.
+ * ⚑ **In `shared/`**, so main and the renderer can use the same spelling. The row projections
+ * read the shared task-state table and use type-only row imports.
  */
 
 /**
@@ -91,6 +97,133 @@ export interface WorkThatNamesIt {
   readonly more?: number
   /** ⚑ **F033** — how this piece ended, when nothing it holds is open; absent while it is open. */
   readonly ended?: HowAPieceEnded
+}
+
+/**
+ * 🔴 **The open work a conversation is holding, as a person refers to it** (467) — one derivation,
+ * for the two readers that have to agree.
+ *
+ * ⛔ **{@link TASK_IS_OPEN} decides what *open* means, and `stalled` is inside it**: nothing is
+ * driving that work and the work has not ended, which is exactly the state a person wants to see
+ * beside a frozen child. ⚠️ A second reader filtering by hand would have been free to read
+ * `stalled` as closed, and the two lists would have disagreed about one conversation.
+ *
+ * ⚑ **The order is the fold's own** — the order the pieces were given in — and is not re-imposed
+ * here. A caller that wants another one sorts what it is given. ⚠️ A root is not a row, so it is not
+ * here: what a root-owner holds beside its pieces is its conversation's own work.
+ */
+export function openWorkOf(pieces: readonly PieceRow[]): readonly WorkInHand[] {
+  return pieces
+    .filter((piece) => TASK_IS_OPEN[piece.state])
+    .map((piece) => ({ label: piece.label }))
+}
+
+/**
+ * 🔴 **The one piece of work an id names, as a person refers to it — or `null` because this
+ * conversation holds no such row** (474, from `463` F4).
+ *
+ * ⛔ **{@link TASK_IS_OPEN} is NOT asked here, and the difference from {@link openWorkOf} is the
+ * point.** A question outlives the work it was about: a worker asks about W1.3, the giver answers a
+ * day later, and it has finished in between. ⚠️ Filtering to open work would turn *"this is about
+ * W1.3"* into *"nothing answers to it"* the moment the work ended, which is a sentence about this
+ * app's filter wearing the clothes of a sentence about the ledger.
+ *
+ * ⚑ **The FIRST match, and a second cannot exist**: a piece id is `work_<uuid4>` and
+ * `derivePieces` opens one row per give, so an id that matches twice in one ledger is a defect
+ * elsewhere and not a state this predicate should have an opinion about.
+ */
+export function workNamed(pieces: readonly PieceRow[], piece: string): WorkInHand | null {
+  const found = pieces.find((one) => one.piece === piece)
+  return found === undefined ? null : { label: found.label }
+}
+
+/**
+ * 🔴 **D-006 · the one derivation of {@link HeldWork}**, over the pieces a conversation was GIVEN,
+ * COMPOSED ({@link composeWhatEachPieceIsWaitingOn}) — so a turn that ended with its work out with a
+ * helper reads that wait, never *stalled* (`609`: a stall is reported at the broken link).
+ *
+ * ⚑ **Open work speaks first**: any of it stalled → `stalled`; any other open work → `null` (a wait,
+ * or a turn driving it, already says so — and a piece a person gave, waiting on them, is said on
+ * the piece only: plan ruling 9). ⚑ **With nothing open, the work that ended LAST** decides:
+ * `answered`, with what its owner said of it; taken back or closed → `null`. No work → `null`.
+ */
+export function whereTheWorkItHoldsStands(
+  held: readonly PieceRow[],
+  /**
+   * A root belongs to a person-started conversation whose overall work stays open. Answered work taken on for that person must not make the conversation read as over; it awaits their next words. Open held work, including stalls, still contributes here.
+   */
+  ownsARoot = false,
+): HeldWork | null {
+  const open = held.filter((piece) => TASK_IS_OPEN[piece.state])
+  if (open.length > 0) {
+    return open.some((piece) => piece.state === 'stalled') ? { state: 'stalled' } : null
+  }
+  if (ownsARoot) return null
+  const last = theOneThatEndedLast(held)
+  return last?.state === 'answered' ? { state: 'answered', outcome: last.outcome } : null
+}
+
+/**
+ * ⚑ **The piece that ended last**, among pieces in the order they were given — the latest
+ * `endedAt`, and of two that ended together the one given later. ⚠️ One choice for
+ * {@link whereTheWorkItHoldsStands} and {@link theWorkThatNamesItAmong}, so a plate's word and the
+ * name beside it are never about two different pieces.
+ */
+function theOneThatEndedLast<Piece extends Pick<PieceRow, 'endedAt'>>(
+  held: readonly Piece[],
+): Piece | null {
+  let last: Piece | null = null
+  for (const piece of held) {
+    if (last === null || (piece.endedAt ?? 0) >= (last.endedAt ?? 0)) last = piece
+  }
+  return last
+}
+
+/**
+ * 🔴 **F033 · the work that names a conversation that owns no root, among the pieces it holds** —
+ * in the order they were given, the fold's own.
+ *
+ * ⚑ **Open work names it**: the newest open piece, and how many more it holds open. ⚑ **With
+ * nothing open, the piece that ended last names it, marked with how** — answered, taken back or
+ * closed ({@link theOneThatEndedLast}). No piece at all → `null`: its agent's name alone.
+ *
+ * ⛔ **Never the newest piece however it ended** (F033): an idle helper read as the owner of work it
+ * had already handed back — Arjun as *"the owner of W1.48"* with nothing held, and Ada as working on
+ * a test taken back two and a half hours before. ⚑ **The last piece, marked, rather than the name
+ * alone**: two conversations of one agent stay two names, and the address a sentence hands back
+ * stays a label — an ended piece's label still names its owner.
+ */
+export function theWorkThatNamesItAmong(
+  held: readonly Pick<PieceRow, 'label' | 'title' | 'state' | 'endedAt'>[],
+): WorkThatNamesIt | null {
+  const open = held.filter((piece) => TASK_IS_OPEN[piece.state])
+  const newest = open.at(-1)
+  if (newest !== undefined) {
+    return {
+      label: newest.label,
+      title: newest.title,
+      ...(open.length > 1 ? { more: open.length - 1 } : {}),
+    }
+  }
+  const last = theOneThatEndedLast(held)
+  if (last === null) return null
+  return { label: last.label, title: last.title, ...howItEnded(last.state) }
+}
+
+/** ⚑ **F033** — `{ ended }` for a state a piece ends in, and nothing for an open one. */
+function howItEnded(state: TaskState): { readonly ended?: HowAPieceEnded } {
+  return state === 'answered' || state === 'withdrawn' || state === 'closed' ? { ended: state } : {}
+}
+
+/**
+ * ⚑ **F088 · one piece, as a sentence about it names it** — its label and the title it stands under
+ * now, marked with how it ended once it has ({@link howItEnded}), so the piece a message is about
+ * reads as {@link theWorkThatNamesItAmong} would mark it. ⚑ No count: it is one piece.
+ */
+export function onePieceAsItStands(
+  piece: Pick<PieceRow, 'label' | 'title' | 'state'>,
+): WorkThatNamesIt {
+  return { label: piece.label, title: piece.title, ...howItEnded(piece.state) }
 }
 
 /**

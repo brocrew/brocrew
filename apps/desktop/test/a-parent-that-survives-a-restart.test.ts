@@ -17,7 +17,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { type Caller, type CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   RecordingSink,

@@ -38,7 +38,7 @@ import {
   type Needing,
   type SessionFacetInput,
 } from '../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from '../src/shared/tasks'
+import { CONVERSATION_WAITS } from '../src/shared/task-wait-vocabulary'
 import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import { pendingKind, sessionPanel } from '../src/renderer/src/lib/session-panel'
 import type { SessionStatus } from '../src/shared/runtime-ipc'

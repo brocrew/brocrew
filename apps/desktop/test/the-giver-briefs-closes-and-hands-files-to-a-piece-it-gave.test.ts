@@ -27,7 +27,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { stillHeld } from '../src/shared/mailbox'
 import { pieceLine } from '../src/shared/piece-called'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {

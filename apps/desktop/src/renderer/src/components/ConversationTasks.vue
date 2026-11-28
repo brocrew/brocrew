@@ -4,7 +4,7 @@ import type {
   ConversationTaskPageResult,
   ConversationTaskPageRow,
 } from '../../../shared/conversation-task-page'
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { agoWords, fullTime } from '../lib/clock'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { A_PERSON_ADDRESSED } from '../lib/outgoing-card'

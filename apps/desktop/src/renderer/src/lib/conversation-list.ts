@@ -1,7 +1,7 @@
 import type { ConversationCardFacts } from '../../../shared/conversation-listing-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { WorkEdge } from '../../../shared/who-called-whom'
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { HOW_A_PIECE_ENDED_SAID } from '../../../shared/piece-called'
 import type { WorkerBindingReading } from '../../../shared/worker-reading'
 import type {

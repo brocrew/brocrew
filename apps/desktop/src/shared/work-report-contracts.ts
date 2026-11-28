@@ -1,3 +1,5 @@
+import type { PieceRow, WorkGivenOut } from './task-contracts'
+
 export type TaskState = (typeof TASK_STATES)[number]
 
 /**
@@ -150,6 +152,37 @@ export interface WorkReport {
    */
   readonly stalledBecause?: TaskStallCause
 }
+
+/**
+ * ⛔ **The agent's claim, said ONCE and rendered in two registers** (406) —
+ * {@link undrivenSentence}'s rule one subject over: *one table and two callers, never two tables.*
+ *
+ * ⚠️ **Three surfaces spell this claim and they are one string plus one composition.** A PERSON
+ * reads {@link A_PERSON_MUST_ACT} as the mark on the work row; a parent AGENT reads
+ * {@link A_PERSON_MUST_ACT_SENTENCE} in the words `replyText` sends it; and the raw event stream
+ * prints the mark. ⛔ Two spellings of one claim is how a person and the agent beside them come to
+ * two accounts of what a worker said, and this is the claim a decision hangs on.
+ *
+ * ⚑ **The mark is the whole subject-and-verb and the sentence is BUILT from it**, so there is one
+ * owner and nothing to keep in step — `331`'s remedy without `331`'s cost. ⚠️ **No full stop and
+ * no speaker**: the message says *"That agent said …"* and the row's heading says who.
+ *
+ * ⛔ **It is not a summons and must never be rendered as one** (HO-019 §2, and this dispatch's §3).
+ * The status grammar's amber means *frozen, waiting for a human*; a task that is answered is
+ * neither. This is a claim an agent made about what happens next, kept where the rest of what the
+ * agent said is kept.
+ */
+export const A_PERSON_MUST_ACT = 'a person has to act'
+
+/**
+ * ⚑ **The mark as a sentence, for a reader who is already reading** — see
+ * {@link A_PERSON_MUST_ACT}.
+ *
+ * ⚠️ **Composed, never re-typed.** A second literal here would be the one that drifts, and it is
+ * the half a parent AGENT acts on: `replyText` is the only account of the reply a parent that is
+ * not this window's gets.
+ */
+export const A_PERSON_MUST_ACT_SENTENCE = `${A_PERSON_MUST_ACT} before this can go further`
 
 /**
  * 🔴 **Every state a task can be in, as data.**
@@ -419,6 +452,53 @@ export const TASK_STATES = [
 ] as const
 
 /**
+ * ⛔ **Whether a task in this state is still somebody's to finish** — the one derived predicate, as
+ * a table rather than as a `!==` list.
+ *
+ * ⚠️ **`stalled` is OPEN**, and that is the entry worth arguing about — HO-018 §2.1 took it
+ * explicitly (*"take `TASK_IS_OPEN.stalled`"*). Calling it closed would be the *"unenumerated state
+ * counting as success"* shape with a name on it: a task nobody will ever look at again because the
+ * app decided that a turn ending, or a Stop, or a restart was an ending of the WORK. ⚑ **And it is
+ * what makes a late reply possible**: a child that finished its turn and called `reply_to_parent` on
+ * the next one still lands, because {@link derivePieces} only refuses a reply to a task it has
+ * already CLOSED.
+ *
+ * ⛔ **`answered` is CLOSED, and it is the only state a reply produces.** `393`: a second reply to
+ * one task is a refusal and it is permanent, which is a property of this row rather than of the
+ * rail that reads it.
+ *
+ * 🔴 **There are three closed states, and every one of them is somebody DECIDING** (400, D-016).
+ * `answered` is the agent saying how it went; `withdrawn` is the parent taking the work back;
+ * `closed` is the parent ending the work without a reply. ⛔ **Everything else that happens to work
+ * is a condition on an open task** — a turn ending, a Stop, a restart, a replacement — which is
+ * HO-018 §2's principle stated as a table rather than as a sentence: *the engine never terminally
+ * closes work it did not observe finishing.*
+ */
+export const TASK_IS_OPEN: Readonly<Record<TaskState, boolean>> = {
+  waiting: true,
+  working: true,
+  // ⚑ **603/609 · every wait is open, for `stalled`'s reason and not for a new one.** ⛔ The work
+  // is still somebody's to finish, and the thing each one is waiting on is exactly what would put
+  // it back in motion — see {@link TASK_WAITS}, and {@link composeWhatEachPieceIsWaitingOn} for why
+  // the fold writes only two of them: the folded waits are the fold's own observation (commit 6,
+  // F097), and the others are joins across derivations that stay above the fold.
+  //
+  // 🔴 **A wait that was CLOSED could never be answered** — `393`'s rule that a second reply is a
+  // permanent refusal — so a parent that answered a question, approved a permission or got its
+  // worker's reply would find nothing left to reopen, and a person's request nothing to finish.
+  'waiting-on-an-answer': true,
+  'waiting-on-a-person': true,
+  'waiting-on-a-worker': true,
+  'waiting-on-the-person-who-asked': true,
+  'waiting-on-the-person-who-wrote': true,
+  'waiting-on-purpose': true,
+  stalled: true,
+  answered: false,
+  withdrawn: false,
+  closed: false,
+}
+
+/**
  * 🔴 **What the engine OBSERVED that stopped this work being driven** (HO-018 §2).
  *
  * ⛔ **A cause beside the word, never inside it** — the ruling about an actor, applied to a reason.
@@ -611,3 +691,66 @@ export const AGENT_MESSAGE_KINDS = [
    */
   'follow-up',
 ] as const
+
+/**
+ * Whether a value crossing in from a model's arguments is one of {@link AGENT_MESSAGE_KINDS}.
+ *
+ * 🔴 **D-010 · the kind is REQUIRED, at the handler** (plan §3.1). ⛔ It defaulted to `question`
+ * (`553`) and to `work` before that; each default was a decision the caller had not made. ⚑ Still
+ * OPTIONAL in the advertised schema, and `538` §3.3 is why: a schema-required argument fails on
+ * Claude before the tool's own door runs (an `McpError`), and is a mere hint on Codex — so the
+ * handler refuses a missing kind itself, the same way on both, with a sentence that names the two.
+ * ⚠️ A row written before D-016 may say `work`, which is no longer a kind: this answers `false`,
+ * and readers show nothing for it.
+ */
+export function isAgentMessageKind(value: unknown): value is AgentMessageKind {
+  return typeof value === 'string' && (AGENT_MESSAGE_KINDS as readonly string[]).includes(value)
+}
+
+/**
+ * 🔴 **Whether a value off the wire is shaped like a report at all** (406, from the review).
+ *
+ * ⛔ **The three fields with no fallback of their own.** `state` is read through a guard that answers
+ * something true for a value this app has never heard of; {@link WorkReport.piece} and
+ * {@link WorkReport.label} are printed. ⚠️ A `work: "hello"` on an imported ledger passes
+ * `!== undefined`, reaches the row, and draws a label of *undefined* — the SHAPE of the value was the
+ * one thing nothing checked.
+ *
+ * ⚑ **D-016 · and it is what keeps an older report inert.** A report written before D-016 names a
+ * task by id and number, and has neither of these keys, so no reader takes it for a piece's.
+ *
+ * ⚑ **Structural and not exhaustive, deliberately.** It answers *is this a report* and not *is
+ * every field a member of its vocabulary*, because the second question already has answers further
+ * in and another here would be a second reading free to disagree with them.
+ */
+export function isAWorkReport(value: unknown): value is WorkReport {
+  if (typeof value !== 'object' || value === null) return false
+  const one = value as Partial<WorkReport>
+  return (
+    typeof one.piece === 'string' && typeof one.label === 'string' && typeof one.state === 'string'
+  )
+}
+
+/**
+ * ⛔ **{@link WorkGivenOut} from the row it is derived from, in one place** (508).
+ *
+ * ⚠️ **Here rather than in the store, because it is a fact about the two SHAPES** and neither of
+ * them can reach a database. ⛔ The absences are built the way the wire spells them —
+ * `...(x === null ? {} : { x })` — so a row this app wrote and a row read back out of a
+ * `.brobot` bundle are the same value.
+ */
+export function workGivenOut(row: PieceRow, givenToProfile: string | null): WorkGivenOut {
+  return {
+    piece: row.piece,
+    label: row.label,
+    title: row.title,
+    ...(row.definitionOfDone === undefined ? {} : { definitionOfDone: row.definitionOfDone }),
+    state: row.state,
+    ...(row.outcome === null ? {} : { outcome: row.outcome }),
+    ...(row.needsUserAction ? { needsUserAction: true as const } : {}),
+    ...(row.stalledBecause === null ? {} : { stalledBecause: row.stalledBecause }),
+    givenToProfile,
+    givenAt: row.givenAt,
+    ...(row.givenFolder === undefined ? {} : { givenFolder: row.givenFolder }),
+  }
+}

@@ -2,7 +2,7 @@ import type { AskLedgerReference } from './ask-delivery-contracts'
 import type { AppNotice } from './app-notice'
 import type { HandedPath } from './attachment-contracts'
 import type { MoveOrigin } from './move-contracts'
-import type { AgentMessageKind, WorkReport } from './work-report-contracts'
+import { isAWorkReport, type AgentMessageKind, type WorkReport } from './work-report-contracts'
 
 export interface HumanFinalContext {
   promptOrdinal: number
@@ -464,3 +464,57 @@ export type UserTurnPart = Omit<
   | 'promptUpdates'
   | 'askHandoffAttempt'
 >
+
+/**
+ * 🔴 **729 · PM ruling R89 — the word a lost answer's record carries when it was HELD and then
+ * lost** — `ReplyUndeliveredEvent.because`, beside the one `REPLY_DELIVERIES` member that lands
+ * nowhere.
+ *
+ * ⚑ **R89 (`724` F-1, extends R84) · Lost is lost, whatever lost it:** *"An answer is not delivered
+ * when it never reached the giver, by any road: refused (`reply_undelivered`), or held for a busy
+ * giver and then abandoned by a Close, a quit, a crash or a sign-in latch. Its `list_tasks` row
+ * carries the summary in every one of those cases."* ⚑ A Close, a quit and a sign-in latch no longer
+ * abandon held words — the next start, or the reopen on the current sign-in, sends them.
+ *
+ * ⛔ **Not a `REPLY_DELIVERIES` member, and that is the fact rather than a gap**: the replying agent
+ * was handed back `held` or `kept` (D-030) — which was true — and this is what became of the held
+ * message later. ⚠️ So the row's `because` is no longer always *"the word the agent was handed
+ * back"*; on this row it is the later ending, and the giver's own `message_unqueued` says which
+ * ending it was.
+ */
+export const AN_ANSWER_HELD_THEN_LOST = 'held-then-lost'
+
+/**
+ * 🔴 **729 · R89 — the answer a held message carries, or `null` when it carries none** — asked of a
+ * held message's AUTHORSHIP as it ends without being sent.
+ *
+ * ⚑ **An answer is the reply itself**: `deliverReply` queues it with the answer's own report
+ * (`workAnswered`, `state: 'answered'`) and `carriedFor` the conversation that answered, which is
+ * where `relayedFrom` comes from — the report's own `owner`. ⛔ **Both**: the report says the work
+ * was answered, and `relayedFrom` says these are the answerer's words, carried — the app's own
+ * notices are relayed from nobody.
+ *
+ * ⚠️ **Structural, so both writers can ask it**: `RuntimeHost` over a held message's
+ * `TurnAuthorship`, and `SessionStore`'s crash repair over the stored row — one question, asked of
+ * the same two keys. ⛔ **A report with no `owner` carries no answer here**: the record is written
+ * into that conversation's ledger, and there would be none to write it into — nor could two absent
+ * keys be read as a match.
+ *
+ * ⚠️ **A value that is not a report answers `null`, and never throws** ({@link isAWorkReport}, never
+ * `!== undefined`) — `729`'s review. ⚑ The store's door already drops such a `work` on the way in,
+ * import included (`boundWorkReport`), so the crash repair meets none; the predicate answers for
+ * itself anyway, since the host hands it live authorship too.
+ */
+export function theAnswerItCarries(authorship: {
+  readonly work?: WorkReport
+  readonly relayedFrom?: string
+}): (WorkReport & { readonly owner: string }) | null {
+  const { work } = authorship
+  if (!isAWorkReport(work)) return null
+  const replier: unknown = work.owner
+  return work.state === 'answered' &&
+    typeof replier === 'string' &&
+    authorship.relayedFrom === replier
+    ? { ...work, owner: replier }
+    : null
+}

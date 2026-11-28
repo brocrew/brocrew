@@ -19,7 +19,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { MainThreadWork } from '../src/main/stall-watch'
-import { aStallItsGiverCanBeToldOf } from '../src/shared/tasks'
+import { aStallItsGiverCanBeToldOf } from '../src/shared/stalled-work'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')

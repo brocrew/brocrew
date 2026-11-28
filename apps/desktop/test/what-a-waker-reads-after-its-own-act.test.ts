@@ -13,7 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { UNDRIVEN_SENTENCES } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {

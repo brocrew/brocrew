@@ -24,7 +24,8 @@ import { signInChangesIn } from '../src/main/sign-in-changes'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { clockTime } from '../src/shared/clock'
 import type { Exchange } from '../src/shared/last-exchange'
-import { derivePieces, UNDRIVEN_SENTENCES } from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 /**
@@ -67,7 +68,6 @@ const turnAt = (ordinal: number, at: number, event: TranscriptEvent): PersistedE
   at,
   event,
 })
-
 const RESETS = Date.UTC(2026, 9, 2, 15, 50)
 const REFUSED_AT = Date.UTC(2026, 9, 2, 15, 22)
 

@@ -22,7 +22,7 @@ import type {
   RoutedRequest,
   WorkInHand,
 } from '../../shared/question-contracts'
-import { workNamed } from '../../shared/tasks'
+import { workNamed } from '../../shared/piece-called'
 import type { PieceRow } from '../../shared/task-contracts'
 
 type PersonsQuestionReads = {

@@ -44,7 +44,7 @@ import {
   type RuntimeEventMessage,
   type UnresumableSessionInfo,
 } from '../../src/shared/runtime-ipc'
-import { UNDRIVEN_SENTENCES } from '../../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../../src/shared/stalled-work'
 import { assertDrawn, drawnReady } from './drawn'
 import {
   META,

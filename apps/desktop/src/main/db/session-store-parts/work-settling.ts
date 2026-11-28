@@ -9,11 +9,11 @@ import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { PieceWaitingOnWhoWrote, WorkGivenEvent } from '../../../shared/task-contracts'
 import {
   AN_ANSWER_HELD_THEN_LOST,
-  aStallItsGiverCanBeToldOf,
-  composeWhatEachPieceIsWaitingOn,
   theAnswerItCarries,
-  waitsOnWhoWrote,
-} from '../../../shared/tasks'
+} from '../../../shared/human-answer-contracts'
+import { aStallItsGiverCanBeToldOf } from '../../../shared/stalled-work'
+import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
+import { waitsOnWhoWrote } from '../../../shared/tasks'
 import {
   holderReconciliationReceipt,
   reconciliationReceipt,

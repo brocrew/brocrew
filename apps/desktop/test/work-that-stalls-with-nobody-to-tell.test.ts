@@ -9,8 +9,12 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { WALK_COVERS } from '../src/shared/questions'
-import { UNDRIVEN_SENTENCES, stalledWithACause } from '../src/shared/tasks'
-import { stalledWorkKey, stalledWorkSaid } from '../src/shared/stalled-work'
+import {
+  stalledWithACause,
+  stalledWorkKey,
+  stalledWorkSaid,
+  UNDRIVEN_SENTENCES,
+} from '../src/shared/stalled-work'
 import type { StalledWork } from '../src/shared/stalled-work'
 import { KIND_WORDS, stalledWorkLead, stalledWorkView } from '../src/renderer/src/lib/persons-queue'
 import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'

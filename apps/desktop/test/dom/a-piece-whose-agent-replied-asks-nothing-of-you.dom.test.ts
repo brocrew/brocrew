@@ -5,7 +5,7 @@ import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import { workReading } from '../../src/renderer/src/lib/work-report'
 import type { CastTask } from '../../src/renderer/src/lib/working-together'
 import { standingOf, STANDING_LABEL } from '../../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS, WAITING_STANDS_FOR } from '../../src/shared/tasks'
+import { CONVERSATION_WAITS, WAITING_STANDS_FOR } from '../../src/shared/task-wait-vocabulary'
 import { mount, unmountAll } from './harness'
 
 /**

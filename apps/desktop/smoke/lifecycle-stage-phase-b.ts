@@ -1,7 +1,8 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TASK_IS_OPEN, givenByAConversation } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { givenByAConversation } from '../src/shared/tasks'
 import { permissionShaped, theChannelRefusalIn } from '../src/shared/questions'
 import {
   PROJECT_MANAGER_PROFILE_ID,

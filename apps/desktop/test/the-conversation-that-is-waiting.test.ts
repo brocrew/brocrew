@@ -9,13 +9,13 @@ import type { Provider } from '@brobot2/shared'
 import { type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { whereTheWorkItHoldsStands } from '../src/shared/piece-called'
 import {
-  TASK_IS_OPEN,
-  TASK_WAITS,
   composeWhatEachPieceIsWaitingOn,
   theWaitAConversationIsIn,
-  whereTheWorkItHoldsStands,
-} from '../src/shared/tasks'
+  TASK_WAITS,
+} from '../src/shared/task-wait-vocabulary'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'

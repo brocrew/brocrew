@@ -24,7 +24,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { REPLY_DELIVERIES, REPLY_LANDED } from '../src/main/runtime/reply-rails'
 import { stillHeld } from '../src/shared/mailbox'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   fixtureProviderConfig,
   RecordingSink,

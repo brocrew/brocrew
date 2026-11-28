@@ -20,7 +20,7 @@ import { workingTogetherView } from '../src/renderer/src/lib/working-together'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
 import { forestView } from '../src/renderer/src/lib/the-forest'
 import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
-import { NOTHING_IT_WAITS_ON } from '../src/shared/tasks'
+import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
 
 const NOW = 1_800_000_000_000
 

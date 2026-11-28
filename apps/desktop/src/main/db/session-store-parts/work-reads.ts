@@ -7,15 +7,17 @@ import { aConversationTitle, titleFromOpeningMessage } from '../../../shared/con
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { type ReceivedInATurn, whatATurnDelivered, WORDS_CAP } from '../../../shared/last-exchange'
 import { waitingOnAPerson } from '../../../shared/own-instructions'
-import { pieceCalled, pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'
+import {
+  pieceCalled,
+  pieceNumbersOf,
+  theWorkThatNamesItAmong,
+  type WorkThatNamesIt,
+} from '../../../shared/piece-called'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { PieceRow } from '../../../shared/task-contracts'
-import {
-  composeWhatEachPieceIsWaitingOn,
-  TASK_IS_OPEN,
-  theWaitItMarks,
-  theWorkThatNamesItAmong,
-} from '../../../shared/tasks'
+import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
+import { theWaitItMarks } from '../../../shared/wait-mark'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { WORK_BRIEF_CHARS } from '../../../shared/work-fields'
 import { serviceRegistrationOf } from '../../service-registration'
 import type { AppDatabase } from '../connection'

@@ -1,5 +1,12 @@
 import { TASK_OUTCOMES, TASK_STALL_CAUSES, TASK_STATES } from '../src/shared/task-contracts'
-import type { TaskState, WorkReport } from '../src/shared/task-contracts'
+import {
+  TASK_IS_OPEN,
+  A_PERSON_MUST_ACT,
+  A_PERSON_MUST_ACT_SENTENCE,
+  isAWorkReport,
+  type TaskState,
+  type WorkReport,
+} from '../src/shared/work-report-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,14 +21,8 @@ import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { replyText, workAnswered, workUndriven } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  A_PERSON_MUST_ACT,
-  A_PERSON_MUST_ACT_SENTENCE,
-  TASK_IS_OPEN,
-  derivePieces,
-  isAWorkReport,
-  undrivenSentence,
-} from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { undrivenSentence } from '../src/shared/stalled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { personsMark, personsPart, workReading } from '../src/renderer/src/lib/work-report'

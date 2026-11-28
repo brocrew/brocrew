@@ -22,13 +22,13 @@ import {
   // (`HO-095` §5.1). ⛔ Not a second derivation — `whichWait` is private to that module and both
   // projections go through it, which is `099`'s one-derivation-two-projections rule.
   theWaitAConversationIsIn,
-  // ⚑ **D-006 · F018 — where the work a conversation holds stands**, beside its wait.
-  whereTheWorkItHoldsStands,
   // ⚑ **603/609 · the ONE composition every surface that reports a task's state reads**
   // (HO-091 §1). ⛔ It takes ONE source of everything a conversation is waiting on — `HO-088` §5.1:
   // *one mechanism, three sources — NOT three mechanisms*.
   composeWhatEachPieceIsWaitingOn,
-} from '../../../shared/tasks'
+} from '../../../shared/task-wait-vocabulary'
+// ⚑ **D-006 · F018 — where the work a conversation holds stands**, beside its wait.
+import { whereTheWorkItHoldsStands } from '../../../shared/piece-called'
 import type {
   ForestTask,
   ForestNode,

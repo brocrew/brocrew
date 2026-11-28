@@ -5,7 +5,10 @@ import type {
   QueuedMessageEvent,
   TranscriptEvent,
 } from '../../../shared/conversation-events'
-import { theAnswerItCarries, AN_ANSWER_HELD_THEN_LOST } from '../../../shared/tasks'
+import {
+  theAnswerItCarries,
+  AN_ANSWER_HELD_THEN_LOST,
+} from '../../../shared/human-answer-contracts'
 import { type IntoItsLedger, type WhereHeldWordsWait, isANoticeForItsNextInput } from './deliveries'
 import { RecordWriteFailed } from '../record-write'
 import { errorMessage } from '../session-disclosures'

@@ -28,7 +28,7 @@ import {
   type WorkingTogetherInput,
 } from '../src/renderer/src/lib/working-together'
 
-import { TASK_WAITS } from '../src/shared/tasks'
+import { TASK_WAITS } from '../src/shared/task-wait-vocabulary'
 import type { ForestNode, TheWholeForest } from '../src/shared/the-whole-forest'
 import type { WhatIsBeingDone } from '../src/shared/what-is-being-done'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../src/shared/who-called-whom'

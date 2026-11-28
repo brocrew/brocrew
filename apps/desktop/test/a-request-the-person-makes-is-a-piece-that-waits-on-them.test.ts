@@ -22,12 +22,9 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
-import {
-  TASK_IS_OPEN,
-  aStallItsGiverCanBeToldOf,
-  derivePieces,
-  givenByAConversation,
-} from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces, givenByAConversation } from '../src/shared/tasks'
+import { aStallItsGiverCanBeToldOf } from '../src/shared/stalled-work'
 import {
   RecordingSink,
   syntheticProviderHome,

@@ -13,7 +13,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   ALL_ADMITS_NEWEST,
   FOREST_PAGE,

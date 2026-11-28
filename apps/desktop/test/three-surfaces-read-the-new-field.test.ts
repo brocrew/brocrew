@@ -23,7 +23,7 @@ import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
-import { CONVERSATION_WAITS, TASK_WAITS } from '../src/shared/tasks'
+import { CONVERSATION_WAITS, TASK_WAITS } from '../src/shared/task-wait-vocabulary'
 
 /**
  * 🔴 **636 · three surfaces read the new field, and one word is not reused** — `621` §5's table

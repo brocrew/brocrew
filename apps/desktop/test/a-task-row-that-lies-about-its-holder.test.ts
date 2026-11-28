@@ -15,7 +15,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { undrivenSentence } from '../src/shared/tasks'
+import { undrivenSentence } from '../src/shared/stalled-work'
 import {
   RecordingSink,
   syntheticProviderHome,

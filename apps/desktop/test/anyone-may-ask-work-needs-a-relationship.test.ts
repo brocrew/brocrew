@@ -3,7 +3,7 @@ import { personOpenerOverIpc } from './helpers/person-opens-session'
 import { describe, expect, it } from 'vitest'
 import { parametersOf } from '@brobot2/runtime'
 import { type AgentToolset } from '@brobot2/runtime'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 

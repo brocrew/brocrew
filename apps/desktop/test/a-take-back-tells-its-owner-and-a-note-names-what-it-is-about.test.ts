@@ -11,7 +11,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { describeConversation } from '../src/main/db/conversation-address'
 import { agentToolsFor, refuseTool, type ToolName } from '../src/main/runtime/agent-tools'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 

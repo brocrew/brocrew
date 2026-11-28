@@ -18,7 +18,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import * as tasks from '../src/shared/tasks'
+import * as answers from '../src/shared/human-answer-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   RecordingSink,
@@ -727,7 +727,7 @@ describe('729 · the words that were lost, and who asked', () => {
       outcome: 'done' as const,
     }
     const carries = (authorship: Record<string, unknown>): unknown => {
-      const exported = tasks as unknown as Record<string, unknown>
+      const exported = answers as unknown as Record<string, unknown>
       expect(typeof exported.theAnswerItCarries, 'no way to ask').toBe('function')
       return (exported.theAnswerItCarries as (one: Record<string, unknown>) => unknown)(authorship)
     }

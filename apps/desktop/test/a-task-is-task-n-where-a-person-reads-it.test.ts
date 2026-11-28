@@ -17,7 +17,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { pieceNumbersOf } from '../src/shared/piece-called'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { code, spellingsIn } from './lib/task-spellings'
 import {

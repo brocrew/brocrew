@@ -3,7 +3,9 @@ import type { SessionStore, WindowOpenWork } from '../db/session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../db/rows-unread'
 import type { PieceRow } from '../../shared/task-contracts'
 import type { LedgerWalk, RaisedQuestion, WorkInHand } from '../../shared/question-contracts'
-import { TASK_IS_OPEN, openWorkOf, waitsOnWhoWrote } from '../../shared/tasks'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
+import { openWorkOf } from '../../shared/piece-called'
+import { waitsOnWhoWrote } from '../../shared/tasks'
 import type { SkipNote } from '../db/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 

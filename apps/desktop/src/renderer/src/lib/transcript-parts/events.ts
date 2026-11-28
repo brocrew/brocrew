@@ -1,7 +1,7 @@
 import { mergeRun } from '../native-run'
 import type { LostReply } from '../transcript-message-contracts'
 import type { OutgoingMessage } from '../transcript-tool-contracts'
-import { isAgentMessageKind } from '../../../../shared/tasks'
+import { isAgentMessageKind } from '../../../../shared/work-report-contracts'
 import { endingMeans, rulesChangeLabel } from '../../../../shared/own-instructions'
 import {
   anEarlierMcpServerRequestEnded,

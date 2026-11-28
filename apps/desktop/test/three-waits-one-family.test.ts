@@ -5,14 +5,14 @@ import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-
 import type { RoutedRequest } from '../src/shared/question-contracts'
 import type { AgentToolset, SessionHandle } from '@brobot2/runtime'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
-  TASK_IS_OPEN,
+  composeWhatEachPieceIsWaitingOn,
   TASK_WAITS,
   WAITING_STANDS_FOR,
-  composeWhatEachPieceIsWaitingOn,
-  stalledWithACause,
   theWaitIn,
-} from '../src/shared/tasks'
+} from '../src/shared/task-wait-vocabulary'
+import { stalledWithACause } from '../src/shared/stalled-work'
 import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import { aPersonOwesAnAnswerIn } from '../src/shared/questions'
 import { RecordingSink } from './lib/host-fixture'

@@ -33,7 +33,8 @@ import {
   whoAskedClause,
   type WhereAStopIsObserved,
 } from '../src/shared/how-work-stopped'
-import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
 import { mailboxOf } from '../src/shared/mailbox'
 import { deriveRoutedRequests } from '../src/shared/questions'
 import { ENDING_SENTENCE } from '../src/renderer/src/lib/ending'

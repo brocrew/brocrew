@@ -2,7 +2,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expect, it } from 'vitest'
 import { ClaudeRuntime, claudeKeychainTokenProvider } from '@brobot2/runtime/claude'
 import { type AgentRuntime } from '@brobot2/runtime'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
 import {

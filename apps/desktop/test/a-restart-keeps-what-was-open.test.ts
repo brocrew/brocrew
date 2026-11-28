@@ -28,8 +28,7 @@ import { agentCallerId, type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import type { SendReceipt } from '../src/shared/tool-outcome'
-import { stalledWorkSaid } from '../src/shared/stalled-work'
-import { undrivenSentence } from '../src/shared/tasks'
+import { stalledWorkSaid, undrivenSentence } from '../src/shared/stalled-work'
 import {
   A_CODEX_THREAD,
   aCodexThatRefuses,

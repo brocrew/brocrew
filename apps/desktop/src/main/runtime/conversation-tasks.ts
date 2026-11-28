@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { TASK_IS_OPEN } from '../../shared/tasks'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import type { PieceRow, StatusLine, TaskState } from '../../shared/task-contracts'
 import { ALL_TASKS_FILTERS } from '../../shared/conversation-task-page'
 import type {

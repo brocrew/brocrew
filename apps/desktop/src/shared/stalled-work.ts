@@ -1,7 +1,195 @@
-import type { TaskStallCause } from './task-contracts'
+import { givenByAConversation } from './given-by-a-conversation'
+import type { PieceRow, TaskStallCause } from './task-contracts'
 import type { WhoStoppedIt } from './who-did-it'
 
-import { undrivenSentence } from './tasks'
+/**
+ * ⛔ **One sentence per cause, and each one names the EVENT rather than a conclusion** (400).
+ *
+ * ⚠️ **A closed record keyed by {@link TaskStallCause}**, so a fourth cause cannot be added without
+ * somebody deciding what a parent is told about it — the shape `an-unenumerated-state-counts-as-
+ * success` exists to force, applied to the sentence rather than to the state.
+ *
+ * ⚑ **It lives in `shared/` since `406`, and the move is the rule it already carried.** `400` wrote
+ * *"one table and two callers, never two tables"* with `undrivenWorkText` and `list_tasks` as the
+ * two; `406` adds a third — the row a PERSON reads in the conversation that gave the work — and
+ * the renderer cannot import `main/`. ⛔ Duplicating five sentences into the renderer instead is
+ * `169` §1's hazard, and the copy that drifts is always the one further from the thing it is about.
+ *
+ * ## 🔴 624 · `turn_ended` said one thing too many, and `614` is what made it visible
+ *
+ * ⛔ **It read *its turn ended and it replied nothing*, and `undrivenWorkText` then QUOTED what
+ * the agent had said** — `HO-095` §5.2: *"The stall report contradicts itself. It says 'its turn
+ * ended and it replied nothing' and then quotes what the agent replied."* ⚠️ Both halves were
+ * written honestly: *replied* meant `reply_to_parent`, which really had not been called. ⛔ **A
+ * person does not read it that way and neither does a model** — it is the app's word for one tool
+ * beside the agent's own prose, and `HO-095` §3 traces what the pair cost: a false stall woke
+ * BroBot, took a turn to disprove, and ended with a FALSE LESSON written to its permanent memory.
+ *
+ * ⚑ **The PO's replacement is a decomposition and not a rewording:** *the turn ended with the
+ * task still open, and here is the last thing it said.* 🔴 **Two facts, both true, neither
+ * implying the other** — the first is this entry, the second is the last exchange (`exchangePreviewLines` since D-012), and the
+ * line that used to fold them into one claim is gone.
+ *
+ * ⚠️ **The other four are unchanged and were never this shape.** Each of them names an event this
+ * app observed — a turn stopped, a restart, a message never sent, a replacement — and none of them
+ * says anything about what the agent did or did not SAY.
+ */
+export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
+  // 🔴 **624 · what is claimed is the WORK's state and never the agent's speech** (`HO-095` §5.2).
+  // ⛔ *and it replied nothing* was false beside `614`'s quotation of the agent's own last words.
+  turn_ended: 'its turn ended with this work still open.',
+  turn_interrupted: 'the turn it was running in was stopped.',
+  app_restarted: 'the app restarted while it was open.',
+  // 🔴 **648 · it said *the app stopped*, and not every producer is the app stopping** (`624`'s
+  // repair, one member over). ⛔ A vanished attachment path ends a held message while the app runs
+  // on. ⚑ **The member's own
+  // headline was already the true sentence** — *the message carrying this work was never sent* —
+  // and the specific reason rides {@link UnqueuedMessageEvent.detail}, where a person reads it on
+  // the row the message left behind.
+  message_never_sent: 'the message carrying it was never sent.',
+  could_not_be_reopened:
+    'the conversation it was given to could not be reopened, and a new conversation of the same agent took its place.',
+  background_stopped:
+    'it was waiting on background work, and that work stopped when its conversation ended.',
+  // ⚑ **F074** — the provider and the reset are said where the row carries them
+  // ({@link PieceRow.stoppedOnALimit}, `reply-rails.ts`' `theLimitSentence`); this is the sentence
+  // without them.
+  provider_limited: 'its turn ended because its provider’s usage limit was reached.',
+  // ⚑ **F076** — whether this app reopened it is said where the row carries it
+  // ({@link PieceRow.stoppedOnALogin}, `reply-rails.ts`' `theLoginSentence`); this is the sentence
+  // without it.
+  // ⚑ The login may be a sign-in or an API key a person saved, on either provider; the row says
+  // which ({@link StoppedOnALogin}).
+  login_refused:
+    'its turn failed because its provider refused the sign-in or API key its conversation was started with.',
+  billing_refused:
+    'its turn failed because its provider would not bill the account it runs on; a person has to add credit to that account.',
+}
+
+/**
+ * ⚑ **The same sentence without its full stop, for a line that is already a list item** (400).
+ *
+ * ⛔ **One table and THREE callers, never three tables.** `list_tasks` renders the cause beside the
+ * state, `undrivenWorkText` renders it in the message a parent is pushed, and `406`'s work row
+ * renders it under the state word a person reads; two spellings of one observation is how a parent
+ * comes to read two different accounts of one event.
+ */
+export function undrivenSentence(cause: TaskStallCause): string {
+  return UNDRIVEN_SENTENCES[cause].replace(/\.$/, '')
+}
+
+/**
+ * 🔴 **`720` · R72 — the stall causes an ASK to stop can ride beside**, as a closed record so a sixth
+ * cause cannot be added without somebody deciding whether an ask reaches it.
+ *
+ * ⚑ **The ruling** (`709` F-2): *"A turn asked to stop that the provider completed anyway stalls with
+ * the provider's word AND the one who asked (R43's two facts)."* ⛔ Until `720` only
+ * `turn_interrupted` carried the ask, so a turn somebody asked to stop that Codex completed anyway
+ * (`probe:codex-early-interrupt`, `709`) stalled `turn_ended` naming nobody — while
+ * `howWorkStopped`, reading the same rows, said who asked.
+ *
+ * ⚠️ **The CAUSE is still the `turn` row's word** — the provider's, or this app's where that row
+ * carries `wordOf: 'this-app'` (`720`, R71: a Claude Stop after its receipt, a Close). `turn_ended`
+ * stays `turn_ended`; what rides beside it is who ASKED, never who stopped it — and the words that
+ * carry it say so (`theStallAndItsAsk` in `reply-rails.ts`).
+ */
+export const AN_ASK_RIDES_ON: Readonly<Record<TaskStallCause, boolean>> = {
+  turn_ended: true,
+  turn_interrupted: true,
+  app_restarted: false,
+  message_never_sent: false,
+  could_not_be_reopened: false,
+  background_stopped: false,
+  // ⚑ **F074** — a turn's ending, so an ask before it rides beside it as on `turn_ended`.
+  provider_limited: true,
+  // ⚑ **F076** — a turn's ending too.
+  login_refused: true,
+  billing_refused: true,
+}
+
+/**
+ * 🔴 **D-005 · F019 — the stalls its owner starting to run again ends**, as a closed record so a
+ * sixth cause cannot be added without somebody deciding.
+ *
+ * ⛔ **Measured (F019, 2026-09-25):** an owner waits on its helpers, its turn ends, and its work is
+ * read `waiting-on-a-worker`. The last helper's task closes BEFORE its reply reaches the owner, so the
+ * owner's work read `stalled` again — and the reply starting the owner's next turn pushed its giver
+ * *"not being worked on"* at the one moment it demonstrably was, and the work read `stalled` until
+ * the owner replied.
+ *
+ * ⚑ **A turn starting on the owner is a row in its OWN ledger** — `user_turn`, or the `status:
+ * working` that precedes it on Claude and is the notice's trigger there — so the work goes back to
+ * `working` there. ⚠️ **Only where the owner already HOLDS the work**: a turn ended or stopped with it
+ * open, or a restart while it was open. ⛔ Not a message that never went out (the owner never got
+ * the work, so its turn is not about it).
+ *
+ * 🔴 **D-016 · commit 6 · R4 — and only the piece that turn is about**: the piece its row names, or
+ * every open piece when it names none ({@link UserTurnEvent.drives}); a `status: working` whose
+ * turn's row has not come yet counts as naming none until it does. ⚑ A piece a person gave that
+ * waits on them is driven the same way — it is no stall, so this table is not asked for it.
+ *
+ * ⚑ **Its own ledger says so two more ways** ({@link derivePieces}): its own status line on a piece,
+ * written while it runs, drives that piece; and a turn an interrupt made room for goes back to what
+ * the interrupt cut once its owner has answered what the turn was started for — provisionally, so
+ * a drive that ends with nothing naming it again leaves the earlier stall standing.
+ */
+export const ITS_OWNER_RUNNING_AGAIN_DRIVES_IT: Readonly<Record<TaskStallCause, boolean>> = {
+  turn_ended: true,
+  turn_interrupted: true,
+  app_restarted: true,
+  message_never_sent: false,
+  // ⚑ **D-017 · R10** — nothing runs the old conversation again.
+  could_not_be_reopened: false,
+  // ⚑ Its owner, started again, is told what stopped and drives the work again.
+  background_stopped: true,
+  // ⚑ **F074** — its next turn, after the limit, drives it again.
+  provider_limited: true,
+  // ⚑ **F076** — its next turn, on the current login, drives it again.
+  login_refused: true,
+  billing_refused: true,
+}
+
+/**
+ * 🔴 **F097 · the endings on which a turn a person's own words opened leaves a piece a conversation
+ * gave waiting on that person** (`waiting-on-the-person-who-wrote`) rather than stalled — as a
+ * closed record, so a new cause cannot be added without somebody deciding.
+ *
+ * ⚑ **Only the turn ending on its own**: its provider finished it, and nobody asked it to stop (the
+ * fold asks that beside this). The owner answered the person who wrote to it, and the next move is
+ * theirs. ⛔ **Every other ending is a fact the giver is owed**, so it stalls as it always did: a
+ * stop, a usage limit, a refused sign-in, background work its conversation's end took — and the
+ * causes no turn ends on at all (a launch, a message never sent, a replacement).
+ */
+export const A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON: Readonly<Record<TaskStallCause, boolean>> = {
+  turn_ended: true,
+  // ⚑ The other endings of a turn, each a fact its giver is owed.
+  turn_interrupted: false,
+  provider_limited: false,
+  login_refused: false,
+  billing_refused: false,
+  background_stopped: false,
+  // ⚑ And the causes no turn ends on.
+  app_restarted: false,
+  message_never_sent: false,
+  could_not_be_reopened: false,
+}
+
+/**
+ * The stalls a wait on purpose outlasts: the drive ended while nothing was owed. ⛔ Not a
+ * brief that never reached its holder, nor a holder that can never be reopened — both leave the
+ * piece with nobody, and its giver must be told — nor a stall only a person can clear.
+ */
+export const A_WAIT_ON_PURPOSE_OUTLASTS: Readonly<Record<TaskStallCause, boolean>> = {
+  turn_ended: true,
+  turn_interrupted: true,
+  app_restarted: true,
+  background_stopped: true,
+  message_never_sent: false,
+  could_not_be_reopened: false,
+  provider_limited: false,
+  login_refused: false,
+  billing_refused: false,
+}
 
 /**
  * 🔴 **Work that has stopped with nobody left to tell** (557, HO-018 §2.1 · criterion 4).
@@ -152,4 +340,70 @@ export const stalledWorkKey = (work: StalledWork): string => work.piece
 export function stalledWorkSaid(work: StalledWork): string {
   const said = undrivenSentence(work.because)
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`
+}
+
+/**
+ * 🔴 **Is this work stopped, and did the engine say what it observed?** (557)
+ *
+ * ⚑ **D-016 · commit 6 · its two readers ask it through {@link aStallItsGiverCanBeToldOf}** — the
+ * agent's notice and the person's band — which adds that a CONVERSATION gave the piece; the
+ * argument that those two are complements is carried there.
+ *
+ * ## ⚠️ The second clause is the fold's own invariant, carried rather than re-decided
+ *
+ * ⛔ **{@link PieceRow.stalledBecause} is non-null if and only if {@link PieceRow.state} is
+ * `stalled`** — `derivePieces` cannot write the state and the cause independently — so this reads
+ * as a narrowing that can never fire. ⚑ **It is a TYPE GUARD rather than a check**: what it buys is
+ * that neither reader needs a non-null assertion to hand the cause on, and a `!` is how an
+ * invariant becomes a claim nothing checks.
+ */
+export function stalledWithACause<T extends Pick<PieceRow, 'state' | 'stalledBecause'>>(
+  piece: T,
+): piece is T & { readonly stalledBecause: TaskStallCause } {
+  return piece.state === 'stalled' && piece.stalledBecause !== null
+}
+
+/**
+ * 🔴 **D-016 · commit 6 · R3 — a stall its giver can be told of: stalled with a cause, and given by
+ * a CONVERSATION** — the one predicate both recipients are admitted by (557's, widened), so they
+ * stay complements. ⛔ A piece a person gave is left out of both, whatever stalled it: nobody could
+ * be told, and the person who asked reads its row.
+ *
+ * ## ⛔ Why it is a function and not two comparisons written twice
+ *
+ * ⚠️ **There are TWO readers of *this work has stalled and nobody has been told***:
+ * `RuntimeHost.tellIfNobodyHasYet` decides whether an AGENT is owed a notice, and
+ * `SessionStore.stalledWorkNobodyWasToldAbout` decides whether a PERSON is. ⛔ **They must be
+ * complements of each other and never overlap** — HO-062 §2's row promises the work *stalls and the
+ * parent is told*, and a person told about work an agent was successfully told about is `452`
+ * §5.1's queue of things already handled.
+ *
+ * ⚑ **One derivation is what makes the complement provable**: a mutation on this line takes both
+ * arms down, which is the measurement that they are one rule and not two that happen to agree.
+ *
+ * ## 🔴 603/609 · both arms are handed COMPOSED rows, and that is what keeps them complements
+ *
+ * ⛔ **A task whose conversation is waiting on something reads a {@link TaskWait}, which carries no
+ * cause**, so this predicate answers `false` for it and NEITHER recipient is owed a notice — the
+ * parent is not told *its turn ended with this work still open* about a child waiting on the
+ * parent itself, on a person, or on a worker of its own, and a person does not collect a row
+ * about it.
+ * ⚑ Neither reader needed a new condition: {@link composeWhatEachPieceIsWaitingOn} clears the cause
+ * with the state, which is {@link stalledWithACause}'s invariant doing the work.
+ *
+ * ⚠️ **609 widened the population this excludes, and that is a behaviour change rather than a
+ * tidy-up.** ⛔ Work whose giver is waiting on a person or on a worker used to reach both readers
+ * as `stalled`/`turn_ended`. 🔴 **The notice is not lost — it moves to the link that actually
+ * stopped**, because the child's own row still stalls and whoever gave THAT work out is still
+ * told.
+ *
+ * ⚠️ **Composing ONE arm would have broken the property this docblock names.** `RuntimeHost`
+ * composes at both of its triggers and `SessionStore.stalledWorkNobodyWasToldAbout` at its walk;
+ * a dispatch that moved only the agent's half would leave the two reading different populations
+ * of the same ledgers.
+ */
+export function aStallItsGiverCanBeToldOf<
+  T extends Pick<PieceRow, 'state' | 'stalledBecause' | 'giver'>,
+>(piece: T): piece is T & { readonly giver: string; readonly stalledBecause: TaskStallCause } {
+  return stalledWithACause(piece) && givenByAConversation(piece)
 }

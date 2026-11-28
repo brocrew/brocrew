@@ -15,7 +15,8 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 
-import { UNDRIVEN_SENTENCES, derivePieces } from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 
 /**
  * # A Codex key that stops working is said as the key, not *"sign in again"*

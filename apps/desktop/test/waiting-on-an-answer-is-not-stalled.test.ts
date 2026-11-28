@@ -9,15 +9,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { REQUEST_IS_OPEN, openQuestionsByWork } from '../src/shared/questions'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
 import {
-  TASK_IS_OPEN,
-  TASK_WAITS,
-  UNDRIVEN_SENTENCES,
-  WAITING_STANDS_FOR,
   composeWhatEachPieceIsWaitingOn,
-  derivePieces,
-  stalledWithACause,
-} from '../src/shared/tasks'
+  TASK_WAITS,
+  WAITING_STANDS_FOR,
+} from '../src/shared/task-wait-vocabulary'
+import { stalledWithACause, UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { WORK_STATE_WORD, workReading } from '../src/renderer/src/lib/work-report'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'

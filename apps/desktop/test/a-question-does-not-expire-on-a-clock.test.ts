@@ -19,7 +19,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
@@ -877,10 +877,11 @@ describe('591 · a question does not expire on a clock', () => {
       // last thing it said.* ⚑ **The assertion is unchanged in kind** — this census exists to pin
       // that the fold's own account of `turn_ended` is a sentence and not a bare word — so it is
       // re-aimed rather than stripped (`a-mutation-on-a-census-is-invisible-to-that-census`).
-      expect(tasks).toContain("turn_ended: 'its turn ended with this work still open.'")
+      const stalledWork = codeOf(join(mainRoot, '..'), 'shared/stalled-work.ts')
+      expect(stalledWork).toContain("turn_ended: 'its turn ended with this work still open.'")
       // ⛔ **And the clause that went is refused BY NAME**, which the old assertion could not do:
       // a census that only pins the new words goes green over a build that says both.
-      expect(tasks).not.toContain("and it replied nothing.'")
+      expect(stalledWork).not.toContain("and it replied nothing.'")
       // ⚠️ **609 · re-aimed for the rename**, `a-question-a-worker-can-ask.test.ts`'s note.
       expect([...TASK_STATES]).toContain('waiting-on-an-answer')
       expect(TASK_IS_OPEN['waiting-on-an-answer']).toBe(true)

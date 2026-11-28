@@ -18,7 +18,7 @@ import { RuntimeHost as ProductRuntimeHost } from '../src/main/runtime/runtime-h
 import type { WorkReconciler } from '../src/main/runtime/work-reconciliation'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import {
   fixtureProviderConfig,

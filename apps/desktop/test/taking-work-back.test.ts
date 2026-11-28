@@ -17,7 +17,8 @@ import { TOOL_REFUSALS, refuseTool, toolRemedyOf } from '../src/main/runtime/age
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { stillHeld } from '../src/shared/mailbox'
 import { pieceLine } from '../src/shared/piece-called'
-import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import {
   fixtureProviderConfig,

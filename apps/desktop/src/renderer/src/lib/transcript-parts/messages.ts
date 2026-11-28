@@ -11,10 +11,14 @@ import type { TranscriptState } from '../transcript-state-contracts'
 import type { HandedPath } from '../../../../shared/attachment-contracts'
 import type { QueuedMessageEvent } from '../../../../shared/conversation-events'
 import type { QuestionAskedEvent } from '../../../../shared/question-contracts'
-import type { AgentMessageKind, WorkReport } from '../../../../shared/task-contracts'
+import type { AgentMessageKind } from '../../../../shared/task-contracts'
+import {
+  isAgentMessageKind,
+  isAWorkReport,
+  type WorkReport,
+} from '../../../../shared/work-report-contracts'
 import { moveOfferOf, moveOriginOf } from '../../../../shared/move-request'
 import { anActionAsked, questionFilesOf } from '../../../../shared/questions'
-import { isAgentMessageKind, isAWorkReport } from '../../../../shared/tasks'
 import { splitQualified } from '../tool-inventory'
 import { argumentExcerpt } from '../argument-excerpt'
 import { readAnsweredQuestion } from '../answered-question'

@@ -3,7 +3,7 @@ import type { LedgerWalk, PersonsQuestion } from '../../../shared/question-contr
 import { clockTime, clockTimeFrom } from '../../../shared/clock'
 import { unreadSays } from './rows-unread'
 import { localFields, localFormat, sameLocalDay } from '../../../shared/local-time'
-import { undrivenSentence } from '../../../shared/tasks'
+import { undrivenSentence } from '../../../shared/stalled-work'
 import type { WorkIncident, WorkIncidentKind } from '../../../shared/work-incidents'
 
 import {

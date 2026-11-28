@@ -42,10 +42,14 @@ import { theStoppedWork } from '../reply-rails'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type { ThePieceATurnCarries } from '../message-records'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 // ⚑ **F088 · one piece as a sentence about it names it**, marked with how it ended.
-import { onePieceAsItStands } from '../../../shared/tasks'
-import { pieceNumbersOf, pieceCalled, type WorkThatNamesIt } from '../../../shared/piece-called'
+import {
+  onePieceAsItStands,
+  pieceNumbersOf,
+  pieceCalled,
+  type WorkThatNamesIt,
+} from '../../../shared/piece-called'
 import { agentName } from '../../../shared/runtime-ipc'
 import type { WorkRow, SessionStore } from '../../db/session-store'
 import type { HandedPath } from '../../../shared/attachment-contracts'

@@ -2,7 +2,9 @@ import type { PieceRow, TaskState, WorkGivenEvent } from '../src/shared/task-con
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { UserTurnPart } from '../src/shared/human-answer-contracts'
 import { describe, expect, it } from 'vitest'
-import { TASK_IS_OPEN, aStallItsGiverCanBeToldOf, derivePieces } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
+import { aStallItsGiverCanBeToldOf } from '../src/shared/stalled-work'
 
 /** The ledger keeps person waits through notes and clears them when the work is driven or ended. */
 

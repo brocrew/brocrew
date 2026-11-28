@@ -18,7 +18,7 @@ import {
   type Doing,
   type Needing,
 } from '../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from '../src/shared/tasks'
+import { CONVERSATION_WAITS } from '../src/shared/task-wait-vocabulary'
 
 /**
  * The agent plate, rendered (081/082).

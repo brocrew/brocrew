@@ -25,7 +25,8 @@ import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { type ApiKeyCheck, type ProvidersChangedMessage } from '../src/shared/runtime-ipc'
-import { UNDRIVEN_SENTENCES, derivePieces } from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import {
   RecordingSink,

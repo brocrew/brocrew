@@ -28,7 +28,7 @@ import {
   type AgentIdentities,
   type AgentIdentity,
 } from '../../src/shared/runtime-ipc'
-import { UNDRIVEN_SENTENCES } from '../../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../../src/shared/stalled-work'
 import { drawnReady } from './drawn'
 import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
 

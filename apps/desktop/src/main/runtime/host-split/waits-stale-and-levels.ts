@@ -1,5 +1,5 @@
 import { A_REOPEN_WAITS_FOR, theSignInChanged, type WhatAReopenWaitsFor } from './reopens'
-import { theAnswerItCarries } from '../../../shared/tasks'
+import { theAnswerItCarries } from '../../../shared/human-answer-contracts'
 import { aPersonsOwn } from './whose-words'
 import { clockTimeFrom } from '../../../shared/clock'
 import type { ItsLedger } from '../work-records'

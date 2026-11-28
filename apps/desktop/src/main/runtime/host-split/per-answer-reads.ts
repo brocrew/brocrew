@@ -6,7 +6,7 @@ import type { StateWork } from '../../database/window-work-reading'
 import type { OwedBy, OwedQuestion } from './deliveries'
 import { questionKey } from '../question-rails'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
-import { openWorkOf } from '../../../shared/tasks'
+import { openWorkOf } from '../../../shared/piece-called'
 import {
   type AgentIdentity,
   agentName,

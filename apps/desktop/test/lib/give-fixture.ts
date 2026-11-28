@@ -1,6 +1,6 @@
 import { personOpener } from '../helpers/person-opens-session'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
-import { TASK_IS_OPEN } from '../../src/shared/tasks'
+import { TASK_IS_OPEN } from '../../src/shared/work-report-contracts'
 import type { AgentToolset } from '@brobot2/runtime'
 import { agentCallerId } from '../../src/main/runtime/conversation-caller'
 import { expect } from 'vitest'

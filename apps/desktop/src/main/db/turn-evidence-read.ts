@@ -1,7 +1,7 @@
 import { turnEndingSchema, type TurnEnding } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
-import { thePiecesTheTurnNames } from '../../shared/tasks'
+import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 
 export const A_RESTART_LEFT_THE_MESSAGE_WAITING =
   'the app stopped while this message was still waiting to be sent'

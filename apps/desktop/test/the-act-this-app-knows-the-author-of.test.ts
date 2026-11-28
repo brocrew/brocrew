@@ -18,7 +18,8 @@ import {
   type WhoStoppedIt,
 } from '../src/shared/how-work-stopped'
 import { WHO_DID_IT, WHO_DID_IT_SAYS, type ActedBy } from '../src/shared/who-did-it'
-import { UNDRIVEN_SENTENCES, derivePieces } from '../src/shared/tasks'
+import { derivePieces } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 
 /**
  * 🔴 **494 · the act this app knows the author of** — `492` F2, repaired at the READER.

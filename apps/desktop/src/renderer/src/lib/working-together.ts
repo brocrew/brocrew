@@ -1,7 +1,7 @@
 import type { LedgerWalk, LedgerWalkKind } from '../../../shared/question-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { walkCovers } from '../../../shared/questions'
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../../shared/who-called-whom'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import { pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'

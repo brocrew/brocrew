@@ -4,7 +4,7 @@ import type { ChangeReport, TranscriptState } from '../transcript-state-contract
 import type { UserTurnPart, HumanFinalContext } from '../../../../shared/human-answer-contracts'
 import { moveOriginOf, moveReceiptOf } from '../../../../shared/move-request'
 import { theMessagesOf } from '../../../../shared/runtime-ipc'
-import { isAgentMessageKind, isAWorkReport } from '../../../../shared/tasks'
+import { isAgentMessageKind, isAWorkReport } from '../../../../shared/work-report-contracts'
 import { readAnsweredQuestion } from '../answered-question'
 import { endMessageRun } from '../message-receipts'
 import { finishHumanAnswer } from '../human-answers'

@@ -30,7 +30,7 @@ import {
   type AppNotice,
 } from '../src/shared/app-notice'
 import type { Exchange } from '../src/shared/last-exchange'
-import { UNDRIVEN_SENTENCES } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import type { TranscriptState } from '../src/renderer/src/lib/transcript'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'

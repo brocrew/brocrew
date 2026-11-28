@@ -9,12 +9,12 @@ import type {
 import { howItsWorkIsDrawn } from '../state-publication-inputs'
 import type { HostedSession } from './hosted-session'
 import { type RuntimeEvent, capabilitiesFor } from '@brobot2/runtime'
+import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import {
-  composeWhatEachPieceIsWaitingOn,
   aStallItsGiverCanBeToldOf,
   // ⚑ **D-017 · R1 — the stalls a turn on their holder drives** — see `aDeliveryIsAboutToDriveIt`.
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
-} from '../../../shared/tasks'
+} from '../../../shared/stalled-work'
 import { aPersonsOwn } from './whose-words'
 import type { StateLedger } from '../work-records'
 import { undrivenWorkText, theAskNamed, workUndriven } from '../reply-rails'

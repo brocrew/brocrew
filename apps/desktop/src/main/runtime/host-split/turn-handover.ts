@@ -17,7 +17,7 @@ import {
 } from '../turn-origin'
 import type { WhatTheGateDecided } from './whose-words'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
-import { thePiecesTheTurnNames } from '../../../shared/tasks'
+import { thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import {
   aPersonsCompaction,
   aPersonsCommand,

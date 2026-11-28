@@ -89,7 +89,7 @@ import type {
   QuestionEndedWithItsPieceEvent,
 } from '../../../shared/question-contracts'
 import { noteNamesIn } from '../memory-notes'
-import { theDriveOfTheTurn } from '../../../shared/tasks'
+import { theDriveOfTheTurn } from '../../../shared/piece-fold'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { LEADS_OPEN_WITH } from '../codex-lead'
 import { RecordWriteFailed } from '../record-write'

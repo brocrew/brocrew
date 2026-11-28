@@ -21,7 +21,8 @@ import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { type CallerIdentity } from './helpers/giver-notice-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
+import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
+import { derivePieces } from '../src/shared/tasks'
 import {
   RecordingSink,
   syntheticProviderHome,

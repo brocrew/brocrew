@@ -60,7 +60,7 @@ import {
 import { PERMANENCE_SAID, RAIL_PERMANENCES } from '../src/shared/refusals'
 import { pieceLine, theOwnerOf } from '../src/shared/piece-called'
 import { agentName, type CreatedSession } from '../src/shared/runtime-ipc'
-import { UNDRIVEN_SENTENCES } from '../src/shared/tasks'
+import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import {
   RecordingSink,
   syntheticProviderHome,

@@ -14,7 +14,7 @@ import type {
 import type { ConversationAtWork, WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import { byConversation, whatAPlateCanDraw } from '../../../shared/what-is-being-done'
 
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { theWaitIn, theWorkIn, whatTheWaitsCouldNotRead } from './conversation-waits'
 import {
   activityLine,

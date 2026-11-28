@@ -1,7 +1,8 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { ScheduleLevel } from '../../shared/agent-state-contracts'
 import type { PieceRow } from '../../shared/task-contracts'
-import { PIECE_EVENT_TYPES, TASK_IS_OPEN } from '../../shared/tasks'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
+import { PIECE_EVENT_TYPES } from '../../shared/tasks'
 import { ROUTED_REQUEST_EVENT_TYPES } from '../db/session-store'
 
 export function earliest(moments: readonly number[]): number | null {

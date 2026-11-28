@@ -1,7 +1,7 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { REPLY_DELIVERIES, REPLY_LANDED, type ReplyDelivery } from '../src/main/runtime/reply-rails'
-import { AN_ANSWER_HELD_THEN_LOST } from '../src/shared/tasks'
+import { AN_ANSWER_HELD_THEN_LOST } from '../src/shared/human-answer-contracts'
 import {
   applyEvent,
   createTranscript,

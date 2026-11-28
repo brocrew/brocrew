@@ -14,11 +14,11 @@ import { rowsUnreadOnce } from '../db/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../db/rows-unread'
 import type { StateWork } from '../database/window-work-reading'
+import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
   composeWhatEachPieceIsWaitingOn,
-  TASK_IS_OPEN,
   NOTHING_IT_WAITS_ON,
-} from '../../shared/tasks'
+} from '../../shared/task-wait-vocabulary'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../../shared/task-contracts'
 import { openQuestionsByWork, REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../shared/questions'
 import type { LedgerWalk, RoutedRequest } from '../../shared/question-contracts'
