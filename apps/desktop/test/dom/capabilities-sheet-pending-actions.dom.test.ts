@@ -257,3 +257,23 @@ describe('capabilities sheet pending actions', () => {
     expect(host.setExternalMcpServers).not.toHaveBeenCalled()
   })
 })
+
+it('shows the provider another window saved when the same profile is refreshed', async () => {
+  const { m, host, store } = sheetHost()
+  await store.load()
+  await nextTick()
+  const select = m.q('capabilities-provider-select') as HTMLSelectElement
+  expect(select.value).toBe('codex')
+
+  const otherWindow = createAgentStore(host as unknown as RuntimeBridge)
+  await otherWindow.load()
+  expect(await otherWindow.chooseProviderFor('fictional-worker', 'claude')).toEqual({
+    ok: true,
+    cleared: null,
+  })
+  await store.load()
+  await nextTick()
+
+  expect(store.identities.value?.identities[0]?.provider).toBe('claude')
+  expect(select.value).toBe('claude')
+})
