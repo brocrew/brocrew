@@ -243,7 +243,7 @@ export interface AgentToolHost {
     by: Caller,
     itsOwnRules: string | null,
     itsDefault: AgentModelChoice | null,
-  ): CreateAgentOutcome
+  ): Promise<CreateAgentOutcome>
   judgeTheDefaultItNames(
     me: string,
     named: Provider | null,

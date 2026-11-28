@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentCreationBook } from '../src/main/database/agents'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -6,9 +7,19 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 /**
  * Card 327 W5c: a new agent's name, and the first rules its creator gave it, are written by the time
  * the creation door answers, and before the roster is told. Every expectation reads the store the
- * moment the caller answers.
+ * moment the caller answers. The second run makes each command start a turn later, as it will once
+ * the writer runs on its own worker, so a caller that does not await one answers before its write.
  */
 const scratch = hostsOverAScratchDatabase('fictional-agent-creation-')
+const later = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function aTurnLater(book: AgentCreationBook): AgentCreationBook {
+  return {
+    createAgentIdentity: async (...said) => (await later(), book.createAgentIdentity(...said)),
+    writeItsFirstRules: async (...said) => (await later(), book.writeItsFirstRules(...said)),
+  }
+}
+
 const slugs = () => scratch.store.agentIdentities().map((one) => one.slug)
 const rulesOf = (profile: string) =>
   scratch.store.ownInstructionsOf(profile).versions.map((one) => one.text)
@@ -62,8 +73,7 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     await host.createAgent({ slug: 'fictional-twin', displayName: null, provider: null }, window)
     const before = slugs().length
     await expect(
-      (async () =>
-        host.createAgent({ slug: 'fictional-twin', displayName: null, provider: null }, window))(),
+      host.createAgent({ slug: 'fictional-twin', displayName: null, provider: null }, window),
     ).rejects.toThrow(/already an agent called fictional-twin/)
     expect(slugs()).toHaveLength(before)
   })
@@ -71,4 +81,12 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('a new agent is written when its creation door answers', () => {
   theCases((host) => host)
+})
+
+describe('…when each creation write starts a turn later', () => {
+  theCases((host) => {
+    const at = host as unknown as { creationBook: AgentCreationBook }
+    at.creationBook = aTurnLater(at.creationBook)
+    return host
+  })
 })

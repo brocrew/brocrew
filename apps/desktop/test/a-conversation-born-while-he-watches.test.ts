@@ -369,9 +369,9 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       )
       expect(again).toMatchObject({ ok: false, rail: 'agent-name-taken' })
       // The person's door, refused on the same name — which throws rather than answering.
-      expect(() =>
+      await expect(
         host.createAgent({ slug: 'archivist', displayName: null, provider: null }),
-      ).toThrow()
+      ).rejects.toThrow()
 
       expect(said, 'a refusal wrote no row, so there was nothing to announce').toEqual([])
     })

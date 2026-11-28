@@ -507,7 +507,7 @@ export function createCreateAgentTool(
         // required and there is no default for a call site to fall through
         // (`a-default-no-call-site-reaches`): *nobody sent any* is a value this door computes,
         // once, from the only argument that can say it.
-        const outcome = host.createAgentFor(
+        const outcome = await host.createAgentFor(
           me,
           said,
           by,

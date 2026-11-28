@@ -221,7 +221,7 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
-  createAgent(said: NewAgent, by?: Caller): AgentIdentity {
+  createAgent(said: NewAgent, by?: Caller): Promise<AgentIdentity> {
     return this.host.agentCreation().createAgent(said, by)
   }
 
@@ -231,7 +231,7 @@ export class AgentKnowledgeAndSettings {
     by: Caller,
     itsOwnRules: string | null,
     itsDefault: AgentModelChoice | null,
-  ): CreateAgentOutcome {
+  ): Promise<CreateAgentOutcome> {
     return this.host.agentCreation().createAgentFor(me, said, by, itsOwnRules, itsDefault)
   }
 

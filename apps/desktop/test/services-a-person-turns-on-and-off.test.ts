@@ -398,14 +398,14 @@ describe('Service lifecycle', () => {
     it('removes the new identity if its conversation reservation cannot be kept', async () => {
       const host = world.aHost()
       world.writesFail = 'reserved'
-      expect(() =>
+      await expect(
         host.createAgent({
           slug: 'fetcher',
           displayName: null,
           provider: 'claude',
           asAService: true,
         }),
-      ).toThrow('the disk is full')
+      ).rejects.toThrow('the disk is full')
       expect(world.store.agentIdentities().some((one) => one.slug === 'fetcher')).toBe(false)
       expect(world.conversationsRecorded()).toBe(0)
       expect(world.startedAs).toEqual([])
@@ -418,14 +418,14 @@ describe('Service lifecycle', () => {
         BEGIN SELECT RAISE(ABORT, 'service birth failed'); END
       `)
       const host = world.aHost()
-      expect(() =>
+      await expect(
         host.createAgent({
           slug: 'fetcher',
           displayName: null,
           provider: 'claude',
           asAService: true,
         }),
-      ).toThrow('service birth failed')
+      ).rejects.toThrow('service birth failed')
       expect(world.store.agentIdentityOf('fetcher')).toBeNull()
       expect(world.conversationsRecorded()).toBe(0)
       expect(world.db.prepare('SELECT count(*) AS total FROM work').get()).toEqual({ total: 0 })

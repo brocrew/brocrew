@@ -461,8 +461,8 @@ import type {
 export type { GiveOutcome } from './spawn-rails'
 import { agentIdentityRowId, foldProfileName } from '../db/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
-import type { AgentNotes, AgentRulesBook } from '../database/agents'
-import { asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
+import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
+import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
 import { LinkAnswers, type ReadLinkAnswer } from './link-answers'
 import type { Exchange, ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
@@ -21270,7 +21270,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.checkCwd(path)
   }
 
-  createAgent(said: NewAgent, by?: Caller): AgentIdentity {
+  createAgent(said: NewAgent, by?: Caller): Promise<AgentIdentity> {
     return this.agentBookAndModels.createAgent(said, by)
   }
 
@@ -21280,12 +21280,16 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
     itsOwnRules: string | null,
     itsDefault: AgentModelChoice | null,
-  ): CreateAgentOutcome {
+  ): Promise<CreateAgentOutcome> {
     return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules, itsDefault)
   }
 
+  /** What creating an agent writes, as awaited commands; the store is read when used. */
+  private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
+
   private readonly agentCreation: AgentCreation = new AgentCreation({
     store: () => this.deps.store,
+    creation: () => this.creationBook,
     profileOf: (conversation) =>
       this.runningAs(conversation)?.profileId ??
       this.deps.store.recordedOne(conversation)?.profileId ??

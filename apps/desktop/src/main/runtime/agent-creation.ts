@@ -4,6 +4,7 @@ import type { AgentRemoved } from '../../shared/agent-roster'
 import type { AgentModelChoice } from '../../shared/model-choice-contracts'
 import type { RulesAuthor } from '../../shared/own-instructions'
 import type { SessionStore } from '../db/session-store'
+import type { AgentCreationBook } from '../database/agents'
 import { foldProfileName } from '../db/identity'
 import { whoDidIt, type Caller } from './conversation-caller'
 import type { CreateAgentOutcome } from './host-split/host-command-contracts'
@@ -18,10 +19,8 @@ function nameIsTaken(slug: string): string {
 
 /** What creating an agent reads from and writes through the host. */
 export interface AgentCreationOperations {
-  store(): Pick<
-    SessionStore,
-    'createAgentIdentity' | 'writeOwnInstructions' | 'setModelChoice' | 'modelChoiceOf'
-  >
+  store(): Pick<SessionStore, 'setModelChoice' | 'modelChoiceOf'>
+  creation(): AgentCreationBook
   /** The profile a conversation runs as, live or as recorded; `null` when neither says. */
   profileOf(conversation: string): string | null
   keepServiceKind(created: AgentIdentity): void
@@ -48,7 +47,7 @@ export class AgentCreation {
   constructor(private readonly ops: AgentCreationOperations) {}
 
   /** The person's door: refusals are thrown, for the window to show. */
-  createAgent(said: NewAgent, by?: Caller): AgentIdentity {
+  async createAgent(said: NewAgent, by?: Caller): Promise<AgentIdentity> {
     const actor = by === undefined ? null : whoDidIt(by)
     const creator: IdentityCreator | null =
       actor?.who === 'a-person'
@@ -58,7 +57,7 @@ export class AgentCreation {
           : actor?.who === 'an-agent'
             ? this.creatorOf(actor.agent)
             : null
-    const created = this.ops.store().createAgentIdentity(said, creator)
+    const created = await this.ops.creation().createAgentIdentity(said, creator)
     if (created === null) throw new Error(nameIsTaken(said.slug))
     if (said.asAService === true) this.recordItsServiceConversation(created)
     // An identity row exists, so every surface that lists identities re-reads.
@@ -70,17 +69,19 @@ export class AgentCreation {
    * `create_agent`: the name, then the new agent's own rules and default model,
    * written only on the call that minted the row.
    */
-  createAgentFor(
+  async createAgentFor(
     me: string,
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
     /** The default model and effort the call named, already judged; `null` when it named none. */
     itsDefault: AgentModelChoice | null,
-  ): CreateAgentOutcome {
+  ): Promise<CreateAgentOutcome> {
     // Its provider: the one it names, else its default's, else the creator's.
     const provider = said.provider ?? itsDefault?.provider ?? this.ops.theProviderOfConversation(me)
-    const created = this.ops.store().createAgentIdentity({ ...said, provider }, this.creatorOf(me))
+    const created = await this.ops
+      .creation()
+      .createAgentIdentity({ ...said, provider }, this.creatorOf(me))
     if (created === null) {
       return { ok: false, rail: 'agent-name-taken', detail: { agent: foldProfileName(said.slug) } }
     }
@@ -92,7 +93,7 @@ export class AgentCreation {
       rules =
         itsOwnRules === null
           ? null
-          : this.ops.store().writeOwnInstructions(
+          : await this.ops.creation().writeItsFirstRules(
               {
                 profileSlug: created.slug,
                 text: itsOwnRules,
