@@ -219,6 +219,24 @@ describe('archiving a conversation', () => {
 })
 
 describe('deleting a conversation', () => {
+  it("removes a deleted conversation from its agent's recorded count", async () => {
+    const announce = vi.fn()
+    host = world.buildHost(false, { announce })
+    const conversation = await world.open(host, 'claude', 'pm')
+    const recorded = () =>
+      host.agentIdentities().use.find((use) => use.slug === 'pm')?.conversations
+    expect(recorded()).toBe(1)
+    announce.mockClear()
+
+    expect(await host.deleteConversation(conversation, ['records'], world.window)).toMatchObject({
+      done: true,
+      recordsKept: null,
+    })
+    expect(recorded()).toBe(0)
+    expect(announce).toHaveBeenCalledWith(expect.objectContaining({ what: 'conversations' }))
+    expect(announce).toHaveBeenCalledWith(expect.objectContaining({ what: 'work' }))
+  })
+
   /** A transcript and a memory note of `sessionId` in the pm agent's Claude folder. */
   function itsFiles(sessionId: string): { transcript: string; note: string; other: string } {
     const home = world.homeOf('claude', 'pm')
