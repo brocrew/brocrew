@@ -15,6 +15,7 @@ import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { leftTheListsFromElsewhere } from '../lib/archive-and-delete'
+import type { ResolveMessageLink } from '../lib/message-links'
 import { whenTheWorldMoves } from '../lib/the-world-moved'
 import { appClosing } from '../lib/app-closing'
 import { readableError } from '../lib/session-record'
@@ -70,6 +71,9 @@ export function useRuntimeScreenReadings({
   persons,
   runtime,
   archivedHere,
+  deletedHere,
+  holdTheirWords,
+  resolveMessageLink,
   refreshAgents,
   refreshConversationStars,
   authChangedFor,
@@ -92,6 +96,9 @@ export function useRuntimeScreenReadings({
   persons: PersonsQueue
   runtime: () => ClientScreenApi
   archivedHere: (conversations: readonly string[]) => void
+  deletedHere: (conversations: readonly string[]) => void
+  holdTheirWords: (conversations: readonly string[]) => void
+  resolveMessageLink: ResolveMessageLink
   refreshAgents: () => void
   refreshConversationStars: () => Promise<void>
   authChangedFor: (profileId: string, changedProvider?: Provider) => void
@@ -612,13 +619,30 @@ export function useRuntimeScreenReadings({
   /** The conversations the host's list named at its last answer, `null` before it first answered. */
   let listedLastTime: ReadonlySet<string> | null = null
 
+  async function leftElsewhere(sessionId: string): Promise<void> {
+    // The words typed here wait while the host answers, so a move to another conversation in between
+    // cannot let the sweep drop them.
+    holdTheirWords([sessionId])
+    const now = await resolveMessageLink(
+      `brocrew://conversation/${encodeURIComponent(sessionId)}`,
+    ).catch(() => null)
+    // Back in the list or running here while the host answered: it did not leave.
+    if (
+      rail.value?.theOneList?.some((row) => row.sessionId === sessionId) ||
+      store.live.value.some((record) => record.sessionId === sessionId)
+    )
+      return
+    if (now?.state === 'deleted') deletedHere([sessionId])
+    else archivedHere([sessionId])
+  }
+
   function lookAgainIfItMoved(): void {
     const sessionId = onScreenNow.value
     const listedNow = rail.value?.theOneList?.map((row) => row.sessionId) ?? null
     const before = listedLastTime
     if (listedNow !== null) listedLastTime = new Set(listedNow)
-    // Archived or deleted from another window, or by an agent: the view reacts as to its own press,
-    // and the words typed here wait for it, since an archive keeps them.
+    // Archived or deleted from another window, or by an agent: the host says which, and the view
+    // reacts as to its own press, so an archive keeps the words typed here and a delete drops them.
     const left = leftTheListsFromElsewhere(
       sessionId,
       before,
@@ -626,7 +650,7 @@ export function useRuntimeScreenReadings({
       store.live.value.map((record) => record.sessionId),
     )
     if (left !== null) {
-      archivedHere([left])
+      void leftElsewhere(left)
       return
     }
     if (sessionId === null) return
