@@ -209,6 +209,8 @@ export class ProviderCredentials {
     this.keyChanges.set(provider, (this.keyChanges.get(provider) ?? 0) + 1)
     this.keyRefusedForBilling.delete(provider)
     const notice = await this.bringTheKeyToItsHomes(provider)
+    // The model list was read on the route a launch takes, and that route has just changed.
+    this.host.modelCatalogues().forgetProviderModels(provider)
     this.providerLoginChanged(provider)
     this.host.letTheWakeUpsWaitingForItsKeyGo(provider)
     return notice === null ? keys.status(provider) : { ...keys.status(provider), notice }
