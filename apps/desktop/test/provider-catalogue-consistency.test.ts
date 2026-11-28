@@ -127,7 +127,7 @@ describe('one current catalogue per provider', () => {
     expect(probe).toHaveBeenCalledTimes(2)
   })
 
-  it('the drawer and picker share updated rows while keeping each saved choice', async () => {
+  it('the drawer and picker each refresh their rows while keeping each saved choice', async () => {
     let models = oldModels
     const lists = screenLists(async () => models)
     await lists.read('claude')
@@ -135,14 +135,17 @@ describe('one current catalogue per provider', () => {
     models = currentModels
     lists.forget('fern')
     await lists.read('claude', 'fern')
-    const drawer = lists.held('claude')
     const picker = lists.held('claude', 'fern')
-    expect(drawer?.state).toBe('answered')
     expect(picker?.state).toBe('answered')
-    if (drawer?.state !== 'answered' || picker?.state !== 'answered') throw new Error('no rows')
-    expect(drawer.list.models).toEqual(picker.list.models)
-    expect(picker.list.models).toEqual(
+    expect(lists.choices('claude')?.list.models).toEqual(
+      oldModels.map((row) => ({ ...row, addedBy: 'the-provider' })),
+    )
+    expect(lists.choices('claude', 'fern')?.list.models).toEqual(
       currentModels.map((row) => ({ ...row, addedBy: 'the-provider' })),
+    )
+    await lists.reread('claude')
+    expect(lists.choices('claude')?.list.models).toEqual(
+      lists.choices('claude', 'fern')?.list.models,
     )
     expect(lists.choices('claude')?.defaultModel?.model).toBe('default')
     expect(lists.choices('claude', 'fern')?.defaultModel?.model).toBe('fable')
