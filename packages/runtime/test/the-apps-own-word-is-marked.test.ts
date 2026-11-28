@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RuntimeEvent, SessionRef } from '../src/index'
+import type { RuntimeEvent } from '../src/index'
 import { runtimeEventSchema } from '../src/index'
 import { FakeRuntime } from './fake-runtime'
-import { SessionMachine } from '../src/internal/session-machine'
+import { aTurnIsOpen } from './fixtures/a-turn-is-open'
 
 /**
  * # 🔴 720 · R71 — a stop the APP forces records its word as the app's act
@@ -27,17 +27,6 @@ import { SessionMachine } from '../src/internal/session-machine'
  * | 2 | the schema | the mark survives the parse every wire crossing takes |
  * | 3 | the Fake | a Close is the app's word; a Stop of a live turn is the double's own |
  */
-
-const REF: SessionRef = { provider: 'claude', sessionId: 'sess_1', cwd: '/tmp/x', rotation: 0 }
-
-function aTurnIsOpen(): { m: SessionMachine; events: RuntimeEvent[] } {
-  const events: RuntimeEvent[] = []
-  const m = new SessionMachine((event) => events.push(event))
-  m.markStarting()
-  m.sessionStarted(REF, 'started')
-  m.beginTurn()
-  return { m, events }
-}
 
 const turns = (events: readonly RuntimeEvent[]): RuntimeEvent[] =>
   events.filter((event) => event.type === 'turn')

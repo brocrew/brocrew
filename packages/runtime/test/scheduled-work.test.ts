@@ -1,6 +1,5 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
-import { ClaudeRuntime } from '../src/claude'
 import { runtimeEventSchema, type RuntimeEvent } from '../src/index'
 import { SessionCrons } from '../src/claude/session-crons'
 import { isProviderWork } from '../src/internal/provider-work'
@@ -10,7 +9,7 @@ import {
   MAX_SCHEDULE_TEXT,
   clipScheduleText,
 } from '../src/scheduled-work'
-import { FakeQuery } from './fixtures/claude-scheduling-query'
+import { startedOnAFakeQuery } from './fixtures/claude-scheduling-query'
 
 /**
  * **253 · a promise nothing watches** — the schedule this session has made, and what BroBot does
@@ -361,34 +360,7 @@ const init = (sessionId: string, cwd: string) => ({
  * built, through the real `emit` path, and read the events a consumer would have seen.
  */
 describe('253 · the adapter — the Stop hook is installed and its payload reaches the stream', () => {
-  async function started(): Promise<{
-    fq: FakeQuery
-    options: Options
-    events: RuntimeEvent[]
-    consumer: Promise<void>
-    handle: { close(): Promise<void> }
-  }> {
-    const fq = new FakeQuery()
-    let captured: Options | undefined
-    const runtime = new ClaudeRuntime(
-      (params) => {
-        captured = params.options
-        return fq
-      },
-      async () => true,
-    )
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
-    const events: RuntimeEvent[] = []
-    const consumer = (async () => {
-      for await (const event of handle.events()) events.push(event)
-    })()
-    fq.emit(init('s1', '/tmp/x'))
-    // The init frame has to be consumed before the hook is driven, or the empty level races the
-    // payload and the ORDER this file asserts becomes a coin toss.
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    if (!captured) throw new Error('query factory never called')
-    return { fq, options: captured, events, consumer, handle }
-  }
+  const started = () => startedOnAFakeQuery(init('s1', '/tmp/x'))
 
   const drive = async (options: Options, crons: unknown): Promise<void> => {
     const hook = options.hooks?.Stop?.[0]?.hooks?.[0]

@@ -28,6 +28,7 @@ import {
   aSpawnThatRanOutOf,
   type FailedSpawn,
 } from './fixtures/a-spawn-that-failed'
+import { codesFrom } from './fixtures/error-codes-down-a-cause-chain'
 
 /**
  * # 🔴 707 · R39, extended — a START that ran short says so too
@@ -49,14 +50,7 @@ import {
 
 /** ⚑ Every `code` from the error itself down its cause chain — the test's own walk. */
 function codesIn(error: unknown): string[] {
-  const codes: string[] = []
-  let at: unknown = error
-  for (let depth = 0; depth < 10 && at !== undefined && at !== null; depth++) {
-    const code = (at as { code?: unknown }).code
-    if (typeof code === 'string') codes.push(code)
-    at = (at as { cause?: unknown }).cause
-  }
-  return codes
+  return codesFrom(error)
 }
 
 let home: string

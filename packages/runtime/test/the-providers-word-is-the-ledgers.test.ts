@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
-import type { RuntimeEvent, SessionRef } from '../src/index'
+import type { RuntimeEvent } from '../src/index'
 import { FakeRuntime } from './fake-runtime'
 import { claudeResultOutcome } from '../src/claude/normalize'
-import { SessionMachine } from '../src/internal/session-machine'
+import { aTurnIsOpen } from './fixtures/a-turn-is-open'
 
 /**
  * # 🔴 709 · R43 — the ledger records the provider's word
@@ -36,18 +36,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const MEASURED = JSON.parse(
   readFileSync(join(here, 'fixtures/claude-stopped-results.json'), 'utf8'),
 ) as Record<'finishes' | 'cancelledCard' | 'stoppedStreaming' | 'stoppedInTool', SDKMessage>
-
-const REF: SessionRef = { provider: 'claude', sessionId: 'sess_1', cwd: '/tmp/x', rotation: 0 }
-
-/** An active session with a turn open — the state every machine arm below starts from. */
-function aTurnIsOpen(): { m: SessionMachine; events: RuntimeEvent[] } {
-  const events: RuntimeEvent[] = []
-  const m = new SessionMachine((event) => events.push(event))
-  m.markStarting()
-  m.sessionStarted(REF, 'started')
-  m.beginTurn()
-  return { m, events }
-}
 
 /** The machine's own terminal words, in order. */
 const endings = (events: readonly RuntimeEvent[]): string[] =>

@@ -31,6 +31,7 @@ import {
   shapeOf,
   type FailedSpawn,
 } from './fixtures/a-spawn-that-failed'
+import { codesFrom } from './fixtures/error-codes-down-a-cause-chain'
 
 /**
  * # 🔴 705 · R39 — a shortage that clears by itself is not *until a person changes it*
@@ -52,14 +53,7 @@ import {
 
 /** ⚑ Every `code` down the cause chain, in order — the test's own walk, not the one under test. */
 function codesIn(error: unknown): string[] {
-  const codes: string[] = []
-  let at: unknown = error instanceof Error ? error.cause : undefined
-  for (let depth = 0; depth < 10 && at !== undefined && at !== null; depth++) {
-    const code = (at as { code?: unknown }).code
-    if (typeof code === 'string') codes.push(code)
-    at = (at as { cause?: unknown }).cause
-  }
-  return codes
+  return codesFrom(error instanceof Error ? error.cause : undefined)
 }
 
 let home: string

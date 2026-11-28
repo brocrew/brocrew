@@ -1,9 +1,7 @@
-import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
-import { ClaudeRuntime } from '../src/claude'
-import { parseRuntimeEvent, type RuntimeEvent, type ScheduleReceipt } from '../src/index'
+import { parseRuntimeEvent, type ScheduleReceipt } from '../src/index'
 import { SchedulingCalls } from '../src/claude/scheduling-calls'
-import { FakeQuery } from './fixtures/claude-scheduling-query'
+import { startedOnAFakeQuery } from './fixtures/claude-scheduling-query'
 import { MAX_SCHEDULED_JOBS } from '../src/scheduled-work'
 
 /**
@@ -361,23 +359,12 @@ describe('a scheduling call is kept as it ran', () => {
 
 describe('the adapter installs the hooks, and a receipt reaches the stream as the call runs', () => {
   it('PreToolUse and PostToolUse are installed beside the guard, and each lets the call go on', async () => {
-    const fq = new FakeQuery()
-    let captured: Options | undefined
-    const runtime = new ClaudeRuntime(
-      (params) => {
-        captured = params.options
-        return fq
-      },
-      async () => true,
-    )
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
-    const events: RuntimeEvent[] = []
-    const consumer = (async () => {
-      for await (const event of handle.events()) events.push(event)
-    })()
-    fq.emit({ type: 'system', subtype: 'init', session_id: 's1', cwd: '/tmp/x' })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const options = captured!
+    const { fq, options, events, consumer, handle } = await startedOnAFakeQuery({
+      type: 'system',
+      subtype: 'init',
+      session_id: 's1',
+      cwd: '/tmp/x',
+    })
     const signal = { signal: new AbortController().signal }
     const preHooks = (options.hooks?.PreToolUse ?? []).flatMap((matcher) => matcher.hooks)
     const postHooks = (options.hooks?.PostToolUse ?? []).flatMap((matcher) => matcher.hooks)
