@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import {
   lstatSync,
   mkdirSync,
@@ -9,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   catchUpCodexSignIn,
@@ -25,6 +26,35 @@ import {
   noLinks,
   signIn,
 } from './fixtures/codex-sign-in-homes'
+
+// Deliver watcher notifications explicitly so a rename cannot race native watcher startup.
+const watches = vi.hoisted(() => new Map<string, EventEmitter>())
+vi.mock('node:fs', async (original) => ({
+  ...(await original<typeof import('node:fs')>()),
+  watch: (directory: string, onChange: (event: string, name: string | null) => void) => {
+    const watcher = Object.assign(new EventEmitter(), {
+      close() {
+        watches.delete(directory)
+      },
+      unref() {},
+    })
+    watcher.on('change', onChange)
+    watches.set(directory, watcher)
+    return watcher
+  },
+}))
+
+function deliverSignInRename(directory: string): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    expect(watches.get(directory)?.emit('change', 'rename', 'auth.json')).toBe(true)
+    vi.runOnlyPendingTimers()
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+afterEach(stopKeepingCodexSignInsInStep)
 
 /**
  * A running Codex app-server, renewing as Codex 0.167.1 does: it reads its file again before it
@@ -90,10 +120,7 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     root = mkdtempSync(join(tmpdir(), 'brobot2-no-links-'))
     for (const who of ['brobot', 'farah', 'ilse']) mkdirSync(homeOf(who), { recursive: true })
   })
-  afterEach(() => {
-    stopKeepingCodexSignInsInStep()
-    rmSync(root, { recursive: true, force: true })
-  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('🔴 two agents on one account both keep working across a renewal', async () => {
     const live = new Map<string, string>()
@@ -111,10 +138,12 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     const farah = new RunningCodex(homeOf('farah'), live, refused)
     const ilse = new RunningCodex(homeOf('ilse'), live, refused)
     expect(farah.renews('2026-11-24T01:00:00.000Z')).toBe('renewed')
-    await vi.waitFor(() => expect(keyIn('ilse')).toBe('key-one-renewed'))
+    deliverSignInRename(homeOf('farah'))
+    expect(keyIn('ilse')).toBe('key-one-renewed')
     expect(ilse.renews('2026-11-24T01:00:01.000Z')).toBe('took-the-renewal-on-disk')
     expect(ilse.renews('2026-11-24T02:00:00.000Z')).toBe('renewed')
-    await vi.waitFor(() => expect(keyIn('farah')).toBe('key-one-renewed-renewed'))
+    deliverSignInRename(homeOf('ilse'))
+    expect(keyIn('farah')).toBe('key-one-renewed-renewed')
     expect(farah.renews('2026-11-24T02:00:01.000Z')).toBe('took-the-renewal-on-disk')
     expect(refused).toEqual([])
   })
@@ -143,7 +172,8 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     const fresh = signIn('acct-fictional-one', 'key-fresh', '2026-11-24T01:00:00.000Z')
     writeFileSync(join(homeOf('farah'), '.auth-fictional'), JSON.stringify(fresh))
     renameSync(join(homeOf('farah'), '.auth-fictional'), join(homeOf('farah'), 'auth.json'))
-    await vi.waitFor(() => expect(keyIn('ilse')).toBe('key-fresh'))
+    deliverSignInRename(homeOf('farah'))
+    expect(keyIn('ilse')).toBe('key-fresh')
     await share('brobot')
     expect(keyIn('brobot')).toBe('key-fresh')
   })
@@ -213,15 +243,14 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     await shareCodexSignIn(homeOf('ilse'), { managedRoot: root, ownHome: homeOf('brobot') })
     const through = join(homeOf('ilse'), 'auth.json')
     if (!lstatSync(through).isSymbolicLink()) return
-    // Late events from setting the homes up pass by first, so only a watch on the place can act.
-    await new Promise((resolve) => setTimeout(resolve, 500))
     const place = realpathSync(through)
     writeFileSync(
       `${place}.next`,
       JSON.stringify(signIn('acct-fictional-one', 'key-two', '2026-11-24T01:00:00.000Z')),
     )
     renameSync(`${place}.next`, place)
-    await vi.waitFor(() => expect(keyIn('farah')).toBe('key-two'), { timeout: 2000 })
+    deliverSignInRename(dirname(place))
+    expect(keyIn('farah')).toBe('key-two')
   })
 
   it('🔴 the check before a turn never overwrites a newer sign-in a watch failed to pass on', async () => {
@@ -231,16 +260,11 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     stopKeepingCodexSignInsInStep()
     await share('farah')
     await share('ilse')
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      // Farah's Codex renewed; the watch that would pass it on never ran.
-      holding('farah', signIn('acct-fictional-one', 'key-two', '2026-11-24T01:00:00.000Z'))
-      catchUpCodexSignIn(homeOf('farah'))
-      expect(keyIn('farah')).toBe('key-two')
-      expect(keyIn('ilse')).toBe('key-two')
-    } finally {
-      vi.useRealTimers()
-    }
+    // Farah's Codex renewed; the watch that would pass it on never ran.
+    holding('farah', signIn('acct-fictional-one', 'key-two', '2026-11-24T01:00:00.000Z'))
+    catchUpCodexSignIn(homeOf('farah'))
+    expect(keyIn('farah')).toBe('key-two')
+    expect(keyIn('ilse')).toBe('key-two')
   })
 
   it('⛔ copies only where Windows refuses link rights: any other failure is said as it came', async () => {
@@ -288,7 +312,8 @@ describe('Codex agents in a workspace share its one sign-in where this computer 
     const renewed = signIn('acct-fictional-one', 'key-one-renewed', '2026-11-24T01:00:00.000Z')
     writeFileSync(join(homeOf('ilse'), '.auth-fictional'), JSON.stringify(renewed))
     renameSync(join(homeOf('ilse'), '.auth-fictional'), join(homeOf('ilse'), 'auth.json'))
-    await vi.waitFor(() => expect(keyIn('farah')).toBe('key-one-renewed'))
+    deliverSignInRename(homeOf('ilse'))
+    expect(keyIn('farah')).toBe('key-one-renewed')
     await share('brobot')
     expect(keyIn('brobot')).toBe('key-one-renewed')
   })
