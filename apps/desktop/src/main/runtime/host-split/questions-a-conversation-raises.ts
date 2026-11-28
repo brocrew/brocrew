@@ -772,8 +772,8 @@ export class QuestionsItRaises {
       if (question !== undefined) this.host.emitOurs(session, question)
       if (opening !== undefined) this.host.emitOurs(session, opening)
     } else {
-      this.host.publishOurs(session, raised)
-      this.host.publishOurs(session, route)
+      const rows = this.host.recordAskRows(session, () => [raised, route])
+      for (const row of rows) this.host.emitOurs(session, row)
     }
     // Only an agent-addressed question goes through agent delivery.
     this.host.theWorldMoved('work')

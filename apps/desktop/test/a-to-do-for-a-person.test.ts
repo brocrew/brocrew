@@ -1,6 +1,7 @@
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { newConversationGive, giveToConversation, openGiverAndGivePages } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
+import { registerToDoRouteCase } from './helpers/to-do-route-case'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -218,6 +219,14 @@ describe('a to-do for a person', () => {
     // The piece waits on it, by the id the tool returned.
     expect(await waitsOn(ada, { person: id })).toMatchObject({ outcome: 'ok' })
     expect(pieceOf(ada, piece)?.statusLine?.on).toEqual({ kind: 'person', request: id })
+  })
+
+  registerToDoRouteCase({
+    db: () => db,
+    store: () => store,
+    host: () => host,
+    aHelperWithAPiece,
+    aToDo,
   })
 
   it('Done tells the helper once that the person did it; a second answer is refused and tells nobody', async () => {
