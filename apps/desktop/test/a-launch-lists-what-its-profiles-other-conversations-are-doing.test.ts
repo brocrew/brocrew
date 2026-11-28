@@ -441,6 +441,28 @@ describe('§3 · launch instructions and changing turn facts', () => {
     expect(activityLine(roster)).toContain(addedName)
   })
 
+  it('refreshes the omitted peer count when an older conversation is archived', async () => {
+    const target = await personOpens('ali', { approvalMode: 'auto' })
+    const oldest = await personOpens('ali', { approvalMode: 'auto' })
+    for (let index = 0; index < 5; index++) {
+      await personOpens('ali', { approvalMode: 'auto' })
+    }
+    await host.send(target.id, 'read the peer list', window)
+    await waitFor(() => providerHeard(target.id).length === 1, 'the initial roster')
+    expect(providerHeard(target.id)[0]).toContain(LIST_HEADING)
+    expect(providerHeard(target.id)[0]).toContain('and 1 more.')
+
+    await host.send(target.id, 'nothing changed', window)
+    await waitFor(() => providerHeard(target.id).length === 2, 'the unchanged turn')
+    expect(providerHeard(target.id)[1]).not.toContain(LIST_HEADING)
+
+    expect(await host.archiveConversation(oldest.id)).toMatchObject({ done: true })
+    await host.send(target.id, 'after archiving an older conversation', window)
+    await waitFor(() => providerHeard(target.id).length === 3, 'the changed roster')
+    expect(providerHeard(target.id)[2]).not.toContain('and 1 more.')
+    expect(providerHeard(target.id)[2]).toContain(LIST_HEADING)
+  })
+
   it.each(['claude', 'codex'] as const)(
     'keeps the %s conversation start through rule and note changes until a compaction relaunch',
     async (provider) => {

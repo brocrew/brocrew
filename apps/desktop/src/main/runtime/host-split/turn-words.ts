@@ -188,10 +188,11 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       const { line, title } = this.host.conversationForRead(one.conversation)
       return { id: one.conversation, title, line, lastActiveAt: one.lastActiveAt }
     })
+    const more = others.length - shown.length
     const revision = sha256Hex(
-      Buffer.from(JSON.stringify(shown.map(({ id, title }) => [id, title]))),
+      Buffer.from(JSON.stringify([shown.map(({ id, line }) => [id, line]), more])),
     )
-    return { shown, more: others.length - shown.length, revision }
+    return { shown, more, revision }
   }
 
   private profileFactsAtHand(session: HostedSession, now: number) {
