@@ -1,12 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { describe, expect, it } from 'vitest'
 import { sessionStoreSource } from './lib/session-store-source'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **434 · HO-025 criterion 17 — the attention queue is COMPLETE REGARDLESS OF AGE.**
@@ -42,37 +36,26 @@ import { sessionStoreSource } from './lib/session-store-source'
  * a change nothing else in this repo would make red.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 /** ⚑ **400 days, so *old* is not a few minutes of test clock.** */
 const DAY = 86_400_000
 const NOW = 1_800_000_000_000
 const ANCIENT = NOW - 400 * DAY
 
-let dir: string
-let db: AppDatabase
-let store: SessionStore
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'brobot2-434-'))
-  db = openDatabase(join(dir, 'db.sqlite'))
-  applyMigrations(db, migrationsDir)
-  store = createSessionStore(db)
-})
-
-afterEach(() => {
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
-})
+const scratch = hostsOverAScratchDatabase('brobot2-434-')
 
 function conversation(id: string): void {
-  store.create({ id, provider: 'codex', cwd: dir, approvalMode: 'ask', profileId: 'd' })
+  scratch.store.create({
+    id,
+    provider: 'codex',
+    cwd: scratch.dir,
+    approvalMode: 'ask',
+    profileId: 'd',
+  })
 }
 
 /** A permission-shaped routing — the population a spawned child parks on. */
 function parksOnAPermission(id: string, requestId: string, at: number, ordinal = 0): void {
-  store.append(
+  scratch.store.append(
     id,
     ordinal,
     {
@@ -88,13 +71,13 @@ function parksOnAPermission(id: string, requestId: string, at: number, ordinal =
 
 /** A question that travelled and was then escalated to a person. */
 function escalates(id: string, requestId: string, at: number, ordinal = 0): void {
-  store.append(
+  scratch.store.append(
     id,
     ordinal,
     { type: 'request_routed', requestId, to: 'the-parent', parent: 'sess_pm' },
     at,
   )
-  store.append(id, ordinal + 1, { type: 'request_escalated', requestId }, at + 30_000)
+  scratch.store.append(id, ordinal + 1, { type: 'request_escalated', requestId }, at + 30_000)
 }
 
 describe('§1 · nothing waiting is omitted because it is old', () => {
@@ -109,11 +92,11 @@ describe('§1 · nothing waiting is omitted because it is old', () => {
       conversation(id)
       parksOnAPermission(id, `req_${n}`, NOW - n * 1_000)
       for (let ordinal = 1; ordinal < 40; ordinal++) {
-        store.append(id, ordinal, { type: 'assistant_delta', text: 'x' }, NOW + ordinal)
+        scratch.store.append(id, ordinal, { type: 'assistant_delta', text: 'x' }, NOW + ordinal)
       }
     }
 
-    const waiting = store.decisionsAwaitingAPerson().rows
+    const waiting = scratch.store.decisionsAwaitingAPerson().rows
     expect(waiting).toHaveLength(61)
     // ⛔ **First, because the list is oldest-first and 400 days is the oldest thing in it.**
     expect(waiting[0]?.requestId).toBe('req_ancient')
@@ -129,7 +112,7 @@ describe('§1 · nothing waiting is omitted because it is old', () => {
       escalates(id, `req_recent_${n}`, NOW - n * 1_000)
     }
 
-    const asked = store.questionsAPersonMustAnswer().rows
+    const asked = scratch.store.questionsAPersonMustAnswer().rows
     expect(asked).toHaveLength(21)
     expect(asked[0]?.requestId).toBe('req_old')
     expect(asked[0]?.escalatedAt).toBe(ANCIENT + 30_000)
@@ -143,7 +126,7 @@ describe('§1 · nothing waiting is omitted because it is old', () => {
   it('⛔ and an ancient request that was ANSWERED is absent — the read is not just "everything"', () => {
     conversation('sess_settled')
     parksOnAPermission('sess_settled', 'req_settled', ANCIENT)
-    store.append(
+    scratch.store.append(
       'sess_settled',
       1,
       { type: 'user_decision', requestId: 'req_settled', outcome: 'deny' },
@@ -152,7 +135,9 @@ describe('§1 · nothing waiting is omitted because it is old', () => {
     conversation('sess_open')
     parksOnAPermission('sess_open', 'req_open', ANCIENT)
 
-    expect(store.decisionsAwaitingAPerson().rows.map((one) => one.requestId)).toEqual(['req_open'])
+    expect(scratch.store.decisionsAwaitingAPerson().rows.map((one) => one.requestId)).toEqual([
+      'req_open',
+    ])
   })
 })
 

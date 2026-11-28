@@ -49,6 +49,10 @@ export interface ScratchHosts {
   alsoClose<T extends Pick<AppDatabase, 'open' | 'close'>>(other: T): T
   /** Another folder for this test, outside the scratch one, removed once the hosts are closed. */
   folder(prefix: string): string
+  /** The ordinal the next event of a conversation takes, counted from zero in each test. */
+  nextOrdinal(sessionId: string): number
+  /** Appends one event to a conversation's ledger at its next ordinal, stamped `when`. */
+  eventAt(sessionId: string, when: number, event: Parameters<SessionStore['append']>[2]): void
 }
 
 /**
@@ -69,7 +73,9 @@ export function hostsOverAScratchDatabase(
   let dir: string
   let db: AppDatabase
   let store: SessionStore
+  let ordinals = new Map<string, number>()
   beforeEach(() => {
+    ordinals = new Map()
     dir = mkdtempSync(join(tmpdir(), prefix))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, MIGRATIONS)
@@ -81,6 +87,11 @@ export function hostsOverAScratchDatabase(
     }
     await closeHostFixture([...built.splice(0), theOthers], db, dir, ...folders.splice(0))
   })
+  const nextOrdinal = (sessionId: string): number => {
+    const next = ordinals.get(sessionId) ?? 0
+    ordinals.set(sessionId, next + 1)
+    return next
+  }
   const track = <T extends Pick<RuntimeHost, 'closeAll'>>(host: T): T => {
     built.push(host)
     return host
@@ -121,5 +132,8 @@ export function hostsOverAScratchDatabase(
       folders.push(folder)
       return folder
     },
+    nextOrdinal,
+    eventAt: (sessionId, when, event) =>
+      store.append(sessionId, nextOrdinal(sessionId), event, when),
   }
 }
