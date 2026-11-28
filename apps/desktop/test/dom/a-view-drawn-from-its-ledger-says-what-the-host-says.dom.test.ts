@@ -18,7 +18,7 @@ import {
   type RuntimeBridge,
   type RuntimeEventMessage,
 } from '../../src/shared/runtime-ipc'
-import { META, mount, paneProps, permission, record, unmountAll, visible } from './harness'
+import { META, mount, paneProps, permission, record, visible, windowCleanup } from './harness'
 import type { Mounted } from './harness'
 
 /**
@@ -41,7 +41,7 @@ import type { Mounted } from './harness'
  * reads it. A census of text says the binding is written; the mounts above say what it does.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
+const cleanWindow = windowCleanup()
 
 /** Derived from `tokens.css`, not chosen: `--app-min-w` and `--rail-w`. */
 const APP_MIN_W = 1180
@@ -58,10 +58,7 @@ const settle = async (): Promise<void> => {
   }
 }
 
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(cleanWindow)
 
 const SESSION_ID = 'sess_ledger'
 const CWD = '/Users/alex/dev/brobot-2'

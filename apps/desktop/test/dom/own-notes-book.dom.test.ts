@@ -7,13 +7,9 @@ import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.v
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { OwnNotesVersion } from '../../src/shared/own-notes'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
-const originalViewport = { width: window.innerWidth, height: window.innerHeight }
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(originalViewport.width, originalViewport.height)
-})
+afterEach(windowCleanup())
 
 function agentVersion(version = 2, text = 'Keep the agreed scope.'): OwnNotesVersion {
   return {

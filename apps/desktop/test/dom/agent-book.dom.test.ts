@@ -6,13 +6,9 @@ import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.v
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
-const original = { width: window.innerWidth, height: window.innerHeight }
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(original.width, original.height)
-})
+afterEach(windowCleanup())
 function parts(initialUnread = false) {
   let unread = initialUnread
   let notify: ((change: { what: 'agents' }) => void) | undefined

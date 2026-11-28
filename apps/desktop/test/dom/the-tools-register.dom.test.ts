@@ -16,7 +16,7 @@ import type {
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { assertClipped, assertDrawn, cutsOf, drawnReady, lineCount } from './drawn'
-import { mount, unmountAll, type Mounted } from './harness'
+import { mount, windowCleanup, type Mounted } from './harness'
 
 /**
  * 🔴 **566 · the Tools register — what a person sees, and what the page refuses to say** (`564`'s
@@ -159,7 +159,7 @@ async function openPage(
   return m
 }
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
+const cleanWindow = windowCleanup()
 
 beforeEach(() => {
   answers = {
@@ -178,10 +178,7 @@ beforeEach(() => {
     releaseRemoval: null,
   }
 })
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(cleanWindow)
 
 /* ─────────────────────────────────────────────────────────────────────────────
    §1 · two servers of DIFFERENT REACH — 566 §5.2's first planted world

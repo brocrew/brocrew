@@ -5,13 +5,9 @@ import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import AgentBook from '../../src/renderer/src/components/AgentSectionsSheet.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
-const originalViewport = { width: window.innerWidth, height: window.innerHeight }
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(originalViewport.width, originalViewport.height)
-})
+afterEach(windowCleanup())
 
 const inventory = [
   {

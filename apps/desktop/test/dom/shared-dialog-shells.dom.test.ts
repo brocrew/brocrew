@@ -5,13 +5,9 @@ import SheetShell from '../../src/renderer/src/components/SheetShell.vue'
 import AllFilesDialog from '../../src/renderer/src/components/AllFilesDialog.vue'
 import AllTasksDialog from '../../src/renderer/src/components/AllTasksDialog.vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
-const original = { width: innerWidth, height: innerHeight }
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(original.width, original.height)
-})
+afterEach(windowCleanup())
 
 function element(host: HTMLElement, selector: string): HTMLElement {
   const node = host.querySelector<HTMLElement>(selector)

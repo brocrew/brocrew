@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick, type PropType } from 'vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
 import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
-import { mount, unmountAll } from './harness'
+import { mount, unmountAll, windowCleanup } from './harness'
 
 /**
  * 🔴 **455 · the v2.7 delivery's geometry, measured in OUR window.**
@@ -50,7 +50,7 @@ import { mount, unmountAll } from './harness'
  * mean something.
  */
 
-const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
+const cleanWindow = windowCleanup()
 
 const NOTHING: ToolRegistry = { set: null, dropped: 0, at: null }
 
@@ -65,10 +65,7 @@ const Sheet = defineComponent({
     ),
 })
 
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(ORIGINAL.width, ORIGINAL.height)
-})
+afterEach(cleanWindow)
 
 async function at(width: number, height = 808) {
   await page.viewport(width, height)

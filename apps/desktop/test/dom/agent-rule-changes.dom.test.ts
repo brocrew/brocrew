@@ -7,14 +7,9 @@ import type {
   AgentInstructionsReading,
   OwnInstructionsVersion,
 } from '../../src/shared/own-instructions'
-import { mount, unmountAll } from './harness'
+import { mount, windowCleanup } from './harness'
 
-const originalViewport = { width: window.innerWidth, height: window.innerHeight }
-
-afterEach(async () => {
-  unmountAll()
-  await page.viewport(originalViewport.width, originalViewport.height)
-})
+afterEach(windowCleanup())
 
 const version = (
   number: number,
