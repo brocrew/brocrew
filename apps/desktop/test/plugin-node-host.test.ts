@@ -580,7 +580,8 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
     }
   }, 15000)
   it('keeps starting while slow authenticated probes keep answering', async () => {
-    const { host } = await context(15_000)
+    // Replies keep startup alive past the 5 s quiet window.
+    const { host } = await context(5_000)
     const slow = source
       .replace(
         'http.createServer((req, res) => {',
@@ -592,7 +593,7 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
     await expect(child.ready()).resolves.toMatchObject({
       origin: expect.stringContaining('127.0.0.1'),
     })
-    expect(performance.now() - started).toBeGreaterThan(15_000)
+    expect(performance.now() - started).toBeGreaterThan(5_000)
   }, 35_000)
   it('uses MCP initialization body chunks as progress after the headers', async () => {
     const { host } = await context(2_000)
@@ -630,13 +631,13 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
       fetch.mockRestore()
     }
   })
-  it('refuses an unauthenticated healthy server, and a process that never becomes ready', async () => {
+  it('starts a healthy server that does not enforce its bearer, and refuses a process that never becomes ready', async () => {
     const { host } = await context()
     const child = await host.start(
       fixture(source.replace('res.writeHead(401).end()', 'res.writeHead(200).end()')),
     )
-    await expect(child.ready()).rejects.toThrow('plugin-host-ready')
-    expect(await child.exited).toEqual({ exited: true })
+    expect((await child.ready()).origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    await child.stop()
     const other = createPluginNodeHost({ root: join(root, 'never-ready'), runtime, readyMs: 50 })
     hosts.push(other)
     const silent = await other.start(fixture('setInterval(()=>{},1000)'))

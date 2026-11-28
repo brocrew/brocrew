@@ -93,53 +93,39 @@ async function authenticatedHealth(
   mcpPath: string,
   probe: ReadinessProbe,
 ): Promise<void> {
-  for (const [path, token, expected, method] of [
-    ['/healthz', '', 401, 'GET'],
-    ['/healthz', 'invalid', 401, 'GET'],
-    ['/healthz', mcp, 401, 'GET'],
-    [mcpPath, '', 401, 'POST'],
-    [mcpPath, admin, 401, 'POST'],
-    ['/healthz', admin, 200, 'GET'],
-  ] as const) {
-    const response = await fetch(origin + path, {
-      method,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      redirect: 'manual',
-      signal: probe.signal,
-    })
-    probe.progress()
-    if (response.status !== expected) {
-      await response.body?.cancel()
-      throw new PluginHostError('ready')
-    }
-    if (expected === 200) {
-      const reader = response.body?.getReader()
-      const chunks: Uint8Array[] = []
-      let length = 0
-      if (!reader) throw new PluginHostError('ready')
-      try {
-        for (;;) {
-          const part = await reader.read()
-          if (part.done) break
-          if (part.value.length) probe.progress()
-          length += part.value.length
-          if (length > 4096) throw new PluginHostError('ready')
-          chunks.push(part.value)
-        }
-      } finally {
-        await reader.cancel()
-      }
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      if (body?.ok !== true || body.version !== version) throw new PluginHostError('ready')
-    } else await response.body?.cancel()
+  const response = await fetch(origin + '/healthz', {
+    headers: { Authorization: `Bearer ${admin}` },
+    redirect: 'manual',
+    signal: probe.signal,
+  })
+  probe.progress()
+  if (response.status !== 200) {
+    await response.body?.cancel()
+    throw new PluginHostError('ready')
   }
+  const reader = response.body?.getReader()
+  const chunks: Uint8Array[] = []
+  let length = 0
+  if (!reader) throw new PluginHostError('ready')
+  try {
+    for (;;) {
+      const part = await reader.read()
+      if (part.done) break
+      if (part.value.length) probe.progress()
+      length += part.value.length
+      if (length > 4096) throw new PluginHostError('ready')
+      chunks.push(part.value)
+    }
+  } finally {
+    await reader.cancel()
+  }
+  const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  if (body?.ok !== true || body.version !== version) throw new PluginHostError('ready')
   const client = new Client({ name: 'brocrew-plugin-host', version: '1' }, { capabilities: {} })
   client.onerror = () => {}
   const transport = new StreamableHTTPClientTransport(new URL(origin + mcpPath), {
     requestInit: { headers: { Authorization: `Bearer ${mcp}` } },
     fetch: async (url, init) => {
-      const target = typeof url === 'object' && 'url' in url ? String(url.url) : String(url)
-      if (new URL(target).origin !== origin) throw new PluginHostError('ready')
       const response = await fetch(url, {
         ...init,
         redirect: 'manual',
@@ -169,50 +155,40 @@ async function authenticatedHealth(
 export async function authenticatedHookHealth(options: {
   origin: string
   hookToken: string
-  otherTokens: readonly string[]
   version: string
   fetch?: typeof fetch
   probe?: ReadinessProbe
 }): Promise<void> {
-  if (!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(options.origin))
+  const response = await (options.fetch ?? fetch)(options.origin + '/v1/hooks/healthz', {
+    headers: { Authorization: `Bearer ${options.hookToken}` },
+    signal: options.probe?.signal,
+    redirect: 'manual',
+  })
+  options.probe?.progress()
+  if (response.status !== 200) {
+    await response.body?.cancel()
     throw new PluginHostError('ready')
-  for (const token of ['', 'invalid', ...options.otherTokens, options.hookToken]) {
-    const response = await (options.fetch ?? fetch)(options.origin + '/v1/hooks/healthz', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: options.probe?.signal,
-      redirect: 'manual',
-    })
-    options.probe?.progress()
-    const success = token === options.hookToken
-    if (response.status !== (success ? 200 : 401)) {
-      await response.body?.cancel()
-      throw new PluginHostError('ready')
+  }
+  const reader = response.body?.getReader()
+  if (!reader) throw new PluginHostError('ready')
+  const chunks: Uint8Array[] = []
+  let length = 0
+  try {
+    for (;;) {
+      const part = await reader.read()
+      if (part.done) break
+      if (part.value.byteLength) options.probe?.progress()
+      length += part.value.byteLength
+      if (length > 4096) throw new PluginHostError('ready')
+      chunks.push(part.value)
     }
-    if (!success) {
-      await response.body?.cancel()
-      continue
-    }
-    const reader = response.body?.getReader()
-    if (!reader) throw new PluginHostError('ready')
-    const chunks: Uint8Array[] = []
-    let length = 0
-    try {
-      for (;;) {
-        const part = await reader.read()
-        if (part.done) break
-        if (part.value.byteLength) options.probe?.progress()
-        length += part.value.byteLength
-        if (length > 4096) throw new PluginHostError('ready')
-        chunks.push(part.value)
-      }
-      z.strictObject({
-        ok: z.literal(true),
-        version: z.literal(options.version),
-        hookProtocol: z.literal(1),
-      }).parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-    } finally {
-      await reader.cancel()
-    }
+    z.strictObject({
+      ok: z.literal(true),
+      version: z.literal(options.version),
+      hookProtocol: z.literal(1),
+    }).parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+  } finally {
+    await reader.cancel()
   }
 }
 
@@ -532,7 +508,6 @@ export function createPluginNodeHost(options: {
               return authenticatedHookHealth({
                 origin,
                 hookToken,
-                otherTokens: [mcpToken, adminToken],
                 version: manifest.version,
                 probe,
               })

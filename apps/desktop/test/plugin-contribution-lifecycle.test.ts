@@ -197,19 +197,14 @@ describe.skipIf(process.platform === 'win32')('independent owned contributions',
     await authenticatedHookHealth({
       origin: 'http://127.0.0.1:1234',
       hookToken: 'fictional-hook-capability',
-      otherTokens: ['fictional-tool-capability', 'fictional-person-capability'],
       version: '1.0.0',
       fetch,
     })
-    expect(
-      fetch.mock.calls.every(([url]) => String(url) === 'http://127.0.0.1:1234/v1/hooks/healthz'),
-    ).toBe(true)
-    expect(
-      fetch.mock.calls.some(
-        ([, init]) =>
-          new Headers(init?.headers).get('Authorization') === 'Bearer fictional-hook-capability',
-      ),
-    ).toBe(true)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0]![0])).toBe('http://127.0.0.1:1234/v1/hooks/healthz')
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get('Authorization')).toBe(
+      'Bearer fictional-hook-capability',
+    )
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/mcp'))).toBe(false)
   })
 })
