@@ -84,6 +84,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
   let closeGate: { promise: Promise<void>; release: () => void } | null
   let window1: WindowSink
   let window2: WindowSink
+  let window3: WindowSink
   let counter: number
 
   beforeEach(() => {
@@ -128,6 +129,7 @@ describe('421 · a live conversation is never drawn as ended', () => {
     })
     window1 = new WindowSink('webContents:1')
     window2 = new WindowSink('webContents:2')
+    window3 = new WindowSink('webContents:3')
   })
 
   afterEach(async () => {
@@ -303,15 +305,25 @@ describe('421 · a live conversation is never drawn as ended', () => {
         'conversation_ended',
       )
 
-      // ⚑ **The control, in the same call**: a conversation this window STARTED goes with it.
-      // Without this, "it survived" would be a fact about `closeSessionsForOwner` doing nothing.
+      // ⚑ **The control, in the same call**: a conversation this window STARTED goes with it when
+      // the window navigates away, or closes where closing the last window quits. Without this,
+      // "it survived" would be a fact about `closeSessionsForOwner` doing nothing.
       const started = await open(window1)
       await host.closeSessionsForOwner('webContents:1')
       expect(host.sessionIds).not.toContain(started)
       expect(host.sessionIds).toContain(sessionId)
+
+      // 🔴 **729 · on a Mac, closing the window lets go of one it started**: the app stays open,
+      // the turn goes on, and the next window takes it back.
+      const startedOnAMac = await open(window2)
+      window2.alive = false
+      await host.closeSessionsForOwner('webContents:2', 'it-comes-back')
+      expect(host.sessionIds).toContain(startedOnAMac)
+      expect(runningOf(startedOnAMac)).toBe('unwatched')
+      expect(ledger.find(startedOnAMac)?.status).not.toBe('ended')
     })
 
-    it('🔴 a REOPEN does — and that is a finding this dispatch pins rather than fixes', async () => {
+    it('🔴 a REOPEN ends with a window that navigates away, and on a Mac a closed window lets it go for the next to take back', async () => {
       // ⛔ **`418` §2.3, asserted rather than described.** `resumeSession` re-reserves the id, and
       // `reserve` writes `bornWithoutASurface: ownerId === null` — so a conversation that was born
       // without a surface and is REOPENED by a window is, from that moment, one the window's
@@ -330,11 +342,19 @@ describe('421 · a live conversation is never drawn as ended', () => {
       expect(reopened.sessionId).toBe(spawned)
       expect(runningOf(spawned)).toBe('in-a-window')
 
+      // 🔴 **729 · a Mac window's close lets the reopened conversation go**, and the window that
+      // comes back takes it again: its turn never stopped.
       window1.alive = false
-      await host.closeSessionsForOwner('webContents:1')
+      await host.closeSessionsForOwner('webContents:1', 'it-comes-back')
+      expect(host.sessionIds).toContain(spawned)
+      expect(runningOf(spawned)).toBe('unwatched')
+      host.claimSession(spawned, window3)
+      expect(runningOf(spawned)).toBe('in-a-window')
 
-      // 🔴 **Closed, not released.** The same gesture, on the same conversation, a minute apart:
-      // taken over it survives, reopened it does not.
+      // ⚑ **A window that navigates away, or closes where that quits, still ends it.** The same
+      // conversation, reopened by that window: closed, not released.
+      window3.alive = false
+      await host.closeSessionsForOwner('webContents:3')
       expect(host.sessionIds).not.toContain(spawned)
       expect(runningOf(spawned)).toBe('not-running')
 

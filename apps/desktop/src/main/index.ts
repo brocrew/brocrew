@@ -835,7 +835,7 @@ function createWindow(): void {
     void host?.closeSessionsForOwner(ownerId)
   }
   installSessionRelease(window.webContents, releaseSessions, () => {
-    void host?.closeSessionsForOwner(ownerId, 'its-page-crashed')
+    void host?.closeSessionsForOwner(ownerId, 'it-comes-back')
   })
 
   if (entry.devServerUrl !== undefined) {

@@ -343,11 +343,12 @@ export function installSessionRelease(
   contents: WebContents,
   release: () => void,
   /**
-   * What a crashed page lets go of, when that differs: the window stays, and the person's ordinary
-   * open loads its page again ({@link bringBackTheWindow}), so the main window lets its running
-   * conversations go on rather than ending them.
+   * What lets the window's running conversations go on, for the window that comes back, when that
+   * differs: a crashed page, whose window stays and whose page the person's ordinary open loads
+   * again ({@link bringBackTheWindow}), and on a Mac a closed window (729).
    */
-  afterACrash: () => void = release,
+  letGo: () => void = release,
+  platform: NodeJS.Platform = process.platform,
 ): void {
   contents.on('did-navigate', release)
   // ⚠️ **Not a second `destroyed` in disguise** — the obvious worry, and measured false: closing
@@ -355,6 +356,11 @@ export function installSessionRelease(
   // `["render-process-gone"]` and nothing else. Two endings, two events, neither standing in for
   // the other. (`closeSessionsForOwner` is idempotent regardless — it closes the slots it finds —
   // so a future Electron that raised both would cost a second walk over an empty list.)
-  contents.on('render-process-gone', afterACrash)
-  contents.on('destroyed', release)
+  contents.on('render-process-gone', letGo)
+  // 🔴 **729 · on a Mac, closing the window lets go of its conversations rather than stopping
+  // them.** A Mac app stays open with no window (`app-lifetime.ts`) and a Dock click opens a new
+  // one, so Cmd-W or the red button has not asked for the turns running in it to stop: they keep
+  // going, and the next window takes them back. Quit still ends them. ⚑ Everywhere else closing the
+  // last window quits, so the window's close still ends what it started there, as it always has.
+  contents.on('destroyed', platform === 'darwin' ? letGo : release)
 }

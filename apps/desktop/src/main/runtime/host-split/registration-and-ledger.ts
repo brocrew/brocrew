@@ -485,10 +485,14 @@ export class RegistrationAndLedger {
   async closeSessionsForOwner(
     ownerId: string,
     /**
-     * Its page process ended while its window stays: the person's ordinary open loads it again, so
-     * a running conversation it started is let go, as a claimed one is, rather than ended with it.
+     * The surface went in a way the person comes back from: its page process ended while its window
+     * stays, and the person's ordinary open loads it again; or, on a Mac, the person closed the
+     * window while the app stays open, and a Dock click opens a new one (729). Either way a running
+     * conversation it started or reopened is let go, as a claimed one is, rather than ended with it,
+     * so its turn goes on and the window that comes back takes it again. ⛔ Quit is not one of these:
+     * it ends every conversation through the host's closeAll.
      */
-    ending?: 'its-page-crashed',
+    ending?: 'it-comes-back',
   ): Promise<void> {
     // ⛔ **The mark goes on BEFORE the snapshot, and synchronously** (265 §1, from 259 lens B finding
     // 1). This method reads `slots` ONCE and closes what it saw — which is right for the sessions it
@@ -536,7 +540,7 @@ export class RegistrationAndLedger {
         owned.push(slot)
         continue
       }
-      if (slot.bornWithoutASurface || ending === 'its-page-crashed') this.host.release(slot)
+      if (slot.bornWithoutASurface || ending === 'it-comes-back') this.host.release(slot)
       else owned.push(slot)
     }
     await Promise.all(owned.map((slot) => this.host.close(slot.id, THE_APP_ITSELF)))
