@@ -95,15 +95,6 @@ export async function writeAtomically(
   else await syncFolder(dirname(path), fs, platform)
 }
 
-/** {@link writeAtomically} for a JSON value, two-space indented with a final newline. */
-export async function writeJsonAtomically(
-  path: string,
-  value: unknown,
-  fs: AtomicWriteFs = nodeFs,
-): Promise<void> {
-  await writeAtomically(path, `${JSON.stringify(value, null, 2)}\n`, fs)
-}
-
 export async function syncFolder(
   folder: string,
   fs: AtomicWriteFs = nodeFs,

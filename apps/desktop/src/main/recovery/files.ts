@@ -3,7 +3,6 @@ export {
   retrying,
   syncFolder,
   writeAtomically,
-  writeJsonAtomically,
   RETRY_DELAYS_MS,
   type RetryOptions,
 } from '@brobot2/runtime/atomic-write'

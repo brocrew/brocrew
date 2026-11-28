@@ -29,7 +29,6 @@ import {
   sha256Of,
   syncFolder,
   writeAtomically,
-  writeJsonAtomically,
   type RecoveryFs,
 } from '../../src/main/recovery/files'
 
@@ -55,11 +54,11 @@ function coded(code: string): Error {
 
 const POSIX = process.platform !== 'win32'
 
-describe('writeJsonAtomically', () => {
-  it('writes the value whole, private to this user, and leaves no temporary file', async () => {
+describe('writeAtomically', () => {
+  it('writes the text whole, private to this user, and leaves no temporary file', async () => {
     const folder = aFolder()
     const file = join(folder, 'manifest.json')
-    await writeJsonAtomically(file, { format: 'x', version: 1 })
+    await writeAtomically(file, '{"format":"x","version":1}\n')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ format: 'x', version: 1 })
     expect(readFileSync(file, 'utf8').endsWith('}\n')).toBe(true)
     expect(readdirSync(folder)).toEqual(['manifest.json'])
@@ -70,7 +69,7 @@ describe('writeJsonAtomically', () => {
     const folder = aFolder()
     const file = join(folder, 'journal.json')
     writeFileSync(file, '{"step":"staged"}\n')
-    await writeJsonAtomically(file, { step: 'installed' })
+    await writeAtomically(file, '{"step":"installed"}\n')
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ step: 'installed' })
     expect(readdirSync(folder)).toEqual(['journal.json'])
   })
@@ -92,7 +91,7 @@ describe('writeJsonAtomically', () => {
         }
       },
     }
-    await expect(writeJsonAtomically(file, { step: 'installed' }, full)).rejects.toThrow('ENOSPC')
+    await expect(writeAtomically(file, '{"step":"installed"}\n', full)).rejects.toThrow('ENOSPC')
     expect(readFileSync(file, 'utf8')).toBe('the old record\n')
     expect(readdirSync(folder)).toEqual(['journal.json'])
   })
@@ -105,9 +104,7 @@ describe('writeJsonAtomically', () => {
       ...nodeFs,
       rename: () => Promise.reject(coded('EXDEV')),
     }
-    await expect(writeJsonAtomically(file, { step: 'installed' }, refusing)).rejects.toThrow(
-      'EXDEV',
-    )
+    await expect(writeAtomically(file, '{"step":"installed"}\n', refusing)).rejects.toThrow('EXDEV')
     expect(readFileSync(file, 'utf8')).toBe('the old record\n')
     expect(readdirSync(folder)).toEqual(['journal.json'])
   })
@@ -121,7 +118,7 @@ describe('writeJsonAtomically', () => {
       rename: (from, to) =>
         refusals-- > 0 ? Promise.reject(coded('EBUSY')) : nodeFs.rename(from, to),
     }
-    await writeJsonAtomically(file, { ok: true }, held)
+    await writeAtomically(file, '{"ok":true}\n', held)
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ok: true })
     expect(readdirSync(folder)).toEqual(['gate.json'])
   })
@@ -281,11 +278,8 @@ describe.skipIf(!POSIX)('a folder flush that fails', () => {
     },
   )
 
-  it('is thrown from writeJsonAtomically and copyDurably too', async () => {
+  it('is thrown from copyDurably too', async () => {
     const folder = aFolder()
-    await expect(
-      writeJsonAtomically(join(folder, 'gate.json'), { a: 1 }, folderFlushFails('EIO')),
-    ).rejects.toThrow('EIO')
     writeFileSync(join(folder, 'a'), 'bytes')
     await expect(
       copyDurably(join(folder, 'a'), join(folder, 'b'), folderFlushFails('EIO')),
