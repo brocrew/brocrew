@@ -652,8 +652,7 @@ export class LibraryImport {
       // "import failed" for a file the provider has deleted would send someone looking for a bug.
       return {
         outcome: 'missing',
-        sessionId: this.deps.store.findByProviderRef(provider, providerSessionId),
-        readable: false,
+        ...this.readBack(provider, providerSessionId),
         note: `It is no longer in ${providerName(provider)}'s own folder, so there is nothing left to import.`,
       }
     }
@@ -681,18 +680,27 @@ export class LibraryImport {
           }),
         )
 
-    // Read back rather than assumed: the row and its ledger are the only proof the import landed,
-    // and an outcome word is not one.
-    const sessionId = this.deps.store.findByProviderRef(provider, providerSessionId)
-    if (sessionId !== null) {
+    const saved = this.readBack(provider, providerSessionId)
+    if (saved.sessionId !== null) {
       this.host.theWorldMoved('conversations')
-      this.announceStarredRecordsChanged([sessionId])
+      this.announceStarredRecordsChanged([saved.sessionId])
     }
+    return { outcome, ...saved, note: describeOutcome(outcome) }
+  }
+
+  /**
+   * Our row for a provider's conversation and whether it can be read here, read back rather than
+   * assumed: the row and its ledger are the only proof an import landed, and an outcome word is not
+   * one. The same for a conversation the provider no longer has, whose saved copy may still be whole.
+   */
+  private readBack(
+    provider: Provider,
+    providerSessionId: string,
+  ): Pick<ImportedFromHome, 'sessionId' | 'readable'> {
+    const sessionId = this.deps.store.findByProviderRef(provider, providerSessionId)
     return {
-      outcome,
       sessionId,
       readable: sessionId !== null && this.deps.store.ledgerStatus(sessionId).present,
-      note: describeOutcome(outcome),
     }
   }
 
