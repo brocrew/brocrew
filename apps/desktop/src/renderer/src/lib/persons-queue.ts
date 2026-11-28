@@ -369,6 +369,9 @@ export function createPersonsQueue(): PersonsQueue {
   const deciding = reactive(new Set<string>())
   const pressed = reactive(new Map<string, string>())
   const settledHere = reactive(new Map<string, McpServerRequestSettledHere>())
+  // The same requests, kept until a look no longer lists them: Dismiss takes the card away, and a
+  // refused look keeps the last list, which still names a request already decided.
+  const decidedHere = reactive(new Set<string>())
   // Hand-backs from this window, by stop (`stopKey`), kept apart from what the looks list. Each
   // press has its own number, so an answer only lands while its own press is the one on its way.
   const handingBack = reactive(new Map<string, { row: StoppedWorkRow; press: number }>())
@@ -551,7 +554,7 @@ export function createPersonsQueue(): PersonsQueue {
     )
     return read === null
       ? null
-      : { ...read, rows: read.rows.filter((one) => !settledHere.has(one.requestId)) }
+      : { ...read, rows: read.rows.filter((one) => !decidedHere.has(one.requestId)) }
   })
   const serverRequestsSettled = computed(() => [...settledHere.values()].reverse())
   const corner = computed(() =>
@@ -727,6 +730,7 @@ export function createPersonsQueue(): PersonsQueue {
             return
           }
           settledHere.set(requestId, { row, said: ack.reason ?? '' })
+          decidedHere.add(requestId)
           for (const kept of [...settledHere.keys()].slice(0, -SETTLED_CARDS_KEPT)) {
             settledHere.delete(kept)
           }
@@ -787,6 +791,7 @@ export function createPersonsQueue(): PersonsQueue {
       if (stillAsked !== undefined && stillAsked !== null) {
         const listed = new Set(stillAsked.map((one) => one.requested.requestId))
         for (const key of [...pressed.keys()]) if (!listed.has(key)) pressed.delete(key)
+        for (const key of [...decidedHere]) if (!listed.has(key)) decidedHere.delete(key)
       }
       world.value = nextWorld
       looked.value = nextWorld.looked !== false
@@ -797,6 +802,7 @@ export function createPersonsQueue(): PersonsQueue {
       deciding.clear()
       pressed.clear()
       settledHere.clear()
+      decidedHere.clear()
       handingBack.clear()
       handedBack.clear()
       answeringTodo.clear()

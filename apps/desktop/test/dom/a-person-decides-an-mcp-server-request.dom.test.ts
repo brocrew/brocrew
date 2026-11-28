@@ -294,6 +294,26 @@ describe('the person’s MCP server card', () => {
     },
   )
 
+  it('a request decided here stays decided after Dismiss while the look after it is refused', async () => {
+    const page = mount(WaitingOnYou, { needsYou: [], clock: 1000, agents: REGISTER })
+    pressed.mockResolvedValueOnce({ outcome: 'taken', reason: 'Refused. Nothing was registered.' })
+    await nextTick()
+    page.q('waiting-server-request-refuse-fictional-request').click()
+    await expect
+      .poll(() => page.all('waiting-server-request-settled-fictional-request').length)
+      .toBe(1)
+    // The look after the decision is refused: the last good list, which still names it, is kept.
+    supply([REQUEST], false)
+    await nextTick()
+    expect(page.all('waiting-server-request-refuse-fictional-request')).toHaveLength(0)
+    page.q('waiting-server-request-dismiss-fictional-request').click()
+    await nextTick()
+    // The host has settled it; the card must not offer it to be decided again.
+    expect(page.all('waiting-server-request-approve-fictional-request')).toHaveLength(0)
+    expect(page.all('waiting-server-request-refuse-fictional-request')).toHaveLength(0)
+    expect(page.q('waiting-pill-count-approvals').textContent).not.toBe('1')
+  })
+
   it('the Tools band keeps a settled result with zero waiting count, then Dismiss hides the band', async () => {
     const bridge = { agentIdentities: async () => REGISTER } satisfies Pick<
       RuntimeBridge,
