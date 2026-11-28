@@ -4,12 +4,6 @@ export class OperationBlockedError extends Error {
     this.name = 'OperationBlockedError'
   }
 }
-export class OperationTimeoutError extends Error {
-  constructor(readonly deadlineMs: number) {
-    super(`a browser operation exceeded its ${deadlineMs}ms deadline`)
-    this.name = 'OperationTimeoutError'
-  }
-}
 export interface TransitionBarrier {
   isTransitioning(): boolean
   inFlight(): number
@@ -19,16 +13,8 @@ export interface TransitionBarrier {
 export function createTransitionBarrier(): TransitionBarrier {
   let transitioning = false
   let count = 0
-  let drained: Promise<void> = Promise.resolve()
   let resolveDrain: (() => void) | null = null
   let transitionChain: Promise<unknown> = Promise.resolve()
-  function settleDrainIfIdle(): void {
-    if (count === 0 && resolveDrain) {
-      const r = resolveDrain
-      resolveDrain = null
-      r()
-    }
-  }
   async function runOp<T>(fn: () => Promise<T>): Promise<T> {
     if (transitioning) throw new OperationBlockedError()
     count++
@@ -36,17 +22,19 @@ export function createTransitionBarrier(): TransitionBarrier {
       return await fn()
     } finally {
       count--
-      settleDrainIfIdle()
+      if (count === 0) {
+        resolveDrain?.()
+        resolveDrain = null
+      }
     }
   }
   function transition<T>(fn: () => Promise<T>): Promise<T> {
     const run = transitionChain.then(async () => {
       transitioning = true
       if (count > 0) {
-        drained = new Promise<void>((res) => {
+        await new Promise<void>((res) => {
           resolveDrain = res
         })
-        await drained
       }
       try {
         return await fn()

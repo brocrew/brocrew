@@ -249,7 +249,6 @@
   "exports|plugins/chrome/src/prefs.ts|SETTINGS",
   "exports|plugins/chrome/src/privateModes.ts|privateModes",
   "exports|plugins/chrome/src/profiles/store.ts|displayNameOf",
-  "exports|plugins/chrome/src/shared/browser/browser-lease.ts|OperationTimeoutError",
   "exports|plugins/chrome/src/shared/browser/chromeUa.ts|DEFAULT_FALLBACK_UA",
   "exports|plugins/chrome/src/shared/browser/chromeUa.ts|UA_EXPRESSION",
   "exports|plugins/chrome/src/shared/browser/chromeUa.ts|UA_READ_TIMEOUT_MS",
