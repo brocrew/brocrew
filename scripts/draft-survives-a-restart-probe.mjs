@@ -13,16 +13,19 @@
  * then the periodic save could have persisted the words without shutdown doing so.
  * Every launch uses a fresh temp data directory, a kernel-assigned debug port and hidden
  * mode. Verify listener ownership before driving it; reap captured identities before removal.
+ * The launcher draws its composer only once a provider is ready, and a launch that finds none
+ * opens Settings → Providers instead, so each arm first saves a fictional Claude key into its data
+ * directory through the window's own API, in a launch of its own that is then killed.
  * Outside `ci`: needs a built app and roughly a minute. Exit 1 if a measured draft fails to return.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { freePort } from './lib/free-port.mjs'
 import { HIDDEN_LAUNCH_ARG, pidsLaunchedOn } from './lib/hidden-launch.mjs'
-import { createOwnedProcessLifecycle } from './lib/owned-process.mjs'
+import { createOwnedProcessLifecycle, defaultReadProcessIdentity } from './lib/owned-process.mjs'
 import { descendantsOf, tearDownAndRemove } from './lib/owned-teardown.mjs'
 import { whoHoldsPort } from './lib/port-probe.mjs'
 import { RendererCdp } from './lib/renderer-cdp.mjs'
@@ -36,7 +39,10 @@ const ENTRY = join(DESKTOP, 'out/main/index.js')
 const SUN_PATH_MAX = 104
 const GATE_SOCKET = 'one-host.sock'
 const COMPOSER = '[data-cy="prompt-input"]'
+const NEW_CONVERSATION = '[data-cy="new-conversation"]'
 const LS_KEY = 'brobot-744-probe'
+/** Fictional, so it opens no account; it is saved only into the arm's temp data directory. */
+const FICTIONAL_KEY = 'sk-ant-draft-probe-fictional-not-a-real-key'
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -62,7 +68,7 @@ async function waitFor(probe, withinMs, what) {
   throw new Error(`${what} did not come within ${String(withinMs / 1000)} s`)
 }
 
-async function launch(userDataDir) {
+async function launch(userDataDir, { composer = true } = {}) {
   const port = await freePort()
   let output = ''
   const child = spawn(
@@ -91,23 +97,47 @@ async function launch(userDataDir) {
 
   let lifecycle = null
   const owned = Date.now() + 10_000
+  // `.bin/electron` is a `#!/bin/sh` shim that `exec`s node under the same pid, and a launch owned
+  // as `sh` can never be signalled once node replaces it. So while the launcher's program is still
+  // the shell, capture is refused and retried; once captured, reads are the plain ones.
+  let capturing = true
+  const readIdentity = (pid) => {
+    const identity = defaultReadProcessIdentity(pid)
+    if (capturing && pid === child.pid && basename(identity?.executable ?? '') === 'sh') {
+      throw new Error(`pid ${String(pid)} is still the shell shim`)
+    }
+    return identity
+  }
   while (lifecycle === null && Date.now() < owned && exited === null) {
     try {
       lifecycle = createOwnedProcessLifecycle({
         launcherPid: child.pid,
         discoverDescendants: descendantsOf,
+        readIdentity,
       })
     } catch {
       await sleep(50)
     }
   }
+  capturing = false
   if (lifecycle === null) {
-    try {
-      process.kill(-child.pid, 'SIGKILL')
-    } catch {
-      // never started
+    // The group is signalled only while its leader is still this launch: a pid whose command names
+    // this arm's own data directory, unreaped by Node before and after that read. A number reused by
+    // another group never names it.
+    const leads =
+      exited === null &&
+      (await pidsLaunchedOn(userDataDir).catch(() => [])).includes(child.pid) &&
+      exited === null
+    if (leads) {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // the group is already empty
+      }
     }
-    throw new Error(`could not take ownership of the launch (${String(exited)})\n${output}`)
+    // Never owned, so nothing can confirm that this launch is gone: its directory stays.
+    const error = new Error(`could not take ownership of the launch (${String(exited)})\n${output}`)
+    throw Object.assign(error, { reaped: false })
   }
   const done = () => {
     child.stdout.destroy()
@@ -135,10 +165,12 @@ async function launch(userDataDir) {
     await waitFor(
       () =>
         session.evaluateExpression(
-          `(() => { const box = document.querySelector('${COMPOSER}'); return box !== null && !box.disabled })()`,
+          composer
+            ? `(() => { const box = document.querySelector('${COMPOSER}'); return box !== null && !box.disabled })()`
+            : `document.querySelector('${NEW_CONVERSATION}') !== null`,
         ),
       30_000,
-      'the launcher composer',
+      composer ? 'the launcher composer' : 'the window',
     )
     return { lifecycle, session, appPid: holders.pids[0], done, output: () => output }
   } catch (error) {
@@ -147,6 +179,25 @@ async function launch(userDataDir) {
     done()
     throw Object.assign(error instanceof Error ? error : new Error(String(error)), { reaped })
   }
+}
+
+/** Save the fictional key in a launch that measures nothing, so both measured launches find it. */
+async function saveTheKey(userDataDir) {
+  const setup = await launch(userDataDir, { composer: false })
+  const saved = await setup.session
+    .evaluateExpression(
+      `window.api.runtime.setApiKey({ provider: 'claude', key: '${FICTIONAL_KEY}' }).then((kept) => ({ set: kept.set === true, refused: kept.refused ?? null }))`,
+    )
+    .catch((error) => ({ set: false, refused: error instanceof Error ? error.message : error }))
+  setup.session.close()
+  const outcome = setup.lifecycle.kill9()
+  setup.done()
+  if (!outcome.complete) {
+    const error = new Error(`the key launch's kill did not complete: ${JSON.stringify(outcome)}`)
+    throw Object.assign(error, { reaped: false })
+  }
+  if (!saved.set)
+    throw new Error(`the fictional Claude key was not saved: ${String(saved.refused)}`)
 }
 
 /**
@@ -220,6 +271,7 @@ async function runArm(arm) {
   // A launch that threw after taking ownership reaped itself, and says whether it completed.
   let aLaunchLeftRunning = false
   try {
+    await saveTheKey(userDataDir)
     first = await launch(userDataDir)
     // Read before the typing, so nothing slow stands between the words and the quit.
     const pids = await pidsLaunchedOn(userDataDir)
