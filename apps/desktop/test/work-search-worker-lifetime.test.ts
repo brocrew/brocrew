@@ -3,7 +3,7 @@ import type { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WORK_SEARCH_BOUNDS } from '../src/shared/work-search'
 import { workSearchInWords, workSearchRefusal } from '../src/shared/work-search-words'
-import { WorkSearchWorkerReader } from '../src/main/db/work-search-reader'
+import { WorkSearchWorkerReader } from '../src/main/database/work-search-reader'
 
 class WorkerDouble extends EventEmitter {
   terminations = 0

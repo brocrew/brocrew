@@ -13,7 +13,7 @@ import {
   type PastWorkSource,
 } from '../src/shared/past-work-search'
 import { WORK_SEARCH_BOUNDS } from '../src/shared/work-search'
-import { PastWorkSearchReader } from '../src/main/db/past-work-search-reader'
+import { PastWorkSearchReader } from '../src/main/database/past-work-search-reader'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 import { agentToolsFor } from '../src/main/runtime/agent-tools'

@@ -9,7 +9,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WorkSearchEngine } from '../src/main/db/work-search-engine'
-import { WorkSearchWorkerReader } from '../src/main/db/work-search-reader'
+import { WorkSearchWorkerReader } from '../src/main/database/work-search-reader'
 import { workSearchInWords } from '../src/shared/work-search-words'
 import {
   WORK_SEARCH_BOUNDS,
