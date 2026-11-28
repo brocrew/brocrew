@@ -81,6 +81,7 @@ import { SendAndQueue } from './host-split/send-and-queue'
 import { WaitsStaleAndLevels } from './host-split/waits-stale-and-levels'
 import { DeliveryAndWindow } from './host-split/delivery-and-window'
 import {
+  ASKS_A_PERSON_STEPS,
   GRANTS_MAY_MOVE,
   MOVES_A_LIVE_FACT,
   MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
@@ -4028,7 +4029,8 @@ export class RuntimeHost implements LiveHost {
         change.rows.some(
           (row) =>
             MOVES_WHAT_A_PERSON_IS_ASKED.has(row.rowType) &&
-            (row.rowType !== 'status' || aWaitReads(row.rowType, row.state)),
+            (row.rowType !== 'status' || aWaitReads(row.rowType, row.state)) &&
+            (row.rowType !== 'work_reconciliation' || ASKS_A_PERSON_STEPS.has(row.step ?? '')),
         )
       )
         this.theWorldMoved('persons')

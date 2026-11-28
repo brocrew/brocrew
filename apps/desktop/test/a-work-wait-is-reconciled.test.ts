@@ -7,6 +7,7 @@ import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-wi
 import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
 import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holder-notice-case'
+import { registerPersonIncidentAnnouncementCase } from './helpers/person-incident-announcement-case'
 import {
   countSqlReads,
   settle,
@@ -67,6 +68,7 @@ describe('a work wait is reconciled without a window', () => {
   let build: (reader?: WindowStoreReader) => RuntimeHost
   let sqlReads: string[] | null
   let stampsAvailable: boolean
+  let shownChanges: string[]
   const tick = () => (freezeClock ? clock : clock++)
   const window = new RecordingSink('webContents:271')
   const record = (owner: string, event: TranscriptEvent) => {
@@ -145,6 +147,7 @@ describe('a work wait is reconciled without a window', () => {
     freezeClock = false
     store = createSessionStore(db, tick)
     stampsAvailable = true
+    shownChanges = []
     const contentStamp = limitsWriterSampler(
       db,
       () => store.canReadFreshSnapshot?.() === true,
@@ -203,6 +206,7 @@ describe('a work wait is reconciled without a window', () => {
         limitsWriterStamp: () => (stampsAvailable ? contentStamp() : null),
         windowWriterStamp: (query) => (stampsAvailable ? windowStamp(query) : null),
         ...neutralHostDeps(() => userData),
+        announce: ({ what }) => shownChanges.push(what),
         resourcesRoot: () => resourcesRoot(userData),
         createRuntime: (provider: Provider) => new Runtime(provider, handles, issued),
         prepareProviderHome: (provider, profileId) => {
@@ -255,6 +259,7 @@ describe('a work wait is reconciled without a window', () => {
     cycle,
     notices,
     receipts,
+    shownChanges: () => shownChanges,
     startGap: (ms: number) => {
       startGap = ms
     },
@@ -270,6 +275,7 @@ describe('a work wait is reconciled without a window', () => {
     () => clock,
     () => db,
   )
+  registerPersonIncidentAnnouncementCase(waitContext, tick)
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
     keepTurnsOpen = true

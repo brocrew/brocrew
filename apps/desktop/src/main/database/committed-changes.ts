@@ -11,6 +11,8 @@ export interface CommittedRow {
   readonly rowType: TranscriptEvent['type']
   /** A status row's state. */
   readonly state?: string
+  /** A reconciliation row's step. */
+  readonly step?: string
   /** A routed question's parent and where it went. */
   readonly parent?: string
   readonly to?: string
@@ -34,6 +36,7 @@ export function committedRowOf(
     ordinal,
     rowType: event.type,
     ...(event.type === 'status' ? { state: event.state } : {}),
+    ...(event.type === 'work_reconciliation' ? { step: event.step } : {}),
     ...(event.type === 'request_routed'
       ? { ...(event.parent === undefined ? {} : { parent: event.parent }), to: event.to }
       : {}),
