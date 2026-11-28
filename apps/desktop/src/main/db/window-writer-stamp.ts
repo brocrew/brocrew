@@ -13,10 +13,14 @@ export interface WindowWriterStamp {
   readonly at: number
   readonly foldRevision?: bigint
   readonly foldReset?: bigint
+  readonly touchedRevision?: bigint
+  readonly untracked?: bigint
 }
 
 export type WindowWriterSampler = ((query: WindowReadQuery) => WindowWriterStamp | null) & {
   changedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
+  /** The conversations whose incident readings a write changed since `before`; `null` if unknown. */
+  touchedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
 }
 
 const terms = (types: readonly string[]) =>
@@ -33,6 +37,47 @@ const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call',
 // row has no ledger yet, so only a changed provider or a deleted row marks its conversation.
 const PROVIDER_ROW_READ = ['id', 'provider']
 const integer = (value: unknown): value is bigint => typeof value === 'bigint' && value >= 0n
+
+/**
+ * The conversations (and, for work, the pieces) a row belongs to, for each table a conversation's
+ * incident reading reads besides `events` and `derived_generation`, so a write marks only the
+ * readings that asked about one of them.
+ * A table read with no conversation of its own marks every reading; any other table is not read.
+ */
+export const READ_ROW_OWNERS: Readonly<Record<string, (row: string) => readonly string[]>> = {
+  turn: (row) => [`${row}.session_id`],
+  // A piece's own row is marked by its id: a reading that asked about the piece reads it again.
+  work: (row) => [
+    `${row}.id`,
+    `${row}.owner_session_id`,
+    `${row}.given_by_session_id`,
+    `(SELECT owner_session_id FROM main.work WHERE id = ${row}.parent_id)`,
+  ],
+  work_resource: (row) => [
+    `${row}.work_id`,
+    `${row}.added_by_session_id`,
+    `(SELECT owner_session_id FROM main.work WHERE id = ${row}.work_id)`,
+    `(SELECT given_by_session_id FROM main.work WHERE id = ${row}.work_id)`,
+  ],
+  provider_session: (row) => [`${row}.id`, `${row}.parent_session_id`],
+  work_legacy_stall_cut: (row) => [`${row}.session_id`],
+}
+export const READ_WITHOUT_OWNER = ['agent_identity', 'provider_connection', 'work_sequence']
+
+/** Marks `sessions` touched at the next touched revision, when `when` holds. */
+const touch = (sessions: readonly string[], when = 'true') => `
+  UPDATE window_read_revision SET revision = revision + 1 WHERE id = -4 AND ${when};
+  INSERT INTO window_read_touched(session, revision)
+    SELECT session, (SELECT revision FROM window_read_revision WHERE id = -4)
+      FROM (${sessions.map((session) => `SELECT ${session} AS session`).join(' UNION ')})
+     WHERE session IS NOT NULL AND ${when}
+    ON CONFLICT(session) DO UPDATE SET revision = excluded.revision;`
+const touchedBy = (table: string, rows: readonly string[]) =>
+  READ_WITHOUT_OWNER.includes(table)
+    ? 'UPDATE window_read_revision SET revision = revision + 1 WHERE id = -5;'
+    : READ_ROW_OWNERS[table] === undefined
+      ? ''
+      : touch(rows.flatMap((row) => READ_ROW_OWNERS[table]!(row)))
 const watchers = new WeakMap<
   Database.Database,
   {
@@ -118,6 +163,10 @@ export function windowWriterSampler(
       session TEXT PRIMARY KEY, revision INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS temp.window_read_fold_owners_revision ON window_read_fold_owners(revision);
       INSERT OR IGNORE INTO window_read_revision (id, kind) VALUES (-1, 'folds'), (-2, 'reset'), (-3, 'complete');`)
+    db.exec(`CREATE TEMP TABLE IF NOT EXISTS window_read_touched (
+      session TEXT PRIMARY KEY, revision INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS temp.window_read_touched_revision ON window_read_touched(revision);
+      INSERT OR IGNORE INTO window_read_revision (id, kind) VALUES (-4, 'touched'), (-5, 'untracked');`)
     for (const operation of operations) {
       const rows =
         operation === 'UPDATE' ? ['OLD', 'NEW'] : [operation === 'INSERT' ? 'NEW' : 'OLD']
@@ -143,6 +192,10 @@ export function windowWriterSampler(
           OR (${leadsChanged} AND (${rows.map((row) => selects(row, THREAD_LEAD_EVENT_TYPES)).join(' OR ')}))
         BEGIN
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3 AND ${snapshotChanged};
+          ${touch(
+            rows.map((row) => `${row}.session_id`),
+            snapshotChanged,
+          )}
           UPDATE window_read_revision SET revision = revision + 1
             WHERE id = 0 AND (${rows.map(route).join(' OR ')});
           UPDATE window_read_revision SET revision = revision + 1
@@ -158,6 +211,7 @@ export function windowWriterSampler(
         AFTER ${operation} ON main.derived_generation ${changed}
         BEGIN
           UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-1, -3);
+          ${touch(rows.map((row) => `${row}.session_id`))}
           ${rows
             .map(
               (row) => `INSERT INTO window_read_fold_owners(session, revision)
@@ -237,6 +291,7 @@ export function windowWriterSampler(
           BEGIN
             UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3;
             ${owners}
+            ${touchedBy(name, rows)}
           END;`)
       }
     }
@@ -259,6 +314,7 @@ export function windowWriterSampler(
         add: Database.Statement
         remove: Database.Statement
         changed: Database.Statement
+        touched: Database.Statement
       }
     | undefined
   const prepared = () =>
@@ -269,6 +325,8 @@ export function windowWriterSampler(
       (SELECT revision FROM window_read_revision WHERE id = -1) AS folds,
       (SELECT revision FROM window_read_revision WHERE id = -2) AS reset,
       (SELECT revision FROM window_read_revision WHERE id = -3) AS complete,
+      (SELECT revision FROM window_read_revision WHERE id = -4) AS touched,
+      (SELECT revision FROM window_read_revision WHERE id = -5) AS untracked,
       recursive_triggers AS recursive,
       (SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger' AND name IN (${terms(allTriggers())})) AS triggers
     FROM temp.window_read_revision, pragma_data_version, pragma_recursive_triggers
@@ -279,6 +337,7 @@ export function windowWriterSampler(
     (id, kind, session, before_ordinal) VALUES (?, 'leads', ?, ?)`),
       remove: db.prepare('DELETE FROM temp.window_read_revision WHERE id = ?'),
       changed: db.prepare('SELECT session FROM temp.window_read_fold_owners WHERE revision > ?'),
+      touched: db.prepare('SELECT session FROM temp.window_read_touched WHERE revision > ?'),
     })
   setWindowWriteFence(db, <T>(write: () => T): T => {
     if (shared.suspended > 0) return write()
@@ -356,6 +415,8 @@ export function windowWriterSampler(
             folds?: unknown
             reset?: unknown
             complete?: unknown
+            touched?: unknown
+            untracked?: unknown
           }
         | undefined
       // Recreated counters and triggers cannot validate a sample from before the schema change.
@@ -399,10 +460,25 @@ export function windowWriterSampler(
         at,
         foldRevision: row.folds,
         foldReset: row.reset,
+        ...(integer(row.touched) && integer(row.untracked)
+          ? { touchedRevision: row.touched, untracked: row.untracked }
+          : {}),
       }
     } catch {
       return null
     }
+  }
+  sampler.touchedOwners = (before, current) => {
+    if (
+      sampler.changedOwners?.(before, current) === null ||
+      before.untracked !== current.untracked ||
+      before.touchedRevision === undefined ||
+      current.touchedRevision === undefined
+    )
+      return null
+    return (prepared().touched.all(before.touchedRevision) as { session: string }[]).map(
+      (row) => row.session,
+    )
   }
   sampler.changedOwners = (before, current) => {
     if (

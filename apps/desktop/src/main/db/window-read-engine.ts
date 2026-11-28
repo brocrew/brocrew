@@ -156,6 +156,9 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
   }
 }
 
+/** Marks a reading one of whose statements was bound to no id: it may read anyone's rows. */
+const UNBOUND = '\u0000unbound'
+
 /** Canonical folds over one read-only WAL snapshot, consuming SQLite iterators incrementally. */
 export class WindowReadEngine {
   private readonly db: Database.Database
@@ -169,6 +172,20 @@ export class WindowReadEngine {
   private readonly tokensGiven = new Set<string>()
   /** The kept folds already in the checkpoint, so each is written once. */
   private readonly written = new WeakSet<object>()
+  /**
+   * Each conversation's incident reading, kept under the same token as the folds with every
+   * conversation and piece it read, and read again once a write touches any of them.
+   */
+  /** While one conversation's incident reading is made, the ids its statements are bound to. */
+  private asking: Set<string> | undefined
+  private readonly readings = new Map<
+    string,
+    {
+      readonly reading: IncidentReading
+      readonly projected: WindowPieces
+      readonly deps: ReadonlySet<string>
+    }
+  >()
 
   /** `madeBy` names this build exactly; without it the checkpoint is neither read nor written. */
   constructor(
@@ -189,6 +206,8 @@ export class WindowReadEngine {
   }
 
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {
+    // A reading a failed read left half made notes nothing more.
+    this.asking = undefined
     const query = windowReadQuery.parse(input)
     const keepsFolds =
       query.kind === 'routes' ||
@@ -203,10 +222,22 @@ export class WindowReadEngine {
       if (query.reuse === undefined || !this.tokensGiven.has(query.reuse.token)) {
         this.answers.clear()
         this.cacheToken = undefined
+        this.readings.clear()
         cold = true
-      } else
+      } else {
         for (const answers of this.answers.values())
           for (const owner of query.reuse.changed) answers.delete(owner)
+        // Only an incidents read says what touched the readings since the last incidents read.
+        const touched = query.reuse.touched
+        if (query.kind !== 'incidents') {
+          // Kept as they are, for the next incidents read to judge.
+        } else if (touched === undefined) this.readings.clear()
+        else {
+          const moved = new Set([...touched, ...query.reuse.changed])
+          for (const [owner, kept] of this.readings)
+            if ([...kept.deps].some((id) => moved.has(id))) this.readings.delete(owner)
+        }
+      }
     }
     let refused: WindowReadUnavailable | undefined
     const checkCancelled = () => {
@@ -224,6 +255,7 @@ export class WindowReadEngine {
               get: (native, method) => {
                 if (method === 'all')
                   return (...args: unknown[]) => {
+                    this.noteRead(args)
                     const result: unknown[] = []
                     for (const row of native.iterate(...args)) {
                       checkCancelled()
@@ -233,16 +265,20 @@ export class WindowReadEngine {
                   }
                 if (method === 'get')
                   return (...args: unknown[]) => {
+                    this.noteRead(args)
                     checkCancelled()
                     return native.get(...args)
                   }
-                if (method === 'iterate')
+                if (method === 'iterate') {
+                  const noteRead = (args: unknown[]) => this.noteRead(args)
                   return function* (...args: unknown[]) {
+                    noteRead(args)
                     for (const row of native.iterate(...args)) {
                       checkCancelled()
                       yield row
                     }
                   }
+                }
                 const value: unknown = Reflect.get(native, method, native)
                 return typeof value === 'function' ? value.bind(native) : value
               },
@@ -383,6 +419,27 @@ export class WindowReadEngine {
         }
         for (const sessionId of owners) {
           checkCancelled()
+          const kept = this.readings.get(sessionId)
+          if (kept !== undefined) {
+            readings.push(kept.reading)
+            projected.set(sessionId, kept.projected)
+            for (const piece of kept.reading.pieces)
+              if (piece.giver !== null && !reported.has(piece.giver))
+                reported.set(
+                  piece.giver,
+                  read(() => [...store.workReportedTo(piece.giver!)]),
+                )
+            continue
+          }
+          // Every conversation and piece id its statements are bound to: a write to any reads it again.
+          const asked = new Set<string>([sessionId])
+          this.asking = asked
+          let unread = false
+          const fact = <T>(answer: () => T): IncidentFact<T> => {
+            const value = read(answer)
+            if (value === null) unread = true
+            return value
+          }
           const piecesSkipped = new Set<SkippedRow>()
           const routesSkipped = new Set<SkippedRow>()
           const messagesSkipped = new Set<SkippedRow>()
@@ -392,13 +449,11 @@ export class WindowReadEngine {
           const reconciled = store.reconciliationPieces(sessionId, noted(statesSkipped))
           checkCancelled()
           const states = reconciled.pieces
-          projected.set(
-            sessionId,
-            projectWindowPieces(store, sessionId, {
-              value: states,
-              skipped: statesSkipped.size === 0 ? [] : [[sessionId, [...statesSkipped]]],
-            }),
-          )
+          const pieceProjection = projectWindowPieces(store, sessionId, {
+            value: states,
+            skipped: statesSkipped.size === 0 ? [] : [[sessionId, [...statesSkipped]]],
+          })
+          projected.set(sessionId, pieceProjection)
           for (const ordinal of statesSkipped) piecesSkipped.add(ordinal)
           const pieces = states.filter((one) => TASK_IS_OPEN[one.state])
           const work = reconciliationWorkFromOpenPieces(
@@ -410,39 +465,33 @@ export class WindowReadEngine {
           )
           const newestTurn = reconciled.newestTurn
           const stop = store.lastAskToStop(sessionId, noted(stopSkipped))
-          for (const piece of pieces)
-            if (piece.giver !== null && !reported.has(piece.giver))
-              reported.set(
-                piece.giver,
-                read(() => [...store.workReportedTo(piece.giver!)]),
-              )
-          readings.push({
+          const reading: IncidentReading = {
             sessionId,
             history: {
               roots: work
                 .filter((one) => one.parent === null)
                 .map((one) => [
                   one.piece,
-                  read(() => store.rootLines(one.piece)),
-                  read(() => store.turnBlockRootLines(one.piece)),
+                  fact(() => store.rootLines(one.piece)),
+                  fact(() => store.turnBlockRootLines(one.piece)),
                 ]),
               receipts: work.map((one) => [
                 one.piece,
-                read(() => store.reconciliationReceipts(sessionId, one.piece)),
+                fact(() => store.reconciliationReceipts(sessionId, one.piece)),
               ]),
-              recovery: read(() => store.reconciliationRecovery(sessionId)),
+              recovery: fact(() => store.reconciliationRecovery(sessionId)),
               newestTurn,
               driven: reconciled.driven === null ? null : { value: reconciled.driven },
               lastPerson:
                 stop?.by === 'a-person'
-                  ? read(() => store.whenAPersonLastWrote(sessionId))
+                  ? fact(() => store.whenAPersonLastWrote(sessionId))
                   : { value: null },
               legacy: pieces
                 .filter((one) => one.state === 'stalled' && one.giver !== null)
                 .map((one) => [
                   one.piece,
                   one.giver!,
-                  read(() =>
+                  fact(() =>
                     store.legacyOrdinaryStallWasReported(sessionId, one.piece, one.giver!),
                   ),
                 ]),
@@ -458,8 +507,23 @@ export class WindowReadEngine {
             routesSkipped: [...routesSkipped],
             messagesSkipped: [...messagesSkipped],
             stopSkipped: [...stopSkipped],
-          })
+          }
+          this.asking = undefined
+          for (const piece of pieces)
+            if (piece.giver !== null && !reported.has(piece.giver))
+              reported.set(
+                piece.giver,
+                read(() => [...store.workReportedTo(piece.giver!)]),
+              )
+          readings.push(reading)
+          // A fact that could not be read this time, or a read bound to no id, is read again next time.
+          if (unread || asked.has(UNBOUND)) continue
+          // Its ledgers by conversation id, its pieces' rows by piece id: a write marks either.
+          this.readings.set(sessionId, { reading, projected: pieceProjection, deps: asked })
         }
+        const listed = new Set(owners)
+        for (const owner of this.readings.keys())
+          if (!listed.has(owner)) this.readings.delete(owner)
         result = {
           kind: 'incidents',
           owners: readings,
@@ -528,6 +592,7 @@ export class WindowReadEngine {
             console.warn('window worker could not read changed states', error)
             this.answers.clear()
             this.cacheToken = undefined
+            this.readings.clear()
           }
           const files: ReturnType<typeof store.filesKept>[number][] = []
           const failedFiles: string[] = []
@@ -572,6 +637,7 @@ export class WindowReadEngine {
       if (keepsFolds) {
         this.answers.clear()
         this.cacheToken = undefined
+        this.readings.clear()
       }
       throw error
     }
@@ -579,9 +645,30 @@ export class WindowReadEngine {
 
   close(): void {
     this.answers.clear()
+    this.readings.clear()
     this.cacheToken = undefined
     this.tokensGiven.clear()
     this.db.close()
+  }
+
+  /** Notes the ids a statement is bound to, while a reading is being made. */
+  private noteRead(args: readonly unknown[]): void {
+    const asking = this.asking
+    if (asking === undefined) return
+    let bound = false
+    const note = (value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach(note)
+      if (typeof value !== 'string') return
+      // A list of ids inside one string binds ids no write is matched against: read it each time.
+      if (/^\s*[[{]/.test(value)) asking.add(UNBOUND)
+      asking.add(value)
+      bound = true
+    }
+    for (const arg of args)
+      if (arg !== null && typeof arg === 'object' && !Array.isArray(arg))
+        Object.values(arg).forEach(note)
+      else note(arg)
+    if (!bound) asking.add(UNBOUND)
   }
 
   private aNewToken(): string {

@@ -376,6 +376,7 @@ export interface RuntimeHostDeps {
   teamProfileGraphRevision?: () => string | null
   windowWriterStamp?: ((query: WindowReadQuery) => WindowWriterStamp | null) & {
     changedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
+    touchedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
   }
   workSearchReader?: WorkSearchReader
   pastWorkSearchReader?: Pick<PastWorkSearchReader, 'read' | 'close'>
