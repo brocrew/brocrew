@@ -128,6 +128,7 @@ export function filesLibraryReplies(dense = false) {
         totalFiles: files.length,
         totalKeeps: filtered.length,
         scopeKeeps: scoped.length,
+        scopeTask: null,
         next: null,
         facets: {
           kinds: {
@@ -178,7 +179,14 @@ export function filesLibraryReplies(dense = false) {
         clipped: false,
         children: tasks.filter((child) => child.parent === task.id).length,
       }))
-    return { type: 'tasks', ...stamp(), tasks: found, total: found.length, next: null }
+    return {
+      type: 'tasks',
+      ...stamp(),
+      parentTask: null,
+      tasks: found,
+      total: found.length,
+      next: null,
+    }
   }
   function sliceFiles(from: number, size: number): FilesLibraryResult {
     if (current === null)

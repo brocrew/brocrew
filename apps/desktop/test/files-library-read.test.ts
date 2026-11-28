@@ -706,3 +706,44 @@ it('does not count an unreadable older keep of the same file in an exact total',
   const result = f.engine.read(query, libraryContext)
   expect(result).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
 })
+
+it('names the browsed parent and the scope task as they stand now, even when no row is listed', () => {
+  const f = fixture()
+  f.example()
+  f.store.append(
+    'jae',
+    0,
+    { type: 'work_retitled', piece: 't16', title: 'Current retitle', by: 'jae' },
+    1,
+  )
+  const named = { id: 't16', title: 'Current retitle', label: expect.any(String) }
+  const root = f.engine.read({ operation: 'tasks', query: '', parent: null }, libraryContext)
+  expect(root).toMatchObject({ type: 'tasks', parentTask: null })
+  const children = f.engine.read({ operation: 'tasks', query: '', parent: 't16' }, libraryContext)
+  expect(children).toMatchObject({ type: 'tasks', parentTask: named })
+  const none = f.engine.read(
+    { operation: 'tasks', query: 'nothing matches this fictional text', parent: 't16' },
+    libraryContext,
+  )
+  expect(none).toMatchObject({ type: 'tasks', parentTask: named, tasks: [], total: 0 })
+
+  const scoped = (scope: FilesLibraryQuery['scope']) =>
+    f.engine.read({ operation: 'query', query: { ...workspaceQuery, scope } }, libraryContext)
+  const first = files(scoped({ type: 'task', id: 't16', includeSubtasks: false }))
+  expect(first.scopeTask).toMatchObject(named)
+  expect(files(scoped({ type: 'workspace' })).scopeTask).toBeNull()
+  const emptyScope = files(
+    f.engine.read(
+      {
+        operation: 'query',
+        query: {
+          ...workspaceQuery,
+          query: 'nothing matches this fictional text',
+          scope: { type: 'task', id: 't16', includeSubtasks: false },
+        },
+      },
+      libraryContext,
+    ),
+  )
+  expect(emptyScope).toMatchObject({ totalFiles: 0, scopeTask: named })
+})

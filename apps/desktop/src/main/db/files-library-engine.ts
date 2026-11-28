@@ -18,6 +18,7 @@ import {
   type FilesLibraryResult,
   type LibraryKeep,
   type LibraryTask,
+  type LibraryTaskRef,
   type LibraryReadContext,
   type LibraryUnavailable,
 } from '../../shared/files-library'
@@ -81,10 +82,16 @@ type FileSnapshot = Snapshot & {
   groups: Group[]
   provenance: Map<string, FullKeep[]>
   scopeKeeps: number
+  scopeTask: LibraryTaskRef
   totalKeeps: number
   facets: Extract<FilesLibraryResult, { type: 'files' }>['facets']
 }
-type TaskSnapshot = Snapshot & { query: string; parent: string | null; tasks: LibraryTask[] }
+type TaskSnapshot = Snapshot & {
+  query: string
+  parent: string | null
+  parentTask: LibraryTaskRef
+  tasks: LibraryTask[]
+}
 class Failed extends Error {
   constructor(
     override readonly cause: LibraryUnavailable['cause'],
@@ -106,6 +113,13 @@ const readableKeep = (
   row.id.length > 0 &&
   row.id.length <= 200
 const clip = (text: string): string => text.slice(0, 512)
+const scopeTaskOf = (query: FilesLibraryQuery, task: (id: string) => FullTask): LibraryTaskRef =>
+  query.scope.type === 'task' ? taskRef(query.scope.id, task(query.scope.id)) : null
+const taskRef = (id: string, task: FullTask): LibraryTaskRef => ({
+  id,
+  label: clip(task.label),
+  title: task.title === null ? null : clip(task.title),
+})
 const object = (payload: string): Record<string, unknown> => {
   try {
     const value: unknown = JSON.parse(payload)
@@ -250,6 +264,7 @@ export class FilesLibraryEngine {
       const result = this.checkedReply({
         type: 'tasks',
         ...this.stamp(snapshot, context),
+        parentTask: snapshot.parentTask,
         tasks: snapshot.tasks.slice(offset, end),
         total: snapshot.tasks.length,
         next: end < snapshot.tasks.length ? this.cursor(snapshot.token, 'tasks', end) : null,
@@ -465,6 +480,7 @@ export class FilesLibraryEngine {
       totalFiles: snapshot.groups.length,
       totalKeeps: snapshot.totalKeeps,
       scopeKeeps: snapshot.scopeKeeps,
+      scopeTask: snapshot.scopeTask,
       facets: { kinds: { ...snapshot.facets.kinds }, roles: { ...snapshot.facets.roles } },
       next:
         end < snapshot.groups.length || snapshot.stream?.done === false
@@ -483,6 +499,7 @@ export class FilesLibraryEngine {
       source.db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'work_resource'").get()
       const metadata = source.metadata()
       const selected = source.scope(query, context, metadata.task)
+      const scopeTask = scopeTaskOf(query, metadata.task)
       source.db.function('library_kind', { deterministic: true }, (name: unknown) => {
         source.check()
         return libraryKind(String(name))
@@ -527,6 +544,7 @@ export class FilesLibraryEngine {
         groups: [],
         provenance: new Map(),
         scopeKeeps: 0,
+        scopeTask,
         totalKeeps: 0,
         facets: {
           kinds: { all: 0, documents: 0, images: 0 },
@@ -840,6 +858,7 @@ export class FilesLibraryEngine {
   private buildFiles(query: FilesLibraryQuery, context: LibraryReadContext): FileSnapshot {
     const metadata = this.metadata()
     const selected = this.scope(query, context, metadata.task)
+    const scopeTask = scopeTaskOf(query, metadata.task)
     const groups = new Map<string, Group>()
     const kinds = {
       all: new Set<string>(),
@@ -916,6 +935,7 @@ export class FilesLibraryEngine {
       groups: ordered,
       provenance,
       scopeKeeps,
+      scopeTask,
       totalKeeps,
       facets: {
         kinds: {
@@ -933,10 +953,11 @@ export class FilesLibraryEngine {
     context: LibraryReadContext,
   ): TaskSnapshot {
     const metadata = this.metadata()
+    let parentTask: LibraryTaskRef = null
     if (parent !== null) {
       if (this.get('SELECT id FROM work WHERE id = ?', parent) === undefined)
         throw new Failed('missing-task')
-      metadata.task(parent)
+      parentTask = taskRef(parent, metadata.task(parent))
     }
     const tokens = libraryWords(query)
     const tasks: LibraryTask[] = []
@@ -982,6 +1003,6 @@ export class FilesLibraryEngine {
       (a, b) =>
         a.label.localeCompare(b.label, 'en', { numeric: true }) || a.id.localeCompare(b.id, 'en'),
     )
-    return this.finish({ ...this.base(context), query, parent, tasks })
+    return this.finish({ ...this.base(context), query, parent, parentTask, tasks })
   }
 }

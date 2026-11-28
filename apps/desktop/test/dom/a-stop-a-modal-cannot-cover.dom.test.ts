@@ -173,6 +173,7 @@ const PATHS = [
           readAt: 1,
           stale: false,
           metrics: { rows: 0, bytes: 0, elapsedMs: 1, cacheBytes: 0 },
+          parentTask: null,
           tasks: [],
           total: 0,
           next: null,

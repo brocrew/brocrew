@@ -68,6 +68,7 @@ export function keptFileLibraryReplies(files: () => readonly KeptFile[]) {
       totalFiles: grouped.length,
       totalKeeps: matching.length,
       scopeKeeps: matching.length,
+      scopeTask: null,
       next: null,
       facets: {
         kinds: { all: hashes.length, images, documents: hashes.length - images },
