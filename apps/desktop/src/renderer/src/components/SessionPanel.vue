@@ -5,7 +5,7 @@ import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 
 import type { ProviderLimitDisplay } from '../lib/provider-limit-status'
 import type { OwnWait } from '../lib/conversation-list'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { AgentFacets } from '../lib/agent-state'
@@ -244,14 +244,6 @@ const agent = useAgentPanel({
   openDocument: (resourceId) => emit('openDocument', resourceId),
   navigate: (itemId) => emit('navigate', itemId),
 })
-// ⚑ **W4.208 · the Context popup holds "Compact now…"'s confirm**, so it never outlives the
-// conversation it was opened on: this panel is reused when the selection moves.
-watch(
-  () => props.conversation,
-  () => {
-    agent.contextDialogOpen.value = false
-  },
-)
 // The model and effort on the card open the conversation's model picker; its plan and approval
 // mode beside them ask for a change through the same route the screen carries out.
 const providerName = useProviderNames(useClientProviders())

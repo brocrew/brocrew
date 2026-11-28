@@ -1,5 +1,5 @@
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type {
@@ -90,6 +90,15 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
   const filesDialogOpen = ref(false)
   const contextDialogOpen = ref(false)
   const folderSaid = ref<string | null>(null)
+  // The panel is reused when the selection moves, so what belongs to one conversation is cleared.
+  watch(sources.conversation, () => {
+    fileFilter.value = ''
+    briefOpen.value = false
+    tasksDialogOpen.value = false
+    filesDialogOpen.value = false
+    contextDialogOpen.value = false
+    folderSaid.value = null
+  })
 
   const panel = computed(() =>
     agentPanel({
