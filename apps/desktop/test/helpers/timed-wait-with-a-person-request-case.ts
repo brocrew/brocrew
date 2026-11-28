@@ -3,6 +3,7 @@ import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { agentToolsFor } from '../../src/main/runtime/agent-tools'
+import { settle } from './persisted-wait-revision-cases'
 
 interface TimedWaitContext {
   host(): RuntimeHost
@@ -79,5 +80,61 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     await context.cycle()
 
     expect(theTimeHasCome(context, owner)).toHaveLength(1)
+  })
+
+  // W1 (19:44Z): the same rule for a question to another agent (Felix's case, from f3e7289e).
+  const askAnotherAgent = async (owner: string, piece: string) => {
+    const other = await context.create()
+    const asked = await agentToolsFor(context.host(), owner)
+      .tools.find((one) => one.name === 'ask_question')!
+      .call({
+        piece,
+        who_answers: 'an-agent',
+        agent: other.work.label,
+        question: 'Does the fictional sample result match?',
+        interrupt: false,
+      })
+    expect(asked.structured).toMatchObject({ outcome: 'ok' })
+    expect(context.store().routedRequestsOf(owner)).toHaveLength(1)
+  }
+  const backstop = async (owner: string, label: string, at: number) => {
+    const accepted = await agentToolsFor(context.host(), owner)
+      .tools.find((one) => one.name === 'update_work')!
+      .call({
+        piece: label,
+        status: 'Check again at the backstop.',
+        on: { time: new Date(at).toISOString() },
+      })
+    expect(accepted.structured).toMatchObject({ outcome: 'ok' })
+  }
+
+  it('wakes a timed backstop set after an open question to another agent about the same piece', async () => {
+    const { owner, work } = await context.create()
+    await askAnotherAgent(owner, work.label)
+    await settle()
+    context.advanceTo(context.now() + 60_000)
+    const at = context.now() + 60_000
+    await backstop(owner, work.label, at)
+    await context.cycle()
+    expect(theTimeHasCome(context, owner)).toHaveLength(0)
+
+    context.advanceTo(at)
+    await context.cycle()
+
+    expect(theTimeHasCome(context, owner)).toHaveLength(1)
+  })
+
+  it('a question to another agent asked after the timed backstop still holds the piece', async () => {
+    const { owner, work } = await context.create()
+    const at = context.now() + 60_000
+    await backstop(owner, work.label, at)
+    context.advanceTo(context.now() + 1_000)
+    await askAnotherAgent(owner, work.label)
+    await settle()
+
+    context.advanceTo(at)
+    await context.cycle()
+
+    expect(theTimeHasCome(context, owner)).toHaveLength(0)
   })
 }

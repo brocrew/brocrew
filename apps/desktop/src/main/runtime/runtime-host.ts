@@ -12644,8 +12644,9 @@ export class RuntimeHost implements LiveHost {
           }
           // 🔴 799 · a timed wait fires at its time even while this conversation owes the person
           // something: an agent waiting on the person still resumes its own timed work. Its newest
-          // word decides (W1): a request to the person about this piece holds it only when made
-          // after the timed wait was set. The fold's three waits below are these same facts.
+          // word decides (W1): a question about this piece, to the person or another agent, holds it
+          // only when asked after the timed wait was set. The fold's three waits below are these
+          // same facts.
           const timedWaitSetAt =
             line?.waiting === true && line.on?.kind === 'time' && waitProblem !== null
               ? line.at
@@ -12659,7 +12660,7 @@ export class RuntimeHost implements LiveHost {
               : (
                   openQuestionsByWork(asked.ledger.routings, asked.ledger.raised).get(work.piece) ??
                   []
-                ).some((one) => one.went.to !== 'a-person' || one.at >= asked.since)
+                ).some((one) => one.at >= asked.since)
           if (
             heldByThePerson ||
             heldByAnAnswer ||
