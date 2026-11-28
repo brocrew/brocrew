@@ -202,14 +202,38 @@ describe('message receipts belong to their tool result', () => {
     expect(bound(receipts, receipt('a'))[0]).not.toHaveProperty('messageAct')
   })
 
+  it('still binds a receipt after a long session of settled tool calls', () => {
+    const receipts = new ClaudeMessageReceipts('mcp__brobot__message_agent')
+    for (let n = 0; n < 2048; n += 1) {
+      called(receipts, `bash-${String(n)}`, 'Bash')
+      bound(receipts, {
+        type: 'user',
+        parent_tool_use_id: null,
+        message: {
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: `bash-${String(n)}`,
+              content: [{ type: 'text', text: 'ok' }],
+            },
+          ],
+        },
+      })
+    }
+    called(receipts, 'a')
+    expect(bound(receipts, receipt('a'))[0]).toMatchObject({ messageAct: first })
+  })
+
   it('does not reopen duplicate, saturated or torn-down call ownership', () => {
     const receipts = new ClaudeMessageReceipts('mcp__brobot__message_agent', 2)
     called(receipts, 'a')
     called(receipts, 'a')
     expect(bound(receipts, receipt('a'))[0]).not.toHaveProperty('messageAct')
-    called(receipts, 'b')
-    called(receipts, 'overflow')
-    expect(bound(receipts, receipt('b'))[0]).not.toHaveProperty('messageAct')
+    const full = new ClaudeMessageReceipts('mcp__brobot__message_agent', 2)
+    called(full, 'a')
+    called(full, 'b')
+    called(full, 'overflow')
+    expect(bound(full, receipt('b'))[0]).not.toHaveProperty('messageAct')
     const closed = new ClaudeMessageReceipts('mcp__brobot__message_agent')
     called(closed, 'a')
     closed.close()
