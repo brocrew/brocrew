@@ -125,10 +125,8 @@ const waiting = computed(() => reading.value?.waiting ?? [])
  */
 const changed = computed(() => draft.value !== (inForce.value?.text ?? ''))
 const tooLong = computed(() => draft.value.length > OWN_INSTRUCTIONS_CHARS)
-const olderDraft = computed(
-  () =>
-    reading.value !== null &&
-    editorBaseline.value.expectedVersion !== (inForce.value?.version ?? 0),
+const versionDifference = computed(
+  () => (inForce.value?.version ?? 0) - editorBaseline.value.expectedVersion,
 )
 
 const unread = ref<InstructionUnread | null>(null)
@@ -140,6 +138,7 @@ const restoring = ref<{ version: OwnInstructionsVersion; baseline: RulesPreview 
 const clearing = ref<RulesPreview | null>(null)
 let profileEpoch = 0
 let readSequence = 0
+let readingSequence = 0
 let unreadSequence = 0
 let reviewSequence = 0
 let observer: IntersectionObserver | null = null
@@ -169,16 +168,24 @@ async function readUnread(epoch = profileEpoch): Promise<void> {
   }
 }
 
-async function read(resetDraft = true): Promise<void> {
+async function read(mode: 'refresh' | 'keep-draft' | 'notice' = 'refresh'): Promise<void> {
   const epoch = profileEpoch
   const sequence = ++readSequence
+  if (mode !== 'notice') readingSequence = sequence
   const answer = await store.value.instructionsFor(props.profileSlug)
-  if (epoch !== profileEpoch || sequence !== readSequence) return
-  asked.value = true
-  reading.value = answer
-  if (answer !== null && resetDraft) {
-    draft.value = whatIsInForce(answer.own)?.text ?? ''
-    editorBaseline.value = baseline()
+  if (epoch !== profileEpoch || sequence < readingSequence) return
+  if (answer !== null || mode !== 'notice') {
+    readingSequence = sequence
+    asked.value = true
+    reading.value = answer
+    if (
+      answer !== null &&
+      mode !== 'keep-draft' &&
+      draft.value === editorBaseline.value.currentText
+    ) {
+      editorBaseline.value = baseline()
+      draft.value = editorBaseline.value.currentText
+    }
   }
   await readUnread(epoch)
 }
@@ -207,7 +214,7 @@ watch(
 
 onMounted(() => {
   stopChanges = bridge.value?.onChanged?.((change) => {
-    if (change.what === 'agents') void readUnread()
+    if (change.what === 'agents') void read('notice')
   })
 })
 
@@ -235,8 +242,13 @@ async function save(
   refusal.value = result
   restoring.value = null
   clearing.value = null
+  if (result === null) {
+    // The write appends the next version of the submitted baseline.
+    editorBaseline.value = { expectedVersion: against.expectedVersion + 1, currentText: text }
+    draft.value = text
+  }
   busy.value = false
-  await read(result === null)
+  await read(result === null ? 'refresh' : 'keep-draft')
 }
 
 async function decide(askId: string, approve: boolean): Promise<void> {
@@ -249,17 +261,19 @@ async function decide(askId: string, approve: boolean): Promise<void> {
   if (epoch !== profileEpoch) return
   refusal.value = result
   busy.value = false
-  await read(result === null && !keepDraft)
+  await read(result === null && !keepDraft ? 'refresh' : 'keep-draft')
 }
 
 async function replaceDraft(): Promise<void> {
   if (busy.value) return
   const epoch = profileEpoch
   busy.value = true
-  await read()
+  await read('keep-draft')
   if (epoch !== profileEpoch) return
   busy.value = false
   if (reading.value !== null) {
+    editorBaseline.value = baseline()
+    draft.value = editorBaseline.value.currentText
     restoring.value = null
     clearing.value = null
     refusal.value = null
@@ -293,15 +307,16 @@ async function undo(): Promise<void> {
     if (epoch !== profileEpoch) return
     if (result === null) {
       refusal.value = "This change couldn't be undone. Read the latest rules before trying again."
-      await read(false)
+      await read('keep-draft')
     } else {
+      readingSequence = ++readSequence
       reading.value = result
       draft.value = whatIsInForce(result.own)?.text ?? ''
       editorBaseline.value = baseline()
       refusal.value = null
       restoring.value = null
       clearing.value = null
-      await readUnread(epoch)
+      await read('notice')
     }
   } catch {
     if (epoch === profileEpoch)
@@ -316,7 +331,7 @@ async function reviewChanges(): Promise<void> {
   const epoch = profileEpoch
   const sequence = ++reviewSequence
   const profileId = props.profileSlug
-  await read(false)
+  await read('keep-draft')
   if (epoch !== profileEpoch || sequence !== reviewSequence) return
   const versions = history.value
   reviewCards.value = unseen.value.map((one) => {
@@ -487,7 +502,11 @@ async function reviewChanges(): Promise<void> {
         {{ draft.length }} of {{ OWN_INSTRUCTIONS_CHARS }} characters
       </p>
 
-      <section v-if="olderDraft" class="change-preview" data-cy="own-instructions-newer-rules">
+      <section
+        v-if="versionDifference > 0"
+        class="change-preview"
+        data-cy="own-instructions-newer-rules"
+      >
         <p class="identity-note">Rules changed elsewhere. Your draft is kept.</p>
         <strong>Latest saved rules · version {{ inForce?.version ?? 0 }}</strong>
         <pre class="version-text">{{ inForce?.text || 'No rules' }}</pre>
@@ -511,7 +530,7 @@ async function reviewChanges(): Promise<void> {
           v-if="bridge && inForce !== null"
           type="button"
           data-cy="own-instructions-undo"
-          :disabled="busy || changed || olderDraft"
+          :disabled="busy || changed || versionDifference !== 0"
           @click="undo"
         >
           Undo latest change
@@ -519,7 +538,7 @@ async function reviewChanges(): Promise<void> {
         <button
           type="button"
           data-cy="own-instructions-save"
-          :disabled="busy || !changed || tooLong || olderDraft"
+          :disabled="busy || !changed || tooLong || versionDifference !== 0"
           @click="save(draft)"
         >
           Save as version {{ (inForce?.version ?? 0) + 1 }}
@@ -530,7 +549,7 @@ async function reviewChanges(): Promise<void> {
         <button
           type="button"
           data-cy="own-instructions-clear"
-          :disabled="busy || olderDraft || (inForce?.text ?? '') === ''"
+          :disabled="busy || versionDifference !== 0 || (inForce?.text ?? '') === ''"
           @click="previewClear"
         >
           Remove rules
