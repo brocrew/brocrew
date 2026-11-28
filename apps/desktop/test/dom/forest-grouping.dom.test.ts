@@ -1,3 +1,4 @@
+import { localFormat, readLocalTimeFrom, type LocalZone } from '../../src/shared/local-time'
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { nextTick, ref, defineComponent, h } from 'vue'
@@ -26,6 +27,35 @@ const fixture = () =>
   )
 
 describe('compact graph groups and navigation', () => {
+  it('redraws the latest conversation date when the system zone crosses a day boundary', async () => {
+    const at = new Date(2026, 10, 28, 0, 30).getTime()
+    const originalOffset = -new Date(at).getTimezoneOffset() * 60_000
+    const zone = ref<LocalZone>({ before: originalOffset, changes: [], rule: null })
+    const date = localFormat({ month: 'short', day: 'numeric' })
+    readLocalTimeFrom(() => zone.value)
+    try {
+      const m = mount(TeamForest, {
+        view: viewOf([
+          conv('fictional-one', null, { identity: 'fictional', updatedAt: at - 60_000 }),
+          conv('fictional-two', null, { identity: 'fictional', updatedAt: at }),
+        ]),
+      })
+      await forestDrawn()
+      await forestDrawn()
+      const before = date(at)
+      expect(m.q('forest-group').textContent).toContain(before)
+
+      zone.value = { before: originalOffset - 3_600_000, changes: [], rule: null }
+      await nextTick()
+
+      const after = date(at)
+      expect(after).not.toBe(before)
+      expect(m.q('forest-group').textContent).toContain(after)
+    } finally {
+      readLocalTimeFrom(() => null)
+    }
+  })
+
   it('keeps each supplied standing word rather than treating waits as idle', async () => {
     const words = [
       'Needs you',

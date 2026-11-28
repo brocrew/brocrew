@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { localFormat } from '../../../shared/local-time'
 import ForestCard from './ForestCard.vue'
 import type { GraphNode } from '../lib/forest-graph'
 import type { ForestRow } from '../lib/the-forest'
@@ -38,11 +39,10 @@ const distribution = computed(() => {
   }
   return [...counts].map(([word, count]) => `${count} ${word}`).join(' · ')
 })
+const shortDate = localFormat({ month: 'short', day: 'numeric' })
 const dateOf = (member: GraphNode): string | null => {
   const updatedAt = member.row.conversationRow?.updatedAt
-  return updatedAt === undefined
-    ? null
-    : new Date(updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return updatedAt === undefined ? null : shortDate(updatedAt)
 }
 const latest = computed(() => [props.node.row.says, dateOf(props.node)].filter(Boolean).join(' · '))
 </script>
