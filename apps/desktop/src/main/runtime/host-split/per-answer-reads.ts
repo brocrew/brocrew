@@ -34,6 +34,18 @@ import type { SessionStore } from '../../db/session-store'
 
 type PerAnswerReadsDeps = { readonly store: SessionStore }
 
+/** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
+function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
+  const held = new Map<string, T>()
+  return (id) => {
+    const known = held.get(id)
+    if (known !== undefined) return known
+    const value = read(id)
+    held.set(id, value)
+    return value
+  }
+}
+
 /** What PerAnswerReads reaches in RuntimeHost, each read only when called. */
 interface PerAnswerReadsHost {
   itIsAService(conversation: string): boolean
@@ -98,14 +110,7 @@ export class PerAnswerReads {
    * moves while a window is open, and a cache that outlived the call would draw yesterday's board.
    */
   onePieceReadPerAnswer(): (id: string) => readonly PieceRow[] {
-    const held = new Map<string, readonly PieceRow[]>()
-    return (id: string): readonly PieceRow[] => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
-      const rows = this.deps.store.piecesOwnedBy(id)
-      held.set(id, rows)
-      return rows
-    }
+    return oncePerAnswer((id) => this.deps.store.piecesOwnedBy(id))
   }
 
   /**
@@ -126,14 +131,7 @@ export class PerAnswerReads {
     // ⚑ **676 — handed a set by the one counted caller** ({@link questionsListedFor}).
     unread?: RowsUnread,
   ): (id: string) => ReadonlyMap<string, RaisedQuestion> {
-    const held = new Map<string, ReadonlyMap<string, RaisedQuestion>>()
-    return (id: string): ReadonlyMap<string, RaisedQuestion> => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
-      const raised = this.deps.store.questionsRaisedIn(id, unread)
-      held.set(id, raised)
-      return raised
-    }
+    return oncePerAnswer((id) => this.deps.store.questionsRaisedIn(id, unread))
   }
 
   /** Resolve ledger then work-out defaults at this door; share waits for one answer only. */
@@ -152,17 +150,10 @@ export class PerAnswerReads {
 
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger {
     if (!this.windowRoutingReads.active) return this.oneLedgerReadPerAnswer(unread)
-    const held = new Map<string, StateLedger>()
-    return (id) => {
-      const known = held.get(id)
-      if (known !== undefined) return known
-      const ledger = {
-        routings: this.deps.store.routedRequestsOf(id, unread),
-        raised: this.windowRoutingReads.raised(id, unread)!,
-      }
-      held.set(id, ledger)
-      return ledger
-    }
+    return oncePerAnswer((id) => ({
+      routings: this.deps.store.routedRequestsOf(id, unread),
+      raised: this.windowRoutingReads.raised(id, unread)!,
+    }))
   }
 
   /**
@@ -224,17 +215,12 @@ export class PerAnswerReads {
 
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork> {
     if (!this.windowRoutingReads.active) return this.oneWorkOutReadPerAnswer(unread)
-    const held = new Map<string, readonly StateWork[]>()
-    return (id) => {
-      const known = held.get(id)
-      if (known !== undefined) return known
-      const rows = this.host
+    return oncePerAnswer((id) =>
+      this.host
         .theIdsItStandsFor(id)
         .flatMap((one) => this.windowRoutingReads.given(one, unread) ?? [])
-        .sort((left, right) => left.givenAt - right.givenAt)
-      held.set(id, rows)
-      return rows
-    }
+        .sort((left, right) => left.givenAt - right.givenAt),
+    )
   }
 
   /**
