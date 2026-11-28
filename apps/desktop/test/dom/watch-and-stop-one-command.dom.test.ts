@@ -175,6 +175,57 @@ describe('watching one running command (300 · gap 3)', () => {
     expect(reads.length, 'a folded card was still being polled').toBe(whileOpen)
   })
 
+  it('round 4: folding a command withdraws its next read even during a drain', async () => {
+    vi.useFakeTimers()
+    const secondCall = 'exec-second'
+    const twoCommands = runningCommand()
+    applyEvent(twoCommands.transcript, {
+      type: 'tool_call',
+      id: secondCall,
+      name: 'shell',
+      summary: 'second command',
+      backgroundId: '999',
+    } as TranscriptEvent)
+    let sendTail!: (value: CommandTail) => void
+    const paused = new Promise<CommandTail>((resolve) => {
+      sendTail = resolve
+    })
+    const reads: string[] = []
+    let pauseFirst = false
+    const view = mount(
+      paneWith({
+        record: twoCommands,
+        onReadCommandOutput: (id: string) => {
+          reads.push(id)
+          return id === CALL && pauseFirst ? paused : Promise.resolve(tail(id))
+        },
+      }),
+      {},
+      { width: 1100, height: 900 },
+    )
+    await nextTick()
+    const folds = [...view.host.querySelectorAll<HTMLElement>('[data-cy^="tool-toggle-"]')]
+    const first = folds.find((fold) => fold.textContent?.includes('seq 1 12'))!
+    const second = folds.find((fold) => fold.textContent?.includes('second command'))!
+    first.click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    second.click()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads).toContain(secondCall)
+
+    reads.length = 0
+    pauseFirst = true
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(reads).toEqual([CALL])
+    second.click()
+    await nextTick()
+    sendTail(tail('first output'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reads, 'a folded command was still asked for its tail').toEqual([CALL])
+  })
+
   it('⚠️ says WHY there is nothing, in the provider’s own words, rather than showing an empty box', async () => {
     // ⛔ `106`: a surface that shows nothing where something was expected is one a person cannot act
     // on. ⚑ And the sentence is the PROVIDER's, out of its capability — `039`'s rule that the

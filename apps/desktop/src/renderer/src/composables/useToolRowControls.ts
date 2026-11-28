@@ -162,6 +162,8 @@ export function useToolRowControls(props: ToolRowProps) {
       // not mutate the set being iterated — and the write below re-checks membership, because a
       // withdrawal that lands while its own read is in flight must not put the answer back.
       for (const callId of [...following]) {
+        // A card that withdrew while an earlier read was in flight is not asked for its tail.
+        if (!following.has(callId)) continue
         const tail = await read(callId)
         if (following.has(callId)) followed.set(callId, tail)
       }
