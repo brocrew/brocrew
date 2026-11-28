@@ -114,6 +114,18 @@ describe('§1 · the list', () => {
     expect(samePath('/a/b', '/a/b/', 'linux')).toBe(true)
   })
 
+  it('on Windows, two spellings the list holds as one workspace ask one gate', () => {
+    // Windows folders and drive letters ignore case, so the list keeps one row for these; the
+    // gate a running workspace answers on must be the one a second spelling asks.
+    for (const [one, other] of [
+      ['C:\\Users\\Me\\BroBot workspaces\\Research', 'c:\\users\\me\\brobot workspaces\\research'],
+      ['D:\\Work', 'd:\\Work'],
+    ] as const) {
+      expect(samePath(one, other, 'win32')).toBe(true)
+      expect(hostGatePath(other, 'win32'), other).toBe(hostGatePath(one, 'win32'))
+    }
+  })
+
   it('⚑ taken off the list, its folder left as it is', () => {
     const root = aFolder()
     const file = join(root, 'workspaces.json')
