@@ -167,16 +167,14 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
         await Promise.all(group.map((peer) => call(peer, { kind: 'prepare', owner: deps.self })))
       }
       // Read once more now that every workspace is stopped: one the person quit meanwhile is carried
-      // out as their quit and not reopened, as a cancelled update does.
+      // out as their quit and not reopened, as a cancelled update does. The new version opens the
+      // first one still wanted, and none at all when the person quit every one.
       const theyQuit = new Set(
         (await participants()).filter((peer) => peer.quitHeld).map((peer) => peer.folder),
       )
-      const folders = [
-        chosen.folder,
-        ...peers
-          .filter((peer) => !same(peer, chosen) && !theyQuit.has(peer.folder))
-          .map((peer) => peer.folder),
-      ]
+      const folders = [chosen, ...peers.filter((peer) => !same(peer, chosen))]
+        .map((peer) => peer.folder)
+        .filter((folder) => !theyQuit.has(folder))
       // The installer accepts first, and only a confirmed acceptance goes on: a workspace that has
       // quit cannot hear a cancel and reopen.
       await call(chosen, { kind: 'install', owner: deps.self, version, folders })

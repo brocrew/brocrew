@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { workspaceUpdate, type WorkspaceUpdateRequest } from '../src/main/update-workspaces'
 import {
+  closesAfterAnUpdateThatOpensNone,
   forgetUpdateWorkspaces,
   rememberUpdateWorkspaces,
   takeUpdateWorkspaces,
@@ -255,6 +256,32 @@ it('a workspace the person quit during an update that installs is not reopened b
   expect(c.remembered()).toEqual(['/workspace-1', '/workspace-0'])
 })
 
+it.each([
+  { quit: ['/workspace-1'], reopened: ['/workspace-0', '/workspace-2'] },
+  { quit: ['/workspace-0', '/workspace-1', '/workspace-2'], reopened: [] },
+])(
+  'the new version reopens only the workspaces still wanted, the first leading (quit $quit)',
+  async ({ quit, reopened }) => {
+    const c = cluster(true)
+    c.downloaded.delete('/workspace-2')
+    const updating = c.first.restart('0.2.24')
+    // The others are prepared first and the installer, /workspace-1, last: each is quit once its
+    // preparation has begun.
+    for (const group of [['/workspace-0', '/workspace-2'], ['/workspace-1']]) {
+      for (let tick = 0; tick < 12; tick += 1) await Promise.resolve()
+      for (const folder of group) {
+        if (quit.includes(folder)) expect(c.actors.get(folder)!.holdQuit()).toBe(true)
+        c.saves.get(folder)!()
+      }
+    }
+    await updating
+    expect(c.journal.filter((step) => step.includes('native install'))).toEqual([
+      'native install 1',
+    ])
+    expect(c.remembered()).toEqual(reopened)
+  },
+)
+
 it('a quit held while the update looks for the workspaces is carried out when that look fails, and no later update quits again', async () => {
   const c = cluster()
   let lose!: () => void
@@ -393,6 +420,37 @@ it('only the installed target primary consumes the captured reopen set, preservi
   forgetUpdateWorkspaces(file)
   expect(updateWorkspacesToReopen(file, '/BroCrew', '0.2.24')).toBeNull()
 })
+
+it('the new version an update started after every workspace was quit closes once, and the next launch opens', () => {
+  folder = mkdtempSync(join(tmpdir(), 'update-reopen-'))
+  const file = join(folder, 'settings.json')
+  writeFileSync(file, JSON.stringify({ updates: { checkAutomatically: false } }))
+  rememberUpdateWorkspaces(file, { executable: '/BroCrew', version: '0.2.24', folders: [] })
+  // Read back at the new version's launch as a set with nothing in it, not as no set.
+  expect(updateWorkspacesToReopen(file, '/BroCrew', '0.2.24')?.folders).toEqual([])
+  expect(closesAfterAnUpdateThatOpensNone(file)).toBe(true)
+  expect(closesAfterAnUpdateThatOpensNone(file)).toBe(false)
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ updates: { checkAutomatically: false } })
+  // A set that names a workspace is the ordinary reopen, not a close.
+  rememberUpdateWorkspaces(file, { executable: '/BroCrew', version: '0.2.24', folders: ['/one'] })
+  expect(closesAfterAnUpdateThatOpensNone(file)).toBe(false)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'a launch that cannot clear the empty set opens as any launch does',
+  () => {
+    folder = mkdtempSync(join(tmpdir(), 'update-reopen-'))
+    const file = join(folder, 'settings.json')
+    rememberUpdateWorkspaces(file, { executable: '/BroCrew', version: '0.2.24', folders: [] })
+    chmodSync(folder, 0o500)
+    try {
+      expect(closesAfterAnUpdateThatOpensNone(file)).toBe(false)
+    } finally {
+      chmodSync(folder, 0o700)
+    }
+    expect(updateWorkspacesToReopen(file, '/BroCrew', '0.2.24')?.folders).toEqual([])
+  },
+)
 
 it('the Mac process probe selects the exact executable, excluding helpers and other app copies', () => {
   expect(

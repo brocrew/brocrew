@@ -186,7 +186,12 @@ import {
 import { bringBackTheWindow } from './window-comes-back'
 import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
-import { takeUpdateWorkspaces, updateSettingsOf, updateWorkspacesToReopen } from './update-settings'
+import {
+  closesAfterAnUpdateThatOpensNone,
+  takeUpdateWorkspaces,
+  updateSettingsOf,
+  updateWorkspacesToReopen,
+} from './update-settings'
 import { createPlacedWindow } from './placed-window'
 import { startProviderSnapshots } from './provider-snapshots'
 import {
@@ -203,18 +208,16 @@ import { composeRuntimeHost } from './runtime-host-composition'
 import { CHOOSE_WORKSPACE_OPTIONS, registerPickerIpc } from './desktop-pickers'
 import { attentionCounted, startAttentionSignals } from './attention-signals-ipc'
 
+const settingsFile = updateSettingsOf({
+  appData: app.getPath('appData'),
+  userData: app.getPath('userData'),
+  hidden: false,
+}).file
 const updateReopenAtLaunch =
   app.isPackaged && !app.commandLine.hasSwitch('brobot-hidden')
-    ? updateWorkspacesToReopen(
-        updateSettingsOf({
-          appData: app.getPath('appData'),
-          userData: app.getPath('userData'),
-          hidden: false,
-        }).file,
-        process.execPath,
-        app.getVersion(),
-      )
+    ? updateWorkspacesToReopen(settingsFile, process.execPath, app.getVersion())
     : null
+if (updateReopenAtLaunch !== null && closesAfterAnUpdateThatOpensNone(settingsFile)) app.exit(0)
 
 try {
   pinTheDataFolder(app, updateReopenAtLaunch?.folders[0])
@@ -1512,13 +1515,8 @@ function start(ownership: HostGateVerdict): void {
       installThemeProtocol(session.defaultSession.protocol, themes)
       theDataOpened = true
       if (updateReopenAtLaunch !== null) {
-        const file = updateSettingsOf({
-          appData: app.getPath('appData'),
-          userData: app.getPath('userData'),
-          hidden: false,
-        }).file
         const folders = takeUpdateWorkspaces(
-          file,
+          settingsFile,
           process.execPath,
           app.getVersion(),
           app.getPath('userData'),

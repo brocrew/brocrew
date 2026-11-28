@@ -143,11 +143,27 @@ export function updateWorkspacesToReopen(
     value?.executable !== executable ||
     value.version !== version ||
     !Array.isArray(value.folders) ||
-    value.folders.length === 0 ||
     !value.folders.every((folder) => typeof folder === 'string')
   )
     return null
   return value
+}
+
+/**
+ * Whether this launch is the new version an update started after the person quit every workspace:
+ * it closes again once, by clearing that empty set. A set that cannot be cleared now is left for a
+ * later launch, and this one opens as any launch does, so no launch is closed more than once.
+ */
+export function closesAfterAnUpdateThatOpensNone(file: string): boolean {
+  const reopen = readSettingsObject(file).updateReopen as UpdateReopen | undefined
+  if (!Array.isArray(reopen?.folders) || reopen.folders.length > 0) return false
+  try {
+    forgetUpdateWorkspaces(file)
+    return true
+  } catch (error) {
+    console.error('BroCrew could not clear the reopen list after updating:', error)
+    return false
+  }
 }
 
 /** The primary workspace holds Electron's single-instance lock before consuming this set. */
