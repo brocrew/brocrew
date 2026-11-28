@@ -3,6 +3,7 @@ import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { waitFor } from '../lib/f093-host'
+import { settle } from './persisted-wait-revision-cases'
 
 interface FailureFallbackContext {
   host(): RuntimeHost
@@ -108,6 +109,86 @@ export function registerProviderFailureFallbackCases(
       expect(store.reconciliationReceiptsForOwner(owner)).not.toContainEqual(
         expect.objectContaining({ kind: 'provider-turn-failed' }),
       )
+    },
+  )
+}
+
+/**
+ * A failed turn's notice to its giver, when the app stopped after saving the plan and before the
+ * message existed (787), next to the control with no plan: either way the restart sends one.
+ */
+export function registerOrphanedFailurePlanCase(
+  context: FailureFallbackContext,
+  tick: () => number,
+  cycle: () => Promise<void>,
+): void {
+  it.each([false, true])(
+    'tells the giver about a failed turn after restart (orphaned plan: %s)',
+    async (orphanedPlan) => {
+      const giver = await context.create()
+      const { owner: holder } = await context.create()
+      await context.host().closeAll()
+      const store = context.store()
+      const piece = 'fictional-refinish-bench'
+      const brief = 'Refinish the bench.'
+      const put = (event: TranscriptEvent) =>
+        store.append(holder, store.nextOrdinal(holder), event, tick())
+      store.recordGive(
+        {
+          piece,
+          parent: giver.work.piece,
+          number: 1,
+          owner: holder,
+          givenBy: giver.owner,
+          title: brief,
+          brief,
+          folder: null,
+          inputs: [],
+        },
+        store.nextOrdinal(holder),
+        {
+          type: 'work_given',
+          piece,
+          parent: giver.work.piece,
+          label: `${giver.work.label}.1`,
+          givenBy: giver.owner,
+          title: brief,
+          brief,
+        },
+        tick(),
+      )
+      put({ type: 'user_turn', text: brief, drives: piece })
+      const terminalOrdinal = store.nextOrdinal(holder)
+      put({ type: 'turn', state: 'failed', providerFailure: { message: 'Fictional error.' } })
+      const episode = { generation: store.theActiveGeneration(holder), terminalOrdinal }
+      expect(store.providerFailureEpisode(holder)).toMatchObject(episode)
+      if (orphanedPlan) {
+        put({
+          type: 'work_reconciliation',
+          incident: 'fictional-failure',
+          kind: 'provider-turn-failed',
+          episode,
+          since: tick(),
+          step: 'giver',
+          outcome: 'planned',
+          target: giver.owner,
+          messageId: 'fictional-plan-without-message',
+        })
+        expect(
+          store.providerFailureNoticeProgress(giver.owner, 'fictional-plan-without-message'),
+        ).toBe('missing')
+      }
+
+      context.replaceHost(context.build())
+      await cycle()
+      await settle()
+      const queued = store
+        .events(giver.owner)
+        .filter(
+          ({ event }) =>
+            event.type === 'message_queued' && event.appNotice === 'a-provider-turn-failed',
+        )
+      expect(queued).toHaveLength(1)
     },
   )
 }
