@@ -2,7 +2,7 @@ import { theProviderOfAnAgent } from '../../../../shared/agent-roster'
 import { aChoiceIsInForce } from '../../../../shared/model-choice'
 import { foldProfileName } from '../../../db/identity'
 import type { SessionStore } from '../../../db/session-store'
-import type { CatalogueWrites } from '../../catalogue-writes'
+import type { CatalogueWrites, SavedCatalogueModel } from '../../catalogue-writes'
 
 export function createCatalogueWrites(
   store: Pick<
@@ -29,26 +29,25 @@ export function createCatalogueWrites(
       return { identity, modelChoiceCleared }
     },
 
-    async saveModelChoice(profileSlug, choice, at) {
-      if (choice !== null) {
-        const { provider } = theProviderOfAnAgent(
-          store.providerOf(profileSlug),
-          store.startedOnOf(profileSlug),
-        )
-        if (!aChoiceIsInForce(choice, provider)) return { kind: 'not-its-provider', provider }
-      }
+    async saveModelChoice(profileSlug, choice, at, signal) {
+      return store.atomically((): SavedCatalogueModel => {
+        if (signal.aborted) return { kind: 'superseded', choice: store.modelChoiceOf(profileSlug) }
+        if (choice !== null) {
+          const { provider } = theProviderOfAnAgent(
+            store.providerOf(profileSlug),
+            store.startedOnOf(profileSlug),
+          )
+          if (!aChoiceIsInForce(choice, provider)) return { kind: 'not-its-provider', provider }
+        }
 
-      // The default and the last pick are one write: a failure of either leaves both as they were.
-      const saved = store.atomically(() => {
-        if (!store.setModelChoice(profileSlug, choice)) return false
+        // The default and the last pick are one write: a failure of either leaves both as they were.
+        if (!store.setModelChoice(profileSlug, choice)) return { kind: 'no-such-agent' }
         if (choice !== null) {
           const { provider, model, effort } = choice
           store.aPersonPicked(provider, { model, effort }, at)
         }
-        return true
+        return { kind: 'saved', choice: store.modelChoiceOf(profileSlug) }
       })
-      if (!saved) return { kind: 'no-such-agent' }
-      return { kind: 'saved', choice: store.modelChoiceOf(profileSlug) }
     },
 
     async recordLastPick(provider, pair, at) {

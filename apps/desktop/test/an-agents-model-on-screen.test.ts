@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -294,6 +294,69 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
     expect(announced).toEqual(['agents'])
   })
+
+  it('keeps a later clear when an earlier model save was waiting for its catalogue', async () => {
+    anAgent('worker')
+    expect(
+      sessions.setModelChoice('worker', { provider: 'claude', model: 'opus', effort: 'high' }),
+    ).toBe(true)
+    const catalogue = Promise.withResolvers<ModelChoice[]>()
+    const list = vi.spyOn(CatalogueDouble.prototype, 'listModels')
+    list.mockImplementationOnce(() => catalogue.promise)
+    const earlier = agents.chooseModelFor('worker', {
+      provider: 'claude',
+      model: 'opus',
+      effort: 'max',
+    })
+
+    try {
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+      expect(await agents.chooseModelFor('worker', null)).toEqual({ ok: true, held: null })
+      expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
+    } finally {
+      catalogue.resolve(CLAUDE_ROWS)
+      await earlier
+      list.mockRestore()
+    }
+    expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
+    expect(sessions.lastPicked('claude')).toBeNull()
+    expect(announced).toEqual(['agents'])
+  })
+
+  it.each(['Worker', 'other'])(
+    'keeps a newer save ordered by the agent identity (%s)',
+    async (laterProfile) => {
+      anAgent('worker')
+      anAgent('other')
+      const ready = Promise.withResolvers<void>()
+      const catalogue = Promise.withResolvers<ModelChoice[]>()
+      const list = vi.spyOn(CatalogueDouble.prototype, 'listModels').mockImplementationOnce(() => {
+        ready.resolve()
+        return catalogue.promise
+      })
+      const first = { provider: 'claude' as const, model: 'opus', effort: 'max' }
+      const second = { provider: 'codex' as const, model: 'gpt-5.6-terra', effort: 'high' }
+      const earlier = agents.chooseModelFor('worker', first)
+      try {
+        await ready.promise
+        expect(await agents.chooseModelFor(laterProfile, second)).toEqual({
+          ok: true,
+          held: second,
+        })
+      } finally {
+        catalogue.resolve(CLAUDE_ROWS)
+        await earlier
+        list.mockRestore()
+      }
+
+      const sameAgent = laterProfile === 'Worker'
+      expect(await agents.modelChoiceFor('worker')).toEqual({ held: sameAgent ? second : first })
+      expect(sessions.lastPicked('claude')).toEqual(
+        sameAgent ? null : { model: first.model, effort: first.effort },
+      )
+      expect(announced).toEqual(sameAgent ? ['agents'] : ['agents', 'agents'])
+    },
+  )
 
   /* ─────────────────────────────────────────────────────────────── §3 · a refusal ── */
 

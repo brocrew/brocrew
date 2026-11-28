@@ -58,6 +58,7 @@ export class ModelCatalogues {
   private readonly settledModelProbes = new WeakSet<Promise<ModelCatalogue>>()
   private readonly modelsAnswered = new WeakMap<Promise<ModelCatalogue>, ModelCatalogue>()
   private readonly modelVersions = new Map<Provider, string>()
+  private readonly pendingModelChoices = new Map<string, AbortController>()
 
   private readonly store: CatalogueReads
   private readonly writes: CatalogueWrites
@@ -164,14 +165,31 @@ export class ModelCatalogues {
     profileSlug: string,
     choice: AgentModelChoice | null,
   ): Promise<ModelChoiceSaved> {
-    const said = { profileId: profileSlug }
     if (this.store.agentIdentityOf(profileSlug) === null) {
-      return refuseModelChoice('no-such-agent', said)
+      return refuseModelChoice('no-such-agent', { profileId: profileSlug })
     }
+    const profile = foldProfileName(profileSlug)
+    this.pendingModelChoices.get(profile)?.abort()
+    const pending = new AbortController()
+    this.pendingModelChoices.set(profile, pending)
+    try {
+      return await this.saveAgentModelChoice(profileSlug, choice, pending.signal)
+    } finally {
+      if (this.pendingModelChoices.get(profile) === pending)
+        this.pendingModelChoices.delete(profile)
+    }
+  }
+
+  private async saveAgentModelChoice(
+    profileSlug: string,
+    choice: AgentModelChoice | null,
+    signal: AbortSignal,
+  ): Promise<ModelChoiceSaved> {
+    const said = { profileId: profileSlug }
     if (choice === null) {
-      if ((await this.writes.saveModelChoice(profileSlug, null, this.now())).kind !== 'saved') {
-        return refuseModelChoice('no-such-agent', said)
-      }
+      const result = await this.writes.saveModelChoice(profileSlug, null, this.now(), signal)
+      if (result.kind === 'superseded') return { ok: true, choice: result.choice }
+      if (result.kind !== 'saved') return refuseModelChoice('no-such-agent', said)
       this.agentsMoved()
       return { ok: true, choice: null }
     }
@@ -192,6 +210,7 @@ export class ModelCatalogues {
       })
     }
     const list = await this.theListFor(choice.provider, profileSlug)
+    if (signal.aborted) return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
     const row = theListedRow(list.rows, choice.model)
     // ⚠️ **A model a person added, while the provider's list could not be read, offers efforts
     // nobody knows** — not *"none"* — so it is the list's absence that is said, as the agents' seam
@@ -216,7 +235,9 @@ export class ModelCatalogues {
       profileSlug,
       { provider: choice.provider, ...pair },
       this.now(),
+      signal,
     )
+    if (result.kind === 'superseded') return { ok: true, choice: result.choice }
     if (result.kind === 'not-its-provider') {
       return refuseModelChoice('not-its-provider', {
         ...about,

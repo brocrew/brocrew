@@ -177,6 +177,38 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
     expect(result).toEqual({ ok: true, choice: null })
   })
 
+  it('keeps a later clear when an earlier save was delayed before its transaction', async () => {
+    const release = Promise.withResolvers<void>()
+    const held = { command: 'saveModelChoice' as const, entered: false, release: release.promise }
+    heldWrite = held
+    const earlier = run({ kind: 'setAgentModelAndEffort', profileId, ...choice })
+    try {
+      await waitFor(() => held.entered, 'the earlier model Save entered the write command')
+      heldWrite = undefined
+      expect(
+        await run({
+          kind: 'setAgentModelAndEffort',
+          profileId,
+          provider: null,
+          model: null,
+          effort: null,
+        }),
+      ).toEqual({ ok: true, choice: null })
+    } finally {
+      release.resolve()
+      await earlier
+    }
+
+    expect(settings()).toEqual({
+      provider: 'claude',
+      choice: null,
+      lastPick: null,
+      handAdded: [],
+    })
+    expect(announcements).toEqual([settings()])
+    expect(await earlier).toEqual({ ok: true, choice: null })
+  })
+
   it('announces the new provider and the cleared choice together and reports what was cleared', async () => {
     store.setModelChoice(profileId, choice)
 
