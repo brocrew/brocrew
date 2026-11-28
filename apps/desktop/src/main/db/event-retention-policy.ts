@@ -2,7 +2,8 @@
  * The only event types history trimming ever removes; every other type is kept. Of `error`, only
  * the repeating warnings `repeatingWarning` names are ever removed, down to the newest of each.
  * Every `launched` row stays: the question fold reads a conversation's first launch to keep this
- * app's questions open across a stop.
+ * app's questions open across a stop. A streamed piece (`assistant_delta`) goes only once its
+ * turn's message has replaced it ({@link streamedPieceReplacedSQL}).
  */
 export const HISTORY_TYPES = [
   'provider_commands',
@@ -46,6 +47,25 @@ export const recoveryReadsFromSQL = `SELECT CASE
       WHERE type='user_turn' AND session_id=@session AND generation=@generation) AS opened,
     (SELECT max(ordinal) AS o FROM events INDEXED BY events_kind_owner_idx
       WHERE type='work_given' AND session_id=@session AND generation=@generation) AS given`
+
+/**
+ * Whether a streamed piece was replaced by its turn's message, as the transcript draws it (769): a
+ * top-level `assistant_message` follows it before the turn ends or the next input, and no newer
+ * streamed block starts in between. A turn stopped mid-stream has no such message, so its streamed
+ * text is the answer the person saw and stays.
+ */
+export const streamedPieceReplacedSQL = `SELECT 1 FROM (SELECT ordinal AS o FROM events INDEXED BY events_kind_owner_idx
+    WHERE type='assistant_message' AND session_id=@session AND generation=@generation AND ordinal>@ordinal
+      AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.parentToolCallId') IS NULL ELSE 0 END
+    ORDER BY ordinal LIMIT 1) AS message
+  WHERE NOT EXISTS (SELECT 1 FROM events INDEXED BY events_kind_owner_idx
+      WHERE type IN ('turn','user_turn') AND session_id=@session AND generation=@generation
+        AND ordinal>@ordinal AND ordinal<message.o)
+    AND NOT EXISTS (SELECT 1 FROM events INDEXED BY events_kind_owner_idx
+      WHERE type='assistant_delta' AND session_id=@session AND generation=@generation AND ordinal<message.o
+        AND ordinal>(SELECT ordinal FROM events INDEXED BY events_session_ordinal_uq
+          WHERE session_id=@session AND generation=@generation AND ordinal>@ordinal AND type!='assistant_delta'
+          ORDER BY ordinal LIMIT 1))`
 
 /** A row's raw provider payload, read only for a kind whose rule looks inside it. */
 export const rawPayloadSQL = `SELECT json_extract(payload,'$.raw') AS raw FROM events WHERE id=?`

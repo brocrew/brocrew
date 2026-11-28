@@ -11,6 +11,7 @@ import {
   NEWEST_ONLY,
   recoveryReadsFromSQL,
   rawPayloadSQL,
+  streamedPieceReplacedSQL,
   turnInputSQL,
 } from './event-retention-policy'
 import type { AppDatabase } from './connection'
@@ -146,9 +147,10 @@ function chatterKindOf(k: string, known: Map<string, ChatterKind>): ChatterKind 
 }
 
 /**
- * Trim known history, retaining human/final records and the state/input anchors they use. Each
- * conversation is read in steps of {@link ROWS_PER_READ} rows, newest first, and the worker looks
- * at its messages before every read, so a stop is seen within one read.
+ * Trim known history, retaining human/final records and the state/input anchors they use. A stopped
+ * turn's streamed text is its final record (769). Each conversation is read in steps of
+ * {@link ROWS_PER_READ} rows, newest first, and the worker looks at its messages before every read,
+ * so a stop is seen within one read.
  */
 export async function trimOldEvents(
   file: string,
@@ -202,6 +204,7 @@ export async function trimOldEvents(
     const rawOf = db.prepare(rawPayloadSQL).pluck()
     const recoveryReadsFrom = db.prepare(recoveryReadsFromSQL).pluck()
     const inputOf = db.prepare(turnInputSQL)
+    const replaced = db.prepare(streamedPieceReplacedSQL)
     const kinds = new Map<string, ChatterKind>()
     /** Whether a row beyond its kind's newest may go: null once the sweep is asked to stop. */
     const ruleAllows = async (
@@ -251,6 +254,8 @@ export async function trimOldEvents(
       let found = 0
       let ids: string[] = []
       let atAnyAgeIds: string[] = []
+      /** The last streamed piece checked: the one just after it in its generation shares its block. */
+      let piece: { g: number; o: number; gone: boolean } | null = null
       /** Applies the rows found so far; false when this conversation is to be left as it is. */
       const apply = async (): Promise<boolean | 'stop'> => {
         if (stopped()) return 'stop'
@@ -335,6 +340,17 @@ export async function trimOldEvents(
                 chatterSelected[kind.label] = (chatterSelected[kind.label] ?? 0) + 1
               } else if (nth <= cap || row.protected || anchor || (!atAnyAge && row.at >= before))
                 continue
+              else if (type === 'assistant_delta') {
+                // Pieces at adjacent ordinals have no row between them, so one answer is theirs.
+                const params = { session, generation: row.g, ordinal: row.o }
+                const gone: boolean | null =
+                  piece !== null && piece.g === row.g && piece.o === row.o + 1
+                    ? piece.gone
+                    : await read(() => replaced.get(params) !== undefined)
+                if (gone === null) return result(true)
+                piece = { g: row.g, o: row.o, gone }
+                if (!gone) continue
+              }
               found += 1
               ids.push(row.id)
               if (ids.length < Math.min(BATCH_ROWS, ROWS_PER_SWEEP - removed)) continue

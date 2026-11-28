@@ -13,7 +13,11 @@ import {
   type EventTrimResult,
   type EventTrimWrite,
 } from '../src/main/db/event-retention'
-import { conversationHeadSQL, historyStepsSQL } from '../src/main/db/event-retention-policy'
+import {
+  conversationHeadSQL,
+  historyStepsSQL,
+  streamedPieceReplacedSQL,
+} from '../src/main/db/event-retention-policy'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const folder = mkdtempSync(join(tmpdir(), 'fictional-history-trim-'))
@@ -26,8 +30,8 @@ const NEW = NOW - DAY
 
 /**
  * The keep rules as the trim applied them in one window query per conversation, before it read in
- * steps, with every `launched` row now kept. Kept here as what the stepped reads must agree with
- * row for row.
+ * steps, with every `launched` row now kept, and every streamed piece the transcript still draws
+ * (`@shown`, 769). Kept here as what the stepped reads must agree with row for row.
  */
 const KEPT_BY_ONE_QUERY = `WITH active AS MATERIALIZED (
     SELECT s.id, coalesce(d.active,0) AS generation
@@ -76,6 +80,7 @@ const KEPT_BY_ONE_QUERY = `WITH active AS MATERIALIZED (
                 OR (key='role' AND value IN ('user','assistant'))
                 OR (key='type' AND value IN ('user_message','userMessage','agent_message','agentMessage','message'))
                 OR (key='phase' AND value='final')) THEN 1 ELSE 0 END
+        WHEN e.id IN (SELECT value FROM json_each(@shown)) THEN 1
         ELSE 0 END AS protected
     FROM events e JOIN epochs epoch ON epoch.id=e.session_id
   ), ranked AS MATERIALIZED (
@@ -87,6 +92,53 @@ const KEPT_BY_ONE_QUERY = `WITH active AS MATERIALIZED (
     AND nth > CASE WHEN t IN ('provider_commands','tool_inventory') THEN 1
       WHEN t='unknown' THEN 100 ELSE 1000 END
     AND (at<@cutoff OR t IN ('provider_commands','tool_inventory'))`
+
+/**
+ * The streamed pieces the transcript still draws, read row by row as the fold reads them (769): a
+ * top-level message replaces only the newest streamed block before it, and a turn's end or the
+ * next input leaves the pending block as the answer shown.
+ */
+function streamedPiecesShown(db: AppDatabase, session: string): string[] {
+  const rows = db
+    .prepare(
+      'SELECT id, generation, type, payload FROM events WHERE session_id=? ORDER BY generation, ordinal',
+    )
+    .all(session) as { id: string; generation: number; type: string; payload: string }[]
+  const shown: string[] = []
+  let block: string[] = []
+  let streaming = false
+  let generation: number | null = null
+  const keep = () => {
+    shown.push(...block)
+    block = []
+  }
+  for (const row of rows) {
+    if (row.generation !== generation) {
+      keep()
+      generation = row.generation
+      streaming = false
+    }
+    if (row.type === 'assistant_delta') {
+      if (!streaming) keep()
+      block.push(row.id)
+      streaming = true
+      continue
+    }
+    streaming = false
+    if (row.type === 'turn' || row.type === 'user_turn') keep()
+    else if (row.type === 'assistant_message') {
+      let said: { parentToolCallId?: unknown } | null
+      try {
+        said = JSON.parse(row.payload) as { parentToolCallId?: unknown }
+      } catch {
+        said = null
+      }
+      if (said !== null && said.parentToolCallId == null) block = []
+    }
+  }
+  keep()
+  return shown
+}
 
 type Row = readonly [type: string, payload: string, at: number]
 
@@ -227,7 +279,13 @@ it('reads each conversation in steps and selects exactly the rows the one query 
     const oneQuery = db.prepare(KEPT_BY_ONE_QUERY)
     const expected = ['anchors', 'plain', 'quiet', 'rebuilt']
       .flatMap((session) =>
-        (oneQuery.all({ session, cutoff: NOW - 3 * DAY }) as { id: string }[]).map((r) => r.id),
+        (
+          oneQuery.all({
+            session,
+            cutoff: NOW - 3 * DAY,
+            shown: JSON.stringify(streamedPiecesShown(db, session)),
+          }) as { id: string }[]
+        ).map((r) => r.id),
       )
       .sort()
     const selected: string[] = []
@@ -287,6 +345,11 @@ it('reads each step as one range of the type index, and finds a conversation by 
       range('(generation,ordinal)<(?,?)'),
     ])
     expect(plan(conversationHeadSQL, 's').filter((line) => !line.startsWith('SEARCH'))).toEqual([])
+    // A streamed piece's check seeks its turn's rows; it never reads the conversation.
+    const piece = { session: 's', generation: 0, ordinal: 0 }
+    expect(
+      plan(streamedPieceReplacedSQL, piece).filter((line) => line.includes('SCAN events')),
+    ).toEqual([])
   } finally {
     db.close()
   }
