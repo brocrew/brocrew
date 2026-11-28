@@ -340,13 +340,3 @@ export function rootFilesOf(conversation: string, files: readonly KeptFile[]): R
     count: distinctFiles(onRoot.filter((file) => file.piece === head.piece)),
   }
 }
-
-/** ⚑ W4.183 · a file's kind by its name — its tile and its popup row tint its glyph by it. */
-export function fileKindOf(file: { readonly name: string }): 'image' | 'pdf' | 'svg' | 'text' {
-  const dot = file.name.lastIndexOf('.')
-  const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : ''
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image'
-  if (ext === 'pdf') return 'pdf'
-  if (ext === 'svg') return 'svg'
-  return 'text'
-}

@@ -2,7 +2,8 @@
 import ListDialogShell from './ListDialogShell.vue'
 import { computed, ref } from 'vue'
 import type { KeptFile } from '../../../shared/runtime-ipc'
-import { FILES_DID_NOT_ANSWER, fileKindOf, filterKeptFiles } from '../lib/files-kept'
+import { libraryKind } from '../../../shared/files-library'
+import { FILES_DID_NOT_ANSWER, filterKeptFiles } from '../lib/files-kept'
 import FileRows from './FileRows.vue'
 
 /**
@@ -28,20 +29,20 @@ const kind = ref<Kind>('all')
 const sort = ref<'recent' | 'name'>('recent')
 const query = ref(props.query ?? '')
 
-const isImage = (file: KeptFile): boolean => {
-  const of = fileKindOf(file)
-  return of === 'image' || of === 'svg'
+const matchesKind = (file: KeptFile, requested: Kind): boolean => {
+  const kind = libraryKind(file.name)
+  return requested === 'all' || kind === (requested === 'image' ? 'images' : 'documents')
 }
 
 const counts = computed(() => ({
   all: props.files.length,
-  image: props.files.filter(isImage).length,
-  document: props.files.filter((file) => !isImage(file)).length,
+  image: props.files.filter((file) => matchesKind(file, 'image')).length,
+  document: props.files.filter((file) => matchesKind(file, 'document')).length,
 }))
 
 const shown = computed(() => {
-  const kept = filterKeptFiles(props.files, query.value).filter(
-    (file) => kind.value === 'all' || (kind.value === 'image') === isImage(file),
+  const kept = filterKeptFiles(props.files, query.value).filter((file) =>
+    matchesKind(file, kind.value),
   )
   return sort.value === 'name'
     ? [...kept].sort((a, b) => a.title.localeCompare(b.title))
