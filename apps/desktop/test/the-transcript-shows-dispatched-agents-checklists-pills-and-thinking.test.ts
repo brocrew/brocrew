@@ -632,7 +632,8 @@ describe('transcript fold — the agent`s checklist (028)', () => {
       ]),
     )
     expect(planItems(state)).toHaveLength(2)
-    expect(planItems(state)[0]?.steps).toEqual([{ text: 'A', status: 'active' }])
+    // Turn 1's block keeps its own list; its unfinished step rested as pending when turn 1 ended.
+    expect(planItems(state)[0]?.steps).toEqual([{ text: 'A', status: 'pending' }])
     expect(planItems(state)[1]?.steps).toHaveLength(2)
   })
 

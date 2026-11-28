@@ -24,6 +24,7 @@ import {
   THE_APPS_OWN_WORD,
   stopRunningSubAgents,
   stopOpenToolCalls,
+  restActiveSteps,
   wokenWords,
 } from './lifecycle'
 import type { TranscriptState } from '../transcript-state-contracts'
@@ -138,8 +139,10 @@ export function foldEvent(
       state.thinkingId = null
       // The checklist stays on screen — it is what the turn set out to do, and that remains true
       // after the turn ends. Forgetting WHICH item it was is what makes the next turn open its own
-      // block instead of rewriting this one under a reader who has scrolled past it (028).
+      // block instead of rewriting this one under a reader who has scrolled past it (028). A step
+      // still active did not finish, so it rests as pending, as a replayed recording's does.
       state.planId = null
+      restActiveSteps(state)
       // Settle requests at turn end unless the host still holds them across that boundary.
       // An interrupted turn releases every request; waiting_permission can spare ordinary endings.
       settlePending(

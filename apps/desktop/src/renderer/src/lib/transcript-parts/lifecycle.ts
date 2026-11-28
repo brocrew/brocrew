@@ -211,10 +211,7 @@ export function markReadOnly(state: TranscriptState, reason: string): void {
   // animates an `active` step, so a recording of a session that died on step 2 of 5 sits there
   // pulsing under a "Read-only" banner. The step did not finish, so it goes back to `pending` —
   // which is what it was, and is the only one of the three that is still true.
-  for (const item of state.items) {
-    if (item.kind !== 'plan') continue
-    for (const step of item.steps) if (step.status === 'active') step.status = 'pending'
-  }
+  restActiveSteps(state)
   // Both nulled for the same reason `markReopened` nulls them: they point INTO items, and a state
   // that is handed one more event would use them to overwrite what was just replayed —
   // `dropProvisional` splicing out the last streamed block, a `plan_update` clobbering the
@@ -627,6 +624,14 @@ export function stopRunningSubAgents(state: TranscriptState, sparing?: ReadonlyS
   for (const card of everyCard(state)) {
     if (sparing?.has(card.agentId) === true) continue
     card.running = false
+  }
+}
+
+/** A checklist step still `active` when its turn ends did not finish: it is `pending` again. */
+export function restActiveSteps(state: TranscriptState): void {
+  for (const item of state.items) {
+    if (item.kind !== 'plan') continue
+    for (const step of item.steps) if (step.status === 'active') step.status = 'pending'
   }
 }
 
