@@ -5,6 +5,8 @@ import {
   type PersonsQueueDoors,
 } from '../src/renderer/src/lib/persons-queue'
 import type { TodoRow, WorkEntry } from '../src/renderer/src/lib/work-waits'
+import type { PersonsQuestion } from '../src/shared/question-contracts'
+import { askedOfAPerson, personsQueueWorld, routedProviderQuestion } from './helpers/queue-fixtures'
 
 const stop: Parameters<PersonsQueue['handBack']>[0] = {
   key: 'piece',
@@ -203,5 +205,47 @@ describe.each(actions)('$name pending bookkeeping', (action) => {
     } finally {
       observed.mockRestore()
     }
+  })
+})
+
+function supplyTodoLook(queue: PersonsQueue, rows: readonly PersonsQuestion[]) {
+  const held = deferred()
+  queue.supply(
+    { rows, walk: 'every-conversation-that-routed', ledgers: 1, rowsUnread: 0 },
+    null,
+    personsQueueWorld(),
+    {
+      travel: () => {},
+      settle: () => {},
+      takeOver: () => {},
+      open: () => {},
+      ...doorsFor(held),
+    },
+  )
+  return held
+}
+
+const openTodo = routedProviderQuestion(
+  askedOfAPerson({ requestId: todo.key, askedBy: todo.sessionId }),
+  () => todo.askedByName,
+  undefined,
+  { raisedBy: 'this-app', action: { text: todo.text, files: todo.files } },
+)
+
+describe('a to-do answer across Waiting on you reads', () => {
+  it('drops a withdrawn to-do when its late answer refusal arrives', async () => {
+    const queue = createPersonsQueue()
+    const held = supplyTodoLook(queue, [openTodo])
+    const card = queue.todoCards.value[0]!
+    expect(card).toMatchObject({ listed: true, pending: false })
+
+    queue.answerTodo(card.row, true, '')
+    supplyTodoLook(queue, [])
+    expect(queue.todoCards.value).toMatchObject([{ listed: false, pending: true }])
+
+    held.resolve('The agent withdrew that question, so your answer was not sent.')
+    await settle()
+
+    expect(queue.todoCards.value).toEqual([])
   })
 })
