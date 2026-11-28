@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Provider } from '@brobot2/shared'
-import { providerName, type LibraryOrigin } from '../../../shared/runtime-ipc'
+import { isNotImported, providerName, type LibraryOrigin } from '../../../shared/runtime-ipc'
 
 /** Where a conversation came from, in one chip. */
 interface OriginChip {
@@ -126,10 +126,7 @@ function canRebuild(entry: LibraryEntry): boolean {
  * record has: only a home's file is `onDisk`.
  */
 function canImport(entry: LibraryEntry): boolean {
-  return (
-    entry.providerSessionId !== null &&
-    (entry.recordId === null || (entry.onDisk && !entry.readable))
-  )
+  return entry.providerSessionId !== null && isNotImported(entry)
 }
 
 const continuationReason = computed(() => {

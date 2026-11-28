@@ -186,6 +186,7 @@ export {
   LIBRARY_ORIGINS,
   LIBRARY_KINDS,
   LIBRARY_ARCHIVED,
+  isNotImported,
 } from './runtime-ipc-parts/library-vocabulary'
 export type {
   LibraryOrigin,
