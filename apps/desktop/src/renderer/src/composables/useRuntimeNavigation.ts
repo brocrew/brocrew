@@ -91,13 +91,14 @@ export function useRuntimeNavigation({
     sessionId: string,
     stillHere: () => boolean = () => true,
   ): Promise<boolean> {
+    if (!stillHere()) return false
     const from = view()
     const opened = store.isLive(sessionId) ? sessionId : await store.look(sessionId)
+    if (!stillHere()) return false
     if (opened === null) {
       say(refusedToOpen(store.lookError.value))
       return false
     }
-    if (!stillHere()) return false
     showConversation(opened, from)
     return place.value === null && activeId.value === opened
   }
@@ -127,6 +128,16 @@ export function useRuntimeNavigation({
       linkedHistory.value === from.history &&
       linkedIdentity.value === from.identity
     )
+  }
+
+  function conversationOpenerFromHere(): (sessionId: string) => Promise<boolean> {
+    const from = placeHere()
+    const startedAt = arrivals
+    return (sessionId) =>
+      openConversation(sessionId, () => {
+        const now = placeHere()
+        return startedAt === arrivals && from?.key === now?.key && from?.tab === now?.tab
+      })
   }
 
   /** After a link opened a place, the window's Back takes the focus, so a key press goes back. */
@@ -481,6 +492,7 @@ export function useRuntimeNavigation({
         for (const one of passed)
           say(`${sentenceStart(one.place.name)} was deleted, so ${way} went past it.`)
         if (reached === undefined) return
+        arrivals += 1
         await show(reached.place, ready.archive)
         travelling = 'drawing'
         await nextTick()
@@ -581,6 +593,7 @@ export function useRuntimeNavigation({
     archiveKey,
     closeReading,
     conversationName,
+    conversationOpenerFromHere,
     go,
     historyKey,
     historyMoved,

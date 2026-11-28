@@ -506,6 +506,7 @@ const {
   archiveKey,
   closeReading,
   conversationName,
+  conversationOpenerFromHere,
   go,
   historyKey,
   historyMoved,
@@ -1412,7 +1413,7 @@ async function moveRequest(
     { sessionId, requestId, decision },
     {
       decide: (input) => store.decideMoveRequest(input.sessionId, input.requestId, input.decision),
-      open: openConversation,
+      open: conversationOpenerFromHere(),
       refresh: lookForWhatIsYours,
     },
   )
