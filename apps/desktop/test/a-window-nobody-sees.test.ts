@@ -96,6 +96,110 @@ ready()`
     expect(INDEX).not.toContain('finishCapturedRecoveryCopies')
   })
 
+  it('keeps one workspace window when the Dock activates it during startup', async () => {
+    const start = bodyAfter('function start(ownership: HostGateVerdict): void')
+    const alreadyOpen = 'theDataOpened = true'
+    const handover = 'handOverToTheAppWindow()'
+    expect(start).toContain(alreadyOpen)
+    expect(start).toContain(handover)
+    const startupTail = start.slice(
+      start.indexOf(alreadyOpen),
+      start.indexOf(handover) + handover.length,
+    )
+    const show = bodyAfter('function showThisStartsWindow(): void')
+    const activateAt = start.indexOf("app.on('activate',")
+    const registerActivation = start.slice(activateAt, start.indexOf('try {', activateAt))
+    const create = bodyAfter('function createWindow(): void')
+    const registerWindow = 'appSetupWindows.add(window.webContents)'
+    expect(create).toContain(registerWindow)
+    const createAndRegister = create.slice(
+      0,
+      create.indexOf(registerWindow) + registerWindow.length,
+    )
+    const { code } = await transformWithEsbuild(
+      `let theDataOpened = false
+       function showThisStartsWindow() {${show}}
+       function createWindow() {${createAndRegister}}
+       ${registerActivation}
+       const finishStartup = async () => {
+         let finishStartupPhase = () => undefined
+         ${startupTail}
+       }
+       deliver(finishStartup)`,
+      'dock-activation-during-startup.ts',
+      { loader: 'ts' },
+    )
+    const windows: WorkspaceWindow[] = []
+    class WorkspaceWindow {
+      readonly webContents = {}
+
+      constructor() {
+        windows.push(this)
+      }
+
+      static getAllWindows(): WorkspaceWindow[] {
+        return windows
+      }
+    }
+    let nameReadStarted!: () => void
+    const nameRead = new Promise<void>((resolve) => (nameReadStarted = resolve))
+    let finishReadingName!: (name: string) => void
+    const workspaceName = new Promise<string>((resolve) => (finishReadingName = resolve))
+    let activate!: () => void
+    let finishStartup!: () => Promise<void>
+    runInNewContext(code, {
+      deliver: (run: () => Promise<void>) => (finishStartup = run),
+      BrowserWindow: WorkspaceWindow,
+      appSetupWindows: new WeakSet(),
+      nativeTitleBarOptions: () => ({}),
+      themes: null,
+      DEFAULT_THEME_BACKGROUND: '#000',
+      join,
+      __dirname,
+      handOverToTheAppWindow: () => undefined,
+      startFailed: false,
+      recoveryCalls: null,
+      updateReopenAtLaunch: null,
+      ownership: 'sole',
+      app: {
+        on: (_event: 'activate', handler: () => void) => (activate = handler),
+        getPath: (key: string) => '/fictional/' + key,
+        getVersion: () => '0.0.0-test',
+        isPackaged: true,
+        commandLine: { getSwitchValue: () => '' },
+      },
+      presentation: { hidden: false },
+      process: { platform: 'darwin', resourcesPath: '/fictional/resources' },
+      pluginSupervisorRoot: () => '/fictional/plugins',
+      pluginStartupTrace: {
+        begin: () => () => undefined,
+        failure: (_phase: string, error: unknown) => {
+          throw error
+        },
+      },
+      sharedDataOwner: () => false,
+      defaultDataFolder: () => '/fictional/default',
+      samePath: () => false,
+      carefulWorkspaceName: () => {
+        nameReadStarted()
+        return workspaceName
+      },
+      buildIdentity: () => ({ id: 'test-build' }),
+      pluginSupervisor: {},
+      pluginController: { start: () => undefined },
+    })
+    const starting = finishStartup()
+    expect(
+      await Promise.race([nameRead.then(() => 'waiting'), starting.then(() => 'started')]),
+    ).toBe('waiting')
+    expect(windows).toHaveLength(0)
+    activate()
+    expect(windows).toHaveLength(1)
+    finishReadingName('Fictional')
+    await starting
+    expect(windows).toHaveLength(1)
+  })
+
   it('a second launch neither raises a hidden app nor puts a dialog on screen', () => {
     const focus = bodyAfter('focusExisting: () =>')
     expect(focus.indexOf('if (presentation.hidden)')).toBeGreaterThan(-1)
