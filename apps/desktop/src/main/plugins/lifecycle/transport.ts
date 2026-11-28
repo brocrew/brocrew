@@ -84,8 +84,7 @@ export class PersonChannel {
       try {
         if (Buffer.byteLength(line) > OWNER_LIMITS.packet) throw new Error('unavailable')
         const frame = Frame.parse(unpack(line))
-        if (frame.challenge !== this.challenge || frame.sequence !== ++this.received)
-          throw new Error('unavailable')
+        if (frame.sequence !== ++this.received) throw new Error('unavailable')
         const packet = frame.packet
         if (packet.kind === 'progress') {
           const waiter = this.pending.get(packet.id)

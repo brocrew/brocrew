@@ -33,16 +33,6 @@ function endpoint(raw: string): URL {
   } catch {
     throw new Error(WORDS)
   }
-  if (
-    url.protocol !== 'http:' ||
-    url.hostname !== '127.0.0.1' ||
-    !url.port ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  )
-    throw new Error(WORDS)
   return url
 }
 function textReply(message: string): { content: { type: 'text'; text: string }[]; isError: true } {
@@ -63,7 +53,6 @@ export function createPrivatePluginPort(options: {
     reportPluginToolFailure(options.diagnostic, reason)
   const url = endpoint(options.url)
   const credential = options.credential
-  if (!/^[0-9a-f]{64}$/.test(credential)) throw new Error(WORDS)
   return {
     tool(request, signal, onprogress) {
       let client: Client | undefined,

@@ -60,6 +60,7 @@ async function boot(options: { read?: boolean; writable?: string[]; prefix?: boo
   const text = async (name: string, args: Record<string, unknown> = {}) =>
     (await call(name, args)).content.find((one) => one.type === 'text')!.text!
   return {
+    url,
     config,
     settings: server.settings,
     bridge,
@@ -112,6 +113,28 @@ describe('WhatsApp package', () => {
     expect(
       (await request('/v1/status', adminToken, undefined, 'https://fictional.invalid')).status,
     ).toBe(403)
+  })
+
+  it('starts without its own self-exam and still answers an older app’s startup exam', async () => {
+    const { url } = await boot()
+    const exam = (path: string, token: string | undefined, method: 'GET' | 'POST') =>
+      fetch(url + path, {
+        method,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        redirect: 'manual',
+      }).then(async (response) => {
+        await response.body?.cancel()
+        return response.status
+      })
+    for (const [path, token, method] of [
+      ['/healthz', undefined, 'GET'],
+      ['/healthz', 'invalid', 'GET'],
+      ['/healthz', mcpToken, 'GET'],
+      ['/mcp', undefined, 'POST'],
+      ['/mcp', adminToken, 'POST'],
+    ] as const)
+      expect(await exam(path, token, method)).toBe(401)
+    expect(await exam('/healthz', adminToken, 'GET')).toBe(200)
   })
 
   it('refreshes groups through the bridge only for the person, preserving writing choices', async () => {

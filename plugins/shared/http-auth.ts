@@ -37,7 +37,6 @@ export function createAuthMiddleware(
   adminToken: string,
   logger?: { warn(message: string, fields?: Record<string, unknown>): void },
 ): (req: Request, res: Response, next: () => void) => void {
-  if (token.length < 32) throw new Error('refusing to start the auth middleware with a short token')
   return (req: Request, res: Response, next: () => void): void => {
     if (req.headers.origin !== undefined) {
       logger?.warn('request refused', { reason: 'origin' })

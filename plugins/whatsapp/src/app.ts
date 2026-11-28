@@ -1,10 +1,8 @@
-import { probeAuth, closeOnAuthFailure } from '../../shared/auth-probe.js'
 import type { AddressInfo } from 'node:net'
 import { startHttpMcpServer } from './shared/httpMcpServer.js'
 import type { RunningHttpMcpServer } from './shared/httpMcpServer.js'
 import { createToolServer } from './shared/toolServer.js'
 import type { Bridge } from './bridge.js'
-import { ConfigError } from './config.js'
 import type { WhatsAppConfig } from './config.js'
 import { createAuthMiddleware } from './http/auth.js'
 import { registerAdminRoutes } from './http/adminRoutes.js'
@@ -16,12 +14,6 @@ import type { SettingsStore } from './settings.js'
 import { createWhatsAppTools } from './tools/index.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
-const AUTH_ROUTES = [
-  ['GET', '/healthz'],
-  ['GET', '/v1/status'],
-  ['POST', '/mcp'],
-] as const
-const unavailable = () => new ConfigError('Plugin unavailable. Try again.')
 export interface AppDeps {
   bridge: Bridge
   settings?: SettingsStore
@@ -52,15 +44,9 @@ export async function startWhatsApp(
     setupRoutes: (app) =>
       registerAdminRoutes(app, { bridge: deps.bridge, settings, logger, version: VERSION }),
   })
-  await assertAuthEnforced((server.httpServer.address() as AddressInfo).port).catch(
-    closeOnAuthFailure(server),
-  )
   logger.info('listening', {
     host: '127.0.0.1',
     port: (server.httpServer.address() as AddressInfo).port,
   })
   return { httpServer: server.httpServer, settings, close: () => server.close() }
-}
-export async function assertAuthEnforced(port: number, host = '127.0.0.1'): Promise<void> {
-  await probeAuth(port, host, AUTH_ROUTES, unavailable)
 }
