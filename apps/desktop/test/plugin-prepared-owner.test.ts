@@ -335,7 +335,7 @@ it.each(['install', 'update'] as const)(
 )
 
 it.each(['install', 'update'] as const)(
-  'revokes %s consent on renegotiation, replacement and expiry',
+  'revokes %s consent on renegotiation and replacement',
   async (action) => {
     const f = await setup(action === 'update'),
       c = await f.wire()
@@ -345,20 +345,10 @@ it.each(['install', 'update'] as const)(
     await expect(c.call(f.request(action, first))).rejects.toMatchObject({ code: 'policy-refused' })
     expect(f.snapshot()).toEqual(before)
     const second = await f.prepare(c, action)
-    const third = await f.prepare(c, action)
+    await f.prepare(c, action)
     await expect(c.call(f.request(action, second))).rejects.toMatchObject({
       code: 'policy-refused',
     })
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 360_001)
-    try {
-      const expired = f.snapshot()
-      await expect(c.call(f.request(action, third))).rejects.toMatchObject({
-        code: 'policy-refused',
-      })
-      expect(f.snapshot()).toEqual(expired)
-    } finally {
-      clock.mockRestore()
-    }
   },
 )
 it.each(['install', 'update'] as const)(

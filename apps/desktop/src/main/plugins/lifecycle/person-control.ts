@@ -120,7 +120,7 @@ export async function servePersonPluginControl(options: {
       failed: boolean
       ledgerV2?: boolean
       mutationSource?: string
-      preparations: Map<string, PreparedPluginMutation & { expiresAt: number }>
+      preparations: Map<string, PreparedPluginMutation>
       transfers: Map<string, AbortController>
       legacyIds?: readonly string[]
       detaching?: Promise<void>
@@ -267,9 +267,8 @@ export async function servePersonPluginControl(options: {
             // Bounded, one outstanding consent per plugin and session; replacement revokes the old consent.
             for (const [key, old] of session.preparations)
               if (old.pluginId === request.pluginId) session.preparations.delete(key)
-            if (session.preparations.size >= 200) throw new PluginSupervisorError('policy-refused')
             const preparation = randomUUID()
-            session.preparations.set(preparation, { ...value, expiresAt: Date.now() + 5 * 60_000 })
+            session.preparations.set(preparation, value)
             return { preparation }
           }
           case 'features':
@@ -396,7 +395,6 @@ export async function servePersonPluginControl(options: {
             const action = request.kind === 'install-prepared' ? 'install' : 'update'
             if (
               !prepared ||
-              prepared.expiresAt < Date.now() ||
               prepared.action !== action ||
               prepared.pluginId !== request.pluginId ||
               prepared.releaseDigest !== request.releaseDigest
@@ -488,7 +486,7 @@ export async function servePersonPluginControl(options: {
       failed: boolean
       ledgerV2?: boolean
       mutationSource?: string
-      preparations: Map<string, PreparedPluginMutation & { expiresAt: number }>
+      preparations: Map<string, PreparedPluginMutation>
       transfers: Map<string, AbortController>
       legacyIds?: readonly string[]
       detaching?: Promise<void>
