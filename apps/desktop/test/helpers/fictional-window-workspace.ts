@@ -1,10 +1,15 @@
 import type { AppDatabase } from '../../src/main/db/connection'
 import { createSessionStore } from '../../src/main/db/session-store'
+import type { UserTurnEvent } from '../../src/shared/human-answer-contracts'
 
 /** Fictional history with the reported event/turn/conversation proportions. */
-export function seedWindowWorkspace(db: AppDatabase, directory: string) {
-  const conversations = 1960
-  const turnsPerConversation = 59
+export function seedWindowWorkspace(
+  db: AppDatabase,
+  directory: string,
+  size: { conversations?: number; turnsPerConversation?: number } = {},
+) {
+  const conversations = size.conversations ?? 1960
+  const turnsPerConversation = size.turnsPerConversation ?? 59
   const eventsPerTurn = 89
   const roots = 8
   const words =
@@ -48,7 +53,8 @@ export function seedWindowWorkspace(db: AppDatabase, directory: string) {
       row('launched', { type: 'launched' })
       row('message_queued', { type: 'message_queued', messageId, text: words, kind: 'work' })
       row('message_unqueued', { type: 'message_unqueued', messageId, reason: 'sent' })
-      row('user_turn', { type: 'user_turn', sent: words })
+      const userTurn: UserTurnEvent = { type: 'user_turn', text: words, sent: words }
+      row('user_turn', userTurn)
       for (let j = 0; j < 80; j++) row('assistant_delta', delta)
       row('question_asked', {
         type: 'question_asked',
