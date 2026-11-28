@@ -7,7 +7,6 @@ import { freeBytesOn } from '../archive/native-file'
 import type { HostGateVerdict } from '../one-host-gate'
 import {
   MANIFEST_FORMAT,
-  parseManifest,
   serializeManifest,
   type CheckpointManifest,
   type CheckpointReason,
@@ -27,7 +26,6 @@ import {
   nodeFs,
   pathExists,
   privateDir,
-  readTextOrNull,
   retrying,
   sha256Of,
   syncFolder,
@@ -60,7 +58,9 @@ export {
   inWords,
 } from './checkpoint-space'
 import {
+  type CapturedManifest,
   type Checkpoint,
+  finishableCaptures,
   foldersInBackups,
   isIntact,
   listOfferable,
@@ -195,10 +195,6 @@ export interface MakeCheckpointOptions {
   readonly signal?: AbortSignal
   readonly expectedMigrations?: readonly Migration[]
   readonly beforeCopy?: (snapshotBytes: number) => Promise<void>
-}
-
-type CapturedManifest = Omit<CheckpointManifest, 'database'> & {
-  readonly database: Omit<CheckpointManifest['database'], 'sha256'>
 }
 
 export interface CapturedCheckpoint {
@@ -350,38 +346,10 @@ export async function resumeCapturedCheckpoints(
 ): Promise<CapturedCheckpoint[]> {
   if (options.ownership !== 'sole') return []
   const fs = options.fs ?? nodeFs
-  const workspace = await readWorkspaceId(options.userData, fs)
-  if (workspace.kind !== 'id') return []
-  const result: CapturedCheckpoint[] = []
-  for (const { name, found } of await foldersInBackups(options.userData, fs)) {
-    if (found.kind !== 'unfinished' || !found.marked) continue
-    const folder = checkpointDir(options.userData, name)
-    const text = await readTextOrNull(join(folder, UNFINISHED_FILE), fs)
-    if (!text) continue
-    let manifest: CapturedManifest
-    try {
-      manifest = JSON.parse(text) as CapturedManifest
-    } catch {
-      continue
-    }
-    if (
-      !parseManifest(
-        JSON.stringify({
-          ...manifest,
-          database: { ...manifest.database, sha256: '0'.repeat(64) },
-        }),
-      ).ok ||
-      manifest.id !== name ||
-      manifest.workspaceId !== workspace.id
-    ) {
-      throw new Error(`The unfinished recovery copy ${name} has unreadable capture metadata.`)
-    }
-    if ((await fs.lstat(join(folder, COPY_FILE))).size !== manifest.database.bytes) {
-      throw new Error(`The unfinished recovery copy ${name} is incomplete.`)
-    }
-    result.push(completion(options, folder, manifest))
-  }
-  return result
+  const folders = await foldersInBackups(options.userData, fs)
+  return (await finishableCaptures(options.userData, folders, fs)).map(({ folder, manifest }) =>
+    completion(options, folder, manifest),
+  )
 }
 
 async function statOrNull(path: string, fs: RecoveryFs): Promise<RecoveryStats | null> {

@@ -51,17 +51,52 @@ export async function isIntact(checkpoint: Checkpoint, fs: RecoveryFs = nodeFs):
   return true
 }
 
+/** What a capture records before its hash is known. */
+export type CapturedManifest = Omit<CheckpointManifest, 'database'> & {
+  readonly database: Omit<CheckpointManifest['database'], 'sha256'>
+}
+
+/**
+ * The captures left unfinished that can still be finished: each one's record is whole and of this
+ * workspace, and its copy is all there. Any other unfinished folder is a leftover.
+ */
+export async function finishableCaptures(
+  userData: string,
+  folders: readonly InBackups[],
+  fs: RecoveryFs,
+): Promise<{ readonly folder: string; readonly manifest: CapturedManifest }[]> {
+  const workspace = await readWorkspaceId(userData, fs)
+  if (workspace.kind !== 'id') return []
+  const captures: { readonly folder: string; readonly manifest: CapturedManifest }[] = []
+  for (const { name, found } of folders) {
+    if (found.kind !== 'unfinished' || !found.marked) continue
+    const folder = checkpointDir(userData, name)
+    const manifest = captureRecordOf(await readTextOrNull(join(folder, UNFINISHED_FILE), fs))
+    if (manifest?.id !== name || manifest.workspaceId !== workspace.id) continue
+    const copy = await lstatOrNull(join(folder, COPY_FILE), fs)
+    if (copy?.size === manifest.database.bytes) captures.push({ folder, manifest })
+  }
+  return captures
+}
+
+function captureRecordOf(text: string | null): CapturedManifest | null {
+  if (!text) return null
+  let manifest: CapturedManifest
+  try {
+    manifest = JSON.parse(text) as CapturedManifest
+  } catch {
+    return null
+  }
+  const asFinished = { ...manifest, database: { ...manifest.database, sha256: '0'.repeat(64) } }
+  return parseManifest(JSON.stringify(asFinished)).ok ? manifest : null
+}
+
 export async function hasPendingCapture(
   userData: string,
   folders: readonly InBackups[],
   fs: RecoveryFs,
 ): Promise<boolean> {
-  for (const { name, found } of folders) {
-    if (found.kind !== 'unfinished' || !found.marked) continue
-    const marker = await readTextOrNull(join(checkpointDir(userData, name), UNFINISHED_FILE), fs)
-    if (marker?.trim()) return true
-  }
-  return false
+  return (await finishableCaptures(userData, folders, fs)).length > 0
 }
 
 export async function listCheckpoints(
