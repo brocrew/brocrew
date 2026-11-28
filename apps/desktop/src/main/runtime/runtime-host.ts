@@ -16599,7 +16599,10 @@ export class RuntimeHost implements LiveHost {
     if (recorded.removedFromTheArchive) this.publishArchiveRestoration([offer.destination])
     if (recorded.queued !== null) {
       const queued = recorded.queued
-      const session = this.slots.get(offer.destination)?.session
+      // Delivered as it was recorded: words kept for the next start start it, even while a stopping
+      // conversation still holds its slot.
+      const session =
+        queued.forItsNextStart === true ? null : this.slots.get(offer.destination)?.session
       if (session != null) {
         if (!session.mailbox.some((one) => one.id === queued.messageId))
           session.mailbox.push({
