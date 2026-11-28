@@ -87,9 +87,9 @@ export class AgentCreation {
     }
     // The rules are written after the name, so a second call naming this agent is refused by the
     // name before it reaches them; the database also refuses `its-creator` on a later version.
-    const rulesAuthor = this.ops.rulesAuthor(me, by)
     let rules: Extract<CreateAgentOutcome, { ok: true }>['rules']
     try {
+      const rulesAuthor = this.ops.rulesAuthor(me, by)
       rules =
         itsOwnRules === null
           ? null
@@ -116,7 +116,8 @@ export class AgentCreation {
       if (itsOwnRules !== null && rules === null && said.asAService === true)
         throw new Error('The service rules could not be saved')
     } catch (error) {
-      if (said.asAService === true) this.takeBackNewIdentity(created)
+      // A creation that fails leaves no half-made identity, so the same name can be tried again.
+      this.takeBackNewIdentity(created)
       throw error
     }
     const serviceConversation =
