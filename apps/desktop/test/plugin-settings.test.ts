@@ -593,3 +593,20 @@ it.each(['chrome', 'whatsapp', 'fictional-fir'])(
     expect(f.controller.uninstall).not.toHaveBeenCalled()
   },
 )
+
+it('lists an installed plugin that failed to start, with its cause, beside the others', async () => {
+  const f = setup()
+  // The lifecycle controller's own card for a failed start (plugin-attach-writes-nothing).
+  const failed: PluginCard = {
+    id: 'whatsapp',
+    name: 'WhatsApp',
+    installed: true,
+    state: 'Unavailable',
+    unavailableReason: 'plugin-start',
+    toolsCause: 'start: ready',
+  }
+  const healthy: PluginCard = { id: 'chrome', name: 'Chrome', installed: true, state: 'Running' }
+  vi.mocked(f.controller.catalogue).mockResolvedValue([healthy, failed])
+  expect(await f.call({ kind: 'list' })).toMatchObject({ ok: true, cards: [healthy, failed] })
+  expect(await f.call({ kind: 'status' })).toMatchObject({ ok: true, cards: [healthy, failed] })
+})
