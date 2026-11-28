@@ -313,6 +313,13 @@ export function createFilesLibrary(options: {
     clearFilters()
     task({ id: file.piece, label: file.label, title: file.pieceTitle }, true)
   }
+  function refreshEditedQuery(): void {
+    if (canRetry.value) void refresh()
+    else {
+      error.value = libraryUnavailable('busy')
+      retryPending = enabled
+    }
+  }
   watch(
     signature,
     () => {
@@ -320,15 +327,12 @@ export function createFilesLibrary(options: {
       busy.value = false
       paging.value = false
       if (canRetry.value) error.value = null
-      else {
-        error.value = libraryUnavailable('busy')
-        retryPending = enabled
-      }
+      else refreshEditedQuery()
       if (answeredSignature !== signature.value) page.value = null
       state.scrollTop = 0
       state.scrollVersion++
       clearTimeout(timer)
-      if (enabled && canRetry.value) timer = setTimeout(() => void refresh(), 140)
+      if (enabled && canRetry.value) timer = setTimeout(refreshEditedQuery, 140)
     },
     { flush: 'sync' },
   )
