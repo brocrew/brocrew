@@ -1,7 +1,10 @@
 import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
-import { registerProviderFailureFallbackCases } from './helpers/provider-failure-fallback-cases'
+import {
+  registerOrphanedFailurePlanCase,
+  registerProviderFailureFallbackCases,
+} from './helpers/provider-failure-fallback-cases'
 import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-case'
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
@@ -264,6 +267,7 @@ describe('a work wait is reconciled without a window', () => {
   registerPacedReminderQuitCase(waitContext)
   registerProviderFailureFallbackCases(waitContext, tick, cycle, (owner) => notices(owner).length)
   registerTimedWaitWithAPersonRequestCase(waitContext)
+  registerOrphanedFailurePlanCase(waitContext, tick, cycle)
   registerReconciliationPersistedReadCases(waitContext, tick)
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
