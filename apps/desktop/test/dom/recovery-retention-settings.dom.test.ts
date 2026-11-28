@@ -80,6 +80,41 @@ it('shows copy size; Delete now waits, reports failures, and refreshes on succes
   expect(m.all('recovery-delete')).toHaveLength(0)
 })
 
+it('drops a deleted recovery copy even if the next read fails', async () => {
+  providersBridge()
+  themesBridge('brocrew')
+  const recoveryCopy = {
+    id: '11111111-1111-4111-8111-111111111111',
+    bytes: 2_500_000_000,
+    appVersion: '0.1.9',
+  }
+  let kept: typeof recoveryCopy | null = recoveryCopy
+  const remove = vi.fn(async () => {
+    kept = null
+  })
+  window.api = {
+    ...window.api,
+    recoveryRetention: {
+      read: async () => {
+        if (kept === null) throw new Error('fictional follow-up read failed')
+        return kept
+      },
+      deleteNow: remove,
+    },
+  }
+  const m = mount(SettingsScreen, { tab: 'general', capabilities: null, warnings: null, clock: 0 })
+  await vi.waitFor(() => expect(m.q('recovery-retention').textContent).toContain('2.5 GB'))
+  m.q('recovery-delete').click()
+  await nextTick()
+  m.q('recovery-delete-confirm').click()
+  await vi.waitFor(() => expect(m.all('recovery-delete-confirmation')).toHaveLength(0))
+
+  expect(remove).toHaveBeenCalledExactlyOnceWith(recoveryCopy.id)
+  expect(kept).toBeNull()
+  expect(m.all('recovery-delete')).toHaveLength(0)
+  expect(m.q('recovery-retention').textContent).not.toContain("Couldn't delete the recovery copy.")
+})
+
 it('does not promise age or start expiry for the newest-two update policy', async () => {
   providersBridge()
   themesBridge('brocrew')

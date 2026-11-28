@@ -30,9 +30,13 @@ async function deleteNow(): Promise<void> {
   status.value = ''
   try {
     await bridge.deleteNow(copy.value.id)
+    copy.value = null
     copy.value = await bridge.read()
   } catch {
-    status.value = "Couldn't delete the recovery copy. Try again."
+    // The copy is cleared once it is deleted, so a copy still shown means the delete failed.
+    status.value = copy.value
+      ? "Couldn't delete the recovery copy. Try again."
+      : "Couldn't check the recovery copy. Try again."
   } finally {
     busy.value = false
     confirming.value = false
