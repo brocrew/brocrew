@@ -1,5 +1,5 @@
 import type { QueueQuestionContext, QueueQuestionHop } from './question-queue-contracts'
-import type { WorkInHand } from '../../../shared/question-contracts'
+import type { PersonsDecision, WorkInHand } from '../../../shared/question-contracts'
 import type { AttentionDecision, AttentionLimit, AttentionRequest } from './attention'
 // ⚑ **UI-009 · a question this app asked is drawn and answered as `QuestionCard`** — see
 // {@link PersonsQueueRow.question}.
@@ -104,6 +104,7 @@ export type PersonsQueueKind =
 
 /** One thing a person now owes an answer or a decision to. */
 export interface PersonsQueueRow extends QueueQuestionContext {
+  readonly recordedRequestType?: PersonsDecision['recordedRequestType']
   readonly liveCard?: AttentionRequest['card']
   readonly cardProvider?: AttentionRequest['provider']
   /**
@@ -660,8 +661,11 @@ export interface PersonsQueueWorld {
  * Whether a row is a permission to approve, which *Waiting on you* lists under Approvals, rather
  * than a question to answer. A decision whose card asks a question is a question.
  */
-export function isAnApproval(row: Pick<PersonsQueueRow, 'kind' | 'liveCard' | 'answers'>): boolean {
+export function isAnApproval(
+  row: Pick<PersonsQueueRow, 'kind' | 'recordedRequestType' | 'liveCard' | 'answers'>,
+): boolean {
   if (row.kind !== 'a-decision') return false
+  if (row.recordedRequestType !== undefined) return row.recordedRequestType === 'permission_request'
   if (row.liveCard !== undefined) return row.liveCard.kind === 'permission'
   return row.answers.every((answer) => answer.kind === 'permission')
 }

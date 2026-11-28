@@ -434,6 +434,7 @@ export function personsQueueView(
     // 🔴 **D-046 · the question as it was asked**, off the person's list — `null` for a decision,
     // and where the host found no row.
     askedWords: QuestionWords | null,
+    recordedRequestType?: PersonsDecision['recordedRequestType'],
   ): PersonsQueueRow => {
     const key = `${request.askedBy}:${request.requestId}`
     const held = world.held.has(request.askedBy)
@@ -495,6 +496,7 @@ export function personsQueueView(
       key,
       sessionId: request.askedBy,
       requestId: request.requestId,
+      ...(recordedRequestType === undefined ? {} : { recordedRequestType }),
       ...(live?.card ? { liveCard: live.card, cardProvider: live.provider } : {}),
       chain: chainOf(hops, RAISED_IT[kind]),
       unfollowable,
@@ -599,6 +601,7 @@ export function personsQueueView(
         // defect, and `permissionOffer` already decides it, on the live row.
         null,
         null,
+        one.recordedRequestType,
       ),
     ),
     // ⛔ **Sorted ONCE, over both, and this is criterion 17's first clause** (434) — see

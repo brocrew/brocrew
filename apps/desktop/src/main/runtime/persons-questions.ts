@@ -19,6 +19,7 @@ import type {
   PersonsDecision,
   PersonsQuestion,
   RaisedQuestion,
+  RequestOnlyAPersonCanSettle,
   RoutedRequest,
   WorkInHand,
 } from '../../shared/question-contracts'
@@ -286,7 +287,7 @@ export class PersonsQuestions {
           says:
             CHANNEL_REFUSAL_SENTENCES[request.went.because] ??
             'something only a person can settle, of a kind this app has not been taught',
-          ...this.theCardNobodyHolds(request.askedBy, request.requestId),
+          ...this.decisionCard(request),
         }
       }),
       ...ledgersSkippedOf(unread.ledgersSkipped),
@@ -294,19 +295,20 @@ export class PersonsQuestions {
   }
 
   /**
-   * The request's card, for a conversation running with no window holding it: what a person needs
-   * to answer it from the queue ({@link aPersonAnswersWhereNobodyHolds}). Nothing for any other.
+   * Server requests share one routing reason for permission cards and questions. Read the event
+   * for the tab even when only the window holding the conversation can answer it.
    */
-  private theCardNobodyHolds(
-    askedBy: string,
-    requestId: string,
-  ): { readonly card?: CardNobodyHolds } {
-    const identity = this.reads.cardIdentity(askedBy)
-    if (identity === null) return {}
-    const asked = this.reads.store.theRequestRouted(askedBy, requestId)
+  private decisionCard(
+    request: RequestOnlyAPersonCanSettle,
+  ): Pick<PersonsDecision, 'card' | 'recordedRequestType'> {
+    const identity = this.reads.cardIdentity(request.askedBy)
+    const serverRequest = request.went.because === 'a-server-asks-the-person'
+    if (identity === null && !serverRequest) return {}
+    const asked = this.reads.store.theRequestRouted(request.askedBy, request.requestId)
     if (asked === null) return {}
     return {
-      card: { asked, provider: identity.provider, profileId: identity.profileId },
+      ...(serverRequest ? { recordedRequestType: asked.type } : {}),
+      ...(identity === null ? {} : { card: { asked, ...identity } }),
     }
   }
 }

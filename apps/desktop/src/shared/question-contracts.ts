@@ -720,6 +720,7 @@ export interface ChainReading {
  * reader stays strict and this is the named second one.
  */
 export interface PersonsDecision {
+  readonly recordedRequestType?: ProviderRequestEvent['type']
   /** The routed request itself — open, and never travelled. */
   readonly request: RequestOnlyAPersonCanSettle
   /**
