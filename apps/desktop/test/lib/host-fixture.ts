@@ -10,6 +10,8 @@ import { resourcesRoot } from '../../src/main/resources/resources'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import {
   type AgentToolset,
+  type RuntimeEvent,
+  type SessionHandle,
   type StartOptions,
   type SessionRef,
   type ResumeOptions,
@@ -343,6 +345,41 @@ export function fixtureStoreStatements(prefix: string) {
     close: () => {
       db.close()
       rmSync(folder, { recursive: true, force: true })
+    },
+  }
+}
+
+/** A handle whose stream the test pushes into, one event at a time. */
+export function pushable(handle: SessionHandle): {
+  readonly handle: SessionHandle
+  push: (event: RuntimeEvent) => void
+} {
+  const waiting: RuntimeEvent[] = []
+  let wake: (() => void) | null = null
+  const proxied = new Proxy(handle, {
+    get(target, property) {
+      if (property === 'events') {
+        return () => ({
+          async *[Symbol.asyncIterator]() {
+            for (;;) {
+              while (waiting.length > 0) yield waiting.shift() as RuntimeEvent
+              await new Promise<void>((resolve) => {
+                wake = resolve
+              })
+            }
+          },
+        })
+      }
+      const value = Reflect.get(target, property, target) as unknown
+      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
+    },
+  })
+  return {
+    handle: proxied,
+    push: (event) => {
+      waiting.push(event)
+      wake?.()
+      wake = null
     },
   }
 }

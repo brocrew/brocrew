@@ -1,10 +1,10 @@
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, neutralHostDeps, pushable, RecordingSink } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type RuntimeEvent, type SessionHandle, type StartOptions } from '@brobot2/runtime'
+import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -16,41 +16,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-/** A handle whose stream this test pushes into. */
-function pushable(handle: SessionHandle): {
-  readonly handle: SessionHandle
-  push: (event: RuntimeEvent) => void
-} {
-  const waiting: RuntimeEvent[] = []
-  let wake: (() => void) | null = null
-  const proxied = new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') {
-        return () => ({
-          async *[Symbol.asyncIterator]() {
-            for (;;) {
-              while (waiting.length > 0) yield waiting.shift() as RuntimeEvent
-              await new Promise<void>((resolve) => {
-                wake = resolve
-              })
-            }
-          },
-        })
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-  return {
-    handle: proxied,
-    push: (event) => {
-      waiting.push(event)
-      wake?.()
-      wake = null
-    },
-  }
-}
 
 async function waitFor(predicate: () => boolean, what: string): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt++) {

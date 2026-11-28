@@ -1,4 +1,4 @@
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, fixtureProviderConfig, pushable } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -48,41 +48,6 @@ class CapturingRuntime extends FakeRuntime {
     const handle = this.issued.at(-1)
     if (handle === undefined) throw new Error('no session has been started on this runtime')
     return handle
-  }
-}
-
-/** A handle whose stream the test pushes into, one event at a time. */
-function pushable(handle: SessionHandle): {
-  readonly handle: SessionHandle
-  push: (event: RuntimeEvent) => void
-} {
-  const waiting: RuntimeEvent[] = []
-  let wake: (() => void) | null = null
-  const proxied = new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') {
-        return () => ({
-          async *[Symbol.asyncIterator]() {
-            for (;;) {
-              while (waiting.length > 0) yield waiting.shift() as RuntimeEvent
-              await new Promise<void>((resolve) => {
-                wake = resolve
-              })
-            }
-          },
-        })
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-  return {
-    handle: proxied,
-    push: (event) => {
-      waiting.push(event)
-      wake?.()
-      wake = null
-    },
   }
 }
 
