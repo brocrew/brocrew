@@ -1126,6 +1126,8 @@ async function start(
       (mode) => agentStore.setApprovalDefault(mode),
     )
     if (refusal !== null) {
+      // The start did not finish, so what it started is stopped: one Send leaves no hidden conversation.
+      await store.close(sessionId)
       store.noteLaunchFailure(refusal)
       return false
     }
