@@ -24,7 +24,7 @@ it('a profile removed since the last run takes its unsent brief with it', async 
       { slot: newAgentDraftSlot('writer'), text: 'A brief for a removed profile', attached: [] },
     ],
   }
-  const { saves, lastSave } = recordDraftSaves()
+  const { onFile, lastSave } = recordDraftSaves(kept)
   // As main.ts does: the last run's drafts are handed to the screen before it draws.
   const Launched = defineComponent({
     setup() {
@@ -35,7 +35,7 @@ it('a profile removed since the last run takes its unsent brief with it', async 
   mount(Launched, {}, { width: 1200, height: 800 })
   const slots = (): string[] => {
     lastSave()
-    return saves.at(-1)?.drafts.map((draft) => draft.slot) ?? []
+    return onFile().map((draft) => draft.slot)
   }
   // Control: the restore has happened, and Editor's words are kept for its sheet.
   await expect.poll(slots).toContain(newAgentDraftSlot('editor'))
