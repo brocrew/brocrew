@@ -1,13 +1,9 @@
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { CHANNEL_REFUSALS, CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { distil } from '../src/main/runtime/digest'
 import {
@@ -21,6 +17,7 @@ import { PERMANENCE_SAID, RAIL_PERMANENCES } from '../src/shared/refusals'
 import { activitySays } from '../src/renderer/src/lib/recent-activity'
 import type { RecentActivityReading } from '../src/shared/recent-activity'
 import { storeForestOf } from './lib/forest-of-host'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **466 · the night the digest could not describe** — `463` F6 and F3, criterion 16's exit.
@@ -45,7 +42,6 @@ import { storeForestOf } from './lib/forest-of-host'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
 const FOLD = join(here, '../src/main/runtime/digest.ts')
 const REGISTER = join(here, '../src/shared/question-contracts.ts')
 
@@ -53,36 +49,19 @@ const TO = 1_800_000_000_000
 const FROM = TO - 12 * 3_600_000
 const INSIDE = TO - 3_600_000
 
-let dir: string
-let db: AppDatabase
-let store: SessionStore
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'brobot2-466-'))
-  db = openDatabase(join(dir, 'db.sqlite'))
-  applyMigrations(db, migrationsDir)
-  store = createSessionStore(db)
-})
-
-afterEach(() => {
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
-})
+const scratch = hostsOverAScratchDatabase('brobot2-466-')
 
 function conversation(id: string): void {
-  store.create({ id, provider: 'codex', cwd: dir, approvalMode: 'ask', profileId: id })
+  scratch.store.create({
+    id,
+    provider: 'codex',
+    cwd: scratch.dir,
+    approvalMode: 'ask',
+    profileId: id,
+  })
 }
 
-let ordinals = new Map<string, number>()
-beforeEach(() => {
-  ordinals = new Map()
-})
-
-function at(id: string, when: number, event: Parameters<SessionStore['append']>[2]): void {
-  const next = ordinals.get(id) ?? 0
-  ordinals.set(id, next + 1)
-  store.append(id, next, event, when)
-}
+const at = scratch.eventAt
 
 /**
  * ⛔ **A row of a type the digest SELECTS whose payload cannot be parsed** — written straight
@@ -90,16 +69,17 @@ function at(id: string, when: number, event: Parameters<SessionStore['append']>[
  * shape and this is the same damage, made reusable.
  */
 function tornRow(id: string, sessionId: string, when: number): void {
-  const next = ordinals.get(sessionId) ?? 0
-  ordinals.set(sessionId, next + 1)
-  db.prepare(
-    `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id, generation)
+  const next = scratch.nextOrdinal(sessionId)
+  scratch.db
+    .prepare(
+      `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id, generation)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, sessionId, next, 'turn', '{"type":"tur', when, null, 0)
+    )
+    .run(id, sessionId, next, 'turn', '{"type":"tur', when, null, 0)
 }
 
 const digestOf = (): ReturnType<typeof distil> =>
-  distil(store.digestWindow(FROM, TO), (session) => session.replace('sess_', ''))
+  distil(scratch.store.digestWindow(FROM, TO), (session) => session.replace('sess_', ''))
 
 /** A Recent activity reading over a walk, so what the page says can be asked without a database. */
 function activity(
@@ -129,7 +109,7 @@ describe('§1 · 463 F3 · a row this app could not read is not “nothing happe
   it('🔴 a window whose ONLY eligible row is unreadable is read in part, never empty', () => {
     conversation('sess_torn')
     tornRow('ev_torn', 'sess_torn', INSIDE)
-    const read = store.digestWindow(FROM, TO)
+    const read = scratch.store.digestWindow(FROM, TO)
     const distilled = distil(read, (session) => session)
     // ⛔ **The shape 463 measured**: no lines, no rows — byte-identical to a window that recorded
     // nothing, apart from the count of what could not be read.
@@ -198,7 +178,7 @@ describe('§2 · 453’s walk, carried into the digest rather than forked', () =
     conversation('sess_b')
     conversation('sess_c')
     at('sess_a', INSIDE, { type: 'turn', state: 'completed' })
-    const read = store.digestWindow(FROM, TO)
+    const read = scratch.store.digestWindow(FROM, TO)
     expect(read.ledgers).toBe(3)
     expect(read.rows).toHaveLength(1)
     expect(new Set(read.rows.map((row) => row.sessionId)).size).toBe(1)
@@ -212,7 +192,7 @@ describe('§2 · 453’s walk, carried into the digest rather than forked', () =
     conversation('sess_c')
     // ⚠️ Nothing inside the window at all. Before `466` this and a read that opened nothing
     // produced the same `[]`, which is `453`'s whole argument moved one surface over.
-    const read = store.digestWindow(FROM, TO)
+    const read = scratch.store.digestWindow(FROM, TO)
     expect([read.ledgers, read.rows.length]).toEqual([3, 0])
   })
 
@@ -220,7 +200,7 @@ describe('§2 · 453’s walk, carried into the digest rather than forked', () =
     // ⚠️ **One of the three empties, and it is not a word — it is a count.** The ledger is open
     // and no agent of this app holds a conversation, which `no-ledger` would misreport as badly in
     // the other direction.
-    const read = store.digestWindow(FROM, TO)
+    const read = scratch.store.digestWindow(FROM, TO)
     expect(read.walk).toBe('one-window-over-every-agents-conversation')
     expect([read.ledgers, read.rows.length]).toEqual([0, 0])
   })
@@ -569,22 +549,22 @@ describe('§5 · relay 1 · one register, and the table that says what each word
     // conversation a profile of its own — and on that shape a count of BINDINGS and a count of
     // CONVERSATIONS are the same number, so a walk narrowed to the wrong one passes:
     // `a-comparison-tested-where-both-sides-agree-measures-nothing`.
-    store.create({
+    scratch.store.create({
       id: 'sess_twin_a',
       provider: 'codex',
-      cwd: dir,
+      cwd: scratch.dir,
       approvalMode: 'ask',
       profileId: 'one-identity',
     })
-    store.create({
+    scratch.store.create({
       id: 'sess_twin_b',
       provider: 'codex',
-      cwd: dir,
+      cwd: scratch.dir,
       approvalMode: 'ask',
       profileId: 'one-identity',
     })
-    const digest = store.digestWindow(FROM, TO)
-    const forest = storeForestOf(store)
+    const digest = scratch.store.digestWindow(FROM, TO)
+    const forest = storeForestOf(scratch.store)
     // ⚑ **Two conversations, one binding** — the premise the assertion below needs, asserted
     // rather than assumed (`a-fixture-must-plant-what-the-subject-eats`).
     expect(
