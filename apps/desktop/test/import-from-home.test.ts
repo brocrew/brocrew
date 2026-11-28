@@ -538,6 +538,28 @@ describe('importing one conversation from a provider home', () => {
       expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
     })
 
+    it('stars the same record the Library shows for a duplicated conversation still in its home', async () => {
+      const found = plant()
+      const target = { provider: found.provider, providerSessionId: found.sessionId }
+      store.adopt({ ...found, id: 'sess_older', profileId: null, updatedAt: 2_000 })
+      store.adopt({ ...found, id: 'sess_newer', profileId: null, updatedAt: 3_000 })
+      expect(
+        store
+          .recorded()
+          .map((row) => row.sessionId)
+          .sort(),
+      ).toEqual(['sess_newer', 'sess_older'])
+      discovery = { found: [found], skipped: [] }
+      const shown = (await host.listLibrary()).entries.filter(
+        (entry) => entry.providerSessionId === found.sessionId,
+      )
+      expect(shown).toHaveLength(1)
+      host.setStarredConversation({ target, starred: true })
+
+      const starred = await host.listStarredConversations()
+      expect(starred.map((entry) => entry.recordId)).toEqual([shown[0]?.recordId])
+    })
+
     it('refuses to start import work once the app has begun shutting down', async () => {
       discovery = { found: [plant('thread-1'), plant('thread-2')], skipped: [] }
 

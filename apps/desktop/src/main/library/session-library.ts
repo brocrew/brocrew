@@ -143,7 +143,10 @@ async function resolveLibrary(deps: LibraryDeps, starred?: ReadonlySet<string>) 
       unresolved.delete(stableId(row))
       unresolved.delete(row.sessionId)
     } else if (row.providerSessionId !== null) {
-      byProviderId.set(libraryProviderId(row.provider, row.providerSessionId), row)
+      // `recorded()` is newest first, and the first row of a provider id is the one kept: the same
+      // row the recorded-only loop below keeps, and the one a Starred read keeps.
+      const key = libraryProviderId(row.provider, row.providerSessionId)
+      if (!byProviderId.has(key)) byProviderId.set(key, row)
     }
   }
 
