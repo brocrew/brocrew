@@ -259,7 +259,8 @@ const paletteSearchCaller = computed(
   () =>
     listed.value.find((row) => row.sessionId === onScreenId.value)?.sessionId ??
     listed.value[0]?.sessionId ??
-    props.librarySearchCaller,
+    props.librarySearchCaller ??
+    initialRecent.value[0]?.sessionId,
 )
 
 const stars = useConversationStars()
