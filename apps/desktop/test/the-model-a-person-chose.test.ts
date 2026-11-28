@@ -539,6 +539,30 @@ describe('677 §4 · the door — `setAgentModelAndEffort`, against the provider
       ...choice,
     })
 
+  it('keeps the profile default and the last pick together when the save fails', async () => {
+    anAgent('fern')
+    const before = { provider: 'claude', model: 'opus', effort: 'high' } as const
+    expect(await save('fern', before)).toMatchObject({ ok: true, choice: before })
+
+    db.exec(`
+      CREATE TEMP TRIGGER stop_claude_last_pick
+      BEFORE UPDATE ON provider_model_setting WHEN NEW.provider = 'claude'
+      BEGIN
+        SELECT RAISE(ABORT, 'fictional interrupted last-pick save');
+      END;
+    `)
+    try {
+      await expect(save('fern', { ...before, effort: 'max' })).rejects.toThrow(
+        'fictional interrupted last-pick save',
+      )
+    } finally {
+      db.exec('DROP TRIGGER stop_claude_last_pick')
+    }
+
+    expect(store.lastPicked('claude')).toEqual({ model: before.model, effort: before.effort })
+    expect(host.agentModelAndEffort('fern')).toEqual(before)
+  })
+
   it('🔴 THE POSITIVE · a listed model and effort are saved, read back, and read by the next start’s resolution', async () => {
     anAgent('worker')
     const saved = await save('worker', { provider: 'claude', model: 'opus', effort: 'max' })

@@ -8,6 +8,7 @@ export function createCatalogueWrites(
   store: Pick<
     SessionStore,
     | 'agentIdentities'
+    | 'atomically'
     | 'modelChoiceOf'
     | 'providerOf'
     | 'startedOnOf'
@@ -37,11 +38,16 @@ export function createCatalogueWrites(
         if (!aChoiceIsInForce(choice, provider)) return { kind: 'not-its-provider', provider }
       }
 
-      if (!store.setModelChoice(profileSlug, choice)) return { kind: 'no-such-agent' }
-      if (choice !== null) {
-        const { provider, model, effort } = choice
-        store.aPersonPicked(provider, { model, effort }, at)
-      }
+      // The default and the last pick are one write: a failure of either leaves both as they were.
+      const saved = store.atomically(() => {
+        if (!store.setModelChoice(profileSlug, choice)) return false
+        if (choice !== null) {
+          const { provider, model, effort } = choice
+          store.aPersonPicked(provider, { model, effort }, at)
+        }
+        return true
+      })
+      if (!saved) return { kind: 'no-such-agent' }
       return { kind: 'saved', choice: store.modelChoiceOf(profileSlug) }
     },
 
