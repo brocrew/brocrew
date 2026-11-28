@@ -68,6 +68,28 @@ describe('native signs for Waiting on you', () => {
     expect(effects.cancelBounce).toHaveBeenLastCalledWith(7)
   })
 
+  it('keeps the Dock badge after its window closes on a Mac, and stops a bounce', () => {
+    const { effects, signals } = native()
+    signals.update(update(1))
+    signals.update(update(2, true))
+    expect(effects.bounce).toHaveBeenCalledOnce()
+    effects.badge.mockClear()
+    signals.windowClosed()
+    expect(effects.badge).not.toHaveBeenCalled()
+    expect(effects.cancelBounce).toHaveBeenCalledExactlyOnceWith(7)
+  })
+
+  it.each(['win32', 'linux'])(
+    'clears every native sign when its window closes on %s',
+    (platform) => {
+      const { effects, signals } = native(platform)
+      signals.update(update(1))
+      signals.update(update(2, true))
+      signals.windowClosed()
+      expect(platform === 'win32' ? effects.overlay : effects.badge).toHaveBeenLastCalledWith(0)
+    },
+  )
+
   it.each(['darwin', 'win32', 'linux'])('off clears every native sign on %s', (platform) => {
     const { effects, signals } = native(platform)
     signals.update(update(1))
