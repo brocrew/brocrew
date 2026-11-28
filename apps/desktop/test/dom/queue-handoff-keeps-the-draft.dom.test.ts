@@ -11,6 +11,7 @@ import {
   keepDraftsOnDisk,
   restoreDrafts,
 } from '../../src/renderer/src/lib/kept-drafts'
+import { draftsKeptBy } from './draft-saves.fixture'
 import { mount, paneProps, record, unmountAll } from './harness'
 
 afterEach(unmountAll)
@@ -132,7 +133,7 @@ it('keeps a crash-restorable snapshot and restores the original on refusal', asy
     q.view.q('queue-prompt').click()
     await nextTick()
     keeper.flush()
-    const saved = save.mock.calls.at(-1)![0]
+    const saved = { drafts: draftsKeptBy(save.mock.calls.map(([packet]) => packet)) }
     expect(saved.drafts).toEqual([{ slot: q.key, text: TEXT, attached: [FILE] }])
     expect(save.mock.calls.every(([packet]) => !packet.cleared?.includes(q.key))).toBe(true)
     const restarted = createDraftBook()

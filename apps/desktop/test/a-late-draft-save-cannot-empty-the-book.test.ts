@@ -551,3 +551,68 @@ it.each([false, true])(
     }
   },
 )
+
+it.each([false, true])(
+  'closing a second window does not restore another window’s sent draft (attachment missing: %s)',
+  async (attachedMissing) => {
+    const path = folder()
+    const writer = createDraftWriter(createSqliteDraftStorage(dbAt(path)))
+    await writer.write(
+      attachedMissing
+        ? {
+            drafts: [
+              {
+                slot: fern,
+                text: 'Please review the blue square',
+                attached: [{ path: '/fictional/gone.md', kind: 'file', outsideCwd: false }],
+              },
+            ],
+          }
+        : packet(fern, 'Please review the blue square'),
+    )
+    // As main restores it: a path that is gone comes back marked missing.
+    const saved: SavedDrafts = attachedMissing
+      ? {
+          drafts: read(path).drafts.map((draft) => ({
+            ...draft,
+            attached: draft.attached.map((each) => ({ ...each, missing: true as const })),
+          })),
+        }
+      : read(path)
+    const saves: Promise<void>[] = []
+    function windowWithDraft(frame: string) {
+      const book = createDraftBook()
+      const keeper = keepTheDraftBook({
+        book,
+        sweep: { holdRestored: () => undefined },
+        handoff: handOver(saved),
+        bridge: {
+          saveDrafts: (drafts) => {
+            const run = writer.write(drafts, frame)
+            saves.push(run)
+            return run
+          },
+        },
+        closing: () => false,
+      })
+      return { book, keeper }
+    }
+
+    const sending = windowWithDraft('sending-window')
+    const other = windowWithDraft('other-window')
+    try {
+      await sending.book.send(fern, async () => true)
+      await nextTick()
+      await Promise.all(saves)
+      expect(read(path).drafts).toEqual([])
+
+      other.keeper.stop()
+      await Promise.all(saves)
+      expect(read(path).drafts).toEqual([])
+    } finally {
+      sending.keeper.stop()
+      other.keeper.stop()
+      await Promise.all(saves)
+    }
+  },
+)
