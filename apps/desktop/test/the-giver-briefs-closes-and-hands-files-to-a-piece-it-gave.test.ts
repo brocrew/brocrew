@@ -828,8 +828,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
       const [saved] = store.resourcesOf(given.piece)
       expect(store.resourcesOf(given.piece)).toHaveLength(1)
       expect(saved).toMatchObject({ name: 'a.md', role: 'input', resource: inputs[0]?.resource })
-      expect(saved?.sha256).toMatch(/^[a-f0-9]{64}$/)
-      expect(saved?.sha256).not.toBe(shaOf(aText))
+      expect(saved?.sha256).toBe(shaOf(aText))
       expect(resourceBytes(resourcesRoot(userData), saved!)).toMatchObject({
         ok: true,
         bytes: Buffer.from(aText),

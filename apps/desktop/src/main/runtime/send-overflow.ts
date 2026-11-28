@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { isOfferedLabel, type UserInputQuestion } from '@brobot2/runtime'
 import { newResourceId } from '../db/ids'
@@ -7,6 +6,7 @@ import type { GivenInput } from '../../shared/documents'
 import {
   keepResource,
   refuseResource,
+  sha256Hex,
   type OfferedFileBytes,
   type ResourceRefusal,
 } from '../resources/resources'
@@ -43,7 +43,13 @@ export function keepSendOverflow(
     overflow: {
       field,
       characters: text.length,
-      file: { resource: newResourceId(), name, title: name, sha256: kept.key, bytes: bytes.length },
+      file: {
+        resource: newResourceId(),
+        name,
+        title: name,
+        sha256: kept.sha256,
+        bytes: bytes.length,
+      },
     },
   }
 }
@@ -234,29 +240,23 @@ export function keepTasklessSendText(root: string, field: string, text: string):
   }
 }
 
+/** Keep a sent file or a long field's text as any other kept file is: under its bytes' SHA-256. */
 export function keepPlainSendFile(
   root: string,
   name: string,
   body: Buffer,
 ):
-  | { readonly ok: true; readonly key: string }
+  | { readonly ok: true; readonly sha256: string }
   | { readonly ok: false; readonly refusal: ResourceRefusal } {
-  // The existing resource row and reader take a 64-hex directory name.
-  const key = randomBytes(32).toString('hex')
-  const folder = resolve(root, key)
-  const path = resolve(folder, name)
-  try {
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    writeFileSync(path, body)
-    return { ok: true, key }
-  } catch (error) {
-    return {
-      ok: false,
-      refusal: refuseResource('resource-could-not-be-kept', {
-        path,
-        problem: error instanceof Error ? error.message : String(error),
-      }),
-    }
+  const sha256 = sha256Hex(body)
+  const kept = keepResource(root, { sha256, name, bytes: body })
+  if (kept.ok) return { ok: true, sha256 }
+  return {
+    ok: false,
+    refusal: refuseResource('resource-could-not-be-kept', {
+      path: resolve(root, sha256, name),
+      problem: kept.problem,
+    }),
   }
 }
 

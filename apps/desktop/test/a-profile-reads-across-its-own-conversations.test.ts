@@ -584,6 +584,29 @@ describe('D-024 · a profile reads across its own conversations', () => {
     expect(none.text).toBe('your profile has made no files')
   })
 
+  it('read_document reports the real SHA-256 of a file handed over with message_agent', async () => {
+    await bringIdentityIntoBeing('ali')
+    const pm = await personOpens('pm')
+    const p1 = await aGive(pm, 'ali', 'the index', 'index it')
+    const ali3 = p1.agent
+    const content = 'a note sent with a message\n'
+
+    const sent = await callOn(ali3, 'message_agent', {
+      agent: pm,
+      piece: p1.label,
+      text: 'the note is attached',
+      resources: [wrote('note.md', content)],
+    })
+    expect(sent.outcome, JSON.stringify(sent)).toBe('ok')
+    const row = store.resourcesOf(p1.piece).find((one) => one.name === 'note.md')
+    expect(row, 'the sent file is kept on the piece').toBeDefined()
+
+    const read = await callFull(pm, 'read_document', { resource: row!.resource })
+    expect(read.structured.outcome, read.text).toBe('ok')
+    expect(textOfTheKeptFile(read.text)).toBe(content)
+    expect(read.structured.sha256).toBe(shaOf(content))
+  })
+
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §4 · the bound
   // ───────────────────────────────────────────────────────────────────────────────────────────

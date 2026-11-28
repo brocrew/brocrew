@@ -692,7 +692,7 @@ export class KeptFiles {
     for (const file of offered.files) {
       const kept = keepPlainSendFile(root, file.name, file.bytes)
       if (!kept.ok) return kept
-      files.push({ ...file, sha256: kept.key, title: resourceTitle(file) })
+      files.push({ ...file, sha256: kept.sha256, title: resourceTitle(file) })
     }
     return { ok: true, files }
   }

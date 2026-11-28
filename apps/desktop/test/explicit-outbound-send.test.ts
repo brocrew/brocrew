@@ -128,8 +128,9 @@ describe('explicit outbound sends', () => {
     await send('message_agent', { agent: target, piece: task.label, text, resources: [attachment] })
     for (const name of ['reference.md', 'text.txt']) {
       const copies = world.store.resourcesOf(task.piece).filter((file) => file.name === name)
+      // Each send keeps its own row; the same bytes are kept under their one SHA-256.
       expect(copies).toHaveLength(2)
-      expect(new Set(copies.map((file) => file.sha256)).size).toBe(2)
+      expect(new Set(copies.map((file) => file.sha256)).size).toBe(1)
     }
   })
 
