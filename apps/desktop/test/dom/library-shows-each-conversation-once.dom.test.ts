@@ -16,6 +16,7 @@ import { mount, unmountAll } from './harness'
 import { entry, page } from './library-filter-fixture'
 import { openableRow } from './ordinary-rail-rows.fixture'
 import {
+  changed,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime as screenRuntime,
@@ -263,6 +264,27 @@ it.each([
     })
     expect(screenRuntime.resume).not.toHaveBeenCalled()
     expect(screenRuntime.startAndSend).not.toHaveBeenCalled()
+  } finally {
+    disposeRuntimeScreenFixture()
+  }
+})
+
+it('an open library shows a renamed conversation’s new title on the conversations notice a rename announces', async () => {
+  installRuntimeScreenFixture()
+  try {
+    const data = fixture()
+    window.api.runtime.listLibrary = data.runtime.listLibrary
+    window.api.runtime.listResumable = data.runtime.listResumable
+    window.api.runtime.listUnresumable = data.runtime.listUnresumable
+    const view = mount(RuntimeScreen, {}, { width: 1280, height: 900 })
+    view.q('rail-sessions').click()
+    const title = () => view.all('library-row-library-recorded')[0]?.textContent ?? ''
+    await expect.poll(title).toContain('Release notes')
+
+    data.entries[0] = { ...data.entries[0]!, title: 'Release notes, second draft' }
+    changed({ what: 'conversations' })
+
+    await expect.poll(title).toContain('Release notes, second draft')
   } finally {
     disposeRuntimeScreenFixture()
   }
