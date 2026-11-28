@@ -299,6 +299,21 @@ describe('library imports and rebuilds through the host', () => {
     },
   )
 
+  it('keeps an older home import readable without offering a rebuild after its file is gone', async () => {
+    const oldImport = entry({
+      recordId: 'fictional-old-record',
+      readable: true,
+      onDisk: false,
+      derived: 'stale',
+    })
+    const runtime = host(oldImport)
+    const view = mount(SessionLibrary, {})
+    await expect.poll(() => view.all('library-read-fictional-thread').length).toBe(1)
+    expect(runtime.rebuildLedger).not.toHaveBeenCalled()
+
+    expect(view.all('library-rebuild-fictional-thread')).toHaveLength(0)
+  })
+
   it('reports a stopped rebuild, then replaces the stale row after a successful retry', async () => {
     const stale = entry({ recordId: 'fictional-record', readable: true, derived: 'stale' })
     const runtime = host(stale)
