@@ -9,7 +9,7 @@ import {
   type TeamProfileGraphResult,
 } from '../../shared/team-profile-graph'
 import type { FilesLibraryWindows } from '../database/files-library-windows'
-import type { TeamProfileGraphWindows } from '../db/team-profile-graph-windows'
+import type { TeamProfileGraphWindows } from '../database/team-profile-graph-windows'
 
 type FilesWindow = { readonly ownerId: string; readonly alive: boolean }
 type GraphWindow = { readonly ownerId: string; readonly aPersonIsBehindIt: boolean }

@@ -29,7 +29,10 @@ import { startLimitsReader } from './db/start-limits-reader'
 import { startWindowReader } from './db/start-window-reader'
 import { startFilesLibrary } from './db/start-files-library'
 import { FilesLibraryWindows, filesLibraryRevision } from './database/files-library-windows'
-import { TeamProfileGraphWindows, teamProfileGraphRevision } from './db/team-profile-graph-windows'
+import {
+  TeamProfileGraphWindows,
+  teamProfileGraphRevision,
+} from './database/team-profile-graph-windows'
 import { startTeamProfileGraph } from './db/start-team-profile-graph'
 import { startWorkSearch } from './db/start-work-search'
 import { startPastWorkSearch } from './db/start-past-work-search'

@@ -6,8 +6,8 @@ import {
   type TeamProfileGraphRequest,
   type TeamProfileGraphResult,
 } from '../../shared/team-profile-graph'
-import { changesWhatIsRead, committedRevision } from './committed-revision'
-import type { AppDatabase } from './connection'
+import { changesWhatIsRead, committedRevision } from '../db/committed-revision'
+import type { AppDatabase } from '../db/connection'
 
 /** What a team graph reading reads, a conversation's status and last update among it. */
 const changesWhatTheGraphReads = changesWhatIsRead(
