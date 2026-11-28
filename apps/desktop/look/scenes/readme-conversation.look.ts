@@ -1,12 +1,8 @@
-import { vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { README_NAMES, readmeRoster } from '../fixtures/readme-sample'
 import { scene } from '../capture'
 import { auditVisibleScene } from '../lib/audit-visible-scene'
 
-// One fixed clock, so the picture and its audit come out the same on every capture.
-vi.useFakeTimers({ toFake: ['Date'] })
-vi.setSystemTime(Date.UTC(2026, 10, 20, 15, 30))
 const NOW = Date.now()
 const names = README_NAMES
 const roster = readmeRoster(NOW)
