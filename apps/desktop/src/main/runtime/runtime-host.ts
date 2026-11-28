@@ -1,4 +1,3 @@
-import { savedMethodsHelp } from '../saved-methods'
 import {
   askLedgerReference,
   type AskHandoffInput,
@@ -73,6 +72,7 @@ import { WorkCardReads } from './host-split/work-card-reads'
 import { EventDelivery } from './host-split/event-delivery'
 import { SendBlock, type CaughtSendHold } from './host-split/send-block'
 import { WorkspaceReads } from './host-split/workspace-reads'
+import { LaunchInstructionFacts } from './host-split/launch-instruction-facts'
 import { ProcessMemoryReads } from './host-split/process-memory-reads'
 import { TranscriptReads } from './host-split/transcript-reads'
 import {
@@ -305,7 +305,6 @@ import type {
   TeamProfileGraphRequest,
   TeamProfileGraphResult,
 } from '../../shared/team-profile-graph'
-import { readPluginInstructions, pluginInstructionSection } from '../plugins/instructions'
 import type { SkillsRequest, SkillsReply } from '../../shared/skills-window'
 import type { PastWorkSearchResult, PastWorkTranscriptScope } from '../../shared/past-work-search'
 import type { RecentActivityReading } from '../../shared/recent-activity'
@@ -505,12 +504,7 @@ import {
   type DocumentForm,
   type ResourceRole,
 } from '../../shared/documents'
-import {
-  sha256Hex,
-  refuseResource,
-  type OfferedFile,
-  type ResourceRefusal,
-} from '../resources/resources'
+import { refuseResource, type OfferedFile, type ResourceRefusal } from '../resources/resources'
 
 import {
   libraryChild,
@@ -672,7 +666,6 @@ import {
   type WhereTheSenderStands,
 } from './turn-origin'
 import {
-  peerActivityText,
   type OtherConversations,
   type AQuestionItHasOpen,
   type AHelperInTheTurn,
@@ -13838,28 +13831,17 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /** ⚑ **F006** — {@link RuntimeHostDeps.whichBuild}, or `null`: a read that fails costs the line. */
+  private readonly launchInstructionFacts = new LaunchInstructionFacts(() => this.deps, {
+    nameByItsWork: (conversation) => this.nameByItsWork(conversation),
+    profilePeers: (profile, id) => this.profilePeers(profile, id),
+    theServiceAgent: (profile) => this.theServiceAgent(profile),
+    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+  })
+
   private theBuildRunning(): TheBuildRunning | null {
-    try {
-      return this.deps.whichBuild?.() ?? null
-    } catch (error) {
-      console.warn(`runtime host could not read which build is running: ${errorMessage(error)}`)
-      return null
-    }
+    return this.launchInstructionFacts.theBuildRunning()
   }
 
-  /**
-   * 🔴 **Everything the dynamic instruction layer is rendered from, read once per launch** (377).
-   *
-   * ⛔ **One builder for both paths, and that is the whole reason it is a method.** `370` measured
-   * that fresh start and cold resume *"call the same reader seam"* — so two constructions of this
-   * object would be two answers to *what is this conversation*, and the one a person would never see
-   * is the resume. ⚑ `373` made the parent relationship survive a restart; this is what makes the
-   * SENTENCE about it survive one.
-   *
-   * ⚠️ **An absence is a real value.** An adopted session with no profile at all renders as *nobody
-   * has said* rather than as a default.
-   */
   private instructionContext(
     profileId: string | null,
     cwd: string,
@@ -13870,103 +13852,26 @@ export class RuntimeHost implements LiveHost {
      */
     conversation: string | null,
   ): InstructionContext {
-    // ⚠️ **Folded, because the identity's own name is folded** (238). `profileId` keeps the exact
-    // directory spelling a launch used, and telling an agent it is `Developer` while every surface
-    // that grants it anything says `developer` is two names for one thing.
-    const profileSlug = profileId === null ? null : foldProfileName(profileId)
-    const notes = profileSlug === null ? null : this.deps.store.currentOwnNotesOf(profileSlug)
-    const rules = profileSlug === null ? null : this.currentRulesOf(profileSlug)
-    const methodsFolder =
-      profileSlug === null ? undefined : this.deps.savedMethodsFolderFor?.(profileSlug)
-    const peers = profileSlug === null ? null : this.profilePeers(profileSlug, conversation)
-    return {
-      // ⛔ **`null` is passed on rather than folded to the default**, found reviewing this diff.
-      // `reopenSession` DOES fold it that way one line up — for the DIRECTORY, because an adopted
-      // conversation has to be reopened in some home — but the slot keeps the null, so every rail
-      // treats such a session as an identity it cannot name. ⚠️ Telling it *"you are running as
-      // <the default slug>"* would hand it BroBot's name while the gates give it nobody's grants.
-      // ⛔ **620 · that slug was spelled `default` here and `592` renamed it**, which made the
-      // sentence false in the one direction that matters: `default` is nobody's name now.
-      profileSlug,
-      displayName:
-        profileSlug === null
-          ? null
-          : (this.deps.store.agentIdentities().find((one) => one.slug === profileSlug)
-              ?.displayName ?? null),
+    return this.launchInstructionFacts.instructionContext(
+      profileId,
       cwd,
-      savedMethodsHelp: methodsFolder === undefined ? undefined : savedMethodsHelp(methodsFolder),
-      sharedSkillsDirectory: this.deps.readPromptSkills?.()?.root,
-      peerRoster: peers === null ? undefined : peerActivityText(peers, false),
-      peerRevision: peers?.shown.length ? peers.revision : undefined,
-      startedBy: this.promptStarter(parentSessionId),
-      // 🔴 **D-016 · its own root, when a person started it** (plan §3.10) — the label, or
-      // `'not-yet-numbered'` on a first launch: the root is written with the conversation's row, by
-      // `store.create`, which runs after this read. ⚠️ `null` for a conversation another one started:
-      // it owns no root.
-      root:
-        parentSessionId !== null
-          ? null
-          : conversation === null
-            ? 'not-yet-numbered'
-            : (this.deps.store.rootOf(conversation)?.label ?? 'not-yet-numbered'),
-      ...(profileSlug !== null && this.theServiceAgent(profileSlug).is === 'service'
-        ? { isAService: true as const }
-        : {}),
-      /**
-       * 🔴 **582 · the `configured` layer, FED — `HO-063` gap 4, and the seam `377` left open.**
-       *
-       * ⛔ **This is the whole of *every launch renders it*.** `composeProfileBundle` has rendered
-       * `## Your own instructions` since `377` and no production call site has ever supplied the
-       * field; the store's `configuredLayerFor` is now the one that does, on both the create path
-       * and the resume path, because both compose through this method.
-       *
-       * ⚑ **`null` when this app cannot name the identity**, for {@link InstructionContext.profileSlug}'s
-       * reason two fields up: an adopted conversation carries no profile, so there is nobody whose
-       * rules these would be.
-       *
-       * ⛔ **No fallback here.** A person's rules cannot exist before the row
-       * does — writing one is refused for a slug with no row (`SessionStore.writeOwnInstructions`) —
-       * so *no row* and *no rules* are the same answer.
-       */
-      configured:
-        rules === undefined && profileSlug !== null
-          ? this.deps.store.configuredLayerFor(profileSlug)
-          : rules?.text.trim() || null,
-      ...(rules === undefined ? {} : { rulesVersion: rules?.version ?? 0 }),
-      ownNotes:
-        profileSlug === null
-          ? null
-          : { version: notes?.current?.version ?? 0, text: notes?.current?.text ?? '' },
-      plugins: readPluginInstructions(this.deps.plugins),
-      // ⚑ **F006 — which build is running**, as the window's title bar says it.
-      build: this.theBuildRunning(),
-    }
+      parentSessionId,
+      conversation,
+    )
   }
 
-  private currentRulesOf(profile: string) {
-    return this.deps.store.currentOwnInstructionsOf?.(profile)
+  private currentRulesOf(
+    profile: string,
+  ): ReturnType<NonNullable<RuntimeHostDeps['store']['currentOwnInstructionsOf']>> | undefined {
+    return this.launchInstructionFacts.currentRulesOf(profile)
   }
 
   private promptStarter(parent: string | null): string | null {
-    return parent === null
-      ? null
-      : `${this.whatToCallTheConversation(parent)}, ${this.nameByItsWork(parent)}`
+    return this.launchInstructionFacts.promptStarter(parent)
   }
 
   private promptUpdateBaseline(context: InstructionContext): PromptUpdateBaseline {
-    return {
-      notes: String(context.ownNotes?.version ?? 0),
-      rules: String(context.rulesVersion ?? 0),
-      plugins: sha256Hex(Buffer.from(pluginInstructionSection(context.plugins ?? null) ?? '')),
-      starter: context.startedBy ?? '',
-      ...(context.peerRevision === undefined ? {} : { peers: context.peerRevision }),
-      ...Object.fromEntries(
-        (this.deps.readPromptSkills?.()?.entries ?? []).map(({ id, revision }) => [
-          `skill:${id}`,
-          revision,
-        ]),
-      ),
-    }
+    return this.launchInstructionFacts.promptUpdateBaseline(context)
   }
 
   private readLaunchInstructions(
