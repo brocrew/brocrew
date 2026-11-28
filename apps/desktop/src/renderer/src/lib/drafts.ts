@@ -1,5 +1,9 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import { isNewAgentDraftSlot, type SavedDraft } from '../../../shared/saved-drafts'
+import {
+  conversationOfSlot,
+  isNewAgentDraftSlot,
+  type SavedDraft,
+} from '../../../shared/saved-drafts'
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
 import {
   MAX_HANDED_PATHS,
@@ -507,19 +511,22 @@ export function sweepDrafts(
   // ⚑ Conversations whose reopen was refused after the close — held until they are open again.
   const untilOpen = reactive(new Set<string>())
   // ⚑ **A conversation the list stops naming is archived or deleted, and nothing here knows which
-  // yet**: its words wait, as an archive's do, and a delete drops them when it is known.
+  // yet**: the words it holds wait, as an archive's do, and a delete drops them when it is known.
   let wasListed = new Set(listed())
   const stop = watch(
     [open, onScreen, () => [...held.keys()], () => [...untilOpen], listed],
     ([live, shown, holding, waiting, inTheList]) => {
       if (closing()) return
+      const listedNow = new Set(inTheList)
+      const liveIds = new Set(live.map((each) => each.sessionId))
+      const wordsFor = new Set([...drafts.keys(), ...drafts.paths.keys()].map(conversationOfSlot))
       for (const sessionId of wasListed) {
-        if (!inTheList.includes(sessionId) && !live.some((each) => each.sessionId === sessionId)) {
+        if (!listedNow.has(sessionId) && !liveIds.has(sessionId) && wordsFor.has(sessionId)) {
           untilOpen.add(sessionId)
           waiting = [...waiting, sessionId]
         }
       }
-      wasListed = new Set(inTheList)
+      wasListed = listedNow
       for (const sessionId of waiting) {
         if (live.some((each) => each.sessionId === sessionId)) untilOpen.delete(sessionId)
       }
