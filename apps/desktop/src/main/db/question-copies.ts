@@ -1,5 +1,4 @@
 import type { AppDatabase } from './connection'
-import { FOLD_TERM } from './fold-index'
 
 /** The copy's key in a row: `passedUpFrom` where the payload is valid JSON, and NULL otherwise. */
 const key = (row: string): string =>
@@ -179,10 +178,10 @@ export function fillQuestionCopies(
   if (progress === undefined || progress.done === 1)
     return { state: 'done', visited: 0, matched: 0 }
   const walk = db.prepare(
-    `SELECT id, type, session_id AS session, generation, ordinal,
+    `SELECT id, session_id AS session, generation, ordinal,
             length(CAST(payload AS BLOB)) AS bytes
-       FROM events INDEXED BY events_fold_idx
-      WHERE ${FOLD_TERM} AND (session_id, generation, ordinal) > (?, ?, ?)
+       FROM events
+      WHERE type = 'question_asked' AND (session_id, generation, ordinal) > (?, ?, ?)
       ORDER BY session_id, generation, ordinal
       LIMIT ?`,
   )
@@ -199,7 +198,6 @@ export function fillQuestionCopies(
   const slice = db.transaction((): QuestionCopySlice => {
     const visited: {
       id: string
-      type: string
       session: string
       generation: number
       ordinal: number
@@ -212,7 +210,6 @@ export function fillQuestionCopies(
       limit,
     ) as Iterable<{
       id: string
-      type: string
       session: string
       generation: number
       ordinal: number
@@ -228,7 +225,6 @@ export function fillQuestionCopies(
     }
     let matched = 0
     for (const one of visited) {
-      if (one.type !== 'question_asked') continue
       forget.run(one.id)
       matched += copy.run(one.id).changes > 0 ? 1 : 0
     }

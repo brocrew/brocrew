@@ -154,6 +154,34 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(store.conversationsHoldingACopyOf('other')).toEqual([])
   })
 
+  it('resumes from an older cursor after questions were updated and deleted', () => {
+    const updated = question('alpha', 'before')
+    const erased = question('alpha', 'erased')
+    const afterStatus = ordinal
+    row('alpha', '{"type":"status","state":"idle"}', 'status')
+    const remaining = question('beta', 'remaining')
+    db.exec('DELETE FROM question_copy')
+    expect(store.fillQuestionCopies(2, 256 * 1024)).toMatchObject({ state: 'filled', matched: 2 })
+    // Older builds could last have visited a non-question.
+    db.prepare('UPDATE question_copy_progress SET after_ordinal = ? WHERE id = 1').run(afterStatus)
+    db.prepare(
+      "UPDATE events SET payload = json_set(payload, '$.passedUpFrom', 'after') WHERE id = ?",
+    ).run(updated)
+    db.prepare('DELETE FROM events WHERE id = ?').run(erased)
+    reopen()
+
+    expect(fillToTheEnd().state).toBe('done')
+    expect(
+      db.prepare('SELECT event_id, passed_up_from FROM question_copy ORDER BY event_id').all(),
+    ).toEqual([
+      { event_id: updated, passed_up_from: 'after' },
+      { event_id: remaining, passed_up_from: 'remaining' },
+    ])
+    expect(store.conversationsHoldingACopyOf('before')).toEqual([])
+    expect(store.conversationsHoldingACopyOf('after')).toEqual(['alpha'])
+    expect(store.conversationsHoldingACopyOf('remaining')).toEqual(['beta'])
+  })
+
   it('a copy left stale while a trigger was missing is repaired at the next open', () => {
     const moved = question('alpha', 'A')
     fillToTheEnd()
@@ -203,11 +231,25 @@ describe('question copies are kept by triggers and filled in slices', () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('question_copy_key_idx'))
   })
 
-  it('a slice visits no more rows than its bound, however few of them are questions', () => {
+  it('a slice visits only question rows and stops at the question row bound', () => {
     for (let i = 0; i < 300; i++) row('alpha', '{"type":"status","state":"idle"}', 'status')
     question('alpha', 'first')
-    const slice = store.fillQuestionCopies(50, 256 * 1024)
-    expect(slice).toMatchObject({ state: 'filled', visited: 50, matched: 0 })
+    question('alpha', 'second')
+    expect(store.fillQuestionCopies(1, 256 * 1024)).toEqual({
+      state: 'filled',
+      visited: 1,
+      matched: 1,
+    })
+    expect(store.fillQuestionCopies(50, 256 * 1024)).toEqual({
+      state: 'filled',
+      visited: 1,
+      matched: 1,
+    })
+    expect(store.fillQuestionCopies(50, 256 * 1024)).toEqual({
+      state: 'done',
+      visited: 0,
+      matched: 0,
+    })
   })
 
   it('a slice stops at its byte bound, counted in bytes, and reads no ledger row past it', () => {
@@ -227,7 +269,7 @@ describe('question copies are kept by triggers and filled in slices', () => {
     const prepare = db.prepare.bind(db)
     vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
       const statement = prepare(sql)
-      if (!sql.includes('INDEXED BY events_fold_idx')) return statement
+      if (!sql.includes('length(CAST(payload AS BLOB))')) return statement
       return new Proxy(statement, {
         get(native, name) {
           if (name === 'all')
