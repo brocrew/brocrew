@@ -668,13 +668,13 @@ function providerConditionSays(
  * screen they read as one condition contradicting itself.** 🔴 The band even gave both rows the
  * same `data-cy`, because it was already written as though a provider had at most one.
  *
- * ## ⚑ The standing is the provider's, and the fold has already guaranteed it
+ * ## ⚑ The standing is the provider's strongest, and only its records speak
  *
- * ⛔ **Every surviving row of one provider shares a standing.** {@link foldProviderLimits}' second
- * rule drops `about-to-stop` for a provider that has any `stopped`, so a group is all-stopped or
- * all-approaching and this reads the first. ⚠️ **It is an invariant of the input rather than a
- * choice made here**, which is why it is asserted in `a-success-retracts-a-wall.test.ts` rather
- * than defended with a rank comparison that could never fire.
+ * ⛔ **The fold keeps each sign-in apart**: it drops `about-to-stop` only beside a `stopped` of the
+ * same provider AND sign-in, so with two sign-ins one group can hold both standings. ⚠️ The
+ * condition takes the strongest standing and is built from the records at that standing alone —
+ * its sentence, reset, meaning and lines — so one sign-in's wall is never told with another
+ * sign-in's reset. With one sign-in every record already shares the standing.
  *
  * ⚑ **Order is the fold's order**, which is strongest first and then soonest return — a provider's
  * first row decides where its condition sits, so the list a person reads is ordered by the thing
@@ -687,7 +687,7 @@ export interface ProviderCondition {
   readonly key: string
   /** Which provider, so a surface can mark the row without parsing the sentence. */
   readonly provider: Provider
-  /** See {@link LimitStanding} — shared by every record in this group; see the note above. */
+  /** See {@link LimitStanding} — the strongest in this group; see the note above. */
   readonly standing: LimitStanding
   /** 🔴 **The sentence** — {@link providerConditionSays}, at the weakest record's confidence. */
   readonly says: string
@@ -718,7 +718,12 @@ export function providerConditions(
     if (held === undefined) byProvider.set(wall.provider, [wall])
     else held.push(wall)
   }
-  return [...byProvider.entries()].map(([provider, group]) => {
+  return [...byProvider.entries()].map(([provider, all]) => {
+    const standing = all.reduce<LimitStanding>(
+      (held, one) => (STANDING_RANK[one.standing] < STANDING_RANK[held] ? one.standing : held),
+      all[0]!.standing,
+    )
+    const group = all.filter((one) => one.standing === standing)
     const resets = group.map((one) => one.resetsAt)
     const known = resets.filter((one): one is number => one !== null)
     const meaning = group.flatMap((one) => (one.meaning === undefined ? [] : [one.meaning]))
@@ -726,9 +731,8 @@ export function providerConditions(
       ...(meaning.length === group.length ? { meaning } : {}),
       key: provider,
       provider,
-      // ⛔ **The first row's**, and the group shares it — see this type's docblock.
-      standing: group[0]!.standing,
-      says: providerConditionSays(provider, group[0]!.standing, resets, now),
+      standing,
+      says: providerConditionSays(provider, standing, resets, now),
       said: group.map((one) => one.said),
       resetsAt: known.length === 0 ? null : Math.max(...known),
     }
