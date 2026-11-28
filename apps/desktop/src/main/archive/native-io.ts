@@ -1,5 +1,4 @@
 import { closeSync, openSync, readSync, statfsSync } from 'node:fs'
-import { StringDecoder } from 'node:string_decoder'
 
 /** A pull of lines from a file, and where to carry on from. */
 export interface LineChunk {
@@ -30,8 +29,8 @@ export interface LineChunk {
  * EVERY line is emitted, blank ones included, minus the empty piece a trailing newline leaves
  * behind: `"a\nb\n"` and `"a\nb"` both give `["a", "b"]`, and `"a\n\nb\n"` gives `["a", "", "b"]`.
  * That rule is what makes `frames.join('\n') + '\n'` give the file back byte for byte. The offset is
- * counted in BYTES consumed by the lines actually returned, so it is exact regardless of how the
- * decoder split its chunks, and a partial multi-byte character is never handed back as nonsense.
+ * counted in BYTES of the file, never of the decoded text, so it is exact whatever the bytes are, and
+ * a multi-byte character is only ever decoded whole, inside its own line.
  */
 export function readLines(path: string, from: number, maxLines: number): LineChunk {
   // A pull of nothing would return `{lines: [], done: false}` forever, and every caller here loops
@@ -41,15 +40,9 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
   try {
     const lines: string[] = []
     const chunk = Buffer.alloc(64 * 1024)
-    const decoder = new StringDecoder('utf8')
-    let pending = ''
+    let pending = Buffer.alloc(0)
     let position = from
     let consumed = 0
-
-    const take = (line: string): void => {
-      lines.push(line)
-      consumed += Buffer.byteLength(line, 'utf8') + 1 // the '\n' that ended it
-    }
 
     for (;;) {
       if (lines.length >= maxLines)
@@ -57,27 +50,32 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
       const read = readSync(fd, chunk, 0, chunk.length, position)
       position += read
       const end = read === 0
-      pending += end ? decoder.end() : decoder.write(chunk.subarray(0, read))
+      // A copy, because `chunk` is reused by the next read.
+      if (!end) pending = Buffer.concat([pending, chunk.subarray(0, read)])
 
-      const split = pending.split('\n')
-      // The last piece is only a whole line once the file has ended.
-      pending = split.pop() ?? ''
-      for (const line of split) {
-        take(line)
+      // The bytes are split and counted as bytes, and only each finished line is decoded, so the
+      // offset is where the next line starts in the file whatever the bytes are: a damaged byte
+      // decodes to a three-byte replacement character, and its length is never the file's.
+      let start = 0
+      for (let at = pending.indexOf(0x0a, start); at !== -1; at = pending.indexOf(0x0a, start)) {
+        lines.push(pending.toString('utf8', start, at))
+        consumed += at - start + 1 // the '\n' that ended it
+        start = at + 1
         if (lines.length >= maxLines) {
           // Everything after the cut is re-read on the next pull; the offset says exactly where.
           return { lines, offset: from + consumed, done: false, partial: false }
         }
       }
+      pending = pending.subarray(start)
 
       if (end) {
         // A final line with no newline after it is still a line — and consumed one byte less. It is
         // also the only line this function cannot vouch for, which is what `partial` says (070).
-        if (pending !== '') {
-          lines.push(pending)
-          consumed += Buffer.byteLength(pending, 'utf8')
+        if (pending.length > 0) {
+          lines.push(pending.toString('utf8'))
+          consumed += pending.length
         }
-        return { lines, offset: from + consumed, done: true, partial: pending !== '' }
+        return { lines, offset: from + consumed, done: true, partial: pending.length > 0 }
       }
     }
   } finally {
