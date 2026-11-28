@@ -893,12 +893,12 @@ const api = Object.freeze({
   saveDrafts: (saved: SavedDrafts): Promise<void> =>
     ipcRenderer.invoke('app:save-drafts', saved) as Promise<void>,
   /**
-   * 🔴 **744 · the quit has closed the conversations and asks for the book once more** — see
-   * {@link LAST_DRAFT_SAVE_CHANNEL}. ⚠️ No payload reaches the listener, like `onClosing`.
+   * The quit's last ask for the book; main is told once this listens, since an earlier ask is lost.
    */
   onLastDraftSave: (listener: () => void): (() => void) => {
     const forward = (): void => listener()
     ipcRenderer.on(LAST_DRAFT_SAVE_CHANNEL, forward)
+    ipcRenderer.send('app:answers-last-draft-save')
     return () => {
       ipcRenderer.off(LAST_DRAFT_SAVE_CHANNEL, forward)
     }

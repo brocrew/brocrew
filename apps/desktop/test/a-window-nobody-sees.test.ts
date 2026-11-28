@@ -1,17 +1,10 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { transformWithEsbuild } from 'vite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { INDEX, bodyAfter } from './lib/main-index-source'
 import * as launchModule from '../src/main/launch-presentation'
 import {
   HIDDEN_LAUNCH_SWITCH,
@@ -25,23 +18,6 @@ import {
   HIDDEN_LAUNCH_ARG,
   HIDDEN_TITLE as SCRIPTS_HIDDEN_TITLE,
 } from '../../../scripts/lib/hidden-launch.mjs'
-
-const INDEX = readFileSync(join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8')
-
-function bodyAfter(anchor: string): string {
-  const at = INDEX.indexOf(anchor)
-  if (at < 0) throw new Error(`index.ts no longer says ${anchor}`)
-  const open = INDEX.indexOf('{', at + anchor.length - 1)
-  let depth = 0
-  for (let index = open; index < INDEX.length; index += 1) {
-    if (INDEX[index] === '{') depth += 1
-    else if (INDEX[index] === '}') {
-      depth -= 1
-      if (depth === 0) return INDEX.slice(open + 1, index)
-    }
-  }
-  throw new Error(`the body after ${anchor} never closes`)
-}
 
 class FakeWindow implements HideableWindow {
   title = 'unset'

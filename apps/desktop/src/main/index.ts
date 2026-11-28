@@ -699,7 +699,8 @@ function registerIpc(
   if (db === null) throw new Error('Database not initialised')
   const writer = createDraftWriter(drafts)
   draftWriter = writer
-  ipcMain.handle('app:saved-drafts', (event) => {
+  // The quit asks a window for its last book only once it listens; it waits for every one it asked.
+  ipcMain.on('app:answers-last-draft-save', (event) => {
     const reader = event.sender
     const frame = event.senderFrame
     if (frame && !frame.isDestroyed() && !frame.detached && frame === reader.mainFrame) {
@@ -716,6 +717,8 @@ function registerIpc(
       }
       draftReaders.set(reader.id, frame.frameToken)
     }
+  })
+  ipcMain.handle('app:saved-drafts', () => {
     return restoreSavedDrafts(drafts.read(), {
       exists: (sessionId) => recordedConversation?.(sessionId) ?? true,
     })
