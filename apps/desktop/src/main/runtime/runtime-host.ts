@@ -6816,9 +6816,6 @@ export class RuntimeHost implements LiveHost {
     if (!copies.ok)
       return { ok: false, refused: { rail: copies.because, label: piece.label, ...copies.detail } }
     const briefNeverDelivered = queued || piece.briefHandedOver !== true
-    // ⚑ **The held messages go first, because they are the half that could still refuse** — the
-    // brief, and any new brief: every message still waiting that carries the piece.
-    const tookBackTheMessage = this.takeBackTheHeldMessages(piece, stands.held)
     // 🔴 **591 · the owner's questions about this piece end with it** — counted from the one
     // derivation that also decides the waits ({@link openQuestionsByWork}), before the row that
     // ends them is written; the questions fold ends them on that row.
@@ -6834,6 +6831,11 @@ export class RuntimeHost implements LiveHost {
       ...(asAgent === null && !aPersonTypedIt(by) ? { actor: whoDidIt(by) } : {}),
     }
     this.endThePiece(piece.owner, takenBack, 'work-withdrawn', copies.copies)
+    // ⛔ **After `work_taken_back`, never before**, as a close does it: a held brief's `cancelled`
+    // ending settles the piece as withdrawn by nobody, and the row written after it is skipped on a
+    // piece no longer open. ⚑ Every message still waiting that carries the piece: the brief, and any
+    // new brief.
+    const tookBackTheMessage = this.takeBackTheHeldMessages(piece, stands.held)
     // Retract the original giver's stale notices only for work a conversation gave.
     if (givenByAConversation(piece)) this.takeBackWhatALaterFactMadeFalse(piece, 'withdrawn')
     // 🔴 **638 · work was TAKEN BACK** — a closing transition.
