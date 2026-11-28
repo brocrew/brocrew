@@ -762,3 +762,25 @@ it('an unscoped or missing Codex status row cannot authorize a recovery', async 
   expect(typeof health).toBe('function')
   expect(await health.call(handle, [route])).toBeUndefined()
 })
+
+it('keeps a new Codex model pending when Stop cancels the turn before dispatch', async () => {
+  const { wire, handle } = await start()
+  const previousModel = handle.settings.model.effective
+  const discovery = deferred<unknown>()
+  wire.discovery = () => discovery.promise
+  await handle.setModel('fictional-next-model')
+  await handle.send('Fictional first turn')
+  await tick()
+  expect(wire.requests.some((request) => request.method === 'mcpServerStatus/list')).toBe(true)
+
+  await handle.interrupt()
+  discovery.resolve(ready())
+  await tick()
+
+  expect(wire.catalogsAtTurns).toEqual([])
+  expect(handle.status()).toBe('idle')
+  expect(handle.settings.model).toEqual({
+    effective: previousModel,
+    requested: 'fictional-next-model',
+  })
+})
