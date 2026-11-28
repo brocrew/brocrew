@@ -17267,7 +17267,21 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
     announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
     stopTheTree: (tree) => this.stopTheTree(tree),
+    aLaunchThatWroteNothing: (session, ending) => this.aLaunchThatWroteNothing(session, ending),
   })
+
+  /**
+   * The id a launch asked for, when nothing can have been written under it: its provider never
+   * named the conversation and no turn of this life went in, and the CLI writes nothing before a
+   * message reaches it. `null` after a close that timed out or a stream that failed, which keep the
+   * id, as a launch the app was killed under does: no finalize runs for it.
+   */
+  private aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null {
+    if (ending === 'close-timeout' || ending === 'stream-failed') return null
+    const asked = session.handle.launchedAs ?? null
+    if (asked === null || session.handle.ref !== null || this.aTurnWentIn.has(session)) return null
+    return asked
+  }
 
   private runFinalize(session: HostedSession, ending: SessionEnding): Promise<void> {
     return this.finalizeAndArchive.runFinalize(session, ending)

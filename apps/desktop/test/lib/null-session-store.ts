@@ -27,6 +27,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   connectionOf: () => null,
   firstLaunchOf: () => false,
   aLaunchWentUnnamed: () => false,
+  forgetALaunchThatWroteNothing: () => {},
   adopt: () => {},
   identityOf: () => null,
   createAgentIdentity: () => null,

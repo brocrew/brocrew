@@ -168,6 +168,11 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     >,
   ): boolean
   aLaunchWentUnnamed(sessionId: string): boolean
+  /**
+   * Clears the id a launch asked for, while its provider has named nothing and no turn went in, so
+   * the conversation's next start is a first start.
+   */
+  forgetALaunchThatWroteNothing(sessionId: string, launchedAs: string): void
   adopt(record: AdoptedSessionRecord): void
   identityOf(sessionId: string): {
     profileSlug: string

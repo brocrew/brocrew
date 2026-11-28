@@ -64,10 +64,14 @@ interface FinalizeAndArchiveHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
+  aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
 }
 
 type FinalizeAndArchiveDeps = {
-  readonly store: Pick<SessionStore, 'conversationTree' | 'parentOf' | 'recordedOne' | 'terminate'>
+  readonly store: Pick<
+    SessionStore,
+    'conversationTree' | 'forgetALaunchThatWroteNothing' | 'parentOf' | 'recordedOne' | 'terminate'
+  >
 } & Pick<RuntimeHostDeps, 'stopWorkerCommands'>
 
 /** A conversation's finalizer, the starts that carry on what a stop held, and archiving, restoring and deleting its tree. */
@@ -152,6 +156,10 @@ export class FinalizeAndArchive {
           if (abandoned) {
             console.warn(`runtime session ${session.id}: a turn was still open (${ending})`)
           }
+          // A launch its provider never named and no turn went into: its next start is a first
+          // start, as a first message's is.
+          const asked = this.host.aLaunchThatWroteNothing(session, ending)
+          if (asked !== null) this.deps.store.forgetALaunchThatWroteNothing(session.id, asked)
         },
         'provider_session,turn,events',
       )

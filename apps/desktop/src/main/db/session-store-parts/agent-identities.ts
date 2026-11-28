@@ -88,6 +88,7 @@ type AgentIdentitiesMethods = Pick<
   | 'connectionOf'
   | 'firstLaunchOf'
   | 'aLaunchWentUnnamed'
+  | 'forgetALaunchThatWroteNothing'
   | 'identityOf'
   | 'agentIdentityOf'
   | 'ownInstructionsOf'
@@ -515,6 +516,11 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     `SELECT 1 FROM provider_session
       WHERE id = ? AND external_ref IS NULL AND launched_as IS NOT NULL`,
   )
+  const clearALaunchThatWroteNothing = db.prepare(
+    `UPDATE provider_session SET launched_as = NULL
+      WHERE id = ? AND launched_as = ? AND external_ref IS NULL
+        AND NOT EXISTS (SELECT 1 FROM events WHERE session_id = ? AND type = 'user_turn')`,
+  )
   const connectionBelongsToProvider = db.prepare(
     'SELECT 1 FROM provider_connection WHERE id = ? AND provider = ?',
   )
@@ -653,6 +659,9 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
     aLaunchWentUnnamed(sessionId) {
       return selectALaunchUnnamed.get(sessionId) !== undefined
+    },
+    forgetALaunchThatWroteNothing(sessionId, launchedAs) {
+      clearALaunchThatWroteNothing.run(sessionId, launchedAs, sessionId)
     },
 
     identityOf(sessionId) {
