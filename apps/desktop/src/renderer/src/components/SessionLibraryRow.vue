@@ -110,9 +110,12 @@ function behind(entry: LibraryEntry): string | null {
 /**
  * Whether a rebuild would do anything. `rebuilding` is the answer already happening (104). An
  * imported conversation whose file is still in its provider's folder may have grown since it was
- * read, so it is offered too.
+ * read, so it is offered too. A home import whose home no longer lists its file has nothing to
+ * rebuild from; a conversation this app recorded is read from its own folders, so `onDisk`, which
+ * only says what a home lists, does not rule it out.
  */
 function canRebuild(entry: LibraryEntry): boolean {
+  if (entry.origin === 'user-home' && !entry.onDisk) return false
   if (entry.derived === 'stale' || entry.derived === 'failed') return true
   return entry.derived === 'current' && entry.onDisk
 }
