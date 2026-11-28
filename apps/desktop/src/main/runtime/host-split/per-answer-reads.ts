@@ -168,10 +168,7 @@ export class PerAnswerReads {
    * ⚑ Oldest first, memoised across ONE answer, on {@link oneWorkOutReadPerAnswer}'s rule.
    */
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy {
-    const held = new Map<string, readonly OwedQuestion[]>()
-    return (id) => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
+    return oncePerAnswer((id) => {
       const ids = this.host.theIdsItStandsFor(id)
       const askers = new Set(ids.flatMap((one) => [...this.host.askersWhoRoutedTo(one)]))
       const latest = new Map<string, OwedQuestion>()
@@ -185,7 +182,7 @@ export class PerAnswerReads {
           latest.set(asked, { ...one, piece: raised.get(one.requestId)?.piece ?? null })
         }
       }
-      const read = [...latest.values()]
+      return [...latest.values()]
         .filter(
           (one) =>
             REQUEST_IS_OPEN[one.state] &&
@@ -193,9 +190,7 @@ export class PerAnswerReads {
             (one.went.is === 'the-parent' || one.went.is === 'the-agent-the-asker-named'),
         )
         .sort((left, right) => left.at - right.at)
-      held.set(id, read)
-      return read
-    }
+    })
   }
 
   /**
@@ -250,26 +245,15 @@ export class PerAnswerReads {
     // rows a second question, and the two other callers take the default.
     pieces?: (id: string) => readonly PieceRow[],
   ): (id: string) => readonly WorkInHand[] {
-    const held = new Map<string, readonly WorkInHand[]>()
     const readPieces = pieces ?? this.onePieceReadPerAnswer()
-    return (id: string): readonly WorkInHand[] => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
+    return oncePerAnswer((id) => {
       const projected = pieces === undefined ? this.windowRoutingReads.openWork(id) : undefined
-      if (projected !== undefined) {
-        held.set(id, projected)
-        return projected
-      }
+      if (projected !== undefined) return projected
       const root = this.deps.store.rootOf(id)
       // 🔴 **467 · {@link openWorkOf}**, which the store asks too, so the predicate is spelled once
       // for both.
-      const open = [
-        ...(root === null ? [] : [{ label: root.label }]),
-        ...openWorkOf(readPieces(id)),
-      ]
-      held.set(id, open)
-      return open
-    }
+      return [...(root === null ? [] : [{ label: root.label }]), ...openWorkOf(readPieces(id))]
+    })
   }
 
   /**
@@ -297,14 +281,7 @@ export class PerAnswerReads {
     // proposer with it too — and built here, lazily, when it has not.
     identities: () => readonly AgentIdentity[] = this.oneRosterPerAnswer(),
   ): (id: string) => string {
-    const named = new Map<string, string>()
-    return (id: string): string => {
-      const held = named.get(id)
-      if (held !== undefined) return held
-      const word = this.nameForAPerson(id, identities)
-      named.set(id, word)
-      return word
-    }
+    return oncePerAnswer((id) => this.nameForAPerson(id, identities))
   }
 
   /**
@@ -313,14 +290,7 @@ export class PerAnswerReads {
    * moves a name.
    */
   oneCallingPerAnswer(): (conversation: string) => string {
-    const called = new Map<string, string>()
-    return (conversation: string): string => {
-      const held = called.get(conversation)
-      if (held !== undefined) return held
-      const word = this.host.whatToCallTheConversation(conversation)
-      called.set(conversation, word)
-      return word
-    }
+    return oncePerAnswer((conversation) => this.host.whatToCallTheConversation(conversation))
   }
 
   /**

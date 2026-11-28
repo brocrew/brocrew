@@ -9,6 +9,8 @@ describe('a per-answer read is held for that answer only', () => {
     return value
   }
   const store = {
+    rootOf: (id: string) => noted(`root ${id}`, null),
+    recordedOne: (id: string) => noted(`folder ${id}`, { cwd: `/work/${id}` }),
     piecesOwnedBy: (id: string) => noted(`pieces ${id}`, []),
     questionsRaisedIn: (id: string) => noted(`questions ${id}`, new Map()),
     routedRequestsOf: (id: string) => noted(`routings ${id}`, []),
@@ -17,14 +19,27 @@ describe('a per-answer read is held for that answer only', () => {
     active: true,
     raised: (id: string) => noted(`raised ${id}`, new Map()),
     given: (id: string) => noted(`given ${id}`, []),
+    openWork: (id: string) => noted(`projected work ${id}`, id === 'a' ? [] : undefined),
   }
-  const host = { windowRoutingReads: () => routing, theIdsItStandsFor: (id: string) => [id] }
+  const host = {
+    windowRoutingReads: () => routing,
+    theIdsItStandsFor: (id: string) => [id],
+    askersWhoRoutedTo: (id: string) => noted(`askers ${id}`, [id]),
+    profileOf: () => () => null,
+    whatToCallTheConversation: (id: string) => noted(`calling ${id}`, `Called ${id}`),
+  }
   const reads = new PerAnswerReads(() => ({ store }) as never, host as never)
   const anAnswer = () => [
     reads.onePieceReadPerAnswer(),
     reads.oneQuestionReadPerAnswer(),
     reads.oneStateLedgerReadPerAnswer(),
     reads.oneStateWorkOutReadPerAnswer(),
+    reads.oneOwedReadPerAnswer((id) =>
+      noted(`owed ledger ${id}`, { routings: [], raised: new Map() }),
+    ),
+    reads.oneWorkReadPerAnswer(),
+    reads.oneNamingPerAnswer(),
+    reads.oneCallingPerAnswer(),
   ]
   const eachRead = (id: string) => [
     `pieces ${id}`,
@@ -32,6 +47,12 @@ describe('a per-answer read is held for that answer only', () => {
     `routings ${id}`,
     `raised ${id}`,
     `given ${id}`,
+    `askers ${id}`,
+    `owed ledger ${id}`,
+    `projected work ${id}`,
+    ...(id === 'a' ? [] : [`root ${id}`, `pieces ${id}`]),
+    `folder ${id}`,
+    `calling ${id}`,
   ]
 
   it('reads a conversation once in one answer, and again in a new answer', () => {
