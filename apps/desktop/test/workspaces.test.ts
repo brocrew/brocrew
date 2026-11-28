@@ -126,6 +126,19 @@ describe('§1 · the list', () => {
     }
   })
 
+  it('on Windows, a trailing separator or forward slashes ask the same gate as the folder', () => {
+    // Windows reads `C:/Work/` as `C:\Work`, so these are one workspace; the gate a running
+    // workspace answers on must be the one these spellings ask.
+    for (const [one, other] of [
+      ['C:\\Users\\Me\\Research', 'C:\\Users\\Me\\Research\\'],
+      ['C:\\Users\\Me\\Research', 'C:/Users/Me/Research'],
+      ['D:\\Work', 'd:/work/'],
+    ] as const) {
+      expect(hostGatePath(other, 'win32'), other).toBe(hostGatePath(one, 'win32'))
+      expect(samePath(one, other, 'win32'), other).toBe(true)
+    }
+  })
+
   it('⚑ taken off the list, its folder left as it is', () => {
     const root = aFolder()
     const file = join(root, 'workspaces.json')
