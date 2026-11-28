@@ -380,6 +380,23 @@ describe('a conversation is archived from its row', () => {
     expect(visible(m.q('library-archive-th_kept'))).toBe(true)
   })
 
+  it('replaces an archive refusal after the same row is archived in another window', async () => {
+    const archived = entry({ ...KEPT, archivedAt: ARCHIVED_AT })
+    const refusal = 'This conversation is already being archived or deleted.'
+    const { m } = await open([page([KEPT]), page([archived])], { done: false, refusal })
+
+    m.q('library-archive-th_kept').click()
+    await settle()
+    expect(m.q('library-archive-refused-th_kept').textContent?.trim()).toBe(refusal)
+
+    await (m.vm.reread as () => Promise<void>)()
+    await settle()
+
+    expect(m.all('library-archived-th_kept')).toHaveLength(1)
+    expect(m.all('library-restore-th_kept')).toHaveLength(1)
+    expect(m.all('library-archive-refused-th_kept')).toHaveLength(0)
+  })
+
   it('an archived row offers Restore and no Archive; a row this app holds no record of offers neither', async () => {
     const { m } = await open()
     expect(m.all('library-archive-th_away')).toHaveLength(0)

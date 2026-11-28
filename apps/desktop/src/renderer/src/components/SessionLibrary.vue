@@ -124,6 +124,7 @@ const {
   archiveEntry,
   restoreEntry,
   outcomeNote,
+  forgetSettledRefusals,
 } = useLibraryRowActions({
   api: selectedClientApi,
   nameOfProvider,
@@ -182,6 +183,7 @@ async function load(): Promise<void> {
     })
     if (mine !== issued) return
     page.value = result
+    forgetSettledRefusals(result.entries)
     const searchCaller = result.entries.find((entry) => entry.recordId !== null)?.recordId
     if (searchCaller) emit('searchCaller', searchCaller)
     // The two move together, always: `page.matched` is only meaningful beside the filters it was

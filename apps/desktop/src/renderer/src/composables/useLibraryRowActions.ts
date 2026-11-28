@@ -168,6 +168,23 @@ export function useLibraryRowActions({
       : goneNote(nameOfProvider(outcome.goneProvider) ?? 'The provider')
   }
 
+  /**
+   * Rows read again: a refusal of an action the row now shows done, archived elsewhere for an
+   * Archive or back for a Restore, is no longer true of the row, so it goes.
+   */
+  function forgetSettledRefusals(entries: readonly LibraryEntry[]): void {
+    const archivedNow = new Map(entries.map((entry) => [entry.id, entry.archivedAt !== undefined]))
+    const keep = (refused: Record<string, string>, settled: (archived: boolean) => boolean) =>
+      Object.fromEntries(
+        Object.entries(refused).filter(([id]) => {
+          const archived = archivedNow.get(id)
+          return archived === undefined || !settled(archived)
+        }),
+      )
+    archiveRefused.value = keep(archiveRefused.value, (archived) => archived)
+    restoreRefused.value = keep(restoreRefused.value, (archived) => !archived)
+  }
+
   /** One line per ending, and none of them is "error". See {@link RebuiltLedger}. */
   function rebuildNote(result: RebuiltLedger): string {
     switch (result.outcome) {
@@ -275,5 +292,6 @@ export function useLibraryRowActions({
     archiveEntry,
     restoreEntry,
     outcomeNote,
+    forgetSettledRefusals,
   }
 }
