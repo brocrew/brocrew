@@ -7819,7 +7819,7 @@ export class RuntimeHost implements LiveHost {
    *
    * 🔴 **D-022 · R2 — a new brief of the piece still held for this conversation as it answers**: the
    * reply the giver reads says the answer is to the brief before it ({@link replyText}), and the
-   * held new brief ends unsent at the flush ({@link whyItNoLongerGoes}), as before.
+   * held new brief is taken back once the answer is written, as with a close.
    *
    * ⚑ **The caller is told which of the four happened, by name, and where** — see
    * {@link ReplyOutcome}.
@@ -7995,6 +7995,8 @@ export class RuntimeHost implements LiveHost {
       onItsWay?.()
       throw error
     }
+    const held = this.theHeldMessagesCarrying(piece, this.slots.get(speaking))
+    this.takeBackTheHeldMessages(piece, held)
     const replied = entry.event
     const overflowResource = resources[overflowIndex]
     const hasOverflow =

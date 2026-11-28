@@ -243,6 +243,27 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
   // §2 · F086 · a note can name a recorded task
   // ─────────────────────────────────────────────────────────────────────────────────────────────
 
+  it.each(['answered', 'closed'] as const)(
+    'a held new brief stops waiting when its piece is %s',
+    async (ending) => {
+      const made = await aPmAndItsWorker('paint the bench')
+      const brief = 'Use the blue paint instead.'
+      const waiting = () =>
+        world.store
+          .messagesWaitingIn(made.worker)
+          .filter((one) => one.piece === made.piece && one.rebrief)
+      expect(await callOn(made.pmTools, 'update_work', { piece: made.label, brief })).toMatchObject(
+        {
+          outcome: 'ok',
+          delivery: 'held',
+        },
+      )
+      expect(waiting().map((one) => one.text)).toEqual([brief])
+      await endIt(ending, made)
+      expect(waiting()).toEqual([])
+    },
+  )
+
   it('a note can name a task its receiver holds, both open and ended', async () => {
     const { pmTools, workerTools, helper, helperTools, worker, piece, label, other } =
       await aPmAWorkerAndAHelper()
