@@ -24,7 +24,7 @@ const selectedClientApi = useClientApi()
  * window is pasted, not browsed to. `NewConversation`'s cwd control is the same pair for the same
  * reason, and its typed half is the one this app's own smoke can drive.
  */
-const { bundlePath, restoring, restored, restoreBundle } = useBundleImport(
+const { bundlePath, restoring, restored, restoreBundle, clearRestored } = useBundleImport(
   selectedClientApi,
   props.reload,
 )
@@ -36,7 +36,7 @@ async function chooseBundle(): Promise<void> {
   // Null is CANCELLED, which is not a failure and must not clear what was already typed.
   if (picked === null) return
   bundlePath.value = picked
-  restored.value = null
+  clearRestored()
 }
 
 /**

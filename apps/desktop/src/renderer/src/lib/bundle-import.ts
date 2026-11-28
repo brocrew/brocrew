@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import type { ClientApi } from '../../../shared/client-api'
 import type { ImportedBundle } from '../../../shared/runtime-ipc'
 import { readableError } from './session-record'
@@ -6,18 +6,14 @@ import { readableError } from './session-record'
 export function useBundleImport(client: Pick<ClientApi, 'sessions'>, load: () => Promise<void>) {
   const bundlePath = ref('')
   const restoring = ref(false)
-  /** The last attempt's answer, verbatim from the host — never composed here (086). */
-  const restored = ref<ImportedBundle | null>(null)
+  const currentRestore = shallowRef<{ outcome: Ref<ImportedBundle | null> } | null>(null)
+  const restored = computed(() => currentRestore.value?.outcome.value ?? null)
+  function clearRestored(): void {
+    currentRestore.value = null
+  }
 
-  /**
-   * ⛔ **A verdict belongs to the path it was about** (214 §1, review). `restored` outlived the field,
-   * so *"Restored 412 entries"* stayed on screen — as `role=status`, announced — underneath a
-   * different path that had never been restored. The watcher is what ties the sentence to its subject;
-   * clearing it inside the handlers alone could not, because the field changes without one.
-   */
-  watch(bundlePath, () => {
-    restored.value = null
-  })
+  // A path edit detaches the attempt, which can still finish and refresh the Library.
+  watch(bundlePath, clearRestored, { flush: 'sync' })
 
   /**
    * ⛔ **Restore, then RE-READ the list** — for the same reason `checkHomes` does: what landed is the
@@ -28,24 +24,25 @@ export function useBundleImport(client: Pick<ClientApi, 'sessions'>, load: () =>
     const path = bundlePath.value.trim()
     if (path === '' || restoring.value) return
     restoring.value = true
-    restored.value = null
+    const outcome = ref<ImportedBundle | null>(null)
+    currentRestore.value = { outcome }
     try {
       const sessions = client.sessions
       const importBundleFile = sessions?.importBundleFile
       if (!sessions || !importBundleFile) throw new Error('Session library is unavailable')
       const result = await importBundleFile.call(sessions, { path })
-      restored.value = result
+      outcome.value = result
       // Only on success: a refusal changed nothing, and re-reading two thousand rows to prove it
       // would be work with no answer in it.
       if (result.ok) await load()
     } catch (error) {
       // The command itself failed — a store error, not a file the person chose. Said in the same
       // place as every other outcome, so there is no path where the button appears to do nothing.
-      restored.value = { ok: false, reason: readableError(error) }
+      outcome.value = { ok: false, reason: readableError(error) }
     } finally {
       restoring.value = false
     }
   }
 
-  return { bundlePath, restoring, restored, restoreBundle }
+  return { bundlePath, restoring, restored, restoreBundle, clearRestored }
 }

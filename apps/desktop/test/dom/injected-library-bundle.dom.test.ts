@@ -120,6 +120,30 @@ it('uses the injected receiver and keeps one restore busy through its successful
   expect(view.all('library-bundle-result')).toHaveLength(0)
 })
 
+it.each([true, false])(
+  'keeps a pending bundle outcome with the path it was for (ok: %s)',
+  async (ok) => {
+    const { view, sessions, list } = open()
+    await ready()
+    const importing = deferred<ImportedBundle>()
+    sessions.importBundleFile.mockReturnValueOnce(importing.promise)
+    await type(view, '/fictional/bundle.json')
+    enter(view)
+    expect(sessions.importBundleFile).toHaveBeenCalledExactlyOnceWith({
+      path: '/fictional/bundle.json',
+    })
+
+    await type(view, '/fictional/other.json')
+    expect(view.all('library-bundle-result')).toHaveLength(0)
+    importing.resolve(ok ? restored : { ok: false, reason: 'the first bundle could not be read' })
+
+    await expect.poll(() => view.q('library-bundle-restore').hasAttribute('disabled')).toBe(false)
+    expect((view.q('library-bundle-path') as HTMLInputElement).value).toBe('/fictional/other.json')
+    expect(list).toHaveBeenCalledTimes(ok ? 2 : 1)
+    expect(view.all('library-bundle-result')).toHaveLength(0)
+  },
+)
+
 it('shows the supplied refusal without refreshing and retries the current path', async () => {
   const { view, sessions, list, raw } = open()
   await ready()
