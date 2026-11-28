@@ -275,8 +275,8 @@ describe('importing one conversation from a provider home', () => {
 
       expect(await host.listStarredConversations()).toEqual([])
       expect(readHomes).not.toHaveBeenCalled()
-      host.setStarredConversation({ target, starred: true })
-      host.setStarredConversation({ target, starred: true })
+      await host.setStarredConversation({ target, starred: true })
+      await host.setStarredConversation({ target, starred: true })
       expect(announce).toHaveBeenCalledExactlyOnceWith({ what: 'starred-conversations' })
       const [before] = await host.listStarredConversations()
       expect(readHomes).toHaveBeenCalledTimes(1)
@@ -329,7 +329,7 @@ describe('importing one conversation from a provider home', () => {
       expect(restored[0]).not.toHaveProperty('archivedAt')
       expect(readHomes).not.toHaveBeenCalled()
 
-      host.setStarredConversation({ target: { recordId }, starred: false })
+      await host.setStarredConversation({ target: { recordId }, starred: false })
       expect(await host.listStarredConversations()).toEqual([])
       expect(readHomes).not.toHaveBeenCalled()
       expect(store.starredLibraryIds().size).toBe(0)
@@ -338,7 +338,7 @@ describe('importing one conversation from a provider home', () => {
     it('notifies the starred list when the sweep records a previously Library-only star', async () => {
       const found = plant()
       discovery = { found: [found], skipped: [] }
-      host.setStarredConversation({
+      await host.setStarredConversation({
         target: { provider: found.provider, providerSessionId: found.sessionId },
         starred: true,
       })
@@ -396,7 +396,7 @@ describe('importing one conversation from a provider home', () => {
       const [recorded] = (await host.listLibrary()).entries
       expect(recorded?.recordId).toEqual(expect.any(String))
       discovery = { found: [found], skipped: [] }
-      host.setStarredConversation({ target, starred: true })
+      await host.setStarredConversation({ target, starred: true })
       readHomes.mockClear()
       readDescriptions.mockClear()
 
@@ -417,7 +417,7 @@ describe('importing one conversation from a provider home', () => {
         profileId: 'default',
       })
       expect(store.recordedOne(recordId)?.providerSessionId).toBeNull()
-      host.setStarredConversation({ target: { recordId }, starred: true })
+      await host.setStarredConversation({ target: { recordId }, starred: true })
       expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
 
       store.deleteTheTree([recordId])
@@ -434,7 +434,7 @@ describe('importing one conversation from a provider home', () => {
       const imported = await host.importUserHomeSession(found.provider, found.sessionId)
       const recordId = imported.sessionId
       if (recordId === null) throw new Error('The import did not return a record')
-      host.setStarredConversation({ target: { recordId }, starred: true })
+      await host.setStarredConversation({ target: { recordId }, starred: true })
 
       store.deleteTheTree([recordId])
 
@@ -450,7 +450,7 @@ describe('importing one conversation from a provider home', () => {
       const imported = await host.importUserHomeSession(found.provider, found.sessionId)
       const recordId = imported.sessionId
       if (recordId === null) throw new Error('The import did not return a record')
-      host.setStarredConversation({ target: { recordId }, starred: true })
+      await host.setStarredConversation({ target: { recordId }, starred: true })
       expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
 
       // The ref moves the way a `/clear` moves it, through the ledger's own door.
