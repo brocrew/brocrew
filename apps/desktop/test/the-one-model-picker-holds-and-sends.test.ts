@@ -45,8 +45,10 @@ const NOT_ASKED = { ok: false, reason: 'no-profile' } as unknown as NonNullable<
   ModelList['notAsked']
 >
 
-function holder(read: (provider: string) => Promise<ModelList>) {
-  const modelList = vi.fn((input: { provider: string }) => read(input.provider))
+function holder(read: (provider: string, profileId?: string) => Promise<ModelList>) {
+  const modelList = vi.fn((input: { provider: string; profileId?: string }) =>
+    read(input.provider, input.profileId),
+  )
   const addHandAddedModel = vi.fn(async () => undefined)
   const deleteHandAddedModel = vi.fn(async () => undefined)
   const lists = createModelLists(
@@ -69,12 +71,40 @@ describe('UI-012 · the window’s holder of the picker’s lists', () => {
     expect(lists.held('claude')?.state).toBe('answered')
   })
 
-  it('keeps separate profile choices over one provider catalogue', async () => {
-    const { lists, modelList } = holder(async () => list())
-    await lists.read('claude')
-    await lists.read('claude', 'work')
+  it('keeps different successful catalogues for profiles on one provider', async () => {
+    const personal = list()
+    const work = list({ models: [row('work-model')], standIn: 'brobot' })
+    const { lists, modelList } = holder(async (_, profileId) =>
+      profileId === 'work' ? work : personal,
+    )
+    await Promise.all([lists.read('claude'), lists.read('claude', 'work')])
     expect(modelList).toHaveBeenCalledTimes(2)
     expect(modelList).toHaveBeenLastCalledWith({ provider: 'claude', profileId: 'work' })
+    expect(lists.choices('claude')?.list).toEqual(personal)
+    expect(lists.choices('claude', 'work')?.list).toEqual(work)
+  })
+
+  it('one profile’s refused list does not empty another profile’s answered list', async () => {
+    const refused = {
+      ok: false,
+      reason: 'refused',
+      detail: 'Not signed in.',
+    } satisfies NonNullable<ModelList['notAsked']>
+    const { lists } = holder(async (_, profileId) =>
+      profileId === 'work' ? list({ notAsked: refused, models: [] }) : list(),
+    )
+    await lists.read('claude')
+    await lists.read('claude', 'work')
+
+    // The default profile's own home answered; the work profile's home is the one signed out.
+    const held = lists.held('claude')
+    expect(held?.state).toBe('answered')
+    if (held?.state !== 'answered') return
+    expect(held.list.notAsked).toBeNull()
+    expect(held.list.models.map((one) => one.id)).toEqual(['opus', 'haiku'])
+    // A later successful refresh also leaves the refusal with the home that returned it.
+    await lists.reread('claude')
+    expect(lists.choices('claude', 'work')?.list).toMatchObject({ notAsked: refused, models: [] })
   })
 
   it('⛔ a failed list is asked again on a person’s press, but not by a warming screen (`once`)', async () => {
@@ -150,6 +180,30 @@ describe('UI-012 · the window’s holder of the picker’s lists', () => {
     deleteHandAddedModel.mockRejectedValueOnce(new Error('not a hand-added model'))
     expect(await lists.remove('claude', 'opus')).toContain('not a hand-added model')
     expect(modelList).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes hand-added rows in each profile even when neither home can list models', async () => {
+    const refused = { ok: false, reason: 'refused', detail: 'Not signed in.' } as const
+    let models: ModelList['models'] = []
+    const { lists, addHandAddedModel, deleteHandAddedModel } = holder(async () =>
+      list({ notAsked: refused, models }),
+    )
+    const profiles = [undefined, 'work']
+    const shown = () => profiles.map((profileId) => lists.choices('claude', profileId)?.list.models)
+    await Promise.all(profiles.map((profileId) => lists.read('claude', profileId)))
+
+    const added = { id: 'my-model', label: 'my-model', addedBy: 'a-person' } as const
+    addHandAddedModel.mockImplementationOnce(async () => {
+      models = [added]
+    })
+    expect(await lists.add('claude', added.id)).toBeNull()
+    expect(shown()).toEqual([[added], [added]])
+
+    deleteHandAddedModel.mockImplementationOnce(async () => {
+      models = []
+    })
+    expect(await lists.remove('claude', added.id)).toBeNull()
+    expect(shown()).toEqual([[], []])
   })
 })
 

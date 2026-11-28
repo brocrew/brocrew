@@ -29,12 +29,12 @@ import type { SessionStore } from './session-store'
  *
  * Use one popover picker wherever a model is chosen: launch form, conversation settings and agent sheet. `modelList` supplies the provider's models followed by models the person added.
  *
- * One catalogue per provider supplies every screen; profile contexts retain only their choices
- * and readiness. Hand-added models are also shared across the provider's screens.
+ * Every screen uses the answer held for its provider and profile. Hand-added models are shared
+ * by the provider's profiles and a model edit refreshes their held lists.
  *
  * ## ⚠️ A list read is a probe, and a probe is a LAUNCH
  *
- * ⚑ The host memoizes each provider's answer, so a GOOD list is re-read at no cost — that
+ * ⚑ The host memoizes catalogue answers, so a GOOD list is re-read at no cost — that
  * is what {@link ModelLists.reread} does when the agents subject moves (a last pick, a default, a
  * hand-added model). ⛔ **A FAILED list is asked again only on a person's press** — the host
  * re-probes a cached failure once — and never on a roster change, which would be one child per
@@ -62,14 +62,6 @@ type HeldList =
   | { readonly state: 'asking' }
   | { readonly state: 'answered'; readonly list: ModelList; readonly refreshing?: boolean }
   | { readonly state: 'unread'; readonly why: string }
-
-type HeldContext =
-  | Exclude<HeldList, { readonly state: 'answered' }>
-  | {
-      readonly state: 'answered'
-      readonly list: Omit<ModelList, 'models'>
-      readonly refreshing?: boolean
-    }
 
 export interface ModelLists {
   /** What is held for one provider's list in one profile — `null`: nobody asked yet. */
@@ -114,14 +106,11 @@ type ListDoors = Pick<
  * draws the picker's face never reaches `window` (`useAgentStore`'s rule).
  */
 export function createModelLists(bridge: () => ListDoors): ModelLists {
-  const lists = shallowRef<Readonly<Record<string, HeldContext>>>({})
-  const catalogues = shallowRef<Partial<Record<Provider, Pick<ModelList, 'models' | 'notAsked'>>>>(
-    {},
-  )
+  const lists = shallowRef<Readonly<Record<string, HeldList>>>({})
   const choices = new Map<string, Omit<ProviderLaunchChoices, 'list'>>()
   const asked = new Map<string, { readonly provider: Provider; readonly profileId?: string }>()
   const inFlight = new Map<string, Promise<void>>()
-  // A sign-in change retires outstanding responses for the shared catalogue.
+  // A sign-in change invalidates outstanding reads for the affected provider.
   const tickets = new Map<Provider, number>()
 
   const profileOf = (profileId: string | undefined): string => profileId ?? DEFAULT_PROFILE_ID
@@ -129,30 +118,11 @@ export function createModelLists(bridge: () => ListDoors): ModelLists {
     `${provider}:${profileOf(profileId)}`
 
   function put(key: string, next: HeldList): void {
-    if (next.state !== 'answered') {
-      lists.value = { ...lists.value, [key]: next }
-      return
-    }
-    const { models, ...list } = next.list
-    if (list.notAsked?.reason !== 'no-profile' || catalogues.value[list.provider] === undefined) {
-      catalogues.value = {
-        ...catalogues.value,
-        [list.provider]: { models, notAsked: list.notAsked },
-      }
-    }
-    lists.value = { ...lists.value, [key]: { state: 'answered', list } }
+    lists.value = { ...lists.value, [key]: next }
   }
 
   function heldFor(provider: Provider, profileId?: string): HeldList | null {
-    const context = lists.value[keyOf(provider, profileId)]
-    if (context?.state !== 'answered') return context ?? null
-    const catalogue = catalogues.value[provider]!
-    const list = { ...context.list, ...catalogue }
-    if (context.list.notAsked?.reason === 'no-profile') {
-      list.notAsked = context.list.notAsked
-      list.models = list.models.filter((row) => row.addedBy === 'a-person')
-    }
-    return { state: 'answered', list, refreshing: context.refreshing }
+    return lists.value[keyOf(provider, profileId)] ?? null
   }
 
   function ask(provider: Provider, profileId: string | undefined): Promise<void> {
