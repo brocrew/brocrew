@@ -527,4 +527,18 @@ describe('635 · the store widens, and viewing never executes', () => {
       expect(formOfName('.md')).toBe('markdown')
     })
   })
+
+  it('returns a kept Markdown or page even if its current bytes have no text preview', async () => {
+    for (const [name, text, form] of [
+      ['notes.md', '# Notes', 'markdown'],
+      ['notes.html', '<h1>Notes</h1>', 'page'],
+    ]) {
+      const id = await mustKeep(wrote(name!, text!))
+      const kept = host.readResourceForAPerson(id)
+      expect(kept).toMatchObject({ ok: true, text, form })
+      if (!kept.ok) throw new Error('the fixture was not kept')
+      writeFileSync(kept.path, Buffer.from([0xff, 0xfe, 0xfd]))
+      expect(host.readResourceForAPerson(id)).toMatchObject({ ok: true, form, text: null })
+    }
+  })
 })

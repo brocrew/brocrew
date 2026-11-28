@@ -108,8 +108,8 @@ const REFUSAL: Record<string, string> = {
 
 /** Truthful fallback when this window received no supported preview. */
 const NOT_DRAWN: Readonly<Record<DocumentForm, string>> = {
-  markdown: 'This file is Markdown and is shown above.',
-  page: 'This file is a page and its source is shown above.',
+  markdown: 'No preview for this Markdown file; file is saved.',
+  page: 'No preview for this page; file is saved.',
   image: 'No preview for this image; file is saved.',
   pdf: 'PDF preview unavailable; file is saved.',
   file: 'This file is kept. This window has no preview for its format.',

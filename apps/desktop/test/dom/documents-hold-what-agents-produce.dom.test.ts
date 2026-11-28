@@ -171,3 +171,16 @@ describe('635 · a page is shown, never run', () => {
     }
   })
 })
+
+it.each([
+  { form: 'markdown', name: 'notes.md' },
+  { form: 'page', name: 'notes.html' },
+] as const)('does not say the $form is shown when the read has no preview', ({ form, name }) => {
+  const m = mount(CanonicalDocumentViewer, {
+    result: shown({ form, name, text: null, bytes: 3 }),
+  })
+
+  expect(m.q('canonical-document-name').textContent).toBe(name)
+  expect(m.all('document-body')).toHaveLength(0)
+  expect(m.q('canonical-document-not-drawn').textContent).not.toMatch(/shown above/i)
+})
