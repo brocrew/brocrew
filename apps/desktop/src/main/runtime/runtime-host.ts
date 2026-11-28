@@ -15593,8 +15593,11 @@ export class RuntimeHost implements LiveHost {
       if (TURN_ATTRIBUTION_KEYS.every((key) => held.authorship[key] === undefined)) {
         this.declineMoveOffersFromText(session, by)
       }
-      session.mailbox.push(held)
+      // ⚑ **The row first, then memory** — as the give above and {@link holdForTheNextStart} do: a
+      // row that failed to write throws here, and a message already in the mailbox would be
+      // delivered at the turn's end after its sender was told it was not taken.
       this.publishOurs(session, queued)
+      session.mailbox.push(held)
     }
     if (says !== null) {
       this.noteTheSending(

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parametersOf } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
@@ -613,6 +613,36 @@ describe('429 · taking work back', () => {
       expect(saidToProvider(worker).filter((said) => said.includes('held work'))).toEqual([])
       // ⚠️ **The piece answered earlier is untouched** — a withdrawal reaches one piece by name.
       expect(piecesOf(worker).find((one) => one.piece === piece)?.state).toBe('answered')
+    })
+
+    it('a message whose held record failed to write never reaches the busy conversation', async () => {
+      const { worker, pmTools } = await workAlreadyAnswered(false)
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const append = store.append.bind(store)
+      const failing = vi.spyOn(store, 'append').mockImplementation((...args) => {
+        if (args[0] === worker && args[2].type === 'message_queued') {
+          throw new Error('the held message write failed')
+        }
+        return append(...args)
+      })
+      // The sender is told the message was not taken.
+      const lost = await callOn(pmTools, 'message_agent', {
+        agent: worker,
+        text: 'the lost note',
+      }).catch((error: unknown) => ({ outcome: 'threw', error: String(error) }))
+      expect(lost.outcome, JSON.stringify(lost)).not.toBe('ok')
+      failing.mockRestore()
+
+      // A control message held after the store recovers rides the same flush.
+      const kept = await callOn(pmTools, 'message_agent', { agent: worker, text: 'the kept note' })
+      expect(kept.outcome, JSON.stringify(kept)).toBe('ok')
+      await letTheTurnFinish(worker)
+      await waitFor(
+        () => saidToProvider(worker).some((said) => said.includes('the kept note')),
+        'the kept note to reach the provider',
+      )
+      expect(saidToProvider(worker).filter((said) => said.includes('the lost note'))).toEqual([])
+      vi.restoreAllMocks()
     })
 
     it('⚑ a flush already in flight refuses, and the SAME call once it settles is admitted', async () => {
