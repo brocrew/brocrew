@@ -153,7 +153,7 @@ it('keeps a crash-restorable snapshot and restores the original on refusal', asy
 })
 
 for (const accepted of [true, false]) {
-  it(`keeps newer edits and coalesces another press when accepted=${accepted}`, async () => {
+  it(`queues a second press's words after an accepted Queue, accepted=${accepted}`, async () => {
     const q = openQueue()
     try {
       q.view.q('queue-prompt').click()
@@ -171,9 +171,14 @@ for (const accepted of [true, false]) {
       if (accepted) q.accept()
       else q.refuse(new Error('Fictional refusal with newer edits'))
       await q.settled()
-      expect(q.book.read(q.key)).toContain('My next thought')
+      // Each press queues the words it carries (785): after an accepted Queue the second press's
+      // words and file go too; after a refused one both messages are back in the box, and nothing
+      // more is sent until the person presses again.
+      expect(q.queue).toHaveBeenCalledTimes(accepted ? 2 : 1)
+      expect(q.book.read(q.key).includes('My next thought')).toBe(!accepted)
       expect(q.book.read(q.key).includes(TEXT)).toBe(!accepted)
-      expect(q.book.paths.read(q.key).some((path) => path.path === '/fictional/new.md')).toBe(true)
+      const added = q.book.paths.read(q.key).some((path) => path.path === '/fictional/new.md')
+      expect(added).toBe(!accepted)
       expect(q.book.paths.read(q.key).some((path) => path.path === FILE.path)).toBe(!accepted)
     } finally {
       q.accept()

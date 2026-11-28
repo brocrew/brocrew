@@ -564,7 +564,16 @@ export function createDraftBook(): DraftBook {
 
     send(key, send, hideQueued = false) {
       const pending = sending.get(key)
-      if (pending) return pending.run
+      if (pending) {
+        if (!hideQueued || pending.keepsDraft) return pending.run
+        // A Queue pressed while an earlier Queue is being answered carries its own words (785):
+        // they go once that one settles, if the box still holds them. A refused Queue puts its
+        // words back beside them, so then nothing goes and the person presses again.
+        const words = book.read(key)
+        const after = (): Promise<void> | undefined =>
+          book.read(key) === words ? book.send(key, send, true) : undefined
+        return pending.run.then(after, after)
+      }
       const run = (
         hideQueued ? sendQueuedDraft(key, send) : sendKeptDraftOnce(book, key, send)
       ).finally(() => sending.delete(key))

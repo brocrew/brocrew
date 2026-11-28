@@ -623,6 +623,9 @@ function send(interrupting = false): Promise<void> {
     const next = () => (text.value === pressedOn ? send(true) : undefined)
     return (already.after ??= already.run.then(next, next))
   }
+  // Another Queue after one has gone is a new message: it goes to the draft book, which queues
+  // its words once the earlier Queue settles (785).
+  if (already?.chosen === 'queue') return startSending(false)
   if (already !== null) {
     // A new dictation invalidates the old gesture. Within one version, keep a deliberate interrupt.
     if (already.voiceVersion !== voice.version.value) already.interrupting = false
@@ -630,6 +633,10 @@ function send(interrupting = false): Promise<void> {
     already.voiceVersion = voice.version.value
     return already.run
   }
+  return startSending(interrupting)
+}
+
+function startSending(interrupting: boolean): Promise<void> {
   const latch: SendLatch = {
     run: Promise.resolve(),
     interrupting,
@@ -640,7 +647,7 @@ function send(interrupting = false): Promise<void> {
   // seeing an empty latch. `run` is replaced immediately below with the real promise.
   sending.value = latch
   latch.run = emitOnce(latch).finally(() => {
-    sending.value = null
+    if (sending.value === latch) sending.value = null
   })
   return latch.run
 }
