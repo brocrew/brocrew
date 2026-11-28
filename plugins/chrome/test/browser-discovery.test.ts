@@ -93,10 +93,54 @@ it('skips directories and leaves the existing Chrome channel fallback when nothi
     channel: 'chrome',
   })
 })
-it.each(['darwin', 'linux'] as const)('keeps the existing channel choice on %s', (platform) => {
+it('keeps the existing channel choice on linux', () => {
   const stat = disk([])
-  expect(chromeExecutable(env, platform)).toBeUndefined()
+  expect(chromeExecutable(env, 'linux')).toBeUndefined()
   expect(stat).not.toHaveBeenCalled()
+})
+
+const mac = path.posix.join('/Users/fern', 'Applications')
+const macChrome = (root: string) =>
+  path.posix.join(root, 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome')
+function macUser() {
+  return vi.spyOn(os, 'userInfo').mockReturnValue({
+    uid: 501,
+    gid: 20,
+    username: 'fern',
+    shell: '',
+    homedir: '/Users/fern',
+  })
+}
+it.each(['/Applications', mac])(
+  'discovers Chrome in %s on a Mac despite a private plugin HOME',
+  (root) => {
+    macUser()
+    disk([macChrome(root)])
+    const found = chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')
+    expect(found).toBe(macChrome(root))
+    expect(launchTarget(browserChoice('chrome', found))).toEqual({ executablePath: found })
+  },
+)
+it('prefers the system Applications folder to the account one on a Mac', () => {
+  macUser()
+  const stat = disk([macChrome('/Applications'), macChrome(mac)])
+  expect(chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')).toBe(macChrome('/Applications'))
+  expect(stat).toHaveBeenCalledTimes(1)
+})
+it('leaves the Chrome channel choice on a Mac with no Chrome installed', () => {
+  macUser()
+  disk([])
+  expect(chromeExecutable({ HOME: '/Plugin/private' }, 'darwin')).toBeUndefined()
+  expect(launchTarget(browserChoice('chrome', undefined))).toEqual({ channel: 'chrome' })
+})
+it('keeps an injected executable authoritative on a Mac', () => {
+  const stat = disk([macChrome('/Applications')])
+  const info = macUser()
+  expect(chromeExecutable({ BROCREW_CHROME_EXECUTABLE: '/Chosen/chrome' }, 'darwin')).toBe(
+    '/Chosen/chrome',
+  )
+  expect(stat).not.toHaveBeenCalled()
+  expect(info).not.toHaveBeenCalled()
 })
 it('gives only the browser a copy of the real Windows account roots', () => {
   user()
