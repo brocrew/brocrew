@@ -740,6 +740,34 @@ describe('a service is reached through the piece it is on', () => {
       await handedOver(service, two.piece)
     })
 
+    it.each(['update_work', 'withdraw_task'] as const)(
+      'a service that ends its own piece with %s is not stopped by its own act',
+      async (verb) => {
+        const { host, service, one, two, releaseTheTurn } = await aServiceOnTheFirstPiece({
+          turnHeld: true,
+          interruptWaitMs: 200,
+        })
+        const why = 'The room on the fourth floor is not bookable.'
+        const ended = await call(
+          host,
+          service,
+          verb,
+          verb === 'update_work'
+            ? { piece: one.label, close: true, status: why }
+            : { piece: one.label, reason: why },
+        )
+        expect(ended.structured).toMatchObject({ outcome: 'ok' })
+        // Its own turn made this call: nothing is left for a stop to take off it.
+        expect({
+          stopsAsked: world.stopsAsked,
+          explicitStops: world.explicitStops,
+          askedItsTurnToStop: ended.structured['askedItsTurnToStop'] ?? false,
+        }).toEqual({ stopsAsked: [], explicitStops: [], askedItsTurnToStop: false })
+        releaseTheTurn()
+        await handedOver(service, two.piece)
+      },
+    )
+
     it('drops an internal follow-up its caller sent before taking the piece back', async () => {
       const { host, caller, service, one, two, releaseTheTurn } = await aServiceOnTheFirstPiece({
         turnHeld: true,
