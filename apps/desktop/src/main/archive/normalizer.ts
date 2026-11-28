@@ -29,8 +29,9 @@
  * | `4` | The Claude importer diverts synthetic API notices to errors for every error word and for wordless `isApiErrorMessage` notices. Older ledgers need Rebuild to stop showing provider notices as assistant words. |
  * | `5` | Claude's explicit `end_turn` survives archive import as final phase; older projections remain readable and rebuild only on request. |
  * | `6` | Claude command calls and results retain the supplied native run facts across import batches. |
+ * | `7` | The Codex importer keeps freeform tool calls and their results, and the generated image of a paginated rollout. Older ledgers need Rebuild to show them. |
  */
-export const NORMALIZER_VERSION = 6
+export const NORMALIZER_VERSION = 7
 
 /**
  * The version a ledger with no recorded one is treated as having.
