@@ -208,6 +208,15 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
     })
   }
 
+  const tearDownAfterAsk = (directory, survivors) =>
+    tearDownAndRemove({
+      lifecycle: complete,
+      directory,
+      remove: enotempty,
+      now: () => 5_000,
+      survivors,
+    })
+
   it('names the survivors written after the removal was asked, and says that is a live writer', () => {
     let thrown = null
     try {
@@ -257,13 +266,9 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
 
   it('says so when nothing was written after the ask, rather than accusing a process', () => {
     expect(() =>
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-slow',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [{ path: 'Cache/index', mtimeMs: 4_000, isDirectory: false }],
-      }),
+      tearDownAfterAsk('/tmp/brobot2-window-slow', () => [
+        { path: 'Cache/index', mtimeMs: 4_000, isDirectory: false },
+      ]),
     ).toThrow(
       /1 entry survived the removal and NO surviving file was written after it was asked, so this is a slow unlink rather than a writer/,
     )
@@ -276,25 +281,19 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
    */
   it('⛔ a directory stamped by our own unlinks is not reported as a writer', () => {
     expect(() =>
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-dirs',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [
-          { path: 'provider-homes', mtimeMs: 5_040, isDirectory: true },
-          {
-            path: 'provider-homes/default/default/codex/skills',
-            mtimeMs: 5_030,
-            isDirectory: true,
-          },
-          {
-            path: 'provider-homes/default/default/codex/auth.json',
-            mtimeMs: 4_000,
-            isDirectory: false,
-          },
-        ],
-      }),
+      tearDownAfterAsk('/tmp/brobot2-window-dirs', () => [
+        { path: 'provider-homes', mtimeMs: 5_040, isDirectory: true },
+        {
+          path: 'provider-homes/default/default/codex/skills',
+          mtimeMs: 5_030,
+          isDirectory: true,
+        },
+        {
+          path: 'provider-homes/default/default/codex/auth.json',
+          mtimeMs: 4_000,
+          isDirectory: false,
+        },
+      ]),
     ).toThrow(
       /NO surviving file was written after it was asked, so this is a slow unlink rather than a writer — the 2 directories carrying a later mtime are this removal's own unlinks and say nothing about a writer \(360\)/,
     )
@@ -306,20 +305,14 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
    */
   it('⚑ …and the same tree with a FILE written late still is', () => {
     expect(() =>
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-dirs',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [
-          { path: 'provider-homes', mtimeMs: 5_040, isDirectory: true },
-          {
-            path: 'provider-homes/default/default/codex/skills/.system/imagegen/SKILL.md',
-            mtimeMs: 5_030,
-            isDirectory: false,
-          },
-        ],
-      }),
+      tearDownAfterAsk('/tmp/brobot2-window-dirs', () => [
+        { path: 'provider-homes', mtimeMs: 5_040, isDirectory: true },
+        {
+          path: 'provider-homes/default/default/codex/skills/.system/imagegen/SKILL.md',
+          mtimeMs: 5_030,
+          isDirectory: false,
+        },
+      ]),
     ).toThrow(/1 of them FILES written AT OR AFTER the moment it was asked/)
   })
 
@@ -345,13 +338,9 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
 
   it('⚑ …and one a whole millisecond later still is', () => {
     expect(() =>
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-floor',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [{ path: 'Cache/index', mtimeMs: 5_001, isDirectory: false }],
-      }),
+      tearDownAfterAsk('/tmp/brobot2-window-floor', () => [
+        { path: 'Cache/index', mtimeMs: 5_001, isDirectory: false },
+      ]),
     ).toThrow(/1 of them FILES written AT OR AFTER the moment it was asked/)
   })
 
@@ -364,16 +353,10 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
    */
   it('⛔ …while a DIRECTORY stamped inside that same millisecond is still named as our own', () => {
     expect(() =>
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-floor',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [
-          { path: 'provider-homes', mtimeMs: 5_000.4, isDirectory: true },
-          { path: 'provider-homes/auth.json', mtimeMs: 4_000, isDirectory: false },
-        ],
-      }),
+      tearDownAfterAsk('/tmp/brobot2-window-floor', () => [
+        { path: 'provider-homes', mtimeMs: 5_000.4, isDirectory: true },
+        { path: 'provider-homes/auth.json', mtimeMs: 4_000, isDirectory: false },
+      ]),
     ).toThrow(/the 1 directory carrying a later mtime is this removal's own unlinks/)
   })
 
@@ -385,20 +368,14 @@ describe('tearDownAndRemove · a failed removal reports what survived it', () =>
   it('⛔ shows the file that carries the writer claim even when 40 directories precede it', () => {
     let thrown = null
     try {
-      tearDownAndRemove({
-        lifecycle: complete,
-        directory: '/tmp/brobot2-window-capped',
-        remove: enotempty,
-        now: () => 5_000,
-        survivors: () => [
-          ...Array.from({ length: 40 }, (_, index) => ({
-            path: `skills/.system/dir-${String(index)}`,
-            mtimeMs: 5_010,
-            isDirectory: true,
-          })),
-          { path: 'skills/.system/imagegen/SKILL.md', mtimeMs: 5_020, isDirectory: false },
-        ],
-      })
+      tearDownAfterAsk('/tmp/brobot2-window-capped', () => [
+        ...Array.from({ length: 40 }, (_, index) => ({
+          path: `skills/.system/dir-${String(index)}`,
+          mtimeMs: 5_010,
+          isDirectory: true,
+        })),
+        { path: 'skills/.system/imagegen/SKILL.md', mtimeMs: 5_020, isDirectory: false },
+      ])
     } catch (error) {
       thrown = error
     }

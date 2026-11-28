@@ -36,6 +36,15 @@ function fixture() {
   }
   return { root, shared, home, open }
 }
+/** A local profile left from before sharing: on, and holding a sign-in file when asked. */
+function enabledLocalFern(f: ReturnType<typeof fixture>, signedIn = true) {
+  const local = createProfileStore({ home: f.home })
+  local.create('fern', 'panel')
+  local.setFlags('fern', { enabled: true })
+  const source = local.dirOf('fern')
+  if (signedIn) fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
+  return source
+}
 it('one list, creator on, other workspace off, global flags and a scoped on/off', () => {
   const f = fixture()
   const a = f.open()
@@ -514,11 +523,7 @@ it('Windows inspection accepts named system processes without command lines, but
 })
 it('unknown migration inspection stays usable with a fixed warning and retries on a later start', () => {
   const f = fixture()
-  const local = createProfileStore({ home: f.home })
-  local.create('fern', 'panel')
-  local.setFlags('fern', { enabled: true })
-  const source = local.dirOf('fern')
-  fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
+  const source = enabledLocalFern(f)
   const before = fs.statSync(source).ino
   const held = f.open('alpha', { migrationApproved: true, chromeState: () => 'unknown' })
   const profile = held.list()[0]
@@ -585,11 +590,7 @@ it.each(['destination', 'source'])(
   'unknown inspection after reservation at %s restores the unchanged local profile and retries later',
   (at) => {
     const f = fixture()
-    const local = createProfileStore({ home: f.home })
-    local.create('fern', 'panel')
-    local.setFlags('fern', { enabled: true })
-    const source = local.dirOf('fern')
-    fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
+    const source = enabledLocalFern(f)
     const inode = fs.statSync(source).ino
     let sourceCalls = 0
     const held = f.open('alpha', {
@@ -622,9 +623,7 @@ it.each(['destination', 'source'])(
 )
 it('unknown inspection can withdraw an untouched reservation left by a provably dead owner', () => {
   const f = fixture()
-  const local = createProfileStore({ home: f.home })
-  local.create('fern', 'panel')
-  local.setFlags('fern', { enabled: true })
+  const source = enabledLocalFern(f, false)
   expect(() =>
     f.open('alpha', {
       migrationApproved: true,
@@ -642,17 +641,13 @@ it('unknown inspection can withdraw an untouched reservation left by a provably 
   expect(p.enabled).toBe(true)
   expect(held.shared.view(p.name)).toMatchObject({ migration: 'chrome-unknown' })
   held.shared.acquire(p.name).release()
-  expect(held.dirOf(p.name)).toBe(local.dirOf('fern'))
+  expect(held.dirOf(p.name)).toBe(source)
 })
 it.each(['live-owner', 'destination-present', 'already-moved'])(
   'unknown inspection never withdraws an ambiguous reservation: %s',
   (scenario) => {
     const f = fixture()
-    const local = createProfileStore({ home: f.home })
-    local.create('fern', 'panel')
-    local.setFlags('fern', { enabled: true })
-    const source = local.dirOf('fern')
-    fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
+    const source = enabledLocalFern(f)
     const phaseToStop = scenario === 'already-moved' ? 'renamed' : 'reserved'
     expect(() =>
       f.open('alpha', {
@@ -693,12 +688,8 @@ it.each([
   'source-replaced',
 ])('unknown inspection keeps a changed reservation fenced: %s', (change) => {
   const f = fixture()
-  const local = createProfileStore({ home: f.home })
-  local.create('fern', 'panel')
-  local.setFlags('fern', { enabled: true })
-  const source = local.dirOf('fern'),
+  const source = enabledLocalFern(f),
     saved = path.join(f.root, 'saved-fictional-account')
-  fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
   let sourceCalls = 0
   const held = f.open('alpha', {
     migrationApproved: true,
@@ -746,11 +737,7 @@ it.each(
   ),
 )('destination inspection $inspection preserves changed owner $field', ({ inspection, field }) => {
   const f = fixture()
-  const local = createProfileStore({ home: f.home })
-  local.create('fern', 'panel')
-  local.setFlags('fern', { enabled: true })
-  const source = local.dirOf('fern')
-  fs.writeFileSync(path.join(source, 'fictional-sign-in'), 'fictional account')
+  const source = enabledLocalFern(f)
   const inode = fs.statSync(source).ino
   let sourceCalls = 0
   let changedOwner: unknown

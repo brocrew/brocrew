@@ -64,26 +64,29 @@ function launcher({ delayedClose = false } = {}) {
     },
     console: { log: (line) => lines.push(line) },
   }
+  const run = Function(...Object.keys(io), 'return (' + body + ')')(...Object.values(io))
   return {
     child,
     launches,
     lines,
-    run: Function(...Object.keys(io), 'return (' + body + ')')(...Object.values(io)),
+    run,
+    begin: (phase) =>
+      run(
+        '/fictional/node',
+        [],
+        {},
+        '/fictional',
+        { signal: new AbortController().signal },
+        1000,
+        phase,
+      ),
   }
 }
 
 describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagnostics', () => {
   it('forwards only closed variant and selection frames, including split frames and late pipe bytes', async () => {
     const f = launcher({ delayedClose: true })
-    const task = f.run(
-      '/fictional/node',
-      [],
-      {},
-      '/fictional',
-      { signal: new AbortController().signal },
-      1000,
-      'probe-matrix',
-    )
+    const task = f.begin('probe-matrix')
     const record = {
       variant: 'V2F',
       drew: true,
@@ -152,16 +155,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
       return true
     })
     try {
-      const { child, run } = launcher()
-      const task = run(
-        '/fictional/node',
-        [],
-        {},
-        '/fictional',
-        { signal: new AbortController().signal },
-        1000,
-        phase,
-      )
+      const { child, begin } = launcher()
+      const task = begin(phase)
       child.stdout.emit('data', Buffer.from('fictional test name\n'))
       child.stderr.emit('data', Buffer.from('fictional assertion\n'))
       child.emit('exit', 1, null)
@@ -220,16 +215,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     expect(JSON.parse(printed[0].slice('gate-failure '.length))).toEqual(failure)
   })
   it('carries a chunked inner failure frame across a generic prepare exit without forwarding raw output', async () => {
-    const { child, run } = launcher()
-    const task = run(
-      '/fictional/node',
-      [],
-      {},
-      '/fictional',
-      { signal: new AbortController().signal },
-      1000,
-      'prepare',
-    )
+    const { child, begin } = launcher()
+    const task = begin('prepare')
     const expected = {
       phase: 'app-signature',
       errorClass: 'builder-codesign',
@@ -244,16 +231,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     expect((await task.wait().catch((error) => error)).failure).toEqual(expected)
   })
   it('waits for the last diagnostic bytes after leader exit and before pipe closure', async () => {
-    const { child, run } = launcher({ delayedClose: true })
-    const task = run(
-      '/fictional/node',
-      [],
-      {},
-      '/fictional',
-      { signal: new AbortController().signal },
-      1000,
-      'prepare',
-    )
+    const { child, begin } = launcher({ delayedClose: true })
+    const task = begin('prepare')
     const expected = { phase: 'node-prepare', errorClass: 'child-exit', exitCode: 9, signal: null }
     let settled = false
     const waiting = task.wait().catch((error) => {
@@ -301,16 +280,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
   it.each(['gui-probe', 'journey'])(
     'retains closed page state after %s exits but before pipe closure',
     async (phase) => {
-      const { child, run } = launcher({ delayedClose: true })
-      const task = run(
-        '/fictional/node',
-        [],
-        {},
-        '/fictional',
-        { signal: new AbortController().signal },
-        1000,
-        phase,
-      )
+      const { child, begin } = launcher({ delayedClose: true })
+      const task = begin(phase)
       const waiting = task.wait().catch((error) => error)
       child.emit('exit', 1, null)
       const state = { readyState: 'complete', routeCategory: 'setup', markers: ['setup-close'] }
@@ -326,16 +297,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     },
   )
   it('retains only a closed journey step and page state, including on a zero-exit child', async () => {
-    const { child, run } = launcher({ delayedClose: true })
-    const task = run(
-      '/fictional/node',
-      [],
-      {},
-      '/fictional',
-      { signal: new AbortController().signal },
-      1000,
-      'journey',
-    )
+    const { child, begin } = launcher({ delayedClose: true })
+    const task = begin('journey')
     const expected = diagnostics.stepFailure(
       'journey',
       'restart-profile',
@@ -381,16 +344,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     expect(() => diagnostics.stepFailure('journey', 'HOME=fictional', {})).toThrow()
   })
   it('preserves a GUI sub-step across the probe child exit and pipe closure', async () => {
-    const { child, run } = launcher()
-    const task = run(
-      '/fictional/node',
-      [],
-      {},
-      '/fictional',
-      { signal: new AbortController().signal },
-      1000,
-      'gui-probe',
-    )
+    const { child, begin } = launcher()
+    const task = begin('gui-probe')
     const expected = diagnostics.stepFailure('gui-probe', 'app-exit-early', {
       code: 23,
       signal: null,
@@ -431,16 +386,8 @@ describe.skipIf(process.platform === 'win32')('safe packaged gate failure diagno
     scan(Buffer.from('gate-failure ' + JSON.stringify(good) + '\n'))
     expect(collected).toEqual([good])
     for (const phase of ['dependencies', 'prepare']) {
-      const { child, run } = launcher()
-      const task = run(
-        '/fictional/node',
-        [],
-        {},
-        '/fictional',
-        { signal: new AbortController().signal },
-        1000,
-        phase,
-      )
+      const { child, begin } = launcher()
+      const task = begin(phase)
       child.stderr.emit('data', Buffer.from('gate-failure ' + JSON.stringify(good) + '\n'))
       if (phase !== 'prepare')
         child.stdout.emit('data', Buffer.from('gate-failure ' + JSON.stringify(good) + '\n'))
