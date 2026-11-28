@@ -13,6 +13,18 @@ function folded(path: string, platform: NodeJS.Platform): string {
   return platform === 'win32' || platform === 'darwin' ? resolve(path).toLowerCase() : resolve(path)
 }
 
+/**
+ * The one spelling every name of a workspace folder shares, for what is keyed by it (the Windows
+ * presence pipe, the owner records): Windows ignores case in folder names and drive letters, so
+ * `C:\Work` and `c:\work` are one key there, as {@link samePath} holds them one folder.
+ */
+export function workspaceKeySpelling(
+  folder: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return platform === 'win32' ? folder.toLowerCase() : folder
+}
+
 /** Whether `a` and `b` name one folder by their spelling alone ({@link folded}). ⚑ Touches no disk. */
 export function samePath(
   a: string,

@@ -13,6 +13,8 @@ import {
   statSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+// Spelled with its extension: scripts and tests load this file in plain Node.
+import { workspaceKeySpelling } from './same-folder.ts'
 
 export const WORKSPACE_LIST_REFUSAL = "BroCrew couldn't read its list of workspaces."
 export const WORKSPACE_POLICY_FILE = 'workspace-policy.json'
@@ -146,9 +148,7 @@ export function withinWorkspace(folder: string, root: string): boolean {
 }
 
 function ownerKey(folder: string): string {
-  return createHash('sha256')
-    .update(process.platform === 'win32' ? folder.toLowerCase() : folder)
-    .digest('hex')
+  return createHash('sha256').update(workspaceKeySpelling(folder)).digest('hex')
 }
 function ownersRoot(appData: string, create: boolean): string | undefined {
   const root = join(appData, '@brobot2', OWNERS)

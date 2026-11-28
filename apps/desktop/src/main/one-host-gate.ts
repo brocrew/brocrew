@@ -3,6 +3,8 @@ import { lstatSync, mkdirSync, realpathSync, statSync, unlinkSync, type Stats } 
 import { connect, createServer, type Server } from 'node:net'
 import { userInfo } from 'node:os'
 import { join } from 'node:path'
+// Spelled with its extension: scripts and tests load this file in plain Node.
+import { workspaceKeySpelling } from './same-folder.ts'
 import type {
   UpdateWorkspace,
   UpdateWorkspaceId,
@@ -65,7 +67,8 @@ const holding = new Set<Server>()
 
 /**
  * One presence endpoint per data folder keeps separate workspaces and test profiles independent.
- * Windows uses a pipe name derived from the directory; its digest only distinguishes directories.
+ * Windows uses a pipe name derived from the directory's {@link workspaceKeySpelling}, so every
+ * spelling of one folder asks one pipe; its digest only distinguishes directories.
  * POSIX resolves directory aliases and uses {@link OutsideGates} when the socket path would exceed
  * {@link socketPathMax}, so long workspace paths still have a reachable endpoint.
  */
@@ -74,7 +77,9 @@ export function hostGatePath(
   platform: string = process.platform,
   outside: Partial<OutsideGates> = {},
 ): string {
-  if (platform === 'win32') return `\\\\.\\pipe\\brobot2-one-host-${digest(userData)}`
+  if (platform === 'win32') {
+    return `\\\\.\\pipe\\brobot2-one-host-${digest(workspaceKeySpelling(userData, platform))}`
+  }
   return posixGate(userData, platform, outside).public
 }
 
