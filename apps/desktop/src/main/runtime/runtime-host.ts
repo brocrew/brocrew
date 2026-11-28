@@ -1,4 +1,9 @@
-import { savedMethodLine, savedMethodsHelp, savedMethodsRefusalNotice } from '../saved-methods'
+import {
+  savedMethodLine,
+  savedMethodsHelp,
+  savedMethodsLeftOutNotice,
+  savedMethodsRefusalNotice,
+} from '../saved-methods'
 import {
   askLedgerReference,
   type AskHandoffInput,
@@ -17929,6 +17934,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       })
     }
     const reading = this.deps.readSavedMethodsFor?.(profile, now)
+    const leftOutMethods = reading?.kind === 'read' ? reading.leftOutEntries : undefined
     if (reading !== undefined) {
       const refused = reading.kind === 'refused'
       const text = refused
@@ -17946,6 +17952,18 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     }
     if (reading !== undefined && reading.kind !== 'refused') {
       readCollections.push('method:')
+      const leftOut = savedMethodsLeftOutNotice(reading)
+      const omittedEntries = [...(leftOutMethods ?? [])].sort(([a], [b]) => a.localeCompare(b))
+      promptUpdates.push({
+        key: 'methods-left-out',
+        revision:
+          leftOut === null ? '' : sha256Hex(Buffer.from(JSON.stringify([leftOut, omittedEntries]))),
+        description: SAVED_METHODS,
+        text: leftOut ?? 'No saved-method entries are left out.',
+        at: now,
+        observed: true,
+        empty: leftOut === null,
+      })
       const methods = reading.kind === 'read' ? reading.methods : []
       for (const method of new Map(methods.map((item) => [item.path, item])).values()) {
         const text = savedMethodLine(method)
@@ -17994,7 +18012,12 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
           observed: true,
         })
     }
-    return { promptUpdates, readCollections, editableMemoryFolders }
+    return {
+      promptUpdates,
+      readCollections,
+      editableMemoryFolders,
+      leftOutMethods,
+    }
   }
 
   private factsForTheTurnBlock(

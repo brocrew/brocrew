@@ -136,35 +136,36 @@ describe('the index a launch reads', () => {
       expect(reading.methods.map((one) => one.title)).toEqual(['Rotate a fictional log', 'Exact'])
   })
 
-  /** Index lines that, as sent, come to exactly `bytes`. */
-  function linesComingTo(folder: string, bytes: number): string[] {
-    const sentOf = (title: string, when: string) =>
-      `- ${title} — ${when} — verified 2026-10-12 — ${join(folder, 'rotate-log.md')}`
-    const lines: { title: string; when: string }[] = []
-    let total = 0
-    for (let at = 0; ; at += 1) {
-      const title = `M${String(at).padStart(3, '0')}`
-      const next = Buffer.byteLength(sentOf(title, 'b')) + (lines.length > 0 ? 1 : 0)
-      if (total + next > bytes) break
-      lines.push({ title, when: 'b' })
-      total += next
-    }
-    // The last line's use takes up what is left, to the byte.
-    const last = lines.at(-1)!
-    last.when = `b${'x'.repeat(bytes - total)}`
-    return lines.map((one) => `- ${one.title} | ${one.when} | verified 2026-10-12 | rotate-log.md`)
-  }
-
-  it('sends an index of exactly 4 KiB, and refuses one byte more whole rather than cut it', () => {
-    const at = aStore({ 'rotate-log.md': METHOD })
-    indexOf(at, linesComingTo(at, SAVED_METHODS_MOST_INDEX_BYTES))
-    const exact = read(at)
+  it('accepts 4 KiB of index.md even when full paths expand the index that is sent', () => {
+    const folder = aStore({ 'rotate-log.md': METHOD })
+    const entries = Array.from(
+      { length: 42 },
+      (_, i) => `- Méthode ${i + 1} | weekly | verified 2026-10-12 | rotate-log.md\n`,
+    ).join('')
+    const padding = 'x'.repeat(SAVED_METHODS_MOST_INDEX_BYTES - Buffer.byteLength(entries) - 3)
+    const index = `# ${padding}\n${entries}`
+    expect(Buffer.byteLength(index)).toBe(SAVED_METHODS_MOST_INDEX_BYTES)
+    writeFileSync(join(folder, SAVED_METHODS_INDEX), index)
+    const exact = read(folder)
     if (exact.kind !== 'read') throw new Error(`not read: ${JSON.stringify(exact)}`)
-    expect(Buffer.byteLength(exact.index)).toBe(SAVED_METHODS_MOST_INDEX_BYTES)
+    expect(exact.methods).toHaveLength(42)
+    expect(Buffer.byteLength(exact.index)).toBeGreaterThan(SAVED_METHODS_MOST_INDEX_BYTES)
+    expect(savedMethodsParagraphs(exact).at(-1)).toContain('Keep index.md to 4 KiB or less.')
 
-    const over = aStore({ 'rotate-log.md': METHOD })
-    indexOf(over, linesComingTo(over, SAVED_METHODS_MOST_INDEX_BYTES + 1))
-    expect(read(over)).toMatchObject({
+    const use = savedMethodsUseOf(exact)
+    expect(
+      aLaunchRecordIn({ placement: 'first-message', savedMethods: use })?.savedMethods,
+    ).toEqual(use)
+  })
+
+  it('refuses index.md one byte over 4 KiB even if the extra bytes are outside the list', () => {
+    const folder = aStore({ 'rotate-log.md': METHOD })
+    const entry = `${LINE}\n`
+    const padding = 'x'.repeat(SAVED_METHODS_MOST_INDEX_BYTES + 1 - Buffer.byteLength(entry) - 3)
+    const index = `# ${padding}\n${entry}`
+    expect(Buffer.byteLength(index)).toBe(SAVED_METHODS_MOST_INDEX_BYTES + 1)
+    writeFileSync(join(folder, SAVED_METHODS_INDEX), index)
+    expect(read(folder)).toMatchObject({
       kind: 'refused',
       refusal: { kind: 'too-large', bytes: SAVED_METHODS_MOST_INDEX_BYTES + 1 },
     })
@@ -251,6 +252,7 @@ describe('the index a launch reads', () => {
       folder,
       methods: 1,
       leftOut: 1,
+      leftOutReasons: { 'invalid-line': 1 },
       bytes: Buffer.byteLength(reading.index),
       index: reading.index,
       readAt: NOW,
@@ -362,7 +364,7 @@ describe('what the popup says it was given', () => {
     expect(
       aLaunchRecordIn({
         placement: 'first-message',
-        savedMethods: { ...index, index: 'x'.repeat(5000) },
+        savedMethods: { ...index, index: 'x'.repeat(1024 * 1024 + 1) },
       })?.savedMethods,
     ).toBeUndefined()
     expect(
@@ -419,7 +421,7 @@ describe('what the popup says it was given', () => {
       ),
     ).toEqual([
       'Saved methods: 3, 1,812 bytes, read at 05:30.',
-      '2 lines of the index were not in the saved-method form and were left out.',
+      'The index left out 2 entries. Reason unavailable.',
     ])
     expect(
       savedMethodsUseSaid(
@@ -447,7 +449,7 @@ describe('what the popup says it was given', () => {
       ),
     ).toEqual([
       'Saved methods: none in the index, read at 05:30.',
-      '1 line of the index was not in the saved-method form and was left out.',
+      'The index left out 1 entry. Reason unavailable.',
     ])
   })
 
