@@ -1,13 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { describe, expect, it } from 'vitest'
 import { distil } from '../src/main/runtime/digest'
 import { DIGEST_EVENT_TYPES } from '../src/shared/digest'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **475 · the two projects the digest still read *partly*** — `466`'s remainder, and the
@@ -43,7 +40,6 @@ import { DIGEST_EVENT_TYPES } from '../src/shared/digest'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
 const FOLD = join(here, '../src/main/runtime/digest.ts')
 const STORE = join(here, '../src/main/db/digest-window-read.ts')
 
@@ -52,36 +48,19 @@ const FROM = TO - 12 * 3_600_000
 const INSIDE = TO - 3_600_000
 const BEFORE = FROM - 3_600_000
 
-let dir: string
-let db: AppDatabase
-let store: SessionStore
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'brobot2-475-'))
-  db = openDatabase(join(dir, 'db.sqlite'))
-  applyMigrations(db, migrationsDir)
-  store = createSessionStore(db)
-})
-
-afterEach(() => {
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
-})
+const scratch = hostsOverAScratchDatabase('brobot2-475-')
 
 function conversation(id: string): void {
-  store.create({ id, provider: 'codex', cwd: dir, approvalMode: 'ask', profileId: id })
+  scratch.store.create({
+    id,
+    provider: 'codex',
+    cwd: scratch.dir,
+    approvalMode: 'ask',
+    profileId: id,
+  })
 }
 
-let ordinals = new Map<string, number>()
-beforeEach(() => {
-  ordinals = new Map()
-})
-
-function at(id: string, when: number, event: Parameters<SessionStore['append']>[2]): void {
-  const next = ordinals.get(id) ?? 0
-  ordinals.set(id, next + 1)
-  store.append(id, next, event, when)
-}
+const at = scratch.eventAt
 
 /**
  * Work handed to a BUSY child: it goes out as a held message, which is what gives it a name.
@@ -101,7 +80,7 @@ function held(id: string, when: number, piece: string, number: number, messageId
 }
 
 const digestOf = (): ReturnType<typeof distil> =>
-  distil(store.digestWindow(FROM, TO), (session) => session.replace('sess_', ''))
+  distil(scratch.store.digestWindow(FROM, TO), (session) => session.replace('sess_', ''))
 
 const lineOf = (kind: string): string | undefined =>
   digestOf().lines.find((one) => one.kind === kind)?.text
@@ -164,7 +143,7 @@ describe('§1 · a held message that was not sent names the work it carried', ()
     })
     expect(lineOf('work-not-sent')).toBeUndefined()
     // ⚑ The control: the row really is in the window and really was read — it just says nothing.
-    expect(store.digestWindow(FROM, TO).rows).toHaveLength(1)
+    expect(scratch.store.digestWindow(FROM, TO).rows).toHaveLength(1)
   })
 
   it('⛔ `sent` and `cancelled` draw nothing, and `cancelled` is a finding rather than a line', () => {
@@ -351,7 +330,7 @@ describe('§4 · one type joined the read and one stayed out', () => {
     held('sess_child', INSIDE, 'work_1', 1, 'msg_1')
     at('sess_child', INSIDE + 1, { type: 'status', state: 'ended' })
     // ⛔ One give and one ending were written; the read returns the give alone.
-    expect(store.digestWindow(FROM, TO).rows).toHaveLength(1)
+    expect(scratch.store.digestWindow(FROM, TO).rows).toHaveLength(1)
   })
 })
 
