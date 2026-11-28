@@ -79,10 +79,10 @@ describe('639 · a name a person creates, and what creating it writes', () => {
     }
 
   describe('§1 · one row, one door, and two absences that are the contract', () => {
-    it('🔴 the CONTROL — the person’s own creation door leaves the identical absences', () => {
+    it('🔴 the CONTROL — the person’s own creation door leaves the identical absences', async () => {
       // ⚑ `RuntimeHost.createAgent` is the door a PERSON walks at `NewAgent.vue`, and it is
       // `SessionStore.createAgentIdentity` underneath.
-      const created = host.createAgent({
+      const created = await host.createAgent({
         slug: 'ana',
         displayName: null,
         provider: null,

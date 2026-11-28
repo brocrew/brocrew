@@ -83,7 +83,7 @@ describe('two verbs, one sentence', () => {
   }
 
   const projectManagersTools = async (): Promise<AgentToolset> => {
-    host.createAgent({
+    await host.createAgent({
       slug: PROJECT_MANAGER_PROFILE_ID,
       displayName: null,
       provider: null,

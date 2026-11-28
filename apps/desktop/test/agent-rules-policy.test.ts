@@ -114,8 +114,8 @@ describe('standing-rule authority belongs to the host and changes remain attribu
   const call = async (me: string, name: string, args: Record<string, unknown>) =>
     (await toolReply(me, name, args)).structured as Record<string, unknown>
 
-  const recruit = (by: Caller, slug = 'lark') =>
-    host.createAgent({ slug, displayName: null, provider: null }, by)
+  const recruit = async (by: Caller, slug = 'lark') =>
+    await host.createAgent({ slug, displayName: null, provider: null }, by)
   const reason = (out: Record<string, unknown>): unknown => out['reason']
 
   it.each(['claude', 'codex'] as const)(
@@ -150,7 +150,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('does not trust a supplied session or a matching display name as authority', async () => {
     const creator = await start('wren')
-    recruit(caller(creator))
+    await recruit(caller(creator))
     const other = await start('finch')
     store.setAgentDisplayName('wren', 'Wren')
     store.setAgentDisplayName('finch', 'Wren')
@@ -174,7 +174,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('writes for the creating profile and records the author, and the person can undo it', async () => {
     const creator = await start('wren')
-    expect(recruit(caller(creator)).createdBy).toEqual({ by: 'an-agent', agent: 'wren' })
+    expect((await recruit(caller(creator))).createdBy).toEqual({ by: 'an-agent', agent: 'wren' })
     const written = await call(creator, 'write_agent_rules', {
       agent: 'lark',
       current_version: 0,
@@ -198,7 +198,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('lets every conversation of the creating profile write, not only the one that created', async () => {
     const creator = await start('wren')
-    recruit(caller(creator))
+    await recruit(caller(creator))
     const sibling = await start('wren')
     expect(sibling).not.toBe(creator)
     expect(await replace(sibling)).toMatchObject({ ok: true, result: { conversation: sibling } })
@@ -206,7 +206,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('refuses a profile that did not create the agent, naming its creator', async () => {
     const creator = await start('wren')
-    recruit(caller(creator))
+    await recruit(caller(creator))
     const other = await start('finch')
     const refused = await call(other, 'write_agent_rules', {
       agent: 'lark',
@@ -245,7 +245,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
   })
 
   it('leaves an agent a person created to the person alone', async () => {
-    expect(recruit(window).createdBy).toEqual({ by: 'a-person' })
+    expect((await recruit(window)).createdBy).toEqual({ by: 'a-person' })
     const me = await start('wren')
     const refused = await call(me, 'write_agent_rules', {
       agent: 'lark',
@@ -278,7 +278,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       expect(TOOL_NAMES).toHaveLength(33)
       expect(TOOL_NAMES).toContain('write_agent_rules')
       const primary = await start(DEFAULT_PROFILE_ID, provider)
-      recruit(caller(primary))
+      await recruit(caller(primary))
       expect(store.setAgentProvider(DEFAULT_PROFILE_ID, provider)).toBe(true)
       const given = await host.giveWork(
         {
@@ -383,7 +383,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('validates the exact person baseline and records replacement, unread state and a compact receipt', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     policy().instructAgent('lark', 'Person rules', undefined, window)
     expect((await replace(me)).ok).toBe(false)
     const written = await replace(me, { expectedVersion: 1 })
@@ -417,7 +417,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('identifies a person-approved proposal when the direct tool replaces it', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     const proposer = await start('wren')
     const asked = propose(proposer, 'Approved proposal')
     if (!asked.ok) throw new Error('proposal refused')
@@ -443,7 +443,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('binds a real direct tool write to the running author and returns metadata only', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     store.setAgentDisplayName(DEFAULT_PROFILE_ID, 'Coordinator')
     const written = await call(me, 'write_agent_rules', {
       agent: 'lark',
@@ -474,7 +474,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('refuses a claimed author field on the direct tool', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     expect(
       await call(me, 'write_agent_rules', {
         agent: 'lark',
@@ -489,7 +489,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('reads the newest saved rules with both answer encodings and distinguishes no identity from version zero', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     store.setAgentDisplayName(DEFAULT_PROFILE_ID, 'Coordinator')
     const current = vi.spyOn(store, 'readCurrentAgentRules')
     const history = vi.spyOn(store, 'ownInstructionsOf')
@@ -538,7 +538,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     'joins the accepted Rules tool answer before closing its original writer on %s (%s)',
     async (route, name) => {
       const me = await start(DEFAULT_PROFILE_ID)
-      recruit(caller(me))
+      await recruit(caller(me))
       expect(await replace(me)).toMatchObject({ ok: true })
       const pending = name === 'write_agent_rules' ? propose(me, 'Pending proposal', 1) : undefined
       if (pending !== undefined) expect(pending.ok).toBe(true)
@@ -652,7 +652,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('refuses a competing baseline at the native write without a full history read or publication', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     const nativeWrite = store.writeDirectAgentRules.bind(store)
     vi.spyOn(store, 'writeDirectAgentRules').mockImplementationOnce((...args) => {
       expect(
@@ -691,7 +691,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('does not let a stale tool read replace a newer person save', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     const seen = await call(me, 'read_agent_rules', { agent: 'lark' })
     policy().instructAgent('lark', 'The person saved this later', undefined, window, {
       expectedVersion: 0,
@@ -710,7 +710,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('requires the version, bounded replacement and reason on the direct tool', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     const input = {
       agent: 'lark',
       current_version: 0,
@@ -734,7 +734,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
 
   it('keeps rule Undo person-only while colleagues acknowledge, and Undo supersedes proposals', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
-    recruit(caller(me))
+    await recruit(caller(me))
     expect((await replace(me)).ok).toBe(true)
     expect(propose(me, 'Waiting replacement', 1).ok).toBe(true)
     expect(policy().undoAgentRules('lark', 1, caller(me))).toBeNull()

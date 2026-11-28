@@ -120,7 +120,7 @@ describe('477 M22 · the Events tab names who settled an instruction ask', () =>
    * `removeAgent` refuses, and the app-settled arm below needs the one it does not.
    */
   const anAskIsWaiting = async (neverRun = false): Promise<{ asking: string; askId: string }> => {
-    if (neverRun) host.createAgent({ slug: 'worker', displayName: null, provider: null })
+    if (neverRun) await host.createAgent({ slug: 'worker', displayName: null, provider: null })
     else await bringIdentityIntoBeing('worker')
     await bringIdentityIntoBeing('asker')
     const asking = await personOpens('asker')

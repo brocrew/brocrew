@@ -193,7 +193,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
    * kept its provider holds it: nothing saved for it.
    */
   const anAgentThatRanOn = async (slug: string, providers: readonly Provider[]): Promise<void> => {
-    host.createAgent({ slug, displayName: null, provider: null })
+    await host.createAgent({ slug, displayName: null, provider: null })
     for (const provider of providers) {
       await host.close(await personOpens(slug, provider), window)
       db.prepare('UPDATE agent_identity SET provider = NULL WHERE slug = ?').run(slug)
@@ -402,7 +402,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
 
   describe('an agent nothing has run takes its provider at its first start, and keeps it', () => {
     it('with no model named, the giver’s — and a later giver on the other provider cannot change it', async () => {
-      host.createAgent({ slug: 'eve', displayName: null, provider: null })
+      await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       expect(runsOnInTheRoster('eve')).toEqual({ provider: null, from: 'nothing-yet' })
 
       const first = await give(await aGiverOn('codex'), 'eve')
@@ -416,7 +416,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
 
     it('a model named by a giver on the other provider chooses the provider whose list alone holds it', async () => {
-      host.createAgent({ slug: 'eve', displayName: null, provider: null })
+      await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       // ⚑ An agent with a folder of its own: the lookup still reads the stand-in's lists, so the
       // agent's home is never prepared for a provider it will not run on.
       mkdirSync(join(userData, 'provider-homes', 'default', 'eve'), { recursive: true })
@@ -430,7 +430,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
 
     it('a model neither list holds is refused against the giver’s list, and nothing is saved', async () => {
-      host.createAgent({ slug: 'eve', displayName: null, provider: null })
+      await host.createAgent({ slug: 'eve', displayName: null, provider: null })
 
       const refused = await give(await aGiverOn('codex'), 'eve', { model: 'no-such-model' })
 
@@ -440,7 +440,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
     })
 
     it('a new agent with no provider yet keeps the provider its first give starts on', async () => {
-      host.createAgent({ slug: 'fresh', displayName: null, provider: null })
+      await host.createAgent({ slug: 'fresh', displayName: null, provider: null })
       expect(store.providerOf('fresh')).toBeNull()
       const given = await give(await aGiverOn('claude'), 'fresh')
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
@@ -491,14 +491,14 @@ describe('through the host: a give never changes an agent’s provider', () => {
 
   describe('only a give’s start saves it, and a failed save never stops the start', () => {
     it('a person’s own launch on another provider runs there and saves nothing', async () => {
-      host.createAgent({ slug: 'eve', displayName: null, provider: null })
+      await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       const launched = await personOpens('eve', 'codex')
       expect(providerOfSession(launched)).toBe('codex')
       expect(store.providerOf('eve')).toBeNull()
     })
 
     it('a save the store refuses is said, and the start goes on', async () => {
-      host.createAgent({ slug: 'eve', displayName: null, provider: null })
+      await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       const giver = await aGiverOn('claude')
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       vi.spyOn(store, 'saveProviderIfNoneIsSaved').mockImplementation(() => {
@@ -526,8 +526,8 @@ describe('through the host: a give never changes an agent’s provider', () => {
   })
 
   describe('saving it never writes over a person', () => {
-    it('a provider is saved only where none is, and a default model stays as it is', () => {
-      host.createAgent({ slug: 'ana', displayName: null, provider: null })
+    it('a provider is saved only where none is, and a default model stays as it is', async () => {
+      await host.createAgent({ slug: 'ana', displayName: null, provider: null })
       store.setModelChoice('ana', { provider: 'codex', model: 'fake-codex-a', effort: 'high' })
 
       expect(store.saveProviderIfNoneIsSaved('ana', 'claude')).toBe(true)

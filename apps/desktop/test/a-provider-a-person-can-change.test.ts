@@ -130,8 +130,8 @@ describe('433 §A · the provider a person can change', () => {
   const rowCount = (slug: string): unknown =>
     db.prepare('SELECT count(*) AS n FROM agent_identity WHERE slug = ?').get(slug)
 
-  const aProjectManagerSomebodyCreated = (): AgentIdentity => {
-    const made = host.createAgent({
+  const aProjectManagerSomebodyCreated = async (): Promise<AgentIdentity> => {
+    const made = await host.createAgent({
       slug: PROJECT_MANAGER_PROFILE_ID,
       displayName: null,
       provider: null,
@@ -145,7 +145,7 @@ describe('433 §A · the provider a person can change', () => {
     it('🔴 the next conversation takes the new default, and the running one does not move', async () => {
       const brobot = await personOpens(DEFAULT_PROFILE_ID, 'claude')
       const brobotTools = theToolsetJustHandedOut()
-      aProjectManagerSomebodyCreated()
+      await aProjectManagerSomebodyCreated()
 
       expect(providerColumn(PROJECT_MANAGER_PROFILE_ID)).toBeNull()
       const inherited = (await callOn(brobotTools, 'give_work', {
@@ -185,7 +185,7 @@ describe('433 §A · the provider a person can change', () => {
     it('⛔ clearing it hands the identity back to what it would have followed', async () => {
       await personOpens(DEFAULT_PROFILE_ID, 'claude')
       const brobotTools = theToolsetJustHandedOut()
-      aProjectManagerSomebodyCreated()
+      await aProjectManagerSomebodyCreated()
       expect(
         (await chooseFor(PROJECT_MANAGER_PROFILE_ID, 'codex')) as AgentIdentity | null,
       ).toMatchObject({
@@ -239,7 +239,7 @@ describe('433 §A · the provider a person can change', () => {
 
     it('⚑ what a launch as this identity would run on follows the column, through one function', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
-      aProjectManagerSomebodyCreated()
+      await aProjectManagerSomebodyCreated()
       const roster = (): {
         identities: AgentIdentity[]
         foldersWithoutARow: string[]

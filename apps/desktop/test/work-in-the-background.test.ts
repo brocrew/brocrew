@@ -311,7 +311,7 @@ describe('§4 · through the host: no stall notice while the build runs, and wha
    * own, so the identity is created on `provider`.
    */
   const aWorkerOn = async (provider: Provider) => {
-    host.createAgent({ slug: 'worker', displayName: null, provider })
+    await host.createAgent({ slug: 'worker', displayName: null, provider })
     const { sessionId: pm } = await host.createSession(
       { provider: 'claude', profileId: 'pm' },
       window,

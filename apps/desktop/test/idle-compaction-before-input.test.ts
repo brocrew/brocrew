@@ -161,7 +161,7 @@ describe('queued native compaction precedes the next input', () => {
         db.close()
         rmSync(folder, { recursive: true, force: true })
       })
-      const worker = host.createAgent({ slug: 'worker', displayName: null, provider })
+      const worker = await host.createAgent({ slug: 'worker', displayName: null, provider })
       const { sessionId: target } = await host.createSession(
         { provider, profileId: worker.slug, approvalMode: 'auto', cwd: folder },
         window,

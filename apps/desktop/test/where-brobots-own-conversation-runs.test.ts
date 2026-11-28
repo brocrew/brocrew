@@ -190,7 +190,7 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
       // ⛔ **584 · and the identity is CREATED, because this app no longer ships one.** ⚠️ Without
       // it the spawns are refused `unknown-profile` — the EXISTENCE rail, one line past the grant
       // and several before the folder — so neither arm below would be about the folder.
-      host.createAgent({
+      await host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
         displayName: null,
         provider: null,

@@ -167,8 +167,8 @@ describe('558 · every identity he has', () => {
    * one would pass every test a live fixture can write, which is §4.2's own sentence.
    */
   const oneOfEach = async (): Promise<void> => {
-    host.createAgent({ slug: 'never-run', displayName: null, provider: null })
-    host.createAgent({ slug: 'has-run', displayName: null, provider: null })
+    await host.createAgent({ slug: 'never-run', displayName: null, provider: null })
+    await host.createAgent({ slug: 'has-run', displayName: null, provider: null })
     await personOpens('has-run')
   }
 
@@ -192,8 +192,8 @@ describe('558 · every identity he has', () => {
      * column holds. ⚠️ The tool now always sends `displayName: null`, and `NewAgent.vue`'s
      * `trim() === '' ? null : …` reaches this same call the same way.
      */
-    it('⚑ A · a creation that says no name gets the app’s, and a blank string is the same answer', () => {
-      host.createAgent({
+    it('⚑ A · a creation that says no name gets the app’s, and a blank string is the same answer', async () => {
+      await host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
         displayName: null,
         provider: null,
@@ -204,14 +204,14 @@ describe('558 · every identity he has', () => {
       // ⚑ And a blank string is the same answer, which is what makes *the box was left empty* and
       // *no name was sent* one value — **and it gets a DIFFERENT name**, which is uniqueness at
       // assignment measured rather than described.
-      host.createAgent({ slug: 'blank', displayName: '   ', provider: null })
+      await host.createAgent({ slug: 'blank', displayName: '   ', provider: null })
       const second = identityOf('blank').displayName
       expect(second).not.toBeNull()
       expect(second).not.toBe(assigned)
 
       // ⛔ **The control: a name somebody TYPED is not replaced**, so the two above are a decision
       // about an absence rather than a door that ignores its argument.
-      host.createAgent({ slug: 'named', displayName: 'The Boss', provider: null })
+      await host.createAgent({ slug: 'named', displayName: 'The Boss', provider: null })
       expect(identityOf('named').displayName).toBe('The Boss')
     })
   })
@@ -330,7 +330,7 @@ describe('558 · every identity he has', () => {
 
     /** ⚠️ **A second life of one identity is a second conversation**, counted as rows. */
     it('⚑ a second conversation as the same identity counts twice', async () => {
-      host.createAgent({ slug: 'twice', displayName: null, provider: null })
+      await host.createAgent({ slug: 'twice', displayName: null, provider: null })
       const first = await personOpens('twice')
       await host.close(first, window)
       await personOpens('twice')
@@ -414,8 +414,8 @@ describe('558 · every identity he has', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
   describe('§3 · the removal', () => {
-    it('keeps an identity while its recoverable method change is unfinished', () => {
-      host.createAgent({ slug: 'lark', displayName: null, provider: null })
+    it('keeps an identity while its recoverable method change is unfinished', async () => {
+      await host.createAgent({ slug: 'lark', displayName: null, provider: null })
       const change = store.beginMethodChange(
         'lark',
         {
@@ -460,8 +460,8 @@ describe('558 · every identity he has', () => {
       expect(host.removeAgent('lark')).toEqual({ ok: true, slug: 'lark' })
     })
 
-    it('answers honestly if an unfinished change appears at the store removal guard', () => {
-      host.createAgent({ slug: 'wren', displayName: null, provider: null })
+    it('answers honestly if an unfinished change appears at the store removal guard', async () => {
+      await host.createAgent({ slug: 'wren', displayName: null, provider: null })
       const remove = store.removeAgentIdentity
       store.removeAgentIdentity = (slug) => {
         store.beginMethodChange(
@@ -504,8 +504,8 @@ describe('558 · every identity he has', () => {
     })
 
     /** ⚑ THE CONTROL: an identity nothing holds goes, and the row really leaves the table. */
-    it('⚑ an identity nothing has ever run is removed, and the row goes', () => {
-      host.createAgent({ slug: 'never-run', displayName: null, provider: null })
+    it('⚑ an identity nothing has ever run is removed, and the row goes', async () => {
+      await host.createAgent({ slug: 'never-run', displayName: null, provider: null })
       expect(nothingHoldsIt(useOf('never-run'))).toBe(true)
       expect(host.removeAgent('never-run')).toEqual({ ok: true, slug: 'never-run' })
       expect(host.agentIdentities().identities.map((one) => one.slug)).not.toContain('never-run')
@@ -522,7 +522,7 @@ describe('558 · every identity he has', () => {
      * identity is held by `conversations`, and by `a-launch` while it runs.
      */
     it('🔴 an identity a conversation has run as is refused, while it runs and after', async () => {
-      host.createAgent({ slug: 'has-run', displayName: null, provider: null })
+      await host.createAgent({ slug: 'has-run', displayName: null, provider: null })
       const open = await personOpens('has-run')
       // ⚑ **Two while the conversation is open**, and the order is the vocabulary's.
       expect(host.removeAgent('has-run')).toEqual({
@@ -593,7 +593,7 @@ describe('558 · every identity he has', () => {
       // 🔴 **The PAIR, one fact over** (standing rule 3): `project-manager` was refused here until
       // `584` and is removable now, because this app ships no name for it and no launch brings it
       // back. ⚠️ It has to be CREATED first — the app no longer mints one for anybody.
-      host.createAgent({
+      await host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
         displayName: null,
         provider: null,
@@ -618,7 +618,7 @@ describe('558 · every identity he has', () => {
      * in is held open rather than raced for.
      */
     it('🔴 an identity a launch is in flight for is refused, before any row exists', async () => {
-      host.createAgent({ slug: 'starting', displayName: null, provider: null })
+      await host.createAgent({ slug: 'starting', displayName: null, provider: null })
       // ⚑ The premise: nothing in the database points at it, so every other reason is false.
       expect(useOf('starting')).toMatchObject({
         conversations: 0,
@@ -658,7 +658,7 @@ describe('558 · every identity he has', () => {
      */
     it('🔴 724 · a start is told apart from a running conversation — `isStarting`', async () => {
       for (const slug of ['both', 'running', 'starting']) {
-        host.createAgent({ slug, displayName: null, provider: null })
+        await host.createAgent({ slug, displayName: null, provider: null })
       }
       await personOpens('both')
       await personOpens('running')
@@ -716,7 +716,7 @@ describe('558 · every identity he has', () => {
      * it), so the two fields part here as they do for a running conversation.
      */
     it('⚑ 724 · a start a person closes before it arrives is launching and not starting', async () => {
-      host.createAgent({ slug: 'leaving', displayName: null, provider: null })
+      await host.createAgent({ slug: 'leaving', displayName: null, provider: null })
       gate = new FakeLaunchGate()
       const launching = host.createSession(
         { provider: 'codex', profileId: 'leaving', cwd: work, approvalMode: 'ask' },
@@ -780,8 +780,8 @@ describe('558 · every identity he has', () => {
      * (`a-guard-that-only-a-live-run-can-trip-is-dark-by-default`), and reporting `ok` for a write
      * that moved no row is the one way this door can lie.
      */
-    it('⚠️ a delete that moved no row is not reported as a removal', () => {
-      host.createAgent({ slug: 'free', displayName: null, provider: null })
+    it('⚠️ a delete that moved no row is not reported as a removal', async () => {
+      await host.createAgent({ slug: 'free', displayName: null, provider: null })
       const wroteNothing: SessionStore = { ...store, removeAgentIdentity: () => false }
       store = wroteNothing
       const deaf = buildHost()
@@ -859,8 +859,8 @@ describe('558 · every identity he has', () => {
      * ⛔ **The external server grants go with the row, by CASCADE on the foreign key** — and
      * nothing on disk is touched.
      */
-    it('⚑ a grant on the removed identity goes with it, by the schema rather than a second statement', () => {
-      host.createAgent({ slug: 'free', displayName: null, provider: null })
+    it('⚑ a grant on the removed identity goes with it, by the schema rather than a second statement', async () => {
+      await host.createAgent({ slug: 'free', displayName: null, provider: null })
       // ⛔ **The registry row is INSERTed rather than registered.** `registerExternalMcpServer`
       // opens a socket to the address a person typed — that is its whole rail — and this test is
       // about a foreign key, not about a preflight. ⚠️ The association beside it still goes through
@@ -886,7 +886,7 @@ describe('558 · every identity he has', () => {
 
   describe('§4 · the rename', () => {
     it('🔴 a name written at creation can be corrected, which is what `538` said was impossible', async () => {
-      host.createAgent({ slug: 'worker', displayName: 'Wrkr', provider: null })
+      await host.createAgent({ slug: 'worker', displayName: 'Wrkr', provider: null })
       expect(identityOf('worker').displayName).toBe('Wrkr')
       expect((await host.setAgentDisplayName('worker', 'Worker'))?.displayName).toBe('Worker')
       expect(identityOf('worker').displayName).toBe('Worker')
@@ -952,7 +952,7 @@ describe('558 · every identity he has', () => {
 
     /** ⚠️ `null` is *nobody has named this identity*, and a blank string is the same answer. */
     it('⚑ a name can be cleared, and a blank clears it too', async () => {
-      host.createAgent({ slug: 'worker', displayName: 'Worker', provider: null })
+      await host.createAgent({ slug: 'worker', displayName: 'Worker', provider: null })
       expect((await host.setAgentDisplayName('worker', null))?.displayName).toBeNull()
       await host.setAgentDisplayName('worker', 'Worker')
       expect((await host.setAgentDisplayName('worker', '   '))?.displayName).toBeNull()
@@ -968,7 +968,7 @@ describe('558 · every identity he has', () => {
 
     /** ⚑ Folded, so `Worker` and `worker` are the same identity to rename (238). */
     it('⚑ the slug is folded, so a capitalised spelling renames the same row', async () => {
-      host.createAgent({ slug: 'worker', displayName: null, provider: null })
+      await host.createAgent({ slug: 'worker', displayName: null, provider: null })
       expect((await host.setAgentDisplayName('Worker', 'Worker'))?.slug).toBe('worker')
     })
   })
@@ -984,7 +984,7 @@ describe('558 · every identity he has', () => {
     ): Promise<unknown> => executeRuntimeCommand(host, sink, command)
 
     it('allows colleague name/removal edits and keeps unknown targets absent', async () => {
-      host.createAgent({ slug: 'worker', displayName: null, provider: null })
+      await host.createAgent({ slug: 'worker', displayName: null, provider: null })
       const nobody = new AnonymousSink('agent:colleague')
       expect(
         await asked(nobody, { kind: 'setAgentDisplayName', profileId: 'worker', displayName: 'W' }),
@@ -997,7 +997,7 @@ describe('558 · every identity he has', () => {
         ok: true,
       })
       expect(store.agentIdentities().some((one) => one.slug === 'worker')).toBe(false)
-      host.createAgent({ slug: 'person-worker', displayName: null, provider: null })
+      await host.createAgent({ slug: 'person-worker', displayName: null, provider: null })
       expect(
         await asked(window, {
           kind: 'setAgentDisplayName',
@@ -1011,7 +1011,7 @@ describe('558 · every identity he has', () => {
     })
 
     it('⛔ both are refused during a quit', async () => {
-      host.createAgent({ slug: 'worker', displayName: null, provider: null })
+      await host.createAgent({ slug: 'worker', displayName: null, provider: null })
       void host.closeAll()
       await expect(
         asked(window, { kind: 'setAgentDisplayName', profileId: 'worker', displayName: 'W' }),
@@ -1042,7 +1042,7 @@ describe('558 · every identity he has', () => {
         'persons',
         'starred-conversations',
       ])
-      host.createAgent({ slug: 'worker', displayName: null, provider: null })
+      await host.createAgent({ slug: 'worker', displayName: null, provider: null })
       said.length = 0
       await host.setAgentDisplayName('worker', 'Worker')
       expect(said).toEqual([{ what: 'agents' }])

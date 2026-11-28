@@ -277,7 +277,7 @@ describe('524 · a server the workspace has', () => {
       // opens. Using `createAgent` would measure the person’s path instead. Any agent may
       // create one.
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
-      const made = host.createAgentFor(
+      const made = await host.createAgentFor(
         brobot,
         { slug: 'archivist', displayName: null, provider: null },
         { ownerId: `agent:${brobot}` },

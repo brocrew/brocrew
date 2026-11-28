@@ -177,7 +177,7 @@ describe('488 · who exists, and what they were told', () => {
       // ⛔ **PLANTED THROUGH THE PRODUCT'S OWN DOORS**, never by hand-writing rows: the identity is
       // brought into being by the person's door, which is what makes the answer a reading of this
       // app rather than of the fixture.
-      host.createAgent({
+      await host.createAgent({
         slug: 'builder',
         displayName: 'The Builder',
         provider: 'codex',
@@ -467,12 +467,12 @@ describe('488 · who exists, and what they were told', () => {
       // ⛔ **Planted through the product's own doors**, never by hand-writing rows: BroBot exists
       // because a conversation ran as it, and the two others are created at the person's door.
       await bringIdentityIntoBeing(DEFAULT_PROFILE_ID)
-      host.createAgent({
+      await host.createAgent({
         slug: 'freeze-clock-worker',
         displayName: 'Freeze Clock Worker',
         provider: 'codex',
       })
-      host.createAgent({
+      await host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
         displayName: null,
         provider: null,

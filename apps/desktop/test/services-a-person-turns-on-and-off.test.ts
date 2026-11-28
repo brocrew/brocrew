@@ -91,7 +91,7 @@ describe('Service lifecycle', () => {
       world.anAgent('caller', 'nothing kept')
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
-      const byAPerson = host.createAgent({
+      const byAPerson = await host.createAgent({
         slug: 'browser-driver',
         displayName: 'Browser Driver',
         provider: 'claude',
@@ -164,9 +164,9 @@ describe('Service lifecycle', () => {
   })
 
   describe('recording the service before any request', () => {
-    const rootedFetcher = () => {
+    const rootedFetcher = async () => {
       const host = world.aHost()
-      const created = host.createAgent({
+      const created = await host.createAgent({
         slug: 'fetcher',
         displayName: null,
         provider: 'claude',
@@ -184,7 +184,7 @@ describe('Service lifecycle', () => {
         world.store.setDefaultApprovalMode('auto')
         const host = world.aHost()
         const caller = await world.aPersonOpens(host, 'caller')
-        const created = host.createAgent({
+        const created = await host.createAgent({
           slug: 'fetcher',
           displayName: null,
           provider: 'claude',
@@ -378,9 +378,9 @@ describe('Service lifecycle', () => {
       })
     })
 
-    it('records the existing launch fallback when a person leaves its provider unset', () => {
+    it('records the existing launch fallback when a person leaves its provider unset', async () => {
       const host = world.aHost()
-      const created = host.createAgent({
+      const created = await host.createAgent({
         slug: 'fetcher',
         displayName: null,
         provider: null,
@@ -395,7 +395,7 @@ describe('Service lifecycle', () => {
       expect(world.startedAs).toEqual([])
     })
 
-    it('removes the new identity if its conversation reservation cannot be kept', () => {
+    it('removes the new identity if its conversation reservation cannot be kept', async () => {
       const host = world.aHost()
       world.writesFail = 'reserved'
       expect(() =>
@@ -411,7 +411,7 @@ describe('Service lifecycle', () => {
       expect(world.startedAs).toEqual([])
     })
 
-    it('rolls back the conversation and standing root if the birth cannot be recorded', () => {
+    it('rolls back the conversation and standing root if the birth cannot be recorded', async () => {
       world.db.exec(`
         CREATE TEMP TRIGGER fail_service_birth BEFORE INSERT ON events
         WHEN NEW.type = 'service_registered'
@@ -435,7 +435,7 @@ describe('Service lifecycle', () => {
     it.each(['missing', 'malformed', 'mismatched'] as const)(
       'keeps a rooted service unknown after restart with %s evidence',
       async (failure) => {
-        const { host, created, conversation } = rootedFetcher()
+        const { host, created, conversation } = await rootedFetcher()
         const address = host.addressOf(conversation)
         expect(world.store.recorded().find((row) => row.sessionId === conversation)).toMatchObject({
           hasTranscript: false,
@@ -467,8 +467,8 @@ describe('Service lifecycle', () => {
       },
     )
 
-    it('retains the birth when its first ledger generation is discarded', () => {
-      const { created, conversation } = rootedFetcher()
+    it('retains the birth when its first ledger generation is discarded', async () => {
+      const { created, conversation } = await rootedFetcher()
       expect(world.ledger(conversation)).toEqual([
         { type: 'service_registered', identity: created.id, identityCreatedAt: created.createdAt },
       ])
@@ -494,7 +494,7 @@ describe('Service lifecycle', () => {
       const host = world.aHost()
       world.writesFail = 'serviceConversation'
       const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const created = host.createAgent({
+      const created = await host.createAgent({
         slug: 'fetcher',
         displayName: null,
         provider: 'claude',

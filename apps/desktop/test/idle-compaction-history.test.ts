@@ -87,7 +87,12 @@ describe('queued compaction uses the conversation history', () => {
   it('accepts a never-started service without a row, mailbox entry or provider start', async () => {
     const rig = app()
     const host = rig.makeHost()
-    host.createAgent({ slug: 'service', displayName: null, provider: 'codex', asAService: true })
+    await host.createAgent({
+      slug: 'service',
+      displayName: null,
+      provider: 'codex',
+      asAService: true,
+    })
     const target = rig.store.servicesBorn()[0]!.conversation
     expect(await host.compactConversation({ conversation: target, agent: target })).toMatchObject({
       ok: true,

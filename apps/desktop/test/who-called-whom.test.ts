@@ -697,7 +697,7 @@ describe('543 · who called whom', () => {
   /* ═════════════════════════ §9 · what moves this population, measured ═════════════════════════ */
 
   describe('§9 · `runtime:changed` — the answer is ADD NOTHING, and here is the measurement', () => {
-    it('⛔ 638 · a RAW ledger append still announces nothing — the announcement is at the VERB', () => {
+    it('⛔ 638 · a RAW ledger append still announces nothing — the announcement is at the VERB', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const worker = conversation('sess_worker', 'worker')
       announced.length = 0
@@ -711,7 +711,7 @@ describe('543 · who called whom', () => {
       // The control: a session row written through the host's own door announces, so the emptiness
       // above is about raw appends and not about an unwired channel.
       announced.length = 0
-      host.createAgent({ slug: 'a-control-agent' } as never)
+      await host.createAgent({ slug: 'a-control-agent' } as never)
       expect(announced, 'the channel is live in this harness').not.toEqual([])
     })
   })

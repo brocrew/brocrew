@@ -63,7 +63,7 @@ it('returns the committed point result and drains the accepted rename before clo
     return statement
   })
 
-  host.createAgent({ slug: 'worker', displayName: 'Worker', provider: null }, window)
+  await host.createAgent({ slug: 'worker', displayName: 'Worker', provider: null }, window)
   const server = store.registerExternalMcpServer({
     name: 'notes',
     url: 'http://127.0.0.1:4310/mcp',

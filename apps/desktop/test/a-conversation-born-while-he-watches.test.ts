@@ -330,7 +330,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       said = []
       answeredWhenSaid = []
 
-      const made = host.createAgentFor(
+      const made = await host.createAgentFor(
         brobot,
         { slug: 'archivist', displayName: null, provider: null },
         { ownerId: `agent:${brobot}` },
@@ -352,11 +352,11 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     it('⛔ a refused creation announces nothing, at either door', async () => {
       const window1 = new WindowSink('webContents:1')
       const brobot = await personOpens(window1)
-      host.createAgent({ slug: 'archivist', displayName: null, provider: null })
+      await host.createAgent({ slug: 'archivist', displayName: null, provider: null })
       said = []
 
       // The agent's door, refused on the name.
-      const again = host.createAgentFor(
+      const again = await host.createAgentFor(
         brobot,
         { slug: 'archivist', displayName: null, provider: null },
         { ownerId: `agent:${brobot}` },
@@ -425,8 +425,8 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         ['the window re-attaches what it owns', () => host.attachOpenSessions(window1)],
         [
           'an agent creates an identity',
-          () =>
-            host.createAgentFor(
+          async () =>
+            await host.createAgentFor(
               mine,
               { slug: 'archivist', displayName: null, provider: null },
               { ownerId: `agent:${mine}` },
@@ -437,8 +437,8 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         ],
         [
           'an agent asks for a name that is taken',
-          () =>
-            host.createAgentFor(
+          async () =>
+            await host.createAgentFor(
               mine,
               { slug: 'archivist', displayName: null, provider: null },
               { ownerId: `agent:${mine}` },
