@@ -15,7 +15,8 @@ import { MAX_BACKGROUND_ID } from './background-work'
  * `SDKPartialAssistantMessage` declares `parent_tool_use_id: string | null` (sdk.d.ts:5282-5292), so
  * the field exists on every partial frame — and across the whole of this machine's ledger **4,220
  * stream frames carry that key and not one of them is non-null**, the sub-agent windows included.
- * A child's prose reaches us only as the authoritative message; its deltas are never forwarded. So
+ * A child's prose reaches us only as the authoritative message; its deltas are never forwarded, and
+ * the Claude normaliser passes one as activity should a CLI ever send it. So
  * the head glimpse on the card fills at message boundary, which is honest, and a `parentToolCallId`
  * on this event would be machinery a type declaration justified and no traffic has ever exercised.
  */

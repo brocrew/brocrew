@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
+import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
 
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
@@ -43,6 +44,27 @@ describe('transcript fold — an agent the agent dispatched (029)', () => {
     )
     return tool?.subAgents ?? []
   }
+
+  it('leaves a child’s streamed text on the child’s side after its message arrives', () => {
+    const state = feed(createTranscript(), dispatch(), started('a1', 'toolu_task'))
+    const text = 'The fictional child counted twelve tiles.'
+    const childDelta = normalizeMessage({
+      type: 'stream_event',
+      parent_tool_use_id: 'toolu_task',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    } as Parameters<typeof normalizeMessage>[0])
+    const childMessage = normalizeMessage({
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_task',
+      message: { role: 'assistant', content: [{ type: 'text', text }] },
+    } as Parameters<typeof normalizeMessage>[0])
+    feed(state, ...childDelta, ...childMessage, { type: 'turn', state: 'completed' })
+
+    expect(cardsOn(state, 'toolu_task')[0]?.body).toContainEqual(
+      expect.objectContaining({ kind: 'prose', text }),
+    )
+    expect(state.items.filter((item) => item.kind === 'assistant')).toEqual([])
+  })
 
   it('nests the card INSIDE the row that dispatched it', () => {
     const state = feed(createTranscript(), dispatch(), started('a1', 'toolu_task'))

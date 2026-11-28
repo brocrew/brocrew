@@ -162,7 +162,10 @@ export function normalizeMessage(
         const text = delta['text']
         if (typeof text !== 'string')
           return [wrapUnknown('claude', message, 'unrecognized', 'text_delta (malformed)')]
-        return text ? [{ type: 'assistant_delta', text }] : []
+        if (!text) return []
+        // A child's words reach its card with its completed message; its delta is not the parent's.
+        if (subAgentParent(message)) return [aPassingFragment(message, 'activity', deltaType)]
+        return [{ type: 'assistant_delta', text }]
       }
       const thinkingInWords =
         deltaType === 'thinking_delta' &&
