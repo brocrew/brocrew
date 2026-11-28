@@ -17,6 +17,8 @@ export interface ReaderRules<Request, Result> {
     readonly replyBytes: number
   }
   unavailable(cause: 'closed' | 'cancelled' | 'worker' | 'busy', retryAfterMs?: number): Result
+  /** Whether a newer read makes an older one not worth answering; without it, every read does. */
+  replaces?(newer: Request, older: Request): boolean
   /** The reply's result when it answers the request, or undefined when the worker misbehaved. */
   accept(result: unknown, request: Request): Result | undefined
   /** Milliseconds to wait before a new worker may start; 0 starts it now. */
@@ -47,11 +49,16 @@ type Owned = {
   resolveExit: () => void
 }
 
-/** One native job and one replaceable successor; a native permit lasts until reply or verified exit. */
+/**
+ * One native job at a time, and the reads waiting behind it in order. A read cancels the active
+ * job, and drops a waiting read, only when it replaces it ({@link ReaderRules.replaces}), so the
+ * line holds at most one read of each kind the rules keep apart. A native permit lasts until reply
+ * or verified exit.
+ */
 export class ReaderWorkerLifetime<Request, Context, Result> {
   private owned: Owned | undefined
   private active: Job<Request, Context, Result> | undefined
-  private waiting: Job<Request, Context, Result> | undefined
+  private waiting: Job<Request, Context, Result>[] = []
   private sequence = 0
   private closed = false
   private everStarted = false
@@ -81,9 +88,12 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
         this.active = job
         void this.begin(job)
       } else {
-        Atomics.store(this.active.flag, 0, 1)
-        this.waiting?.resolve(this.rules.unavailable('cancelled'))
-        this.waiting = job
+        const replaces = (older: Job<Request, Context, Result>): boolean =>
+          this.rules.replaces?.(request, older.request) ?? true
+        if (replaces(this.active)) Atomics.store(this.active.flag, 0, 1)
+        for (const older of this.waiting.filter(replaces))
+          older.resolve(this.rules.unavailable('cancelled'))
+        this.waiting = [...this.waiting.filter((older) => !replaces(older)), job]
       }
     })
   }
@@ -95,8 +105,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
       return
     }
     this.closed = true
-    this.waiting?.resolve(this.rules.unavailable('closed'))
-    this.waiting = undefined
+    for (const job of this.waiting) job.resolve(this.rules.unavailable('closed'))
+    this.waiting = []
     if (this.active !== undefined) Atomics.store(this.active.flag, 0, 1)
     const owned = this.owned
     if (owned === undefined) {
@@ -269,12 +279,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
   private finish(result: Result): void {
     if (this.active?.timer !== undefined) clearTimeout(this.active.timer)
     this.active?.resolve(result)
-    this.active = undefined
-    if (this.waiting !== undefined) {
-      this.active = this.waiting
-      this.waiting = undefined
-      void this.begin(this.active)
-    }
+    this.active = this.waiting.shift()
+    if (this.active !== undefined) void this.begin(this.active)
   }
   private fail(owned: Owned): void {
     if (!owned.failed && !this.closed) this.rules.failure?.()

@@ -32,7 +32,7 @@ export async function filesLibraryForWindow(
 ): Promise<FilesLibraryResult> {
   const libraries = read.libraries
   if (libraries === undefined || read.closed() || !sink.alive) return libraryUnavailable('closed')
-  const admission = libraries.admit(sink.ownerId)
+  const admission = libraries.admit(sink.ownerId, request.operation)
   for (let attempt = 0; ; attempt++) {
     if (!libraries.isCurrent(sink.ownerId, admission)) return libraryUnavailable('cancelled')
     const before = read.revision()
