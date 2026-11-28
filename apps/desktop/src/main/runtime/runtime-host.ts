@@ -9420,6 +9420,9 @@ export class RuntimeHost implements LiveHost {
             issue: null,
             validWait: false,
             ...(watched.size === 0 ? {} : { waitsFor: [...watched] }),
+            ...(waitProblem === null && line?.waiting === true && line.on?.kind === 'time'
+              ? { waitDeadline: line.on.at }
+              : {}),
           }
           if (work.parent === null ? root === null : folded === undefined) note('the-whole-ledger')
           if (
