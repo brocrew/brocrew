@@ -66,6 +66,17 @@ export class AttentionSignals {
     this.update({ enabled: false, count: 0, arrival: this.arrival })
   }
 
+  /**
+   * 729 · its window closed. ⚑ On a Mac the app stays open, so the Dock keeps the badge it last
+   * showed: what was waiting on the person still waits. A bounce in progress stops. ⚠️ Until the
+   * count lives in the main process (card 731), new items while no window is open neither add to it
+   * nor bounce. Elsewhere closing the last window quits, and the signs clear as before.
+   */
+  windowClosed(): void {
+    if (this.effects.platform === 'darwin') this.stop()
+    else this.clear()
+  }
+
   /** Native document replacement resets the replay baseline; the rate budget survives it. */
   reloaded(): void {
     this.clear()

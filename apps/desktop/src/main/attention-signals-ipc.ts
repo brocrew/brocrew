@@ -35,7 +35,7 @@ export function registerAttentionSignalsIpc(): void {
       })
       const owned = signals
       window.on('focus', () => owned.focused())
-      window.once('closed', () => owned.clear())
+      window.once('closed', () => owned.windowClosed())
       window.webContents.on('render-process-gone', () => owned.reloaded())
       window.webContents.on('did-navigate', () => owned.reloaded())
       attentionWindows.set(window, signals)
