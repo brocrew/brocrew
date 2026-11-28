@@ -140,6 +140,7 @@ it('completes a fictional 10000-keep snapshot with indexed canonical metadata be
   f.db.function('library_id_key', { deterministic: true }, (id: unknown) =>
     Buffer.from(String(id), 'utf16le').swap16(),
   )
+  f.db.function('library_keep_readable', { deterministic: true, varargs: true }, () => 1)
   const plans = new Map<string, string[]>()
   const engine = new FilesLibraryEngine(f.file, Date.now, (sql, bindings) => {
     if (!plans.has(sql))
