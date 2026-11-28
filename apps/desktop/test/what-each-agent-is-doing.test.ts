@@ -32,6 +32,7 @@ import {
 import { sessionDoing } from '../src/renderer/src/lib/agent-state'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { deferredRelease as deferred, pollUntil } from './helpers/test-timing'
+import { teamRoster } from '../src/renderer/src/lib/team-roster'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -181,6 +182,20 @@ describe('what each agent is doing', () => {
     [...host.resumableSessions(), ...host.unresumableSessions()].find(
       (row) => row.sessionId === sessionId,
     )
+
+  it("shows an agent's working conversation when its launch name uses capitals", async () => {
+    const sink = new RecordingSink()
+    const sessionId = await open('Cedar', sink)
+    await aTurnBegins(sessionId, sink)
+
+    const source = host.agentIdentities()
+    const beingDone = host.whatIsBeingDone()
+    expect(recordedRow(sessionId)).toMatchObject({ sessionId, status: 'working' })
+    expect(byConversation(beingDone).get(sessionId)?.status).toBe('working')
+    const team = teamRoster({ source, beingDone, query: '', filter: 'all', now: beingDone.readAt })
+    const cedar = team?.members.find((member) => member.identity.slug === 'cedar')
+    expect(cedar?.atWork.map((work) => work.conversation)).toEqual([sessionId])
+  })
 
   const wordFor = (sessionId: string): string => {
     const row = rowFor(sessionId)
