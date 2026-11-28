@@ -2106,6 +2106,8 @@ export class RuntimeHost implements LiveHost {
    */
   private composingAnOvertakenSnapshot = false
   private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
+  /** When the last incidents read was asked: the worker's kept readings are as of then or later. */
+  private windowIncidentsAskedAt: WindowWriterStamp | undefined
   private windowListingRead = 0
   private windowRoutesPending:
     | {
@@ -11639,9 +11641,24 @@ export class RuntimeHost implements LiveHost {
             ((query.kind === 'work-given' || query.kind === 'files') && !rewriteSeen)) &&
           previous !== undefined
         ) {
-          const changed = this.deps.windowWriterStamp?.changedOwners?.(previous.stamp, before)
+          const stamp = this.deps.windowWriterStamp
+          const changed = stamp?.changedOwners?.(previous.stamp, before)
+          // Incident readings are kept from one incidents read to the next, so what touched them
+          // counts from the last incidents read asked.
+          let touched: readonly string[] | null | undefined
+          if (query.kind === 'incidents') {
+            const since = this.windowIncidentsAskedAt
+            touched = since === undefined ? null : stamp?.touchedOwners?.(since, before)
+          }
           if (changed != null)
-            return { ...query, reuse: { token: previous.token, changed: [...changed] } }
+            return {
+              ...query,
+              reuse: {
+                token: previous.token,
+                changed: [...changed],
+                ...(touched == null ? {} : { touched: [...touched] }),
+              },
+            }
         }
         return query
       }
@@ -11673,7 +11690,11 @@ export class RuntimeHost implements LiveHost {
           const owned = shared
           // Settled before any caller's wait resumes, so they all find the failure remembered.
           void owned.read.then(
-            () => this.windowReadsFailed.delete(kind),
+            () => {
+              this.windowReadsFailed.delete(kind)
+              // Only a read the worker answered moves the mark the next incidents read counts from.
+              if (kind === 'incidents') this.windowIncidentsAskedAt = owned.stamp
+            },
             (error: unknown) => this.rememberAFailedWindowRead(kind, owned.stamp, error),
           )
           void owned.read

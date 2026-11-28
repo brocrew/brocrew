@@ -17,7 +17,13 @@ export const WINDOW_READ_BOUNDS = {
 
 const conversationId = z.string().min(1).max(512)
 const conversationIds = z.array(conversationId)
-const foldReuse = z.object({ token: z.string(), changed: conversationIds }).strict()
+/**
+ * `changed` names the ledgers whose folds moved since the token's read. `touched`, when given,
+ * names every conversation whose incident reading a write may have changed since then.
+ */
+const foldReuse = z
+  .object({ token: z.string(), changed: conversationIds, touched: conversationIds.optional() })
+  .strict()
 
 export const windowReadQuery = z.discriminatedUnion('kind', [
   z

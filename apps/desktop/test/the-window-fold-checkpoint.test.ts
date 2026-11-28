@@ -4,7 +4,7 @@ import { sameWindowWriter } from '../src/main/db/window-routing-reads'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadResult } from '../src/main/db/window-read-protocol'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
-import { filesLibraryFixture } from './helpers/files-library-fixture'
+import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 
 /**
  * After a restart the window's first list starts from the checkpoint of its folds: a ledger whose
@@ -15,38 +15,14 @@ afterEach(() => vi.restoreAllMocks())
 
 /** The fictional files workspace, its conversations each with a status row to fold. */
 function fixture() {
-  const f = filesLibraryFixture()
-  onTestFinished(() => f.close())
-  f.example()
+  const f = aFilesWorkspace()
   const conversations = (
     f.db.prepare('SELECT id FROM provider_session ORDER BY id').all() as { id: string }[]
   ).map((row) => row.id)
-  const status = (id: string, state: string) =>
-    f.store.append(id, f.store.nextOrdinal(id), { type: 'status', state } as never, 3)
-  for (const id of conversations) status(id, 'working')
-  // One given task told in its holder's ledger, so that ledger has pieces to fold.
-  const given = f.db
-    .prepare(
-      `SELECT id, parent_id AS parent, owner_session_id AS holder, given_by_session_id AS giver, title
-         FROM work WHERE given_by_session_id IS NOT NULL ORDER BY id LIMIT 1`,
-    )
-    .get() as { id: string; parent: string; holder: string; giver: string; title: string }
-  f.store.append(
-    given.holder,
-    f.store.nextOrdinal(given.holder),
-    {
-      type: 'work_given',
-      piece: given.id,
-      label: 'W1.1',
-      parent: given.parent,
-      givenBy: given.giver,
-      title: given.title,
-      brief: given.title,
-    } as never,
-    3,
-  )
-  status(given.holder, 'working')
-  return { ...f, status, holder: given.holder }
+  for (const id of conversations) f.status(id, 'working')
+  const given = aGivenTaskTold(f)
+  f.status(given.holder, 'working')
+  return { ...f, holder: given.holder }
 }
 
 /** An engine whose piece-fold rows are counted, as a restarted worker would read them. */
