@@ -15877,8 +15877,6 @@ export class RuntimeHost implements LiveHost {
             ],
       ),
     )
-    // ⚑ The save of this app's words about its jobs, once `finish` has told them as sent.
-    const jobWords: { saved?: Promise<void> } = {}
     const finish = (committedEndings?: readonly RuntimeEventMessage[] | null): void => {
       if (askAttempt !== undefined) session.handingOver = []
       // The mailbox is updated before each disclosure, so a sent item can no longer be cancelled.
@@ -15896,7 +15894,8 @@ export class RuntimeHost implements LiveHost {
           ({ queued }) => queued.authorship.appNotice === 'a-scheduled-job-that-will-not-run',
         )
       ) {
-        jobWords.saved = this.theWordsAboutItsJobsWereSent(session.id)
+        // ⚑ Saved through the attempt book, which a close drains before the database closes.
+        void this.theWordsAboutItsJobsWereSent(session.id)
       }
       for (const { queued } of went) {
         if (queued.authorship.appNotice === 'a-turn-the-app-cut') {
@@ -15923,12 +15922,12 @@ export class RuntimeHost implements LiveHost {
           }
     if (askReceipt === undefined) finish()
     else session.handingOver = went.map(({ queued }) => queued)
-    // ⚑ After its `user_turn`: the input is noted, and this app's words about its jobs are saved.
-    // ⛔ With no save, it answers at once: a flush that settled a tick later would miss a turn
-    // that ended meanwhile, and what waits behind it would wait for nothing.
-    const recorded = (): false | Promise<false> => {
+    // ⚑ After its `user_turn`: the input is noted, and the flush answers at once. ⛔ Never later: a
+    // flush that settled after the turn it started had ended would miss that turn's end, and what
+    // waits behind it would wait for nothing.
+    const recorded = (): false => {
       if (askReceipt === undefined) handover.noteInputRecorded?.()
-      return jobWords.saved === undefined ? false : jobWords.saved.then(() => false)
+      return false
     }
     // ⚠️ **`user_turn` LAST, and only now.** This is the event 045 opens a turn row from, so it is
     // written at the moment the provider actually has the messages — never when they were queued.

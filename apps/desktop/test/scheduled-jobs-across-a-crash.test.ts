@@ -723,6 +723,77 @@ describe('scheduled jobs across a crash', () => {
       expect(askedFor(now, a)).toBe(1)
       expect(keptAsMade(a)).toBe(true)
     })
+
+    it('what waited behind the job words still goes when their turn ends before their save does', async () => {
+      const a = await aConversationWith((id) => makes(id, ONE_SHOT))
+      // A launch that cannot keep its attempts holds the job words and starts nothing.
+      const refused = starts(AFTER_DUE, { attemptsCannotBeKept: true })
+      await waitFor(() => heldWords(a).length === 1, 'the words to be held')
+      await settle()
+      await refused.host.closeAll()
+      // Its turns run without asking, so each ends by itself.
+      now.store.setApprovalMode(a, 'auto')
+      // A full turn's worth of notes waits behind them, so one is left for the next turn.
+      for (let n = 1; n <= 64; n++) {
+        now.store.append(
+          a,
+          now.store.nextOrdinal(a),
+          {
+            type: 'message_queued',
+            messageId: `waiting-${n}`,
+            kind: 'work',
+            text: `waiting note #${n}.`,
+          },
+          clock++,
+        )
+      }
+      const save = deferred()
+      let saving = false
+      starts(AFTER_DUE + 60_000, {
+        beforeAttemptWrite: (book) => {
+          if (saving || (book.conversations[a]?.told.length ?? 0) === 0) return undefined
+          saving = true
+          return save.promise
+        },
+      })
+      const turns = (): string[] =>
+        ledger(a).flatMap((event) => (event.type === 'user_turn' ? [JSON.stringify(event)] : []))
+      const handed = (marker: string): boolean => turns().some((turn) => turn.includes(marker))
+      try {
+        await waitFor(() => saving, 'the save of the job words to be held')
+        // The turn that carried the job words had room for 63 of the notes, not the 64th.
+        const first = turns().find((turn) =>
+          turn.includes('was due while this conversation was stopped'),
+        )
+        expect(first).toContain('waiting note #63.')
+        expect(first).not.toContain('waiting note #64.')
+        await waitFor(() => doubleOf(a).status() === 'idle', 'that turn to end')
+      } finally {
+        save.resolve()
+      }
+      // The note the first turn had no room for goes in the next one.
+      for (let wait = 0; wait < 20 && !handed('waiting note #64.'); wait++) await settle()
+      expect(handed('waiting note #64.')).toBe(true)
+    })
+
+    it('job words said just before a quit, while their save is slow, are kept as told and not said again', async () => {
+      const a = await aConversationWith((id) => makes(id, ONE_SHOT))
+      starts(AFTER_DUE, {
+        beforeAttemptWrite: (book) =>
+          (book.conversations[a]?.told.length ?? 0) === 0
+            ? undefined
+            : new Promise<void>((resolve) => setTimeout(resolve, 200)),
+      })
+      await waitFor(() => saidWords(a).length === 1, 'the words to be said')
+      // The app quits at once: its close waits for the save.
+      await now.host.closeAll()
+      expect(kept(a)?.told.length ?? 0).toBeGreaterThan(0)
+      starts(AFTER_DUE + 60_000)
+      await settle()
+      expect(askedFor(now, a)).toBe(0)
+      expect(heldWords(a)).toHaveLength(1)
+      expect(saidWords(a)).toHaveLength(1)
+    })
   })
 
   /** Its one start was made, its words said, and the app quit. */
