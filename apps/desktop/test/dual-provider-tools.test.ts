@@ -53,7 +53,9 @@ describe('provider choices in the public tools', () => {
     const claude = await world.gives(host, giver, 'draft-reader')
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
     if (!claude.ok || !codex.ok) throw new Error('give refused')
-    expect(host.setAgentProvider('draft-reader', 'codex')).toMatchObject({ provider: 'codex' })
+    expect(await host.setAgentProvider('draft-reader', 'codex')).toMatchObject({
+      provider: 'codex',
+    })
     expect(await world.gives(host, giver, 'draft-reader', { to: codex.label })).toMatchObject({
       ok: true,
       owner: codex.owner,
@@ -105,7 +107,9 @@ describe('provider choices in the public tools', () => {
     const original = await world.gives(host, giver, 'draft-reader')
     if (!original.ok) throw new Error('give refused')
     const before = world.conversationsRecorded()
-    expect(host.setAgentProvider('draft-reader', 'codex')).toMatchObject({ provider: 'codex' })
+    expect(await host.setAgentProvider('draft-reader', 'codex')).toMatchObject({
+      provider: 'codex',
+    })
     expect(world.conversationsRecorded()).toBe(before)
     const give = (to: string) =>
       tool('give_work').call({

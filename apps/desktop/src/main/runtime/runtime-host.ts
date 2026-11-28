@@ -30046,7 +30046,10 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return this.mcpServerRequests.removeExternalMcpServer(serverId)
   }
 
-  setAgentProvider(profileSlug: string, provider: Provider | null): AgentProviderSet | null {
+  setAgentProvider(
+    profileSlug: string,
+    provider: Provider | null,
+  ): Promise<AgentProviderSet | null> {
     return this.modelCatalogues.setAgentProvider(profileSlug, provider)
   }
 
@@ -30079,7 +30082,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return resolveLaunch(input, identity.provider)
   }
 
-  addHandAddedModel(provider: Provider, model: string): readonly string[] {
+  addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.modelCatalogues.addHandAddedModel(provider, model)
   }
 
@@ -30087,7 +30090,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return this.modelCatalogues.aPersonPicked(provider, profileId, pair)
   }
 
-  deleteHandAddedModel(provider: Provider, model: string): readonly string[] {
+  deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.modelCatalogues.deleteHandAddedModel(provider, model)
   }
 

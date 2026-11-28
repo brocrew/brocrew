@@ -248,7 +248,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
 
     it('a provider saved for it wins over its conversations', async () => {
       await anAgentThatRanOn('ana', ['claude'])
-      host.setAgentProvider('ana', 'codex')
+      await host.setAgentProvider('ana', 'codex')
 
       const given = await give(await aGiverOn('claude'), 'ana')
 
@@ -324,7 +324,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
         'Pick a model from Claude’s list: “fake-claude-a”, “fake-claude-b”.',
       )
 
-      host.addHandAddedModel('claude', 'claude-by-hand')
+      await host.addHandAddedModel('claude', 'claude-by-hand')
       const after = await aGiverOn('codex')
 
       for (const tool of ['give_work', 'create_agent']) {
@@ -392,7 +392,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       const giver = await aGiverOn('codex')
       expect((await give(giver, 'ana'))['rail']).toBe('its-provider-is-not-chosen')
 
-      host.setAgentProvider('ana', 'claude')
+      await host.setAgentProvider('ana', 'claude')
       const given = await give(giver, 'ana')
 
       expect(given['outcome'], JSON.stringify(given)).toBe('ok')
@@ -572,7 +572,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
           : null
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       await anAgentThatRanOn('reader', [])
-      host.setAgentProvider('reader', 'codex')
+      await host.setAgentProvider('reader', 'codex')
 
       const failed = await give(await aGiverOn('codex'), 'reader')
 
@@ -606,7 +606,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
         provider === 'codex' && profileId === 'reader' ? failure : null
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       await anAgentThatRanOn('reader', [])
-      host.setAgentProvider('reader', 'codex')
+      await host.setAgentProvider('reader', 'codex')
 
       const giver = await aGiverOn('codex')
       const tool = giver.tools.find((one) => one.name === 'give_work')
