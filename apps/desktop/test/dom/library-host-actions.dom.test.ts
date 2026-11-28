@@ -163,6 +163,57 @@ describe('library imports and rebuilds through the host', () => {
     expect(read.mock.calls).toEqual([[imported]])
   })
 
+  it('keeps both outcomes when two provider-home imports finish in order', async () => {
+    const first = entry()
+    const second = entry({
+      id: 'fictional-second',
+      providerSessionId: 'fictional-second',
+      title: 'A second recipe',
+    })
+    const runtime = host(first)
+    const firstImport = deferred<ImportedFromHome>()
+    const secondImport = deferred<ImportedFromHome>()
+    const rows = [first, second]
+    runtime.listLibrary.mockImplementation(async () => ({
+      ...page(first),
+      entries: rows.slice(),
+      matched: rows.length,
+    }))
+    runtime.importUserHomeSession
+      .mockReturnValueOnce(firstImport.promise)
+      .mockReturnValueOnce(secondImport.promise)
+
+    const view = mount(SessionLibrary, {})
+    await expect.poll(() => view.all(`library-import-${second.id}`).length).toBe(1)
+    view.q(`library-import-${first.id}`).click()
+    view.q(`library-import-${second.id}`).click()
+    expect(runtime.importUserHomeSession).toHaveBeenCalledTimes(2)
+
+    rows[0] = { ...first, recordId: 'first-record', readable: true }
+    firstImport.resolve({
+      outcome: 'imported',
+      sessionId: 'first-record',
+      readable: true,
+      note: 'First recipe imported.',
+    })
+    await expect.poll(() => view.all(`library-read-${first.id}`).length).toBe(1)
+    expect(view.q(`library-outcome-${first.id}`).textContent).toContain('First recipe imported.')
+
+    rows[1] = { ...second, recordId: 'second-record', readable: true }
+    secondImport.resolve({
+      outcome: 'imported',
+      sessionId: 'second-record',
+      readable: true,
+      note: 'Second recipe imported.',
+    })
+    await expect.poll(() => view.all(`library-read-${second.id}`).length).toBe(1)
+    expect(view.q(`library-outcome-${second.id}`).textContent).toContain('Second recipe imported.')
+
+    expect(view.all(`library-outcome-${first.id}`).map((item) => item.textContent)).toEqual([
+      expect.stringContaining('First recipe imported.'),
+    ])
+  })
+
   it('shows an import error and allows a new attempt without rereading on failure', async () => {
     const runtime = host(entry())
     runtime.importUserHomeSession.mockRejectedValueOnce(
