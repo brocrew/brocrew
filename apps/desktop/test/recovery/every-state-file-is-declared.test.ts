@@ -1,7 +1,14 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { RESTORE_RULES } from '../../src/main/recovery/contract'
 import { DATABASE_FILE, familyOf, isSafeName } from '../../src/main/recovery/layout'
 import { APP_STATE_FILES, NOT_STATE } from '../../src/main/recovery/state-files'
+import { namesOnTheWorkspace } from './lib/names-on-the-workspace'
+
+const MAIN = fileURLToPath(new URL('../../src/main', import.meta.url))
 
 function declared(name: string): boolean {
   if (APP_STATE_FILES.some((file) => file.name === name)) return true
@@ -39,6 +46,44 @@ describe('the registry', () => {
     for (const member of familyOf(DATABASE_FILE)) expect(declared(member), member).toBe(true)
     for (const member of familyOf(DATABASE_FILE)) {
       expect(APP_STATE_FILES.some((file) => file.name === member)).toBe(false)
+    }
+  })
+})
+
+describe('what the app puts in a workspace', () => {
+  const undeclared = (root: string) =>
+    [...namesOnTheWorkspace(root).names].filter(([name]) => !declared(name))
+
+  it('is each declared as state or as not state', () => {
+    expect(undeclared(MAIN)).toEqual([])
+  })
+
+  it('names each place by a quoted name or a constant holding one', () => {
+    expect(namesOnTheWorkspace(MAIN).unread).toEqual([
+      // Reads the list of workspaces, which sits beside them.
+      'dock-label.ts: basename(listFile)',
+      // Writes the state files, by their declared names.
+      'recovery/layout.ts: segment(file.name)',
+    ])
+  })
+
+  it('shows a file the app would write that no list declares', () => {
+    const root = mkdtempSync(join(tmpdir(), 'brocrew-names-'))
+    try {
+      writeFileSync(
+        join(root, 'planted.ts'),
+        [
+          "const PLANTED_FILE = 'a-planted-file.json'",
+          'export const plant = (userData: string) =>',
+          "  writeFileSync(join(userData, PLANTED_FILE), '')",
+          'export const plantAnother = (userData: string, which: string) =>',
+          "  writeFileSync(join(userData, `${which}.json`), '')",
+        ].join('\n'),
+      )
+      expect(undeclared(root)).toEqual([['a-planted-file.json', ['planted.ts']]])
+      expect(namesOnTheWorkspace(root).unread).toEqual(['planted.ts: `${which}.json`'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })
