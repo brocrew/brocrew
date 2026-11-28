@@ -15,6 +15,24 @@ import {
   startCodexOn,
 } from './helpers/fake-codex-transport'
 
+/** What an unattended (yolo) thread reports: nothing is asked, and the sandbox is open. */
+const UNATTENDED_THREAD = {
+  approvalPolicy: 'never',
+  approvalsReviewer: 'user',
+  sandbox: { type: 'dangerFullAccess' },
+}
+
+/** A transport that answers each `turn/start` with the next turn id and keeps what it was given. */
+function recordingTurns(): { transport: FakeTransport; sent: Record<string, unknown>[] } {
+  const transport = new FakeTransport()
+  const sent: Record<string, unknown>[] = []
+  transport.onRequest('turn/start', (params) => {
+    sent.push(params as Record<string, unknown>)
+    return turnStartResponse(`tn_${sent.length}`)
+  })
+  return { transport, sent }
+}
+
 describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
   /** Start a session, run one turn, and hand back what `turn/start` was given. */
   async function turnParams(
@@ -234,12 +252,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     })
     const handle = await startCodexOn(
       transport,
-      {
-        ...okThread('th_1'),
-        approvalPolicy: 'never',
-        approvalsReviewer: 'user',
-        sandbox: { type: 'dangerFullAccess' },
-      },
+      { ...okThread('th_1'), ...UNATTENDED_THREAD },
       { approvalMode: 'auto', planMode: true },
     )
     const events: RuntimeEvent[] = []
@@ -273,13 +286,8 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
    * invariant (008) and this suite's whole subject is what the SECOND turn carries.
    */
   async function planning(options: Record<string, unknown> = {}) {
-    const transport = new FakeTransport()
+    const { transport, sent } = recordingTurns()
     transport.onRequest('thread/start', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
-    const sent: Record<string, unknown>[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params as Record<string, unknown>)
-      return turnStartResponse(`tn_${sent.length}`)
-    })
     const handle = await new CodexRuntime(adopt(transport)).start({
       cwd: '/tmp/x',
       providerHome: '/tmp/x/home',
@@ -364,12 +372,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // `never → planning` is the direction 057/060 never had, and the quiet path matters: a session
     // that never planned sends NO `collaborationMode` at all, because sending one replaces the
     // thread's developer instructions.
-    const transport = new FakeTransport()
-    const sent: Record<string, unknown>[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params as Record<string, unknown>)
-      return turnStartResponse(`tn_${sent.length}`)
-    })
+    const { transport, sent } = recordingTurns()
     const handle = await startCodexOn(transport, { ...okThread('th_1'), model: 'gpt-5.6-sol' })
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
@@ -575,21 +578,10 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // is discharged is that the go-ahead is NOT a consent surface. Nothing waits on it, so an
     // unattended session that never receives one runs to completion, and one that does keeps its
     // profile intact.
-    const transport = new FakeTransport()
-    const sent: Record<string, unknown>[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params as Record<string, unknown>)
-      return turnStartResponse(`tn_${sent.length}`)
-    })
+    const { transport, sent } = recordingTurns()
     const handle = await startCodexOn(
       transport,
-      {
-        ...okThread('th_1'),
-        model: 'gpt-5.6-sol',
-        approvalPolicy: 'never',
-        approvalsReviewer: 'user',
-        sandbox: { type: 'dangerFullAccess' },
-      },
+      { ...okThread('th_1'), model: 'gpt-5.6-sol', ...UNATTENDED_THREAD },
       { approvalMode: 'auto', planMode: true },
     )
     const events: RuntimeEvent[] = []
