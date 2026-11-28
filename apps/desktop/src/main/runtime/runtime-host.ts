@@ -12563,7 +12563,8 @@ export class RuntimeHost implements LiveHost {
             return local.ledgersSkipped
           },
         }
-        const outstanding = this.oneWaitReadPerAnswer(counting)(owner)
+        const ledgerOf = this.oneStateLedgerReadPerAnswer(counting)
+        const outstanding = this.oneWaitReadPerAnswer(counting, ledgerOf)(owner)
         const held = new Map(
           composeWhatEachPieceIsWaitingOn(
             this.deps.store.openPiecesOf(owner, counting),
@@ -12641,11 +12642,33 @@ export class RuntimeHost implements LiveHost {
             rows.push(one)
             continue
           }
+          // 🔴 799 · a timed wait fires at its time even while this conversation owes the person
+          // something: an agent waiting on the person still resumes its own timed work. Its newest
+          // word decides (W1): a request to the person about this piece holds it only when made
+          // after the timed wait was set. The fold's three waits below are these same facts.
+          const timedWaitSetAt =
+            line?.waiting === true && line.on?.kind === 'time' && waitProblem !== null
+              ? line.at
+              : null
+          const heldByThePerson = outstanding.aPerson && timedWaitSetAt === null
+          const asked =
+            timedWaitSetAt === null ? null : { ledger: ledgerOf(owner), since: timedWaitSetAt }
+          const heldByAnAnswer =
+            asked === null
+              ? outstanding.answers.has(work.piece)
+              : (
+                  openQuestionsByWork(asked.ledger.routings, asked.ledger.raised).get(work.piece) ??
+                  []
+                ).some((one) => one.went.to !== 'a-person' || one.at >= asked.since)
           if (
-            outstanding.aPerson ||
-            outstanding.answers.has(work.piece) ||
+            heldByThePerson ||
+            heldByAnAnswer ||
             outstanding.childrenOpen.has(work.piece) ||
-            (folded?.state.startsWith('waiting-on-') && folded.state !== 'waiting-on-purpose')
+            (folded?.state.startsWith('waiting-on-') &&
+              folded.state !== 'waiting-on-purpose' &&
+              folded.state !== 'waiting-on-an-answer' &&
+              folded.state !== 'waiting-on-a-person' &&
+              folded.state !== 'waiting-on-a-worker')
           ) {
             rows.push({ ...one, disposition: 'waiting', validWait: true })
             continue
