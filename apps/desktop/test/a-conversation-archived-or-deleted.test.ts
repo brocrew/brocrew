@@ -302,10 +302,7 @@ describe('deleting a conversation', () => {
     })
   })
 
-  it('keeps the recipient and the open question if its ending cannot be written', async () => {
-    const root = await world.open(host, 'claude', 'pm')
-    const asker = await world.open(host, 'claude', 'pm')
-    await host.close(asker, world.window)
+  function routeAQuestion(asker: string, root: string): void {
     const at = Date.now()
     const next = world.store.events(asker).length
     world.store.append(
@@ -325,6 +322,16 @@ describe('deleting a conversation', () => {
       { type: 'request_routed', requestId: 'req_1', to: 'an-agent', parent: root },
       at,
     )
+  }
+
+  it.each([
+    ['question ending', "INSERT ON events WHEN NEW.type = 'question_recipient_ended'"],
+    ['recipient deletion', 'DELETE ON provider_session'],
+  ])('keeps the recipient and the open question if the %s cannot be written', async (_, write) => {
+    const root = await world.open(host, 'claude', 'pm')
+    const asker = await world.open(host, 'claude', 'pm')
+    await host.close(asker, world.window)
+    routeAQuestion(asker, root)
     const verdict = host.deleteVerdict(root)
     if (!verdict.ok) throw new Error(verdict.refusal)
     expect(verdict.ends.filter((line) => line.endsWith('ends unanswered.'))).toHaveLength(1)
@@ -335,8 +342,7 @@ describe('deleting a conversation', () => {
       requestId: 'req_1',
       recipient: root,
     }
-    world.db.exec(`CREATE TRIGGER fictional_question_ending_fault BEFORE INSERT ON events
-      WHEN NEW.type = 'question_recipient_ended'
+    world.db.exec(`CREATE TRIGGER fictional_question_ending_fault BEFORE ${write}
       BEGIN SELECT RAISE(ABORT, 'fictional question ending fault'); END`)
     const failed = await host.deleteConversation(root, ['records'])
     world.db.exec('DROP TRIGGER fictional_question_ending_fault')
@@ -352,6 +358,55 @@ describe('deleting a conversation', () => {
     })
     expect(world.store.recordedOne(root)).toBeNull()
     expect(world.ledger(asker).filter((row) => row.type === ending.type)).toEqual([ending])
+  })
+
+  it('commits the ending with the deletion when the asker is reopening', async () => {
+    const root = await world.open(host, 'claude', 'pm')
+    const asker = await world.open(host, 'claude', 'pm')
+    await host.close(root, world.window)
+    await host.close(asker, world.window)
+    routeAQuestion(asker, root)
+
+    const entered = deferred()
+    const release = deferred()
+    const resume = CapturingRuntime.prototype.resume
+    const delayed = vi
+      .spyOn(CapturingRuntime.prototype, 'resume')
+      .mockImplementationOnce(async function (this: CapturingRuntime, ref, options) {
+        entered.resolve()
+        await release.promise
+        return resume.call(this, ref, options)
+      })
+    const publish = vi.fn()
+    const unsubscribe = world.store.onCommitted((change) => {
+      if (!change.resync && change.whole.get(root) === 'deleted') {
+        publish(change.rows.filter((row) => row.session === asker).map((row) => row.rowType))
+      }
+    })
+    const reopening = host.reopenForAPerson(asker, world.window, null)
+    try {
+      await entered.promise
+      const deleting = host.deleteConversation(root, ['records'])
+      await Promise.race([deleting, new Promise<void>((resolve) => setImmediate(resolve))])
+      expect(world.store.recordedOne(root)).not.toBeNull()
+      expect(world.countOf(asker, 'question_recipient_ended')).toBe(0)
+
+      release.resolve()
+      expect((await reopening).sessionId).toBe(asker)
+      expect(await deleting).toMatchObject({ removed: ['records'], recordsKept: null })
+      expect(publish.mock.calls).toEqual([[['question_recipient_ended']]])
+      expect(world.countOf(asker, 'question_recipient_ended')).toBe(1)
+      expect(world.window.events()).toContainEqual({
+        type: 'question_recipient_ended',
+        requestId: 'req_1',
+        recipient: root,
+      })
+    } finally {
+      release.resolve()
+      await reopening.catch(() => undefined)
+      unsubscribe()
+      delayed.mockRestore()
+    }
   })
 
   it('refuses a list that changed since it was read, and an empty one', async () => {

@@ -19725,11 +19725,47 @@ export class RuntimeHost implements LiveHost {
             'has it open, then delete again.',
         }
       }
-      const questions = this.questionsOthersAskedOf(sessionId)
-      const wasStarred = this.libraryImport.hasStarredRecord(tree)
+      let wasStarred: boolean
       let deleted: TreeDeleted
+      let showEndings: readonly (() => void)[]
       try {
-        deleted = this.deps.store.deleteTheTree(tree)
+        for (;;) {
+          const result = this.deps.store.atomically(() => {
+            const questions = this.questionsOthersAskedOf(sessionId)
+            const settling = [...new Set(questions.map(({ asker }) => asker))].filter(
+              (asker) => this.startupRepairs.has(asker) || this.slots.get(asker)?.session === null,
+            )
+            if (settling.length > 0) return { settling } as const
+
+            const endings = questions.map(({ asker, requestId }) =>
+              this.ledgerWrites.appendInTheTransaction(asker, {
+                type: 'question_recipient_ended',
+                requestId,
+                recipient: sessionId,
+              }),
+            )
+            const starred = this.libraryImport.hasStarredRecord(tree)
+            return { deleted: this.deps.store.deleteTheTree(tree), endings, starred } as const
+          })
+          if (result.deleted !== undefined) {
+            deleted = result.deleted
+            showEndings = result.endings
+            wasStarred = result.starred
+            break
+          }
+
+          // A starting asker has reserved its first ordinal. Read the questions again after it
+          // settles, since it may have answered or withdrawn one while the delete was waiting.
+          const settled = Promise.all(
+            result.settling.map((asker) => this.settledForAPersonsWrite(asker)),
+          )
+          if (
+            (await (quitReachedProviderBound
+              ? Promise.race([settled, quitReachedProviderBound])
+              : settled)) === undefined
+          )
+            throw new Error('A conversation that asked it a question did not settle before quit.')
+        }
       } catch (error) {
         if (service !== null) this.theServiceConversationIs(service, sessionId, 'kept')
         console.warn(`runtime host could not delete ${sessionId}'s records: ${errorMessage(error)}`)
@@ -19752,7 +19788,7 @@ export class RuntimeHost implements LiveHost {
       // Forgotten at once, so a start planned for one of them finds nothing in the awaits below.
       const attemptsForgotten = this.forgetTheConversations(tree)
       removed.push('records')
-      this.endTheQuestions(sessionId, questions)
+      for (const show of showEndings) show()
       const root = this.deps.resourcesRoot?.() ?? null
       if (root !== null) {
         // Asked again at each removal: a keep in the awaits between can name the same bytes again.
@@ -19796,22 +19832,6 @@ export class RuntimeHost implements LiveHost {
       open.push({ asker: request.askedBy, requestId: request.requestId })
     }
     return open
-  }
-
-  /** Ends each of `questions`, asked of `recipient`, in its asker's ledger. */
-  private endTheQuestions(
-    recipient: string,
-    questions: readonly { readonly asker: string; readonly requestId: string }[],
-  ): void {
-    for (const { asker, requestId } of questions) {
-      try {
-        this.writeIntoItsLedger(asker, { type: 'question_recipient_ended', requestId, recipient })
-      } catch (error) {
-        console.warn(
-          `runtime host could not end ${asker}'s question ${requestId}: ${errorMessage(error)}`,
-        )
-      }
-    }
   }
 
   /**
