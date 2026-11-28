@@ -887,6 +887,8 @@ export type UndeliveredReason = 'not-delivered'
  * name frozen into the row at fold time would be the slug forever.
  */
 export interface LostReply {
+  /** Set when the lost words were an answer to a question or a message, not a piece's reply. */
+  readonly what?: 'answer' | 'message'
   /** The piece's label, when its `work_given` is in this transcript. */
   readonly label?: string
   /**

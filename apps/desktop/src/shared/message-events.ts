@@ -419,6 +419,13 @@ export interface ReplyUndeliveredEvent {
    */
   piece?: string
   /**
+   * The question this conversation answered, when the lost words were that answer rather than a
+   * piece's reply: held behind the asker's running turn, then settled unsent by the next launch.
+   */
+  question?: string
+  /** The held message's id, when the lost words were a message this conversation sent. */
+  message?: string
+  /**
    * ⚠️ **The conversation the reply was for.** ⛔ An id and not a name: this row is read by a person
    * looking at a transcript, and the conversation it names may have ended.
    */

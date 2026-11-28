@@ -40,7 +40,7 @@ import {
 } from './messages'
 import { toolRowFor } from './cards'
 import type { TranscriptState } from '../transcript-state-contracts'
-import type { TranscriptEvent } from '../../../../shared/conversation-events'
+import type { ReplyUndeliveredEvent, TranscriptEvent } from '../../../../shared/conversation-events'
 import { foldEvent as foldContentEvent } from './content-events'
 import { foldEvent as foldToolEvent } from './tool-events'
 import { foldEvent as foldSessionEvent } from './session-events'
@@ -734,25 +734,8 @@ export function foldEvent(
     // An undelivered reply updates its outgoing card and draws a warning for the failed handoff.
     // Name a giver only when the recorded parent agrees; keep an unknown reason unknown.
     case 'reply_undelivered': {
-      // ⚠️ **A row written before D-016 names no piece**, and nothing reads the key it used.
-      if (!isAnId(event.piece)) return
-      // 🔴 **658 · the reply's card must not say *delivered*** — see {@link OutgoingReply.undelivered}.
-      // ⛔ A row with no word for WHY is still a lost reply — never read as delivered.
-      markUndelivered(state, event.piece, isAnId(event.because) ? event.because : 'not-delivered')
-      // 🔴 **667 · and the notice says it in the card's words** — *W1.2*, the parent's name and
-      // the reason, never `work_…` or `sess_…`. See `lib/lost-reply.ts`.
-      const given = state.piecesGiven.get(event.piece)
-      const giver = state.pieceGivers.get(event.piece)
-      const lost: LostReply = {
-        ...(given === undefined ? {} : { label: given.label }),
-        // ⛔ **Only when the give in view was THIS reply's parent's** — a name is never borrowed
-        // from another conversation.
-        ...(giver?.profile === undefined || giver.conversation !== event.parent
-          ? {}
-          : { toProfile: giver.profile }),
-        because: isUndeliveredReason(event.because) ? event.because : null,
-        ...(event.detail === undefined ? {} : { detail: event.detail }),
-      }
+      const lost = aLostReply(state, event)
+      if (lost === null) return
       state.items.push({
         kind: 'notice',
         id: nextId(state, 'notice'),
@@ -819,5 +802,35 @@ export function foldEvent(
       void exhaustive
       return
     }
+  }
+}
+
+/**
+ * What a `reply_undelivered` row says was lost, or `null` when it names nothing this build reads.
+ * An answer to a question, or a message, that the app held and then lost names no piece.
+ */
+function aLostReply(state: TranscriptState, event: ReplyUndeliveredEvent): LostReply | null {
+  if (!isAnId(event.piece)) {
+    if (isAnId(event.question)) return { what: 'answer', because: null }
+    if (isAnId(event.message)) return { what: 'message', because: null }
+    // ⚠️ **A row written before D-016 names no piece**, and nothing reads the key it used.
+    return null
+  }
+  // 🔴 **658 · the reply's card must not say *delivered*** — see {@link OutgoingReply.undelivered}.
+  // ⛔ A row with no word for WHY is still a lost reply — never read as delivered.
+  markUndelivered(state, event.piece, isAnId(event.because) ? event.because : 'not-delivered')
+  // 🔴 **667 · and the notice says it in the card's words** — *W1.2*, the parent's name and
+  // the reason, never `work_…` or `sess_…`. See `lib/lost-reply.ts`.
+  const given = state.piecesGiven.get(event.piece)
+  const giver = state.pieceGivers.get(event.piece)
+  return {
+    ...(given === undefined ? {} : { label: given.label }),
+    // ⛔ **Only when the give in view was THIS reply's parent's** — a name is never borrowed
+    // from another conversation.
+    ...(giver?.profile === undefined || giver.conversation !== event.parent
+      ? {}
+      : { toProfile: giver.profile }),
+    because: isUndeliveredReason(event.because) ? event.because : null,
+    ...(event.detail === undefined ? {} : { detail: event.detail }),
   }
 }

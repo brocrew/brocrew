@@ -9,12 +9,10 @@ import { aPersonsSince, permissionShaped, REQUEST_IS_OPEN } from '../../../share
 import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { WorkGivenEvent } from '../../../shared/task-contracts'
 import { endedUnanswered } from '../../../shared/persons-questions-read'
-import {
-  AN_ANSWER_HELD_THEN_LOST,
-  theAnswerItCarries,
-} from '../../../shared/human-answer-contracts'
+import { AN_ANSWER_HELD_THEN_LOST } from '../../../shared/human-answer-contracts'
 import { aStallItsGiverCanBeToldOf } from '../../../shared/stalled-work'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
+import { type WhatItsSenderLost, whatItsSenderLost } from '../../../shared/held-words-lost'
 import {
   holderReconciliationReceipt,
   reconciliationReceipt,
@@ -299,9 +297,44 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   const selectALostAnswerRecorded = db.prepare(
     `SELECT 1 AS yes FROM events
       WHERE session_id = ? AND type = 'reply_undelivered'
-        AND CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload, '$.piece') = 'text' AND length(CAST(json_extract(payload, '$.piece') AS BLOB)) BETWEEN 1 AND 512 THEN json_extract(payload, '$.piece') END END = ?
+        AND CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload, ?) = 'text' AND length(CAST(json_extract(payload, ?) AS BLOB)) BETWEEN 1 AND 512 THEN json_extract(payload, ?) END END = ?
       LIMIT 1`,
   )
+  /** Whether `owner`'s ledger already says this piece, question or message never arrived. */
+  const aLossRecorded = (owner: string, lost: Readonly<Record<string, string>>): boolean => {
+    const [key, id] = Object.entries(lost)[0] ?? ['', '']
+    const path = `$.${key}`
+    return selectALostAnswerRecorded.get(owner, path, path, path, id) !== undefined
+  }
+  function recordTheLoss(
+    answer: WhatItsSenderLost,
+    heldFor: string,
+    at: number,
+    running: ReadonlySet<string>,
+  ): void {
+    const { owner, ...lost } = answer
+    if (running.has(owner) || selectConversationHeld.get(owner) === undefined) return
+    if (aLossRecorded(owner, lost)) return
+    const generation = activeGeneration(owner)
+    const max = selectMaxOrdinal.get(owner, generation) as
+      { max_ordinal: number | null } | undefined
+    try {
+      appendTx(
+        owner,
+        (max?.max_ordinal ?? -1) + 1,
+        { type: 'reply_undelivered', ...lost, parent: heldFor, because: AN_ANSWER_HELD_THEN_LOST },
+        at,
+        generation,
+        true,
+      )
+    } catch (error) {
+      console.warn(
+        `messages: could not record that ${owner}'s words for ${heldFor} were lost: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      )
+    }
+  }
   function settleHeldMessages(
     stranded: StrandedMessages['stranded'],
     at: number,
@@ -331,38 +364,10 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
           generation,
           true,
         )
-        const answer = theAnswerItCarries(authorshipStoredOn(held.payload))
-        if (
-          answer !== null &&
-          !running.has(answer.owner) &&
-          selectConversationHeld.get(answer.owner) !== undefined &&
-          selectALostAnswerRecorded.get(answer.owner, answer.piece) === undefined
-        ) {
-          const itsGeneration = activeGeneration(answer.owner)
-          const itsMax = selectMaxOrdinal.get(answer.owner, itsGeneration) as
-            { max_ordinal: number | null } | undefined
-          try {
-            appendTx(
-              answer.owner,
-              (itsMax?.max_ordinal ?? -1) + 1,
-              {
-                type: 'reply_undelivered',
-                piece: answer.piece,
-                parent: held.session_id,
-                because: AN_ANSWER_HELD_THEN_LOST,
-              },
-              at,
-              itsGeneration,
-              true,
-            )
-          } catch (error) {
-            console.warn(
-              `messages: could not record that ${answer.owner}'s answer to ${answer.label} was lost: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
-            )
-          }
-        }
+        // A piece's reply, an agent's answer or an agent's message: the one whose words they were
+        // is told, once, that they never arrived.
+        const answer = whatItsSenderLost(authorshipStoredOn(held.payload), held.message_id)
+        if (answer !== null) recordTheLoss(answer, held.session_id, at, running)
         settled += 1
       } catch (error) {
         skipTheLedger(held.session_id, error, unread?.in(held.session_id))

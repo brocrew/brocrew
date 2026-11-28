@@ -36,9 +36,18 @@ export function lostReplySentence(
   lost: LostReply,
   identities: readonly AgentIdentity[] | null,
 ): string {
-  const reply = lost.label === undefined ? 'the reply' : `the reply to ${lost.label}`
+  const reply =
+    lost.what !== undefined
+      ? `the ${lost.what}`
+      : lost.label === undefined
+        ? 'the reply'
+        : `the reply to ${lost.label}`
   const whom =
-    lost.toProfile === undefined ? AN_UNNAMED_PARENT : agentName(lost.toProfile, identities)
+    lost.toProfile !== undefined
+      ? agentName(lost.toProfile, identities)
+      : lost.what === undefined
+        ? AN_UNNAMED_PARENT
+        : 'its recipient'
   const said = `${reply} did not reach ${whom}`
   const why = [
     lost.because === null ? null : UNDELIVERED_REASON_WORDS[lost.because],
