@@ -1,7 +1,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { watch, type InjectionKey } from 'vue'
 
-import { conversationOfSlot, type SavedDrafts } from '../../../shared/saved-drafts'
+import { conversationOfSlot, type SavedDraft, type SavedDrafts } from '../../../shared/saved-drafts'
 import type { DraftBook, DraftSweep } from './drafts'
 
 /**
@@ -156,6 +156,11 @@ export function restoreDrafts(book: DraftBook, saved: SavedDrafts): string[] {
 export interface DraftKeeper {
   /** Hand the book and any explicit removals to main, cancelling the waiting save. */
   flush(cleared?: readonly string[]): void
+  /**
+   * These drafts came from main's own book and are in the window's book as they were: they are not
+   * handed back until the window changes them.
+   */
+  untouched(saved: SavedDrafts): void
   stop(): void
 }
 
@@ -189,12 +194,31 @@ export function keepDraftsOnDisk(
     page?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
     /** Subscribe to the quit's request for the last book; answers the unsubscribe. */
     onLastSave?: (answer: () => void) => () => void
+    /** What main's book already holds of the window's drafts, when it started with them. */
+    untouched?: SavedDrafts
   },
 ): DraftKeeper {
   const delayMs = options.delayMs ?? DRAFT_SAVE_DELAY_MS
   const page = options.page ?? thisPage()
   let timer: ReturnType<typeof setTimeout> | null = null
   let previous = new Set(draftsToSave(book).drafts.map((draft) => draft.slot))
+  // ⚑ **What main was last told of each slot**, the drafts this window started with included: a
+  // window hands over only the slots it changed, so another window's newer save is never written
+  // over by an untouched restored copy, a sent draft's included.
+  // ⚑ Compared as they go to disk: `missing` is decided afresh at each launch and never handed back.
+  const told = (draft: SavedDraft): string =>
+    JSON.stringify([draft.text, draft.attached.map(plainHanded)])
+  const handed = new Map<string, { told: string; write: number }>()
+  let writes = 0
+  const untouched = (saved: SavedDrafts): void => {
+    const mine = new Map(draftsToSave(book).drafts.map((draft) => [draft.slot, told(draft)]))
+    for (const draft of saved.drafts) {
+      if (mine.get(draft.slot) === told(draft)) {
+        handed.set(draft.slot, { told: told(draft), write: 0 })
+      }
+    }
+  }
+  if (options.untouched !== undefined) untouched(options.untouched)
   const cleared = new Set<string>()
   const handOver = (last: boolean, removed: readonly string[] = []): void => {
     if (timer !== null) clearTimeout(timer)
@@ -208,9 +232,16 @@ export function keepDraftsOnDisk(
       const removals = [...cleared]
       cleared.clear()
       previous = new Set(saved.drafts.map((draft) => draft.slot))
-      const packet = removals.length === 0 ? saved : { ...saved, cleared: removals }
+      const write = (writes += 1)
+      const changed = saved.drafts.filter((draft) => handed.get(draft.slot)?.told !== told(draft))
+      for (const slot of [...handed.keys()]) if (!present.has(slot)) handed.delete(slot)
+      for (const draft of changed) handed.set(draft.slot, { told: told(draft), write })
+      const body = { ...saved, drafts: changed }
+      const packet = removals.length === 0 ? body : { ...body, cleared: removals }
       void Promise.resolve(save(last ? { ...packet, last: true } : packet)).catch(() => {
         for (const slot of removals) if (!previous.has(slot)) cleared.add(slot)
+        for (const draft of changed)
+          if (handed.get(draft.slot)?.write === write) handed.delete(draft.slot)
       })
     } catch {
       // A bridge that is gone is a window that is gone; there is nobody left to tell.
@@ -247,6 +278,7 @@ export function keepDraftsOnDisk(
   page?.addEventListener('pagehide', flush)
   return {
     flush: (removed) => handOver(false, removed),
+    untouched,
     stop() {
       stopWatchingRemovals()
       stopWatchingBook()
@@ -299,8 +331,11 @@ export function keepTheDraftBook(options: {
   let keeper: DraftKeeper | null = null
   let stopped = false
   let stopWaiting: (() => void) | undefined
+  let restoredAtLaunch: SavedDrafts | undefined
   const keepFrom = (saved: SavedDrafts): void => {
     sweep.holdRestored(restoreDrafts(book, saved))
+    if (keeper === null) restoredAtLaunch = saved
+    else keeper.untouched(saved)
   }
   const restoreWhenReady = (ready: Promise<SavedDrafts | null>): void => {
     const touched = new Set(draftsToSave(book).drafts.map((draft) => draft.slot))
@@ -338,6 +373,7 @@ export function keepTheDraftBook(options: {
       closing: options.closing,
       page: options.page,
       onLastSave: bridge?.onLastDraftSave,
+      untouched: restoredAtLaunch,
     })
   }
   return {
