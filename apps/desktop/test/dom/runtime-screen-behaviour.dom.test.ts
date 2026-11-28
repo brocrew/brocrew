@@ -1,5 +1,6 @@
 import { registerRootProviderCases } from './runtime-screen-provider-cases'
 import { registerRootAttentionCases } from './runtime-screen-attention-cases'
+import { registerRootFileCases } from './runtime-screen-file-cases'
 import { launchFacts } from '../lib/provider-launch-fixture'
 import {
   sessions,
@@ -1167,6 +1168,7 @@ it('retries a failed paired file read on the next work notice', async () => {
 })
 
 registerRootAttentionCases(RuntimeScreen)
+registerRootFileCases(screenWithLink)
 
 it('opens Settings Skills from the agent book and closes the book without changing a skill', async () => {
   const { skills, book } = agentBookAnswers()

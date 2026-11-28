@@ -792,6 +792,9 @@ export function useRuntimeScreenReadings({
         filesLibrary.markStale()
         refreshAgents()
         void modelLists.reread()
+        // ⚑ **And the files**, whose rows name the agent that added each one: a rename moves that name
+        // and keeps no file.
+        void readTheFiles()
         // ⚑ **And the person's queue**, which names whoever asks and whoever is asked: on the tick's
         // terms, like the arm above.
         lookAfterAQueueNotice()
