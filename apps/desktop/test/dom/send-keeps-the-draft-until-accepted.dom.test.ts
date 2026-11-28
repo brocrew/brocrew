@@ -291,3 +291,25 @@ it('returning to the same submitted draft does not submit it twice', async () =>
   await settled()
   expect(calls()).toBe(2)
 })
+
+it('keeps an attachment added during Send without bringing back the submitted file', async () => {
+  const { book, key, view, answer, settled } = await open()
+  view.q('send-prompt').click()
+  await nextTick()
+  expectWaiting(view)
+
+  await book.paths
+    .handing(key)
+    .acquire(async () => [
+      { handed: { path: '/fictional/new.md', kind: 'file', outsideCwd: false } },
+    ])
+  expect(book.paths.read(key).map(({ path }) => path)).toEqual([
+    '/fictional/notes.md',
+    '/fictional/new.md',
+  ])
+  answer(true)
+  await settled()
+  await nextTick()
+
+  expect(book.paths.read(key).map(({ path }) => path)).toEqual(['/fictional/new.md'])
+})

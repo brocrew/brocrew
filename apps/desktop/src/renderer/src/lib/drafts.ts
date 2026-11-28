@@ -722,21 +722,23 @@ export function withTheseToo(
   return { staged: merged, didNotFit }
 }
 
-/** Keep the persisted draft until acceptance; edits made during the send stay in their slot. */
+/**
+ * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
+ * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
+ */
 async function sendKeptDraftOnce(
   book: DraftBook,
   key: string,
   send: () => Promise<boolean>,
 ): Promise<void> {
   const text = book.read(key)
-  const paths = [...book.paths.read(key)]
+  const sent = [...book.paths.read(key)]
   const handing = book.paths.handing(key)
   const refusal = handing.refusal
   if (!(await send())) return
   if (handing.refusal === refusal) handing.refuse(null)
   if (book.read(key) === text) book.write(key, '')
   const now = book.paths.read(key)
-  if (now.length === paths.length && now.every((path, index) => path === paths[index])) {
-    book.paths.write(key, [])
-  }
+  const kept = now.filter((path) => !sent.includes(path))
+  if (kept.length !== now.length) book.paths.write(key, kept)
 }
