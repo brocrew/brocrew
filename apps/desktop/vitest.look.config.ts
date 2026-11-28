@@ -39,7 +39,7 @@ export default defineConfig({
     // so without this the include glob resolves against the repo root and finds nothing.
     root: dirname(fileURLToPath(import.meta.url)),
     include: ['look/scenes/**/*.look.ts'],
-    setupFiles: ['test/dom/setup/the-window-is-a-wire.ts'],
+    setupFiles: ['test/dom/setup/the-window-is-a-wire.ts', 'look/the-clock-stands-still.ts'],
     retry: 0,
     fileParallelism: false,
     browser: {

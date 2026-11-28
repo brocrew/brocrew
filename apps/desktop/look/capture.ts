@@ -37,6 +37,18 @@ const env = (name: string): string | undefined =>
   (import.meta.env as Record<string, string | undefined>)[name]
 
 /**
+ * An animation that never ends (a dashed line that keeps moving, a blinking caret) is caught at a
+ * different moment on every capture. Hold each at its first frame; finished animations stay as drawn.
+ */
+function holdTheMovingParts(): void {
+  for (const animation of document.getAnimations()) {
+    if (animation.effect?.getComputedTiming().iterations !== Infinity) continue
+    animation.pause()
+    animation.currentTime = 0
+  }
+}
+
+/**
  * ⚑ **One part of the picture, saved on its own** — `<name>.png` beside the scene's picture, cut to
  * `box` exactly as Chromium paints it, for a before/after crop of one component.
  */
@@ -50,6 +62,7 @@ export async function crop(
   document.body.append(frame)
   await document.fonts.ready
   await new Promise((done) => requestAnimationFrame(() => done(null)))
+  holdTheMovingParts()
   await commands.saveLook(
     `${out}${name}.png`,
     await page.screenshot({ element: frame, save: false }),
@@ -98,6 +111,7 @@ export function scene(name: string, build: (stage: LookStage) => unknown): void 
       await new Promise((done) => requestAnimationFrame(() => done(null)))
     }
     await new Promise((done) => setTimeout(done, 150))
+    holdTheMovingParts()
     const base64 = await page.screenshot({ save: false })
     await commands.saveLook(out, base64)
     unmountAll()
