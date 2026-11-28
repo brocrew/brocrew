@@ -56,6 +56,7 @@ import type {
   RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
 import type { QueuedMessage } from '../queued-message'
+import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
 import { REPLY_SUMMARY_LIMIT } from '../../../shared/reply-summary-limit'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SendFacts, sendReceipt } from '../send-receipt'
@@ -357,13 +358,16 @@ export class QuestionsItRaises {
         // ⛔ **Never lost**: it waits for the asker's next start — in its mailbox if it still runs.
         // ⚑ The notice lane is the hold's default; what it reports is the id it held them under.
         to = this.host.theOneInItsPlace(to)
-        const heldAs: { id?: string } = {}
-        this.host.holdUntilItStarts(to, text, facts, undefined, (_where, id) => {
+        const heldAs: { id?: string; where?: WhereHeldWordsWait } = {}
+        this.host.holdUntilItStarts(to, text, facts, undefined, (where, id) => {
+          heldAs.where = where
           heldAs.id = id
         })
         const running = this.host.runsNow(to)
         return {
-          kept: running ? null : this.anAnswerKept(to, error, held.piece),
+          kept: running
+            ? null
+            : this.anAnswerKept(to, error, held.piece, heldAs.where, held.action !== undefined),
           ...(running
             ? heldAs.id === undefined
               ? {}
@@ -394,6 +398,7 @@ export class QuestionsItRaises {
       }
     }
     let heldId: string | undefined
+    let heldWhere: WhereHeldWordsWait | undefined
     if (held.decisionForStoppedAsker !== undefined) {
       const decision = held.decisionForStoppedAsker
       const words = this.host.wordsThisAppHolds(asker, text, facts, 'notice')
@@ -406,7 +411,8 @@ export class QuestionsItRaises {
       heldId = words.held.id
       this.host.theWorldMoved('work')
     } else {
-      this.host.holdUntilItStarts(asker, text, facts, undefined, (_where, id) => {
+      this.host.holdUntilItStarts(asker, text, facts, undefined, (where, id) => {
+        heldWhere = where
         heldId = id
       })
     }
@@ -415,7 +421,11 @@ export class QuestionsItRaises {
       // ⚑ Unless it landed behind a turn that start began first — words already on their way in, or
       // a start already under way — where it waits as it would behind any running turn.
       return {
-        kept: null,
+        // ⚑ Started, but nothing was written for it to read: the answer reached nobody.
+        kept:
+          heldWhere === 'nowhere'
+            ? this.anAnswerKept(asker, null, held.piece, heldWhere, held.action !== undefined)
+            : null,
         ...(heldId === undefined
           ? {}
           : { delivery: { to: asker, taskLabel: label, kind: 'held', queueId: heldId } }),
@@ -430,7 +440,7 @@ export class QuestionsItRaises {
       // ⚑ **Card 584** — the answer waits for a start now: a wait on it is the reminder's to wake.
       this.host.reconcileWork(new Set([asker]))
       return {
-        kept: this.anAnswerKept(asker, error, held.piece),
+        kept: this.anAnswerKept(asker, error, held.piece, heldWhere, held.action !== undefined),
         delivery: { to: asker, taskLabel: label, ...this.host.sendFailedAfterRecording(error) },
         stop: nothingToStop,
         held: false,
@@ -444,8 +454,12 @@ export class QuestionsItRaises {
     error: unknown,
     /** ⚑ **F033** — the piece the question was asked under, if any. */
     piece: string | null,
+    /** Where the answer's words were put; `nowhere` is a record that would not take them. */
+    where?: WhereHeldWordsWait,
+    /** A to-do's answer is told in a short line on its card. */
+    aToDo = false,
   ): string {
-    let name = 'the conversation that asked'
+    let name: string | null = null
     try {
       // ⚑ **D-016 · commit 7 · R3 — by the piece it owns**: nothing else in the sentence names it.
       // ⚑ F033 · the one it asked under.
@@ -453,7 +467,15 @@ export class QuestionsItRaises {
     } catch {
       // ⚠️ A name that cannot be read costs the name, never the sentence.
     }
-    return anAnswerKeptForItsStart(name, whyItWasNotDelivered(error))
+    if (name === AN_AGENT_THIS_APP_CANNOT_NAME) name = null
+    const who = name ?? 'The asking conversation'
+    // ⚑ Kept only if its row is down.
+    if (where === 'nowhere') return `${who} wasn't told: saving it failed.`
+    if (aToDo) return `${who} gets it on its next start.`
+    return anAnswerKeptForItsStart(
+      name ?? 'the conversation that asked',
+      whyItWasNotDelivered(error),
+    )
   }
 
   private prepareMoveOffer(
