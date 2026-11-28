@@ -209,3 +209,23 @@ it('a page read still out when the person moves to Waiting on you starts no read
   expect(replies).toHaveLength(2)
   expect(summary(m)).toContain('1 reported done')
 })
+
+it('uses the new calendar day when an idle window refreshes Recent activity after midnight', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  const beforeMidnight = new Date(2026, 10, 28, 23, 59, 50).getTime()
+  vi.setSystemTime(beforeMidnight)
+  const recorded = line('1', 'finished', 1)
+  recentActivity.mockImplementation(async () => reading([recorded]))
+
+  const m = await screen()
+  m.q('rail-away').click()
+  await expect.poll(() => m.all('activity-line').length).toBe(1)
+  const day = () => m.q('activity-day').querySelector('h2 strong')?.textContent
+  expect(day()).toBe('Today')
+
+  recentActivity.mockClear()
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(recentActivity.mock.calls.at(-1)?.[0].to).toBe(beforeMidnight + 30_000)
+  expect(m.all('activity-line')).toHaveLength(1)
+  expect(day()).toBe('Yesterday')
+})

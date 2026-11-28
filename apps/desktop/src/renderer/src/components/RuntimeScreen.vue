@@ -1722,7 +1722,7 @@ onUnmounted(() => {
             v-else-if="surface === 'away'"
             :reading="activityReading"
             :window-ms="activityWindowMs"
-            :clock="clock"
+            :clock="activityReading?.window.to ?? clock"
             @choose-window="chooseActivityWindow"
             @open="(sessionId) => void openConversation(sessionId)"
           />
