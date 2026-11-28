@@ -344,6 +344,7 @@ beforeEach(() => {
 afterEach(async () => {
   unmountAll()
   queue.forget()
+  localStorage.removeItem('brobot2.waitingOnYou.order')
   await page.viewport(ORIGINAL.width, ORIGINAL.height)
 })
 
