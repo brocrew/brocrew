@@ -138,6 +138,9 @@ export class SessionSettings {
    * and the answer says which it became** ({@link SessionSettingChanged.thePick}), so a window
    * draws what happened rather than predicting it.
    */
+  /** Each conversation's newest model press and newest effort press, so an older one does not write after it. */
+  private readonly newestSettingPress = new Map<string, object>()
+
   async setSessionSetting(
     sessionId: string,
     change:
@@ -151,10 +154,17 @@ export class SessionSettings {
     if (change.kind !== 'planMode' && this.aSettingForItsNextStart(sessionId, by) === null) {
       this.host.require(sessionId, by)
     }
+    const pressed = `${change.kind}:${sessionId}`
+    const thisPress = {}
+    if (change.kind !== 'planMode') this.newestSettingPress.set(pressed, thisPress)
     const { named, list } =
       change.kind === 'planMode'
         ? { named: change, list: null }
         : await this.theSettingNamed(sessionId, change)
+    // A press of the same setting made while this one's list was read is the later one, and stands:
+    // this one writes nothing and answers the settings as they are.
+    const overtaken =
+      change.kind !== 'planMode' && this.newestSettingPress.get(pressed) !== thisPress
     // ⚑ **D-017b · a conversation nothing runs takes the model or the effort on its row**, for its
     // next start — ⛔ never plan mode: a start leaves planning (R99), so a plan asked for now would
     // be taken away by the start that carries it.
@@ -165,13 +175,15 @@ export class SessionSettings {
       }
       // ⚑ A new model's effort, when the one it ran at is not one the model offers. 🔴 **682 ·
       // `R31c` — a PERSON set this conversation's model or effort**, as the live arms do.
-      await this.host.settingRows().keepAPersonsChoice(sessionId, {
-        ...(named.kind === 'model' ? { model: named.model } : {}),
-        ...(named.kind === 'reasoningEffort' || named.effort !== undefined
-          ? { effort: named.effort ?? null }
-          : {}),
-        at: this.host.now(),
-      })
+      if (!overtaken) {
+        await this.host.settingRows().keepAPersonsChoice(sessionId, {
+          ...(named.kind === 'model' ? { model: named.model } : {}),
+          ...(named.kind === 'reasoningEffort' || named.effort !== undefined
+            ? { effort: named.effort ?? null }
+            : {}),
+          at: this.host.now(),
+        })
+      }
       const row = this.deps.store.findLive(sessionId)
       const pair = row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
       return {
@@ -185,12 +197,13 @@ export class SessionSettings {
           ...this.whatWasReported(sessionId),
         },
         thePick:
-          list === null
+          list === null || overtaken
             ? null
             : this.aPersonPickedItFor(recorded.provider, recorded.profileId, pair, list),
       }
     }
     const session = this.host.require(sessionId, by)
+    if (overtaken) return { settings: settingsDisclosure(session), thePick: null }
     switch (named.kind) {
       case 'model':
         await session.handle.setModel(named.model)

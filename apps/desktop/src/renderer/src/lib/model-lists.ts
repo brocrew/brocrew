@@ -416,6 +416,9 @@ export async function pickInAConversation(
   if (refusals === 'record' && (record === null || record.error !== null)) return became
   if (pick.effort === null) return became
   const settings = record?.meta?.settings
+  // A later pick made while this one waited holds the model now; its effort is that pick's to set.
+  const runs = settings?.pendingModel != null ? settings.pendingModel.value : settings?.model
+  if (runs != null && !sameModel(runs, pick.model)) return became
   const holds =
     settings?.pendingReasoningEffort != null
       ? (settings.pendingReasoningEffort.value ?? null)

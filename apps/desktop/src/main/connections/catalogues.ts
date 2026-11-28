@@ -41,6 +41,8 @@ import { SessionUnavailable } from '../runtime/session-unavailable'
 
 /** The existing model choices and the one per-host catalogue cache. */
 export class ModelCatalogues {
+  /** Each provider's newest pick at a new conversation, so an older one is not recorded after it. */
+  private readonly newestLastPick = new Map<Provider, object>()
   private readonly modelProbes = new Map<Provider, Promise<ModelCatalogue>>()
   private readonly settledModelProbes = new WeakSet<Promise<ModelCatalogue>>()
   private readonly modelsAnswered = new WeakMap<Promise<ModelCatalogue>, ModelCatalogue>()
@@ -301,8 +303,12 @@ export class ModelCatalogues {
    * and the conversation it was made for has started either way.
    */
   async aPersonPicked(provider: Provider, profileId: string, pair: ModelAndEffort): Promise<void> {
+    const thisPick = {}
+    this.newestLastPick.set(provider, thisPick)
     try {
       const list = await this.theListFor(provider, profileId)
+      // A pick made while the list was read is the later one, and stands.
+      if (this.newestLastPick.get(provider) !== thisPick) return
       const row = theListedRow(list.rows, pair.model)
       if (
         list.notAsked !== null ||

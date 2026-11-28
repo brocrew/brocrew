@@ -305,6 +305,24 @@ describe('UI-012 · a pick in a conversation', () => {
     expect(queuedOther.setSessionSetting).toHaveBeenCalledTimes(2)
   })
 
+  it('⛔ a pick a later one overtook sends no effort after its model', async () => {
+    const later = storeOver(held({ model: 'sonnet', reasoningEffort: 'low' }))
+    await pickInAConversation(later.store, 's1', pick)
+    expect(later.setSessionSetting).toHaveBeenCalledTimes(1)
+
+    const laterQueued = storeOver(
+      held({ model: 'opus', pendingModel: { value: 'sonnet' }, reasoningEffort: 'low' }),
+    )
+    await pickInAConversation(laterQueued.store, 's1', pick)
+    expect(laterQueued.setSessionSetting).toHaveBeenCalledTimes(1)
+
+    const itsOwn = storeOver(
+      held({ model: 'haiku', pendingModel: { value: ' OPUS ' }, reasoningEffort: 'low' }),
+    )
+    await pickInAConversation(itsOwn.store, 's1', pick)
+    expect(itsOwn.setSessionSetting, 'its own model is queued').toHaveBeenCalledTimes(2)
+  })
+
   it('⛔ a refusal stops the sequence, and a pick with no effort names the model only', async () => {
     const refused = storeOver(held({ reasoningEffort: 'low' }, 'The model was refused'))
     await pickInAConversation(refused.store, 's1', pick)
