@@ -34,6 +34,8 @@ export interface CodexTurn {
   commandsEnding: Promise<void>
   // Compaction answers with no id. Never bind an old turn id or overlap an outstanding compaction.
   bindsAtItsStart?: true
+  // Puts back the settings this turn adopted when it never reaches Codex.
+  readonly unadopt?: () => void
 }
 
 import { isRecord, readString, readOptionalString } from './wire-values'
