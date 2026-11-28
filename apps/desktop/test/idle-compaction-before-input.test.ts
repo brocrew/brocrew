@@ -2,7 +2,7 @@ import { scriptedClaudeQuery } from './lib/scripted-claude-query'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { ClaudeRuntime, type ClaudeQuery } from '@brobot2/runtime/claude'
@@ -39,18 +39,43 @@ describe('queued native compaction precedes the next input', () => {
   })
 
   it.each([
-    { provider: 'claude' as const, fails: false },
-    { provider: 'codex' as const, fails: false },
-    { provider: 'claude' as const, fails: true },
-    { provider: 'codex' as const, fails: true },
+    { provider: 'claude' as const, fails: false, receiptFails: false },
+    { provider: 'codex' as const, fails: false, receiptFails: false },
+    { provider: 'claude' as const, fails: true, receiptFails: false },
+    { provider: 'codex' as const, fails: true, receiptFails: false },
+    { provider: 'codex' as const, fails: false, receiptFails: true },
   ])(
-    'survives restart and preserves input ordering: $provider, failure=$fails',
-    async ({ provider, fails }) => {
+    'survives restart and preserves input ordering: $provider, failure=$fails, receipt failure=$receiptFails',
+    async ({ provider, fails, receiptFails }) => {
       type Frame = ClaudeQuery extends AsyncIterable<infer Message> ? Message : never
       const folder = mkdtempSync(join(tmpdir(), 'queued-compact-'))
       const db = openDatabase(join(folder, 'app.sqlite'))
       applyMigrations(db, join(import.meta.dirname, '../src/main/db/migrations'))
       const store = createSessionStore(db)
+      let refusedReceipts = 0
+      if (receiptFails) {
+        const append = store.append.bind(store)
+        const spy = vi.spyOn(store, 'append').mockImplementation((id, ordinal, event, at) => {
+          if (
+            refusedReceipts === 0 &&
+            event.type === 'message_unqueued' &&
+            event.appNotice === 'a-conversation-was-compacted' &&
+            event.reason === 'sent'
+          ) {
+            refusedReceipts++
+            throw Object.assign(
+              new Error('fictional disk full for the compaction notice receipt'),
+              {
+                code: 'SQLITE_FULL',
+              },
+            )
+          }
+          return append(id, ordinal, event, at)
+        })
+        cleanups.push(async () => {
+          spy.mockRestore()
+        })
+      }
       const confirmation = deferred<void>()
       const catalogue = deferred<void>()
       let holdCatalogue = false
@@ -240,6 +265,18 @@ describe('queued native compaction precedes the next input', () => {
         type: 'pending_compaction',
         request: null,
       })
+      if (receiptFails) {
+        await until(() => refusedReceipts === 1)
+        await until(() => store.events(target).some(({ event }) => event.type === 'turn'))
+        host.claimSession(target, window)
+        await host.send(target, 'Continue to the next fictional task', window)
+        await until(() =>
+          heard.some((text) => text.includes('Continue to the next fictional task')),
+        )
+        expect(refusedReceipts).toBe(1)
+        const compactionNotices = heard.map((text) => text.includes('Keep the measured plan'))
+        expect(compactionNotices).toEqual([true, false])
+      }
       await host.closeAll()
       host = makeHost()
       await host.reopenForAPerson(target, window, null)

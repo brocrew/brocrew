@@ -16292,6 +16292,8 @@ export class RuntimeHost implements LiveHost {
     for (const notice of notices) {
       const index = session.noticesForItsNextInput.indexOf(notice)
       if (index < 0) continue
+      // The provider already took the notice, even if its receipt cannot be saved.
+      session.noticesForItsNextInput.splice(index, 1)
       try {
         this.publishOurs(session, {
           type: 'message_unqueued',
@@ -16300,7 +16302,6 @@ export class RuntimeHost implements LiveHost {
           text: notice.text,
           ...notice.authorship,
         })
-        session.noticesForItsNextInput.splice(index, 1)
       } catch (error) {
         console.warn(
           `runtime host could not record a sent compaction notice for ${session.id}: ${errorMessage(error)}`,
