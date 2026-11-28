@@ -6,11 +6,10 @@ import WorkflowEntry from '../../src/renderer/src/components/WorkflowEntry.vue'
 import type { WorkflowRunCard } from '../../src/renderer/src/lib/transcript'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { contrastRatio, over, type Rgba } from '../../src/shared/themes/colour'
-import { theList } from '../../src/shared/model-choice'
 import { resolveTheme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import { shippedDefined } from '../themes/fixtures'
-import { META, mount, paneProps, record, unmountAll, type Mounted } from './harness'
+import { META, mount, mountPickablePane, paneProps, record, unmountAll } from './harness'
 
 const BASE = shippedDefined()
 
@@ -120,7 +119,7 @@ describe('text on the content’s washes and raised panels', () => {
         },
       },
     })
-    const m = mountPickablePane()
+    const m = mountPickablePane(ConversationPane)
     await settle()
     m.host.querySelector<HTMLElement>('[data-cy="card-run-model"]')!.click()
     await settle()
@@ -184,39 +183,3 @@ describe('text on the content’s washes and raised panels', () => {
     expect(see(getComputedStyle(open!.closest('.workflow')!).backgroundColor)).toEqual(wash(2))
   })
 })
-
-function mountPickablePane(): Mounted {
-  ;(window as { api?: unknown }).api = {
-    runtime: {
-      modelList: async ({ provider }: { provider: string }) => ({
-        provider,
-        notAsked: null,
-        standIn: null,
-        models: theList(
-          [
-            {
-              id: 'opus',
-              label: 'Opus',
-              efforts: [{ id: 'high', label: 'high' }],
-              defaultEffort: 'high',
-              isDefault: true,
-            },
-          ],
-          [],
-        ),
-        lastPicked: null,
-        startsOn: null,
-      }),
-    },
-  }
-  const r = record([{ type: 'assistant_message', text: 'hello' } as never])
-  r.meta = { ...META, settings: { ...META.settings, model: 'opus', reasoningEffort: 'high' } }
-  return mount(
-    ConversationPane as Component,
-    {
-      ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
-      pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
-    },
-    { width: 1200, height: 900 },
-  )
-}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, type Component } from 'vue'
+import { nextTick } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { page, userEvent } from 'vitest/browser'
@@ -11,8 +11,7 @@ import { validateTheme } from '../../src/shared/themes/validate'
 import { definedTheme as BASE } from './defined-theme.fixture'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import DocumentBody from '../../src/renderer/src/components/DocumentBody.vue'
-import { theList } from '../../src/shared/model-choice'
-import { META, mount, paneProps, record, unmountAll, type Mounted } from './harness'
+import { mount, mountPickablePane, record, unmountAll } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
 import { readsAt } from './what-is-painted-under'
 
@@ -193,7 +192,7 @@ describe('accent-coloured words read on their surface', () => {
     expectOnMix('the compact door', door!, door!, 10)
     window_.unmount()
     // The effort is a button where the model can be changed; under the pointer it sits on the 8% mix.
-    const pane = mountPickablePane()
+    const pane = mountPickablePane(ConversationPane)
     await settleLong()
     const effort = pane.host.querySelector<HTMLElement>('[data-cy="card-run-effort"]')
     expect(effort?.tagName, 'the effort can be changed').toBe('BUTTON')
@@ -351,42 +350,6 @@ function expectOnMix(what: string, box: HTMLElement, words: HTMLElement, share: 
     near(c, mixSrgb(accent, share, panel)),
   )
   expect(contrastRatio(ink, fill), what).toBeLessThan(4.5)
-}
-
-function mountPickablePane(): Mounted {
-  ;(window as { api?: unknown }).api = {
-    runtime: {
-      modelList: async ({ provider }: { provider: string }) => ({
-        provider,
-        notAsked: null,
-        standIn: null,
-        models: theList(
-          [
-            {
-              id: 'opus',
-              label: 'Opus',
-              efforts: [{ id: 'high', label: 'high' }],
-              defaultEffort: 'high',
-              isDefault: true,
-            },
-          ],
-          [],
-        ),
-        lastPicked: null,
-        startsOn: null,
-      }),
-    },
-  }
-  const r = record([{ type: 'assistant_message', text: 'hello' } as never])
-  r.meta = { ...META, settings: { ...META.settings, model: 'opus', reasoningEffort: 'high' } }
-  return mount(
-    ConversationPane as Component,
-    {
-      ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
-      pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
-    },
-    { width: 1200, height: 900 },
-  )
 }
 
 async function settleLong(): Promise<void> {

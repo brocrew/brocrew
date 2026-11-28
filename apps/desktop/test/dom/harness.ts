@@ -22,6 +22,7 @@ import type { DrawerFit, DrawerTab } from '../../src/renderer/src/lib/drawer'
  */
 import '../../src/renderer/src/assets/base.css'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { theList } from '../../src/shared/model-choice'
 
 /* ------------------------------------------------------------------ mounting */
 
@@ -564,6 +565,42 @@ export const paneProps = (
   handing: createAttachmentBook().handing(draftKey('sess_1')),
   ...over,
 })
+
+export function mountPickablePane(component: Component): Mounted {
+  ;(window as { api?: unknown }).api = {
+    runtime: {
+      modelList: async ({ provider }: { provider: string }) => ({
+        provider,
+        notAsked: null,
+        standIn: null,
+        models: theList(
+          [
+            {
+              id: 'opus',
+              label: 'Opus',
+              efforts: [{ id: 'high', label: 'high' }],
+              defaultEffort: 'high',
+              isDefault: true,
+            },
+          ],
+          [],
+        ),
+        lastPicked: null,
+        startsOn: null,
+      }),
+    },
+  }
+  const r = record([{ type: 'assistant_message', text: 'hello' } as never])
+  r.meta = { ...META, settings: { ...META.settings, model: 'opus', reasoningEffort: 'high' } }
+  return mount(
+    component,
+    {
+      ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
+      pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
+    },
+    { width: 1200, height: 900 },
+  )
+}
 
 export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   session: META,
