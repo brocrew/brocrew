@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { WorkReconciler } from '../src/main/runtime/work-reconciliation'
 import type { ReconciliationReceipt } from '../src/shared/reconciliation-contracts'

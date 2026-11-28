@@ -4,7 +4,7 @@ import { createSessionStore, type SessionStore } from '../../src/main/db/session
 import { WindowReadEngine } from '../../src/main/db/window-read-engine'
 import { WindowIncidentReads } from '../../src/main/db/window-incident-reads'
 import { WindowRoutingReads } from '../../src/main/db/window-routing-reads'
-import { windowReadResult } from '../../src/main/db/window-read-protocol'
+import { windowReadResult } from '../../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import { rowsUnreadOnce } from '../../src/main/db/rows-unread'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'

@@ -2,7 +2,7 @@ import { withWorkerMemory } from '../worker-memory'
 import startWorker from '../window-reader.worker?nodeWorker'
 import { debugIsOn, logDebug } from '../logging/log'
 import { WindowReaderLifetime, WindowWorkerReader } from './window-worker-reader'
-import type { WindowStoreReader } from './window-read-protocol'
+import type { WindowStoreReader } from '../database/window-read-protocol'
 import { checkpointMaker } from './window-fold-checkpoint'
 
 export function startWindowReader(file: string): WindowStoreReader {

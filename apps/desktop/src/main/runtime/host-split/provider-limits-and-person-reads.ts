@@ -5,7 +5,7 @@ import type { HostedSession } from './hosted-session'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { LedgerWalk } from '../../../shared/question-contracts'
 import type { LimitsDisplayAnswer } from '../../../shared/limits-display'
-import type { LimitsReadInput, LimitsReadResult } from '../../db/limits-read-protocol'
+import type { LimitsReadInput, LimitsReadResult } from '../../database/limits-read-protocol'
 import {
   type LimitsWriterStamp,
   completeCanonicalLimits,

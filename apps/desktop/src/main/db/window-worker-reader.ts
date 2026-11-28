@@ -6,7 +6,7 @@ import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
-} from './window-read-protocol'
+} from '../database/window-read-protocol'
 import {
   WINDOW_READ_BOUNDS,
   WindowReadUnavailable,

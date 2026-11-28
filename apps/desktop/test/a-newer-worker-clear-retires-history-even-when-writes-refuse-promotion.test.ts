@@ -13,7 +13,7 @@ import {
   LimitsReaderLifetime,
   type LimitsReader,
 } from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { CurrentProviderLimitFacts } from '../src/main/runtime/current-provider-limit-facts'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'

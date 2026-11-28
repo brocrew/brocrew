@@ -12,7 +12,7 @@ import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from './limits-read-protocol'
+} from '../database/limits-read-protocol'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 
 /** Owns a read-only connection and creates a new canonical store for each snapshot. */

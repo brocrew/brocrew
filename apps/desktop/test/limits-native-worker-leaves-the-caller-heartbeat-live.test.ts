@@ -9,7 +9,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { LimitsWorkerTransport } from '../src/main/db/limits-worker-transport'
-import type { LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')

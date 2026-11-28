@@ -1,6 +1,6 @@
 import { providerRecord, providerSchema } from '@brobot2/shared'
 import { z } from 'zod'
-import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
+import { LIMITS_READ_BOUNDS } from './limits-bounds'
 
 const instant = z.number().finite()
 const count = z.number().int().nonnegative().safe()

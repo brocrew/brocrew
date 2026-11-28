@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { openDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { type WindowRoutes, type WindowStoreReader } from '../src/main/db/window-read-protocol'
+import {
+  type WindowRoutes,
+  type WindowStoreReader,
+} from '../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 
 /**

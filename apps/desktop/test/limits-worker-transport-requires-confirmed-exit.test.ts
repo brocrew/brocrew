@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { Worker } from 'node:worker_threads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LimitsWorkerTransport } from '../src/main/db/limits-worker-transport'
-import type { LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 
 const input: LimitsReadInput = {
   operation: 1,

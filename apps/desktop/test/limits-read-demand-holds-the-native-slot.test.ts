@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LimitsReadDemand } from '../src/main/db/limits-read-demand'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
 
 const input = (operation: number): LimitsReadInput => ({
   operation,

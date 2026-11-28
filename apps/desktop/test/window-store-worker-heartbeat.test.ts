@@ -14,7 +14,7 @@ import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
 import { LimitsWorkerTransport } from '../src/main/db/limits-worker-transport'
-import type { LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 import { slowWindowQueries, type NativeStatementInterval } from './fixtures/slow-window-queries'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 

@@ -744,7 +744,7 @@ import type {
   WindowReadQuery,
   WindowReconciliationFolds,
   WindowReadResult,
-} from '../db/window-read-protocol'
+} from '../database/window-read-protocol'
 import {
   WINDOW_CHECKPOINT_EVERY_MS,
   WINDOW_CHECKPOINT_FIRST_MS,

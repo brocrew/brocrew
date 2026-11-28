@@ -10,7 +10,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { freshLimitsSnapshot } from '../src/main/database/limits-checks'
-import type { LimitsReadInput } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 import { PROVIDER_WALL_LOOKBACK_MS } from '../src/shared/provider-limit'
 
 const HERE = dirname(fileURLToPath(import.meta.url))

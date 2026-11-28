@@ -27,7 +27,7 @@ import {
   type WindowReadResult,
   type WindowRoutes,
   type WindowListingStates,
-} from './window-read-protocol'
+} from '../database/window-read-protocol'
 import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../database/window-reads'
 
 /** How many of its capabilities an engine still honours. */

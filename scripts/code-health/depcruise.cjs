@@ -53,7 +53,7 @@ module.exports = {
       severity: 'error',
       from: { path: '^apps/desktop/src/main/runtime/' },
       to: {
-        path: '^apps/desktop/src/main/db/((window-|limits-|forest-|files-library-|team-profile-graph-|work-search-|past-work-search)[^/]*|fresh-limits-snapshot|committed-changes)\\.ts$',
+        path: '^apps/desktop/src/main/db/((window-|limits-|forest-|files-library-|team-profile-graph-|work-search-|past-work-search)[^/]*|fresh-limits-snapshot)\\.ts$',
         dependencyTypesNot: ['type-only'],
       },
     },

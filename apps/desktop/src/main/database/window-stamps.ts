@@ -1,5 +1,5 @@
 import type { LimitsWriterStamp } from './limits-checks'
-import type { WindowWriterStamp } from '../db/window-writer-stamp'
+import type { WindowWriterStamp } from './window-writer-stamp'
 
 /** True when the routing writer has not moved between two samples taken in order. */
 export function sameWindowWriter(

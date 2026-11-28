@@ -5,7 +5,7 @@ import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from './limits-read-protocol'
+} from '../database/limits-read-protocol'
 
 type ReadWorker = Pick<Worker, 'postMessage' | 'on' | 'terminate'>
 type Pending = {

@@ -3,7 +3,7 @@ import { vi } from 'vitest'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { WindowWorkerReader } from '../../src/main/db/window-worker-reader'
-import { windowWriterSampler } from '../../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../../src/main/db/fresh-limits-snapshot'
 import { aLibraryHost } from './files-library-fixture'
 

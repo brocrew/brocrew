@@ -2,13 +2,13 @@ import Database from 'better-sqlite3'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import type { WindowReadQuery, WindowReadResult } from '../src/main/db/window-read-protocol'
+import type { WindowReadQuery, WindowReadResult } from '../src/main/database/window-read-protocol'
 import {
   READ_ROW_OWNERS,
   READ_WITHOUT_OWNER,
   windowWriterSampler,
   type WindowWriterStamp,
-} from '../src/main/db/window-writer-stamp'
+} from '../src/main/database/window-writer-stamp'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 
 /**

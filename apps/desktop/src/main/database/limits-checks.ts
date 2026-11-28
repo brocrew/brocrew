@@ -1,5 +1,5 @@
 import { PROVIDER_WALL_LOOKBACK_MS } from '../../shared/provider-limit'
-import type { LimitsReadInput, LimitsReadResult } from '../db/limits-read-protocol'
+import type { LimitsReadInput, LimitsReadResult } from './limits-read-protocol'
 
 /** Where the limits writer stood when sampled: which writer, how many changes, and when. */
 export interface LimitsWriterStamp {

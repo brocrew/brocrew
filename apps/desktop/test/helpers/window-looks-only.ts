@@ -1,5 +1,8 @@
 import type { WindowReadEngine } from '../../src/main/db/window-read-engine'
-import type { WindowReadQuery, WindowStoreReader } from '../../src/main/db/window-read-protocol'
+import type {
+  WindowReadQuery,
+  WindowStoreReader,
+} from '../../src/main/database/window-read-protocol'
 
 /**
  * The work reconciler reads its folds on the same worker as the window looks. A case that counts

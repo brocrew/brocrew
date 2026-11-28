@@ -10,7 +10,7 @@ const descriptors = PROVIDER_DESCRIPTORS as unknown as ProviderDescriptor[]
 const ids = SUPPORTED_PROVIDERS as unknown as string[]
 const descriptorCount = descriptors.length
 const idCount = ids.length
-let protocol: typeof import('../src/main/db/limits-read-protocol')
+let protocol: typeof import('../src/main/database/limits-read-protocol')
 let usage: typeof import('../src/main/provider-usage-file')
 
 beforeAll(async () => {
@@ -21,7 +21,7 @@ beforeAll(async () => {
     defaults: { conversation: false, identity: false },
   })
   ids.push('probe')
-  protocol = await import('../src/main/db/limits-read-protocol')
+  protocol = await import('../src/main/database/limits-read-protocol')
   usage = await import('../src/main/provider-usage-file')
 })
 

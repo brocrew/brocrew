@@ -1,10 +1,10 @@
 import type { PublicationEpoch } from '../../shared/data-version'
-import type { LimitsWriterStamp } from '../database/limits-checks'
+import type { LimitsWriterStamp } from './limits-checks'
 import {
   checkpointMaker,
   WINDOW_CHECKPOINT_ROWS_AT_ONCE,
   type CheckpointRow,
-} from './window-fold-checkpoint'
+} from '../db/window-fold-checkpoint'
 import {
   A_FAILED_WINDOW_READ_WAITS_AT_MOST_MS,
   A_FAILED_WINDOW_READ_WAITS_MS,
@@ -13,14 +13,14 @@ import {
   WindowReadMissed,
   WINDOW_READ_BOUNDS,
   WindowReadUnavailable,
-} from '../database/window-reads'
+} from './window-reads'
 import {
   windowReadQuery,
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
 } from './window-read-protocol'
-import { sameWindowWriter } from '../database/window-stamps'
+import { sameWindowWriter } from './window-stamps'
 import type { WindowWriterStamp } from './window-writer-stamp'
 
 /** The listing a read was asked at: the publication's epoch and sequence, and which read it is. */

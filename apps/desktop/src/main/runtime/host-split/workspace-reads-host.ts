@@ -16,7 +16,7 @@ import type {
   ConversationWaiting,
 } from '../../../shared/task-contracts'
 import type { CardReads } from './answer-reads'
-import type { WindowReadQuery, WindowReadResult } from '../../db/window-read-protocol'
+import type { WindowReadQuery, WindowReadResult } from '../../database/window-read-protocol'
 
 /** The live RuntimeHost state and operations the workspace and forest reads use. */
 export interface WorkspaceReadsHost {
