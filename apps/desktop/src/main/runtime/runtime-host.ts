@@ -13094,11 +13094,23 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /**
+   * Whether a planned failure notice is sent again: its message was taken back, or (787) an earlier
+   * run planned it and stopped before the message existed. Sending it again keeps a plan of this
+   * run, so a later pass waits for that message instead of sending a second one.
+   */
+  private plannedNoticeGoesAgain(
+    prior: ProviderFailureReconciliationEvent & { readonly at: number },
+    progress: ReturnType<SessionStore['providerFailureNoticeProgress']>,
+  ): boolean {
+    return progress === 'retracted' || (progress === 'missing' && prior.at < this.upSince)
+  }
+
   private providerFailureReceipt(
     receipts: readonly HolderReconciliationReceipt[],
     target: string,
     episode: RecordedProviderFailure,
-  ): ProviderFailureReconciliationEvent | undefined {
+  ): (ProviderFailureReconciliationEvent & { readonly at: number }) | undefined {
     for (let at = receipts.length - 1; at >= 0; at--) {
       const receipt = receipts[at]
       if (
@@ -13334,7 +13346,7 @@ export class RuntimeHost implements LiveHost {
               this.keepReconciliation(holder, { ...prior, outcome: 'delivered' })
               continue
             }
-            if (progress !== 'retracted') continue
+            if (!this.plannedNoticeGoesAgain(prior, progress)) continue
           }
           if (!this.reconciliationMayWake(target)) continue
           void this.afterWhatArrivedFirst(target, () =>
@@ -13372,7 +13384,10 @@ export class RuntimeHost implements LiveHost {
     if (
       prior !== undefined &&
       (prior.outcome !== 'planned' ||
-        this.deps.store.providerFailureNoticeProgress(target, prior.messageId) !== 'retracted')
+        !this.plannedNoticeGoesAgain(
+          prior,
+          this.deps.store.providerFailureNoticeProgress(target, prior.messageId),
+        ))
     )
       return
 
