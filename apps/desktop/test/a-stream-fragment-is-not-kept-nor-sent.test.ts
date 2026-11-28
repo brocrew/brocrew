@@ -172,5 +172,13 @@ describe('a passing fragment reaches the host', () => {
     expect(lastStatus?.event).toMatchObject({ type: 'status', state: 'working' })
     reopenAtLatest(record, latest)
     expect(record.control.status).toBe('idle')
+
+    const sentAfterJump = window.messages.length
+    await emit({ type: 'status', state: 'working' })
+    for (const message of window.messages.slice(sentAfterJump)) {
+      if (message.sessionId === sessionId && 'event' in message) acceptEvent(record, message)
+    }
+    expect(record.control.status).toBe('working')
+    expect(record.missing.size).toBe(0)
   })
 })

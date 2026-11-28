@@ -553,7 +553,7 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
   // Back on the tail, so the two projections are ONE object again and the separate tail goes.
   record.control = record.transcript
   record.tail = null
-  if (last) record.nextOrdinal = last.ordinal + 1
+  if (last) record.nextOrdinal = Math.max(record.nextOrdinal, last.ordinal + 1)
   // ⚑ **623 · re-anchored, so the same clearing {@link openWindow} makes.** ⛔ This page IS the
   // newest events, including the ones counted in `behind` while the window was away — so an ordinal
   // this record was short by is either in it or is below it, and neither is missing any more.
