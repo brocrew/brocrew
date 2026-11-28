@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, realpathSync } from 'node:fs'
+import { lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { retrying } from './recovery/files'
@@ -63,8 +63,15 @@ export interface FileLeft {
 /**
  * Removes `paths` from `home`, each checked again first to be in it and not a link, and retried
  * while another program briefly holds it; answers what it left. One already gone is not left.
+ *
+ * With `stillToGo`, each attempt first asks it again, in the same synchronous step as the removal,
+ * and a path it no longer answers for stays where it is: what names it may change between attempts.
  */
-export async function removeFromHome(home: string, paths: readonly string[]): Promise<FileLeft[]> {
+export async function removeFromHome(
+  home: string,
+  paths: readonly string[],
+  stillToGo?: (path: string) => boolean,
+): Promise<FileLeft[]> {
   const left: FileLeft[] = []
   for (const path of paths) {
     if (entryAt(home, path) === null) {
@@ -74,7 +81,13 @@ export async function removeFromHome(home: string, paths: readonly string[]): Pr
       continue
     }
     try {
-      await retrying(() => rm(path, { recursive: true, force: true }))
+      await retrying(
+        stillToGo === undefined
+          ? () => rm(path, { recursive: true, force: true })
+          : async () => {
+              if (stillToGo(path)) rmSync(path, { recursive: true, force: true })
+            },
+      )
     } catch (error) {
       left.push({ path, why: whyNotRemoved(error) })
     }

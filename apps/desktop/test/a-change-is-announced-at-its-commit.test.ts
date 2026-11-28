@@ -8,20 +8,11 @@ import type { SessionBundle } from '../src/main/archive/export-session'
 import { CLAUDE_JSONL } from '../src/main/providers/claude/transcripts'
 import { resourcesRoot } from '../src/main/resources/resources'
 import type { RuntimeChangeMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
+import { removal } from './helpers/held-removal'
 
-const removal = vi.hoisted(() => ({ held: null as Promise<void> | null, started: 0 }))
-
-vi.mock('../src/main/conversation-files', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../src/main/conversation-files')>()
-  return {
-    ...real,
-    removeFromHome: async (...args: Parameters<typeof real.removeFromHome>) => {
-      removal.started++
-      if (removal.held !== null) await removal.held
-      return real.removeFromHome(...args)
-    },
-  }
-})
+vi.mock('../src/main/conversation-files', async (importOriginal) =>
+  (await import('./helpers/held-removal')).withRemovalsHeld(importOriginal),
+)
 
 /** Every window learns of a committed change: the stopped conversations a move touches, every
  * import, and a deletion as soon as its records are gone. */

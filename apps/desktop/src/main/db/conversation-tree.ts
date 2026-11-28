@@ -88,13 +88,21 @@ interface KeptFileName {
 
 /** What deleting a tree removed beyond its rows. */
 export interface TreeDeleted {
-  /** Files kept for its pieces that no remaining piece names, so their bytes may go too. */
+  /** Files kept for its pieces that no remaining piece named at the commit: their bytes may go too. */
   readonly filesNoOneNames: readonly KeptFileName[]
+  /**
+   * Whether still no piece names `file`. A keep after the commit can name the same bytes again, so
+   * this is asked once more in the same synchronous step that removes them.
+   */
+  noOneNames(file: KeptFileName): boolean
 }
 
 export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDeleted {
   const ids = JSON.stringify(tree)
   const committed = committedChangesOf(db)
+  const named = db.prepare(`SELECT 1 FROM work_resource WHERE sha256 = ? AND name = ? LIMIT 1`)
+  const noOneNames = ({ sha256, name }: KeptFileName): boolean =>
+    named.get(sha256, name) === undefined
   const run = db.transaction((): TreeDeleted => {
     for (const id of tree) committed.whole(id, 'deleted')
     const kept = db
@@ -123,10 +131,7 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     if (left.n > 0) throw new Error('a piece of work outside this conversation hangs below its own')
     const conversation = db.prepare(`DELETE FROM provider_session WHERE id = ?`)
     for (const id of [...tree].reverse()) conversation.run(id)
-    const named = db.prepare(`SELECT 1 FROM work_resource WHERE sha256 = ? AND name = ? LIMIT 1`)
-    return {
-      filesNoOneNames: kept.filter(({ sha256, name }) => named.get(sha256, name) === undefined),
-    }
+    return { filesNoOneNames: kept.filter(noOneNames), noOneNames }
   })
   return run.immediate()
 }

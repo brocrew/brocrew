@@ -28715,8 +28715,10 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       this.endTheQuestions(sessionId, questions)
       const root = this.deps.resourcesRoot?.() ?? null
       if (root !== null) {
-        for (const { sha256, name } of deleted.filesNoOneNames) {
-          left.push(...(await removeFromHome(root, [join(root, sha256, name)])))
+        // Asked again at each removal: a keep in the awaits between can name the same bytes again.
+        for (const file of deleted.filesNoOneNames) {
+          const path = join(root, file.sha256, file.name)
+          left.push(...(await removeFromHome(root, [path], () => deleted.noOneNames(file))))
         }
       }
       try {
