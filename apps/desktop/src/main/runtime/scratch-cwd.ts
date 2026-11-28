@@ -1,6 +1,7 @@
 import { accessSync, constants, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { afterTheHome } from '../../shared/home-spelling'
 import type { CwdVerdict } from '../../shared/runtime-ipc'
 import { profileHome } from '../connections/homes'
 
@@ -21,8 +22,9 @@ import { profileHome } from '../connections/homes'
  * expansion rule, used wherever a hand-typed folder is compared against anything.
  */
 export function expandHome(path: string): string {
-  if (path === '~') return homedir()
-  return path.startsWith(`~/`) ? join(homedir(), path.slice(2)) : path
+  const rest = afterTheHome(path, process.platform)
+  if (rest === null) return path
+  return rest === '' ? homedir() : join(homedir(), rest)
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   type OpenMessagePathResult,
   type RevealResult,
 } from '../shared/runtime-ipc'
+import { afterTheHome } from '../shared/home-spelling'
 
 /**
  * Paths written in a message, for the window to draw as links: what each names, and what a press on
@@ -88,10 +89,11 @@ export function messagePathOf(
   if (said === '' || said.length > MAX_MESSAGE_PATH_LENGTH || said.includes('\0')) return null
   const windows = place.platform === 'win32'
   const paths = windows ? path.win32 : path.posix
-  if (said === '~') return place.home
-  if (said.startsWith('~/') || (windows && said.startsWith('~\\'))) {
-    if (windows && said.slice(2).includes(':')) return null
-    return paths.join(place.home, said.slice(2))
+  const fromTheHome = afterTheHome(said, place.platform)
+  if (fromTheHome === '') return place.home
+  if (fromTheHome !== null) {
+    if (windows && fromTheHome.includes(':')) return null
+    return paths.join(place.home, fromTheHome)
   }
   if (said.startsWith('~')) return null
   if (windows) {

@@ -5,6 +5,7 @@ import { WORK_FIELD_WORDS } from '../../shared/work-fields'
 import { workStateWord } from '../../shared/work-state-words'
 import { refusalReason } from '../../shared/refusals'
 import { isAbsolute, join } from 'node:path'
+import { afterTheHome } from '../../shared/home-spelling'
 import type { GivenFolder } from '../../shared/work-folders'
 import { z } from 'zod'
 import { providerSchema, type Provider } from '@brobot2/shared'
@@ -876,7 +877,7 @@ export function theProviderAStartRunsOn(
  */
 function placedFrom(folder: string, giversFolder: string): string {
   const spelled = folder.trim()
-  return spelled !== '' && !isAbsolute(spelled) && spelled !== '~' && !spelled.startsWith('~/')
+  return spelled !== '' && !isAbsolute(spelled) && afterTheHome(spelled, process.platform) === null
     ? join(giversFolder, spelled)
     : folder
 }

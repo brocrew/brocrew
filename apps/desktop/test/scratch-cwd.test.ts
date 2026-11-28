@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { profileHome } from '../src/main/connections/homes'
-import { checkSessionCwd, resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { checkSessionCwd, expandHome, resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 describe('resolveSessionCwd', () => {
   let userData: string
@@ -41,6 +41,17 @@ describe('resolveSessionCwd', () => {
 
   it('expands a home-relative path', () => {
     expect(resolveSessionCwd(userData, 'sess_4', '~')).toBe(homedir())
+  })
+
+  it('on Windows, expands a home-relative path written with a backslash', () => {
+    // `~\work` is how a Windows shell spells it, and a path in a message is read so already.
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      expect(expandHome('~\\work')).toBe(join(homedir(), 'work'))
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+    }
   })
 
   describe("the app's own data is a working directory like any other (`726` · R92, was 071)", () => {
