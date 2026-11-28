@@ -238,7 +238,7 @@ it('settles another profile when ordinary forget disowns its pending catalogue r
   expect(lists.readiness('claude', 'beta').state).toBe('settled')
 })
 
-it('settles retained refresh ownership when another profile supplied an unavailable catalogue', async () => {
+it('refreshes a retained answer without replacing another profile’s unavailable catalogue', async () => {
   let read = () => Promise.resolve(ACCOUNT_A)
   let calls = 0
   const lists = holderOver(() => {
@@ -257,16 +257,19 @@ it('settles retained refresh ownership when another profile supplied an unavaila
       },
     })
   await lists.read('claude', 'beta')
-  expect(lists.held('claude', 'alpha')).toMatchObject({
+  expect(lists.held('claude', 'alpha')).toEqual({ state: 'answered', list: ACCOUNT_A })
+  const unavailable = lists.held('claude', 'beta')
+  expect(unavailable).toMatchObject({
     state: 'answered',
     list: { notAsked: { reason: 'refused' } },
   })
   lists.forget('alpha', { retainAnswered: true })
   read = () => Promise.resolve(ACCOUNT_B)
   await lists.reread()
-  expect(lists.held('claude', 'alpha')).not.toMatchObject({ refreshing: true })
+  expect(lists.held('claude', 'alpha')).toEqual({ state: 'answered', list: ACCOUNT_B })
+  expect(lists.held('claude', 'beta')).toEqual(unavailable)
   expect(lists.readiness('claude', 'alpha').state).toBe('settled')
-  expect(calls).toBeGreaterThan(2)
+  expect(calls).toBe(3)
 })
 
 it('does not retire a different provider while refreshing a provider-scoped login', async () => {
