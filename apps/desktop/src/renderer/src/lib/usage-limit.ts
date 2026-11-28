@@ -1,7 +1,11 @@
 import { clockTimeFrom } from '../../../shared/clock'
 import type { Provider } from '@brobot2/shared'
 import { PROVIDER_NAME, type ProviderUsageReading } from '../../../shared/runtime-ipc'
-import type { LimitStanding, ProviderCondition } from '../../../shared/provider-limit'
+import {
+  ON_ONE_SIGN_IN,
+  type LimitStanding,
+  type ProviderCondition,
+} from '../../../shared/provider-limit'
 import { agoWords, fullTime } from './clock'
 
 export type UsageProviderNames = Readonly<Partial<Record<Provider, string>>>
@@ -145,7 +149,27 @@ export function usageSays(
   now: number,
   names?: UsageProviderNames,
 ): string {
-  if (condition.meaning === undefined) return condition.says
+  return limitSays(condition, now, names, false)
+}
+
+/** {@link usageSays} as the band says it: a stop on one sign-in says so. */
+export function bandSays(
+  condition: ProviderCondition,
+  now: number,
+  names?: UsageProviderNames,
+): string {
+  return limitSays(condition, now, names, condition.saysOnOneSignIn !== undefined)
+}
+
+function limitSays(
+  condition: ProviderCondition,
+  now: number,
+  names: UsageProviderNames | undefined,
+  onOneSignIn: boolean,
+): string {
+  if (condition.meaning === undefined) {
+    return onOneSignIn ? (condition.saysOnOneSignIn ?? condition.says) : condition.says
+  }
   const limits: LimitSaid[] = []
   let unnamedUsed: number | null = null
   for (const { word, used } of condition.meaning) {
@@ -157,7 +181,8 @@ export function usageSays(
     if (at === -1) limits.push({ word, used })
     else limits[at] = { word, used: fuller(limits[at]!.used, used) }
   }
-  return `${usageProviderName(condition.provider, names, 'This provider')} ${HOW_NEAR[condition.standing]} ${whichLimit(limits, unnamedUsed)}; ${whenItResets(condition.resetsAt, now)}.`
+  const where = onOneSignIn ? ` ${ON_ONE_SIGN_IN}` : ''
+  return `${usageProviderName(condition.provider, names, 'This provider')} ${HOW_NEAR[condition.standing]} ${whichLimit(limits, unnamedUsed)}${where}; ${whenItResets(condition.resetsAt, now)}.`
 }
 
 /** ⚑ **What the sentence's title carries** — the provider's own lines, and the exact reset. */

@@ -6,7 +6,7 @@ import { providersNotChosenIn } from '../lib/agent-store'
 import { owedByList, owedHere, type WaitingList } from '../lib/owed-here'
 import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home-attention'
 import { isAnApproval, stopKey, usePersonsQueue } from '../lib/persons-queue'
-import { usageSays, usageTitle } from '../lib/usage-limit'
+import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
@@ -406,10 +406,10 @@ const drawsNothing = computed(
                 >{{
                   limitsDisplay?.reading
                     ? limitsDisplayWords.condition(
-                        usageSays(wall, limitsDisplay.reading.evaluatedAt),
+                        bandSays(wall, limitsDisplay.reading.evaluatedAt),
                         limitsDisplay.reading.evaluatedAt,
                       )
-                    : usageSays(wall, props.clock)
+                    : bandSays(wall, props.clock)
                 }}</span
               >
             </li>

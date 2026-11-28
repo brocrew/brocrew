@@ -52,7 +52,7 @@ export function providerStopNotice(
     text,
     ...(short ? [PARTIAL_PROVIDER_NOTICE] : []),
     ...(label === null || label === text ? [] : [label]),
-    ...walls.map((wall) => wall.says),
+    ...walls.map((wall) => wall.saysOnOneSignIn ?? wall.says),
   ].join(' · ')
   return { text, title }
 }

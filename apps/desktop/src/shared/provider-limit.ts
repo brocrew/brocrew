@@ -170,6 +170,9 @@ export const PROVIDER_LIMIT_SAYS: Readonly<Record<LimitStanding, string>> = {
   stopped: 'has stopped',
 }
 
+/** Said on the band after a stopped provider's limit when another of its sign-ins still works. */
+export const ON_ONE_SIGN_IN = 'on one sign-in'
+
 /**
  * ⚠️ **Which standing outranks which** — `stopped` is the stronger claim and the one a person acts
  * on. See {@link foldProviderLimits} on why a provider never says both at once.
@@ -647,9 +650,11 @@ function providerConditionSays(
   standing: LimitStanding,
   resets: readonly (number | null)[],
   now: number,
+  onOneSignIn = false,
 ): string {
   const returns = providerReturnWords(resets, now)
-  return `Work on ${PROVIDER_NAME[provider]} ${PROVIDER_LIMIT_SAYS[standing]}.${returns ? ` ${returns}` : ''}`
+  const where = onOneSignIn ? ` ${ON_ONE_SIGN_IN}` : ''
+  return `Work on ${PROVIDER_NAME[provider]} ${PROVIDER_LIMIT_SAYS[standing]}${where}.${returns ? ` ${returns}` : ''}`
 }
 
 /**
@@ -674,7 +679,12 @@ function providerConditionSays(
  * same provider AND sign-in, so with two sign-ins one group can hold both standings. ⚠️ The
  * condition takes the strongest standing and is built from the records at that standing alone —
  * its sentence, reset, meaning and lines — so one sign-in's wall is never told with another
- * sign-in's reset. With one sign-in every record already shares the standing.
+ * sign-in's reset. When every record shares the standing, every record speaks.
+ *
+ * ⚑ **On the band, a stopped provider says it stopped {@link ON_ONE_SIGN_IN}** when exactly one
+ * named sign-in stopped and another sign-in of it has a record that has not stopped, so a person
+ * does not take one sign-in's wall for the provider's. A record that names no sign-in is not
+ * counted on either side, nor is a sign-in with no record.
  *
  * ⚑ **Order is the fold's order**, which is strongest first and then soonest return — a provider's
  * first row decides where its condition sits, so the list a person reads is ordered by the thing
@@ -691,6 +701,11 @@ export interface ProviderCondition {
   readonly standing: LimitStanding
   /** 🔴 **The sentence** — {@link providerConditionSays}, at the weakest record's confidence. */
   readonly says: string
+  /**
+   * The band's sentence when the provider stopped on one sign-in and another still works; see the
+   * note above. Absent otherwise, and other surfaces keep {@link says}.
+   */
+  readonly saysOnOneSignIn?: string
   /**
    * ⛔ **Every record's own line, verbatim and in fold order** — the quiet half, and it is a LIST
    * because `585` measured two of them about one provider. ⚑ Nothing is merged, deduplicated or
@@ -727,12 +742,21 @@ export function providerConditions(
     const resets = group.map((one) => one.resetsAt)
     const known = resets.filter((one): one is number => one !== null)
     const meaning = group.flatMap((one) => (one.meaning === undefined ? [] : [one.meaning]))
+    const stoppedOn = new Set(group.map((one) => one.account))
+    const onOneSignIn =
+      standing === 'stopped' &&
+      stoppedOn.size === 1 &&
+      !stoppedOn.has(undefined) &&
+      all.some((one) => one.account !== undefined && !stoppedOn.has(one.account))
     return {
       ...(meaning.length === group.length ? { meaning } : {}),
       key: provider,
       provider,
       standing,
       says: providerConditionSays(provider, standing, resets, now),
+      ...(onOneSignIn
+        ? { saysOnOneSignIn: providerConditionSays(provider, standing, resets, now, true) }
+        : {}),
       said: group.map((one) => one.said),
       resetsAt: known.length === 0 ? null : Math.max(...known),
     }
