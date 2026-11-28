@@ -547,7 +547,14 @@ export class SendBlock {
             noteInputRecorded: () => handover.noteInputRecorded?.(),
           }
     if (askReceipt === undefined) this.host.publishStateIfChanged(session)
-    this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt)
+    try {
+      this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt)
+    } catch (error) {
+      // The provider has the words: a turn record that could not be saved is that record's
+      // failure, already shown by the write, and never words that did not go.
+      if (!(error instanceof RecordWriteFailed)) throw error
+      return
+    }
     if (askReceipt === undefined) handover.noteInputRecorded?.()
   }
 
