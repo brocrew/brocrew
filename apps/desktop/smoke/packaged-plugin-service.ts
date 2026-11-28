@@ -2,9 +2,10 @@
 import { preparePluginTools, callPluginTools } from './packaged-plugin-tools'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, readFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, rmdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { SOCKET_PATH_BYTES, pluginSocketPath } from '../src/main/plugins/socket-path'
 import {
   PluginWorkspaceLease,
   pluginWorkspaceIdentity,
@@ -23,7 +24,13 @@ import {
   recordPluginStartupFailure,
 } from '../src/main/plugins/startup-failure'
 
-export async function smoke(resources: string, scratch: string, packages?: string) {
+/** With `deepRoot`, the plugin root is too deep for its sockets, so they must sit in the cache folder. */
+export async function smoke(
+  resources: string,
+  scratch: string,
+  packages?: string,
+  deepRoot = false,
+) {
   const root = await privateRoot(join(scratch, 'p'))
   const workspace = join(scratch, 'w')
   await mkdir(workspace, { mode: 0o700 })
@@ -132,6 +139,7 @@ export async function smoke(resources: string, scratch: string, packages?: strin
     if (lifecycle)
       await callPluginTools(root, directory, lifecycle, lease, pluginWorkspaceIdentity(workspace))
     assert.equal(ended, false, 'packaged plugin service exited during tool calls')
+    if (deepRoot) await checkSocketsAreInTheCacheFolder(root, Boolean(lifecycle))
     assert.equal(await lease.close(), true, 'packaged plugin service did not drain')
     lease = undefined
     assert.equal(
@@ -140,6 +148,7 @@ export async function smoke(resources: string, scratch: string, packages?: strin
       'packaged plugin service did not exit after release',
     )
     assert.equal(child.exitCode, 0)
+    if (deepRoot) await checkSocketsAreGone(root, Boolean(lifecycle))
     console.log(
       `[plugin-service-check] ${packages ? 'plugin calls' : 'lifecycle only (plugin calls not requested)'}: ready, alive, authenticated, drained and exited`,
     )
@@ -163,4 +172,42 @@ export async function smoke(resources: string, scratch: string, packages?: strin
       }
     }
   }
+}
+
+/** The sockets of a too-deep root live in a private folder of their own, and are really listening. */
+async function checkSocketsAreInTheCacheFolder(root: string, personControl: boolean) {
+  const sockets = socketsOf(personControl)
+  for (const [folder, name] of sockets) {
+    assert.ok(
+      Buffer.byteLength(join(root, folder, name)) > SOCKET_PATH_BYTES,
+      'the plugin root is meant to be too deep for the socket under it',
+    )
+    const socket = pluginSocketPath(root, folder, name)
+    assert.ok(!socket.startsWith(root), `${name} was not moved out of the plugin root`)
+    assert.ok(Buffer.byteLength(socket) <= SOCKET_PATH_BYTES, `${name} path is too long`)
+    assert.ok((await lstat(socket)).isSocket(), `${name} is not listening`)
+    assert.equal(
+      (await stat(dirname(socket))).mode & 0o777,
+      0o700,
+      'the socket folder is not private',
+    )
+    console.log(`[plugin-service-check] ${name}: ${socket.length} bytes, folder mode 700`)
+  }
+}
+
+/** After the service exits its sockets are gone; the empty folder is this check's to remove, and only if it is empty. */
+async function checkSocketsAreGone(root: string, personControl: boolean) {
+  const sockets = socketsOf(personControl)
+  for (const [folder, name] of sockets)
+    await assert.rejects(lstat(pluginSocketPath(root, folder, name)), { code: 'ENOENT' })
+  await rmdir(dirname(pluginSocketPath(root, 'supervisor', 'owner.sock')))
+  console.log('[plugin-service-check] sockets removed with the service')
+}
+
+function socketsOf(personControl: boolean) {
+  const sockets: Array<readonly ['supervisor' | 'person-control', 'owner.sock' | 'person.sock']> = [
+    ['supervisor', 'owner.sock'],
+  ]
+  if (personControl) sockets.push(['person-control', 'person.sock'])
+  return sockets
 }
