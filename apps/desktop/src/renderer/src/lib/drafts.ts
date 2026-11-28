@@ -1,7 +1,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
   conversationOfSlot,
-  isNewAgentDraftSlot,
+  profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
@@ -503,6 +503,12 @@ export function sweepDrafts(
    * person's own Close still tearing down when the quit began, so that draft is kept too.
    */
   closing: () => boolean = () => false,
+  /**
+   * The profiles that exist, `null` until they have been read. A "start as agent" sheet's words are
+   * kept while its profile exists, as a conversation's are while it does; a removed profile's name
+   * is free to be used again, so its words must not wait for the next one.
+   */
+  profiles: () => readonly string[] | null = () => null,
 ): DraftSweep {
   // ⚠️ **A COUNT per conversation, not a set** — two reopens of one conversation can overlap (a
   // double press lands on the store's own `busy` guard, but a hold must not be the thing that
@@ -513,8 +519,13 @@ export function sweepDrafts(
   // ⚑ **A conversation the list stops naming is archived or deleted, and nothing here knows which
   // yet**: the words it holds wait, as an archive's do, and a delete drops them when it is known.
   let wasListed = new Set(listed())
+  const isAKeptProfileSlot = (slot: string): boolean => {
+    const profile = profileOfNewAgentSlot(slot)
+    if (profile === null) return false
+    return profiles()?.includes(profile) ?? true
+  }
   const stop = watch(
-    [open, onScreen, () => [...held.keys()], () => [...untilOpen], listed],
+    [open, onScreen, () => [...held.keys()], () => [...untilOpen], listed, profiles],
     ([live, shown, holding, waiting, inTheList]) => {
       if (closing()) return
       const listedNow = new Set(inTheList)
@@ -535,8 +546,8 @@ export function sweepDrafts(
         ...holding.map(draftKey),
         ...waiting.map(draftKey),
         ...inTheList.map(draftKey),
-        ...drafts.keys().filter(isNewAgentDraftSlot),
-        ...drafts.paths.keys().filter(isNewAgentDraftSlot),
+        ...drafts.keys().filter(isAKeptProfileSlot),
+        ...drafts.paths.keys().filter(isAKeptProfileSlot),
       ])
     },
     { immediate: true },
