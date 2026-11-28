@@ -191,9 +191,8 @@ export class SessionMachine {
    * We ended a piece of provider work OURSELVES (074's forced terminal) and the provider still owes
    * it a terminal, with nothing open yet to charge it to.
    *
-   * ⚠️ **Attribution only — it never publishes anything.** It is handed to the next turn that opens
-   * ({@link beginTurn}) or retired by the terminal itself ({@link completeTurn}); it is never held
-   * across two turns.
+   * Attribution only. The next turn takes it, an unsent turn returns it, and the provider's
+   * terminal retires it.
    */
   private foreignTerminal = false
   /** The last `status` actually emitted — so a derivation that has not changed says nothing. */
@@ -635,7 +634,7 @@ export class SessionMachine {
    * by its own error path"*, which is the sentence `claude-runtime.ts` already had for this hazard
    * one line above the call.
    *
-   * No debt is left behind either: a turn the provider never started owes no terminal.
+   * A turn that was never sent returns any outstanding ending it inherited from older work.
    */
   failTurn(
     message: string,
@@ -658,6 +657,7 @@ export class SessionMachine {
       this.sync()
       return
     }
+    this.foreignTerminal = said.neverSent === true && ended?.absorbsForeignTerminal === true
     // ⚑ **720 · R71: the word is this machine's — the provider never began the turn.**
     if (interrupted) {
       this.say(

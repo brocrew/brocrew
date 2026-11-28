@@ -945,3 +945,25 @@ describe('650 · which half of a refused turn it was', () => {
     expect(unstarted.refusedTurn()).not.toBeInstanceOf(TurnInProgress)
   })
 })
+
+it('keeps late output from a stopped turn out of the ledger when an unsent replacement fails', () => {
+  const { m, events } = active()
+  m.beginTurn()
+  m.noteProviderWork('tool_call')
+  m.forceEnd()
+
+  m.beginTurn()
+  m.failTurn('could not apply queued settings', { neverSent: true })
+
+  // The first turn's command comes back before its terminal.
+  m.noteProviderWork('tool_result')
+  m.completeTurn('interrupted', undefined, undefined, 'not-the-open-turn')
+
+  expect(events.filter((event) => event.type === 'provider_turn' || event.type === 'turn')).toEqual(
+    [
+      { type: 'turn', state: 'interrupted', wordOf: 'this-app' },
+      { type: 'turn', state: 'failed', wordOf: 'this-app' },
+    ],
+  )
+  expect(statuses(events).at(-1)).toBe('idle')
+})
