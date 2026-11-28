@@ -22,6 +22,7 @@ import {
   EXIT_GRACE_MS,
   KILL_GRACE_MS,
   assertConfiguredPort,
+  assertPostLaunchConfiguredPort,
   bounded,
   captureProviderStanza,
   configuredPortOfHome,
@@ -389,11 +390,7 @@ async function runArm(arm: Arm, root: string): Promise<ArmResult> {
       }
     })()
     configuredAfter = configuredPortOfHome(home)
-    if (configuredAfter !== listenedOn) {
-      throw new Error(
-        `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-      )
-    }
+    assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
     // ⚑ The skills Codex published for THIS home — the product emits them at thread start.
     await until(`${arm}: the published skills`, RPC_DEADLINE_MS, () =>
       events.some((event) => event.type === 'provider_commands'),

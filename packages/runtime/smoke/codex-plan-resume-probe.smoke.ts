@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import { bounded } from './loopback-probe-kit'
 import {
   chmodSync,
   existsSync,
@@ -26,6 +25,7 @@ import type { RuntimeEvent } from '../src/events'
 import type { SessionHandle } from '../src/runtime'
 import { bundledCodexBinary } from './bundled-codex'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
+import { bounded, captureProviderStanza, configuredPortOfHome } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
 /**
@@ -460,28 +460,8 @@ function recordingModel(arm: Arm): {
   return { server, requests: () => count, trail, refused, localPorts }
 }
 
-function providerStanza(port: number): string {
-  return [
-    `model = "${MODEL}"`,
-    'model_provider = "capture"',
-    '',
-    '[model_providers.capture]',
-    'name = "BroBot 741 plan-resume capture"',
-    `base_url = "http://127.0.0.1:${String(port)}/v1"`,
-    `env_key = "${KEY}"`,
-    'request_max_retries = 0',
-    'stream_max_retries = 0',
-    '',
-  ].join('\n')
-}
-
-/** ⚑ Rule 40: the port the child is CONFIGURED with, read back from the file it reads. */
-function configuredPortOf(home: string): number | null {
-  const match = /^base_url = "http:\/\/127\.0\.0\.1:(\d+)\/v1"$/m.exec(
-    readFileSync(join(home, 'config.toml'), 'utf8'),
-  )
-  return match === null ? null : Number(match[1])
-}
+const providerStanza = (port: number): string =>
+  captureProviderStanza({ port, model: MODEL, name: 'BroBot 741 plan-resume capture', envKey: KEY })
 
 /** ⚑ A poll that STOPS when its bound gives up (`704`'s review) — never a spin past the deadline. */
 const until = (what: string, ms: number, done: () => boolean): Promise<void> =>
@@ -591,7 +571,7 @@ async function runArm(arm: Arm, root: string, wire: Wire): Promise<ArmResult> {
     writeFileSync(join(home, 'config.toml'), providerStanza(listenedOn))
     // ⚑ **Rule 40, BEFORE the first child starts** — the port it will be configured with is the
     // one `listen(0)` returned, read back from the file it reads.
-    configuredBefore = configuredPortOf(home)
+    configuredBefore = configuredPortOfHome(home)
     if (configuredBefore !== listenedOn) {
       throw new Error(
         `NOT PERFORMED — the config names port ${String(configuredBefore)}, the endpoint is on ${String(listenedOn)}`,
@@ -685,7 +665,7 @@ async function runArm(arm: Arm, root: string, wire: Wire): Promise<ArmResult> {
       })()
       // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
       // pointed at this endpoint, or the turn below talked to something else.
-      seenLaunch.configuredAfter = configuredPortOf(home)
+      seenLaunch.configuredAfter = configuredPortOfHome(home)
       if (seenLaunch.configuredAfter !== listenedOn) {
         throw new Error(
           `NOT PERFORMED — after launch ${String(index + 1)} the config names port ${String(seenLaunch.configuredAfter)}, not ${String(listenedOn)}`,

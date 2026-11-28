@@ -1,14 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
-import { bounded } from './loopback-probe-kit'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 // 🔒 **A deep import, and deliberately** — `codex-reopen-grant-probe.smoke.ts`'s reason: this probe
@@ -38,6 +29,12 @@ import {
   writableRootsOf,
 } from './codex-work-folders-evidence'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
+import {
+  assertPostLaunchConfiguredPort,
+  bounded,
+  captureProviderStanza,
+  configuredPortOfHome,
+} from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
 /**
@@ -373,28 +370,13 @@ function scriptedModel(script: ReadonlyMap<string, Action>): {
   return { server, requests, calls }
 }
 
-function providerStanza(port: number): string {
-  return [
-    `model = "${MODEL}"`,
-    'model_provider = "capture"',
-    '',
-    '[model_providers.capture]',
-    'name = "BroBot W4.189 work-folders capture"',
-    `base_url = "http://127.0.0.1:${String(port)}/v1"`,
-    `env_key = "${KEY}"`,
-    'request_max_retries = 0',
-    'stream_max_retries = 0',
-    '',
-  ].join('\n')
-}
-
-/** ⚑ Rule 40: the port the child is CONFIGURED with, read back from the file it reads. */
-function configuredPortOf(home: string): number | null {
-  const match = /^base_url = "http:\/\/127\.0\.0\.1:(\d+)\/v1"$/m.exec(
-    readFileSync(join(home, 'config.toml'), 'utf8'),
-  )
-  return match === null ? null : Number(match[1])
-}
+const providerStanza = (port: number): string =>
+  captureProviderStanza({
+    port,
+    model: MODEL,
+    name: 'BroBot W4.189 work-folders capture',
+    envKey: KEY,
+  })
 
 /** One card the product published, as the rig saw it, and whether the denial was TAKEN. */
 interface CardSeen {
@@ -542,7 +524,7 @@ async function measureAndCheck(): Promise<void> {
     })
     writeFileSync(join(home, 'config.toml'), providerStanza(listenedOn))
     // ⚑ Rule 40, BEFORE the first child starts.
-    configuredBefore = configuredPortOf(home)
+    configuredBefore = configuredPortOfHome(home)
     if (configuredBefore !== listenedOn) {
       throw new Error(
         `NOT PERFORMED — the config names port ${String(configuredBefore)}, the endpoint is on ${String(listenedOn)}`,
@@ -642,14 +624,8 @@ async function measureAndCheck(): Promise<void> {
     await third.close()
     now.turn = '(closed)'
 
-    // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
-    // pointed at this endpoint, or every turn above talked to something else.
-    configuredAfter = configuredPortOf(home)
-    if (configuredAfter !== listenedOn) {
-      throw new Error(
-        `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-      )
-    }
+    configuredAfter = configuredPortOfHome(home)
+    assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
   } catch (error) {
     failure = errorText(error)
   } finally {

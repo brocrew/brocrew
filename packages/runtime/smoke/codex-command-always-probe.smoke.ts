@@ -1,4 +1,3 @@
-import { bounded } from './loopback-probe-kit'
 import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -13,22 +12,25 @@ import {
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-// 🔒 **A deep import, and deliberately** — `codex-reopen-grant-probe.smoke.ts`'s reason: this probe
-// owns its spawn so it can put the loopback provider's `env_key` in the child environment, which
-// `createSpawnTransportFactory` sanitizes away. ⚑ Everything else is the PRODUCT's door:
-// `CodexRuntime.start` → `send` → the cards it publishes → `respondPermission` → `close` →
-// `CodexRuntime.start` / `CodexRuntime.resume` on the same home.
-import {
+import type {
+  CodexIncoming,
+  CodexTransport,
   SpawnCodexTransport,
-  type CodexIncoming,
-  type CodexTransport,
 } from '../src/codex/codex-transport'
-import { CodexRuntime, codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime, type TransportFactory } from '../src/codex/codex-runtime'
 import type { RuntimeEvent } from '../src/events'
 import type { PermissionOutcome } from '../src/permission'
 import type { SessionHandle } from '../src/runtime'
 import { bundledCodexBinary } from './bundled-codex'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
+import {
+  EXIT_GRACE_MS,
+  KILL_GRACE_MS,
+  bounded,
+  captureProviderStanza,
+  configuredPortOfHome,
+  spawnCaptureChild,
+} from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
 /**
@@ -132,8 +134,6 @@ const OPEN_DEADLINE_MS = 30_000
 const TURN_DEADLINE_MS = 30_000
 /** Trailing item reports land after the turn's own ending. */
 const SETTLE_MS = 500
-const EXIT_GRACE_MS = 2_000
-const KILL_GRACE_MS = 2_000
 const PUMP_MS = 5_000
 /** ⚠️ A SESSION close — `probe:codex-reopen-grant`'s sizing of the same path, for its reason. */
 const CLOSE_FLUSH_MS = 2_000
@@ -464,28 +464,13 @@ function scriptedModel(): {
   return { server, requests: () => count, told, refused, headerNames, localPorts, trail }
 }
 
-function providerStanza(port: number): string {
-  return [
-    `model = "${MODEL}"`,
-    'model_provider = "capture"',
-    '',
-    '[model_providers.capture]',
-    'name = "BroBot 740 command-always capture"',
-    `base_url = "http://127.0.0.1:${String(port)}/v1"`,
-    `env_key = "${KEY}"`,
-    'request_max_retries = 0',
-    'stream_max_retries = 0',
-    '',
-  ].join('\n')
-}
-
-/** ⚑ Rule 40: the port the child is CONFIGURED with, read back from the file it reads. */
-function configuredPortOf(home: string): number | null {
-  const match = /^base_url = "http:\/\/127\.0\.0\.1:(\d+)\/v1"$/m.exec(
-    readFileSync(join(home, 'config.toml'), 'utf8'),
-  )
-  return match === null ? null : Number(match[1])
-}
+const providerStanza = (port: number): string =>
+  captureProviderStanza({
+    port,
+    model: MODEL,
+    name: 'BroBot 740 command-always capture',
+    envKey: KEY,
+  })
 
 /** ⚑ Where Codex keeps its prefix rules — read here as a literal, NOT from the product's constant. */
 const rulesFileOf = (home: string): string => join(home, 'rules', 'default.rules')
@@ -631,7 +616,7 @@ async function runArm(
     writeFileSync(join(home, 'config.toml'), providerStanza(listenedOn))
     // ⚑ **Rule 40, BEFORE the first child starts** — the port it will be configured with is the
     // one `listen(0)` returned, read back from the file it reads.
-    configuredBefore = configuredPortOf(home)
+    configuredBefore = configuredPortOfHome(home)
     if (configuredBefore !== listenedOn) {
       throw new Error(
         `NOT PERFORMED — the config names port ${String(configuredBefore)}, the endpoint is on ${String(listenedOn)}`,
@@ -639,18 +624,13 @@ async function runArm(
     }
     const factory: TransportFactory = (context) => {
       const transport = new Recorded(
-        new SpawnCodexTransport(bundledCodexBinary(), codexAppServerArgs(), {
-          cwd: context.cwd,
-          env: {
-            PATH: `${bin}:${process.env['PATH'] ?? ''}`,
-            HOME: armRoot,
-            CODEX_HOME: context.providerHome,
-            CODEX_SQLITE_HOME: context.providerHome,
-            [KEY]: PROBE_ONLY,
-          },
-          exitGraceMs: EXIT_GRACE_MS,
-          killGraceMs: KILL_GRACE_MS,
-        }),
+        spawnCaptureChild(
+          context.cwd,
+          armRoot,
+          context.providerHome,
+          KEY,
+          `${bin}:${process.env['PATH'] ?? ''}`,
+        ),
         wire,
       )
       transports.push(transport)
@@ -744,7 +724,7 @@ async function runArm(
       launches.push(seenLaunch)
       // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
       // pointed at this endpoint, or every turn below talked to something else.
-      seenLaunch.configuredAfter = configuredPortOf(home)
+      seenLaunch.configuredAfter = configuredPortOfHome(home)
       if (seenLaunch.configuredAfter !== listenedOn) {
         throw new Error(
           `NOT PERFORMED — after launch ${String(index + 1)} the config names port ${String(seenLaunch.configuredAfter)}, not ${String(listenedOn)}`,

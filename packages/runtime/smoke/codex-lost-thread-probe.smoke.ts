@@ -22,6 +22,7 @@ import {
   EXIT_GRACE_MS,
   KILL_GRACE_MS,
   assertConfiguredPort,
+  assertPostLaunchConfiguredPort,
   bounded,
   captureProviderStanza,
   configuredPortOfHome,
@@ -412,14 +413,8 @@ async function runArm(arm: Arm, root: string): Promise<ArmResult> {
       noSuchSession = error instanceof ResumeError ? error.noSuchSession : null
     }
     resumeTransport = transports[before] ?? null
-    // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
-    // pointed at this endpoint, or every turn above talked to something else.
     configuredAfter = configuredPortOfHome(home)
-    if (configuredAfter !== listenedOn) {
-      throw new Error(
-        `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-      )
-    }
+    assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error)
   } finally {

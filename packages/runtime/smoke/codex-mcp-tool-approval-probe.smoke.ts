@@ -15,23 +15,27 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-// 🔒 **A deep import, and deliberately** — `codex-approval-reason-probe.smoke.ts`'s reason: this probe
-// owns its spawn so it can put the loopback provider's `env_key` in the child environment, which
-// `createSpawnTransportFactory` sanitizes away. ⚑ Everything else is the PRODUCT's door:
-// `CodexRuntime.start` → `send` → the cards it publishes → `respondPermission`.
-import {
+import type {
+  CodexIncoming,
+  CodexTransport,
   SpawnCodexTransport,
-  type CodexIncoming,
-  type CodexTransport,
 } from '../src/codex/codex-transport'
-import { CodexRuntime, codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime, type TransportFactory } from '../src/codex/codex-runtime'
 import type { RuntimeEvent } from '../src/events'
 import type { PermissionOutcome } from '../src/permission'
 import type { SessionHandle } from '../src/runtime'
 import { bundledCodexBinary } from './bundled-codex'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
+import {
+  EXIT_GRACE_MS,
+  KILL_GRACE_MS,
+  assertPostLaunchConfiguredPort,
+  bounded,
+  captureProviderStanza,
+  configuredPortOfHome,
+  spawnCaptureChild,
+} from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
-import { bounded } from './loopback-probe-kit'
 
 /**
  * 🔴 **723 · R80 — when Codex asks to run an external MCP tool, does a PERSON see it, and does their
@@ -159,8 +163,6 @@ const OPEN_DEADLINE_MS = 30_000
 const TURN_DEADLINE_MS = 30_000
 /** Trailing item reports land after the turn's own ending. */
 const SETTLE_MS = 500
-const EXIT_GRACE_MS = 2_000
-const KILL_GRACE_MS = 2_000
 const PUMP_MS = 5_000
 /** ⚠️ A SESSION close — `probe:codex-approval-reason`'s sizing of the same path, for its reason. */
 const CLOSE_FLUSH_MS = 2_000
@@ -727,28 +729,13 @@ function scriptedModel(): { server: Server; requests: () => number; told: Map<st
   return { server, requests: () => count, told }
 }
 
-function providerStanza(port: number): string {
-  return [
-    `model = "${MODEL}"`,
-    'model_provider = "capture"',
-    '',
-    '[model_providers.capture]',
-    'name = "BroBot 723 MCP tool-approval capture"',
-    `base_url = "http://127.0.0.1:${String(port)}/v1"`,
-    `env_key = "${KEY}"`,
-    'request_max_retries = 0',
-    'stream_max_retries = 0',
-    '',
-  ].join('\n')
-}
-
-/** ⚑ Rule 40: the port the child is CONFIGURED with, read back from the file it reads. */
-function configuredPortOf(home: string): number | null {
-  const match = /^base_url = "http:\/\/127\.0\.0\.1:(\d+)\/v1"$/m.exec(
-    readFileSync(join(home, 'config.toml'), 'utf8'),
-  )
-  return match === null ? null : Number(match[1])
-}
+const providerStanza = (port: number): string =>
+  captureProviderStanza({
+    port,
+    model: MODEL,
+    name: 'BroBot 723 MCP tool-approval capture',
+    envKey: KEY,
+  })
 
 /** ⚑ A poll that STOPS when its bound gives up (`704`'s review) — never a spin past the deadline. */
 const until = (what: string, ms: number, done: () => boolean): Promise<void> =>
@@ -873,7 +860,7 @@ async function runArm(
     writeFileSync(join(home, 'config.toml'), providerStanza(listenedOn))
     // ⚑ **Rule 40, BEFORE the child starts** — the port it will be configured with is the one
     // `listen(0)` returned, read back from the file it reads.
-    configuredBefore = configuredPortOf(home)
+    configuredBefore = configuredPortOfHome(home)
     if (configuredBefore !== listenedOn) {
       throw new Error(
         `NOT PERFORMED — the config names port ${String(configuredBefore)}, the endpoint is on ${String(listenedOn)}`,
@@ -881,18 +868,7 @@ async function runArm(
     }
     const factory: TransportFactory = (context) => {
       const transport = new Recorded(
-        new SpawnCodexTransport(bundledCodexBinary(), codexAppServerArgs(), {
-          cwd: context.cwd,
-          env: {
-            PATH: process.env['PATH'] ?? '',
-            HOME: armRoot,
-            CODEX_HOME: context.providerHome,
-            CODEX_SQLITE_HOME: context.providerHome,
-            [KEY]: 'probe-only',
-          },
-          exitGraceMs: EXIT_GRACE_MS,
-          killGraceMs: KILL_GRACE_MS,
-        }),
+        spawnCaptureChild(context.cwd, armRoot, context.providerHome, KEY),
         wire,
         arm,
         arm === 'preset-cli'
@@ -948,14 +924,8 @@ async function runArm(
           )
         }
       })()
-      // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
-      // pointed at this endpoint, or every turn below talked to something else.
-      configuredAfter = configuredPortOf(home)
-      if (configuredAfter !== listenedOn) {
-        throw new Error(
-          `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-        )
-      }
+      configuredAfter = configuredPortOfHome(home)
+      assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
       if (configAfterLaunch === null)
         configAfterLaunch = readFileSync(join(home, 'config.toml'), 'utf8')
       const ended = (): number => events.filter((event) => event.type === 'turn').length

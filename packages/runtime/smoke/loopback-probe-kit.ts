@@ -126,14 +126,30 @@ export function assertConfiguredPort(configured: number | null, listenedOn: numb
   }
 }
 
+/**
+ * Launch can rewrite config.toml. Check the reread port before trusting probe traffic.
+ * The caller keeps the observed port for its report, even when this check fails.
+ */
+export function assertPostLaunchConfiguredPort(
+  configured: number | null,
+  listenedOn: number,
+): void {
+  if (configured !== listenedOn) {
+    throw new Error(
+      `NOT PERFORMED — after launch the config names port ${String(configured)}, not ${String(listenedOn)}`,
+    )
+  }
+}
+
 /** The environment a capture probe's child gets: its own home and the loopback provider's key. */
 function captureChildEnv(
   root: string,
   codexHome: string,
   keyVariable: string,
+  childPath: string,
 ): Record<string, string> {
   return {
-    PATH: process.env['PATH'] ?? '',
+    PATH: childPath,
     HOME: root,
     CODEX_HOME: codexHome,
     CODEX_SQLITE_HOME: codexHome,
@@ -145,16 +161,20 @@ function captureChildEnv(
 export const EXIT_GRACE_MS = 2_000
 export const KILL_GRACE_MS = 2_000
 
-/** The real `codex app-server` child a capture probe spawns, in its own home and with the loopback key. */
+/**
+ * The real app-server child in the probe's own home. The test transport supplies the loopback
+ * provider's key directly because the normal spawn factory strips it from the child environment.
+ */
 export function spawnCaptureChild(
   cwd: string,
   root: string,
   codexHome: string,
   keyVariable: string,
+  childPath = process.env['PATH'] ?? '',
 ): SpawnCodexTransport {
   return new SpawnCodexTransport(bundledCodexBinary(), codexAppServerArgs(), {
     cwd,
-    env: captureChildEnv(root, codexHome, keyVariable),
+    env: captureChildEnv(root, codexHome, keyVariable, childPath),
     exitGraceMs: EXIT_GRACE_MS,
     killGraceMs: KILL_GRACE_MS,
   })

@@ -22,6 +22,7 @@ import {
   EXIT_GRACE_MS,
   KILL_GRACE_MS,
   assertConfiguredPort,
+  assertPostLaunchConfiguredPort,
   bounded,
   captureProviderStanza,
   configuredPortOfHome,
@@ -415,14 +416,8 @@ async function runArm(arm: Arm, root: string, wire: Wire): Promise<ArmResult> {
         if (event.type === 'turn') endings.push({ turn: wire.current, state: event.state })
       }
     })()
-    // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
-    // pointed at this endpoint, or every turn below talked to something else.
     configuredAfter = configuredPortOfHome(home)
-    if (configuredAfter !== listenedOn) {
-      throw new Error(
-        `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-      )
-    }
+    assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
     const ended = (): number => events.filter((event) => event.type === 'turn').length
     const providerTurnOf = (turn: string): string | null =>
       wire.starts.find((start) => start.turn === turn)?.providerTurnId ?? null

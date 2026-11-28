@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -23,8 +23,13 @@ import {
 } from './approval-reason-evidence'
 import { bundledCodexBinary } from './bundled-codex'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
+import {
+  assertPostLaunchConfiguredPort,
+  bounded,
+  captureProviderStanza,
+  configuredPortOfHome,
+} from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
-import { bounded } from './loopback-probe-kit'
 
 /**
  * 🔴 **709 · who writes the words on a Codex approval card — and does the card carry them by their
@@ -415,30 +420,15 @@ function scriptedModel(script: ReadonlyMap<string, Action>): {
   return { server, requests: () => count, answers }
 }
 
-function providerStanza(port: number, features: boolean): string {
-  return [
-    `model = "${MODEL}"`,
-    'model_provider = "capture"',
-    '',
-    '[model_providers.capture]',
-    'name = "BroBot 709 approval-reason capture"',
-    `base_url = "http://127.0.0.1:${String(port)}/v1"`,
-    `env_key = "${KEY}"`,
-    'request_max_retries = 0',
-    'stream_max_retries = 0',
-    '',
-    // ⚑ **The one fact the second arm changes** — Codex's own feature, in the probe's own home.
-    ...(features ? ['[features]', 'request_permissions_tool = true', ''] : []),
-  ].join('\n')
-}
-
-/** ⚑ Rule 40: the port the child is CONFIGURED with, read back from the file it reads. */
-function configuredPortOf(home: string): number | null {
-  const match = /^base_url = "http:\/\/127\.0\.0\.1:(\d+)\/v1"$/m.exec(
-    readFileSync(join(home, 'config.toml'), 'utf8'),
-  )
-  return match === null ? null : Number(match[1])
-}
+const providerStanza = (port: number, features: boolean): string =>
+  captureProviderStanza({
+    port,
+    model: MODEL,
+    name: 'BroBot 709 approval-reason capture',
+    envKey: KEY,
+  }) +
+  // ⚑ **The one fact the second arm changes** — Codex's own feature, in the probe's own home.
+  (features ? '\n[features]\nrequest_permissions_tool = true\n' : '')
 
 /** ⚑ A poll that STOPS when its bound gives up (`704`'s review) — never a spin past the deadline. */
 const until = (what: string, ms: number, done: () => boolean): Promise<void> =>
@@ -520,7 +510,7 @@ async function runArm(arm: Arm, root: string, wire: Wire, cards: CardSeen[]): Pr
     }
     // ⚑ **Rule 40, BEFORE the child starts** — the port it will be configured with is the one
     // `listen(0)` returned, read back from the file it reads.
-    configuredBefore = configuredPortOf(home)
+    configuredBefore = configuredPortOfHome(home)
     if (configuredBefore !== listenedOn) {
       throw new Error(
         `NOT PERFORMED — the config names port ${String(configuredBefore)}, the endpoint is on ${String(listenedOn)}`,
@@ -572,14 +562,8 @@ async function runArm(arm: Arm, root: string, wire: Wire, cards: CardSeen[]): Pr
         )
       }
     })()
-    // ⚑ …and AFTER: the launch rewrites `config.toml` (its memory gate) — the child must still be
-    // pointed at this endpoint, or every turn below talked to something else.
-    configuredAfter = configuredPortOf(home)
-    if (configuredAfter !== listenedOn) {
-      throw new Error(
-        `NOT PERFORMED — after launch the config names port ${String(configuredAfter)}, not ${String(listenedOn)}`,
-      )
-    }
+    configuredAfter = configuredPortOfHome(home)
+    assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
     const ended = (): number => events.filter((event) => event.type === 'turn').length
     for (const turn of ARMS[arm].turns) {
       wire.current = turn
