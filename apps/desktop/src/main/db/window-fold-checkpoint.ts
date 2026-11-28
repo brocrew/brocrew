@@ -124,7 +124,6 @@ export function seedFromCheckpoint(
   madeBy: string,
   heads: ReadonlyMap<string, FoldHead>,
   answers: SnapshotFoldAnswers,
-  written: WeakSet<object>,
 ): number {
   if (!present(db)) return 0
   let seeded = 0
@@ -151,7 +150,6 @@ export function seedFromCheckpoint(
       continue
     }
     const kept = { generation: row.generation, newest: row.newest, answer }
-    written.add(kept)
     answers.get(row.fold)!.set(row.sessionId, kept)
     seeded++
   }
@@ -159,20 +157,32 @@ export function seedFromCheckpoint(
 }
 
 /**
- * The kept folds not yet written, each with the head it was read at. `heads` must come from the
- * snapshot every kept fold is current in, which a reuse read guarantees.
+ * The kept folds the checkpoint in this snapshot does not already hold at their head, each with the
+ * head it was read at. `heads` must come from the snapshot every kept fold is current in, which a
+ * reuse read guarantees. A batch the writer declined is not in the checkpoint, so it is offered
+ * again.
  */
 export function checkpointRowsOf(
+  db: AppDatabase,
+  madeBy: string,
   answers: SnapshotFoldAnswers,
   heads: ReadonlyMap<string, FoldHead>,
-  written: WeakSet<object>,
 ): CheckpointRow[] {
+  const saved = present(db)
+    ? db.prepare(
+        `SELECT 1 FROM ${CHECKPOINT_TABLE} WHERE session_id = ? AND fold = ? AND made_by = ?
+            AND generation = ? AND newest IS ? AND fold_rows = ?`,
+      )
+    : undefined
   const rows: CheckpointRow[] = []
   for (const fold of CHECKPOINT_FOLDS) {
     for (const [sessionId, kept] of answers.get(fold) ?? new Map<string, KeptFold<unknown>>()) {
-      if (written.has(kept)) continue
       const head = heads.get(sessionId)
       if (head === undefined || head.generation !== kept.generation || head.newest !== kept.newest)
+        continue
+      if (
+        saved?.get(sessionId, fold, madeBy, kept.generation, kept.newest, head.rows) !== undefined
+      )
         continue
       rows.push({
         fold,
@@ -182,7 +192,6 @@ export function checkpointRowsOf(
         rows: head.rows,
         answer: JSON.stringify(kept.answer, tagged),
       })
-      written.add(kept)
     }
   }
   return rows

@@ -170,8 +170,6 @@ export class WindowReadEngine {
    * behind a newer lineage keeps them.
    */
   private readonly tokensGiven = new Set<string>()
-  /** The kept folds already in the checkpoint, so each is written once. */
-  private readonly written = new WeakSet<object>()
   /**
    * Each conversation's incident reading, kept under the same token as the folds with every
    * conversation and piece it read, and read again once a write touches any of them.
@@ -293,7 +291,7 @@ export class WindowReadEngine {
       this.db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'events'").get()
       // A cold read starts from the checkpoint, each kept fold proven current in this snapshot.
       if (cold && query.kind !== 'checkpoint' && this.madeBy !== undefined)
-        seedFromCheckpoint(this.db, this.madeBy, foldHeads(this.db), this.answers, this.written)
+        seedFromCheckpoint(this.db, this.madeBy, foldHeads(this.db), this.answers)
       // Made for this snapshot alone, so a fold that read every row is not read again.
       const store = createSessionStore(
         cancellable,
@@ -365,7 +363,7 @@ export class WindowReadEngine {
           rows:
             cold || this.madeBy === undefined
               ? []
-              : checkpointRowsOf(this.answers, foldHeads(this.db), this.written),
+              : checkpointRowsOf(this.db, this.madeBy, this.answers, foldHeads(this.db)),
         }
       } else if (query.kind === 'listing') {
         result = readRoutes(true)
