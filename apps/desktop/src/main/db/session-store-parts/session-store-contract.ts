@@ -741,6 +741,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   closedByTheQuit(sessionIds: readonly string[], at: number): void
   whatTheQuitClosed(): readonly string[]
   whatTheNewestQuitClosed(notBefore: number): readonly string[]
+  /** Conversations whose life a crash ended: still not ended or failed, active since `notBefore`. */
+  whatTheCrashLeftOpen(notBefore: number, running: ReadonlySet<string>): readonly string[]
   restartedWorkLate(conversation: string, pieces: readonly string[], at: number): void
   backgroundTheRestartStopped(
     alsoTheseDied: readonly string[],

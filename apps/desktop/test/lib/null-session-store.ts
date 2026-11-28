@@ -311,6 +311,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   restartedWorkLate: () => {},
   whatTheQuitClosed: () => [],
   whatTheNewestQuitClosed: () => [],
+  whatTheCrashLeftOpen: () => [],
   terminate: () => false,
   nextOrdinal: () => 0,
   lastOrdinalWrite: () => undefined,

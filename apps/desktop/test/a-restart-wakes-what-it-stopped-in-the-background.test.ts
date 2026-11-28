@@ -200,6 +200,24 @@ describe('a restart wakes what it stopped in the background', () => {
     return host
   }
 
+  /** The first spacing runs: the conversation is started, and what was held goes in as its turn. */
+  const startedFiveSecondsOnAndTold = async (id: string, handlesBefore: number): Promise<void> => {
+    await waitFor(() => spacings().length === 1, 'the first spacing to be armed')
+    spacings()[0]?.()
+    await waitFor(
+      () => handlesOf(id).length === handlesBefore + 1,
+      'the conversation to be started',
+    )
+    await waitFor(
+      () =>
+        ledger(id).some(
+          (event) =>
+            event.type === 'user_turn' && event.text.includes('stopped your background work'),
+        ),
+      'the notice to go in as its turn',
+    )
+  }
+
   it('passes the app quit reason to the active provider session', async () => {
     const id = await opens('agent-a')
     const close = vi.spyOn(handlesOf(id)[0]!, 'close')
@@ -226,22 +244,67 @@ describe('a restart wakes what it stopped in the background', () => {
       expect(held[0]?.text).toContain('stopped your background work: “Run the full live test”')
       expect(held[0]?.text).toContain('Start it again if it’s still needed.')
       expect(handlesOf(a)).toHaveLength(before.a)
-      await waitFor(() => spacings().length === 1, 'the first spacing to be armed')
-
-      // The spacing runs: it is started, and what was held goes in first.
-      spacings()[0]?.()
-      await waitFor(() => handlesOf(a).length === before.a + 1, 'the conversation to be started')
-      await waitFor(
-        () =>
-          ledger(a).some(
-            (event) =>
-              event.type === 'user_turn' && event.text.includes('stopped your background work'),
-          ),
-        'the notice to go in as its turn',
-      )
+      await startedFiveSecondsOnAndTold(a, before.a)
       // The conversation with nothing running was neither told nor started.
       expect(noticesIn(b)).toEqual([])
       expect(handlesOf(b)).toHaveLength(before.b)
+    },
+  )
+
+  it.each([false, true])(
+    'a conversation whose background work a crash stopped is told so too, as after a quit (deferred %s)',
+    async (deferred) => {
+      clock = local(9, 28, 11, 0)
+      const a = await opens('agent-a')
+      const b = await opens('agent-b')
+      runsInTheBackground(a, 'Run the full live test')
+      const before = { a: handlesOf(a).length, b: handlesOf(b).length }
+
+      // The app is killed: no quit runs, and the next launch opens its own store on the same file.
+      store = createSessionStore(db, tick)
+      restartsAt(local(9, 28, 12, 0), true, deferred)
+      await settle()
+      if (deferred)
+        await waitFor(() => noticesIn(a).length > 0, 'the startup the first list begins')
+
+      const held = noticesIn(a)
+      expect(held).toHaveLength(1)
+      expect(held[0]?.text).toContain('stopped your background work: “Run the full live test”')
+      expect(noticesIn(b)).toEqual([])
+      expect(handlesOf(b)).toHaveLength(before.b)
+      expect(handlesOf(a)).toHaveLength(before.a)
+
+      // As after a quit: started five seconds on, and what was held goes in as its turn.
+      await startedFiveSecondsOnAndTold(a, before.a)
+      expect(handlesOf(b)).toHaveLength(before.b)
+    },
+  )
+
+  it.each([false, true])(
+    '⛔ a crash older than a day wakes nobody, at that launch or after the next quit (deferred %s)',
+    async (deferred) => {
+      clock = local(9, 28, 11, 0)
+      const a = await opens('agent-a')
+      const handle = handlesOf(a).at(-1)!
+      handle.holdNextTurn()
+      await host.send(a, 'a long job', window)
+      await waitFor(() => handle.status() === 'working', 'the turn to be running')
+      // A second message waits behind the held turn: the launch's repair settles it with a new row.
+      await host.send(a, 'and then this', window)
+      runsInTheBackground(a, 'Run the full live test')
+
+      // Killed; opened again two days on, which repairs the cut turn; then quit and opened again.
+      store = createSessionStore(db, tick)
+      restartsAt(local(9, 30, 12, 0), true, deferred)
+      await settle()
+      await settle()
+      expect(noticesIn(a)).toEqual([])
+      await host.closeAll()
+      restartsAt(local(9, 30, 12, 5), true, deferred)
+      await settle()
+      await settle()
+      expect(noticesIn(a)).toEqual([])
+      expect(spacings()).toHaveLength(0)
     },
   )
 
@@ -267,6 +330,27 @@ describe('a restart wakes what it stopped in the background', () => {
       restartsAt(local(9, 30, 12, 0), true, deferred)
       await settle()
       expect(noticesIn(a)).toEqual([])
+      expect(spacings()).toHaveLength(0)
+    },
+  )
+
+  it.each([false, true])(
+    '⛔ a conversation this app never launched is not one a crash stopped, whatever its rows list (deferred %s)',
+    async (deferred) => {
+      clock = local(9, 28, 11, 0)
+      // Recorded here but never run by this app, as an import is: its rows list work running.
+      store.create({
+        id: 'recorded-c',
+        provider: 'claude',
+        cwd: root,
+        approvalMode: 'ask',
+        profileId: 'agent-c',
+      })
+      runsInTheBackground('recorded-c', 'Run the full live test')
+      store = createSessionStore(db, tick)
+      restartsAt(local(9, 28, 12, 0), true, deferred)
+      await settle()
+      expect(noticesIn('recorded-c')).toEqual([])
       expect(spacings()).toHaveLength(0)
     },
   )

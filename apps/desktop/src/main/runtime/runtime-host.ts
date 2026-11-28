@@ -2285,9 +2285,12 @@ export class RuntimeHost implements LiveHost {
     let quitBackground: readonly string[] | null = null
     if (listening) {
       try {
-        quitBackground = this.deps.store.whatTheNewestQuitClosed(
-          launchedAt - RESTART_STOPPED_WITHIN_MS,
-        )
+        // A life a crash ended is read as one the newest quit closed (card 790).
+        const notBefore = launchedAt - RESTART_STOPPED_WITHIN_MS
+        quitBackground = [
+          ...this.deps.store.whatTheNewestQuitClosed(notBefore),
+          ...this.deps.store.whatTheCrashLeftOpen(notBefore, elsewhere),
+        ]
       } catch (error) {
         console.warn(
           `runtime host could not read what the restart stopped in the background: ${errorMessage(error)}`,

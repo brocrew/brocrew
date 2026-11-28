@@ -61,6 +61,7 @@ type TurnReadsMethods = Pick<
   | 'whatTheQuitClosed'
   | 'restartedWorkLate'
   | 'whatTheNewestQuitClosed'
+  | 'whatTheCrashLeftOpen'
   | 'backgroundTheRestartStopped'
   | 'terminate'
   | 'lastOrdinalWrite'
@@ -132,6 +133,21 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       .filter((row) => row.at >= notBefore)
       .map((row) => row.id)
   }
+  // A quit ends each life it closes, so a life this app launched that is still not ended at the
+  // next launch is one a crash ended. It is dated by when that life last said what ran in the
+  // background: the crash came after it, and no startup repair writes such a row.
+  const selectLeftOpen = db.prepare(
+    `SELECT id, said FROM (
+       SELECT p.id AS id,
+              (SELECT e.created_at FROM events e INDEXED BY events_kind_owner_idx
+                WHERE e.type = 'background_work' AND e.session_id = p.id
+                ORDER BY e.generation DESC, e.ordinal DESC LIMIT 1) AS said
+         FROM provider_session p
+        WHERE p.status NOT IN ('ended', 'errored')
+          AND EXISTS (SELECT 1 FROM events INDEXED BY events_kind_owner_idx
+                       WHERE type = 'launched' AND session_id = p.id))
+      WHERE said >= ? ORDER BY said, id`,
+  )
   const selectBackgroundNewestFirst = db.prepare(
     `SELECT type, payload FROM events INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND type IN ('background_work', 'launched')
@@ -811,6 +827,12 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     },
 
     whatTheNewestQuitClosed: newestQuitClosed,
+
+    whatTheCrashLeftOpen(notBefore, running) {
+      return (selectLeftOpen.all(notBefore) as { id: string }[])
+        .map(({ id }) => id)
+        .filter((id) => !running.has(id))
+    },
 
     backgroundTheRestartStopped(alsoTheseDied, before, notBefore, owners, quitClosed) {
       const quit = quitClosed ?? newestQuitClosed(notBefore)
