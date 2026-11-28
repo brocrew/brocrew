@@ -656,7 +656,7 @@ import {
   skipTheLedger,
 } from '../db/session-store'
 import { rowsUnreadOnce } from '../db/rows-unread'
-import { type Committed, type CommittedRow, type WholeChange } from '../db/committed-changes'
+import { type Committed, type CommittedRow, type WholeChange } from '../database/committed-changes'
 import { whatACommitShows } from '../database/commit-shows'
 import type {
   LeftRunning,

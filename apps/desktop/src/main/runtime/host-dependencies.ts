@@ -1,5 +1,5 @@
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
-import type { FilesLibraryWindows } from '../db/files-library-windows'
+import type { FilesLibraryWindows } from '../database/files-library-windows'
 import type { TeamProfileGraphWindows } from '../db/team-profile-graph-windows'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'

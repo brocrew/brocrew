@@ -12,7 +12,7 @@ import {
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { PRE_CONTRACT_NORMALIZER_VERSION } from '../../archive/normalizer'
-import { committedChangesOf } from '../committed-changes'
+import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase } from '../connection'
 import { createHumanAnswerReader } from '../human-answer-reader'
 import { newEventId } from '../ids'

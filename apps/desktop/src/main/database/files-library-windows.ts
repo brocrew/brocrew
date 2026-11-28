@@ -6,7 +6,7 @@ import {
   type FilesLibraryResult,
 } from '../../shared/files-library'
 import { committedChangesOf, type Committed } from './committed-changes'
-import type { AppDatabase } from './connection'
+import type { AppDatabase } from '../db/connection'
 
 /**
  * The tables whose writes can change a Files reading. A conversation's own row is left out: Files

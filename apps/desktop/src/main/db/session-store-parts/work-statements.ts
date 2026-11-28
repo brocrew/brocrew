@@ -10,7 +10,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import type { ChildDescent } from '../../adopt/discover-sessions'
 import { NORMALIZER_VERSION } from '../../archive/normalizer'
-import { committedChangesOf } from '../committed-changes'
+import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { currentWorkTitle } from '../current-work-title'
 import {

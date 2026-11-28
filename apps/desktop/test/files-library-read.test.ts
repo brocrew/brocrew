@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { serialize } from 'node:v8'
 import { FilesLibraryEngine } from '../src/main/db/files-library-engine'
-import { filesLibraryRevision } from '../src/main/db/files-library-windows'
+import { filesLibraryRevision } from '../src/main/database/files-library-windows'
 import {
   filesLibraryFixture,
   libraryContext,

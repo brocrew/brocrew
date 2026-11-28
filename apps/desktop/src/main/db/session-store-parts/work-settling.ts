@@ -19,7 +19,7 @@ import {
   reconciliationReceipt,
   workRecoveryEvent,
 } from '../../../shared/work-reconciliation'
-import { committedChangesOf } from '../committed-changes'
+import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { createProviderLimitReader, type SessionReadPhases } from '../provider-limit-reader'
 import { type RowsUnread, rowsUnreadOnce, type SkipNote } from '../rows-unread'

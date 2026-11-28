@@ -4,7 +4,7 @@ import {
   committedChangesOf,
   type Committed,
   type CommittedWrite,
-} from '../src/main/db/committed-changes'
+} from '../src/main/database/committed-changes'
 import { MainThreadWork, timedMethods } from '../src/main/stall-watch'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'

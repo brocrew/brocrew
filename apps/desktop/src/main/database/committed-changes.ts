@@ -1,7 +1,7 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { AppDatabase } from './connection'
+import type { AppDatabase } from '../db/connection'
 
-import { CASCADE_DELETE_WRITES, DERIVED_TABLES, TRIGGER_WRITES } from './question-copies'
+import { CASCADE_DELETE_WRITES, DERIVED_TABLES, TRIGGER_WRITES } from '../db/question-copies'
 
 export interface CommittedRow {
   readonly session: string

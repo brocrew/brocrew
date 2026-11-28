@@ -1,4 +1,4 @@
-import type { CommittedChange, WholeChange } from '../db/committed-changes'
+import type { CommittedChange, WholeChange } from './committed-changes'
 
 /** The tables whose rows name what a person is asked: a write there moves the person's queue. */
 const NAMES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<string> = new Set(['agent_identity'])

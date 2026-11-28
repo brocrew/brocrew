@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { Worker } from 'node:worker_threads'
-import { FilesLibraryWindows, filesLibraryRevision } from '../src/main/db/files-library-windows'
+import {
+  FilesLibraryWindows,
+  filesLibraryRevision,
+} from '../src/main/database/files-library-windows'
 import { eventTrimWriter } from '../src/main/db/event-retention'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { FilesLibraryLifetime } from '../src/main/db/files-library-reader'

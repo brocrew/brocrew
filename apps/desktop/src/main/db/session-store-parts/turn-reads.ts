@@ -12,7 +12,7 @@ import {
 } from '../../../shared/questions'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
-import { committedChangesOf, committedRowOf } from '../committed-changes'
+import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import { newEventId, newTurnId } from '../ids'

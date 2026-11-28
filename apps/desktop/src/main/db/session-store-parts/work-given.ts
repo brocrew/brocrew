@@ -6,7 +6,7 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { composeWhatEachPieceIsWaitingOn, workGivenOut } from '../../../shared/tasks'
 import { workEdge } from '../../../shared/who-called-whom'
 import { workFileGroup } from '../../../shared/work-file-groups'
-import { committedChangesOf } from '../committed-changes'
+import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase } from '../connection'
 import {
   conversationTree,

@@ -53,7 +53,7 @@ import {
   type MethodChangeRecord,
   type MethodFileState,
 } from '../method-changes'
-import { type Committed } from '../committed-changes'
+import { type Committed } from '../../database/committed-changes'
 import type {
   PastWorkSearchResult,
   PastWorkAfter,
