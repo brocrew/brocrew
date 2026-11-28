@@ -305,7 +305,8 @@ export class AskRecording {
       | RequestRoutedEvent
       // ⚑ **437's question row, recorded beside the routing above for that row's reason exactly.**
       | QuestionAskedEvent
-      // ⚑ **582's pair** — see {@link RuntimeHost.publishOurs}, whose union this one mirrors.
+      // ⚑ **582's rows**, recorded inside the write they belong to and shown once it is kept
+      // (`InstructionDecisions`' publisher); an ask settled offline is the store's own row.
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent

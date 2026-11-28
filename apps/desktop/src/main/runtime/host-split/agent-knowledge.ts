@@ -57,6 +57,8 @@ interface AgentKnowledgeHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   retireTheEntryOf(identity: string): ProfileExecution | null
   settleTheRetiredEntryOf(identity: string, was: ProfileExecution): void
+  /** Removes a profile and ends the proposals still waiting about it, in one write. */
+  removeWithItsAsks(profile: string, remove: () => boolean): boolean
 }
 
 /** Which agent identities exist and which are in use, an agent's removal, and the reads and changes of its memory. */
@@ -433,7 +435,10 @@ export class AgentKnowledge {
     try {
       // ⚠️ **`false` here would mean the row went between the read and the write.** It is reported
       // as the same refusal a missing name gets, because that is what it now is.
-      if (!this.deps.store.removeAgentIdentity(folded)) {
+      const removed = this.host.removeWithItsAsks(folded, () =>
+        this.deps.store.removeAgentIdentity(folded),
+      )
+      if (!removed) {
         if (this.deps.store.hasPendingMemoryAmendment(folded))
           return { ok: false, rail: 'it-is-still-held', held: ['unfinished-memory-change'] }
         if (this.deps.store.hasPendingMethodChange(folded))

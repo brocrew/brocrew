@@ -20709,6 +20709,8 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
     retireTheEntryOf: (identity) => this.retireTheEntryOf(identity),
     settleTheRetiredEntryOf: (identity, was) => this.settleTheRetiredEntryOf(identity, was),
+    removeWithItsAsks: (profile, remove) =>
+      this.instructionDecisions.removeWithItsAsks(profile, remove),
   })
 
   /** A durable knowledge change moved the roster's removal predicate. */

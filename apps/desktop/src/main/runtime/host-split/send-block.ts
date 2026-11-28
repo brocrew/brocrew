@@ -775,11 +775,6 @@ export class SendBlock {
       // ⚑ **437's question row, written beside the routing that carries it** — one conversation's
       // ledger holds both, so no reader has to join two sessions to render a question's words.
       | QuestionAskedEvent
-      // ⚑ **582's pair**, in the ASKER's ledger — it is the conversation a person watching this act
-      // is looking at. ⛔ **The ending has a second writer**
-      // (`SessionStore.settleInstructionAsk`) and that is not a duplicate: an ask can be answered
-      // from an identity's sheet while nobody has the asking conversation open at all, and only a
-      // live session has a sink to publish into. See `RuntimeHost.endInstructionAsk`, which chooses.
       // An agent's request to register an MCP server, in its own ledger. Its ending is written in
       // the transaction that decides it (`RuntimeHost.appendTheSettledRow`).
       | McpServerRequestedEvent

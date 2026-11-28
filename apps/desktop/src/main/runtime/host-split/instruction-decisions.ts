@@ -572,6 +572,22 @@ export class InstructionDecisions {
   }
 
   /**
+   * Removes a profile and ends the requests still waiting about it, in one write. A request ends
+   * with the profile it was about, so a new profile of the same name never inherits it. Answers
+   * what `remove` answered.
+   */
+  removeWithItsAsks(profile: string, remove: () => boolean): boolean {
+    const about = foldProfileName(profile)
+    return this.inOneWrite((end) => {
+      if (!remove()) return false
+      for (const waiting of this.ops.store().instructionAsksWaiting()) {
+        if (waiting.asked.about === about) end(waiting.asked.askId, 'refused', THE_APP_DID_IT)
+      }
+      return true
+    })
+  }
+
+  /**
    * One write: `work` and every request ending it records are kept together or not at all. The
    * rows a running asking conversation is shown appear only once the write is kept.
    */
