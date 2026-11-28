@@ -72,6 +72,7 @@ export function useRuntimeScreenReadings({
   runtime,
   archivedHere,
   deletedHere,
+  draftedConversations,
   resolveMessageLink,
   refreshAgents,
   refreshConversationStars,
@@ -96,6 +97,8 @@ export function useRuntimeScreenReadings({
   runtime: () => ClientScreenApi
   archivedHere: (conversations: readonly string[]) => void
   deletedHere: (conversations: readonly string[]) => void
+  /** The conversations the window holds unsent words or attached paths for. */
+  draftedConversations: () => readonly string[]
   resolveMessageLink: ResolveMessageLink
   refreshAgents: () => void
   refreshConversationStars: () => Promise<void>
@@ -617,18 +620,35 @@ export function useRuntimeScreenReadings({
   /** The conversations the host's list named at its last answer, `null` before it first answered. */
   let listedLastTime: ReadonlySet<string> | null = null
 
-  async function leftElsewhere(sessionId: string): Promise<void> {
-    const now = await resolveMessageLink(
-      `brocrew://conversation/${encodeURIComponent(sessionId)}`,
-    ).catch(() => null)
-    // Back in the list or running here while the host answered: it did not leave.
-    if (
-      rail.value?.theOneList?.some((row) => row.sessionId === sessionId) ||
-      store.live.value.some((record) => record.sessionId === sessionId)
+  /**
+   * The host's word on conversations the list does not name, asked once each: a delete takes their
+   * words, and an archive of one that just left closes its view and keeps them.
+   */
+  async function askWhichLeft(
+    asked: readonly string[],
+    justLeft: readonly string[],
+  ): Promise<void> {
+    const answers = await Promise.all(
+      asked.map((sessionId) =>
+        resolveMessageLink(`brocrew://conversation/${encodeURIComponent(sessionId)}`).catch(
+          () => null,
+        ),
+      ),
     )
-      return
-    if (now?.state === 'deleted') deletedHere([sessionId])
-    else archivedHere([sessionId])
+    const deleted: string[] = []
+    const archived: string[] = []
+    asked.forEach((sessionId, at) => {
+      // Back in the list or running here while the host answered: it did not leave.
+      if (
+        rail.value?.theOneList?.some((row) => row.sessionId === sessionId) ||
+        store.live.value.some((record) => record.sessionId === sessionId)
+      )
+        return
+      if (answers[at]?.state === 'deleted') deleted.push(sessionId)
+      else if (justLeft.includes(sessionId)) archived.push(sessionId)
+    })
+    if (deleted.length > 0) deletedHere(deleted)
+    if (archived.length > 0) archivedHere(archived)
   }
 
   function lookAgainIfItMoved(): void {
@@ -636,18 +656,22 @@ export function useRuntimeScreenReadings({
     const listedNow = rail.value?.theOneList?.map((row) => row.sessionId) ?? null
     const before = listedLastTime
     if (listedNow !== null) listedLastTime = new Set(listedNow)
-    // Archived or deleted from another window, or by an agent, the one on screen or not: the host says
-    // which, and each reacts as to its own press, so an archive keeps the words typed here and a
-    // delete drops them. Their words wait for the answer, held where the sweep sees the list change.
-    const left = leftTheListsFromElsewhere(
-      before,
-      listedNow,
-      store.live.value.map((record) => record.sessionId),
-    )
-    if (left.length > 0) {
-      for (const one of left) void leftElsewhere(one)
-      if (sessionId !== null && left.includes(sessionId)) return
-    }
+    // Archived or deleted from another window, or by an agent: the host says which, and the view
+    // reacts as to its own press, so an archive keeps the words typed here and a delete drops them.
+    // Asked for the conversation on screen, and for any off the list that holds words here, those
+    // parked by an earlier archive included, since a later delete takes them.
+    const runningHere = store.live.value.map((record) => record.sessionId)
+    const left = leftTheListsFromElsewhere(before, listedNow, runningHere)
+    const leftOnScreen = sessionId !== null && left.includes(sessionId)
+    const withWords =
+      listedNow === null
+        ? []
+        : draftedConversations().filter(
+            (id) => !listedNow.includes(id) && !runningHere.includes(id),
+          )
+    const asked = [...new Set([...withWords, ...(leftOnScreen ? [sessionId] : [])])]
+    if (asked.length > 0) void askWhichLeft(asked, left)
+    if (leftOnScreen) return
     if (sessionId === null) return
     const record = store.get(sessionId)
     if (record?.phase !== 'recorded' || record.meta === null) return
