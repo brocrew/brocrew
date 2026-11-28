@@ -1,3 +1,4 @@
+import type { AppDatabase } from './connection'
 import { foldProfileName } from '../../shared/runtime-ipc'
 import type { IdentityCreator } from '../../shared/runtime-ipc'
 
@@ -8,6 +9,17 @@ export const ROOTS_SCOPE = 'roots'
 
 export function agentIdentityRowId(profileSlug: string): string {
   return `aid${SEP}${foldProfileName(profileSlug)}`
+}
+
+/**
+ * Whether a profile of this name exists. The one lookup every search by profile asks first: a name
+ * nobody has is a wrong filter, and must be refused rather than read as an empty answer.
+ */
+export function profileIsKnown(db: AppDatabase, name: string): boolean {
+  return (
+    db.prepare('SELECT 1 FROM agent_identity WHERE slug = ?').get(name.toLocaleLowerCase('en')) !==
+    undefined
+  )
 }
 
 export function identityCreatorColumn(creator: IdentityCreator): string {
