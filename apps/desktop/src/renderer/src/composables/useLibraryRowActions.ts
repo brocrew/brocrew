@@ -51,13 +51,12 @@ export function useLibraryRowActions({
     try {
       const sessions = selectedClientApi.sessions
       if (!sessions) throw new Error('Session library is unavailable')
-      outcomes.value = {
-        ...outcomes.value,
-        [entry.id]: await sessions.importUserHomeSession({
-          provider: entry.provider,
-          providerSessionId: entry.providerSessionId,
-        }),
-      }
+      // Awaited before the map is read, so outcomes other rows gained meanwhile are kept.
+      const outcome = await sessions.importUserHomeSession({
+        provider: entry.provider,
+        providerSessionId: entry.providerSessionId,
+      })
+      outcomes.value = { ...outcomes.value, [entry.id]: outcome }
       // Re-read so the row's own state — imported, readable — comes from the store rather than from
       // what the button assumed the press would do.
       await load()
