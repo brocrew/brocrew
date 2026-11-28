@@ -681,10 +681,10 @@ describe('682 · a person’s choice holds the whole launch', () => {
     it('⚑ `setExternalMcpServers` announces `agents` too (inbox 10) — and only when it wrote', async () => {
       anAgent('builder')
       announced = []
-      expect(host.setExternalMcpServers('builder', [])).not.toBeNull()
+      expect(await host.setExternalMcpServers('builder', [])).not.toBeNull()
       expect(announced).toEqual(['agents'])
       announced = []
-      expect(host.setExternalMcpServers('nobody', [])).toBeNull()
+      expect(await host.setExternalMcpServers('nobody', [])).toBeNull()
       expect(announced).toEqual([])
     })
   })

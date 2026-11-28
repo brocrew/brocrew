@@ -69,7 +69,7 @@ it('returns the committed point result and drains the accepted rename before clo
     url: 'http://127.0.0.1:4310/mcp',
     reach: 'restricted',
   })!
-  const before = host.setExternalMcpServers('worker', [server.id])!
+  const before = (await host.setExternalMcpServers('worker', [server.id]))!
   const expected = { ...before, displayName: 'Planner' }
   expect(before.createdBy).toEqual({ by: 'a-person' })
   expect(before.externalMcpServerIds).toEqual([server.id])

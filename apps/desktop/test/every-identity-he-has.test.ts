@@ -870,7 +870,7 @@ describe('558 · every identity he has', () => {
         `INSERT INTO external_mcp_server (id, name, url, registered_at, reach)
          VALUES ('ems:notes', 'notes', 'http://127.0.0.1:4310/mcp', 1, 'restricted')`,
       ).run()
-      host.setExternalMcpServers('free', ['ems:notes'])
+      await host.setExternalMcpServers('free', ['ems:notes'])
       expect(identityOf('free').externalMcpServerIds).toEqual(['ems:notes'])
       expect(host.removeAgent('free')).toEqual({ ok: true, slug: 'free' })
       expect(db.prepare('SELECT count(*) AS n FROM external_mcp_server_grant').get()).toEqual({

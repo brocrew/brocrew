@@ -168,8 +168,8 @@ describe('one local server, one identity', () => {
     host.agentIdentities().identities.find((one) => one.slug === slug)?.externalMcpServerIds ?? []
 
   /** ⛔ Tick a set of servers on one identity, through the door a person's Save goes through. */
-  const grant = (slug: string, serverIds: readonly string[]): void => {
-    expect(host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
+  const grant = async (slug: string, serverIds: readonly string[]): Promise<void> => {
+    expect(await host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
   }
 
   const registeredNames = (): string[] =>
@@ -330,7 +330,7 @@ describe('one local server, one identity', () => {
       expect(row.id).toBe(externalMcpServerRowId('jira'))
 
       // 3 · ⛔ **and grants it to ONE identity**, which is the word the PO changed.
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
       expect(grantedTo('worker')).toEqual([row.id])
       expect(grantedTo(DEFAULT_PROFILE_ID)).toEqual([])
 
@@ -366,7 +366,7 @@ describe('one local server, one identity', () => {
       const sessionId = await personOpens('worker')
       await host.close(sessionId, window)
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
 
       await host.resumeSession(sessionId, window)
       const reopened = lastLaunch()
@@ -380,12 +380,12 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       const row = await registerRestricted({ name: 'jira', url: server.url })
       await openAndClose('worker')
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
       const sessionId = await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
       await host.close(sessionId, window)
 
-      grant('worker', [])
+      await grant('worker', [])
       await host.resumeSession(sessionId, window)
       expect(lastLaunch().hasField).toBe(false)
     })
@@ -399,7 +399,7 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       const row = await registerRestricted({ name: 'jira', url: server.url })
       await openAndClose('worker', 'codex')
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
 
       await personOpens('worker', 'codex')
       expect(lastLaunch().provider).toBe('codex')
@@ -477,7 +477,7 @@ describe('one local server, one identity', () => {
       await personOpens('worker')
       expect(lastLaunch().hasField).toBe(false)
 
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
     })
@@ -486,11 +486,11 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues'])
       await openAndClose('worker')
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
-      expect(host.removeExternalMcpServer(row.id)).toBe(true)
+      expect(await host.removeExternalMcpServer(row.id)).toBe(true)
       expect(registeredNames()).toEqual([])
       // 🔴 **The cascade, read back from the identity rather than from the schema.** A grant naming
       // a row that is gone would be a tick-box with nothing behind it and a launch resolving half a
@@ -504,14 +504,14 @@ describe('one local server, one identity', () => {
       expect(EXTERNAL_MCP_REMOVAL_MEANS).toContain('every identity that was granted it')
       // ⚠️ **`false` is *it was already gone* and is not an error** — a second press, or another
       // window's, asks for a state that already holds.
-      expect(host.removeExternalMcpServer(row.id)).toBe(false)
+      expect(await host.removeExternalMcpServer(row.id)).toBe(false)
     })
 
     it('🔴 a grant survives a restart — a NEW store object over the same ledger', async () => {
       const server = await localMcpServer(['search_issues'])
       await openAndClose('worker')
       const row = await registerRestricted({ name: 'jira', url: server.url })
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
 
       // ⚠️ **A new STORE, not just a new host** — the statements are prepared on the store, so one
       // that outlived the restart would be the object under test answering for itself

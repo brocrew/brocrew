@@ -206,8 +206,8 @@ describe('524 · a server the workspace has', () => {
     host.registerExternalMcpServer({ name, url, reach })
 
   /** ⛔ Tick a set of servers on one identity, through the door a person's Save goes through. */
-  const grant = (slug: string, serverIds: readonly string[]): void => {
-    expect(host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
+  const grant = async (slug: string, serverIds: readonly string[]): Promise<void> => {
+    expect(await host.setExternalMcpServers(slug, serverIds)).not.toBeNull()
   }
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ describe('524 · a server the workspace has', () => {
 
       // ⚑ **The control, on the SAME identity in the SAME sample**: tick the restricted one and it
       // arrives, so the absence above is the reach rule and not a broken launch path.
-      grant('worker', [externalMcpServerRowId('browser')])
+      await grant('worker', [externalMcpServerRowId('browser')])
       expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
     })
 
@@ -322,7 +322,7 @@ describe('524 · a server the workspace has', () => {
       await openAndClose('worker')
       await openAndClose('pm')
 
-      grant('worker', [browser.id])
+      await grant('worker', [browser.id])
       expect(await handedTo('worker')).toEqual(['browser', 'kibana'])
       // ⛔ **One identity holds it and its neighbour does not**, which is `516` §2's whole subject
       // and the one thing `HO-048` §1.1 keeps: *"the mechanism for the exception."*
@@ -330,7 +330,7 @@ describe('524 · a server the workspace has', () => {
 
       // ⚑ **Un-ticking takes it away and leaves the other alone** — the save carries the COMPLETE
       // set, so a person who unticked everything and a payload naming nothing are the same act.
-      grant('worker', [])
+      await grant('worker', [])
       expect(await handedTo('worker')).toEqual(['kibana'])
     })
 
@@ -341,7 +341,7 @@ describe('524 · a server the workspace has', () => {
       const clean = await localMcpServer(['search_logs'])
       const row = await register('kibana', clean.url, 'everyone')
       await openAndClose('worker')
-      grant('worker', [row.id])
+      await grant('worker', [row.id])
       expect(
         host.agentIdentities().identities.find((one) => one.slug === 'worker')
           ?.externalMcpServerIds,
