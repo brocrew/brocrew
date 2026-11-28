@@ -322,7 +322,10 @@ export class AgentKnowledgeAndSettings {
     return this.host.mcpServerRequests().removeExternalMcpServer(serverId)
   }
 
-  setAgentProvider(profileSlug: string, provider: Provider | null): AgentProviderSet | null {
+  setAgentProvider(
+    profileSlug: string,
+    provider: Provider | null,
+  ): Promise<AgentProviderSet | null> {
     return this.host.modelCatalogues().setAgentProvider(profileSlug, provider)
   }
 
@@ -355,7 +358,7 @@ export class AgentKnowledgeAndSettings {
     return resolveLaunch(input, identity.provider)
   }
 
-  addHandAddedModel(provider: Provider, model: string): readonly string[] {
+  addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.host.modelCatalogues().addHandAddedModel(provider, model)
   }
 
@@ -363,7 +366,7 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().aPersonPicked(provider, profileId, pair)
   }
 
-  deleteHandAddedModel(provider: Provider, model: string): readonly string[] {
+  deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.host.modelCatalogues().deleteHandAddedModel(provider, model)
   }
 

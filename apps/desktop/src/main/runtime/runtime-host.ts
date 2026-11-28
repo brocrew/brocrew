@@ -19712,7 +19712,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.removeExternalMcpServer(serverId)
   }
 
-  setAgentProvider(profileSlug: string, provider: Provider | null): AgentProviderSet | null {
+  setAgentProvider(
+    profileSlug: string,
+    provider: Provider | null,
+  ): Promise<AgentProviderSet | null> {
     return this.agentBookAndModels.setAgentProvider(profileSlug, provider)
   }
 
@@ -19742,7 +19745,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.resolveProviderLaunch(input)
   }
 
-  addHandAddedModel(provider: Provider, model: string): readonly string[] {
+  addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.agentBookAndModels.addHandAddedModel(provider, model)
   }
 
@@ -19750,7 +19753,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.aPersonPicked(provider, profileId, pair)
   }
 
-  deleteHandAddedModel(provider: Provider, model: string): readonly string[] {
+  deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     return this.agentBookAndModels.deleteHandAddedModel(provider, model)
   }
 

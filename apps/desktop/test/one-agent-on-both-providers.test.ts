@@ -432,7 +432,7 @@ describe('one normal agent on both providers', () => {
     expect((await world.gives(host, giver, 'draft-reader')).ok).toBe(true)
     const codex = await world.gives(host, giver, 'draft-reader', { provider: 'codex' })
     if (!codex.ok) throw new Error('give refused')
-    expect(host.setAgentProvider('draft-reader', null)).toMatchObject({ provider: null })
+    expect(await host.setAgentProvider('draft-reader', null)).toMatchObject({ provider: null })
     await host.closeAll()
     vi.spyOn(FakeRuntime.prototype, 'listModels').mockResolvedValue([
       { id: 'shared-fictional', label: 'Shared fictional', isDefault: true },

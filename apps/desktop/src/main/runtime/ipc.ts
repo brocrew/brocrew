@@ -787,10 +787,10 @@ export async function executeRuntimeCommand(
         command.serverId,
       ) satisfies Answer<'removeExternalMcpServer'>
     case 'setAgentProvider':
-      return host.setAgentProvider(
+      return (await host.setAgentProvider(
         command.profileId,
         command.provider,
-      ) satisfies Answer<'setAgentProvider'>
+      )) satisfies Answer<'setAgentProvider'>
     case 'setAgentDisplayName':
       return host.setAgentDisplayName(
         command.profileId,
@@ -856,15 +856,15 @@ export async function executeRuntimeCommand(
         command.profileId ?? DEFAULT_PROFILE_ID,
       ) satisfies Answer<'modelList'>
     case 'addHandAddedModel':
-      return host.addHandAddedModel(
+      return (await host.addHandAddedModel(
         command.provider,
         command.model,
-      ) satisfies Answer<'addHandAddedModel'>
+      )) satisfies Answer<'addHandAddedModel'>
     case 'deleteHandAddedModel':
-      return host.deleteHandAddedModel(
+      return (await host.deleteHandAddedModel(
         command.provider,
         command.model,
-      ) satisfies Answer<'deleteHandAddedModel'>
+      )) satisfies Answer<'deleteHandAddedModel'>
     case 'apiKeyStatus':
       // ⚑ Ungated, `capabilities`' reason: where a key stands is not the key, and a surface
       // deciding what to offer asks it before anything is started.

@@ -238,7 +238,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
 
   it('starts on the hand-added model when the provider offers no effort levels', async () => {
     world.lists['brobot/codex'] = [{ id: 'fern-default', label: 'Fern', isDefault: true }]
-    expect(host.addHandAddedModel('codex', 'fern-custom')).toContain('fern-custom')
+    expect(await host.addHandAddedModel('codex', 'fern-custom')).toContain('fern-custom')
 
     await host.createSession(
       { provider: 'codex', profileId: 'brobot', model: 'fern-custom', cwd: root },

@@ -38,6 +38,19 @@ import {
   type TheListAsked,
 } from './model-rails'
 import { SessionUnavailable } from '../runtime/session-unavailable'
+import type { CatalogueWrites } from '../database/catalogue-writes'
+import { createCatalogueWrites } from '../database/sqlite/agents/catalogue-writes'
+
+type CatalogueReads = Pick<
+  SessionStore,
+  | 'agentIdentities'
+  | 'modelChoiceOf'
+  | 'agentIdentityOf'
+  | 'lastPicked'
+  | 'handAddedModels'
+  | 'providerOf'
+  | 'startedOnOf'
+>
 
 /** The existing model choices and the one per-host catalogue cache. */
 export class ModelCatalogues {
@@ -50,23 +63,11 @@ export class ModelCatalogues {
   /** Each identity's newest Save or Clear of its default, so an older one does not write after it. */
   private readonly newestModelChoice = new Map<string, object>()
 
+  private readonly store: CatalogueReads
+  private readonly writes: CatalogueWrites
+
   constructor(
-    private readonly store: Pick<
-      SessionStore,
-      | 'agentIdentities'
-      | 'atomically'
-      | 'modelChoiceOf'
-      | 'setAgentProvider'
-      | 'aPersonPicked'
-      | 'agentIdentityOf'
-      | 'setModelChoice'
-      | 'lastPicked'
-      | 'addHandAddedModel'
-      | 'deleteHandAddedModel'
-      | 'handAddedModels'
-      | 'providerOf'
-      | 'startedOnOf'
-    >,
+    store: CatalogueReads & Parameters<typeof createCatalogueWrites>[0],
     private readonly profiles: (provider?: Provider) => string[],
     private readonly askProviderForModels: (
       provider: Provider,
@@ -77,7 +78,10 @@ export class ModelCatalogues {
     private readonly now: () => number,
     private readonly agentsMoved: () => void,
     private readonly errorMessage: (error: unknown) => string,
-  ) {}
+  ) {
+    this.store = store
+    this.writes = createCatalogueWrites(store)
+  }
 
   /**
    * 🔴 **Say which provider this identity's NEXT conversation starts on** (433, HO-024 §2.1/§2.2),
@@ -126,26 +130,15 @@ export class ModelCatalogues {
    * ⛔ **`null` when there was no row** — the store's refusal to create one, turned into the wire's
    * *there is nothing here to configure*. Criterion 12, through the second configuration door.
    */
-  setAgentProvider(profileSlug: string, provider: Provider | null): AgentProviderSet | null {
-    // 🔴 **682 · `R31b` — a person's two doors never leave a contradiction.** ⚑ The store clears a
-    // model choice for another provider IN THE SAME TRANSACTION as the write (`setAgentProviderTx`);
-    // this reads the choice either side of it so the answer can SAY what was taken back. ⚠️ Both
-    // reads and the write are synchronous, so nothing can land between them.
-    const before = this.store.modelChoiceOf(profileSlug)
-    if (!this.store.setAgentProvider(profileSlug, provider)) return null
-    const cleared = before !== null && this.store.modelChoiceOf(profileSlug) === null
-    // ⚑ **682 · announced on `agents`** (`677`'s inbox 10), as the model door is: a second window
-    // would otherwise draw the old provider — and, now, a choice that no longer exists.
+  async setAgentProvider(
+    profileSlug: string,
+    provider: Provider | null,
+  ): Promise<AgentProviderSet | null> {
+    const result = await this.writes.setAgentProvider(profileSlug, provider)
+    if (result === null) return null
     this.agentsMoved()
-    const folded = foldProfileName(profileSlug)
-    const identity = this.store.agentIdentities().find(({ slug }) => slug === folded)
-    if (identity === undefined) return null
-    return {
-      ...identity,
-      modelChoiceCleared: cleared
-        ? { provider: before.provider, model: before.model, effort: before.effort }
-        : null,
-    }
+    const { identity, modelChoiceCleared } = result
+    return identity === null ? null : { ...identity, modelChoiceCleared }
   }
 
   /**
@@ -182,7 +175,7 @@ export class ModelCatalogues {
     const thisChoice = {}
     this.newestModelChoice.set(profileSlug, thisChoice)
     if (choice === null) {
-      if (!this.store.setModelChoice(profileSlug, null)) {
+      if ((await this.writes.saveModelChoice(profileSlug, null, this.now())).kind !== 'saved') {
         return refuseModelChoice('no-such-agent', said)
       }
       this.agentsMoved()
@@ -229,28 +222,21 @@ export class ModelCatalogues {
     if (pair === null || judgeAgainstTheList(list.rows, pair) !== null) {
       return refuseModelChoice('effort-not-offered', { ...about, offered: theEffortsOf(row) })
     }
-    // 🔴 **`R31b` asked AGAIN, in the write's own synchronous stretch** (review, round one). ⛔ The
-    // list above is an `await`, and a person moving this identity's provider during it would
-    // otherwise leave exactly the contradiction the two doors must never leave.
-    const itsProviderNow = this.itsProvider(profileSlug).provider
-    if (!aChoiceIsInForce(choice, itsProviderNow)) {
+    const result = await this.writes.saveModelChoice(
+      profileSlug,
+      { provider: choice.provider, ...pair },
+      this.now(),
+    )
+    if (result.kind === 'not-its-provider') {
       return refuseModelChoice('not-its-provider', {
         ...about,
-        ...(itsProviderNow === null ? {} : { itsProvider: itsProviderNow }),
+        ...(result.provider === null ? {} : { itsProvider: result.provider }),
         named: agentName(profileSlug, this.store.agentIdentities()),
       })
     }
-    // ⚑ The default and the last pick are one write: a failure of either leaves both as they were.
-    const saved = this.store.atomically(() => {
-      if (!this.store.setModelChoice(profileSlug, { provider: choice.provider, ...pair })) {
-        return false
-      }
-      this.store.aPersonPicked(choice.provider, pair, this.now())
-      return true
-    })
-    if (!saved) return refuseModelChoice('no-such-agent', said)
+    if (result.kind === 'no-such-agent') return refuseModelChoice('no-such-agent', said)
     this.agentsMoved()
-    return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
+    return { ok: true, choice: result.choice }
   }
 
   /** ⚑ **The default {@link setAgentModelAndEffort} wrote, or `null`** (677) — the sheet's read. */
@@ -286,8 +272,8 @@ export class ModelCatalogues {
    * models after it. ⛔ **Never checked** (R3: no test call, nothing spent): a provider that refuses
    * it says so in its own words at the call that names it (D-039). ⚑ Announced on `agents`.
    */
-  addHandAddedModel(provider: Provider, model: string): readonly string[] {
-    const added = this.store.addHandAddedModel(provider, model.trim(), this.now())
+  async addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
+    const added = await this.writes.addHandAddedModel(provider, model.trim(), this.now())
     this.agentsMoved()
     return added
   }
@@ -318,7 +304,7 @@ export class ModelCatalogues {
         return
       }
       // ⚑ Kept as the list spells the model, however it was typed.
-      this.store.aPersonPicked(
+      await this.writes.recordLastPick(
         provider,
         { ...pair, model: theListsSpelling(row, pair.model) },
         this.now(),
@@ -333,8 +319,8 @@ export class ModelCatalogues {
    * ⚑ **D-042 · R3 — a person takes a model they added off the list.** ⚠️ A provider's own model is
    * never stored, so it cannot be deleted: it comes back at the provider's next answer.
    */
-  deleteHandAddedModel(provider: Provider, model: string): readonly string[] {
-    const left = this.store.deleteHandAddedModel(provider, model, this.now())
+  async deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
+    const left = await this.writes.deleteHandAddedModel(provider, model, this.now())
     this.agentsMoved()
     return left
   }
