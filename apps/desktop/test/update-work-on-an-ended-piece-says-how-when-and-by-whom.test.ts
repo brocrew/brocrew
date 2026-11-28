@@ -484,14 +484,13 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     expect(rowsOf(worker, 'work_rebriefed')).toBe(0)
   })
 
-  it('a held brief cancelled names nobody, and its giver is told the title alone', async () => {
+  /** A worker that answered its first piece, and a second give to it, HELD behind the running turn's card. */
+  const aGiveHeldBehindTheTurn = async () => {
     const { pm, worker, workerProfile, piece } = await aPmAndItsWorker()
     expect(
       (await callOn(worker, 'reply_to_parent', { piece, outcome: 'done', summary: 'the first' }))
         .outcome,
     ).toBe('ok')
-
-    // A second give to the same profile reaches the same worker, HELD behind the running turn's card.
     const held = await callOn(pm, 'give_work', {
       to: worker,
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -501,8 +500,11 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     })
     expect(held.outcome, JSON.stringify(held)).toBe('ok')
     expect(held.agent).toBe(worker)
-    const heldPiece = held.piece as string
-    const heldLabel = held.label as string
+    return { pm, worker, held, heldPiece: held.piece as string, heldLabel: held.label as string }
+  }
+
+  it('a held brief cancelled names nobody, and its giver is told the title alone', async () => {
+    const { pm, worker, heldPiece, heldLabel } = await aGiveHeldBehindTheTurn()
     const heldRow = [...ledger(worker)]
       .reverse()
       .find((event) => event.type === 'message_queued' && event.text === 'the held one')
@@ -532,6 +534,24 @@ describe('F059 · §2 · update_work on an ended piece, through the real host an
     expect(refused.reason).not.toContain(' by ')
     expect(refused.reason).not.toContain('You ')
     expect(refused.reason).not.toContain('Leave it to the person')
+  })
+
+  it('a held piece its giver withdraws is recorded as withdrawn by that giver', async () => {
+    const { pm, worker, held, heldPiece, heldLabel } = await aGiveHeldBehindTheTurn()
+    expect(held.delivery, JSON.stringify(held)).toBe('held')
+
+    const back = await callOn(pm, 'withdraw_task', { piece: heldLabel })
+    expect(back.outcome, JSON.stringify(back)).toBe('ok')
+    expect(back.tookBackTheMessage).toBe(true)
+    expect(pieceOf(worker, heldPiece)?.state).toBe('withdrawn')
+    // The giver's take-back row names the giver, and the piece says the same.
+    const takenBack = ledger(worker).find(
+      (event) => event.type === 'work_taken_back' && event.piece === heldPiece,
+    )
+    expect(takenBack).toMatchObject({ by: pm })
+    expect(pieceOf(worker, heldPiece)?.endedBy).toBe(pm)
+    const refused = await refusedAsEnded(pm, { piece: heldLabel, status: 'never mind' })
+    expect(refused.detail).toMatchObject({ state: 'withdrawn', endedByYou: true })
   })
 
   it('accepts an open brief and reports the ending on attempts to change it after answer', async () => {
