@@ -8,7 +8,7 @@ import { describeConversationForRead } from '../runtime/conversation-address'
 import { rowsUnreadOnce } from './rows-unread'
 import { conversationLink, pieceLink } from '../../shared/links'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
-import { theMessagesOf } from '../../shared/runtime-ipc'
+import { MAX_TURN_PARTS, theMessagesOf } from '../../shared/runtime-ipc'
 import { WORK_SEARCH_BOUNDS } from '../../shared/work-search'
 import {
   pastWorkNext,
@@ -30,6 +30,31 @@ const DOCUMENT_LIMIT = 1_000_000
 const CAPACITY_BATCH = 256
 const PROFILE_LIMIT = 1
 const PAST_WORK_MESSAGE_LIMIT = 4096
+/**
+ * What the index reads of a recorded message: only the fields it uses, with each text cut to the
+ * most it indexes. A row of any size reads as small as the cut, so one long reply cannot fail the
+ * search. Fields that are only tested for presence read as `1`; a `parts` list keeps its first
+ * {@link MAX_TURN_PARTS} entries. Absent fields stay absent.
+ */
+const MESSAGE_FIELDS = `'text', 'parentToolCallId', 'attribution', 'appNotice', 'work', 'relayedFrom'`
+const aMessageField = (each: string) => `json(CASE
+  WHEN ${each}.key IN ('work', 'relayedFrom') THEN '1'
+  WHEN ${each}.type = 'text' THEN json_quote(substr(${each}.value, 1, ${PAST_WORK_MESSAGE_LIMIT}))
+  ELSE json_quote(${each}.value) END)`
+const MESSAGE_PART = `CASE WHEN p.type = 'object'
+  THEN (SELECT json_group_object(f.key, ${aMessageField('f')})
+    FROM json_each(p.value) f WHERE f.key IN (${MESSAGE_FIELDS}))
+  ELSE '{}' END`
+const MESSAGE_PROJECTION = `CASE WHEN json_type(payload) = 'object' THEN
+  (SELECT json_group_object(e.key, CASE
+     WHEN e.key = 'parts' THEN json(CASE WHEN e.type = 'array'
+       THEN (SELECT json_group_array(json(${MESSAGE_PART})) FROM json_each(e.value) p
+              WHERE p.key < ${MAX_TURN_PARTS})
+       ELSE '1' END)
+     ELSE ${aMessageField('e')} END)
+   FROM json_each(payload) e WHERE e.key IN (${MESSAGE_FIELDS}, 'parts'))
+  WHEN json_type(payload) = 'array' THEN '{}'
+  ELSE 'null' END`
 const MIXED_RANK_HEAD = 1024
 const RECENT_INDEX_MS = 4_000
 const PREVIEW_DEADLINE = Symbol('past-work preview deadline')
@@ -687,11 +712,11 @@ export class ProfilePastWorkSearch {
         ? []
         : this.source
             .prepare(
-              `SELECT type, substr(payload, 1, ?) AS payload, turn_id, created_at, ordinal FROM events
+              `SELECT type, ${MESSAGE_PROJECTION} AS payload, turn_id, created_at, ordinal FROM events
       WHERE session_id = ? AND generation = ? AND ordinal >= ?
       AND type IN ('user_turn', 'assistant_message') ORDER BY ordinal`,
             )
-            .iterate(CELL_LIMIT + 1, session.id, generation, resume?.ordinal ?? 0)
+            .iterate(session.id, generation, resume?.ordinal ?? 0)
     for (const value of events) {
       if (stopAt !== Infinity && performance.now() >= stopAt) throw PREVIEW_DEADLINE
       const event = value as {
@@ -701,7 +726,6 @@ export class ProfilePastWorkSearch {
         created_at: number
         ordinal: number
       }
-      if (event.payload.length > CELL_LIMIT) throw new Error('past-work text is too large')
       const text: unknown = JSON.parse(event.payload)
       if (typeof text !== 'object' || text === null) throw new Error('unread conversation text')
       const message = text as Record<string, unknown>
