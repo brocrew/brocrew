@@ -228,7 +228,7 @@ export function givenAnswer(over: Partial<WhatThisAgentWasGiven> = {}): WhatThis
             size: sizeOf(NOTE(at)),
           })),
           total: 5,
-          nextOffset: 3,
+          nextAfter: 'note-3.md',
           refused: [],
         },
       ],

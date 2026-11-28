@@ -21,6 +21,8 @@ interface MemoryLayout {
   fixed(home: string, realHome: string): MemoryCandidate[]
   notesFolder(home: string): string
   listNotes(folder: string): { names: string[]; refused: RefusedInstruction | null }
+  /** The order {@link listNotes} lists names in, so a page can start after a name gone since. */
+  notesOrder(a: string, b: string): number
   readonly listedKind: 'agent-memory-topic' | 'agent-memory-note'
   acceptsNote(name: string): boolean
   noteDirectory(home: string): string | null
@@ -40,7 +42,12 @@ export function createMemoryPolicy(
     listNotes: source.listNotes,
     acceptsNote: source.acceptsNote,
   }
-  const readPage = (providerHome: string, offset: number, limit: number): AgentMemoryPage => {
+  /** One page from where `start` places it in this read's own listing; `-1` is past the end. */
+  const readFrom = (
+    providerHome: string,
+    limit: number,
+    start: (names: readonly string[]) => { readonly at: number; readonly pageOne: boolean },
+  ): AgentMemoryPage => {
     const realHome = realPath(providerHome)
     const dir = source.root(providerHome)
     const fixed = source.fixed(providerHome, realHome)
@@ -48,11 +55,12 @@ export function createMemoryPolicy(
     const realListDir = source.notesFolder(realHome)
     const listing = source.listNotes(listDir)
     const listedKind = source.listedKind
-    const from = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0
+    const { at, pageOne } = start(listing.names)
+    const from = at < 0 ? listing.names.length : at
     const most = Number.isFinite(limit)
       ? Math.min(MEMORY_PAGE_MOST, Math.max(1, Math.floor(limit)))
       : AGENT_MEMORY_NOTES_SHOWN
-    const onThePage = from === 0 ? fixed : []
+    const onThePage = pageOne ? fixed : []
     let budget =
       AGENT_MEMORY_TOTAL_CAP - onThePage.reduce((spent, file) => spent + sizeOnDisk(file.path), 0)
     const taken: string[] = []
@@ -74,16 +82,24 @@ export function createMemoryPolicy(
     const listingRefused = listing.refused
     if (listingRefused !== null && !read.refused.some((row) => row.path === listingRefused.path))
       read.refused.push(listingRefused)
-    const after = from + taken.length
+    const last = taken.at(-1)
     return {
       ...read,
       dir: existsSync(dir) ? dir : null,
       total: fixed.filter((file) => existsSync(file.path)).length + listing.names.length,
-      nextOffset: after < listing.names.length ? after : null,
-      listed: listing.names.length,
+      nextAfter: last !== undefined && from + taken.length < listing.names.length ? last : null,
+      pastTheEnd: !pageOne && from >= listing.names.length,
       firstListed: listing.names.slice(0, AGENT_MEMORY_NOTES_SHOWN),
     }
   }
+  // The page goes on after the last name the page before went through, so a file removed or added
+  // since moves nothing.
+  const readPage = (providerHome: string, after: string | null, limit: number): AgentMemoryPage =>
+    readFrom(providerHome, limit, (names) =>
+      after === null
+        ? { at: 0, pageOne: true }
+        : { at: names.findIndex((name) => source.notesOrder(name, after) > 0), pageOne: false },
+    )
   return {
     listRevisions(home) {
       const folder = layout.notesFolder(home)
@@ -111,19 +127,25 @@ export function createMemoryPolicy(
     entryOrigin: source.entryOrigin,
     counts(providerHome) {
       const fixed = layout.fixedFiles(providerHome)
-      const listing = source.listNotes(source.notesFolder(providerHome))
-      const listed = listing.names.length
-      return { total: fixed.filter((path) => existsSync(path)).length + listed, listed }
+      const names = source.listNotes(source.notesFolder(providerHome)).names
+      return {
+        total: fixed.filter((path) => existsSync(path)).length + names.length,
+        nextAfter:
+          names.length > AGENT_MEMORY_NOTES_SHOWN
+            ? (names.at(AGENT_MEMORY_NOTES_SHOWN - 1) ?? null)
+            : null,
+      }
     },
     select(providerHome, entry) {
       const fixed = layout.fixedFiles(providerHome)
       if (fixed.includes(entry))
-        return readPage(providerHome, 0, 1).memory.find((item) => item.path === entry)
+        return readPage(providerHome, null, 1).memory.find((item) => item.path === entry)
       const folder = layout.notesFolder(providerHome)
-      const names = layout.listNotes(folder).names
-      const offset = names.findIndex((name) => join(folder, name) === entry)
-      if (offset < 0) return undefined
-      return readPage(providerHome, offset, 1).memory.find((item) => item.path === entry)
+      // The entry is found by its own name in the read's listing; the first one is read on page one.
+      return readFrom(providerHome, 1, (names) => {
+        const at = names.findIndex((name) => join(folder, name) === entry)
+        return { at, pageOne: at === 0 }
+      }).memory.find((item) => item.path === entry)
     },
   }
 }

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -7,14 +7,15 @@ import type { AgentMemoryReading, AgentMemoryStore } from '../src/shared/agent-m
 import { F093World } from './lib/f093-host'
 
 /**
- * # F093 · C8 b — `agentMemory({ profileId, offset, limit })`, paged, through the window's own door
+ * # F093 · C8 b — `agentMemory({ profileId, after, limit })`, paged, through the window's own door
  *
  * ⚑ The contract (§1.7): `limit` defaults to 20 and is at most 100; each store carries `total` and
- * `nextOffset` (`null` after the last page); the fixed files are on page one only; a page ends at its
- * 256 KiB budget and `nextOffset` points at the file that did not fit, so no file falls between two
- * pages. Managed entries on every page can be amended through a fresh guarded selection.
+ * `nextAfter`, the last file the page went through (`null` after the last page); the fixed files are
+ * on page one only; a page ends at its 256 KiB budget and the next goes on with the file that did not
+ * fit, so no file falls between two pages, and a file removed between pages moves nothing. Managed
+ * entries on every page can be amended through a fresh guarded selection.
  *
- * ⚑ The dev's test reads `host.agentMemoryPage` directly with offset 0 and 20; these go through
+ * ⚑ The dev's test reads `host.agentMemoryPage` directly for page one and page two; these go through
  * `executeRuntimeCommand`, as the preload's `agentMemory` does, and read a second full page, the last
  * partial one, a page that straddles the twentieth file, a page past the end, and the budget's edge.
  */
@@ -47,7 +48,7 @@ describe('F093 · memory pages, through the window’s door', () => {
     }
   }
 
-  const page = async (input: { offset?: number; limit?: number }): Promise<AgentMemoryStore> => {
+  const page = async (input: { after?: string; limit?: number }): Promise<AgentMemoryStore> => {
     const reading = (await executeRuntimeCommand(host, world.window, {
       kind: 'agentMemory',
       profileId: 'lead',
@@ -68,38 +69,50 @@ describe('F093 · memory pages, through the window’s door', () => {
     const first = await page({ limit: 5 })
     expect(names(first)).toEqual(['MEMORY.md', ...topics(0, 5)])
     expect(first.total).toBe(46)
-    expect(first.nextOffset).toBe(5)
+    expect(first.nextAfter).toBe('topic-04.md')
     expect(first.entries.every((one) => one.amendable)).toBe(true)
   })
 
-  it('⚑ an offset alone pages twenty: a second full page, without the fixed file', async () => {
+  it('⚑ a name alone pages twenty: a second full page, without the fixed file', async () => {
     seed(45)
-    const second = await page({ offset: 20 })
+    const second = await page({ after: 'topic-19.md' })
     expect(names(second)).toEqual(topics(20, 40))
     expect(second.total).toBe(46)
-    expect(second.nextOffset).toBe(40)
+    expect(second.nextAfter).toBe('topic-39.md')
     expect(second.entries.every((one) => one.amendable)).toBe(true)
   })
 
   it('the last page is partial and says it is the last', async () => {
     seed(45)
-    const last = await page({ offset: 40, limit: 20 })
+    const last = await page({ after: 'topic-39.md', limit: 20 })
     expect(names(last)).toEqual(topics(40, 45))
-    expect(last.nextOffset).toBeNull()
+    expect(last.nextAfter).toBeNull()
     expect(last.total).toBe(46)
     expect(last.entries.every((one) => one.amendable)).toBe(true)
   })
 
-  it('an offset at or past the end is an empty last page, and still says how many there are', async () => {
+  it('a page after the last name or past it is an empty last page, and still says how many there are', async () => {
     seed(45)
-    for (const offset of [45, 1_000]) {
-      const beyond = await page({ offset, limit: 20 })
-      expect(beyond.entries, String(offset)).toEqual([])
-      expect(beyond.nextOffset, String(offset)).toBeNull()
-      expect(beyond.total, String(offset)).toBe(46)
+    for (const after of ['topic-44.md', 'topic-99.md']) {
+      const beyond = await page({ after, limit: 20 })
+      expect(beyond.entries, after).toEqual([])
+      expect(beyond.nextAfter, after).toBeNull()
+      expect(beyond.total, after).toBe(46)
       // Not "nothing written": the store holds 46.
-      expect(beyond.state, String(offset)).toBe('past-the-last-page')
+      expect(beyond.state, after).toBe('past-the-last-page')
     }
+  })
+
+  it('does not skip an unread entry when a previously listed topic is removed', async () => {
+    seed(6)
+    const first = await page({ limit: 3 })
+    expect(names(first)).toEqual(['MEMORY.md', ...topics(0, 3)])
+    expect(first.nextAfter).toBe('topic-02.md')
+    rmSync(join(world.homeOf('claude', 'lead'), 'memory', 'topic-00.md'))
+
+    const second = await page({ after: first.nextAfter!, limit: 3 })
+    expect(names(second)).toEqual(topics(3, 6))
+    expect(second.nextAfter).toBeNull()
   })
 
   it('⛔ a limit over 100 is refused at the door', async () => {
@@ -113,10 +126,10 @@ describe('F093 · memory pages, through the window’s door', () => {
     seed(6, (at) => (at < 5 ? 60 * 1024 : 1024))
     const first = await page({ limit: 20 })
     expect(names(first)).toEqual(['MEMORY.md', ...topics(0, 4)])
-    expect(first.nextOffset).toBe(4)
-    const second = await page({ offset: first.nextOffset ?? -1, limit: 20 })
+    expect(first.nextAfter).toBe('topic-03.md')
+    const second = await page({ after: first.nextAfter ?? 'none', limit: 20 })
     expect(names(second)).toEqual(topics(4, 6))
-    expect(second.nextOffset).toBeNull()
+    expect(second.nextAfter).toBeNull()
     // ⛔ Every topic file once, in order, across the two pages.
     expect([...names(first).slice(1), ...names(second)]).toEqual(topics(0, 6))
   })

@@ -140,10 +140,13 @@ export interface MemoryCandidate {
 export interface AgentMemoryPage extends AgentMemoryStoreRead {
   /** Every file the store holds that this page could show: its fixed files that exist, and every topic file or note. */
   total: number
-  /** Where the next page starts, or `null` after the last. */
-  nextOffset: number | null
-  /** How many topic files or notes the store lists: an `offset` at or past it is past the end. */
-  listed: number
+  /**
+   * The last topic file or note this page went through, shown or left out as empty or unreadable,
+   * which the next page goes on after; `null` after the last page.
+   */
+  nextAfter: string | null
+  /** Whether a page asked for after a name has no topic file or note listed after it. */
+  pastTheEnd: boolean
   /** The names the launch readers list: the first {@link AGENT_MEMORY_NOTES_SHOWN} topic files or notes, independent of the selected entry. */
   firstListed: readonly string[]
 }

@@ -326,7 +326,7 @@ export class AgentInputReads {
         profileSlug === null
           ? { stores: [], readAt: this.host.now() }
           : readAgentMemoryPaged(this.host.memoryInputs(profileSlug), {
-              offset: 0,
+              after: null,
               limit: AGENT_MEMORY_NOTES_SHOWN,
             }),
       providerVersion: versions.version,

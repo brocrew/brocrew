@@ -258,12 +258,18 @@ export function memoryDirNames(dir: string): {
       // A subdirectory named `*.md` is not a memory file.
       .filter((entry) => !entry.isDirectory() && entry.name.endsWith('.md'))
       .map((entry) => entry.name)
-      .sort()
+      .sort(byName)
     return { names, refused: null }
   } catch {
     return { names: [], refused: { path: dir, reason: 'unreadable' } }
   }
 }
+
+/** The order {@link memoryDirNames} lists names in. */
+export const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** The order {@link newestMemoryNotes} lists names in. */
+export const newestNameFirst = (a: string, b: string): number => byName(b, a)
 
 /** A bounded note listing, newest filename first. */
 export function newestMemoryNotes(notesDir: string): {
@@ -271,5 +277,5 @@ export function newestMemoryNotes(notesDir: string): {
   refused: RefusedInstruction | null
 } {
   const listed = memoryDirNames(notesDir)
-  return { names: [...listed.names].reverse(), refused: listed.refused }
+  return { names: [...listed.names].sort(newestNameFirst), refused: listed.refused }
 }

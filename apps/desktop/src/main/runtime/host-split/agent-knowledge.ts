@@ -272,11 +272,11 @@ export class AgentKnowledge {
   /**
    * ⚑ **F093 · C8 b — what this agent has written down, one page at a time** — {@link agentMemory}
    * past the twenty files it lists: each store's fixed files on the first page, then its topic files
-   * or notes from `offset`, with each store's `total` and `nextOffset`.
+   * or notes after `after`, with each store's `total` and `nextAfter`.
    */
-  agentMemoryPage(profileSlug: string, offset: number, limit: number): AgentMemoryReading {
+  agentMemoryPage(profileSlug: string, after: string | null, limit: number): AgentMemoryReading {
     const profileId = foldProfileName(profileSlug)
-    const read = readAgentMemoryPaged(this.memoryInputs(profileId), { offset, limit })
+    const read = readAgentMemoryPaged(this.memoryInputs(profileId), { after, limit })
     return {
       profileId,
       stores: read.stores,

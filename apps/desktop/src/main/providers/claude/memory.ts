@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import type { AgentMemoryStoreRead } from '../instruction-types'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../instruction-limits'
-import { readMemoryStore, realPath, memoryDirNames } from '../instruction-io'
+import { byName, readMemoryStore, realPath, memoryDirNames } from '../instruction-io'
 import { createMemoryPolicy } from '../memory-policy'
 
 export interface ClaudeMemoryRead extends AgentMemoryStoreRead {
@@ -97,6 +97,7 @@ export const memory = createMemoryPolicy(readClaudeAgentMemory, {
   ],
   notesFolder: claudeAutoMemoryDir,
   listNotes: claudeMemoryTopics,
+  notesOrder: byName,
   listedKind: 'agent-memory-topic',
   acceptsNote: isClaudeMemoryTopic,
   noteDirectory: () => null,

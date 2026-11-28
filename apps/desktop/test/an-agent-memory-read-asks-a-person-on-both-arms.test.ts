@@ -18,8 +18,8 @@ function aRecordingHost(): { host: RuntimeHost; asked: string[] } {
       asked.push(`first-page:${profileId}`)
       return { profileId, notes: [] }
     },
-    agentMemoryPage: (profileId: string, offset: number, limit: number) => {
-      asked.push(`page:${profileId}:${String(offset)}:${String(limit)}`)
+    agentMemoryPage: (profileId: string, after: string | null, limit: number) => {
+      asked.push(`page:${profileId}:${String(after)}:${String(limit)}`)
       return { profileId, notes: [] }
     },
   } as unknown as RuntimeHost
@@ -27,12 +27,12 @@ function aRecordingHost(): { host: RuntimeHost; asked: string[] } {
 }
 
 const FIRST_PAGE = { kind: 'agentMemory', profileId: 'pm' }
-const A_PAGE = { kind: 'agentMemory', profileId: 'pm', offset: 20, limit: 20 }
+const A_PAGE = { kind: 'agentMemory', profileId: 'pm', after: 'topic-19.md', limit: 20 }
 
 describe('the memory read asks for a person on both arms', () => {
   for (const [arm, command, read] of [
     ['the first page', FIRST_PAGE, 'first-page:pm'],
-    ['a page named', A_PAGE, 'page:pm:20:20'],
+    ['a page named', A_PAGE, 'page:pm:topic-19.md:20'],
   ] as const) {
     it(`${arm}: refused when no person is behind the sink, and the host is never read`, async () => {
       const { host, asked } = aRecordingHost()

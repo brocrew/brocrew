@@ -9,7 +9,12 @@ import { join } from 'node:path'
 
 import type { AgentMemoryStoreRead, MemoryCandidate } from '../instruction-types'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../instruction-limits'
-import { readMemoryStore, realPath, newestMemoryNotes as adHocNotes } from '../instruction-io'
+import {
+  newestNameFirst,
+  readMemoryStore,
+  realPath,
+  newestMemoryNotes as adHocNotes,
+} from '../instruction-io'
 import { createMemoryPolicy } from '../memory-policy'
 
 export interface CodexMemoryRead extends AgentMemoryStoreRead {
@@ -78,6 +83,7 @@ export const memory = createMemoryPolicy(readCodexAgentMemory, {
     })),
   notesFolder: codexAdHocNotesDir,
   listNotes: adHocNotes,
+  notesOrder: newestNameFirst,
   listedKind: 'agent-memory-note',
   acceptsNote: () => true,
   noteDirectory: codexAdHocNotesDir,

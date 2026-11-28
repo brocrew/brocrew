@@ -131,7 +131,7 @@ function fernModule(): ProviderModule<FernValues> {
         listNotes: () => ({ names: [] }),
         acceptsNote: () => false,
       },
-      counts: () => ({ total: 0, listed: 0 }),
+      counts: () => ({ total: 0, nextAfter: null }),
       readPage: () => ({ entries: [], next: null }),
       select: () => undefined,
       noteDirectory: () => null,

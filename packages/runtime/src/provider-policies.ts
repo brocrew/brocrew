@@ -167,8 +167,8 @@ export interface MemoryPolicy<H extends ProviderHostValues> {
   entryOrigin(kind: H['instruction']['kind']): H['origin']
   readonly readStore: (home: string) => H['memoryStore']
   readonly layout: MemoryStoreLayout
-  counts(home: string): { readonly total: number; readonly listed: number }
-  readPage(home: string, offset: number, limit: number): H['memoryPage']
+  counts(home: string): { readonly total: number; readonly nextAfter: string | null }
+  readPage(home: string, after: string | null, limit: number): H['memoryPage']
   select(home: string, entry: string): H['instruction'] | undefined
   noteDirectory(home: string): string | null
 }

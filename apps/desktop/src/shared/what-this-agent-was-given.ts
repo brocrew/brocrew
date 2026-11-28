@@ -359,8 +359,8 @@ export interface GivenMemoryStore {
   readonly entries: readonly GivenMemoryEntry[]
   /** Every entry the store holds. */
   readonly total: number
-  /** Where the next page starts, or `null` after the last. */
-  readonly nextOffset: number | null
+  /** The last topic file or note this page went through, shown or left out; `null` after the last page. */
+  readonly nextAfter: string | null
   readonly refused: readonly RefusedInstruction[]
 }
 

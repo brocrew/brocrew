@@ -1038,7 +1038,7 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
       aMemoryEntry(store.provider, item, record.memory, recorded),
     ),
     total: store.total ?? store.entries.length,
-    nextOffset: store.nextOffset ?? null,
+    nextAfter: store.nextAfter ?? null,
     refused: store.refused,
   }))
 

@@ -746,11 +746,11 @@ export type RuntimeCommand =
    * conversation was given at its launch; this is what is in the store when the popup opens —
    * `EXT-015` §0's *"only as of that conversation's launch"* is the defect it closes.
    *
-   * ⚑ **F093 · C8 b — paged, when `offset` or `limit` is given**: each store's fixed files on the
-   * first page, then its topic files or notes from `offset`, at most `limit` (100), with each
-   * store's `total` and `nextOffset`. Without either, the first twenty, as before.
+   * ⚑ **F093 · C8 b — paged, when `after` or `limit` is given**: each store's fixed files on the
+   * first page, then its topic files or notes listed after the name `after`, at most `limit` (100),
+   * with each store's `total` and `nextAfter`. Without either, the first twenty, as before.
    */
-  | { kind: 'agentMemory'; profileId: string; offset?: number; limit?: number }
+  | { kind: 'agentMemory'; profileId: string; after?: string; limit?: number }
   /**
    * 🔴 **F093 · everything a conversation's agent was given, as its last launch sent it** — the
    * agent-input popup's one read ({@link WhatThisAgentWasGiven}).

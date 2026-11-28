@@ -26,7 +26,6 @@ import type {
   MemoryStoreState,
 } from '../../shared/agent-memory'
 import {
-  AGENT_MEMORY_NOTES_SHOWN,
   MEMORY_STORE_LAYOUT,
   memoryStoreCounts,
   readAgentMemoryPage,
@@ -121,12 +120,13 @@ export function readAgentMemory(inputs: AgentMemoryInputs): AgentMemoryStoresRea
  * agent-input popup's read of memory, past the launch readers' twenty files.
  *
  * ⚑ {@link readAgentMemory}'s walk, page by page: each store's fixed files on page one, then its topic
- * files or notes from `offset` ({@link readAgentMemoryPage}), with each store's `total` and where its
- * next page starts. ⚑ The same amendable check and the same states.
+ * files or notes after the last one the page before went through ({@link readAgentMemoryPage}), with
+ * each store's `total` and where its next page goes on from. ⚑ The same amendable check and the same
+ * states.
  */
 export function readAgentMemoryPaged(
   inputs: AgentMemoryInputs,
-  page: { readonly offset: number; readonly limit: number },
+  page: { readonly after: string | null; readonly limit: number },
 ): AgentMemoryStoresRead {
   const readAt = Date.now()
   const root = rootsOf(inputs)
@@ -140,10 +140,10 @@ export function readAgentMemoryPaged(
         entries: [],
         refused: [],
         total: 0,
-        nextOffset: null,
+        nextAfter: null,
       }
     }
-    const paged = readAgentMemoryPage(provider, home, page.offset, page.limit)
+    const paged = readAgentMemoryPage(provider, home, page.after, page.limit)
     const entries: AgentMemoryEntry[] = paged.memory.map((item) => ({
       ...item,
       amendable: amendable(item.path, item.link, root),
@@ -151,7 +151,7 @@ export function readAgentMemoryPaged(
     const state = stateOf(entries, paged)
     // ⚑ A page asked past the last topic file or note of a store that holds some is not a store
     // nothing was written in. ⛔ Page one never is: an empty index there is nothing written.
-    const pastTheEnd = page.offset > 0 && page.offset >= paged.listed && paged.total > 0
+    const pastTheEnd = paged.pastTheEnd && paged.total > 0
     return {
       provider,
       state: state === 'nothing-written' && pastTheEnd ? 'past-the-last-page' : state,
@@ -159,7 +159,7 @@ export function readAgentMemoryPaged(
       entries,
       refused: paged.refused,
       total: paged.total,
-      nextOffset: paged.nextOffset,
+      nextAfter: paged.nextAfter,
     }
   })
   return { stores, readAt }
@@ -203,7 +203,7 @@ function storeFor(
   }))
   // ⚑ **W4.177 — and, as a page would say it, how many there are and where the next page starts**:
   // this read lists the store's fixed files and its first topic files or notes, as page one does.
-  const { total, listed } = memoryStoreCounts(provider, home)
+  const { total, nextAfter } = memoryStoreCounts(provider, home)
   return {
     provider,
     state: stateOf(entries, read),
@@ -211,7 +211,7 @@ function storeFor(
     entries,
     refused: read.refused,
     total,
-    nextOffset: listed > AGENT_MEMORY_NOTES_SHOWN ? AGENT_MEMORY_NOTES_SHOWN : null,
+    nextAfter,
   }
 }
 

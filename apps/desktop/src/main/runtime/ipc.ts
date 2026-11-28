@@ -1009,11 +1009,11 @@ export async function executeRuntimeCommand(
     case 'agentMemory':
       // ⚑ **F093 · C8 b — paged when a page is named**, behind the same gate; else the first
       // twenty, as before.
-      if (command.offset !== undefined || command.limit !== undefined) {
+      if (command.after !== undefined || command.limit !== undefined) {
         requireAPerson(sink, command.kind)
         return host.agentMemoryPage(
           command.profileId,
-          command.offset ?? 0,
+          command.after ?? null,
           command.limit ?? AGENT_MEMORY_NOTES_SHOWN,
         ) satisfies Answer<'agentMemory'>
       }

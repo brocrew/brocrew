@@ -471,12 +471,13 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   }),
   /**
    * 🔴 **625 · the memory read** — every provider's store for this identity, taken right now.
-   * ⚑ **F093 · paged** with `offset` and `limit`.
+   * ⚑ **F093 · paged** with `after` and `limit`. ⚑ `after` is a name the reader compares with the
+   * names it lists, never a path it opens.
    */
   z.object({
     kind: z.literal('agentMemory'),
     profileId: profileId.unwrap(),
-    offset: z.number().int().min(0).max(1_000_000).optional(),
+    after: z.string().optional(),
     limit: z.number().int().min(1).max(100).optional(),
   }),
   /** 🔴 **F093 · the agent-input popup's one read** — what a conversation's agent was given. */

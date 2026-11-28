@@ -29,7 +29,7 @@ const reading = ref<AgentMemoryReading | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
-const offsets = ref<Partial<Record<Provider, number>>>({})
+const afters = ref<Partial<Record<Provider, string | null>>>({})
 const storeReadAt = ref<Partial<Record<Provider, number>>>({})
 const replacement = ref('')
 const replacementBytes = computed(() => new TextEncoder().encode(replacement.value).byteLength)
@@ -57,19 +57,23 @@ const blocked = computed(
 
 function accept(value: AgentMemoryReading) {
   reading.value = value
-  offsets.value = {}
+  afters.value = {}
   storeReadAt.value = Object.fromEntries(
     value.stores.map((store) => [store.provider, value.readAt]),
   )
 }
-async function read(provider?: Provider, offset = 0) {
+async function read(provider?: Provider, after?: string) {
   const generation = epoch
   const sequence = ++request
   const profileId = props.profileSlug
   loading.value = true
   error.value = null
   try {
-    const value = await api.value?.agentMemory({ profileId, offset, limit: 20 })
+    const value = await api.value?.agentMemory({
+      profileId,
+      ...(after === undefined ? {} : { after }),
+      limit: 20,
+    })
     if (generation !== epoch || sequence !== request) return
     if (!value || value.profileId !== profileId) throw new Error('reading unavailable')
     if (provider && reading.value) {
@@ -81,7 +85,7 @@ async function read(provider?: Provider, offset = 0) {
           store.provider === provider ? selected : store,
         ),
       }
-      offsets.value = { ...offsets.value, [provider]: offset }
+      afters.value = { ...afters.value, [provider]: after ?? null }
       storeReadAt.value = { ...storeReadAt.value, [provider]: value.readAt }
     } else accept(value)
   } catch {
@@ -98,7 +102,7 @@ watch(
     request++
     reading.value = null
     storeReadAt.value = {}
-    offsets.value = {}
+    afters.value = {}
     preview.value = null
     replacement.value = ''
     busy.value = false
@@ -292,20 +296,20 @@ function outcome(one: MemoryAmendment) {
         </p>
         <div class="actions">
           <button
-            v-if="(offsets[store.provider] ?? 0) > 0"
+            v-if="(afters[store.provider] ?? null) !== null"
             type="button"
             :disabled="busy || loading || preview !== null"
             :data-cy="`memory-first-${store.provider}`"
-            @click="read(store.provider, 0)"
+            @click="read(store.provider)"
           >
             First page
           </button>
           <button
-            v-if="store.nextOffset !== undefined && store.nextOffset !== null"
+            v-if="store.nextAfter !== undefined && store.nextAfter !== null"
             type="button"
             :disabled="busy || loading || preview !== null"
             :data-cy="`memory-next-${store.provider}`"
-            @click="read(store.provider, store.nextOffset!)"
+            @click="read(store.provider, store.nextAfter)"
           >
             Next page
           </button>

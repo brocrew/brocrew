@@ -211,16 +211,17 @@ export interface AgentMemoryStore {
   readonly refused: readonly RefusedInstruction[]
   /**
    * ⚑ **F093 · C8 b**: every file this store holds that a page could show (its fixed files that
-   * exist, and every topic file or note), and where the next page starts — `null` after the last.
-   * ⚑ `offset` and `limit` count topic files or notes only: the fixed files are on page one, so a
-   * page's entries and {@link total} both count them, and entries shown of `total` add up — ⚠️ short
-   * of it by any file that is empty, refused, or past a page's 256 KiB. ⚑ W4.177: on the unpaged
-   * read too, which is page one as a launch reads it: ⚠️ that read leaves out a file past its budget
-   * without naming it, and its `nextOffset` is past the first twenty all the same — page with the
-   * paged read. ⚠️ Absent only on a store with no home.
+   * exist, and every topic file or note), and the last topic file or note this page went through,
+   * shown or left out as empty or unreadable, which the next page goes on after — `null` after the
+   * last page, so a file removed or added between pages skips nothing. ⚑ `limit` counts topic files
+   * or notes only: the fixed files are on page one, so a page's entries and {@link total} both count
+   * them, and entries shown of `total` add up — ⚠️ short of it by any file that is empty, refused,
+   * or past a page's 256 KiB. ⚑ W4.177: on the unpaged read too, which is page one as a launch reads
+   * it: ⚠️ that read leaves out a file past its budget without naming it, and its `nextAfter` is the
+   * twentieth all the same — page with the paged read. ⚠️ Absent only on a store with no home.
    */
   readonly total?: number
-  readonly nextOffset?: number | null
+  readonly nextAfter?: string | null
 }
 
 /**

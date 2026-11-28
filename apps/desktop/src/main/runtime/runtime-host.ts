@@ -21004,8 +21004,8 @@ export class RuntimeHost implements LiveHost {
     return this.agentKnowledge.agentMemory(profileSlug)
   }
 
-  agentMemoryPage(profileSlug: string, offset: number, limit: number): AgentMemoryReading {
-    return this.agentKnowledge.agentMemoryPage(profileSlug, offset, limit)
+  agentMemoryPage(profileSlug: string, after: string | null, limit: number): AgentMemoryReading {
+    return this.agentKnowledge.agentMemoryPage(profileSlug, after, limit)
   }
 
   private readonly agentInputReads = new AgentInputReads(() => this.deps, {

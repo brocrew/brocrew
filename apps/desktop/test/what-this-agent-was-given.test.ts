@@ -1005,12 +1005,12 @@ describe('what an agent was given', () => {
   it('memory pages past the twenty a launch lists, with the total and where the next page starts', async () => {
     seedClaudeMemory('lead', 25)
     const host = buildHost()
-    const first = host.agentMemoryPage('lead', 0, 20)
+    const first = host.agentMemoryPage('lead', null, 20)
     const claude = first.stores.find((one) => one.provider === 'claude')
     expect(claude?.total).toBe(26)
     expect(claude?.entries).toHaveLength(21)
-    expect(claude?.nextOffset).toBe(20)
-    const second = host.agentMemoryPage('lead', 20, 20)
+    expect(claude?.nextAfter).toBe('topic-19.md')
+    const second = host.agentMemoryPage('lead', 'topic-19.md', 20)
     const rest = second.stores.find((one) => one.provider === 'claude')
     expect(rest?.entries.map((one) => basename(one.path))).toEqual([
       'topic-20.md',
@@ -1019,7 +1019,7 @@ describe('what an agent was given', () => {
       'topic-23.md',
       'topic-24.md',
     ])
-    expect(rest?.nextOffset).toBeNull()
+    expect(rest?.nextAfter).toBeNull()
     // Main resolves managed entries from every page again before changing them.
     expect(claude?.entries.every((one) => one.amendable)).toBe(true)
     expect(rest?.entries.every((one) => one.amendable)).toBe(true)

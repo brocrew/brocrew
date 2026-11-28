@@ -25,7 +25,7 @@ const memory = (): AgentMemoryReading => ({
       entries: [],
       refused: [],
       total: 0,
-      nextOffset: null,
+      nextAfter: null,
     },
   ],
 })

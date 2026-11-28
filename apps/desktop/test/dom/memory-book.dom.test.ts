@@ -44,7 +44,7 @@ const initial = (): AgentMemoryReading => ({
       entries: [{ ...entry }],
       refused: [],
       total: 21,
-      nextOffset: 20,
+      nextAfter: 'note-19.md',
     },
     {
       provider: 'codex',
@@ -53,7 +53,7 @@ const initial = (): AgentMemoryReading => ({
       entries: [],
       refused: [],
       total: 0,
-      nextOffset: null,
+      nextAfter: null,
     },
   ],
 })
@@ -64,9 +64,9 @@ function fixture(value = initial()) {
   const checks: unknown[] = []
   let refusal = false
   const bridge = {
-    agentMemory: async (input: { profileId: string; offset?: number }) => {
+    agentMemory: async (input: { profileId: string; after?: string }) => {
       reads.push(input)
-      return input.offset
+      return input.after
         ? {
             ...value,
             profileId: input.profileId,
@@ -75,7 +75,7 @@ function fixture(value = initial()) {
                 ? {
                     ...store,
                     entries: [{ ...entry, path: '/managed/quill/later.md', text: 'Later note' }],
-                    nextOffset: null,
+                    nextAfter: null,
                   }
                 : { ...store, state: 'no-home' as const },
             ),
@@ -158,7 +158,7 @@ describe('memory in the agent book', () => {
   it('reads memory from the injected agent client when no bridge prop is supplied', async () => {
     const { view, reads } = await open(initial(), false)
     expect(view.q('memory-store-claude').textContent).toContain('Original note')
-    expect(reads).toEqual([{ profileId: 'quill', offset: 0, limit: 20 }])
+    expect(reads).toEqual([{ profileId: 'quill', limit: 20 }])
   })
 
   it('keeps same-named notes in separate labelled stores and names the selected provider on an amendment', async () => {
@@ -329,7 +329,7 @@ describe('memory in the agent book', () => {
     await vi.waitFor(() =>
       expect(view.q('memory-store-claude').textContent).toContain('Later note'),
     )
-    expect(reads.at(-1)).toEqual({ profileId: 'quill', offset: 20, limit: 20 })
+    expect(reads.at(-1)).toEqual({ profileId: 'quill', after: 'note-19.md', limit: 20 })
     expect(view.q('memory-store-codex').textContent).toBe(before)
   })
   it('shows an external change refusal instead of reporting a deletion', async () => {
@@ -405,7 +405,7 @@ it('names memory stores from the selected ancestor while preserving their conten
   expect(out.view.q('memory-store-codex').querySelector('h4')?.textContent).toBe('Birch')
   expect(out.view.q('memory-store-claude').textContent).toContain('Original note')
   expect(out.view.q('memory-store-claude').textContent).toContain('/managed/quill')
-  expect(out.reads[0]).toEqual({ profileId: 'quill', offset: 0, limit: 20 })
+  expect(out.reads[0]).toEqual({ profileId: 'quill', limit: 20 })
   out.view.q('memory-remove').click()
   await vi.waitFor(() =>
     expect(out.view.q('memory-confirm-before').textContent).toBe('Original note'),

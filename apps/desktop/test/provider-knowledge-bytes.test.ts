@@ -87,7 +87,7 @@ describe.each(SUPPORTED_PROVIDERS)('%s knowledge bytes on the landed base', (pro
         portable({
           read,
           receipt,
-          page: readAgentMemoryPage(provider, home, 0, 1),
+          page: readAgentMemoryPage(provider, home, null, 1),
           counts: memoryStoreCounts(provider, home),
         }),
       ).toMatchSnapshot()

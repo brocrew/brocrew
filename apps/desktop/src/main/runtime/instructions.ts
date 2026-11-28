@@ -33,10 +33,10 @@ export function memoryStoreCounts(provider: Provider, providerHome: string) {
 export function readAgentMemoryPage(
   provider: Provider,
   providerHome: string,
-  offset: number,
+  after: string | null,
   limit: number,
 ) {
-  return providerKnowledge[provider].memory.readPage(providerHome, offset, limit)
+  return providerKnowledge[provider].memory.readPage(providerHome, after, limit)
 }
 export const MEMORY_STORE_LAYOUT = Object.fromEntries(
   SUPPORTED_PROVIDERS.map((provider) => [provider, providerKnowledge[provider].memory.layout]),

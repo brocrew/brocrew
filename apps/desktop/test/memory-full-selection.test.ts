@@ -27,12 +27,14 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('the book can change an entry selected beyond the launch memory page', () => {
   it.each(['claude', 'codex'] as const)('offers the selected page entry for %s', (provider) => {
-    const store = readAgentMemoryPaged(inputs(), { offset: 20, limit: 10 }).stores.find(
+    // The twentieth note each lists: Claude A to Z, Codex newest name first.
+    const after = provider === 'claude' ? 'note-019.md' : 'note-025.md'
+    const store = readAgentMemoryPaged(inputs(), { after, limit: 10 }).stores.find(
       (one) => one.provider === provider,
     )!
     expect(store.entries).toHaveLength(10)
     expect(store.entries.every((one) => one.amendable)).toBe(true)
-    expect(store.nextOffset).toBe(30)
+    expect(store.nextAfter).toBe(provider === 'claude' ? 'note-029.md' : 'note-015.md')
   })
   it.each(['claude', 'codex'] as const)(
     'deletes the selected later entry for %s and preserves its old text',

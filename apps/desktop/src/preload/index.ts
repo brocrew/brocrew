@@ -699,7 +699,7 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'markAgentRulesSeen', ...input }),
   // 625 · ⚑ One primitive, built here. The ANSWER carries arrays, and that is on the way back —
   // which `the-bridge-that-clones-nothing.test.ts` does not ask about, for `removeAgent`'s reason.
-  agentMemory: (input: { profileId: string; offset?: number; limit?: number }) =>
+  agentMemory: (input: { profileId: string; after?: string; limit?: number }) =>
     command({ kind: 'agentMemory', ...input }),
   // F093 · ⚑ One primitive, built here, like `look`; the answer carries arrays, on the way back.
   whatThisAgentWasGiven: (sessionId: string) =>
