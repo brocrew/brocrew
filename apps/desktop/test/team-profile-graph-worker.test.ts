@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TeamProfileGraphLifetime } from '../src/main/db/team-profile-graph-reader'
 import type { ReaderWorker } from '../src/main/db/reader-worker-lifetime'
-import { TeamProfileGraphWindows } from '../src/main/db/team-profile-graph-windows'
+import { TeamProfileGraphWindows } from '../src/main/database/team-profile-graph-windows'
 import { graphContext } from './helpers/team-profile-graph-fixture'
 import {
   graphUnavailable,

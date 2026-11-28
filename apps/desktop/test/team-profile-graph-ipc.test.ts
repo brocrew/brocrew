@@ -6,7 +6,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import {
   TeamProfileGraphWindows,
   teamProfileGraphRevision,
-} from '../src/main/db/team-profile-graph-windows'
+} from '../src/main/database/team-profile-graph-windows'
 import { TeamProfileGraphEngine } from '../src/main/db/team-profile-graph-engine'
 import { eventTrimWriter } from '../src/main/db/event-retention'
 import { graphCutoff, graphOracle } from './fixtures/team-profile-graph-oracle'
