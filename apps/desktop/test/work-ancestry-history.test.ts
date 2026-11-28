@@ -455,7 +455,8 @@ it('does not retain a background seed in a failed or cancelled registration', as
     await expect(
       failed.host.resumeSession('s', failed.sink, null, undefined, 'not-read'),
     ).rejects.toThrow('fictional resume rejection')
-    expect(failed.ancestryContext).toHaveBeenCalledTimes(1)
+    // The seed is read once the provider has started, so a start that fails never reads one.
+    expect(failed.ancestryContext).not.toHaveBeenCalled()
     expect(failed.host.sessionIds).toEqual([])
     expect(failed.host.attachOpenSessions(failed.sink)).toEqual([])
     expect(failed.messages.some((message) => message.workAncestry !== undefined)).toBe(false)
@@ -474,9 +475,10 @@ it('does not retain a background seed in a failed or cancelled registration', as
     )
     const settled = result.catch((error: unknown) => error)
     await cancelled.runtime.entered
-    expect(cancelled.ancestryContext).toHaveBeenCalledTimes(1)
+    expect(cancelled.ancestryContext).not.toHaveBeenCalled()
     expect(await cancelled.host.cancelLaunch('fictional-launch', cancelled.sink.ownerId)).toBe(true)
     expect(await settled).toBeInstanceOf(Error)
+    expect(cancelled.ancestryContext).not.toHaveBeenCalled()
     expect(gate.held).toBe(0)
     expect(cancelled.host.sessionIds).toEqual([])
     expect(cancelled.host.attachOpenSessions(cancelled.sink)).toEqual([])
