@@ -18413,6 +18413,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       attachments,
       WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
       send,
+      facts.messageAct,
     )
   }
 
@@ -18741,6 +18742,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
           facts: how.facts,
           ifItLosesTheRace: 'hold-it',
         }),
+      how.facts.messageAct,
     ).finally(() => this.letGoOfACaughtSendsHold(sessionId, hold))
   }
 
@@ -19464,12 +19466,21 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     by: Caller,
     attachments: readonly HandedPath[] = [],
   ): Promise<void> {
-    // ⚑ **D-017 · R1 — nothing runs, so there is nothing to interrupt**: a person's words start it
-    // and go as their plain send.
-    if (!this.runsNow(sessionId) && theSurfaceAsking(by) !== null) {
-      return this.send(sessionId, text, by, attachments)
+    const speaker = sessionSpeakingAs(by)
+    const destination =
+      speaker !== null && this.deps.store.recordedOne(speaker) !== null
+        ? this.messageDestination(sessionId)
+        : null
+    const facts: FactsAQueueCarries =
+      destination === null
+        ? {}
+        : { messageAct: `message_act_${randomUUID()}`, addressedAs: sessionId }
+    const target = destination === null ? sessionId : this.theOneInItsPlace(destination)
+    // When nothing runs, the words go through the ordinary wake and send.
+    if (!this.runsNow(target) && (destination !== null || theSurfaceAsking(by) !== null)) {
+      return this.send(target, text, by, attachments, facts)
     }
-    const session = this.requireToMessage(sessionId, by)
+    const session = this.requireToMessage(target, by, facts.messageAct)
     // ⚠️ **The queue is held back for the whole of this, and without it the queued message JUMPS
     // THE INTERRUPT** (found in review). `interrupt()` terminalizes the running turn, which emits
     // `status: idle` — the exact signal {@link flushQueued} waits for. That event is delivered on a
@@ -19541,8 +19552,8 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       // the interruption is going to be attempted, so a failure part-way through still leaves the
       // gesture recorded. The verb is the gesture's, so it belongs to the gesture rather than to
       // the transport that carried it.
-      this.noteUserCommand(sessionId, 'interrupted_to_send', by)
-      await this.runSendInterrupting(session, text, attachments, by, decided, itsSignInMoved)
+      this.noteUserCommand(session.id, 'interrupted_to_send', by)
+      await this.runSendInterrupting(session, text, attachments, by, decided, itsSignInMoved, facts)
     } finally {
       // ⚑ **720 · `709` F-7 — this press's hold, and only this press's.** A second press still in
       // flight keeps the queue held; the last one out lets it go.
@@ -19576,6 +19587,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     decided: WhatTheGateDecided,
     /** Whether the first gate found the sign-in moved: then the words are held for the reopen. */
     itsSignInMoved: boolean,
+    facts: FactsAQueueCarries,
   ): Promise<void> {
     if (session.handle.status() !== 'idle') {
       const refusal = this.nonPersonStopRefusal(session, by)
@@ -19602,11 +19614,11 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       })
       await settledWithin(asked, this.interruptWaitMs)
       // A retired handle takes no words; carry them to its next start, after its exit.
-      if (this.itStoppedUnder(session)) return this.send(session.id, text, by, attachments)
+      if (this.itStoppedUnder(session)) return this.send(session.id, text, by, attachments, facts)
       // The interrupt acknowledgement can precede the end of the turn.
       await this.waitForIdle(session)
       // A provider that did not answer the Stop retires: the words go to its next start.
-      if (this.itStoppedUnder(session)) return this.send(session.id, text, by, attachments)
+      if (this.itStoppedUnder(session)) return this.send(session.id, text, by, attachments, facts)
     }
     // 🔴 **D-027 · R2 — after the stop, these words go in with everything that waits, oldest
     // first** ({@link itJoinsWhatWaits}): held last, then sent together by the flush this press lets
@@ -19619,7 +19631,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         by,
         attachments,
         'work',
-        {},
+        facts,
         WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         'with-what-waits',
       )
@@ -19634,7 +19646,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         by,
         attachments,
         'work',
-        {},
+        facts,
         WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         'after-a-lost-race',
       )
@@ -19664,7 +19676,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         by,
         attachments,
         'work',
-        {},
+        facts,
         WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         'after-a-lost-race',
       )
@@ -19728,7 +19740,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       ) {
         // The provider retired before taking the words (a settings apply that timed out): they go
         // to its next start, as a plain send's do.
-        return this.send(session.id, text, by, attachments)
+        return this.send(session.id, text, by, attachments, facts)
       }
       // 🔴 **670 · a replacement that loses the race is HELD** (`657` F-b) — see {@link send}.
       // ⚑ **The latch keeps most senders out of this window**: `queueAs` reads a latched
@@ -19743,7 +19755,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         by,
         attachments,
         'work',
-        {},
+        facts,
         WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         'after-a-lost-race',
       )
