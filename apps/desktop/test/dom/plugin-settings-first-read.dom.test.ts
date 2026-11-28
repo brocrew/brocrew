@@ -77,8 +77,11 @@ async function settingsPage(page: (typeof pages)[number]) {
   })
   await loaded
   const win = frame.contentWindow!
-  const requests = (win as unknown as { fixture: { requests: Array<{ requestId: string }> } })
-    .fixture.requests
+  const requests = (
+    win as unknown as {
+      fixture: { requests: Array<{ requestId: string; method: string; payload: unknown }> }
+    }
+  ).fixture.requests
   await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0))
   const doc = frame.contentDocument!
   const contentVisible = () =>
@@ -88,7 +91,7 @@ async function settingsPage(page: (typeof pages)[number]) {
   const answer = (data: unknown, ok = true) => {
     doc.dispatchEvent(new CustomEvent('fixture-answer', { detail: { ok, data } }))
   }
-  return { doc, answer, contentVisible }
+  return { doc, answer, contentVisible, requests }
 }
 
 for (const page of pages) {
@@ -111,3 +114,40 @@ for (const page of pages) {
     expect(p.doc.querySelector('#status')!.getAttribute('aria-busy')).toBe('false')
   })
 }
+
+it('keeps the next Chrome profile name when an earlier creation finishes', async () => {
+  const page = pages[0]!
+  const p = await settingsPage(page)
+  p.answer(page.snapshot)
+  await vi.waitFor(() => expect(p.contentVisible()).toBe(true))
+  const form = p.doc.querySelector<HTMLFormElement>('#create')!
+  const input = p.doc.querySelector<HTMLInputElement>('#name')!
+  input.value = 'first-profile'
+  form.requestSubmit()
+  await vi.waitFor(() =>
+    expect(p.requests.at(-1)).toMatchObject({
+      method: 'proposeConfig',
+      payload: { action: 'create-profile', profile: 'first-profile' },
+    }),
+  )
+
+  expect(input.disabled).toBe(false)
+  input.value = 'next-profile'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  const requestCount = p.requests.length
+  p.answer({})
+  await vi.waitFor(() =>
+    expect(p.requests.slice(requestCount)).toContainEqual(
+      expect.objectContaining({ method: 'read' }),
+    ),
+  )
+  p.answer({
+    configRevision: 1,
+    profiles: [{ name: 'first-profile', enabled: true }],
+    tabs: [],
+  })
+  await vi.waitFor(() =>
+    expect(p.doc.querySelector('#profiles')!.textContent).toContain('first-profile'),
+  )
+  expect(input.value).toBe('next-profile')
+})

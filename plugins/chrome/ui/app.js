@@ -503,9 +503,10 @@ async function refresh() {
 document.querySelector('#create').addEventListener('submit', (event) => {
   event.preventDefault()
   const input = document.querySelector('#name')
+  const submittedName = input.value
   if (input.checkValidity())
-    void propose({ action: 'create-profile', profile: input.value }, () => {
-      input.value = ''
+    void propose({ action: 'create-profile', profile: submittedName }, () => {
+      if (input.value === submittedName) input.value = ''
     })
 })
 const timer = setInterval(() => {
