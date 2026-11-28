@@ -1,3 +1,4 @@
+import { filterKeptFiles } from './files-kept'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 
 import { agentStateWords } from '../../../shared/agent-state'
@@ -272,16 +273,7 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
 
   /* the files */
   const allFiles = [...(input.files ?? [])].sort((a, b) => b.keptAt - a.keptAt)
-  const filter = input.fileFilter.trim().toLowerCase()
-  const matching =
-    filter === ''
-      ? allFiles
-      : allFiles.filter(
-          (file) =>
-            file.name.toLowerCase().includes(filter) ||
-            file.title.toLowerCase().includes(filter) ||
-            file.label.toLowerCase().includes(filter),
-        )
+  const matching = filterKeptFiles(allFiles, input.fileFilter)
 
   /* the sub agents */
   const cards = band

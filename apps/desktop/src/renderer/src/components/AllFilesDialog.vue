@@ -2,7 +2,7 @@
 import ListDialogShell from './ListDialogShell.vue'
 import { computed, ref } from 'vue'
 import type { KeptFile } from '../../../shared/runtime-ipc'
-import { FILES_DID_NOT_ANSWER, fileKindOf } from '../lib/files-kept'
+import { FILES_DID_NOT_ANSWER, fileKindOf, filterKeptFiles } from '../lib/files-kept'
 import FileRows from './FileRows.vue'
 
 /**
@@ -40,11 +40,8 @@ const counts = computed(() => ({
 }))
 
 const shown = computed(() => {
-  const needle = query.value.trim().toLocaleLowerCase()
-  const kept = props.files.filter(
-    (file) =>
-      (kind.value === 'all' || (kind.value === 'image') === isImage(file)) &&
-      `${file.name} ${file.title} ${file.label}`.toLocaleLowerCase().includes(needle),
+  const kept = filterKeptFiles(props.files, query.value).filter(
+    (file) => kind.value === 'all' || (kind.value === 'image') === isImage(file),
   )
   return sort.value === 'name'
     ? [...kept].sort((a, b) => a.title.localeCompare(b.title))

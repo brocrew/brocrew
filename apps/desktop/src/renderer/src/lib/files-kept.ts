@@ -202,6 +202,18 @@ export function distinctFiles(files: readonly KeptFile[]): number {
   return new Set(files.map((file) => file.sha256)).size
 }
 
+export function filterKeptFiles(files: readonly KeptFile[], query: string): readonly KeptFile[] {
+  const filter = query.trim().toLowerCase()
+  return filter === ''
+    ? files
+    : files.filter(
+        (file) =>
+          file.name.toLowerCase().includes(filter) ||
+          file.title.toLowerCase().includes(filter) ||
+          file.label.toLowerCase().includes(filter),
+      )
+}
+
 export type FileFilter = 'all' | 'made' | 'input'
 
 /**
