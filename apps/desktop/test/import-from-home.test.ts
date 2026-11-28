@@ -797,5 +797,39 @@ describe('one row, without reading a provider home (119)', () => {
       )
       expect(why.join(' ')).not.toMatch(/EAGAIN|spawnSync/)
     })
+
+    it('a catch-up import whose final write fails is listed as not imported and shows as failed', async () => {
+      adoptChild()
+      plantOwnTranscript()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(store, 'promoteGeneration').mockImplementationOnce(() => {
+        throw new Error('the disk said no')
+      })
+      const report = await host.adoptSessions()
+      expect(report.skipped.map((one) => one.reason)).toContain(
+        'could not be imported: the disk said no',
+      )
+      const row = (await host.listLibrary()).entries.find((one) => one.recordId === 'sess_child')
+      expect(row?.derived).toBe('failed')
+    })
+
+    it('a catch-up import whose final write and its cleanup both fail keeps the first reason', async () => {
+      adoptChild()
+      plantOwnTranscript()
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(store, 'promoteGeneration').mockImplementationOnce(() => {
+        throw new Error('the disk said no')
+      })
+      vi.spyOn(store, 'abandonGeneration').mockImplementationOnce(() => {
+        throw new Error('the disk still said no')
+      })
+      const report = await host.adoptSessions()
+      expect(report.skipped.map((one) => one.reason)).toContain(
+        'could not be imported: the disk said no',
+      )
+      expect(warned.mock.calls.flat().join('\n')).toContain(
+        'runtime session sess_child kept an unfinished import: the disk still said no',
+      )
+    })
   })
 })

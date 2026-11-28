@@ -243,10 +243,24 @@ export async function deriveLedger(
     await generations.abandonGeneration(sessionId, generation, null)
     return 'stopped'
   }
-  const promoted = await generations.promoteGeneration(sessionId, generation, {
-    normalizerVersion: NORMALIZER_VERSION,
-    derivedThrough: linesRead,
-  })
+  let promoted: boolean
+  try {
+    promoted = await generations.promoteGeneration(sessionId, generation, {
+      normalizerVersion: NORMALIZER_VERSION,
+      derivedThrough: linesRead,
+    })
+  } catch (error) {
+    // A flip that throws still ends this attempt, or the row reads as rebuilding for good; the
+    // error then goes on to the caller, which reports it as before, even if ending it fails too.
+    await generations
+      .abandonGeneration(sessionId, generation, errorMessage(error))
+      .catch((cleanup: unknown) => {
+        console.warn(
+          `runtime session ${sessionId} kept an unfinished import: ${errorMessage(cleanup)}`,
+        )
+      })
+    throw error
+  }
   // ⛔ **Collected either way, and the outcome is the flip's answer.** A generation that was not
   // promoted is unreachable by construction, so it is exactly what {@link collectDeadGenerations}
   // exists to delete.
