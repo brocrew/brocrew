@@ -33,7 +33,6 @@ import {
   type LibraryEntry,
   type LibraryDeps,
   isRecordedStarred,
-  libraryProviderId,
   readLibrary,
   readStarredLibrary,
 } from '../../library/session-library'
@@ -46,6 +45,7 @@ import type { ResolveImagePath } from '../../archive/transcript-types'
 import { providerDefinitions } from '../../providers/index'
 import { resolveAssetRequest } from '../../asset-protocol'
 import { assetUrl } from '../../../shared/asset-url'
+import { libraryProviderId } from '../../../shared/runtime-ipc-parts/library-vocabulary'
 import { createArchiveCoordinator } from '../../archive/archive-coordinator'
 import type { UserHomeDiscovery } from '../../adopt/user-homes'
 import type { SessionSlot } from './session-slot'

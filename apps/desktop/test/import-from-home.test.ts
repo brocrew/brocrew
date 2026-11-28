@@ -444,6 +444,33 @@ describe('importing one conversation from a provider home', () => {
       expect(store.starredLibraryIds().size).toBe(1)
     })
 
+    it('keeps a recorded conversation starred after a /clear moves its provider id', async () => {
+      const found = plant()
+      discovery = { found: [found], skipped: [] }
+      const imported = await host.importUserHomeSession(found.provider, found.sessionId)
+      const recordId = imported.sessionId
+      if (recordId === null) throw new Error('The import did not return a record')
+      host.setStarredConversation({ target: { recordId }, starred: true })
+      expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
+
+      // The ref moves the way a `/clear` moves it, through the ledger's own door.
+      const cleared = {
+        provider: 'claude' as const,
+        sessionId: 'thread-cleared',
+        cwd: found.cwd,
+        rotation: 0,
+      }
+      store.append(
+        recordId,
+        store.nextOrdinal(recordId),
+        { type: 'conversation_reset', ref: cleared, source: 'a /clear, as the test plays it' },
+        Date.now(),
+      )
+      expect(store.recordedOne(recordId)?.providerSessionId).toBe(cleared.sessionId)
+
+      expect(await host.listStarredConversations()).toMatchObject([{ recordId }])
+    })
+
     it('refuses to start import work once the app has begun shutting down', async () => {
       discovery = { found: [plant('thread-1'), plant('thread-2')], skipped: [] }
 

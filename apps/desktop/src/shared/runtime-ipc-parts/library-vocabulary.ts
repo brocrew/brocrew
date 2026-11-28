@@ -1,3 +1,9 @@
+import type { Provider } from '@brobot2/shared'
+
+export function libraryProviderId(provider: Provider, sessionId: string): string {
+  return `${provider}:${sessionId}`
+}
+
 /**
  * Where a conversation came from. Not where its bytes are now — see {@link LibraryEntry}.
  *

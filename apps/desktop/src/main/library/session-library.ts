@@ -14,6 +14,7 @@ import type {
   LibraryQuery,
 } from '../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, foldProfileName } from '../../shared/runtime-ipc'
+import { libraryProviderId } from '../../shared/runtime-ipc-parts/library-vocabulary'
 
 export type { LibraryCounts, LibraryEntry, LibraryFilters, LibraryPage, LibraryQuery }
 
@@ -354,10 +355,6 @@ export function libraryChild(child: ChildDescent | undefined): LibraryChild | nu
 
 export function isRecordedStarred(starred: ReadonlySet<string>, row: RecordedSession): boolean {
   return starred.has(stableId(row)) || starred.has(row.sessionId)
-}
-
-export function libraryProviderId(provider: Provider, sessionId: string): string {
-  return `${provider}:${sessionId}`
 }
 
 /**

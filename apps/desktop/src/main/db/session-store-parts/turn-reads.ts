@@ -10,6 +10,7 @@ import {
   deriveRoutedRequests,
   questionFilesOf,
 } from '../../../shared/questions'
+import { libraryProviderId } from '../../../shared/runtime-ipc-parts/library-vocabulary'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../committed-changes'
@@ -365,7 +366,21 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       committed.appended(committedRowOf(sessionId, generation, ordinal, event))
 
       if (event.type === 'session' || event.type === 'conversation_reset') {
+        const previous = sessionCatalogueRead.recordedOne(sessionId)
         updateRef.run(serializeSessionRef(event.ref), at, sessionId)
+        if (
+          previous?.providerSessionId != null &&
+          previous.providerSessionId !== event.ref.sessionId
+        ) {
+          // Prepared only when a provider ID moves, so a reader that builds this store never names
+          // starred_conversation.
+          db.prepare(
+            `UPDATE OR REPLACE starred_conversation SET library_id = ? WHERE library_id = ?`,
+          ).run(
+            libraryProviderId(previous.provider, event.ref.sessionId),
+            libraryProviderId(previous.provider, previous.providerSessionId),
+          )
+        }
       }
 
       if (event.type === 'turn' && open) closeTurn.run(at, event.state, open.id)
