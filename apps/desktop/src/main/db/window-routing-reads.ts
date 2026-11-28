@@ -3,7 +3,7 @@ import type { SessionStore } from './session-store'
 import type { RowsUnread } from './rows-unread'
 import type { RoutingReading, WindowRoutes, WindowListingStates } from './window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
-import type { WindowFact, WindowWorkReading } from './window-work-reading'
+import type { WindowFact, WindowWorkReading } from '../database/window-work-reading'
 
 type Reading = {
   active: boolean

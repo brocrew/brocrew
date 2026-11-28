@@ -1,10 +1,10 @@
-import type { AppDatabase } from './connection'
-import type { SessionStore, WindowOpenWork } from './session-store'
-import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
+import type { AppDatabase } from '../db/connection'
+import type { SessionStore, WindowOpenWork } from '../db/session-store'
+import { rowsUnreadOnce, type RowsUnread } from '../db/rows-unread'
 import type { PieceRow } from '../../shared/task-contracts'
 import type { LedgerWalk, RaisedQuestion, WorkInHand } from '../../shared/question-contracts'
 import { TASK_IS_OPEN, openWorkOf, waitsOnWhoWrote } from '../../shared/tasks'
-import type { SkipNote } from './rows-unread'
+import type { SkipNote } from '../db/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 
 export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>

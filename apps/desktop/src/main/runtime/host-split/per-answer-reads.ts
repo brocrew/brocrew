@@ -2,7 +2,7 @@ import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/tas
 import type { RowsUnread } from '../../db/rows-unread'
 import type { RaisedQuestion, WorkInHand } from '../../../shared/question-contracts'
 import type { StateLedger, WorkOutOf, ItsLedger } from '../work-records'
-import type { StateWork } from '../../db/window-work-reading'
+import type { StateWork } from '../../database/window-work-reading'
 import type { OwedBy, OwedQuestion } from './deliveries'
 import { questionKey } from '../question-rails'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'

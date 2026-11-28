@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LimitsReaderLifetime, type LimitsReader } from '../src/main/db/limits-reader-lifetime'
+import {
+  LimitsReaderLifetime,
+  type LimitsReader,
+} from '../src/main/database/limits-reader-lifetime'
 import {
   LimitsReadUnavailable,
   type LimitsReadInput,

@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto'
 import type { SnapshotFoldAnswers } from './ledger-fold-state'
 import { windowFoldCache } from './window-fold-cache'
 import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-checkpoint'
-import { readWindowWork, projectWindowPieces, type WindowPieces } from './window-work-reading'
+import {
+  readWindowWork,
+  projectWindowPieces,
+  type WindowPieces,
+} from '../database/window-work-reading'
 import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore, type ThreadLeadRow } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from './rows-unread'

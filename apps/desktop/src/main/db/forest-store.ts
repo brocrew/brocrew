@@ -1,6 +1,6 @@
 import type { ForestConversation, ForestTask } from '../../shared/the-whole-forest'
 import type { LedgerWalk } from '../../shared/question-contracts'
-import type { ForestListing, ForestListingAsked } from './forest-listing'
+import type { ForestListing, ForestListingAsked } from '../database/forest-listing'
 
 export type ForestedConversation = Omit<
   ForestConversation,

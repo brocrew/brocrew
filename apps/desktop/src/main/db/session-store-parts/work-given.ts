@@ -16,7 +16,7 @@ import {
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
 import { FOLD_TERM } from '../fold-index'
-import { forestListing } from '../forest-listing'
+import { forestListing } from '../../database/forest-listing'
 import type { ForestedNode } from '../forest-store'
 import { agentIdentityRowId } from '../identity'
 import { newResourceId } from '../ids'

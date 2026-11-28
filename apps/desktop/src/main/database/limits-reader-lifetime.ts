@@ -1,9 +1,9 @@
-import { LimitsReadDemand } from './limits-read-demand'
+import { LimitsReadDemand } from '../db/limits-read-demand'
 import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from './limits-read-protocol'
+} from '../db/limits-read-protocol'
 
 export interface LimitsReader {
   execute(input: LimitsReadInput): Promise<LimitsReadResult>

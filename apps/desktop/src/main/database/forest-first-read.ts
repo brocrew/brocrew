@@ -1,7 +1,7 @@
 import type { SessionStore, ForestedNode } from '../db/session-store'
 import type { LedgerWalk } from '../../shared/question-contracts'
 import { FOREST_PAGE } from '../../shared/the-whole-forest'
-import type { ForestListing, ForestListingAsked } from '../db/forest-listing'
+import type { ForestListing, ForestListingAsked } from './forest-listing'
 
 /** A reading's first answer: its conversations and the first page of their nodes. */
 export interface ForestFirstRead {

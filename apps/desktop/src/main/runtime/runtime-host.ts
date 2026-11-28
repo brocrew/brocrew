@@ -739,7 +739,7 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
-import type { StateWork } from '../db/window-work-reading'
+import type { StateWork } from '../database/window-work-reading'
 import type {
   WindowReadQuery,
   WindowReconciliationFolds,

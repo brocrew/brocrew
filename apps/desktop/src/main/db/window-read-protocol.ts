@@ -5,7 +5,7 @@ import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from '../database/forest-first-read'
 import type { SessionStore, ThreadLeadRow } from './session-store'
 import type { SkipNote } from './rows-unread'
-import type { WindowWorkReading } from './window-work-reading'
+import type { WindowWorkReading } from '../database/window-work-reading'
 
 import type { CheckpointRow } from './window-fold-checkpoint'
 

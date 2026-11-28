@@ -10,7 +10,7 @@ import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RowsUnread } from '../../db/rows-unread'
 import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
-import type { StateWork } from '../../db/window-work-reading'
+import type { StateWork } from '../../database/window-work-reading'
 import type {
   WhatAConversationIsWaitingOn,
   ConversationWaiting,

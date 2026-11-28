@@ -37,7 +37,7 @@ import type {
   ForestReading,
   ForestNodesPage,
 } from '../../../shared/the-whole-forest'
-import type { ForestListingAsked } from '../../db/forest-listing'
+import type { ForestListingAsked } from '../../database/forest-listing'
 import { WindowReadUnavailable } from '../../database/window-reads'
 import {
   type ForestFirstRead,

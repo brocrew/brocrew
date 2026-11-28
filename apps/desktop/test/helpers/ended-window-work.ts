@@ -6,7 +6,7 @@ import {
   type WindowOpenWork,
 } from '../../src/main/db/session-store'
 import { windowFoldCache } from '../../src/main/db/window-fold-cache'
-import { readWindowWork } from '../../src/main/db/window-work-reading'
+import { readWindowWork } from '../../src/main/database/window-work-reading'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 
 export type EndedWorld = ReturnType<typeof endedWindowWork>

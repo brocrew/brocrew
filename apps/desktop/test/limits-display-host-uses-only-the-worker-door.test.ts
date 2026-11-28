@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { LimitsReaderLifetime, type LimitsReader } from '../src/main/db/limits-reader-lifetime'
+import {
+  LimitsReaderLifetime,
+  type LimitsReader,
+} from '../src/main/database/limits-reader-lifetime'
 import type { LimitsReadInput, LimitsReadResult } from '../src/main/db/limits-read-protocol'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'

@@ -1,4 +1,4 @@
-import type { AppDatabase } from './connection'
+import type { AppDatabase } from '../db/connection'
 import {
   ALL_ADMITS_NEWEST,
   FOREST_WINDOW_SPAN_MS,
