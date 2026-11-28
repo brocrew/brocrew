@@ -148,7 +148,7 @@ import {
   sweepDrafts,
 } from '../lib/drafts'
 import { sendOnceAttached } from '../lib/send-after-attaching'
-import { newAgentDraftSlot } from '../../../shared/saved-drafts'
+import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
 import { keepTheDraftBook, SAVED_DRAFTS } from '../lib/kept-drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
@@ -1483,6 +1483,13 @@ const readings = useRuntimeScreenReadings({
   authChangedFor,
   archivedHere,
   deletedHere: deletedFromTheSheet,
+  draftedConversations: () => [
+    ...new Set(
+      [...drafts.keys(), ...drafts.paths.keys()]
+        .map(conversationOfSlot)
+        .filter((id): id is string => typeof id === 'string'),
+    ),
+  ],
   resolveMessageLink,
   goToTheWork: (sessionId) => goToTheWork(sessionId),
 })
