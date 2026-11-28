@@ -163,20 +163,19 @@ export function lookingAfterTheyLeft(
 }
 
 /**
- * The conversation on screen, when the host's list stopped naming it between two of its answers and
- * this window does not run it: it was archived or deleted from somewhere else, and the view reacts as
- * it does to its own press. `null` when it is still listed, never was, or runs here. Both lists are
- * the host's own, read after it said the conversations moved.
+ * The conversations the host's list stopped naming between two of its answers that this window does
+ * not run: each was archived or deleted from somewhere else. Empty when the list was not answered
+ * before or now. Both lists are the host's own, read after it said the conversations moved.
  */
 export function leftTheListsFromElsewhere(
-  onScreen: string | null,
   listedBefore: ReadonlySet<string> | null,
   listedNow: readonly string[] | null,
   runningHere: readonly string[],
-): string | null {
-  if (onScreen === null || listedBefore === null || listedNow === null) return null
-  if (!listedBefore.has(onScreen) || listedNow.includes(onScreen)) return null
-  return runningHere.includes(onScreen) ? null : onScreen
+): string[] {
+  if (listedBefore === null || listedNow === null) return []
+  return [...listedBefore].filter(
+    (sessionId) => !listedNow.includes(sessionId) && !runningHere.includes(sessionId),
+  )
 }
 
 /** Drop the window's unsent words and attached paths for conversations that no longer exist. */
