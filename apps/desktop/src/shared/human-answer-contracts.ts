@@ -28,6 +28,7 @@ export type PromptUpdateBaseline = Readonly<
       | 'starter'
       | 'peers'
       | 'methods-availability'
+      | 'methods-left-out'
       | 'memory-nudge'
       | `method:${string}`
       | `skill:${string}`
