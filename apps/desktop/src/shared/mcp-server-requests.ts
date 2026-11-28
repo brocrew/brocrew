@@ -119,6 +119,33 @@ export function mcpServerRequestsWaiting(
 /** A sentence that will be set inside another, without its closing full stop. */
 const withoutItsStop = (sentence: string): string => sentence.trim().replace(/[.]+$/u, '')
 
+/** A request that was made, by its own row: its name, and how it ended, or null while it waits. */
+export interface MadeMcpServerRequest {
+  readonly name: string
+  readonly ending: McpServerRequestEnding | null
+}
+
+/** The request by this id among these rows' payloads, if one made it, and how it ended. */
+export function madeMcpServerRequest(
+  payloads: readonly string[],
+  requestId: string,
+): MadeMcpServerRequest | null {
+  let name: string | null = null
+  let ending: McpServerRequestEnding | null = null
+  for (const payload of payloads) {
+    let event: { type?: unknown; requestId?: unknown; name?: unknown; ending?: unknown } | null
+    try {
+      event = JSON.parse(payload) as typeof event
+    } catch {
+      continue
+    }
+    if (event?.requestId !== requestId) continue
+    if (event.type === 'mcp_server_requested' && typeof event.name === 'string') name = event.name
+    if (event.type === 'mcp_server_request_settled') ending = event.ending as McpServerRequestEnding
+  }
+  return name === null ? null : { name, ending }
+}
+
 /** How a request ended, with what its settled row carries: the tools offered, or why not. */
 export interface McpServerRequestEnded {
   readonly ending: McpServerRequestEnding

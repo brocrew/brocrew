@@ -108,7 +108,10 @@ import {
   type OwnInstructionsVersion,
   type OwnInstructionsWrite,
 } from '../../../shared/own-instructions'
-import { type McpServerRequestWaiting } from '../../../shared/mcp-server-requests'
+import {
+  type MadeMcpServerRequest,
+  type McpServerRequestWaiting,
+} from '../../../shared/mcp-server-requests'
 import type {
   SpawnedConversation,
   ConversationBinding,
@@ -249,8 +252,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   settleInstructionAsk(askId: string, ending: InstructionEnding, by: ActedBy, at: number): boolean
   /** Every MCP server request no ending names yet, oldest first, across every conversation. */
   mcpServerRequestsWaiting(unread?: RowsUnread): readonly McpServerRequestWaiting[]
-  /** Whether a request by this id was ever made, waiting or settled. */
-  mcpServerRequestWasMade(requestId: string): boolean
+  /** The request by this id, if one was ever made, waiting or settled: its name, and how it ended. */
+  mcpServerRequestMade(requestId: string): MadeMcpServerRequest | null
   grantExternalMcpServer(
     serverName: string,
     profileSlugs: readonly string[],

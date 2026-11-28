@@ -13,6 +13,7 @@ import {
   foldExternalMcpReach,
 } from '../../../shared/external-mcp'
 import {
+  madeMcpServerRequest,
   mcpServerRequestsWaiting,
   type McpServerRequestWaiting,
 } from '../../../shared/mcp-server-requests'
@@ -113,7 +114,7 @@ type AgentIdentitiesMethods = Pick<
   | 'instructionAsksWaiting'
   | 'settleInstructionAsk'
   | 'mcpServerRequestsWaiting'
-  | 'mcpServerRequestWasMade'
+  | 'mcpServerRequestMade'
   | 'agentIdentityNameById'
   | 'agentIdentities'
   | 'agentIdentityPage'
@@ -497,17 +498,14 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       ),
     )
 
-  /** Whether any readable row is the request by this id, waiting or settled. */
-  const mcpServerRequestWasMade = (requestId: string): boolean =>
-    (selectMcpServerRequests.all() as { readable: number; payload: string }[]).some((row) => {
-      if (row.readable === 0) return false
-      try {
-        const event = JSON.parse(row.payload) as { type?: unknown; requestId?: unknown } | null
-        return event?.type === 'mcp_server_requested' && event.requestId === requestId
-      } catch {
-        return false
-      }
-    })
+  /** The request by this id if a readable row made it: its name, and how it ended, if it has. */
+  const mcpServerRequestMade = (requestId: string) =>
+    madeMcpServerRequest(
+      (selectMcpServerRequests.all() as { readable: number; payload: string }[])
+        .filter((row) => row.readable !== 0)
+        .map((row) => row.payload),
+      requestId,
+    )
 
   const writeAFirstLaunch = db.prepare(
     `UPDATE provider_session SET reasoning_effort = ?, model = ?, plan_mode = ?, connection_id = COALESCE(connection_id, ?), updated_at = ?
@@ -732,8 +730,8 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       return mcpServerRequestsWaitingNow(unread)
     },
 
-    mcpServerRequestWasMade(requestId) {
-      return mcpServerRequestWasMade(requestId)
+    mcpServerRequestMade(requestId) {
+      return mcpServerRequestMade(requestId)
     },
 
     agentIdentityNameById(id) {

@@ -93,7 +93,8 @@ describe('a late discovery failure describes the request’s current ending', ()
     gate.release()
     expect(await approval).toEqual({
       outcome: 'refused',
-      reason: 'somebody answered that request first',
+      reason:
+        'A server called “fictional-notes” is already registered, so this request was taken down instead.',
       stillOpen: false,
     })
     expect(world.store.externalMcpServers()).toEqual([added])

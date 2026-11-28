@@ -928,7 +928,8 @@ describe('the person decides an agent’s MCP server request', () => {
     gate.release()
     expect(await approval).toEqual({
       outcome: 'refused',
-      reason: 'somebody answered that request first',
+      reason:
+        'A server called “fictional-notes” is already registered, so this request was taken down instead.',
       stillOpen: false,
     })
     await expect.poll(() => ending(id)).toMatchObject({ ending: 'superseded' })

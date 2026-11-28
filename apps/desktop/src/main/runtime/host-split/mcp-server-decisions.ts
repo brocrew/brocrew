@@ -95,7 +95,7 @@ export class McpServerRequests {
     | 'agentIdentityOf'
     | 'externalMcpServers'
     | 'externalMcpServersFor'
-    | 'mcpServerRequestWasMade'
+    | 'mcpServerRequestMade'
     | 'mcpServerRequestsWaiting'
     | 'recordedOne'
   >
@@ -106,7 +106,7 @@ export class McpServerRequests {
       readonly store: McpServerStore &
         Pick<
           SessionStore,
-          'agentIdentityOf' | 'externalMcpServersFor' | 'mcpServerRequestWasMade' | 'recordedOne'
+          'agentIdentityOf' | 'externalMcpServersFor' | 'mcpServerRequestMade' | 'recordedOne'
         >
     },
     private readonly host: ServerRequestHost,
@@ -404,7 +404,7 @@ export class McpServerRequests {
       }
       if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return ITS_ASKER_IS_STARTING
       const done = await this.commitAnApproval(waiting, offered, actor)
-      if (done.is === 'gone') return ANSWERED_FIRST
+      if (done.is === 'gone') return this.noLongerWaiting(requestId)
       if (done.is === 'starting') return ITS_ASKER_IS_STARTING
       // What the transaction found is still so: these end it with only the store's command awaited.
       if (done.is === 'taken') {
@@ -417,7 +417,7 @@ export class McpServerRequests {
             MCP_SERVER_REQUEST_TOLD.couldNotRegister(requestId, asked.name, done.why),
           ),
           { outcome: 'refused', reason: `Could not register: ${done.why}`, stillOpen: false },
-          asked.name,
+          asked,
         )
       }
       if (done.is === 'superseded') {
@@ -430,7 +430,7 @@ export class McpServerRequests {
             MCP_SERVER_REQUEST_TOLD.superseded(requestId, asked.name),
           ),
           takenDownSays(asked.name),
-          asked.name,
+          asked,
         )
       }
       return this.answerAnApproval(waiting, done, offered)
@@ -446,17 +446,20 @@ export class McpServerRequests {
   }
 
   /**
-   * A press on a request that no longer waits: one that was made and has ended was answered first;
-   * one never made, or whose conversation is gone, is not there.
+   * A press on a request that no longer waits: one that was taken down, because the person
+   * registered its name, says so; any other that was made and has ended was answered first; one
+   * never made, or whose conversation is gone, is not there.
    */
   private noLongerWaiting(requestId: string): AnswerAck {
-    return this.store.mcpServerRequestWasMade(requestId)
-      ? ANSWERED_FIRST
-      : {
-          outcome: 'refused',
-          reason: 'there is no request waiting by that name, so nothing was registered',
-          stillOpen: false,
-        }
+    const made = this.store.mcpServerRequestMade(requestId)
+    if (made === null) {
+      return {
+        outcome: 'refused',
+        reason: 'there is no request waiting by that name, so nothing was registered',
+        stillOpen: false,
+      }
+    }
+    return made.ending === 'superseded' ? takenDownSays(made.name) : ANSWERED_FIRST
   }
 
   /**
@@ -478,7 +481,7 @@ export class McpServerRequests {
       A_PERSON_DID_IT,
       {},
       MCP_SERVER_REQUEST_TOLD.superseded(requestId, name),
-    ).then((settled) => this.answerAnEnding(settled, takenDownSays(name), name))
+    ).then((settled) => this.answerAnEnding(settled, takenDownSays(name), waiting.requested))
   }
 
   /**
@@ -540,7 +543,7 @@ export class McpServerRequests {
     return this.answerAnEnding(
       await this.settleARequest(waiting, ending, by, said, told),
       says,
-      waiting.requested.name,
+      waiting.requested,
     )
   }
 
@@ -548,10 +551,14 @@ export class McpServerRequests {
    * A press's answer once a request has ended other than by registering it: `says`, or that it was
    * taken down when the person had registered its name meanwhile ({@link settleNow}).
    */
-  private answerAnEnding(ended: RequestSettled, says: AnswerAck, name: string): AnswerAck {
+  private answerAnEnding(
+    ended: RequestSettled,
+    says: AnswerAck,
+    requested: Pick<McpServerRequestedEvent, 'requestId' | 'name'>,
+  ): AnswerAck {
     if (ended.is === 'starting') return ITS_ASKER_IS_STARTING
-    if (ended.is === 'gone') return ANSWERED_FIRST
-    const answer = ended.as === 'superseded' ? takenDownSays(name) : says
+    if (ended.is === 'gone') return this.noLongerWaiting(requested.requestId)
+    const answer = ended.as === 'superseded' ? takenDownSays(requested.name) : says
     if (ended.told) return answer
     return { ...answer, reason: `${answer.reason ?? ''} ${THE_ASKER_WAS_NOT_TOLD}`.trim() }
   }
