@@ -738,7 +738,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     expect((await replace(me)).ok).toBe(true)
     expect(propose(me, 'Waiting replacement', 1).ok).toBe(true)
     expect(policy().undoAgentRules('lark', 1, caller(me))).toBeNull()
-    expect(policy().markAgentRulesSeen('lark', 1, caller(me))).toBe(true)
+    expect(await policy().markAgentRulesSeen('lark', 1, caller(me))).toBe(true)
     expect(
       policy().instructAgent('lark', 'Stale person save', undefined, window, {
         expectedVersion: 0,
@@ -766,6 +766,6 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     expect(policy().undoAgentRules('lark', 1, window)?.own.versions[0]?.text).toBe('')
     expect(store.instructionAsksWaiting()).toEqual([])
     expect(policy().undoAgentRules('lark', 1, window)).toBeNull()
-    expect(policy().markAgentRulesSeen('lark', 1, window)).toBe(true)
+    expect(await policy().markAgentRulesSeen('lark', 1, window)).toBe(true)
   })
 })
