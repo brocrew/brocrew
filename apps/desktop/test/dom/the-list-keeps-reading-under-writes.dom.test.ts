@@ -323,3 +323,30 @@ it('does not replay omitted provider facts from a partial listing', async () => 
   await refresh(view)
   expect(listed(view, 'omitted')?.providerBlock).toEqual(blocked)
 })
+
+it('does not report an exact BroBot total after an incomplete listing', async () => {
+  const full = answer(1, 1, ['one', 'two'])
+  const all = full.unresumable.map((row) => ({ ...row, profileId: 'brobot' }))
+  const read = vi.fn().mockResolvedValue({ ...full, unresumable: all })
+  const view = rail(read)
+  await tick()
+  expect(view.q('rail-count-brobot').textContent?.trim()).toBe('2')
+
+  read.mockResolvedValue({
+    ...answer(2, 2, ['two']),
+    unresumable: [all[1]!],
+    published: {
+      epoch,
+      seq: 2,
+      covers: { population: 'listing', complete: false, ids: ['two'] },
+    },
+  })
+  await refresh(view)
+  await nextTick()
+  expect(view.all('open-session-one')).toHaveLength(1)
+  expect(view.all('open-session-two')).toHaveLength(1)
+  expect(view.q('rail-count-brobot').textContent?.trim()).toBe('2 shown')
+  view.q('rail-toggle-brobot').click()
+  await nextTick()
+  expect(view.all('rail-count-brobot')).toHaveLength(0)
+})
