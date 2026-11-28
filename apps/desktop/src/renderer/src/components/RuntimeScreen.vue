@@ -985,6 +985,8 @@ const draftSweep = sweepDrafts(
   () => rail.value?.listedIds ?? [],
   // 🔴 **744 · a quit's own endings empty nothing** — see `sweepDrafts`' fifth door.
   () => appClosing.value,
+  // A "start as agent" sheet's words are kept while its profile exists.
+  () => agentStore.identities.value?.identities.map((identity) => identity.slug) ?? null,
 )
 
 /**
