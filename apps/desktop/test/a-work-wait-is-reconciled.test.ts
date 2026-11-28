@@ -4,6 +4,7 @@ import { waitFor } from './lib/f093-host'
 import { registerProviderFailureFallbackCases } from './helpers/provider-failure-fallback-cases'
 import { registerPacedReminderQuitCase } from './helpers/paced-reminder-quit-case'
 import { registerTimedWaitWithAPersonRequestCase } from './helpers/timed-wait-with-a-person-request-case'
+import { registerLimitCutResumeTimeCase } from './helpers/limit-cut-resume-time-case'
 import { registerReconciliationPersistedReadCases } from './helpers/reconciliation-persisted-read-cases'
 import { registerUndeliveredHolderNoticeCase } from './helpers/undelivered-holder-notice-case'
 import {
@@ -267,6 +268,11 @@ describe('a work wait is reconciled without a window', () => {
   registerTimedWaitWithAPersonRequestCase(waitContext)
   registerReconciliationPersistedReadCases(waitContext, tick)
   registerUndeliveredHolderNoticeCase(waitContext, tick)
+  registerLimitCutResumeTimeCase(
+    waitContext,
+    () => clock,
+    () => db,
+  )
 
   it('a quiet pass reads no names and several notices share one narrow names read', async () => {
     keepTurnsOpen = true

@@ -3446,13 +3446,11 @@ export class RuntimeHost implements LiveHost {
       for (const conversation of waiting) {
         const record = this.cutsKept.cuts[conversation]
         if (record === undefined) continue
-        const standing =
-          walk === undefined ? null : this.theResetItWaitsFor(provider, record.expected)
         const mayStillHold =
           walk === undefined || this.aLimitMayStillHold(provider, record.expected, walk)
         // ⚑ Not before the reset its own turn named, nor while a limit of its provider stands — which
         // may be another sign-in's, so it only delays — and never past a day from its cut.
-        const reset = Math.max(record.resetsAt ?? 0, standing ?? 0)
+        const reset = this.theResetALimitsCutWaitsFor(provider, record, walk !== undefined)
         if (now - record.cutAt > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS) {
           this.notContinued(conversation, 'reset-too-far')
         } else if (reset > now || mayStillHold) {
@@ -3477,6 +3475,21 @@ export class RuntimeHost implements LiveHost {
         `runtime host could not continue the turns ${provider}'s usage limit cut: ${errorMessage(error)}`,
       )
     }
+  }
+
+  /**
+   * 🔴 **747 · the moment a limit's cut is continued at, from the walls: the later of its own turn's
+   * reset and the latest reset of a limit that still stands** ({@link theResetItWaitsFor}). ⚑ The wake
+   * acts at this, and a person's recovery line names it, so the two cannot differ. `0`: neither
+   * names one.
+   */
+  private theResetALimitsCutWaitsFor(
+    provider: Provider,
+    record: CutRecord,
+    readTheWalls = true,
+  ): number {
+    const standing = readTheWalls ? this.theResetItWaitsFor(provider, record.expected) : null
+    return Math.max(record.resetsAt ?? 0, standing ?? 0)
   }
 
   /**
@@ -11314,7 +11327,13 @@ export class RuntimeHost implements LiveHost {
               : cut.kind === 'program'
                 ? 'program'
                 : 'app-restart',
-          resumesAt: cut.kind === 'limit' ? (cut.resetsAt ?? null) : null,
+          // 🔴 **747 · what the wake will use**, not the turn's own reset alone.
+          resumesAt:
+            cut.kind !== 'limit'
+              ? null
+              : cut.state === 'pending'
+                ? this.theResetALimitsCutWaitsFor(cut.provider, cut) || null
+                : (cut.resetsAt ?? null),
         },
       }
     }
