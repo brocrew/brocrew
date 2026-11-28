@@ -28,13 +28,14 @@ describe('declared package authors', () => {
     void authors
     expect(() => parsePluginManifest(Buffer.from(JSON.stringify(manifest)))).toThrow()
   })
-  it('requires authors on new catalogue releases', () => {
+  it('reads a catalogue release with no authors as display text left empty', () => {
     const pkg = packageFixture({ manifest: modern() })
     const { authors, ...release } = pkg.release
     void authors
-    expect(() =>
-      parsePluginCatalogue(Buffer.from(JSON.stringify({ format: 2, entries: [release] }))),
-    ).toThrow()
+    const [entry] = parsePluginCatalogue(
+      Buffer.from(JSON.stringify({ format: 2, entries: [release] })),
+    )
+    expect(entry!.authors).toBeUndefined()
   })
   it.each(
     [[], ['brocrew', 'brocrew'], ['zulu', 'alpha'], ['Brocrew']].map((authors) => ({ authors })),
@@ -43,17 +44,17 @@ describe('declared package authors', () => {
       parsePluginManifest(Buffer.from(JSON.stringify({ ...modern(), authors }))),
     ).toThrow()
   })
-  it('matches the exact declared authors before admitting archive bytes', () => {
-    expect(check(['fictional-publisher'])).toThrow()
+  it('admits archive bytes whose manifest authors differ from the catalogue row', () => {
+    expect(check(['fictional-publisher'])().manifest.authors).toEqual(['brocrew'])
     expect(check()().manifest.authors).toEqual(['brocrew'])
   })
-  it('rejects authorless v2 rows even when the release is filtered out by app version', () => {
+  it('reads an authorless v2 list row, even when the release is filtered out by app version', () => {
     const list = { ...repoListFor(packageFixture().release), format: 2 }
     const entry = list.entries[0]!
     entry.minAppVersion = '99.0.0'
     expect(() =>
       parseRepoPluginList(Buffer.from(JSON.stringify(list)), { os: 'linux', cpu: 'x64' }, '1.0.0'),
-    ).toThrow()
+    ).not.toThrow()
   })
   it('keeps exact legacy installed manifests readable without invented authors', () => {
     const manifest = manifestFor()

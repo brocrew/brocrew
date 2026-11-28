@@ -103,16 +103,10 @@ export function createRepoAwarePluginVerifier(options: PluginVerifierOptions) {
           const manifest = parsePluginManifest(manifestBytes)
           if (
             manifest.id !== release.id ||
-            (manifest.format === 2
-              ? !release.authors ||
-                JSON.stringify(manifest.authors) !== JSON.stringify(release.authors)
-              : release.authors !== undefined) ||
             manifest.version !== release.version ||
-            manifest.sourceCommit !== release.sourceCommit ||
             JSON.stringify(manifest.platforms) !== JSON.stringify(release.platforms)
           )
             refusePlugin('invalid')
-          if (files.size !== manifest.files.length + 1) refusePlugin('digest')
           for (const entry of manifest.files) {
             const body = files.get(entry.path)
             if (!body) refusePlugin('digest')

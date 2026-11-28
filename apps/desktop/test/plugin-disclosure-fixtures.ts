@@ -119,11 +119,18 @@ export async function disclosureFixture(
     installed?: boolean
     legacyInstalled?: boolean
     nextAuthors?: string[]
+    /** What the catalogue row says about the next release; null leaves authors off the row. */
+    catalogueAuthors?: string[] | null
     changePermissions?: boolean
   } = {},
 ) {
   const f = await fixture()
-  function modern(version: string, authors = ['fern-makers'], write = false) {
+  function modern(
+    version: string,
+    authors = ['fern-makers'],
+    write = false,
+    rowAuthors: string[] | null = authors,
+  ) {
     const pkg = packageFixture({
       manifest: {
         ...f.pkg.manifest,
@@ -138,11 +145,18 @@ export async function disclosureFixture(
         },
       },
     })
-    const release = { ...pkg.release, authors }
+    const { authors: manifestAuthors, ...bare } = pkg.release
+    void manifestAuthors
+    const release = rowAuthors === null ? bare : { ...bare, authors: rowAuthors }
     return { ...pkg, release, ...catalogueBytes({ format: 2, entries: [release] }) }
   }
   const first = options.legacyInstalled ? f.pkg : modern('1.0.1')
-  let next = modern('1.0.2', options.nextAuthors, options.changePermissions)
+  let next = modern(
+    '1.0.2',
+    options.nextAuthors,
+    options.changePermissions,
+    options.catalogueAuthors,
+  )
   let offered = first
   const ownerOptions = {
     ...f.opts,

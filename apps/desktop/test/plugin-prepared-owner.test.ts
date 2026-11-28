@@ -308,6 +308,32 @@ describe('prepared mutations are an owner policy only for verified v2 sources', 
   )
 })
 
+const catalogueRowChanges: readonly (readonly [string, { authors?: string[] }])[] = [
+  ['different authors', { authors: ['other-makers'] }],
+  ['no authors', { authors: undefined }],
+]
+it.each(['install', 'update'] as const)(
+  'commits prepared %s whatever the catalogue row says about authors and source commit',
+  async (action) => {
+    for (const [, change] of catalogueRowChanges) {
+      const f = await setup(action === 'update')
+      const release = {
+        ...f.next.release,
+        ...change,
+        sourceCommit: 'b'.repeat(40),
+      } as typeof f.next.release
+      await f.refresh({
+        ...f.next,
+        release,
+        ...catalogueBytes({ format: 2, entries: [release] }),
+      } as Parameters<typeof f.refresh>[0])
+      const c = await f.wire()
+      await c.call(f.request(action, await f.prepare(c, action)))
+      expect(f.state.inspect().guards[0]?.release.version).toBe('1.0.2')
+    }
+  },
+)
+
 it.each(['install', 'update'] as const)(
   'revokes %s consent on renegotiation, replacement and expiry',
   async (action) => {
@@ -441,7 +467,7 @@ it('rechecks retained archive bytes against the currently admitted release metad
     c = await f.wire()
   const vault = new PluginPackageVault(f.root, f.opts.target)
   await vault.stage(f.next.release, f.next.archive, { bytes: f.next.bytes })
-  const release = { ...f.next.release, authors: ['fern-makers'], sourceCommit: 'b'.repeat(40) }
+  const release = { ...f.next.release, authors: ['fern-makers'], manifestSha256: 'b'.repeat(64) }
   const changed = { ...f.next, release, ...catalogueBytes({ format: 2, entries: [release] }) }
   await f.refresh(changed)
   await f.negotiate(c)

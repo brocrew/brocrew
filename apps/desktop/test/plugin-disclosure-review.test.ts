@@ -42,6 +42,23 @@ it.each(['install', 'update'] as const)(
     })
   },
 )
+it.each(
+  (['install', 'update'] as const).flatMap((action) =>
+    [['other-makers'], null].map((catalogueAuthors) => [action, catalogueAuthors] as const),
+  ),
+)(
+  'reviews and commits %s when the catalogue row authors are %j and the manifest says otherwise',
+  async (action, catalogueAuthors) => {
+    const f = await setup({ installed: action === 'update', catalogueAuthors }),
+      c = await f.connect()
+    const row = JSON.parse(Buffer.from(f.next.bytes).toString('utf8')).entries[0]
+    expect(row.authors ?? null).toEqual(catalogueAuthors)
+    const shown = await review(c, action)
+    expect(shown.details?.authors).toEqual(['fern-makers'])
+    await commit(c, action, shown.consent)
+    expect((await c.catalogue())[0]).toMatchObject({ installed: true, installedVersion: '1.0.2' })
+  },
+)
 it.each(['install', 'update'] as const)(
   'refuses %s if the displayed-details binding is missing',
   async (action) => {

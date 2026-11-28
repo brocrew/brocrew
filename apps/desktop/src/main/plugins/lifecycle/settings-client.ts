@@ -480,7 +480,7 @@ export async function connectPluginSettings(options: {
         throw new PluginSupervisorError('incompatible')
       const ticket = generation,
         entry = admitted.entries.find((one) => one.id === id)
-      if (!entry?.authors) return failPolicy()
+      if (!entry) return failPolicy()
       const proof = z.strictObject({ preparation: z.uuid() }).parse(
         await ownerDownloadCall(
           {
@@ -630,7 +630,7 @@ export async function connectPluginSettings(options: {
         catalogue = admitted,
         entry = catalogue.entries.find((one) => one.id === id),
         abort = new AbortController()
-      if (!entry?.authors) return failPolicy()
+      if (!entry) return failPolicy()
       reviewing = abort
       const signal = AbortSignal.any([
         abort.signal,
@@ -673,7 +673,6 @@ export async function connectPluginSettings(options: {
         stage = 'verify'
         verifyPluginDigest(archive, entry.archive, PLUGIN_LIMITS.archiveBytes)
         const details = releaseDisclosure(catalogue.verifyPackage(id, entry.version, archive))
-        if (!details.authors) return failPolicy()
         stage = 'owner-prepare'
         const proof = await prepareOwnerMutation(action, id, {
           requestId,

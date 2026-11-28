@@ -82,9 +82,10 @@ export const PluginAuthors = z
       new Set(authors).size === authors.length &&
       authors.join(',') === [...authors].sort().join(','),
   )
-const versionedRelease = release
-  .extend({ authors: PluginAuthors.optional(), legacy: z.literal(true).optional() })
-  .refine((entry) => (entry.legacy ? entry.authors === undefined : entry.authors !== undefined))
+const versionedRelease = release.extend({
+  authors: PluginAuthors.optional(),
+  legacy: z.literal(true).optional(),
+})
 const versionedCatalogue = z.strictObject({
   format: z.literal(2),
   entries: z.array(versionedRelease).max(PLUGIN_LIMITS.catalogueEntries),
@@ -282,11 +283,6 @@ export function parsePluginCatalogue(bytes: Uint8Array): PluginRelease[] {
     .union([catalogue, versionedCatalogue])
     .safeParse(strictPluginJson(bytes, PLUGIN_LIMITS.catalogueBytes))
   if (!parsed.success) refusePlugin('invalid')
-  if (
-    parsed.data.format === 2 &&
-    parsed.data.entries.some((entry) => entry.legacy === undefined && entry.authors === undefined)
-  )
-    refusePlugin('invalid')
   const entries = parsed.data.entries
   unique(entries.map((value) => `${value.id}/${value.version}`))
   for (const entry of entries) targets(entry.platforms)

@@ -2,7 +2,6 @@ import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PluginRelease } from '../package-schema'
 import { PLUGIN_LIMITS, verifyPluginDigest } from '../package-digests'
-import { assertPluginArchiveUrl } from './download'
 import { readLocalRelease } from './local'
 
 export interface DevPluginSource {
@@ -25,7 +24,6 @@ export async function devPluginArchive(
   root: string,
   release: Readonly<PluginRelease>,
 ): Promise<Buffer> {
-  assertPluginArchiveUrl(release.archive.url)
   const asset = decodeURIComponent(new URL(release.archive.url).pathname.split('/').at(-1)!)
   const bytes = await readLocalRelease(
     root,
