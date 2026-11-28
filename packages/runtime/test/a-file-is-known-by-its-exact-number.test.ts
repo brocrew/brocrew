@@ -17,12 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  codexCopyIdentityIn,
-  fallbackSignIn,
-  isTheSameCodexCopy,
-  replaceARefusedCodexCopy,
-} from '../src/codex/auth'
+import { codexCopyIdentityIn, fallbackSignIn, isTheSameCodexCopy } from '../src/codex/auth'
 import {
   isTheSameFile,
   trustProviderHomeAncestry,
@@ -249,22 +244,12 @@ describe('BroBot’s own Codex sign-in, read only if it is the file that was loo
 
 describe('a profile’s copy of a Codex sign-in, told from another', () => {
   let helper: string
-  let computers: string
   beforeEach(() => {
     helper = join(root, 'homes', 'farah', 'codex')
     mkdirSync(helper, { recursive: true })
     writeFileSync(join(helper, 'auth.json'), signIn('DEAD', '2026-10-08T22:00:00Z'))
-    computers = join(root, 'the-computers.json')
-    writeFileSync(computers, signIn('FRESH', '2026-10-09T02:35:11Z'))
   })
   const theCopy = () => join(helper, 'auth.json')
-  const replace = (refused: NonNullable<ReturnType<typeof codexCopyIdentityIn>>) =>
-    replaceARefusedCodexCopy(helper, {
-      managedRoot: root,
-      refused,
-      stillWanted: () => true,
-      candidates: [{ from: 'the-computers', sourceAuthPath: computers }],
-    })
 
   it('🔴 a copy whose number moved past 2^53 is another copy', () => {
     fake.looked.set(theCopy(), ONE)
@@ -276,18 +261,6 @@ describe('a profile’s copy of a Codex sign-in, told from another', () => {
   it('the same copy, looked at twice, is the same', () => {
     fake.looked.set(theCopy(), ONE)
     expect(isTheSameCodexCopy(codexCopyIdentityIn(helper), codexCopyIdentityIn(helper))).toBe(true)
-  })
-
-  it('🔴 a refused copy that is another file by now is left alone', async () => {
-    fake.looked.set(theCopy(), ONE)
-    const refused = codexCopyIdentityIn(helper)!
-    fake.looked.set(theCopy(), ANOTHER)
-    expect(await replace(refused)).toBe('not-tried')
-  })
-
-  it('a refused copy that is still that file is replaced', async () => {
-    fake.looked.set(theCopy(), ONE)
-    expect(await replace(codexCopyIdentityIn(helper)!)).toBe('the-computers')
   })
 })
 

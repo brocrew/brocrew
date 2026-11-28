@@ -326,99 +326,6 @@ async function provisionCodexAuthLocked(
   )
 }
 
-/** Where a fresh copy of a Codex sign-in may come from: this computer's own, or BroBot's own. */
-export type CodexCopySource = 'the-computers' | 'brobots-own'
-
-/** One place a fresh copy may be read from; BroBot's own is read as {@link fallbackSignIn} reads it. */
-export type CodexCopyCandidate =
-  | { readonly from: 'the-computers'; readonly sourceAuthPath: string }
-  | { readonly from: 'brobots-own'; readonly fallback: Fallback }
-
-/**
- * Replace a profile's Codex sign-in that Codex has just refused with a fresh copy of the same
- * account, from whichever candidate Codex refreshed last. Under the profile home's lock, and only
- * when all of this holds: the home holds a regular file naming an account; the candidate names that
- * same account; and Codex refreshed the candidate later than the copy, by the date each file
- * carries. So a copy that is as new as its sources is never replaced, the same bytes are never
- * copied again, and one replacement leaves nothing later to replace it with again. A home on an API key, on another
- * account, or whose account or date cannot be read is left as it is, and a candidate that cannot be
- * read, or names no date, is not used. Of a file, only its account and that date are read.
- * And only the copy that was refused: `refused` says which it was, and a copy on disk that is no
- * longer that file, unchanged, is left as it is.
- */
-export async function replaceARefusedCodexCopy(
-  providerHome: string,
-  opts: {
-    managedRoot: string
-    candidates: readonly CodexCopyCandidate[]
-    newerOnly?: boolean
-    /** The copy Codex refused, as it stood then. A copy that is no longer that one is left alone. */
-    refused: CodexCopyIdentity
-    /**
-     * Whether whoever asked still wants this: asked under the lock, which may have been waited
-     * for. A conversation stopped, or an app closing, meanwhile replaces nothing.
-     */
-    stillWanted: () => boolean
-  },
-): Promise<CodexCopySource | 'not-tried'> {
-  const ancestry = trustProviderHomeAncestry(opts.managedRoot, providerHome, { includeLeaf: true })
-  try {
-    return await withProviderHomeLock(
-      providerHome,
-      () => {
-        // The wait for the lock may have outlasted the conversation or launch that asked.
-        if (!opts.stillWanted()) return 'not-tried'
-        ancestry.verify()
-        const dest = join(providerHome, CODEX_AUTH_FILE)
-        const held = exactLstatOrNull(dest)
-        if (held === null || !held.isFile() || held.size > BigInt(CODEX_AUTH_FILE_MAX)) {
-          return 'not-tried'
-        }
-        // Only the copy Codex refused; one renewed in place or replaced since may work.
-        if (!isTheSameCopy(held, opts.refused)) return 'not-tried'
-        const refused = readOrNull(dest)
-        if (refused === null) return 'not-tried'
-        const account = codexAccountOf(refused.toString('utf8'))
-        const refreshed = codexRefreshedAt(refused.toString('utf8'))
-        if (account === null || account === 'api-key' || refreshed === null) return 'not-tried'
-        let fresh: { from: CodexCopySource; bytes: Buffer; refreshed: number } | null = null
-        for (const candidate of opts.candidates) {
-          let bytes: Buffer | null
-          try {
-            bytes =
-              candidate.from === 'the-computers'
-                ? readFileSync(candidate.sourceAuthPath)
-                : fallbackSignIn(candidate.fallback)
-            if (opts.newerOnly && bytes !== null) {
-              const path =
-                candidate.from === 'the-computers'
-                  ? candidate.sourceAuthPath
-                  : candidate.fallback.path
-              if (statSync(path, { bigint: true }).mtimeNs <= held.mtimeNs) continue
-            }
-          } catch {
-            continue
-          }
-          if (bytes === null || bytes.length > CODEX_AUTH_FILE_MAX) continue
-          const text = bytes.toString('utf8')
-          const when = codexRefreshedAt(text)
-          if (codexAccountOf(text) !== account || when === null || when <= refreshed) continue
-          if (fresh === null || when > fresh.refreshed) {
-            fresh = { from: candidate.from, bytes, refreshed: when }
-          }
-        }
-        if (fresh === null) return 'not-tried'
-        ancestry.verify()
-        writeAtomicallySync(dest, fresh.bytes)
-        return fresh.from
-      },
-      { verify: ancestry.verify },
-    )
-  } finally {
-    ancestry.release()
-  }
-}
-
 /** A profile home's copy of a Codex sign-in as it stands now, by what tells it apart; null where it holds none. */
 export function codexCopyIdentityIn(providerHome: string): CodexCopyIdentity | null {
   const held = exactLstatOrNull(join(providerHome, CODEX_AUTH_FILE))
@@ -439,12 +346,6 @@ export function isTheSameCodexCopy(
     isTheSameFile(one, other) &&
     one.size === other.size &&
     one.mtimeNs === other.mtimeNs
-  )
-}
-
-function isTheSameCopy(held: BigIntStats, refused: CodexCopyIdentity): boolean {
-  return (
-    isTheSameFile(held, refused) && held.size === refused.size && held.mtimeNs === refused.mtimeNs
   )
 }
 
