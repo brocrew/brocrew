@@ -4,9 +4,14 @@ import type {
   ProviderVersion,
 } from '../../src/shared/runtime-ipc'
 import { providersBridge } from './providers'
+import { settle } from './window'
+
+/** The standing the last scene gave its bridge, for the drawer it then opens. */
+let standingShown: ProviderProgramStanding = 'tested'
 
 /** Fictional program and login facts for capture-only provider scenes. */
 export function programBridge(standing: ProviderProgramStanding): void {
+  standingShown = standing
   providersBridge()
   const docs = 'https://code.claude.com/docs/en/setup'
   const tested = { oldest: '2.1.257', newest: '2.1.290' }
@@ -98,7 +103,11 @@ export function programBridge(standing: ProviderProgramStanding): void {
       providerSetup: async () => ({
         claude: {
           tool: 'Claude Code',
-          install: null,
+          // ⚑ Main answers with the install steps exactly when the program is missing.
+          install:
+            standing === 'missing'
+              ? { command: 'curl -fsSL https://claude.ai/install.sh | bash', docs }
+              : null,
           signInCommand: 'claude auth login',
           platform: 'macOS',
           shell: 'Terminal',
@@ -111,4 +120,29 @@ export function programBridge(standing: ProviderProgramStanding): void {
       }),
     },
   } as never
+}
+
+/** The drawer Claude's row opens, with its Version part open: the program's own text lives there. */
+export async function openClaudeDrawer(): Promise<void> {
+  // The list is drawn once the provider catalogue answers.
+  await settle()
+  const row = document.querySelector<HTMLButtonElement>(
+    '[data-cy="provider-row"][data-provider="claude"]',
+  )
+  if (row === null) throw new Error('the Providers list has no Claude row')
+  row.click()
+  // A missing program has no Version part: its install steps are drawn instead.
+  if (standingShown === 'missing') {
+    await settle()
+    return
+  }
+  // The Version part is drawn once the program read lands, and is folded until opened.
+  const fold = '[data-cy="provider-version"] button[aria-expanded]'
+  for (let waited = 0; document.querySelector(fold) === null; waited += 100) {
+    if (waited >= 3000) throw new Error('the drawer never drew its Version part')
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  const version = document.querySelector<HTMLButtonElement>(fold)!
+  if (version.getAttribute('aria-expanded') === 'false') version.click()
+  await settle()
 }
