@@ -210,7 +210,7 @@ describe('exporting a session', () => {
       await expect(
         host.exportSession({ sessionId: 'sess_empty', exportKind: 'native' }),
       ).rejects.toThrow(
-        `${name}'s file for this conversation is empty, so there is nothing to export.`,
+        `${name}'s file for this conversation has no complete record, so there is nothing to export.`,
       )
       expect(readFileSync(good.path)).toEqual(bytes)
       expect(readdirSync(dirname(good.path)).filter((name) => name.endsWith('.tmp'))).toEqual([])
@@ -230,10 +230,9 @@ describe('exporting a session', () => {
     },
   )
 
-  it('gives a file back newline-terminated, and says so rather than implying more', async () => {
-    // The line reader does not keep whether the original ended with its final newline — reading
-    // `"a\nb"` and `"a\nb\n"` gives the same lines. So the export is newline-terminated, which
-    // is what both providers write, and this pins the one case where that is not the input.
+  it('leaves out a last line with no newline, which may be a record still being written', async () => {
+    // A JSONL writer appends the record and then its newline, so a last line without one may be
+    // half a record. The export ends at the last whole record and stays newline-terminated.
     const host = buildHost({ discoverSessions: NO_DISCOVERY })
     store.adopt({
       id: 'sess_truncated',
@@ -258,7 +257,41 @@ describe('exporting a session', () => {
 
     const exported = await host.exportSession({ sessionId: 'sess_truncated', exportKind: 'native' })
 
-    expect(readFileSync(exported.path, 'utf8')).toBe('{"a":1}\n{"b":2}\n')
+    expect(readFileSync(exported.path, 'utf8')).toBe('{"a":1}\n')
+  })
+
+  it('leaves a half-written last record out of a native export, which stays resumable', async () => {
+    const cwd = join(dir, 'cedar-project')
+    const providerId = 'fictional-cedar'
+    fixture = {
+      cwd,
+      sessionId: providerId,
+      text:
+        JSON.stringify({
+          type: 'user',
+          cwd,
+          sessionId: providerId,
+          message: { role: 'user', content: 'Sketch a cedar bench.' },
+        }) + '\n',
+    }
+    const sessionId = await archivedSession()
+    const path = plantFixture()
+    const complete = fixture.text.trimEnd() + '\n'
+    const host = buildHost()
+    writeFileSync(path, complete)
+    const control = await host.exportSession({ sessionId, exportKind: 'native' })
+    expect(control.resumable).toBe(true)
+    expect(readFileSync(control.path, 'utf8')).toBe(complete)
+
+    writeFileSync(path, complete + '{"type":"assistant","message":')
+    const exported = await host.exportSession({ sessionId, exportKind: 'native' })
+    expect(exported.resumable).toBe(true)
+    expect(readFileSync(exported.path, 'utf8')).toBe(complete)
+
+    writeFileSync(path, '{"type":"assistant","message":')
+    await expect(host.exportSession({ sessionId, exportKind: 'native' })).rejects.toThrow(
+      "Claude's file for this conversation has no complete record, so there is nothing to export.",
+    )
   })
 
   it('refuses to export a session whose provider file is gone, and names the provider', async () => {

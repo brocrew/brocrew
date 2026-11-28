@@ -87,9 +87,13 @@ export type RowWindow<T> = (fromOrdinal: number, limit: number) => T[]
 /**
  * A provider's file as rows numbered from 0, for a writer that walks it in order. The position in
  * the file is carried between pulls, so each pull reads only its own window; a walk that starts
- * again from 0 starts the file again.
+ * again from 0 starts the file again. `wholeRecordsOnly` leaves out a last line with no newline
+ * after it, which may be a record still being written, as a derive leaves it unread.
  */
-export function linesAsRows(path: string): RowWindow<{ ordinal: number; frame: string }> {
+export function linesAsRows(
+  path: string,
+  wholeRecordsOnly = false,
+): RowWindow<{ ordinal: number; frame: string }> {
   let next = 0
   let offset = 0
   return (from, limit) => {
@@ -100,7 +104,8 @@ export function linesAsRows(path: string): RowWindow<{ ordinal: number; frame: s
       throw new Error(`a provider file is read in order: asked for line ${from}, next is ${next}`)
     }
     const chunk = readLines(path, offset, limit)
-    const rows = chunk.lines.map((frame, index) => ({ ordinal: next + index, frame }))
+    const lines = wholeRecordsOnly && chunk.partial ? chunk.lines.slice(0, -1) : chunk.lines
+    const rows = lines.map((frame, index) => ({ ordinal: next + index, frame }))
     next += rows.length
     offset = chunk.offset
     return rows

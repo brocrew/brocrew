@@ -147,14 +147,12 @@ export class SessionBundles {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }
-    const frames = linesAsRows(path)
-
     if (kind === 'bundle') {
       const sourceSessionIds = this.deps.store.sourceSessionIds(sessionId)
       const written = await writeBundleExport(join(targetDir, `${sessionId}.brobot-session.json`), {
         meta: { ...meta, ...(sourceSessionIds.length === 0 ? {} : { sourceSessionIds }) },
         format: support.format,
-        frames,
+        frames: linesAsRows(path),
         // The ledger is windowed for the same reason the frames are: a bundle carries BOTH, so
         // streaming only the file would have been a bound in name only.
         ledger: (from, limit) => this.deps.store.eventsFrom(sessionId, from, limit),
@@ -172,11 +170,11 @@ export class SessionBundles {
 
     const written = await writeNativeExport(
       nativeExportPath(row.provider, targetDir, row.ref, row.createdAt, path),
-      frames,
+      linesAsRows(path, true),
     ).catch((error: unknown) => {
       if (error instanceof EmptyNativeTranscript) {
         throw new Error(
-          `${providerName(row.provider)}'s file for this conversation is empty, so there is nothing to export.`,
+          `${providerName(row.provider)}'s file for this conversation has no complete record, so there is nothing to export.`,
         )
       }
       throw error
