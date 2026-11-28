@@ -246,6 +246,25 @@ describe('window writer revisions follow the selected facts', () => {
     })
   })
 
+  // Another connection's rows fire none of this connection's triggers, so only `data_version` can
+  // see them. A stamp kept only from this connection's own writes would miss this append.
+  it('a row another connection appends moves both snapshot stamps', () => {
+    const before = { routes: sample(routes), leads: sample(leads) }
+    const external = openDatabase(db.name)
+    try {
+      external
+        .prepare(
+          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+           VALUES ('fictional-other', 'alpha', 0, 1000, 'request_routed', ?, 1000)`,
+        )
+        .run('{"type":"request_routed","requestId":"fictional-other"}')
+    } finally {
+      external.close()
+    }
+    expect(sameWindowWriter(before.routes, sample(routes))).toBe(false)
+    expect(sameWindowWriter(before.leads, sample(leads))).toBe(false)
+  })
+
   it('external commits, retained cursors and closed writers cannot pass freshness', () => {
     const before = sample(routes)
     const external = openDatabase(db.name)
