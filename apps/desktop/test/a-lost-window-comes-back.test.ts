@@ -46,20 +46,27 @@ describe("the person's ordinary open brings back a window whose page ended", () 
     expect(opened).toEqual(['new window'])
   })
 
-  it('gives a crashed page its own release, and every other ending the ordinary one', () => {
-    const handlers = new Map<string, () => void>()
-    const contents = {
-      on: (event: string, handler: () => void) => void handlers.set(event, handler),
-    } as unknown as WebContents
-    const calls: string[] = []
-    installSessionRelease(
-      contents,
-      () => void calls.push('release'),
-      () => void calls.push('after a crash'),
-    )
-    for (const event of SESSION_RELEASE_EVENTS) handlers.get(event)!()
-    expect(SESSION_RELEASE_EVENTS).toEqual(['did-navigate', 'render-process-gone', 'destroyed'])
-    expect(calls).toEqual(['release', 'after a crash', 'release'])
+  it("lets a crashed page and a closed Mac window go, and ends what a navigation or another platform's close started", () => {
+    for (const [platform, onClose] of [
+      ['darwin', 'lets go'],
+      ['win32', 'ends'],
+      ['linux', 'ends'],
+    ] as const) {
+      const handlers = new Map<string, () => void>()
+      const contents = {
+        on: (event: string, handler: () => void) => void handlers.set(event, handler),
+      } as unknown as WebContents
+      const calls: string[] = []
+      installSessionRelease(
+        contents,
+        () => void calls.push('ends'),
+        () => void calls.push('lets go'),
+        platform,
+      )
+      for (const event of SESSION_RELEASE_EVENTS) handlers.get(event)!()
+      expect(SESSION_RELEASE_EVENTS).toEqual(['did-navigate', 'render-process-gone', 'destroyed'])
+      expect(calls, platform).toEqual(['ends', 'lets go', onClose])
+    }
   })
 })
 
@@ -115,7 +122,7 @@ describe("a running turn outlives its window's page", () => {
     const page = new RecordingSink('webContents:1')
     const { sessionId, handle } = await aRunningTurnStartedBy(page)
 
-    await host.closeSessionsForOwner(page.ownerId, 'its-page-crashed')
+    await host.closeSessionsForOwner(page.ownerId, 'it-comes-back')
 
     expect(host.sessionIds).toEqual([sessionId])
     expect(handle.status()).toBe('working')
@@ -124,6 +131,32 @@ describe("a running turn outlives its window's page", () => {
     host.claimSession(sessionId, reloaded)
     expect(handle.status()).toBe('working')
     expect(host.sessionIds).toEqual([sessionId])
+  })
+
+  it('keeps a turn running after its window closes on a Mac, for the next window to take back', async () => {
+    const page = new RecordingSink('webContents:1')
+    const { sessionId, handle } = await aRunningTurnStartedBy(page)
+
+    await host.closeSessionsForOwner(page.ownerId, 'it-comes-back')
+
+    expect(host.sessionIds).toEqual([sessionId])
+    expect(handle.status()).toBe('working')
+    // A Dock click opens a new window, with its own owner id, and opening the conversation claims it.
+    const next = new RecordingSink('webContents:2')
+    host.claimSession(sessionId, next)
+    expect(handle.status()).toBe('working')
+    expect(host.sessionIds).toEqual([sessionId])
+  })
+
+  it('still ends a conversation a closed Mac window let go of when the person quits', async () => {
+    const page = new RecordingSink('webContents:1')
+    const { sessionId } = await aRunningTurnStartedBy(page)
+    await host.closeSessionsForOwner(page.ownerId, 'it-comes-back')
+    expect(host.sessionIds).toEqual([sessionId])
+
+    await host.closeAll()
+
+    expect(host.sessionIds).toEqual([])
   })
 
   it('still ends what the window started when the window itself goes', async () => {

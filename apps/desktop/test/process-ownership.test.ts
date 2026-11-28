@@ -294,7 +294,7 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
     expect(Date.now() - began).toBeLessThan(1_500)
   })
 
-  it('cancels ONE session when one window closes, without touching the others', async () => {
+  it('cancels ONE starting session when one window goes, without touching the others', async () => {
     const seen = { tornDown: [] as string[], signals: [] as (AbortSignal | undefined)[] }
     host = buildHost(seen)
     void host
@@ -314,6 +314,14 @@ describe('a launch nobody has a handle for is still terminable (070, from 068 fi
     expect(seen.signals[0]?.aborted).toBe(true)
     expect(seen.signals[1]?.aborted).toBe(false)
     expect(seen.tornDown).toEqual(['start'])
+
+    // ⚑ **729 · a Mac window's close cancels a launch that has not started either.** The close lets
+    // go of RUNNING conversations so their turns go on; one whose provider is still starting has no
+    // turn and no session to hand to the next window, so the release path closes it as 661 does for
+    // a crashed page, and the conversation stays exactly as it was.
+    await host.closeSessionsForOwner('owner:2', 'it-comes-back')
+    expect(seen.signals[1]?.aborted).toBe(true)
+    expect(seen.tornDown).toEqual(['start', 'start'])
   })
 })
 
