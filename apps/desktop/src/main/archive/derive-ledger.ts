@@ -162,6 +162,7 @@ export async function deriveLedger(
   let ordinal = 0
   let linesRead = 0
   let sawConversation = false
+  let version: string | undefined
 
   try {
     for (let from = 0; ;) {
@@ -173,6 +174,15 @@ export async function deriveLedger(
       }
       const chunk = read(from, batchSize)
       from = chunk.offset
+      // One import is one consistent read: a file rewritten or grown between pulls leaves this
+      // attempt unpublished, and the next import reads the new version whole.
+      if (chunk.version !== undefined) {
+        if (version !== undefined && version !== chunk.version) {
+          await generations.abandonGeneration(sessionId, generation, null)
+          return 'still-writing'
+        }
+        version = chunk.version
+      }
       // Both providers terminate finished records. An observed unfinished tail leaves this
       // attempt unpublished, so the next import can read the completed record too.
       if (chunk.done && chunk.partial) {
