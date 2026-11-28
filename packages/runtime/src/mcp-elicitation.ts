@@ -71,13 +71,14 @@ function enumChoices(schema: Record<string, unknown>): { label: string; value: s
     const plain = bare.filter((one): one is string => typeof one === 'string')
 
     const names = items['enumNames']
-    return plain.map((value, index) => ({
+    const choices = plain.map((value, index) => ({
       label:
         Array.isArray(names) && typeof names[index] === 'string' && names[index] !== ''
           ? names[index]
           : value,
       value,
     }))
+    return distinctLabels(choices, true)
   }
   const titled = items['oneOf'] ?? items['anyOf']
   if (!Array.isArray(titled)) return null
@@ -91,11 +92,28 @@ function enumChoices(schema: Record<string, unknown>): { label: string; value: s
 
 function distinctLabels(
   choices: { label: string; value: string }[],
+  keepUniqueLabels = false,
 ): { label: string; value: string }[] {
-  const seen = new Set(choices.map((choice) => choice.label))
+  const counts = new Map<string, number>()
+  for (const { label } of choices) counts.set(label, (counts.get(label) ?? 0) + 1)
   // Distinct labels prevent an answer from selecting a different underlying value.
-  if (seen.size === choices.length) return choices
-  return choices.map((choice) => ({ label: choice.value, value: choice.value }))
+  if (counts.size === choices.length) return choices
+  if (!keepUniqueLabels) return choices.map(({ value }) => ({ label: value, value }))
+
+  const visibleLabel = (label: string): string => label.replace(/[ \t\n\r\f]+/g, ' ').trim()
+  const reserved = new Set([SKIPPED, ...Array.from(counts.keys(), visibleLabel)])
+  return choices.map((choice) => {
+    if (counts.get(choice.label) === 1) return choice
+    const valueLabel = visibleLabel(choice.value)
+    const stem =
+      valueLabel === '' || reserved.has(valueLabel) ? visibleLabel(choice.label) : valueLabel
+    let label = stem
+    for (let suffix = 2; label === '' || reserved.has(label); suffix++) {
+      label = `${stem} (${suffix})`.trimStart()
+    }
+    reserved.add(label)
+    return { label, value: choice.value }
+  })
 }
 
 function isMultiSelect(schema: Record<string, unknown>): boolean {
