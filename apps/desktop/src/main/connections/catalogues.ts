@@ -50,6 +50,7 @@ export class ModelCatalogues {
     private readonly store: Pick<
       SessionStore,
       | 'agentIdentities'
+      | 'atomically'
       | 'modelChoiceOf'
       | 'setAgentProvider'
       | 'aPersonPicked'
@@ -229,10 +230,15 @@ export class ModelCatalogues {
         named: agentName(profileSlug, this.store.agentIdentities()),
       })
     }
-    if (!this.store.setModelChoice(profileSlug, { provider: choice.provider, ...pair })) {
-      return refuseModelChoice('no-such-agent', said)
-    }
-    this.store.aPersonPicked(choice.provider, pair, this.now())
+    // ⚑ The default and the last pick are one write: a failure of either leaves both as they were.
+    const saved = this.store.atomically(() => {
+      if (!this.store.setModelChoice(profileSlug, { provider: choice.provider, ...pair })) {
+        return false
+      }
+      this.store.aPersonPicked(choice.provider, pair, this.now())
+      return true
+    })
+    if (!saved) return refuseModelChoice('no-such-agent', said)
     this.agentsMoved()
     return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
   }
