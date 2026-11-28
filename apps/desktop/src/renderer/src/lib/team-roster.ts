@@ -77,7 +77,7 @@ export type WhatTheyAreDoing =
   | { readonly it: 'in-a-conversation' }
   /** ⛔ **Two or more** — {@link byIdentity}'s refusal to pick, kept where the room is. */
   | { readonly it: 'more-than-one'; readonly count: number }
-  /** ⚑ **A launch is in flight and no row says so yet** — {@link IdentityUse.isLaunching}. */
+  /** ⚑ **A conversation is starting as it** — {@link IdentityUse.isStarting}. */
   | { readonly it: 'starting' }
   /** ⛔ **Nothing has EVER run as it** — {@link IdentityUse.conversations} is zero. */
   | { readonly it: 'never-run' }
@@ -197,7 +197,6 @@ export function teamRoster(input: TeamRosterInput): TeamRosterView | null {
         conversations: 0,
         thisAppMintsIt: false,
         isLaunching: false,
-        // ⚑ **724** — the type, completed; nothing on this page reads it yet.
         isStarting: false,
         runsOn: theProviderOfAnAgent(identity.provider, NONE_STARTED),
       }
@@ -305,11 +304,11 @@ function whatTheyAreDoing(
       : { it: 'one-conversation', standing }
   }
   if (rows.length > 1) return { it: 'more-than-one', count: rows.length }
-  // ⛔ **A launch in flight outranks both counts below**, because it is the one state neither of
-  // them can see: `isLaunching` is the host's word about a conversation whose rows do not exist yet
-  // ({@link IdentityUse.isLaunching}), so `conversations` is still zero and the reading is still
-  // empty while a person watches it start.
-  if (use.isLaunching) return { it: 'starting' }
+  // ⛔ **A start in flight outranks both counts below**, because it is the one state neither of
+  // them can see: its rows may not exist yet, so `conversations` can still be zero and the reading
+  // empty while a person watches it start. ⚠️ {@link IdentityUse.isStarting} and not `isLaunching`,
+  // which also counts a slot that is running or closing.
+  if (use.isStarting) return { it: 'starting' }
   if (use.conversations === 0) return { it: 'never-run' }
   // ⚠️ **Asked LAST, because an identity that has never run is the more specific fact.** A person
   // reading *not in a conversation right now* about an agent nothing has ever run has been told the

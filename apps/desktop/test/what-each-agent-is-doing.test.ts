@@ -410,6 +410,37 @@ describe('what each agent is doing', () => {
       await closing
     })
 
+    it('does not show a closing conversation as a new start on the Team card', async () => {
+      const gate = deferred()
+      const window = new RecordingSink('webContents:1')
+      const one = await open('cedar', window, gate.promise)
+      await aTurnBegins(one, window)
+      const closing = host.close(one, window)
+      try {
+        await waitFor(
+          () => recordedRow(one)?.running === 'not-running',
+          'the slot to enter its teardown',
+        )
+        const source = host.agentIdentities()
+        const beingDone = host.whatIsBeingDone()
+        expect(byConversation(beingDone).has(one)).toBe(false)
+        expect(source.use.find((use) => use.slug === 'cedar')?.isStarting).toBe(false)
+        const team = teamRoster({
+          source,
+          beingDone,
+          query: '',
+          filter: 'all',
+          now: beingDone.readAt,
+        })
+        expect(team?.members.find((member) => member.identity.slug === 'cedar')?.doing.it).not.toBe(
+          'starting',
+        )
+      } finally {
+        gate.release()
+        await closing
+      }
+    })
+
     it('the read reaches the database zero times', async () => {
       const one = await open('alice')
       const two = await open('bob')

@@ -83,8 +83,7 @@ export interface IdentityUse {
    * it is redundant and harmless; the rule *this host is running or starting a conversation as it*
    * does not depend on which side of `onRegistered` the answer is taken. ⛔ **724 · and so it is not
    * *"no row says so yet"* for a reader**: it is true of a running conversation too, and a surface
-   * that must tell a start from one — `714` F-4, the Team page — needs {@link isStarting} (on the
-   * wire since `724`; nothing in the renderer reads it yet — the frontend's).
+   * that must tell a start from one — `714` F-4, the Team page — reads {@link isStarting}.
    */
   readonly isLaunching: boolean
   /**
@@ -94,8 +93,8 @@ export interface IdentityUse {
    *
    * ⛔ **Measured by `714`**: {@link isLaunching} counts a live slot too, so a launch and a
    * conversation already running were one record, and *"a conversation is starting"* would have
-   * claimed a start for a running conversation. ⚑ So a page CAN tell them apart from this; drawing
-   * it is the frontend's, and nothing reads it yet.
+   * claimed a start for a running conversation. ⚑ So a page tells them apart from this, as the
+   * Team card does.
    *
    * ⚠️ **It includes a Resume, a reopen and a wake** — each reserves a slot the same way — so it says
    * *a conversation is starting*, never *a NEW one*. ⛔ And it is pushed with the roster: `agents` is

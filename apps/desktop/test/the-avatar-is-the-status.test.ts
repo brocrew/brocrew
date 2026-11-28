@@ -212,7 +212,7 @@ describe('§1 · the seven arms of what they are doing', () => {
       // ⚑ **A launch in flight outranks both counts below**, because it is the one state neither
       // of them can see: the rows do not exist yet and `conversations` is still zero.
       'starting',
-      { source: source({ use: [used({ slug: 'ada', isLaunching: true })] }) },
+      { source: source({ use: [used({ slug: 'ada', isLaunching: true, isStarting: true })] }) },
     ],
     ['never-run', { source: source({ use: [used({ slug: 'ada', conversations: 0 })] }) }],
     ['not-right-now', { source: source({ use: [used({ slug: 'ada', conversations: 7 })] }) }],
@@ -357,7 +357,10 @@ describe('§2 · the plate is read off the arm', () => {
     for (const [arm, over] of [
       ['not-right-now', { source: source({ use: [used({ slug: 'ada', conversations: 7 })] }) }],
       ['never-run', { source: source({ use: [used({ slug: 'ada', conversations: 0 })] }) }],
-      ['starting', { source: source({ use: [used({ slug: 'ada', isLaunching: true })] }) }],
+      [
+        'starting',
+        { source: source({ use: [used({ slug: 'ada', isLaunching: true, isStarting: true })] }) },
+      ],
       [
         'not-read',
         { source: source({ use: [used({ slug: 'ada', conversations: 7 })] }), beingDone: null },
