@@ -173,6 +173,8 @@ describe('632 · a child avatar shows what the child is doing', () => {
     child: string,
     label: string,
   ): Promise<WhatIsBeingDone> => {
+    // Hold the fake tool's result until the test has read the live child.
+    await host.setApprovalMode(child, 'ask', THE_APP_ITSELF)
     const sent = await toolCall(parent, 'message_agent', {
       kind: 'follow-up',
       agent: child,

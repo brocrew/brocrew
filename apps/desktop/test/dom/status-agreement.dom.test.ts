@@ -1,10 +1,11 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
+import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import type { SessionStatus } from '../../src/shared/runtime-ipc'
 import { mount, paneProps, permission, record, unmountAll, type Mounted } from './harness'
 
@@ -534,4 +535,35 @@ describe('the four surfaces answer once (099)', () => {
     expect(known.all('agent-unknown').length).toBe(0)
     known.unmount()
   })
+})
+
+it('stops naming a tool as running once its last result arrives during the turn', async () => {
+  const session = reactive(
+    record([
+      { type: 'status', state: 'working' },
+      { type: 'tool_call', id: 'count-tiles', name: 'CountTiles', summary: 'Count the tiles' },
+    ]),
+  )
+  const m = mount(ConversationPane, paneProps({ record: session }))
+  await nextTick()
+  expect(m.q('activity-pill').textContent).toContain('CountTiles')
+
+  applyEvent(session.transcript, {
+    type: 'tool_result',
+    id: 'count-tiles',
+    ok: true,
+    summary: 'Twelve tiles',
+  })
+  await nextTick()
+
+  expect(session.transcript.status).toBe('working')
+  expect(session.transcript.items.find((item) => item.kind === 'tool')).toMatchObject({
+    result: { summary: 'Twelve tiles', ok: true },
+  })
+  expect(
+    m
+      .all('activity-pill')
+      .map((pill) => pill.textContent)
+      .join(' '),
+  ).not.toContain('CountTiles')
 })

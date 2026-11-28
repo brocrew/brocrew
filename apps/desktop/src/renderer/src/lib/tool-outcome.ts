@@ -1,4 +1,4 @@
-import type { ToolItem } from './transcript'
+import type { ToolItem } from './transcript-tool-contracts'
 import { BACKGROUND_WORD, backgroundState } from './background-work'
 
 /**

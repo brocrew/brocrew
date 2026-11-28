@@ -44,6 +44,8 @@ export class BeingDoneTracker {
   private told: WhatThisAppWasTold = NOTHING_HAS_ARRIVED
   private streaming = false
   private at: number
+  /** This conversation's own calls without a result yet, by call id, oldest first. */
+  private readonly openCalls = new Map<string, string>()
   /**
    * ⛔ **The last `status` this stream carried** — the TURN BOUNDARY, and since `593` also the
    * frame {@link current} reports.
@@ -91,6 +93,7 @@ export class BeingDoneTracker {
    * | `activity` | replaces the phase | *"Replaced wholesale, never appended: the pill states one thing about now."* |
    * | `tool_call` with no `parentToolCallId` | phase `tool`, detail the name; stops streaming | *"A running tool IS the activity"*, and `closeStreaming` is called on the same line |
    * | `tool_call` WITH a `parentToolCallId` | nothing | *"A call made BY a sub-agent belongs to that sub-agent's card, not to the conversation"* (029) |
+   * | `tool_result` for an open call of its own | if the phase is `tool`, the newest call still open, or nothing | a settled call is not running; `transcript.ts` retires the pill on the same result |
    * | `assistant_delta` | starts streaming | it is the only event that opens a streaming block |
    * | `assistant_message` | stops streaming | *"Deltas are progressive rendering; the authoritative message is the truth"* (068) |
    * | `turn` | clears the phase, stops streaming | the turn it described is over |
@@ -153,6 +156,21 @@ export class BeingDoneTracker {
         if (event.parentToolCallId === undefined) {
           told = { said: 'an-activity', phase: 'tool', detail: event.name }
           streaming = false
+          this.openCalls.set(event.id, event.name)
+        }
+        break
+      case 'tool_result':
+        // ⚑ A settled call is no longer what the turn is doing: the newest open call, or nothing.
+        if (
+          this.openCalls.delete(event.id) &&
+          told.said === 'an-activity' &&
+          told.phase === 'tool'
+        ) {
+          const open = [...this.openCalls.values()].at(-1)
+          told =
+            open === undefined
+              ? NOTHING_RIGHT_NOW
+              : { said: 'an-activity', phase: 'tool', detail: open }
         }
         break
       case 'assistant_delta':
@@ -164,6 +182,7 @@ export class BeingDoneTracker {
       case 'turn':
         told = NOTHING_RIGHT_NOW
         streaming = false
+        this.openCalls.clear()
         break
       case 'compaction':
         // ⚑ **717 · the row is the compaction's END** — `transcript.ts`' rule, see the table.
@@ -178,6 +197,7 @@ export class BeingDoneTracker {
           // ⚑ **Any other change is the turn boundary this stream has** — see this method's own
           // note for why it is the TRANSITION and not the word.
           told = NOTHING_RIGHT_NOW
+          this.openCalls.clear()
         }
         this.status = event.state
         break

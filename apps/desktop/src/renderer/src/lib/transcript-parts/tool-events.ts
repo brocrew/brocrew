@@ -5,6 +5,7 @@ import { drawsAsACard } from '../draws-as-a-card'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
 import { tellItsRefusal } from './notices'
+import { toolOutcome } from '../tool-outcome'
 import { closeStreaming, detachment } from './lifecycle'
 import { outgoingToolOf, settleTheGive, claimAhead } from './messages'
 import {
@@ -216,6 +217,14 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
           ...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }),
         }
         delete item.refusalRail
+        // A settled call is no longer what the turn is doing: the pill names the newest call still
+        // open, or nothing.
+        if (state.activity?.phase === 'tool') {
+          const open = [...state.items]
+            .reverse()
+            .find((one) => one.kind === 'tool' && toolOutcome(one) === 'running')
+          state.activity = open?.kind === 'tool' ? { phase: 'tool', detail: open.name } : null
+        }
         const told = tellItsRefusal(state, item.name, event.summary, drawsAsACard(item), (rail) => {
           if (rail === 'that-agent-is-you') item.refusalRail = rail
         })

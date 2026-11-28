@@ -726,6 +726,18 @@ describe('transcript fold — the live activity pill (027)', () => {
     // None of it left a line behind.
     expect(state.items.filter((item) => item.kind === 'thinking')).toHaveLength(0)
   })
+
+  it('names no tool once its result arrives, not even one an earlier turn left open', () => {
+    const state = feed(
+      createTranscript(),
+      { type: 'tool_call', id: 'old', name: 'Bash', summary: 'sleep 60' },
+      { type: 'turn', state: 'interrupted' },
+      { type: 'tool_call', id: 'new', name: 'Read', summary: 'notes.md' },
+    )
+    expect(state.activity).toEqual({ phase: 'tool', detail: 'Read' })
+    applyEvent(state, { type: 'tool_result', id: 'new', ok: true, summary: 'read' })
+    expect(state.activity).toBeNull()
+  })
 })
 
 describe('transcript fold — thinking (027)', () => {

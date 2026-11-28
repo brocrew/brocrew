@@ -369,7 +369,6 @@ describe('what each agent is doing', () => {
       const one = await open('alice', window1)
       await aTurnBegins(one, window1)
       await say(one, { type: 'tool_call', id: 't1', name: 'Bash', summary: 'run the suite' })
-      await say(one, { type: 'tool_result', id: 't1', summary: 'ran ok', ok: true })
       expect(wordFor(one)).toBe('tool')
       await say(one, { type: 'assistant_delta', text: 'here is what I found' })
       expect(rowFor(one).streaming).toBe(true)
@@ -377,6 +376,9 @@ describe('what each agent is doing', () => {
       expect(wordFor(one)).toBe('replying')
       await say(one, { type: 'assistant_message', text: 'here is what I found' })
       expect(rowFor(one).streaming).toBe(false)
+      await say(one, { type: 'tool_result', id: 't1', summary: 'ran ok', ok: true })
+      expect(rowFor(one).told).toEqual({ said: 'nothing', because: 'no-activity-right-now' })
+      expect(wordFor(one)).toBe('working')
     })
   })
 
