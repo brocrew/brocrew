@@ -44,11 +44,18 @@ const nameOf = (file: FileRow): string =>
       : file.name
 const canOpen = (file: FileRow): boolean => ('path' in file ? props.paths != null : props.canOpen)
 
+// The line under the rows says how the latest press went; an earlier press that ends later says nothing.
+let presses = 0
 async function open(file: FileRow, event: MouseEvent): Promise<void> {
   if (!canOpen(file)) return
+  const press = ++presses
   failure.value = null
-  if ('path' in file) failure.value = (await props.paths?.press(file.path, 'file')) ?? null
-  else emit('openDocument', keyOf(file), event.currentTarget as HTMLElement)
+  if (!('path' in file)) {
+    emit('openDocument', keyOf(file), event.currentTarget as HTMLElement)
+    return
+  }
+  const said = (await props.paths?.press(file.path, 'file')) ?? null
+  if (press === presses) failure.value = said
 }
 
 /** ⚑ The row's second line — its name, size, who and when; its title adds the day. */

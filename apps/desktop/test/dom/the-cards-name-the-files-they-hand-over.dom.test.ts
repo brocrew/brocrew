@@ -455,3 +455,33 @@ describe('the cards where files change hands name each file', () => {
     assertDrawn(row.querySelector<HTMLElement>('.role')!, 'the role', m.host)
   })
 })
+
+it('does not report the first attachment as the result of a later open', async () => {
+  let finishFirst!: (failure: string | null) => void
+  const first = new Promise<string | null>((resolve) => {
+    finishFirst = resolve
+  })
+  const requested: string[] = []
+  const m = mount(FileRows, {
+    canOpen: true,
+    files: [{ path: '/fictional/older.txt' }, { path: '/fictional/newer.txt' }],
+    paths: {
+      words: { canOpen: true, fileManager: 'your file manager' },
+      press: (path: string) => {
+        requested.push(path)
+        return path.endsWith('older.txt') ? first : Promise.resolve(null)
+      },
+    },
+  })
+
+  m.all('file-row')[0]!.click()
+  m.all('file-row')[1]!.click()
+  await nextTick()
+  expect(requested).toEqual(['/fictional/older.txt', '/fictional/newer.txt'])
+  expect(m.host.querySelector('[role="status"]')).toBeNull()
+
+  finishFirst("That file isn't there any more.")
+  await first
+  await nextTick()
+  expect(m.host.querySelector('[role="status"]')?.textContent).toBeUndefined()
+})
