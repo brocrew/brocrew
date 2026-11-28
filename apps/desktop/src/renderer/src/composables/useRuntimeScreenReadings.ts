@@ -811,6 +811,9 @@ export function useRuntimeScreenReadings({
         void readOwnForest()
         // Refresh the Team forest when a conversation opens, ends or is spawned, rather than waiting for arrival or its periodic tick. `readWhoIsWorking` runs only while the page is visible.
         void readWhoIsWorking()
+        // ⚑ **And each agent's recorded count**, which a deleted conversation lowers without an
+        // `agents` notice.
+        refreshAgents()
         // ⚑ **And the person's queue**, which reads who holds each conversation and what is archived:
         // on the tick's terms, so a notice leaves the limits walk on its own cadence.
         lookAfterAQueueNotice()
