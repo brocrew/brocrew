@@ -423,3 +423,77 @@ it("waits for a crashed renderer's owned worker exit before the same window can 
   expect(starts).toBe(2)
   await windows.close()
 })
+
+/**
+ * The window keeps a reading's pages, a file's keeps and the task list side by side: at the
+ * window's admission, a read of another kind leaves an in-flight read current, and only a read of
+ * its own kind, or a newer query over pages, makes it obsolete.
+ */
+const admissionReads = {
+  page: { operation: 'page', cursor: 'fictional-cursor' },
+  provenance: { operation: 'provenance', snapshot: 'fictional-snapshot', sha256: 'a'.repeat(64) },
+  tasks: { operation: 'tasks', query: '', parent: null },
+  query: { operation: 'query', query: workspaceQuery },
+} as const
+
+async function withReadsInFlight(
+  run: (read: {
+    start: (request: (typeof admissionReads)[keyof typeof admissionReads]) => Promise<unknown>
+    finish: (index: number) => void
+  }) => Promise<void>,
+): Promise<void> {
+  const f = filesLibraryFixture()
+  const pending: ((value: ReturnType<typeof libraryUnavailable>) => void)[] = []
+  const read = vi.fn(
+    () => new Promise<ReturnType<typeof libraryUnavailable>>((resolve) => pending.push(resolve)),
+  )
+  const host = aLibraryHost(f.directory, {
+    store: f.store,
+    filesLibraries: new FilesLibraryWindows(() => ({ read, close: async () => {} })),
+    filesLibraryRevision: () => '0',
+  })
+  let started = 0
+  try {
+    await run({
+      start: async (request) => {
+        const answered = host.filesLibraryForWindow(request, sink)
+        started += 1
+        await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(started))
+        return answered
+      },
+      finish: (index) => pending[index]!(libraryUnavailable('worker')),
+    })
+  } finally {
+    await host.closeAll()
+    f.close()
+  }
+}
+
+it.each(['provenance', 'tasks'] as const)(
+  'a %s read does not cancel the page a window is still loading',
+  async (other) =>
+    withReadsInFlight(async ({ start, finish }) => {
+      const page = start(admissionReads.page)
+      const second = start(admissionReads[other])
+      finish(0)
+      finish(1)
+      // Neither read was made obsolete by the other: both reach their reader's own answer.
+      expect(await page).toMatchObject({ cause: 'worker' })
+      expect(await second).toMatchObject({ cause: 'worker' })
+    }),
+)
+
+it.each([
+  ['a newer query', 'page', 'query'],
+  ['a newer page', 'page', 'page'],
+  ['a newer task list', 'tasks', 'tasks'],
+] as const)('%s still cancels the older %s read', async (_name, older, newer) =>
+  withReadsInFlight(async ({ start, finish }) => {
+    const first = start(admissionReads[older])
+    const latest = start(admissionReads[newer])
+    finish(0)
+    finish(1)
+    expect(await first).toMatchObject({ cause: 'cancelled' })
+    expect(await latest).toMatchObject({ cause: 'worker' })
+  }),
+)
