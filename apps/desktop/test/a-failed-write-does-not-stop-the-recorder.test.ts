@@ -57,7 +57,9 @@ describe('a failed write is one failed operation', () => {
     expect(world.store.piecesGivenBy(giver)).toHaveLength(before)
     expect(world.db.prepare('SELECT count(*) AS n FROM work_resource').get()).toEqual({ n: 0 })
     expect(console.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/session=.*table=work,work_resource,events code=SQLITE_BUSY/),
+      expect.stringMatching(
+        /session=.*table=work,work_resource,events,archived_conversation code=SQLITE_BUSY/,
+      ),
     )
     const warnings = vi
       .mocked(console.warn)
