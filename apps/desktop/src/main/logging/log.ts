@@ -1,7 +1,7 @@
 import log from 'electron-log'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { CommittedWrite } from '../db/committed-changes'
+import type { CommittedWrite } from '../database/committed-changes'
 
 export const LOG_MAX_BYTES = 5 * 1024 * 1024
 

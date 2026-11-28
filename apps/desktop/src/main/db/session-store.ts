@@ -17,7 +17,7 @@ import { createMemoryRecoveryStore } from './memory-recovery'
 export { createMemoryAmendmentObserver } from './memory-recovery'
 import { createMethodChangeStore } from './method-changes'
 import { withOptionalIndexes } from './optional-indexes'
-import { committedChangesOf } from './committed-changes'
+import { committedChangesOf } from '../database/committed-changes'
 
 import { type SessionReadPhases } from './provider-limit-reader'
 export type { SessionReadPhases } from './provider-limit-reader'

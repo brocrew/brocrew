@@ -15,7 +15,7 @@ import {
   turnInputSQL,
 } from './event-retention-policy'
 import type { AppDatabase } from './connection'
-import { committedChangesOf } from './committed-changes'
+import { committedChangesOf } from '../database/committed-changes'
 import { THE_ROWS_A_REFUSED_TURN_IS_READ_IN } from '../../shared/refused-turn-window'
 
 const KEEP_DAYS = 3

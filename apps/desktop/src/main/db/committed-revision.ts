@@ -1,4 +1,4 @@
-import { committedChangesOf, type Committed } from './committed-changes'
+import { committedChangesOf, type Committed } from '../database/committed-changes'
 import type { AppDatabase } from './connection'
 
 /**

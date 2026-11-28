@@ -5,8 +5,8 @@ import {
   type FilesLibraryRequest,
   type FilesLibraryResult,
 } from '../../shared/files-library'
-import { changesWhatIsRead, committedRevision } from './committed-revision'
-import type { AppDatabase } from './connection'
+import { changesWhatIsRead, committedRevision } from '../db/committed-revision'
+import type { AppDatabase } from '../db/connection'
 
 /**
  * What a Files reading reads. A conversation's own row is left out: Files reads only its id and
