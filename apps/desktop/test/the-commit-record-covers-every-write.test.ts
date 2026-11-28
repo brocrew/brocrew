@@ -459,9 +459,16 @@ describe('the commit record covers every write', () => {
         throw new Error('fictional disk full')
       })
       effects.length = 0
-      await expect(
-        host.send(giver, 'Fictional words the store refuses.', world.window),
-      ).rejects.toThrow(/could not save/)
+      // The provider took the words, so the send is not refused; the window says the record failed.
+      await host.send(giver, 'Fictional words the store refuses.', world.window)
+      expect(
+        world.window.messages.some(
+          ({ sessionId, event }) =>
+            sessionId === giver &&
+            event.type === 'error' &&
+            event.message.includes('could not save'),
+        ),
+      ).toBe(true)
       await settle()
       append.mockRestore()
       expect(effects).not.toContain(`stateMayHaveMoved:${giver}:user_turn`)

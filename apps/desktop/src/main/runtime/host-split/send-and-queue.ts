@@ -20,6 +20,7 @@ import {
 import { recheckHandedPaths } from '../handed-path'
 import { admitInterrupt } from '../interrupt-rails'
 import type { FactsAQueueCarries, ThePieceATurnCarries, TurnFacts } from '../message-records'
+import { RecordWriteFailed } from '../record-write'
 import { errorMessage } from '../session-disclosures'
 import type { AStopAskedFor, TurnOrigin } from '../turn-origin'
 import { AStartAfterItsWordsWereKept } from './deliveries'
@@ -495,7 +496,13 @@ export class SendAndQueue {
     // routed a busy `send` here. What was unreachable was the INTERACTIVE path — the composer
     // refused to send while a turn ran — so no user could reach it, and nobody noticed.
     this.host.publishStateIfChanged(session)
-    this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover)
+    try {
+      this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover)
+    } catch (error) {
+      // As in sendAs: the provider has the words, so a failed record is the record's own.
+      if (!(error instanceof RecordWriteFailed)) throw error
+      return
+    }
     handover.noteInputRecorded?.()
   }
 

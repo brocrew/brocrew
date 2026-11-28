@@ -736,7 +736,7 @@ describe('session persistence', () => {
     ])
   })
 
-  it('fails one unsaved send visibly and records the next operation without reopening', async () => {
+  it('shows one unsaved send’s record failure and records the next operation without reopening', async () => {
     let fail = false
     const recorded: string[] = []
     const broken = buildHost({
@@ -750,8 +750,13 @@ describe('session persistence', () => {
     })
     const created = await broken.createSession({ provider: 'claude' }, sink)
     fail = true
-    await expect(broken.send(created.sessionId, 'first', sink)).rejects.toThrow(/could not save/)
-    expect(sink.messages.some((m) => m.event.type === 'error')).toBe(true)
+    // The provider took the words, so the send is not refused; the window says the record failed.
+    await broken.send(created.sessionId, 'first', sink)
+    expect(
+      sink.messages.some(
+        (m) => m.event.type === 'error' && m.event.message.includes('could not save'),
+      ),
+    ).toBe(true)
     fail = false
     const before = recorded.length
     await broken.send(created.sessionId, 'second', sink)

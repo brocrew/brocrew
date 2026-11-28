@@ -18,6 +18,7 @@ describe('a failed write is one failed operation', () => {
   let host: RuntimeHost
   let giver: string
   const busy = () => Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })
+  const full = () => Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' })
   beforeEach(async () => {
     ;({ world, host, giver } = await aGiverAndHelper())
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -214,6 +215,92 @@ describe('a failed write is one failed operation', () => {
     ).toBe('open')
     write.mockRestore()
     expect((await answer()).ok).toBe(true)
+  })
+
+  /** A helper given a piece whose turns now run without asking, its brief's turn over. */
+  const anIdleHelper = async () => {
+    const given = accepted(await world.gives(host, giver, 'helper'))
+    await host.setApprovalMode(given.owner, 'auto', world.window)
+    const card = () =>
+      world.ledger(given.owner).find((one) => one.type === 'permission_request') as
+        { id: string } | undefined
+    await vi.waitFor(() => expect(card()).toBeDefined())
+    await host.respondPermission(given.owner, card()!.id, { outcome: 'allow' }, world.window)
+    await vi.waitFor(() => expect(world.handleOf('helper').status()).toBe('idle'))
+    return given
+  }
+  /** How many turns the helper's provider took in that carry these words. */
+  const reachedHelper = (words: string) =>
+    world.sent.filter((one) => one.as === 'helper' && one.words.includes(words)).length
+  /** The one row recording the helper's turn that carries these words fails to save. */
+  const itsTurnRecordFails = (helper: string, words: string) => {
+    const append = world.store.append.bind(world.store)
+    const failed = { count: 0 }
+    vi.spyOn(world.store, 'append').mockImplementation((id, ordinal, event, at) => {
+      const carries = event.type === 'user_turn' && JSON.stringify(event).includes(words)
+      if (id === helper && carries && failed.count === 0) {
+        failed.count += 1
+        throw full()
+      }
+      append(id, ordinal, event, at)
+    })
+    return failed
+  }
+
+  it('an answer the asker took in is not handed to it again when its turn record fails', async () => {
+    const given = await anIdleHelper()
+    const asked = await host.raiseAQuestion(
+      { piece: given.piece, question: 'Which room?', options: [], who: 'the-parent', agent: null },
+      { ownerId: agentCallerId(given.owner) },
+    )
+    if (!asked.ok) throw new Error('the question was refused')
+    expect(reachedHelper('Room 7B')).toBe(0)
+    const failed = itsTurnRecordFails(given.owner, 'Room 7B')
+    const answered = await host
+      .answerQuestion(
+        { questionId: asked.question, answers: [{ part: 'answer', answer: ['Room 7B'] }] },
+        { ownerId: agentCallerId(giver) },
+      )
+      .catch((error: unknown) => ({ threw: String(error) }))
+    expect(failed.count).toBe(1)
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('runtime write failed'))
+    await vi.waitFor(() => expect(reachedHelper('Room 7B')).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(world.handleOf('helper').status()).toBe('idle'))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    // The asker reads the answer once, and no copy of it waits for a later turn or start.
+    expect(reachedHelper('Room 7B'), JSON.stringify(answered)).toBe(1)
+    expect(
+      world.store.messagesWaitingIn(given.owner).filter((one) => one.text.includes('Room 7B')),
+      JSON.stringify(answered),
+    ).toEqual([])
+  })
+
+  it('a note the recipient took in is not reported unsent when its turn record fails', async () => {
+    const given = await anIdleHelper()
+    const failed = itsTurnRecordFails(given.owner, 'north entrance')
+    const sent = await callOn(agentToolsFor(host, giver), 'message_agent', {
+      agent: given.owner,
+      text: 'Use the north entrance.',
+    }).catch((error: unknown) => ({ threw: String(error) }))
+    expect(failed.count).toBe(1)
+    expect(reachedHelper('north entrance')).toBe(1)
+    // The sender is not told to send again what the recipient already has.
+    expect('threw' in sent ? sent : sent.outcome, JSON.stringify(sent)).toBe('ok')
+  })
+
+  it('a person’s stop-and-send the provider took in is not reported failed when its record fails', async () => {
+    const given = await anIdleHelper()
+    const failed = itsTurnRecordFails(given.owner, 'east door')
+    const sent = await host
+      .sendInterrupting(given.owner, 'Stop and use the east door.', world.window)
+      .then(
+        () => 'sent',
+        (error: unknown) => String(error),
+      )
+    expect(failed.count).toBe(1)
+    expect(reachedHelper('east door')).toBe(1)
+    // The person is not told to send again what the conversation already has.
+    expect(sent).toBe('sent')
   })
 
   it('records the planned schedule after its preceding generated row failed', async () => {
