@@ -439,6 +439,7 @@ describe('renaming a conversation', () => {
     })
     expect(named).toMatchObject({ ok: true, address: root.label, author: { kind: 'person' } })
     expect(changed.filter((what) => what === 'work')).toHaveLength(1)
+    expect(changed.filter((what) => what === 'conversations')).toHaveLength(1)
     expect(await readIdentity(target)).toEqual({
       conversation: target,
       address: root.label,
@@ -460,6 +461,7 @@ describe('renaming a conversation', () => {
       author: { kind: 'agent', conversation: caller },
     })
     expect(changed.filter((what) => what === 'work')).toHaveLength(1)
+    expect(changed.filter((what) => what === 'conversations')).toHaveLength(1)
     const beforeRead = world.store.events(target)
     const recordedBeforeRead = world.store.recordedOne(target)
     const providerHandles = world.handles.length
