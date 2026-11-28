@@ -266,16 +266,18 @@ export function parseUnifiedDiff(diff: string): ParsedDiff {
     // git — which Codex's `apply_patch` demonstrably is not — can mark the deletion only by sending
     // the new side to `/dev/null`. Read as `modified`, such a row would show a deleted file with a
     // live chevron and no "nothing on disk to revert to" banner.
-    if (line === '+++ /dev/null') {
+    if (!sawHunk && line === '+++ /dev/null') {
       isGone = true
       continue
     }
-    // The two lines that name one path each, unambiguously — see {@link headerPaths}.
-    if (line.startsWith('--- a/')) {
+    // The two lines that name one path each, unambiguously — see {@link headerPaths}. ⚠️ Only before
+    // the first hunk: inside one, a line starting `--- a/` or `+++ b/` is an edited line of the file
+    // (a removed `-- a/x` or an added `++ b/x` in a `.patch`), and a real header never follows a hunk.
+    if (!sawHunk && line.startsWith('--- a/')) {
       statedOld = line.slice('--- a/'.length)
       continue
     }
-    if (line.startsWith('+++ b/')) {
+    if (!sawHunk && line.startsWith('+++ b/')) {
       statedNow = line.slice('+++ b/'.length)
       continue
     }
@@ -288,9 +290,8 @@ export function parseUnifiedDiff(diff: string): ParsedDiff {
       body.push(line)
       continue
     }
-    // ⚠️ Order matters: `+++`/`---` are the file headers, not content, and counting them would add
-    // one phantom insertion and one phantom deletion to every single file in the set.
-    if (line.startsWith('+++') || line.startsWith('---')) continue
+    // The file headers (`---`/`+++`) are never counted: they come before the first hunk, which this
+    // skips, and inside a hunk the same characters are an edited line and are counted.
     if (!sawHunk) continue // `index`, `similarity index`, `Binary files … differ`, mode changes
     if (line.startsWith('+')) added += 1
     else if (line.startsWith('-')) removed += 1

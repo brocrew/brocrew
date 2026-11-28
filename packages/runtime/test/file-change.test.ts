@@ -219,6 +219,24 @@ describe('codex: the signal that actually arrives becomes the event', () => {
     ])
   })
 
+  it('keeps file names and counts when edited lines resemble diff headers', () => {
+    const hunk = '@@ -1 +1 @@\n--- a/example.txt\n+++ b/example.txt'
+    const diff = [
+      'diff --git a/sample.patch b/sample.patch',
+      '--- a/sample.patch',
+      '+++ b/sample.patch',
+      hunk,
+      '',
+    ].join('\n')
+
+    const [event] = notify(diff)
+    expect(event?.type).toBe('file_change')
+    if (event?.type !== 'file_change') throw new Error('Expected a file_change event')
+    expect(event.changes).toEqual([
+      { path: 'sample.patch', status: 'modified', added: 1, removed: 1, diff: hunk },
+    ])
+  })
+
   it('…and it used to be chatter, which is what this replaced', () => {
     // NON-VACUITY, in the shape 095 established: the rule this supersedes, run verbatim. Before 096
     // `turn/diff/updated` sat in `generatedNotificationCategory`'s lifecycle list and normalized to
