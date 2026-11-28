@@ -80,8 +80,8 @@ interface QuestionAnswersHost {
     readonly delivery?: AnswerDelivery
   }>
   oneQuestionReadPerAnswer(unread?: RowsUnread): (id: string) => ReadonlyMap<string, RaisedQuestion>
-  prepareFilesForSend(sender: string, paths: readonly string[]): PreparedSendFiles
-  prepareTextForSend(sender: string, field: string, text: string): PreparedSendText
+  prepareFilesForSend(sender: string, paths: readonly string[]): Promise<PreparedSendFiles>
+  prepareTextForSend(sender: string, field: string, text: string): Promise<PreparedSendText>
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>
   settleBeforeUse(owner: string): Promise<void>
   stalledQuestionRecipient(
@@ -504,20 +504,7 @@ export class QuestionAnswers {
     const request = named.request
     // ⚑ **D-017 · R6 — answered in this run, its decision not down yet** ({@link answeredInThisRun}):
     // the fold still reads it open, and a second answer would be admitted.
-    const answeredAlready =
-      request === undefined
-        ? undefined
-        : this.host.answeredInThisRun().get(aQuestionKey(request.askedBy, request.requestId))
-    if (request !== undefined && answeredAlready !== undefined) {
-      return {
-        ok: false,
-        refusal: refuseQuestion('question-has-already-ended', {
-          question: request.requestId,
-          state: answeredAlready,
-        }),
-      }
-    }
-    const refusal = admitAnswer(request)
+    const refusal = this.admitNow(request)
     if (refusal !== null) return { ok: false, refusal }
     // ⛔ **`admitAnswer` returning null is what proves `request` is defined**, and TypeScript cannot
     // see it through the function boundary. A bug guard rather than a rail: if it fires, the door
@@ -563,12 +550,14 @@ export class QuestionAnswers {
         }
       }
     }
-    const files = this.host.prepareFilesForSend(speaking, input.resources ?? [])
+    const files = await this.host.prepareFilesForSend(speaking, input.resources ?? [])
     if (!files.ok) return files
     const hasFiles = files.files.length === 0 ? {} : { files: files.files }
     if (cannot !== null) {
-      const prepared = this.host.prepareTextForSend(speaking, 'cannot_answer', cannot)
+      const prepared = await this.host.prepareTextForSend(speaking, 'cannot_answer', cannot)
       if (!prepared.ok) return prepared
+      const ended = this.noLongerAdmitted(speaking, input)
+      if (ended !== null) return { ok: false, refusal: ended }
       await this.host.decideAQuestionThisAppAsked(
         request.askedBy,
         request.requestId,
@@ -606,8 +595,14 @@ export class QuestionAnswers {
     const prepared =
       measured.units <= INLINE_TEXT_LIMIT
         ? null
-        : this.host.prepareTextForSend(speaking, 'answer', answerTextForFile(measured.answers))
+        : await this.host.prepareTextForSend(
+            speaking,
+            'answer',
+            answerTextForFile(measured.answers),
+          )
     if (prepared?.ok === false) return prepared
+    const ended = this.noLongerAdmitted(speaking, input)
+    if (ended !== null) return { ok: false, refusal: ended }
     const overflow = prepared?.overflow
     const parts =
       overflow === undefined
@@ -675,6 +670,36 @@ export class QuestionAnswers {
       ...(stop === null ? {} : { stop }),
       ...(behindItsTurn ? { held: behindItsTurn } : {}),
     }
+  }
+
+  /**
+   * Why an answer is not taken right now: the question already ended in this run, or its record says
+   * closed.
+   */
+  private admitNow(request: Parameters<typeof admitAnswer>[0]): ReturnType<typeof admitAnswer> {
+    const answeredAlready =
+      request === undefined
+        ? undefined
+        : this.host.answeredInThisRun().get(aQuestionKey(request.askedBy, request.requestId))
+    if (request !== undefined && answeredAlready !== undefined) {
+      return refuseQuestion('question-has-already-ended', {
+        question: request.requestId,
+        state: answeredAlready,
+      })
+    }
+    return admitAnswer(request)
+  }
+
+  /**
+   * {@link admitNow} on the question as its record reads now, asked after every await between the
+   * first look and the write that marks it answered, so two answers cannot both be admitted.
+   */
+  private noLongerAdmitted(
+    speaking: string,
+    input: { readonly questionId: string; readonly askedBy?: string | null },
+  ): ReturnType<typeof admitAnswer> {
+    const named = this.theQuestionNamed(speaking, input.questionId, input.askedBy ?? null)
+    return named.is === 'refused' ? named.refusal : this.admitNow(named.request)
   }
 
   private answerReceipt(

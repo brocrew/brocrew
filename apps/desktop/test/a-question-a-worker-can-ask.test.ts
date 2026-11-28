@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -458,7 +458,7 @@ describe('437 · a question a worker can ask its parent', () => {
       const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
       const asking = startAsking(workerTools, { piece, question: 'which one?' })
       expect(stateOf(worker, piece)).toBe('working')
-      const { requestId, part } = theQuestionWaitingOn(pm)
+      const { requestId, part } = await vi.waitFor(() => theQuestionWaitingOn(pm))
       await host.answerQuestion(
         { questionId: requestId, answers: [{ part, answer: ['this one'] }] },
         asAgent(pm),
@@ -525,9 +525,12 @@ describe('437 · a question a worker can ask its parent', () => {
       const asking = startAsking(workerTools, { piece, question: 'which one?' })
       // ⚠️ **`because === null` filters out the spawn's own permission routing**, which is a
       // different question with a different answerer — see `theQuestionWaitingOn`.
-      expect(
-        store.routedRequestsOf(worker).filter((one) => one.went.is === 'the-parent').length,
-      ).toBe(1)
+      // The question's files are kept before it is written, so its row is read once that write is done.
+      await expect
+        .poll(
+          () => store.routedRequestsOf(worker).filter((one) => one.went.is === 'the-parent').length,
+        )
+        .toBe(1)
       expect((await asking).outcome).toBe('ok')
     })
   })
@@ -573,7 +576,7 @@ describe('437 · a question a worker can ask its parent', () => {
         question: 'postgres or sqlite?',
         options: ['postgres', 'sqlite'],
       })
-      const { requestId } = theQuestionWaitingOn(pm)
+      const { requestId } = await vi.waitFor(() => theQuestionWaitingOn(pm))
       const words = host.questionsWaitingOn(pm).at(-1)?.words ?? ''
       // ⛔ **The words are rendered by the SAME function a provider-raised question uses**, so the
       // two readings of one question cannot drift — see `questionText`.
@@ -1076,7 +1079,7 @@ describe('437 · a question a worker can ask its parent', () => {
         question: 'postgres or sqlite?',
         options: ['postgres', 'sqlite'],
       })
-      const { requestId } = theQuestionWaitingOn(pm)
+      const { requestId } = await vi.waitFor(() => theQuestionWaitingOn(pm))
       // ⛔ **The store's own reader, which used to see only `user_input_request`.** ⚑ This is the
       // whole reason `437` widened it: without the row the app authors, a parent that resumed would
       // be handed an id it could not act on — `393`'s `list_tasks` gap with the fields swapped.

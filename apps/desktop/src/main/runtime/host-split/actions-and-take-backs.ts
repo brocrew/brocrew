@@ -70,7 +70,12 @@ interface ActionsAndTakeBacksHost {
     who: QuestionRecipient,
   ): Pick<HeldPiece, 'piece' | 'label' | 'giver' | 'root'> | null
   pieceNamed(spelled: string): WorkRow | null
-  prepareTextForSend(sender: string, field: string, text: string, piece?: string): PreparedSendText
+  prepareTextForSend(
+    sender: string,
+    field: string,
+    text: string,
+    piece?: string,
+  ): Promise<PreparedSendText>
   publishStateIfChanged(session: HostedSession): void
   raiseAQuestion(
     input: {
@@ -91,7 +96,7 @@ interface ActionsAndTakeBacksHost {
     files: readonly (OfferedFile & { readonly title: string })[],
     addedBy: string,
     at: number,
-  ): ResourceRow[]
+  ): Promise<readonly ResourceRow[]>
   settleBeforeUse(owner: string): Promise<void>
   takeQueuedBack(session: HostedSession, queued: QueuedMessage, why?: HowItWasTakenBack): void
   theIdsItStandsFor(sessionId: string): readonly string[]
@@ -102,6 +107,7 @@ interface ActionsAndTakeBacksHost {
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
+  writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T>
 }
 
 type ActionsAndTakeBacksDeps = {
@@ -148,14 +154,19 @@ export class ActionsAndTakeBacks {
     const kept = this.host.keepFilesForSend(speaking, input.files)
     if (!kept.ok) return { ok: false, refusal: kept.refusal, resourceFailure: true }
     const at = this.host.now()
-    const rows = this.host.writeRecord(speaking, 'work_resource', () =>
+    const rows = await this.host.writeTheRecord(speaking, 'work_resource', () =>
       this.host.recordMadeFiles(piece.piece, kept.files, speaking, at),
     )
     const files: readonly ActionFile[] = rows.map((one) => ({
       resource: one.resource,
       name: one.name,
     }))
-    const prepared = this.host.prepareTextForSend(speaking, 'action', input.action, piece.piece)
+    const prepared = await this.host.prepareTextForSend(
+      speaking,
+      'action',
+      input.action,
+      piece.piece,
+    )
     if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }
     const overflow = prepared.overflow
     const actionFiles =

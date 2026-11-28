@@ -179,6 +179,8 @@ import {
 import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
+import type { KeptResources } from '../database/kept-resources'
+import { sqliteKeptResources } from '../database/sqlite/ledger/kept-resources'
 import type { MovedRequests } from '../database/moved-requests'
 import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { RowToAppend } from '../database/ledger-appends'
@@ -1897,6 +1899,7 @@ export class RuntimeHost implements LiveHost {
   private readonly workspaceAnswers: WorkspaceAnswers
   /** The awaited write commands a Move and a reply are recorded through (card 327). */
   private readonly workReplies: WorkReplies
+  private readonly keptResources: KeptResources
   private readonly movedRequests: MovedRequests
 
   constructor(private readonly deps: RuntimeHostDeps) {
@@ -1925,6 +1928,7 @@ export class RuntimeHost implements LiveHost {
     })
     this.agentNotes = createSqliteAgentNotes(this.deps.store)
     this.workReplies = sqliteWorkReplies(this.deps.store)
+    this.keptResources = sqliteKeptResources(this.deps.store)
     this.mcpServerRequests = new McpServerRequests(this.deps, {
       slotOf: (sessionId) => this.slots.get(sessionId),
       runningAs: (sessionId) => this.runningAs(sessionId),
@@ -2160,15 +2164,19 @@ export class RuntimeHost implements LiveHost {
     this.limitWakesApartMs = deps.limitWakesApartMs ?? LIMIT_WAKES_APART_MS
     this.accountWaitMs = deps.accountWaitMs ?? ACCOUNT_WAIT_MS
     this.now = deps.now ?? Date.now
-    this.keptFiles = new KeptFiles(this.deps, {
-      theIdsItStandsFor: (id) => this.theIdsItStandsFor(id),
-      pieceNamed: (spelled) => this.pieceNamed(spelled),
-      keptFileOf,
-      now: () => this.now(),
-      isClosed: () => this.launches.closed,
-      theWorldMoved: (kind) => this.theWorldMoved(kind),
-      handBackTheMainProcess,
-    })
+    this.keptFiles = new KeptFiles(
+      this.deps,
+      {
+        theIdsItStandsFor: (id) => this.theIdsItStandsFor(id),
+        pieceNamed: (spelled) => this.pieceNamed(spelled),
+        keptFileOf,
+        now: () => this.now(),
+        isClosed: () => this.launches.closed,
+        theWorldMoved: (kind) => this.theWorldMoved(kind),
+        handBackTheMainProcess,
+      },
+      { keepResources: (resources, at) => this.keptResources.keepResources(resources, at) },
+    )
     this.modelCatalogues = new ModelCatalogues(
       this.deps.store,
       (provider) => this.profiles(provider),
@@ -8208,7 +8216,7 @@ export class RuntimeHost implements LiveHost {
     files: readonly (OfferedFile & { readonly title: string })[],
     addedBy: string,
     at: number,
-  ): ResourceRow[] {
+  ): Promise<readonly ResourceRow[]> {
     return this.keptFiles.recordMadeFiles(piece, files, addedBy, at)
   }
 
@@ -9288,8 +9296,8 @@ export class RuntimeHost implements LiveHost {
         refusal: refuseQuestion('no-agent-you-can-ask-by-that-name', { agent: named }),
       }
     }
-    const session = this.slots.get(speaking)?.session ?? null
-    if (session === null) {
+    const opened = this.slots.get(speaking)?.session ?? null
+    if (opened === null) {
       return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
     }
     const aboutWork = input.who !== 'an-agent' && input.moveTo === undefined
@@ -9327,15 +9335,15 @@ export class RuntimeHost implements LiveHost {
     if (input.moveTo !== undefined) {
       if (input.who !== 'a-person' || input.agent !== null)
         return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
-      const prepared = this.prepareMoveOffer(session, input.moveTo)
+      const prepared = this.prepareMoveOffer(opened, input.moveTo)
       if (!prepared.ok) return prepared
       move = prepared.move
     }
-    const files = this.prepareFilesForSend(speaking, input.resources ?? [], piece?.piece)
+    const files = await this.prepareFilesForSend(speaking, input.resources ?? [], piece?.piece)
     if (!files.ok) return { ok: false, refusal: files.refusal, resourceFailure: true }
     const prepared: PreparedSendText =
       input.action === undefined
-        ? this.prepareTextForSend(speaking, 'question', input.question, piece?.piece)
+        ? await this.prepareTextForSend(speaking, 'question', input.question, piece?.piece)
         : { ok: true, text: input.question }
     if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }
     const overflowOptions =
@@ -9343,7 +9351,7 @@ export class RuntimeHost implements LiveHost {
       input.options.reduce((total, option) => total + option.length, 0) > INLINE_TEXT_LIMIT
     const options = move === undefined ? input.options : [MOVE_IT, DO_IT_HERE]
     const offered = overflowOptions
-      ? this.prepareTextForSend(
+      ? await this.prepareTextForSend(
           speaking,
           'options',
           options.map((choice, index) => `Option ${index + 1}: ${choice}`).join('\n\n'),
@@ -9362,6 +9370,12 @@ export class RuntimeHost implements LiveHost {
     const prompt =
       (prepared.preview ?? prepared.text) +
       (optionFiles.length === 0 ? '' : '\n\nRead the full choices before answering.')
+    // Its files were kept while the conversation went on, so it records through the session it has
+    // now, and a stop in between is the same refusal as before.
+    const session = this.slots.get(speaking)?.session ?? null
+    if (session === null) {
+      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
+    }
     const requestId = newAskedQuestionId()
     // ⛔ **One part, built here rather than taken from the caller** (437). ⚑ The shape is
     // `answer_question`'s per-part payload. ⚠️ **`allowOther` is set only where there is a list to be other THAN**: with no
@@ -9506,6 +9520,7 @@ export class RuntimeHost implements LiveHost {
     whatWaitsForItsStart: (sessionId, messageId) => this.whatWaitsForItsStart(sessionId, messageId),
     writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
     writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
+    writeTheRecord: (sessionId, table, write) => this.writeTheRecord(sessionId, table, write),
   })
 
   requestAnAction(
@@ -11153,7 +11168,7 @@ export class RuntimeHost implements LiveHost {
       providerFailureDiagnosis(`Conversation ${address} · ${title}`, episode.cause.message) +
       (pieces === '' ? '' : `\n\nAffected tasks: ${pieces}.`) +
       (questions === '' ? '' : `\n\nUnanswered questions: ${questions}.`)
-    const prepared = this.prepareTextForSend(holder, 'provider failure notice', text)
+    const prepared = await this.prepareTextForSend(holder, 'provider failure notice', text)
     if (!prepared.ok) return
     const notice: ProviderFailureReconciliationEvent = prior ?? {
       type: 'work_reconciliation',
@@ -14568,7 +14583,11 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  prepareFilesForSend(sender: string, paths: readonly string[], piece?: string): PreparedSendFiles {
+  async prepareFilesForSend(
+    sender: string,
+    paths: readonly string[],
+    piece?: string,
+  ): Promise<PreparedSendFiles> {
     if (paths.length === 0) return { ok: true, files: [] }
     const task = this.taskForSendAttachment(sender, piece)
     if (task === undefined) {
@@ -14577,18 +14596,18 @@ export class RuntimeHost implements LiveHost {
     }
     const kept = this.keepFilesForSend(sender, paths)
     if (!kept.ok) return kept
-    const made = this.writeRecord(sender, 'work_resource', () =>
+    const made = await this.writeTheRecord(sender, 'work_resource', () =>
       this.recordMadeFiles(task, kept.files, sender, this.now()),
     )
     return { ok: true, files: made.map(({ resource, name }) => ({ resource, name })) }
   }
 
-  prepareTextForSend(
+  async prepareTextForSend(
     sender: string,
     field: string,
     text: string,
     piece?: string,
-  ): PreparedSendText {
+  ): Promise<PreparedSendText> {
     if (text.length <= INLINE_TEXT_LIMIT) return { ok: true, text }
     const on = this.taskForSendAttachment(sender, piece)
     const root = this.deps.resourcesRoot?.()
@@ -14601,8 +14620,8 @@ export class RuntimeHost implements LiveHost {
     if (!kept.ok) return kept
     const overflow = kept.overflow
     if (overflow === null) return { ok: true, text }
-    const actual = this.writeRecord(sender, 'work_resource', () =>
-      this.recordOverflow(on, overflow, sender, this.now()),
+    const actual = await this.writeTheRecord(sender, 'work_resource', () =>
+      this.keptFiles.keepOverflow(on, overflow, sender, this.now()),
     )
     return {
       ok: true,

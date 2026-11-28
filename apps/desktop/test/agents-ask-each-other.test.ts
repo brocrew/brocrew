@@ -11,6 +11,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import type { KeptResources } from '../src/main/database/kept-resources'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
@@ -431,6 +432,125 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
         'the declined reason pointer to reach Ada',
       )
       expect(toldIn(ada.id).some((text) => text.includes(reason))).toBe(false)
+    })
+
+    /** A host whose kept files wait until `release`, as a worker's write will. */
+    const hostKeepingFilesLater = () => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const inside = host as unknown as { keptResources: KeptResources }
+      const real = inside.keptResources
+      inside.keptResources = {
+        keepResources: async (resources, at) => {
+          await held
+          return real.keepResources(resources, at)
+        },
+      }
+      return release
+    }
+    const later = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+    it.each(['a declined reason', 'a message', 'a file on a question'] as const)(
+      'keeps the file of %s before it answers, and names no resource before then',
+      async (what) => {
+        const release = hostKeepingFilesLater()
+        const { ada, bo } = await adaAndBo()
+        const asked = await askBo(ada, bo, { piece: rootOf(ada.id) })
+        const long = 'x'.repeat(2_001)
+        writeFileSync(join(root, 'notes.txt'), 'the notes')
+        const call = {
+          'a declined reason': {
+            by: bo,
+            tool: 'answer_question' as const,
+            args: { question: asked, asked_by: ada.id, cannot_answer: long },
+          },
+          'a message': {
+            by: ada,
+            tool: 'message_agent' as const,
+            args: { agent: bo.id, text: long },
+          },
+          'a file on a question': {
+            by: ada,
+            tool: 'ask_question' as const,
+            args: {
+              who_answers: 'an-agent',
+              agent: bo.id,
+              question: 'and these?',
+              resources: ['notes.txt'],
+            },
+          },
+        }[what]
+        let answered: Record<string, unknown> | undefined
+        const calling = callOn(call.by.tools, call.tool, call.args).then((reply) => {
+          answered = reply
+        })
+        await later()
+        // The persistence is still pending: the call has not answered, and nothing is kept yet.
+        expect(answered).toBeUndefined()
+        const piece = store.rootOf(call.by.id)
+        if (piece === null) throw new Error('the sender has no task')
+        expect(store.resourcesOf(piece.piece)).toEqual([])
+        release()
+        await calling
+        // The decline itself was taken once its file was kept.
+        if (what === 'a declined reason') expect(questionOf(ada.id, asked)?.state).toBe('rejected')
+        expect(answered?.outcome, JSON.stringify(answered)).toBe('ok')
+        const [file] = store.resourcesOf(piece.piece)
+        if (file === undefined) throw new Error('the text or file was not recorded')
+        if (what !== 'a file on a question')
+          expect(JSON.stringify(answered)).toContain(file.resource)
+      },
+    )
+
+    it.each(['a decline', 'an answer'] as const)(
+      'takes one answer when a second arrives while the first waits for its file (%s)',
+      async (kind) => {
+        const release = hostKeepingFilesLater()
+        const { ada, bo } = await adaAndBo()
+        const asked = await askBo(ada, bo, { piece: rootOf(ada.id) })
+        const long = 'x'.repeat(2_001)
+        const answer = () =>
+          callOn(bo.tools, 'answer_question', {
+            question: asked,
+            asked_by: ada.id,
+            ...(kind === 'a decline'
+              ? { cannot_answer: long }
+              : { answers: [{ part: 'answer', answer: [long] }] }),
+          })
+        const both = Promise.all([answer(), answer()])
+        await later()
+        release()
+        const replies = await both
+        expect(replies.map((one) => one.outcome).sort()).toEqual(['ok', 'refused'])
+        expect(replies.find((one) => one.outcome === 'refused')).toMatchObject({
+          rail: 'question-has-already-ended',
+        })
+        const decisions = ledger(ada.id).filter(
+          (event) => event.type === 'user_decision' && event.requestId === asked,
+        )
+        expect(decisions).toHaveLength(1)
+      },
+    )
+
+    it('records a question through the session it has after its file is kept', async () => {
+      const release = hostKeepingFilesLater()
+      const { ada, bo } = await adaAndBo()
+      const before = ledger(ada.id).filter((event) => event.type === 'question_asked').length
+      const asking = callOn(ada.tools, 'ask_question', {
+        who_answers: 'an-agent',
+        agent: bo.id,
+        question: 'x'.repeat(2_001),
+        piece: rootOf(ada.id),
+      })
+      await later()
+      await host.close(ada.id, window)
+      expect(host.sessionIds.includes(ada.id)).toBe(false)
+      release()
+      const reply = await asking
+      expect(reply.outcome).toBe('refused')
+      expect(ledger(ada.id).filter((event) => event.type === 'question_asked')).toHaveLength(before)
     })
 
     it('keeps a question addressed to a peer open for that peer to answer', async () => {

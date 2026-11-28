@@ -282,9 +282,9 @@ export function createMessageAgentTool(
           about = { piece: it.piece, label: it.label }
         }
         const says = about !== null && it.is === 'given-to-it' ? 'follow-up' : 'note'
-        const kept = host.prepareFilesForSend(me, resources.data ?? [], about?.piece)
+        const kept = await host.prepareFilesForSend(me, resources.data ?? [], about?.piece)
         if (!kept.ok) return answer({ ...kept.refusal }, `Not sent: ${kept.refusal.reason}`)
-        const prepared = host.prepareTextForSend(me, 'text', text, about?.piece)
+        const prepared = await host.prepareTextForSend(me, 'text', text, about?.piece)
         if (!prepared.ok) {
           return answer({ ...prepared.refusal }, `Not sent: ${prepared.refusal.reason}`)
         }

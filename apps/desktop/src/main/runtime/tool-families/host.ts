@@ -142,8 +142,17 @@ export interface AgentToolHost {
     says: AgentMessageKind,
   ): Promise<RecordedAgentMessage | null> | null
   stateOfARecordedMessage(owner: string, id: string): SendRecipientState
-  prepareTextForSend(sender: string, field: string, text: string, piece?: string): PreparedSendText
-  prepareFilesForSend(sender: string, paths: readonly string[], piece?: string): PreparedSendFiles
+  prepareTextForSend(
+    sender: string,
+    field: string,
+    text: string,
+    piece?: string,
+  ): Promise<PreparedSendText>
+  prepareFilesForSend(
+    sender: string,
+    paths: readonly string[],
+    piece?: string,
+  ): Promise<PreparedSendFiles>
   messageAgentNow(
     sessionId: string,
     text: string,

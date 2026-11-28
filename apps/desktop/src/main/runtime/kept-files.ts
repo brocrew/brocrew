@@ -53,6 +53,7 @@ import {
 } from '../resources/resources'
 import type { ReplyRefusal } from './reply-rails'
 import type { ResourceToKeep } from '../database/work-replies'
+import type { KeptResources } from '../database/kept-resources'
 import { newResourceId } from '../db/ids'
 import { keepPlainSendFile, type SendOverflow } from './send-overflow'
 import {
@@ -165,6 +166,7 @@ export class KeptFiles {
   constructor(
     private readonly deps: KeptFilesDeps,
     private readonly operations: KeptFilesOperations,
+    private readonly resources: KeptResources,
   ) {}
 
   private positionOf(cursor: string): number | null {
@@ -635,15 +637,28 @@ export class KeptFiles {
     return this.deps.store.addResource(anOverflowToKeep(piece, overflow, sender, role), at)
   }
 
+  /** A send's overflow file, kept through the awaited command. `update_work` keeps its own at once. */
+  async keepOverflow(
+    piece: string,
+    overflow: SendOverflow,
+    sender: string,
+    at: number,
+    role: ResourceRole = 'made',
+  ): Promise<ResourceRow> {
+    const [row] = await this.resources.keepResources(
+      [anOverflowToKeep(piece, overflow, sender, role)],
+      at,
+    )
+    return row!
+  }
+
   recordMadeFiles(
     piece: string,
     files: readonly (OfferedFile & { readonly title: string })[],
     addedBy: string,
     at: number,
-  ): ResourceRow[] {
-    return madeFilesToKeep(piece, files, addedBy).map((file) =>
-      this.deps.store.addResource(file, at),
-    )
+  ): Promise<readonly ResourceRow[]> {
+    return this.resources.keepResources(madeFilesToKeep(piece, files, addedBy), at)
   }
 
   /**

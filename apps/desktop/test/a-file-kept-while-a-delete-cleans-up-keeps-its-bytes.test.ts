@@ -86,7 +86,11 @@ describe('a file kept while a delete cleans up keeps its bytes', () => {
   it('a file message_agent sends during the cleanup can still be read', async () => {
     const finish = await deleteUpToTheCleanup()
     // Another conversation sends the same notes, by the same name, about its own work.
-    const sent = host.prepareFilesForSend(stays, ['notes.md'], world.store.rootOf(stays)!.piece)
+    const sent = await host.prepareFilesForSend(
+      stays,
+      ['notes.md'],
+      world.store.rootOf(stays)!.piece,
+    )
     if (!sent.ok) throw new Error(JSON.stringify(sent))
     const resource = sent.files[0]
     if (resource === undefined || !('resource' in resource)) throw new Error(JSON.stringify(sent))
