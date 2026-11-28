@@ -22,7 +22,8 @@
  *    also starts an owner close without awaiting it, which is a genuine race on top.)
  *
  * So this module picks the option the review asked to be picked and names it: the resources live as
- * long as the APP. A window going away closes that window's sessions — which is a different fact,
+ * long as the APP. A window going away lets go of that window's sessions on a Mac and closes them
+ * elsewhere (729) — which is a different fact,
  * owned by the window (`webContents.on('destroyed')` in `index.ts`), and the reason nothing about
  * sessions appears below. `window-all-closed` is left with the only question that is genuinely its
  * own: on this platform, is an app with no windows over?

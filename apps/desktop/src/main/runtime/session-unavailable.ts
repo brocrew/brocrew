@@ -255,9 +255,10 @@ export const UNAVAILABLE_REASONS = [
    * {@link RuntimeHost.releaseSession} asks entitlement before it asks the birth fact, so a stranger
    * is refused `not-yours` and never learns how this conversation came to exist. ⚠️ And the owner of
    * a session born WITH a surface is always the surface it was born to: `mayClaim` admits only a
-   * `null` owner, and a surface-born slot's owner is cleared only when its window's page crashes —
-   * `closeSessionsForOwner` otherwise closes it instead of releasing it — so a window that claims it
-   * back after a crash owns a conversation that still began with a surface, and this still holds.
+   * `null` owner, and a surface-born slot's owner is cleared only when its window comes back — its
+   * page crashed, or on a Mac it closed (729) — and `closeSessionsForOwner` otherwise closes it
+   * instead of releasing it, so a window that claims it back owns a conversation that still began
+   * with a surface, and this still holds.
    *
    * ⚠️ **`519` F2's distinction, which nobody could see**: for THIS conversation closing the window
    * stops it rather than handing it back, which is exactly what makes it the one conversation that
