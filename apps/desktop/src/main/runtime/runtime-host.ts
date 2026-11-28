@@ -1088,6 +1088,7 @@ import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
 import { Teardown } from './host-split/teardown'
+import { ServiceConversations } from './host-split/service-conversations'
 
 /**
  * The main-process runtime host: it owns every live provider session, drives them
@@ -4629,424 +4630,131 @@ export class RuntimeHost implements LiveHost {
     this.profileExecution = { readable: true, kept }
   }
 
-  /**
-   * The agent `profile` names, as a service: its identity and its one conversation (`null` before
-   * its first give); `normal` for an agent that is not one; `unknown` where its kind can't be told
-   * and the database holds a service's conversation for it. ⚑ An agent whose kind can't be told
-   * with no such conversation is given work and started as today.
-   */
+  private readonly serviceConversations = this.makeServiceConversations()
+
+  private makeServiceConversations(): ServiceConversations {
+    return new ServiceConversations({
+      appendIntoItsLedger: (...args) => this.appendIntoItsLedger(...args),
+      arrivals: () => this.arrivals,
+      deps: () => this.deps,
+      flushQueued: (...args) => this.flushQueued(...args),
+      freeForItsNextPiece: (...args) => this.freeForItsNextPiece(...args),
+      heldAtAStop: () => this.heldAtAStop,
+      itIsAService: (...args) => this.itIsAService(...args),
+      itsProvider: (...args) => this.itsProvider(...args),
+      keepTheProfileEntry: (...args) => this.keepTheProfileEntry(...args),
+      launches: () => this.launches,
+      modelCatalogues: () => this.modelCatalogues,
+      now: (...args) => this.now(...args),
+      originOf: (...args) => this.originOf(...args),
+      pairsReadForTheHead: () => this.pairsReadForTheHead,
+      profileExecution: () => this.profileExecution,
+      profileExecutionConflicts: () => this.profileExecutionConflicts,
+      profileOf: () => this.profileOf,
+      publishOurs: (...args) => this.publishOurs(...args),
+      publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
+      queuedAtAService: (...args) => this.queuedAtAService(...args),
+      recordTheGive: (...args) => this.recordTheGive(...args),
+      servicesHeldBack: () => this.servicesHeldBack,
+      servicesReadingAPair: () => this.servicesReadingAPair,
+      servicesStarting: () => this.servicesStarting,
+      servicesToAdvance: () => this.servicesToAdvance,
+      settleBeforeUse: (...args) => this.settleBeforeUse(...args),
+      slots: () => this.slots,
+      startTheServiceFor: (...args) => this.startTheServiceFor(...args),
+      startsInFlight: () => this.startsInFlight,
+      startupRepairs: () => this.startupRepairs,
+      switchedFor: (...args) => this.switchedFor(...args),
+      takeQueued: (...args) => this.takeQueued(...args),
+      tellWhoeverGaveTheWork: (...args) => this.tellWhoeverGaveTheWork(...args),
+      theIdsItStandsFor: (...args) => this.theIdsItStandsFor(...args),
+      thePairSetOn: (...args) => this.thePairSetOn(...args),
+      theProviderOfConversation: (...args) => this.theProviderOfConversation(...args),
+      theSelectedModel: (...args) => this.theSelectedModel(...args),
+      theServiceOf: (...args) => this.theServiceOf(...args),
+      theWorldMoved: (...args) => this.theWorldMoved(...args),
+    })
+  }
+
   private theServiceAgent(
     profile: string,
   ):
     | { readonly is: 'normal' | 'unknown'; readonly why?: string }
     | { readonly is: 'service'; readonly identity: string; readonly conversation: string | null } {
-    const folded = foldProfileName(profile)
-    const identity = this.deps.store.agentIdentities().find((one) => one.slug === folded)
-    if (identity === undefined) return { is: 'normal' }
-    const born = (): boolean =>
-      this.deps.store.servicesBorn().some((one) => one.identity === identity.id)
-    const read = this.profileExecution
-    if (!read.readable) return { is: born() ? 'unknown' : 'normal', why: read.why }
-    const kind = kindOf(read, this.profileExecutionConflicts, identity.id, identity.createdAt)
-    if (kind === 'unknown') return { is: born() ? 'unknown' : 'normal' }
-    if (kind === 'normal') return { is: 'normal' }
-    const entry = read.kept.profiles[identity.id]
-    if (entry?.reserved !== undefined) return { is: 'unknown' }
-    return {
-      is: 'service',
-      identity: identity.id,
-      conversation: entry?.serviceConversation ?? null,
-    }
+    return this.serviceConversations.theServiceAgent(profile)
   }
 
-  /** Whether `profile` is, or may be, a service's agent: no ordinary start may run as it. */
   private isAServicesAgent(profile: string): boolean {
-    return this.theServiceAgent(profile).is !== 'normal'
+    return this.serviceConversations.isAServicesAgent(profile)
   }
 
-  /** A give to `profile`, as a service ({@link ServiceAtAGive}). */
   private theServiceAtAGive(profile: string): ServiceAtAGive {
-    const agent = this.theServiceAgent(profile)
-    if (agent.is !== 'service') return agent
-    if (this.deps.profileExecution?.owned !== true) {
-      return { is: 'queue-not-owned' }
-    }
-    const { conversation } = agent
-    return {
-      is: 'service',
-      conversation,
-      provider:
-        conversation === null
-          ? (this.itsProvider(profile).provider ??
-            this.deps.store.modelChoiceOf(profile)?.provider ??
-            null)
-          : this.theProviderOfConversation(conversation),
-    }
+    return this.serviceConversations.theServiceAtAGive(profile)
   }
 
-  /**
-   * Record the service's one conversation and standing root without starting the provider.
-   * Reserve the conversation, commit its birth, then bind it. Startup settles an interrupted write
-   * (`reconcileProfileExecution`).
-   */
   private recordTheServiceConversation(
     profile: string,
     provider: Provider,
     asked: AgentModelChoice | null = null,
     withStandingRoot = true,
   ): string {
-    const agent = this.theServiceAgent(profile)
-    if (agent.is !== 'service' || agent.conversation !== null) {
-      throw new Error(`${foldProfileName(profile)} is not a service without a conversation`)
-    }
-    const read = this.profileExecution
-    const entry = read.readable ? read.kept.profiles[agent.identity] : undefined
-    if (entry === undefined) throw new Error(`${foldProfileName(profile)} is not a service`)
-    const id = this.deps.newSessionId()
-    const itsName = foldProfileName(profile)
-    // Read before the reservation, so nothing between it and the row can leave it standing.
-    const pair = asked ?? this.modelCatalogues.theSelectedPairIfNamed(provider, itsName)
-    const cwd = this.deps.resolveCwd(itsName, undefined)
-    const title = withStandingRoot
-      ? `${agentName(itsName, this.deps.store.agentIdentities())} (standing)`
-      : undefined
-    this.keepTheProfileEntry(agent.identity, { ...entry, reserved: id }, true)
-    try {
-      this.deps.store.create({
-        id,
-        provider,
-        cwd,
-        approvalMode: this.deps.store.defaultApprovalMode(),
-        profileId: itsName,
-        ...(pair === null ? {} : { model: pair.model }),
-        ...(pair?.effort == null ? {} : { reasoningEffort: pair.effort }),
-        service: true,
-        ...(title === undefined ? {} : { serviceStandingTitle: title }),
-      })
-    } catch (error) {
-      this.keepTheProfileEntry(agent.identity, entry, false)
-      throw error
-    }
-    this.keepTheProfileEntry(agent.identity, { ...entry, serviceConversation: id }, false)
-    this.theWorldMoved('conversations')
-    this.theWorldMoved('agents')
-    return id
+    return this.serviceConversations.recordTheServiceConversation(
+      profile,
+      provider,
+      asked,
+      withStandingRoot,
+    )
   }
 
-  /**
-   * A piece queued on `service`'s one conversation: the piece, its inputs and its `work_given`, in
-   * one transaction. Its brief waits under `messageId` and nothing is handed over: it is queued.
-   */
   private acceptAtTheService(
     service: string,
     giving: ThePieceWrittenDown,
     messageId: string,
     pairAsked: ModelAndEffort | null,
   ): void {
-    const slot = this.slots.get(service)
-    if (slot !== undefined && slot.session === null && !onItsWayOut(slot)) {
-      throw new Error(`${service} is still starting, so ${giving.label} was not written`)
-    }
-    this.recordTheGive(slot?.session ?? service, giving, messageId, pairAsked)
+    return this.serviceConversations.acceptAtTheService(service, giving, messageId, pairAsked)
   }
 
-  /**
-   * After a row in `conversation`'s ledger: if it is a service's, see once this stretch has run
-   * whether it is free for its next piece ({@link advanceTheService}).
-   */
   private aServiceMayTakeItsNext(conversation: string): void {
-    if (this.servicesToAdvance.has(conversation)) return
-    this.servicesToAdvance.add(conversation)
-    queueMicrotask(async () => {
-      try {
-        if (this.startupRepairs.has(conversation)) await this.settleBeforeUse(conversation)
-        this.servicesToAdvance.delete(conversation)
-        this.advanceTheService(conversation)
-      } catch (error) {
-        this.servicesToAdvance.delete(conversation)
-        console.warn(
-          `runtime host could not hand ${conversation} its next piece: ${errorMessage(error)}`,
-        )
-      }
-    })
+    return this.serviceConversations.aServiceMayTakeItsNext(conversation)
   }
 
-  /**
-   * Hand a service its next piece, once it is free. ⛔ At most one of its pieces is ever handed over
-   * and open: nothing goes while one is being worked on (open, and no longer `waiting`), while a
-   * brief is held for it, or while the conversation runs anything. Its oldest queued piece then
-   * goes, alone ({@link aServiceBrief}), on the pair its give asked for. A service that runs nothing
-   * is started for it ({@link startTheServiceFor}).
-   */
-  private advanceTheService(conversation: string): void {
-    if (this.deps.profileExecution?.owned !== true) return
-    if (this.launches.closed) return
-    // ⛔ Only a service whose kind is known: where it can't be told, nothing moves its queue.
-    const service = this.theServiceOf(conversation)
-    if (service === null || service === 'unknown') return
-    if (
-      this.servicesStarting.has(conversation) ||
-      this.servicesHeldBack.has(conversation) ||
-      this.servicesReadingAPair.has(conversation)
-    ) {
-      return
-    }
-    // ⚑ A read is taken by the first look after it: used now, or dropped and read again later.
-    const read = this.pairsReadForTheHead.get(conversation)
-    this.pairsReadForTheHead.delete(conversation)
-    const queue = this.theQueueOf(conversation)
-    if (queue === null || queue.blocking.length > 0) return
-    const slot = this.slots.get(conversation)
-    const session = slot?.session ?? null
-    const held = this.deps.store
-      .messagesWaitingIn(conversation)
-      .find((one) => one.piece !== undefined && one.rebrief !== true)
-    if (held !== undefined) {
-      // ⚑ A brief held while it ran nothing, and never handed over: its start delivers it.
-      if (slot === undefined && !this.startsInFlight.has(conversation)) {
-        this.startTheServiceFor(conversation, held.messageId)
-      }
-      return
-    }
-    // An earlier delivery wakes a stopped service before its next queued piece is handed over.
-    if (slot === undefined && this.arrivals.has(conversation)) return
-    const head = queue.waiting[0]
-    if (head === undefined || head.messageId === null) return
-    if (slot !== undefined && (session === null || !this.freeForItsNextPiece(session))) return
-    // An omitted choice keeps the person's pair; an explicit Give replaces it.
-    const personChose = this.deps.store.whatItRunsOn(conversation)?.aPersonChoseItAt != null
-    let pair = head.asked ?? (personChose ? null : this.theServicesOwnPair(conversation))
-    let unread: string | null = null
-    if (pair === null && session !== null && !personChose) {
-      // ⚑ Its agent names none: the pair it starts on is read first, and nothing is placed until
-      // it is. A read is used only by the life and the piece it was read for.
-      if (read === undefined || read.life !== session || read.piece !== head.piece) {
-        this.readTheHeadsPair(session, head.piece)
-        return
-      }
-      if ('failed' in read) unread = read.failed
-      else pair = read.pair
-    }
-    const by: Caller = head.giver === null ? THE_APP_ITSELF : { ownerId: agentCallerId(head.giver) }
-    const from = this.originOf(by)
-    const brief: QueuedMessage = {
-      id: head.messageId,
-      kind: 'work',
-      text: head.brief,
-      since: this.now(),
-      attachments: [],
-      authorship: whoseWordsTheseAre(by, this.profileOf),
-      piece: head.piece,
-      label: head.label,
-      ...(from === null ? {} : { origin: from }),
-    }
-    const row: QueuedMessageEvent = {
-      type: 'message_queued',
-      messageId: brief.id,
-      kind: 'work',
-      text: brief.text,
-      ...brief.authorship,
-      piece: head.piece,
-      label: head.label,
-    }
-    if (session !== null) {
-      this.publishOurs(session, row)
-      session.mailbox.push(brief)
-      // ⛔ With no pair to run it on, it ends unsent: its piece stalls and its caller is told.
-      if (unread !== null) {
-        if (!this.endTheServicesBriefUnsent(conversation, brief.id, unread)) {
-          this.servicesHeldBack.add(conversation)
-        }
-        return
-      }
-      if (pair !== null) this.switchedFor(conversation, pair)
-      this.publishStateIfChanged(session)
-      this.flushQueued(session)
-    } else {
-      if (!this.appendIntoItsLedger(conversation, { ...row, forItsNextStart: true })) {
-        this.servicesHeldBack.add(conversation)
-        return
-      }
-      this.heldAtAStop.set(conversation, [...(this.heldAtAStop.get(conversation) ?? []), brief])
-      if (pair !== null) this.switchedFor(conversation, pair)
-      // ⚑ With none named, its start reads the pair its agent starts on: none a caller before asked.
-      else if (!personChose) {
-        this.thePairSetOn(conversation, null)
-      }
-      this.startTheServiceFor(conversation, brief.id)
-    }
-    this.theWorldMoved('work')
-  }
-
-  /**
-   * Read the pair a running service's agent starts on, for `piece`, its next one. ⛔ Nothing is placed
-   * meanwhile, and once it is read the dispatcher looks again with every check made anew: a close, a
-   * reopen or a take-back in between leaves that read unused.
-   */
-  private readTheHeadsPair(life: HostedSession, piece: string): void {
-    const conversation = life.id
-    const agent = this.deps.store.identityOf(conversation)?.profileSlug ?? null
-    this.servicesReadingAPair.add(conversation)
-    void this.theSelectedModel(life.provider, agent, {})
-      .then(
-        (own) => {
-          this.pairsReadForTheHead.set(conversation, { piece, life, pair: own })
-        },
-        (error: unknown) => {
-          console.warn(
-            `runtime host could not read the pair ${conversation} starts on: ${errorMessage(error)}`,
-          )
-          this.pairsReadForTheHead.set(conversation, { piece, life, failed: errorMessage(error) })
-        },
-      )
-      .finally(() => {
-        this.servicesReadingAPair.delete(conversation)
-        this.aServiceMayTakeItsNext(conversation)
-      })
-  }
-
-  /**
-   * End a service's held brief unsent (`abandoned`): its piece stalls and its caller is told, and
-   * nothing hands it over or starts the service for it again. ⛔ `false` when that ending could not
-   * be written.
-   */
   private endTheServicesBriefUnsent(conversation: string, messageId: string, why: string): boolean {
-    const session = this.slots.get(conversation)?.session ?? null
-    if (session !== null) {
-      const queued = session.mailbox.find((one) => one.id === messageId)
-      if (queued === undefined) return true
-      this.takeQueued(session, queued)
-      this.publishOurs(session, {
-        type: 'message_unqueued',
-        messageId,
-        reason: 'abandoned',
-        detail: why,
-        text: queued.text,
-        ...queued.authorship,
-      })
-      this.publishStateIfChanged(session)
-    } else {
-      const still = this.deps.store
-        .messagesWaitingIn(conversation)
-        .find((one) => one.messageId === messageId)
-      if (still === undefined) return true
-      const ended = this.appendIntoItsLedger(conversation, {
-        type: 'message_unqueued',
-        messageId,
-        reason: 'abandoned',
-        detail: why,
-        text: still.text,
-        ...still.authorship,
-      })
-      if (!ended) return false
-      const left = (this.heldAtAStop.get(conversation) ?? []).filter((one) => one.id !== messageId)
-      if (left.length > 0) this.heldAtAStop.set(conversation, left)
-      else this.heldAtAStop.delete(conversation)
-    }
-    this.theWorldMoved('work')
-    this.tellWhoeverGaveTheWork(conversation)
-    return true
+    return this.serviceConversations.endTheServicesBriefUnsent(conversation, messageId, why)
   }
 
-  /** The pair a service's agent is set to run on, when it names one. */
-  private theServicesOwnPair(conversation: string): ModelAndEffort | null {
-    const agent = this.deps.store.identityOf(conversation)
-    const provider = this.theProviderOfConversation(conversation)
-    if (agent === null || provider === null) return null
-    return this.modelCatalogues.theSelectedPairIfNamed(provider, agent.profileSlug)
-  }
-
-  /**
-   * The start a give to `input`'s service would meet, while that service's conversation is
-   * starting; `null` for any other give.
-   */
   private theServiceStartAGiveMeets(input: unknown): Promise<void> | null {
-    const named =
-      typeof input === 'object' && input !== null ? (input as { profile?: unknown }).profile : null
-    if (typeof named !== 'string') return null
-    const agent = this.theServiceAgent(named)
-    if (agent.is !== 'service' || agent.conversation === null) return null
-    const slot = this.slots.get(agent.conversation)
-    return slot !== undefined && slot.session === null && !onItsWayOut(slot) ? slot.arrived : null
+    return this.serviceConversations.theServiceStartAGiveMeets(input)
   }
 
-  /**
-   * A service's open pieces as its queue reads them: those that hold it (no longer waiting: handed
-   * over, or ended unsent) and those waiting their turn, each in the order they were given. ⛔ `null`
-   * where a row or a ledger it reads couldn't be read: an unread row may be the piece that holds it.
-   */
   private theQueueOf(
     conversation: string,
   ): { readonly blocking: readonly PieceRow[]; readonly waiting: readonly PieceRow[] } | null {
-    const unread = rowsUnreadOnce()
-    const open = this.deps.store
-      .piecesOwnedBy(conversation, unread)
-      .filter((one) => TASK_IS_OPEN[one.state])
-    if (unread.count > 0 || unread.ledgersSkipped > 0) return null
-    return {
-      blocking: open.filter((one) => one.state !== 'waiting'),
-      waiting: open.filter((one) => one.state === 'waiting'),
-    }
+    return this.serviceConversations.theQueueOf(conversation)
   }
 
-  /**
-   * A service's queue length for its card: the tasks still waiting their turn, or `null` when its
-   * queue, or whether it is a service at all, can't be read.
-   */
   private itsQueue(conversation: string): { readonly queued?: number | null } {
-    const service = this.theServiceOf(conversation)
-    if (service === null) return {}
-    if (service === 'unknown') return { queued: null }
-    return { queued: this.theQueueOf(conversation)?.waiting.length ?? null }
+    return this.serviceConversations.itsQueue(conversation)
   }
 
-  /**
-   * The one piece `service` is on: open, and no longer waiting its turn. ⛔ `null` with none, with
-   * more than one, and where its queue can't be read.
-   */
   private thePieceItIsOn(service: string): PieceRow | null {
-    const blocking = this.theQueueOf(service)?.blocking
-    return blocking?.length === 1 ? (blocking[0] ?? null) : null
+    return this.serviceConversations.thePieceItIsOn(service)
   }
 
-  /**
-   * The piece `service` is on, when `by` gave it or stands for the conversation that did: the reach
-   * a caller has to a service, which ends with that piece. ⛔ Asked anew at every door, after any
-   * wait, so it is never a reach to the next caller's piece.
-   */
   private thePieceItIsOnFor(service: string, by: Caller): PieceRow | null {
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null || speaking === service) return null
-    const kind = this.theServiceOf(service)
-    if (kind === null || kind === 'unknown') return null
-    const piece = this.thePieceItIsOn(service)
-    const giver = piece?.giver ?? null
-    return giver !== null && this.theIdsItStandsFor(speaking).includes(giver) ? piece : null
+    return this.serviceConversations.thePieceItIsOnFor(service, by)
   }
 
-  /** Whether `by` gave the piece `row` (or stands for the one that did), and a service holds it. */
   private itGaveItToAService(row: WorkRow, by: Caller): boolean {
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null || row.givenBy === null) return false
-    const kind = this.theServiceOf(row.owner)
-    return (
-      kind !== null && kind !== 'unknown' && this.theIdsItStandsFor(speaking).includes(row.givenBy)
-    )
+    return this.serviceConversations.itGaveItToAService(row, by)
   }
 
-  /**
-   * Whether `by` reaches `service` through the piece it is on.
-   */
   private itsCallerMessagesAService(service: string, by: Caller): boolean {
-    return this.thePieceItIsOnFor(service, by) !== null
+    return this.serviceConversations.itsCallerMessagesAService(service, by)
   }
 
-  /** Whether the piece `row` waits, queued, at the service it was given: its brief reached nobody. */
   private itWaitsQueuedThere(row: WorkRow): boolean {
-    if (!this.itIsAService(row.owner)) return false
-    return this.deps.store
-      .piecesOwnedBy(row.owner)
-      .some((one) => one.piece === row.piece && this.queuedAtAService(one))
+    return this.serviceConversations.itWaitsQueuedThere(row)
   }
 
   /**
