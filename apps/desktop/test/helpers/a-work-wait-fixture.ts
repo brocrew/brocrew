@@ -158,6 +158,9 @@ export const waiting = (owner: string, piece: string, on?: Record<string, unknow
 
 export const waitContext = {
   host: () => host,
+  window,
+  handles: () => handles,
+  giveToNewWorker,
   replaceHost: (value: RuntimeHost) => {
     host = value
   },

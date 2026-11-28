@@ -409,7 +409,15 @@ export class ReconciliationNotices {
       )
         return false
       const current = this.host.reconciliationReading(piece).rows.find((one) => one.piece === piece)
-      if (current?.issue?.waitKey !== undefined && current.issue.waitKey !== active.waitKey)
+      if (current?.issue === null) {
+        // 789 · its holder has said where the work stands since the reminder was planned: what the
+        // reminder was about has gone. A turn that names no piece says nothing about it.
+        const said = this.deps.store
+          .openPiecesOf(work.owner)
+          .find((one) => one.piece === piece)?.statusLine
+        if (said !== undefined && said !== null && said.by === work.owner && said.at >= active.at)
+          return false
+      } else if (current?.issue?.waitKey !== undefined && current.issue.waitKey !== active.waitKey)
         return false
       return aStepStillNeedsItsNotice(current, circleKeyOf(episode), (row, key) =>
         this.host.aCircleStands(row, key),
