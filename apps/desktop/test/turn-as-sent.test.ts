@@ -18,14 +18,22 @@ import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { userProviderHomePath } from '../src/main/adopt/user-homes'
 import { nativeTranscriptPath } from '../src/main/archive/native-file'
-import { readingATurn, type TurnAsked } from '../src/main/archive/turn-as-sent'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import type { TurnAsSent } from '../src/shared/turn-as-sent'
+import {
+  FIRST,
+  NOTE,
+  isJson,
+  lines,
+  read,
+  rewritten,
+  sentIn,
+  type Json,
+} from './lib/turn-as-sent-fixture'
 
 /**
  * 🔴 **W4.164 · F093 R1 — one turn as the model got it, from the provider's own file.**
@@ -46,74 +54,6 @@ import type { TurnAsSent } from '../src/shared/turn-as-sent'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const FIXTURES = join(here, 'fixtures', 'turn-as-sent')
-const lines = (name: string): string[] =>
-  readFileSync(join(FIXTURES, name), 'utf8')
-    .split('\n')
-    .filter((line) => line !== '')
-
-/** Every line, until the reading has its turn. */
-function read(provider: Provider, all: readonly string[], asked: TurnAsked): TurnAsSent {
-  const reading = readingATurn(provider, asked)
-  for (const line of all) if (reading.line(line) === 'done') break
-  return reading.answer()
-}
-
-const FIRST = 'W4157-PERSON Please plan the next release.'
-const NOTE = 'W4157-NOTE Should the notes cover the beta features?'
-
-type Json = Record<string, unknown>
-const isJson = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/**
- * ⚑ A file's lines, the message carrying `words` given `to(text)` as its text instead — Claude
- * Code's `user` record, or Codex's user block — and every other line as it was.
- */
-function rewritten(
-  provider: Provider,
-  all: readonly string[],
-  words: string,
-  to: (text: string) => string,
-): string[] {
-  return all.map((line) => {
-    const record = JSON.parse(line) as unknown
-    if (!isJson(record)) return line
-    if (provider === 'claude') {
-      const message = record['message']
-      if (record['type'] !== 'user' || !isJson(message)) return line
-      const content = message['content']
-      if (typeof content !== 'string' || !content.includes(words)) return line
-      return JSON.stringify({ ...record, message: { ...message, content: to(content) } })
-    }
-    const payload = record['payload']
-    if (record['type'] !== 'response_item' || !isJson(payload) || payload['role'] !== 'user') {
-      return line
-    }
-    const content = Array.isArray(payload['content']) ? (payload['content'] as unknown[]) : []
-    let changed = false
-    const blocks = content.map((block) => {
-      if (!isJson(block) || block['type'] !== 'input_text') return block
-      const text = block['text']
-      if (typeof text !== 'string' || !text.includes(words)) return block
-      changed = true
-      return { ...block, text: to(text) }
-    })
-    return changed ? JSON.stringify({ ...record, payload: { ...payload, content: blocks } }) : line
-  })
-}
-
-/** The text a fixture's message carrying `words` was handed over with, exactly. */
-function sentIn(provider: Provider, all: readonly string[], words: string): string {
-  let found: string | null = null
-  rewritten(provider, all, words, (text) => {
-    found ??= text
-    return text
-  })
-  if (found === null) throw new Error(`no message carries ${words}`)
-  return found
-}
-
 describe('§1 · Claude Code’s transcript', () => {
   const claude = lines('claude-transcript.jsonl')
   const first = sentIn('claude', claude, FIRST)

@@ -1,10 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
-import { readingATurn, type TurnAsked } from '../src/main/archive/turn-as-sent'
-import type { TurnAsSent } from '../src/shared/turn-as-sent'
+import type { TurnAsked } from '../src/main/archive/turn-as-sent'
+import { FIRST, NOTE, isJson, lines, read, sentIn, type Json } from './lib/turn-as-sent-fixture'
 
 /**
  * # b9607dc1 · f5980ebc · 791f5ca9 · F093 R1 — the turn reader at its edges
@@ -25,75 +22,6 @@ import type { TurnAsSent } from '../src/shared/turn-as-sent'
  *  - §6 · ⛔ a record too large to carry whole is cut at 20,000 characters, and one exactly that
  *    size is not.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const FIXTURES = join(here, 'fixtures', 'turn-as-sent')
-const lines = (name: string): string[] =>
-  readFileSync(join(FIXTURES, name), 'utf8')
-    .split('\n')
-    .filter((line) => line !== '')
-
-/** Every line, until the reading has its turn. */
-function read(provider: Provider, all: readonly string[], asked: TurnAsked): TurnAsSent {
-  const reading = readingATurn(provider, asked)
-  for (const line of all) if (reading.line(line) === 'done') break
-  return reading.answer()
-}
-
-const FIRST = 'W4157-PERSON Please plan the next release.'
-const NOTE = 'W4157-NOTE Should the notes cover the beta features?'
-
-type Json = Record<string, unknown>
-const isJson = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/**
- * ⚑ A file's lines, the message carrying `words` given `to(text)` as its text instead — Claude
- * Code's `user` record, or Codex's user block — and every other line as it was.
- */
-function rewritten(
-  provider: Provider,
-  all: readonly string[],
-  words: string,
-  to: (text: string) => string,
-): string[] {
-  return all.map((line) => {
-    const record = JSON.parse(line) as unknown
-    if (!isJson(record)) return line
-    if (provider === 'claude') {
-      const message = record['message']
-      if (record['type'] !== 'user' || !isJson(message)) return line
-      const content = message['content']
-      if (typeof content !== 'string' || !content.includes(words)) return line
-      return JSON.stringify({ ...record, message: { ...message, content: to(content) } })
-    }
-    const payload = record['payload']
-    if (record['type'] !== 'response_item' || !isJson(payload) || payload['role'] !== 'user') {
-      return line
-    }
-    const content = Array.isArray(payload['content']) ? (payload['content'] as unknown[]) : []
-    let changed = false
-    const blocks = content.map((block) => {
-      if (!isJson(block) || block['type'] !== 'input_text') return block
-      const text = block['text']
-      if (typeof text !== 'string' || !text.includes(words)) return block
-      changed = true
-      return { ...block, text: to(text) }
-    })
-    return changed ? JSON.stringify({ ...record, payload: { ...payload, content: blocks } }) : line
-  })
-}
-
-/** The text a fixture's message carrying `words` was handed over with, exactly. */
-function sentIn(provider: Provider, all: readonly string[], words: string): string {
-  let found: string | null = null
-  rewritten(provider, all, words, (text) => {
-    found ??= text
-    return text
-  })
-  if (found === null) throw new Error(`no message carries ${words}`)
-  return found
-}
 
 /** Where in a fixture the message carrying `words` is: Claude's `user` record, Codex's user message. */
 function indexOfTheMessage(provider: Provider, all: readonly string[], words: string): number {
