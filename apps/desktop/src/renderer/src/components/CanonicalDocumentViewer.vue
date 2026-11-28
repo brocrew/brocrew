@@ -183,9 +183,12 @@ const finderOffered = computed(
 /** What the last Show in Finder said, when it has something to say. */
 const revealSaid = ref<string | null>(null)
 
+// Only the latest Show in the file manager press speaks, and none speaks for another file.
+let presses = 0
 watch(
   () => shownId.value,
   () => {
+    presses += 1
     revealSaid.value = null
   },
 )
@@ -202,8 +205,9 @@ async function showInFinder(): Promise<void> {
   const asked = shownId.value
   if (reveal === undefined || asked === undefined) return
   revealSaid.value = null
+  const press = ++presses
   const said = await reveal(asked)
-  if (asked !== shownId.value) return
+  if (press !== presses) return
   if (said.ok) {
     revealSaid.value = said.changed
       ? `Shown in ${fileManager}. It no longer matches what was kept.`
