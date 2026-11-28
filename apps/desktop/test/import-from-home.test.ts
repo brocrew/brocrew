@@ -139,6 +139,46 @@ describe('importing one conversation from a provider home', () => {
     expect(rebuilt.status?.derived).toBe('current')
   })
 
+  it('never publishes an import combining two versions of the provider file', async () => {
+    const session = plant()
+    const source = (word: 'first' | 'later') =>
+      Array.from({ length: 2_001 }, (_, i) =>
+        JSON.stringify({
+          type: 'user',
+          sessionId: session.sessionId,
+          cwd: session.cwd,
+          message: { content: `${word} text ${i}` },
+        }),
+      ).join('\n') + '\n'
+    const first = source('first')
+    const later = source('later')
+    expect(first.length).toBe(later.length)
+    writeFileSync(session.path, first)
+    discovery = { found: [{ ...session, bytes: Buffer.byteLength(first) }], skipped: [] }
+
+    const append = store.appendGeneration.bind(store)
+    const spy = vi.spyOn(store, 'appendGeneration').mockImplementationOnce((...args) => {
+      append(...args)
+      writeFileSync(session.path, later)
+    })
+    try {
+      const result = await host.importUserHomeSession(session.provider, session.sessionId)
+      expect(spy).toHaveBeenCalled()
+      if (!result.readable) {
+        expect(result.outcome).not.toBe('imported')
+        return
+      }
+      const words = store
+        .events(result.sessionId!)
+        .flatMap(({ event }) => (event.type === 'user_turn' ? [event.text.split(' ')[0]] : []))
+      expect(words).toHaveLength(2_001)
+
+      expect(new Set(words).size).toBe(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('does not leave a home import rebuilding after its final database write fails', async () => {
     const session = plant()
     discovery = { found: [session], skipped: [] }

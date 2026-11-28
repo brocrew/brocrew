@@ -464,7 +464,7 @@ describe('importing one conversation from its file', () => {
     })
 
     it('has nothing to give for an empty file', () => {
-      expect(readLines(write('empty.jsonl', ''), 0, 10)).toEqual({
+      expect(readLines(write('empty.jsonl', ''), 0, 10)).toMatchObject({
         lines: [],
         offset: 0,
         done: true,

@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statfsSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync, statfsSync } from 'node:fs'
 
 /** A pull of lines from a file, and where to carry on from. */
 export interface LineChunk {
@@ -19,6 +19,11 @@ export interface LineChunk {
    * A derive leaves it unread (`deriveLedger`), so a ledger never records half a record.
    */
   partial: boolean
+  /**
+   * Which version of the file this pull read: its inode, size and modification time, taken from the
+   * descriptor that was read. Two pulls of one import that disagree read two versions of the file.
+   */
+  version?: string
 }
 
 /**
@@ -38,6 +43,8 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
   if (maxLines <= 0) throw new Error(`readLines needs a positive line budget, got ${maxLines}`)
   const fd = openSync(path, 'r')
   try {
+    const stat = fstatSync(fd)
+    const version = `${stat.ino}:${stat.size}:${stat.mtimeMs}`
     const lines: string[] = []
     const chunk = Buffer.alloc(64 * 1024)
     let pending = Buffer.alloc(0)
@@ -46,7 +53,7 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
 
     for (;;) {
       if (lines.length >= maxLines)
-        return { lines, offset: from + consumed, done: false, partial: false }
+        return { lines, offset: from + consumed, done: false, partial: false, version }
       const read = readSync(fd, chunk, 0, chunk.length, position)
       position += read
       const end = read === 0
@@ -63,7 +70,7 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
         start = at + 1
         if (lines.length >= maxLines) {
           // Everything after the cut is re-read on the next pull; the offset says exactly where.
-          return { lines, offset: from + consumed, done: false, partial: false }
+          return { lines, offset: from + consumed, done: false, partial: false, version }
         }
       }
       pending = pending.subarray(start)
@@ -75,7 +82,7 @@ export function readLines(path: string, from: number, maxLines: number): LineChu
           lines.push(pending.toString('utf8'))
           consumed += pending.length
         }
-        return { lines, offset: from + consumed, done: true, partial: pending.length > 0 }
+        return { lines, offset: from + consumed, done: true, partial: pending.length > 0, version }
       }
     }
   } finally {
