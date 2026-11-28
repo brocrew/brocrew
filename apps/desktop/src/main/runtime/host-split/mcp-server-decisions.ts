@@ -2,16 +2,13 @@ import type { McpServerAsked, McpServerRequestOutcome } from './host-command-con
 import { type ToolRefusal, AGENT_TOOL_SERVER, TOOL_NAMES } from '../agent-tools'
 import { foldProfileName } from '../../db/identity'
 import {
-  theAddressOf,
   A_PERSON_DID_IT,
   ServerNotReached,
   ITS_ASKER_IS_STARTING,
   ANSWERED_FIRST,
   takenDownSays,
-  type ApprovalCommitted,
   THE_ASKER_WAS_NOT_TOLD,
   type RequestSettled,
-  ItsAskerIsStarting,
   TOLD_ABOUT_A_SERVER_REQUEST,
 } from './server-requests'
 import { newMcpServerRequestId } from '../../db/ids'
@@ -28,6 +25,7 @@ import {
   externalMcpUrlRefusal,
   collidingToolNames,
   externalMcpCollisionRefusal,
+  theAddressOf,
 } from '../../../shared/external-mcp'
 import {
   type McpServerRequestWaiting,
@@ -53,6 +51,13 @@ import type { WhereHeldWordsWait } from './deliveries'
 import type { GivingConversation, HeldPiece } from '../spawn-rails'
 import type { FactsAQueueCarries } from '../message-records'
 import type { SessionStore } from '../../db/session-store'
+import type {
+  McpServerBook,
+  RequestApproval,
+  SettledRowAppended,
+  TheAsker,
+} from '../../database/mcp-servers'
+import { createSqliteMcpServerBook, type McpServerStore } from '../../database/sqlite/mcp-servers'
 
 /** What the server-request commands reach in RuntimeHost, each read only when called. */
 interface ServerRequestHost {
@@ -84,27 +89,31 @@ export class McpServerRequests {
   /** MCP server requests a press is deciding right now. */
   private readonly mcpServerRequestsBeingDecided = new Set<string>()
 
+  /** What this door reads synchronously; every write goes through {@link book}, awaited. */
+  private readonly store: Pick<
+    SessionStore,
+    | 'agentIdentityOf'
+    | 'externalMcpServers'
+    | 'externalMcpServersFor'
+    | 'mcpServerRequestWasMade'
+    | 'mcpServerRequestsWaiting'
+    | 'recordedOne'
+  >
+  private readonly book: McpServerBook
+
   constructor(
-    private readonly deps: {
-      readonly store: Pick<
-        SessionStore,
-        | 'agentIdentityOf'
-        | 'append'
-        | 'atomically'
-        | 'externalMcpServers'
-        | 'externalMcpServersFor'
-        | 'grantExternalMcpServer'
-        | 'mcpServerRequestWasMade'
-        | 'mcpServerRequestsWaiting'
-        | 'nextOrdinal'
-        | 'recordedOne'
-        | 'registerExternalMcpServer'
-        | 'removeExternalMcpServer'
-        | 'setExternalMcpServers'
-      >
+    deps: {
+      readonly store: McpServerStore &
+        Pick<
+          SessionStore,
+          'agentIdentityOf' | 'externalMcpServersFor' | 'mcpServerRequestWasMade' | 'recordedOne'
+        >
     },
     private readonly host: ServerRequestHost,
-  ) {}
+  ) {
+    this.store = deps.store
+    this.book = createSqliteMcpServerBook(deps.store)
+  }
 
   /**
    * An agent asks the person to register an external MCP server. Any agent may ask: the person's
@@ -130,7 +139,7 @@ export class McpServerRequests {
     }
     const name = foldProfileName(said.name.trim())
     const url = new URL(said.url.trim()).href
-    const registered = this.deps.store
+    const registered = this.store
       .externalMcpServers()
       .find((server) => server.name === name || theAddressOf(server.url) === theAddressOf(url))
     if (registered !== undefined) {
@@ -140,7 +149,7 @@ export class McpServerRequests {
       })
     }
     const agents = [...new Set(said.agents.map((one) => foldProfileName(one)))]
-    const unknown = agents.filter((one) => this.deps.store.agentIdentityOf(one) === null)
+    const unknown = agents.filter((one) => this.store.agentIdentityOf(one) === null)
     if (unknown.length > 0) return no('no-agent-by-that-name', { agents: unknown })
     let piece: { readonly piece: string; readonly label: string } | null = null
     if (said.piece !== null) {
@@ -172,14 +181,14 @@ export class McpServerRequests {
    * Replace the external MCP servers one identity is associated with, and read the identity back;
    * `null` when no agent has that name.
    */
-  setExternalMcpServers(
+  async setExternalMcpServers(
     profileSlug: string,
     externalMcpServerIds: readonly string[],
-  ): AgentIdentity | null {
-    if (!this.deps.store.setExternalMcpServers(profileSlug, externalMcpServerIds)) return null
+  ): Promise<AgentIdentity | null> {
+    if (!(await this.book.setExternalMcpServers(profileSlug, externalMcpServerIds))) return null
     // A second window showing this identity's sheet re-reads.
     this.host.theWorldMoved('agents')
-    return this.deps.store.agentIdentityOf(profileSlug)
+    return this.store.agentIdentityOf(profileSlug)
   }
 
   /**
@@ -226,7 +235,7 @@ export class McpServerRequests {
     // three refusals above** (524, `HO-048` §1). Those answer *may this be registered at all*; this
     // answers *who is it for*, which is a person's choice and has no wrong value — the PO's whole
     // point is that the app stopped asking it once per identity and started asking it once.
-    const row = this.deps.store.registerExternalMcpServer({ name, url, reach: said.reach })
+    const row = await this.book.registerExternalMcpServer({ name, url, reach: said.reach })
     // ⛔ **The store's null is *that name is taken*, and it is the only reason it answers one** — the
     // creation door's rule one table over (`419`). A sentence naming the folded name is what a
     // person can act on.
@@ -236,7 +245,7 @@ export class McpServerRequests {
           `Remove it first, or register this one under another name.`,
       )
     }
-    this.takeDownTheRequestsFor(row.name)
+    await this.takeDownTheRequestsFor(row.name)
     return row
   }
 
@@ -247,10 +256,10 @@ export class McpServerRequests {
    * without holding up the registration; any press on its card meanwhile takes it down as well
    * ({@link settleNow}).
    */
-  private takeDownTheRequestsFor(name: string): void {
+  private async takeDownTheRequestsFor(name: string): Promise<void> {
     let waiting: readonly McpServerRequestWaiting[]
     try {
-      waiting = this.deps.store.mcpServerRequestsWaiting()
+      waiting = this.store.mcpServerRequestsWaiting()
     } catch (error) {
       console.warn(
         `runtime host registered ${name} but could not read the requests it takes down: ${errorMessage(error)}`,
@@ -267,7 +276,8 @@ export class McpServerRequests {
         )
       }
       try {
-        if (this.settleNow(one, 'superseded', A_PERSON_DID_IT, {}, told).is !== 'starting') continue
+        if ((await this.settleNow(one, 'superseded', A_PERSON_DID_IT, {}, told)).is !== 'starting')
+          continue
       } catch (error) {
         couldNot(error)
         continue
@@ -275,13 +285,13 @@ export class McpServerRequests {
       // Once its start has arrived, and only while the name is still registered: the person may
       // have removed it meanwhile.
       void this.untilItsAskerHasArrived(one.conversation)
-        .then((arrived) => {
+        .then(async (arrived) => {
           if (!arrived) {
             couldNot('the conversation that asked is still starting')
             return
           }
           if (this.itsNameIsRegistered(name))
-            this.settleNow(one, 'superseded', A_PERSON_DID_IT, {}, told)
+            await this.settleNow(one, 'superseded', A_PERSON_DID_IT, {}, told)
         })
         .catch(couldNot)
     }
@@ -379,11 +389,11 @@ export class McpServerRequests {
         offered = await this.whatAServerOffers(asked.name, asked.url)
       } catch (error) {
         if (error instanceof ServerNotReached) {
-          // Read again, with nothing awaited before the answer: while the address was asked, the
-          // request may have ended, or the person registered its name. Only one still waiting with
-          // its name free gets the approve-again answer.
+          // Read again, with nothing awaited before the answer but a take-down's own command:
+          // while the address was asked, the request may have ended, or the person registered its
+          // name. Only one still waiting with its name free gets the approve-again answer.
           const endedMeanwhile = this.endedOrTakenDownNow(waiting)
-          if (endedMeanwhile !== null) return endedMeanwhile
+          if (endedMeanwhile !== null) return await endedMeanwhile
           return {
             outcome: 'refused',
             reason: error.message,
@@ -393,13 +403,13 @@ export class McpServerRequests {
         return await couldNotRegister(errorMessage(error))
       }
       if (!(await this.untilItsAskerHasArrived(waiting.conversation))) return ITS_ASKER_IS_STARTING
-      const done = this.commitAnApproval(waiting, offered, actor)
+      const done = await this.commitAnApproval(waiting, offered, actor)
       if (done.is === 'gone') return ANSWERED_FIRST
       if (done.is === 'starting') return ITS_ASKER_IS_STARTING
-      // What the transaction found is still so: these end it with nothing awaited since.
+      // What the transaction found is still so: these end it with only the store's command awaited.
       if (done.is === 'taken') {
         return this.answerAnEnding(
-          this.settleNow(
+          await this.settleNow(
             waiting,
             'could-not-register',
             actor,
@@ -412,7 +422,7 @@ export class McpServerRequests {
       }
       if (done.is === 'superseded') {
         return this.answerAnEnding(
-          this.settleNow(
+          await this.settleNow(
             waiting,
             'superseded',
             A_PERSON_DID_IT,
@@ -440,7 +450,7 @@ export class McpServerRequests {
    * one never made, or whose conversation is gone, is not there.
    */
   private noLongerWaiting(requestId: string): AnswerAck {
-    return this.deps.store.mcpServerRequestWasMade(requestId)
+    return this.store.mcpServerRequestWasMade(requestId)
       ? ANSWERED_FIRST
       : {
           outcome: 'refused',
@@ -450,25 +460,25 @@ export class McpServerRequests {
   }
 
   /**
-   * With nothing awaited from its reads to its answer: that a request no longer waits, or, when the
-   * person has registered its name meanwhile, its taking down (or that its asker is starting, with
-   * nothing written); `null` while it waits with its name free.
+   * With nothing awaited from its reads to its answer, unless it writes: that a request no longer
+   * waits, or, when the person has registered its name meanwhile, its taking down (or that its
+   * asker is starting, with nothing written); `null`, at once, while it waits with its name free.
+   * Only the taking down awaits, for its own command: a read that finds nothing to do must not
+   * yield, or a same-host Add could commit between it and the answer it decides.
    */
-  private endedOrTakenDownNow(waiting: McpServerRequestWaiting): AnswerAck | null {
+  private endedOrTakenDownNow(
+    waiting: McpServerRequestWaiting,
+  ): AnswerAck | Promise<AnswerAck> | null {
     const { requestId, name } = waiting.requested
     if (!this.stillWaiting(requestId)) return this.noLongerWaiting(requestId)
     if (!this.itsNameIsRegistered(name)) return null
-    return this.answerAnEnding(
-      this.settleNow(
-        waiting,
-        'superseded',
-        A_PERSON_DID_IT,
-        {},
-        MCP_SERVER_REQUEST_TOLD.superseded(requestId, name),
-      ),
-      takenDownSays(name),
-      name,
-    )
+    return this.settleNow(
+      waiting,
+      'superseded',
+      A_PERSON_DID_IT,
+      {},
+      MCP_SERVER_REQUEST_TOLD.superseded(requestId, name),
+    ).then((settled) => this.answerAnEnding(settled, takenDownSays(name), name))
   }
 
   /**
@@ -488,7 +498,7 @@ export class McpServerRequests {
    */
   private answerAnApproval(
     waiting: McpServerRequestWaiting,
-    done: Extract<ApprovalCommitted, { is: 'approved' }>,
+    done: Extract<RequestApproval, { is: 'approved' }>,
     offered: readonly string[],
   ): AnswerAck {
     try {
@@ -547,74 +557,40 @@ export class McpServerRequests {
   }
 
   /**
-   * An approval's one transaction, after the server has answered and with nothing awaited since:
-   * the request still waits, no other name holds its address and its name is free; then the
-   * server's row, the grants for the agents it named, and its settled row. Anything that fails
-   * rolls all of it back. `superseded`: the person registered that name meanwhile. `starting`: the
+   * An approval's one transaction ({@link McpServerBook.approveARequest}), after the server has
+   * answered and with nothing awaited since but that command: the request still waits, no other
+   * name holds its address and its name is free; then the server's row, the grants for the agents
+   * it named, and its settled row. Anything that fails rolls all of it back. `superseded`: the person registered that name meanwhile. `starting`: the
    * asking conversation began a start meanwhile, whose first ordinal is taken. Neither writes
    * anything.
    */
-  private commitAnApproval(
+  private async commitAnApproval(
     waiting: McpServerRequestWaiting,
     offered: readonly string[],
     by: ActedBy,
-  ): ApprovalCommitted {
+  ): Promise<RequestApproval> {
     const asked = waiting.requested
     const reach: ExternalMcpServerReach = asked.whoGetsIt === 'everyone' ? 'everyone' : 'restricted'
-    let after: (() => void) | null = null
-    let done: ApprovalCommitted
-    try {
-      done = this.deps.store.atomically((): ApprovalCommitted => {
-        if (!this.stillWaiting(asked.requestId)) return { is: 'gone' }
-        // A second name for a registered address could reach agents the first one does not.
-        const there = this.deps.store
-          .externalMcpServers()
-          .find((one) => theAddressOf(one.url) === theAddressOf(asked.url))
-        if (there !== undefined && foldProfileName(there.name) !== foldProfileName(asked.name)) {
-          return {
-            is: 'taken',
-            why: `a server at ${asked.url} is already registered, as “${there.name}”`,
-          }
-        }
-        const row = this.deps.store.registerExternalMcpServer({
-          name: asked.name,
-          url: asked.url,
-          reach,
-        })
-        // A name an agent's request holds is taken only at the person's Add form.
-        if (row === null) return { is: 'superseded' }
-        const grants =
-          reach === 'everyone'
-            ? null
-            : this.deps.store.grantExternalMcpServer(row.name, asked.agents ?? [])
-        if (reach !== 'everyone' && grants === null)
-          throw new Error(`${row.name} is not registered`)
-        const notGiven = grants?.missing ?? []
-        const appended = this.appendTheSettledRow(
-          waiting.conversation,
-          asked.requestId,
-          'approved',
-          by,
-          {
-            offered,
-            ...(notGiven.length === 0 ? {} : { notGiven }),
-          },
-        )
-        if (appended === 'starting') throw new ItsAskerIsStarting()
-        after = appended
-        return { is: 'approved', row, granted: grants?.granted ?? null, notGiven }
-      })
-    } catch (error) {
-      if (error instanceof ItsAskerIsStarting) return { is: 'starting' }
-      throw error
-    }
-    if (done.is === 'approved') this.onceItIsSettled(asked.requestId, after)
+    const { asker, session } = this.theAsker(waiting.conversation)
+    const done = await this.book.approveARequest({
+      requestId: asked.requestId,
+      name: asked.name,
+      url: asked.url,
+      reach,
+      agents: asked.agents ?? [],
+      offered,
+      by,
+      at: this.host.now(),
+      asker,
+      onAppended: (appended) =>
+        this.onceItIsSettled(asked.requestId, this.toShow(waiting.conversation, session, appended)),
+    })
     return done
   }
 
   /** Whether the store still reads this request as waiting. */
   private stillWaiting(requestId: string): boolean {
-    return this.deps.store
+    return this.store
       .mcpServerRequestsWaiting()
       .some((one) => one.requested.requestId === requestId)
   }
@@ -622,9 +598,8 @@ export class McpServerRequests {
   /** One MCP server request still waiting, by its id, or `null`. */
   private mcpServerRequestWaiting(requestId: string): McpServerRequestWaiting | null {
     return (
-      this.deps.store
-        .mcpServerRequestsWaiting()
-        .find((one) => one.requested.requestId === requestId) ?? null
+      this.store.mcpServerRequestsWaiting().find((one) => one.requested.requestId === requestId) ??
+      null
     )
   }
 
@@ -663,43 +638,36 @@ export class McpServerRequests {
    * so. `gone` when it was not waiting, `starting` when that conversation is starting: nothing was
    * written. A failed write throws, and nothing was written.
    */
-  private settleNow(
+  private async settleNow(
     waiting: McpServerRequestWaiting,
     ending: Exclude<McpServerRequestEnding, 'approved'>,
     by: ActedBy,
     said: Pick<McpServerRequestSettledEvent, 'why'>,
     told: string,
-  ): RequestSettled {
+  ): Promise<RequestSettled> {
     const { requestId, name } = waiting.requested
-    let after: (() => void) | null = null
-    const written = { as: ending }
-    const settled = this.deps.store.atomically((): 'settled' | 'gone' | 'starting' => {
-      if (!this.stillWaiting(requestId)) return 'gone'
-      const takenDown = ending !== 'superseded' && this.itsNameIsRegistered(name)
-      written.as = takenDown ? 'superseded' : ending
-      const appended = takenDown
-        ? this.appendTheSettledRow(
-            waiting.conversation,
-            requestId,
-            'superseded',
-            A_PERSON_DID_IT,
-            {},
-          )
-        : this.appendTheSettledRow(waiting.conversation, requestId, ending, by, said)
-      if (appended === 'starting') return 'starting'
-      after = appended
-      return 'settled'
+    const { asker, session } = this.theAsker(waiting.conversation)
+    const settled = await this.book.settleARequest({
+      requestId,
+      name,
+      ending,
+      by,
+      said,
+      supersededBy: A_PERSON_DID_IT,
+      at: this.host.now(),
+      asker,
+      onAppended: (appended) =>
+        this.onceItIsSettled(requestId, this.toShow(waiting.conversation, session, appended)),
     })
-    if (settled !== 'settled') return { is: settled }
-    this.onceItIsSettled(requestId, after)
-    const words = written.as === ending ? told : MCP_SERVER_REQUEST_TOLD.superseded(requestId, name)
-    return { is: 'settled', as: written.as, told: this.tellTheAsker(waiting.conversation, words) }
+    if (settled.is !== 'settled') return settled
+    const words = settled.as === ending ? told : MCP_SERVER_REQUEST_TOLD.superseded(requestId, name)
+    return { is: 'settled', as: settled.as, told: this.tellTheAsker(waiting.conversation, words) }
   }
 
   /** Whether a server by this name is registered. */
   private itsNameIsRegistered(name: string): boolean {
     const folded = foldProfileName(name)
-    return this.deps.store.externalMcpServers().some((one) => foldProfileName(one.name) === folded)
+    return this.store.externalMcpServers().some((one) => foldProfileName(one.name) === folded)
   }
 
   /**
@@ -717,41 +685,45 @@ export class McpServerRequests {
   }
 
   /**
-   * Inside a store transaction, append a request's settled row to the asking conversation's ledger
-   * at its next ordinal. Answers what to do once the transaction commits: tell the running
-   * conversation's session, or the windows looking at one nothing runs. `starting` when a start
-   * under way holds its first ordinal: nothing is appended. A running conversation no longer being
-   * recorded throws {@link ItsRecordIsNotWritten}.
+   * What a command appending to the asking conversation's ledger needs to know about it: whether a
+   * start under way holds its first ordinal, and the running session's next ordinal.
    */
-  private appendTheSettledRow(
-    conversation: string,
-    requestId: string,
-    ending: McpServerRequestEnding,
-    by: ActedBy,
-    said: Pick<McpServerRequestSettledEvent, 'offered' | 'notGiven' | 'why'>,
-  ): (() => void) | 'starting' {
+  private theAsker(conversation: string): { asker: TheAsker; session: HostedSession | null } {
     const slot = this.host.slotOf(conversation)
     const session = slot?.session ?? null
-    if (slot !== undefined && session === null) return 'starting'
-    const event: McpServerRequestSettledEvent = {
-      type: 'mcp_server_request_settled',
-      requestId,
-      ending,
-      by,
-      ...said,
+    return {
+      asker: {
+        conversation,
+        starting: slot !== undefined && session === null,
+        runsFrom: session === null ? null : session.ordinal,
+      },
+      session,
     }
-    const next = this.deps.store.nextOrdinal(conversation)
-    const ordinal = session === null ? next : Math.max(session.ordinal, next)
-    const at = this.host.now()
-    this.deps.store.append(conversation, ordinal, event, at)
-    const message: RuntimeEventMessage = { sessionId: conversation, ordinal, at, event }
+  }
+
+  /**
+   * What follows a request's settled row, in the same tick as its commit (the command's
+   * `onAppended`): move the running session's counter past the row and tell its session, or tell
+   * the windows looking at a conversation nothing runs.
+   */
+  private toShow(
+    conversation: string,
+    session: HostedSession | null,
+    appended: SettledRowAppended,
+  ): () => void {
+    const message: RuntimeEventMessage = {
+      sessionId: conversation,
+      ordinal: appended.ordinal,
+      at: appended.at,
+      event: appended.event,
+    }
     return () => {
       if (session === null) {
         this.host.showTheWindowsLookingAt(conversation, message)
         this.host.stateMayHaveMoved(conversation)
         return
       }
-      session.ordinal = Math.max(session.ordinal, ordinal + 1)
+      session.ordinal = Math.max(session.ordinal, appended.ordinal + 1)
       this.host.emitOurs(session, message)
     }
   }
@@ -808,10 +780,10 @@ export class McpServerRequests {
     const { requestId } = waiting.requested
     const forWhom = granted === null ? 'every agent' : granted.join(', ') || 'no agent'
     const asker = this.host.theOneInItsPlace(waiting.conversation)
-    const profile = this.deps.store.recordedOne(asker)?.profileId ?? null
+    const profile = this.store.recordedOne(asker)?.profileId ?? null
     const itsProfileGetsIt =
       profile !== null &&
-      this.deps.store.externalMcpServersFor(profile).some((server) => server.name === row.name)
+      this.store.externalMcpServersFor(profile).some((server) => server.name === row.name)
     if (!itsProfileGetsIt) {
       return this.tellTheAsker(
         asker,
@@ -848,7 +820,7 @@ export class McpServerRequests {
    * ⚠️ **Nothing running is touched.** A conversation's servers are fixed by the query it was
    * started with (`307`), so this reaches the NEXT launch and the sheet says so.
    */
-  removeExternalMcpServer(serverId: string): boolean {
-    return this.deps.store.removeExternalMcpServer(serverId)
+  removeExternalMcpServer(serverId: string): Promise<boolean> {
+    return this.book.removeExternalMcpServer(serverId)
   }
 }

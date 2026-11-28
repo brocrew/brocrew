@@ -761,10 +761,10 @@ export async function executeRuntimeCommand(
       requireAPerson(sink, command.kind)
       return host.agentIdentities() satisfies Answer<'agentIdentities'>
     case 'setExternalMcpServers':
-      return host.setExternalMcpServers(
+      return (await host.setExternalMcpServers(
         command.profileId,
         command.externalMcpServerIds,
-      ) satisfies Answer<'setExternalMcpServers'>
+      )) satisfies Answer<'setExternalMcpServers'>
     case 'registerExternalMcpServer':
       // ⛔ **`requireAPerson`, with `setExternalMcpServers` as the precedent** (516, 355, 349). ⚠️ **The
       // reason is not that a registry row is a capability — it is not, and it grants nobody** — it
@@ -783,9 +783,9 @@ export async function executeRuntimeCommand(
         reach: command.reach,
       })) satisfies Answer<'registerExternalMcpServer'>
     case 'removeExternalMcpServer':
-      return host.removeExternalMcpServer(
+      return (await host.removeExternalMcpServer(
         command.serverId,
-      ) satisfies Answer<'removeExternalMcpServer'>
+      )) satisfies Answer<'removeExternalMcpServer'>
     case 'setAgentProvider':
       return (await host.setAgentProvider(
         command.profileId,

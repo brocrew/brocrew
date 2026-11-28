@@ -318,7 +318,7 @@ export class AgentKnowledgeAndSettings {
     return this.host.instructionDecisions().writeAgentRules(me, said, by)
   }
 
-  removeExternalMcpServer(serverId: string): boolean {
+  removeExternalMcpServer(serverId: string): Promise<boolean> {
     return this.host.mcpServerRequests().removeExternalMcpServer(serverId)
   }
 

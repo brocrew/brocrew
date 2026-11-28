@@ -3,7 +3,6 @@ import { type Provider } from '@brobot2/shared'
 import { type AnswerAck } from '../../../shared/runtime-ipc'
 import type { SessionStore } from '../../db/session-store'
 import { TOOL_NAMES } from '../agent-tools'
-import { type ExternalMcpServerRow } from '../../../shared/external-mcp'
 import type { ActedBy } from '../../../shared/who-did-it'
 import { type McpServerRequestEnding } from '../../../shared/mcp-server-requests'
 
@@ -95,40 +94,6 @@ class ServerNotReached extends Error {
 }
 
 /**
- * One server's address as a key, so two spellings of one address compare equal: every loopback
- * host as one, the default port filled in, and no fragment. As stored when it is not a URL.
- */
-function theAddressOf(url: string): string {
-  try {
-    const at = new URL(url.trim())
-    const host =
-      at.hostname === 'localhost' || at.hostname === '[::1]' || /^127\./u.test(at.hostname)
-        ? 'loopback'
-        : at.hostname
-    const port = at.port !== '' ? at.port : at.protocol === 'https:' ? '443' : '80'
-    return `${at.protocol}//${host}:${port}${at.pathname}${at.search}`
-  } catch {
-    return url
-  }
-}
-
-/** Inside an approval's transaction: the asking conversation is starting, so it is rolled back. */
-class ItsAskerIsStarting extends Error {}
-
-/** What an approval's one transaction came to ({@link RuntimeHost.commitAnApproval}). */
-type ApprovalCommitted =
-  | { readonly is: 'gone' }
-  | { readonly is: 'starting' }
-  | { readonly is: 'taken'; readonly why: string }
-  | { readonly is: 'superseded' }
-  | {
-      readonly is: 'approved'
-      readonly row: ExternalMcpServerRow
-      readonly granted: readonly string[] | null
-      readonly notGiven: readonly string[]
-    }
-
-/**
  * What settling one request came to ({@link RuntimeHost.settleNow}): the ending written, and
  * whether its asker's words were kept.
  */
@@ -189,17 +154,14 @@ export {
   A_PERSON_DID_IT,
   AN_ENDING_WAITS_OUT_STARTS,
   ANSWERED_FIRST,
-  type ApprovalCommitted,
   ASKS_SAID_CHARS,
   externalMcpContext,
   ITS_ASKER_IS_STARTING,
-  ItsAskerIsStarting,
   NO_LONGER_WAITING,
   type PassedUpCopies,
   type RequestSettled,
   ServerNotReached,
   takenDownSays,
   THE_ASKER_WAS_NOT_TOLD,
-  theAddressOf,
   TOLD_ABOUT_A_SERVER_REQUEST,
 }

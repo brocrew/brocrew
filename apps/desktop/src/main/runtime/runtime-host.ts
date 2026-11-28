@@ -18311,7 +18311,7 @@ export class RuntimeHost implements LiveHost {
   setExternalMcpServers(
     profileSlug: string,
     externalMcpServerIds: readonly string[],
-  ): AgentIdentity | null {
+  ): Promise<AgentIdentity | null> {
     return this.mcpServerRequests.setExternalMcpServers(profileSlug, externalMcpServerIds)
   }
 
@@ -18483,7 +18483,7 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  removeExternalMcpServer(serverId: string): boolean {
+  removeExternalMcpServer(serverId: string): Promise<boolean> {
     return this.agentBookAndModels.removeExternalMcpServer(serverId)
   }
 
