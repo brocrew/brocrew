@@ -535,6 +535,10 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
   // have been apart for the whole excursion, and the one that knows what the session is is the one
   // that went on folding the tail.
   const carry = record.control
+  // A page that ends before what this record already folded is older than the live state: a row
+  // the window was sent can be missing from the saved history when saving it failed.
+  const last = page.entries.at(-1)
+  const liveIsNewer = last !== undefined && last.ordinal + 1 < record.nextOrdinal
   openAt(record.window, page, record.sessionId)
   // ⚑ **D-035** — the window now begins where this page does, so its tools there go in first.
   record.transcript = foldWindow(
@@ -545,10 +549,10 @@ export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void
   )
   if (page.humanAnswers !== undefined)
     record.transcript.humanAnswers = copyHumanAnswers(page.humanAnswers)
+  if (liveIsNewer) record.transcript.status = carry.status
   // Back on the tail, so the two projections are ONE object again and the separate tail goes.
   record.control = record.transcript
   record.tail = null
-  const last = page.entries.at(-1)
   if (last) record.nextOrdinal = last.ordinal + 1
   // ⚑ **623 · re-anchored, so the same clearing {@link openWindow} makes.** ⛔ This page IS the
   // newest events, including the ones counted in `behind` while the window was away — so an ordinal

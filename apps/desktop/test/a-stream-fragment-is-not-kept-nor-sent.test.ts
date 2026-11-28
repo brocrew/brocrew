@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -19,6 +19,12 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
+import {
+  acceptEvent,
+  createSessionRecord,
+  openWindow,
+  reopenAtLatest,
+} from '../src/renderer/src/lib/session-record'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 
 /**
@@ -127,5 +133,44 @@ describe('a passing fragment reaches the host', () => {
     expect(last()).toBe(before)
     await emit({ type: 'error', message: 'a row that stays', fatal: false })
     expect(last()).toBe(before + 1)
+  })
+
+  it('keeps the live idle state when jumping to latest after a history write fails', async () => {
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: userData },
+      window,
+    )
+    await emit({ type: 'status', state: 'working' })
+    const record = createSessionRecord(sessionId)
+    const initial = host.latestHistory(sessionId)
+    openWindow(record, initial)
+    for (const entry of initial.entries) acceptEvent(record, { sessionId, ...entry })
+    expect(record.control.status).toBe('working')
+    record.window.atTail = false
+
+    const sentBefore = window.messages.length
+    const append = store.append.bind(store)
+    const write = vi.spyOn(store, 'append').mockImplementation((id, ordinal, event, at) => {
+      if (event.type === 'status' && event.state === 'idle') {
+        throw Object.assign(new Error('fixture history write failed'), { code: 'SQLITE_FULL' })
+      }
+      return append(id, ordinal, event, at)
+    })
+    try {
+      await emit({ type: 'turn', state: 'interrupted' })
+      await emit({ type: 'status', state: 'idle' })
+    } finally {
+      write.mockRestore()
+    }
+    for (const message of window.messages.slice(sentBefore)) {
+      if (message.sessionId === sessionId && 'event' in message) acceptEvent(record, message)
+    }
+    expect(record.control.status).toBe('idle')
+
+    const latest = host.latestHistory(sessionId)
+    const lastStatus = latest.entries.filter(({ event }) => event.type === 'status').at(-1)
+    expect(lastStatus?.event).toMatchObject({ type: 'status', state: 'working' })
+    reopenAtLatest(record, latest)
+    expect(record.control.status).toBe('idle')
   })
 })
