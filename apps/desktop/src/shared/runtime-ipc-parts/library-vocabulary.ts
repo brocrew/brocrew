@@ -27,6 +27,20 @@ export const LIBRARY_ORIGINS = ['ours', 'user-home', 'restored'] as const
 export type LibraryOrigin = (typeof LIBRARY_ORIGINS)[number]
 
 /**
+ * Whether a row's conversation is still only the provider's: no record of ours, or a record with
+ * nothing of it readable here whose home file is still there, as when a quit cut its import short.
+ * Whatever origin the record has: only a home's file is `onDisk`. What the Import control is for,
+ * and what the Library filters as not imported.
+ */
+export function isNotImported(entry: {
+  readonly recordId: string | null
+  readonly onDisk: boolean
+  readonly readable: boolean
+}): boolean {
+  return entry.recordId === null || (entry.onDisk && !entry.readable)
+}
+
+/**
  * Which half of the library a row is, by descent (121). `child != null` is the whole test.
  *
  *  - `top` — nobody spawned it; a conversation a person started.
