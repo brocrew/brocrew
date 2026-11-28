@@ -377,6 +377,8 @@ export function createPersonsQueue(): PersonsQueue {
   const answeringTodo = reactive(new Map<string, { row: TodoRow; press: number }>())
   const todoSaid = reactive(new Map<string, { row: TodoRow; said: string; taken: boolean }>())
   let todoPresses = 0
+  /** The to-dos the last answered read listed; `null` before any read answered. */
+  let listedTodos: ReadonlySet<string> | null = null
   const closingWork = reactive(new Set<string>())
   const closedWork = reactive(new Map<string, { ok: boolean; said: string }>())
   let closeGeneration = 0
@@ -677,6 +679,9 @@ export function createPersonsQueue(): PersonsQueue {
       void door(row.sessionId, row.key, done, note.trim())
         .then((refused) => {
           if (!stillMine()) return
+          // A refusal is about a request that is still asked: one a read has dropped meanwhile
+          // is gone, and its card goes with it.
+          if (refused !== null && listedTodos !== null && !listedTodos.has(row.key)) return
           todoSaid.set(row.key, {
             row,
             said: refused ?? todoAnsweredSays(row.askedByName, done),
@@ -779,6 +784,7 @@ export function createPersonsQueue(): PersonsQueue {
       // A refusal is forgotten when its to-do leaves the list; an answer taken stays until dismissed.
       if (next !== null) {
         const listed = new Set(todosOf(next).map((one) => one.requestId))
+        listedTodos = listed
         for (const [key, one] of [...todoSaid])
           if (!listed.has(key) && !one.taken) todoSaid.delete(key)
       }
