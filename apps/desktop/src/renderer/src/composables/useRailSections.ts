@@ -81,7 +81,11 @@ export function useRailSections(
     )
     const open = sectionOpen[key].value
     const selected = eligible.some((row) => row.sessionId === onScreenId.value)
-    const recentTotal = key === 'recent' && coverageComplete.value ? eligible.length : null
+    // Recent and BroBot are counted from the listing, and an incomplete listing cannot say how many
+    // there are: they show only what they hold. Starred reads its own record, and Needs you is
+    // the badge of what waits on the person, whichever rows are listed.
+    const total =
+      (key === 'recent' || key === 'brobot') && !coverageComplete.value ? null : eligible.length
     return {
       key,
       rowIdPrefix: key === 'starred' ? 'rail-starred' : 'rail',
@@ -95,17 +99,17 @@ export function useRailSections(
       holdsTheOneOnScreen:
         selected && (!open || !shown.some((row) => row.sessionId === onScreenId.value)),
       count:
-        key !== 'recent'
-          ? key === 'brobot' && initialRecent.value.length > 0
-            ? null
-            : String(eligible.length)
-          : recentTotal === null
+        key === 'brobot' && initialRecent.value.length > 0
+          ? null
+          : total === null
             ? open
               ? `${shown.length} shown`
               : null
-            : open
-              ? `${shown.length} of ${recentTotal}`
-              : String(recentTotal),
+            : key !== 'recent'
+              ? String(total)
+              : open
+                ? `${shown.length} of ${total}`
+                : String(total),
     }
   }
 
