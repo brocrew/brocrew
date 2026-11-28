@@ -7011,6 +7011,7 @@ export class RuntimeHost implements LiveHost {
    * The notice of `piece`'s ending, held for the service behind the turn working on it, asks that
    * turn to stop, on the rails a held message's stop has ({@link stopTheTurnItWaitsBehind}): a card
    * a person or another conversation answers holds it; one the caller `by` itself is owed does not.
+   * An ending by the holder itself leaves its turn running.
    * Whether it was asked, or had been. ⛔ Only of `itsTurn`, the turn read before the ending: once
    * that turn has ended, the turn running is another's.
    */
@@ -7021,7 +7022,9 @@ export class RuntimeHost implements LiveHost {
     itsTurn: TheTurnOnAPiece,
   ): boolean {
     const session = itsTurn.life
-    if (this.slots.get(piece.owner)?.session !== session) return false
+    if (sessionSpeakingAs(by) === piece.owner || this.slots.get(piece.owner)?.session !== session) {
+      return false
+    }
     if (session.turnsEnded !== itsTurn.turnsEnded || !this.itsTurnIsThePieces(session, piece)) {
       return false
     }
