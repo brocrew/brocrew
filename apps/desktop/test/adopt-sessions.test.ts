@@ -500,6 +500,21 @@ describe('adopting existing sessions', () => {
     expect(row.adopted_at).toBeGreaterThan(1_700_000_002_000)
   })
 
+  it('still discovers a Claude conversation after a non-record transcript line', () => {
+    const cwd = '/tmp/claude-header'
+    const good = { type: 'user', sessionId: 'intact', cwd }
+    writeClaudeTranscript('default', good.sessionId, cwd, { records: [good] })
+    const transcript = { ...good, sessionId: 'after-null' }
+    const home = join(userData, 'provider-homes', 'default', 'default', 'claude')
+    const file = join(home, 'projects', claudeProjectDirName(cwd), 'after-null.jsonl')
+    writeFileSync(file, `null\n${JSON.stringify(transcript)}\n`)
+
+    const report = discoverEveryHomeIn(userData)
+    expect(report.found.map((session) => session.sessionId)).toContain('intact')
+    expect(report.found.map((session) => session.sessionId)).toContain('after-null')
+    expect(report.skipped).toEqual([])
+  })
+
   it('keeps reading a transcript whose working directory has a multi-byte character in it', async () => {
     // A cwd can hold any character, and one straddling a read boundary would decode to
     // nonsense — which would then fail the folder check and drop a perfectly good session.
