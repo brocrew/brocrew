@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { acceptedGive, aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
@@ -95,6 +95,39 @@ describe('a file kept while a delete cleans up keeps its bytes', () => {
     await finish()
     // Its row is still there, and so must be the bytes it names.
     expect(world.store.resource(resource.resource)).not.toBeNull()
+    expect(existsSync(join(resourcesRoot(world.folder), row!.sha256, 'notes.md'))).toBe(true)
+  })
+
+  it('a file give_work hands over while it waits its turn can still be read', async () => {
+    const worker = await world.aPersonOpens(host, 'target')
+    await host.close(worker, world.window)
+    await loopTurns()
+    const to = host.addressOf(worker)
+    const finish = await deleteUpToTheCleanup()
+    // An earlier give starts the stopped conversation again, and its start is held.
+    const resumes = world.resumesAsked
+    let resume!: () => void
+    world.resumesWait = new Promise<void>((resolve) => (resume = resolve))
+    const earlier = world.gives(host, stays, 'target', { to, title: 'Book the room' })
+    await vi.waitFor(() => expect(world.resumesAsked).toBeGreaterThan(resumes))
+    // The next give hands over the same notes, by the same name, and waits behind the first.
+    const giving = world.gives(host, stays, 'target', {
+      to,
+      title: 'Read the notes',
+      resources: ['notes.md'],
+    })
+    await loopTurns()
+    expect(world.store.piecesGivenBy(stays).map((piece) => piece.title)).toEqual(['Book the room'])
+    await finish()
+    world.resumesWait = null
+    resume()
+    expect(await earlier).toMatchObject({ ok: true })
+    const given = acceptedGive(await giving)
+    const input = given.inputs[0]
+    if (input === undefined) throw new Error(JSON.stringify(given))
+    const row = world.store.resource(input.resource)
+    expect(row).toMatchObject({ name: 'notes.md' })
+    // Its row is there, and so must be the bytes it names.
     expect(existsSync(join(resourcesRoot(world.folder), row!.sha256, 'notes.md'))).toBe(true)
   })
 })

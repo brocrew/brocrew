@@ -61,6 +61,13 @@ import {
   type TextHolds,
 } from './kept-file-search'
 
+/** Bytes to keep, under the folder and the name a row names them by. */
+export interface BytesToKeep {
+  readonly bytes: Buffer
+  readonly sha256: string
+  readonly name: string
+}
+
 interface KeptFilesDeps {
   readonly store: Pick<
     SessionStore,
@@ -578,6 +585,20 @@ export class KeptFiles {
         at,
       ),
     )
+  }
+
+  /**
+   * The files a give hands over, kept again in the step that writes their rows: a delete's cleanup
+   * while the give waited found no row naming them, so it may have removed them. Bytes still there
+   * are only compared. One that can't be kept throws, so its row is never written over nothing.
+   */
+  keepAgain(files: readonly BytesToKeep[]): void {
+    if (files.length === 0) return
+    const root = this.deps.resourcesRoot?.()
+    for (const file of files) {
+      const kept = root === undefined ? null : keepResource(root, file)
+      if (kept?.ok !== true) throw new Error(`a file it hands over could not be kept: ${file.name}`)
+    }
   }
 
   /**

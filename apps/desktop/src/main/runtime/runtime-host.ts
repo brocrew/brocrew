@@ -20593,7 +20593,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     const recorded = this.deps.store.atomically(() => {
       parent ??= this.deps.store.ensurePersonalRoot(session.id, this.now())
       const number = this.deps.store.numberUnder(parent.piece)
-      const taking: ThePieceWrittenDown = {
+      const taking: Omit<ThePieceWrittenDown, 'inputBytes'> = {
         piece: newWorkId(),
         parent: parent.piece,
         number,
@@ -22294,6 +22294,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       ...(pairAsked === null ? {} : { asked: pairAsked }),
     }
     this.writeRecord(owner, 'work,work_resource,events', () => {
+      this.keptFiles.keepAgain(piece.inputBytes)
       if (opening?.conversation !== undefined) this.deps.store.create(opening.conversation)
       if (titled !== null && titledAt !== null) {
         this.deps.store.titleConversation(owner, titledAt, titled, at)

@@ -10,6 +10,7 @@ import type { WorkReport } from '../../shared/task-contracts'
 import type { GivenFolder } from '../../shared/work-folders'
 import type { GivenInput } from '../../shared/documents'
 import type { InterruptRefusal } from './interrupt-rails'
+import type { BytesToKeep } from './kept-files'
 import type { AnswerOutcome } from './question-rails'
 import type { QueuedMessage } from './queued-message'
 
@@ -60,6 +61,11 @@ export interface Giving {
    * turn names them and the store writes their rows with the give's own ({@link recordTheGive}).
    */
   readonly inputs: readonly GivenInput[]
+  /**
+   * The bytes {@link inputs} name, kept again in the step that writes their rows: a give can wait
+   * between its first keep and its rows, and a delete's cleanup then finds no row naming them.
+   */
+  readonly inputBytes: readonly BytesToKeep[]
   /** The job a give to a new conversation names; written as that conversation's first title. */
   readonly conversationTitle?: string
 }

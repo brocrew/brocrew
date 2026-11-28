@@ -9,10 +9,11 @@ import { theListedRow } from '../../shared/model-choice'
 import { judgeAnAgentsChoice, refuseModel, type TheListAsked } from '../connections/model-rails'
 import type { ModelCatalogues } from '../connections/catalogues'
 import type { OfferedFile, ResourceRefusal } from '../resources/resources'
+import type { BytesToKeep } from './kept-files'
 import { THE_APP_ITSELF, sessionSpeakingAs, type Caller } from './conversation-caller'
 import { RecordWriteFailed } from './record-write'
 import { AGiveThatGaveNothing } from './session-unavailable'
-import { inputsWithOverflow, keepSendOverflow } from './send-overflow'
+import { inputsWithOverflow, keepSendOverflow, type SendOverflow } from './send-overflow'
 import type { Giving } from './message-records'
 import type { SendRecipientState } from '../../shared/tool-outcome'
 import {
@@ -160,7 +161,8 @@ export class GiveWork {
     const { asked, under, goes } = admission
     const chosen = this.theChoiceOfAGive(asked, goes, choosing)
     if (chosen !== null && !chosen.ok) return { ok: false, refusal: chosen.refusal }
-    // The files it hands over are the last rail: kept before anything is written or sent.
+    // The files it hands over are the last rail: kept before anything is written or sent, and kept
+    // again with the give's rows.
     const kept = h.keptFor(admission.giver, [...(asked.resources ?? []), ...(asked.inputs ?? [])])
     if (!kept.ok) return { ok: false, refusal: kept.refusal }
     const brief = keepSendOverflow(h.resourcesRoot(), 'brief', asked.brief)
@@ -168,6 +170,15 @@ export class GiveWork {
     const done = keepSendOverflow(h.resourcesRoot(), 'definition_of_done', asked.definition_of_done)
     if (!done.ok) return done
     const overflow = [brief.overflow, done.overflow].filter((one) => one !== null)
+    const keptText = (one: SendOverflow | null, text: string): BytesToKeep[] =>
+      one === null
+        ? []
+        : [{ name: one.file.name, sha256: one.file.sha256, bytes: Buffer.from(text, 'utf8') }]
+    const inputBytes = [
+      ...kept.files.map(({ name, sha256, bytes }) => ({ name, sha256, bytes })),
+      ...keptText(brief.overflow, asked.brief),
+      ...keptText(done.overflow, asked.definition_of_done),
+    ]
     const hasOverflow = overflow.length === 0 ? {} : { overflow }
     const choice = chosen?.chosen ?? null
     const store = h.store()
@@ -187,6 +198,7 @@ export class GiveWork {
       folder: asked.folder ?? null,
       givenFolder: this.theFolderItGave(asked.folder, goes),
       inputs: inputsWithOverflow(kept.files, overflow),
+      inputBytes,
       ...(goes.to === 'a-new-conversation' ? { conversationTitle: goes.title } : {}),
     }
     const inputs = giving.inputs.map(({ resource, name }) => ({ resource, name }))
