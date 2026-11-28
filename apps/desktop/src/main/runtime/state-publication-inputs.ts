@@ -72,11 +72,16 @@ export const MOVES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<TranscriptEvent['type']> 
   'work_stall_told',
   'work_interrupted',
   'work_restarted',
+  // A person incident listed or resolved changes what a person is asked.
+  'work_reconciliation',
   'status',
   // A level's end can leave a person's own turn's piece waiting on them.
   'background_work',
   'scheduled_work',
 ])
+
+/** The reconciliation steps that list or resolve a person incident; the holder and giver steps don't. */
+export const ASKS_A_PERSON_STEPS: ReadonlySet<string> = new Set(['person', 'resolved'])
 
 export const MOVES_ITS_GIVERS_WAIT: ReadonlySet<TranscriptEvent['type']> = new Set<
   TranscriptEvent['type']
