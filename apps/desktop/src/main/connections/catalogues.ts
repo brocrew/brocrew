@@ -513,10 +513,10 @@ export class ModelCatalogues {
    * at its own default, else at the provider's default row's where it offers that one
    * ({@link theEffortWhenNoneIsNamed}) — `null` only for a row that offers none. A model a person
    * added, or one the list does not hold, runs at its row's default where the list gave it one,
-   * else at the provider's default effort. ⛔ **`undefined` when nothing can name it** — a
-   * provider's row that offers efforts, none of them named its default, or a list that could not be
-   * read or names no default effort — which is never *"it offers none"*: a caller says so rather
-   * than send an absence.
+   * else at the provider's default effort — `null` where the provider's default offers none. ⛔
+   * **`undefined` when nothing can name it** — a provider's row that offers efforts, none of them
+   * named its default, or a list that could not be read or names no default effort — which is
+   * never *"it offers none"*: a caller says so rather than send an absence.
    */
   theEffortOfAModelNamedAlone(
     list: TheListAsked,
@@ -526,7 +526,9 @@ export class ModelCatalogues {
     const row = theListedRow(list.rows, model)
     const itsDefault = theEffortWhenNoneIsNamed(row, list.rows)
     if (row?.addedBy === 'the-provider') return itsDefault
-    return itsDefault ?? this.theProvidersDefaultIn(list, provider)?.effort ?? undefined
+    if (itsDefault !== null && itsDefault !== undefined) return itsDefault
+    const theProviders = this.theProvidersDefaultIn(list, provider)
+    return theProviders === null ? undefined : theProviders.effort
   }
 
   /**

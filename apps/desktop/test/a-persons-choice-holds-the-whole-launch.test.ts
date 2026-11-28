@@ -236,6 +236,20 @@ describe('682 · a person’s choice holds the whole launch', () => {
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
+  it('starts on the hand-added model when the provider offers no effort levels', async () => {
+    world.lists['brobot/codex'] = [{ id: 'fern-default', label: 'Fern', isDefault: true }]
+    expect(host.addHandAddedModel('codex', 'fern-custom')).toContain('fern-custom')
+
+    await host.createSession(
+      { provider: 'codex', profileId: 'brobot', model: 'fern-custom', cwd: root },
+      window,
+    )
+
+    expect(world.started.map(({ options }) => [options.model, options.reasoningEffort])).toEqual([
+      ['fern-custom', undefined],
+    ])
+  })
+
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
   const turnsIn = (sessionId: string): number =>
