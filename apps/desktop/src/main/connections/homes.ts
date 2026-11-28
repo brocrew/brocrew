@@ -12,6 +12,7 @@ import {
   isPathSegment,
   profileAlreadyNamed,
 } from '../../shared/runtime-ipc'
+import { isPathSegmentShape } from '../../shared/profile-name'
 
 export type { ProviderAuthOps, ProviderHomeSeams, ProviderRuntimeSeams } from '../providers'
 
@@ -124,7 +125,7 @@ export function listProviderHomes(userData: string): ExistingProviderHome[] {
 
   const homes: ExistingProviderHome[] = []
   for (const profileId of subdirectories(root)) {
-    if (!isPathSegment(profileId)) continue
+    if (!isPathSegmentShape(profileId)) continue
     for (const provider of subdirectories(join(root, profileId))) {
       const parsed = providerSchema.safeParse(provider)
       if (!parsed.success) continue

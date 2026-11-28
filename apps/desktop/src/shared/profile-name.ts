@@ -10,12 +10,28 @@
  */
 export const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export const PATH_SEGMENT_MAX_LENGTH = 64
-export function isPathSegment(value: string): boolean {
+
+/**
+ * The alphabet and the length alone. For a name that is read, not made: the folders found on a
+ * disk, and a name that is not a folder. A folder BroCrew finds named `notes.` on a Mac still lists.
+ */
+export function isPathSegmentShape(value: string): boolean {
   return value.length <= PATH_SEGMENT_MAX_LENGTH && PATH_SEGMENT_PATTERN.test(value)
 }
 
+/**
+ * A name that may become a folder on any disk: the shape above, and no dot at the end. Windows
+ * drops that dot, so `notes.` would be the folder of `notes`: two identities over one home.
+ */
+export function isPathSegment(value: string): boolean {
+  return isPathSegmentShape(value) && !value.endsWith('.')
+}
+
+/** How to say the shape, once, wherever a bad name that is not a folder has to be explained. */
+export const PATH_SEGMENT_SHAPE_RULE = `letters, digits, dot, dash or underscore (max ${PATH_SEGMENT_MAX_LENGTH})`
+
 /** How to say it, once, wherever a bad id has to be explained. */
-export const PATH_SEGMENT_RULE = `letters, digits, dot, dash or underscore (max ${PATH_SEGMENT_MAX_LENGTH})`
+export const PATH_SEGMENT_RULE = `${PATH_SEGMENT_SHAPE_RULE}, not ending in a dot`
 
 /**
  * ⛔ **The fold the DATABASE performs** — a second fold, deliberately, and not the one above (238,
