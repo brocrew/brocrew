@@ -73,6 +73,7 @@ import { WorkCardReads } from './host-split/work-card-reads'
 import { EventDelivery } from './host-split/event-delivery'
 import { SendBlock, type CaughtSendHold } from './host-split/send-block'
 import { WorkspaceReads } from './host-split/workspace-reads'
+import { ProcessMemoryReads } from './host-split/process-memory-reads'
 import { TranscriptReads } from './host-split/transcript-reads'
 import {
   GRANTS_MAY_MOVE,
@@ -424,7 +425,6 @@ import { readInstructionSource } from '../instruction-source'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../providers/auth-operations'
 import type { GivenFolder, ProtectedPlaceNotice } from '../../shared/work-folders'
-import { NOT_LISTED_JUST_NOW } from './process-listing'
 import {
   // 🔴 **610 · the derivation the rail already draws, CALLED rather than copied** (HO-092 §2.1).
   // ⛔ A second naming rule here would be the defect `449` closed on the other side: *"the identity
@@ -12764,54 +12764,18 @@ export class RuntimeHost implements LiveHost {
     }))
   }
 
-  /**
-   * ⚑ **Whose agent each of these processes is** — for the memory line that names the agents
-   * holding the most (`memory-watch.ts`): a process that is a conversation's provider
-   * ({@link SessionHandle.providerPid}) by what a sentence calls that conversation
-   * ({@link nameByItsWork}). ⛔ **On no window wire and no toolset**, and asked only when that line
-   * is written; it lists nothing — the pids are the line's own. ⚠️ A name that cannot be read is
-   * left out, and the line says the process instead.
-   */
+  private readonly processMemoryReads = new ProcessMemoryReads(() => this.deps, {
+    slots: () => this.slots,
+    nameByItsWork: (conversation) => this.nameByItsWork(conversation),
+    runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+  })
+
   whoseAgentsAre(pids: readonly number[]): ReadonlyMap<number, string> {
-    const wanted = new Set(pids)
-    const named = new Map<number, string>()
-    for (const [conversation, slot] of this.slots) {
-      const pid = slot.session?.handle.providerPid
-      if (pid === undefined || !wanted.has(pid)) continue
-      try {
-        named.set(pid, this.nameByItsWork(conversation))
-      } catch (error) {
-        console.warn(`runtime host could not name ${conversation}: ${errorMessage(error)}`)
-      }
-    }
-    return named
+    return this.processMemoryReads.whoseAgentsAre(pids)
   }
 
-  /** ⚑ **D-018 · {@link processMemory}'s one read** — the pids at this instant, then one `ps`. */
-  private async measureProcessMemory(): Promise<ProcessMemory> {
-    const whose = new Map<number, string>()
-    for (const [conversation, slot] of this.slots) {
-      if (this.runningStateOf(conversation) === 'not-running') continue
-      const pid = slot.session?.handle.providerPid
-      if (pid !== undefined) whose.set(pid, conversation)
-    }
-    const read = this.deps.readProcessMemory
-    if (read === undefined || whose.size === 0) return { conversations: [] }
-    let bytesOf: ReadonlyMap<number, number>
-    try {
-      bytesOf = await read([...whose.keys()])
-    } catch (error) {
-      // ⛔ No figure could be read, and that is the answer: an empty list alone would say that
-      // none of these conversations runs.
-      console.warn(`runtime host could not read its conversations' memory: ${errorMessage(error)}`)
-      return { conversations: [], unmeasured: NOT_LISTED_JUST_NOW }
-    }
-    return {
-      conversations: [...whose].flatMap(([pid, conversation]) => {
-        const bytes = bytesOf.get(pid)
-        return bytes === undefined ? [] : [{ conversation, bytes }]
-      }),
-    }
+  private measureProcessMemory(): Promise<ProcessMemory> {
+    return this.processMemoryReads.measureProcessMemory()
   }
 
   /** A window activity read never falls back to a main-thread ledger scan. */
