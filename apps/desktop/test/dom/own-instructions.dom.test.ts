@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import OwnInstructions from '../../src/renderer/src/components/OwnInstructions.vue'
@@ -8,6 +8,7 @@ import {
   WROTE_IT_MEANS,
   type AgentInstructionsReading,
 } from '../../src/shared/own-instructions'
+import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
@@ -196,6 +197,144 @@ describe('582 · the rules box a person writes in', () => {
     // ⛔ **A revert APPENDS**, and the surface says which version came back — so the reverting is
     // itself revertable, which is what `HO-009` §1.2 asks for.
     expect(sheet.wrote).toEqual([{ text: 'Read the README first.', broughtBack: 1 }])
+  })
+
+  it.each([true, false])(
+    'round 4: a rules notice refreshes history and keeps the local draft (notice resolves first: %s)',
+    async (noticeResolvesFirst) => {
+      const parts = storeAnswering(HELD)
+      let latest = HELD
+      parts.store.instructionsFor = async () => latest
+      const listeners = new Set<Parameters<NonNullable<RuntimeBridge['onChanged']>>[0]>()
+      const sheet = mount(
+        OwnInstructions,
+        {
+          profileSlug: 'worker',
+          store: parts.store,
+          bridge: {
+            agentRulesUnread: async () => ({
+              unread: false,
+              seenThrough: 0,
+              newestDirectVersion: 0,
+            }),
+            markAgentRulesSeen: async () => true,
+            undoAgentRules: async () => null,
+            onChanged: (listener: Parameters<NonNullable<RuntimeBridge['onChanged']>>[0]) => {
+              listeners.add(listener)
+              return () => listeners.delete(listener)
+            },
+          },
+        },
+        SHEET,
+      )
+      const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
+      await expect.poll(() => editor().value).toBe('Never force-push.')
+      editor().value = 'My unsaved rule'
+      editor().dispatchEvent(new Event('input', { bubbles: true }))
+      latest = {
+        ...HELD,
+        own: {
+          ...HELD.own,
+          versions: [
+            { ...HELD.own.versions[0]!, version: 3, text: 'Rules saved elsewhere' },
+            ...HELD.own.versions,
+          ],
+        },
+        waiting: [],
+      }
+      expect(listeners.size).toBe(1)
+      for (const listener of listeners) listener({ what: 'agents' })
+      await expect
+        .poll(() => sheet.q('own-instructions-versions').textContent)
+        .toContain('Rules saved elsewhere')
+      expect(editor().value).toBe('My unsaved rule')
+      expect(
+        sheet.q('own-instructions').querySelector('[data-cy="own-instructions-ask-iprop_1"]'),
+      ).toBeNull()
+
+      const beforeReplace = latest
+      let finishReplace!: (value: AgentInstructionsReading) => void
+      const replaceReading = new Promise<AgentInstructionsReading>((resolve) => {
+        finishReplace = resolve
+      })
+      parts.store.instructionsFor = () => replaceReading
+      sheet.q('own-instructions-reload').click()
+      await expect.poll(() => editor().disabled).toBe(true)
+      latest = {
+        ...beforeReplace,
+        own: {
+          ...beforeReplace.own,
+          versions: [
+            { ...beforeReplace.own.versions[0]!, version: 4, text: 'Latest outside rules' },
+            ...beforeReplace.own.versions,
+          ],
+        },
+      }
+      let finishNotice!: (value: AgentInstructionsReading | null) => void
+      const noticeReading = new Promise<AgentInstructionsReading | null>((resolve) => {
+        finishNotice = resolve
+      })
+      parts.store.instructionsFor = () => noticeReading
+      for (const listener of listeners) listener({ what: 'agents' })
+      if (noticeResolvesFirst) {
+        finishNotice(latest)
+        await expect
+          .poll(() => sheet.q('own-instructions-versions').textContent)
+          .toContain('Latest outside rules')
+        finishReplace(beforeReplace)
+      } else {
+        finishReplace(latest)
+        await expect.poll(() => editor().value).toBe('Latest outside rules')
+        finishNotice(null)
+        await noticeReading
+        await nextTick()
+      }
+      await expect.poll(() => editor().value).toBe('Latest outside rules')
+    },
+  )
+
+  it('round 4: typing after Save is preserved when the saved reading arrives', async () => {
+    const parts = storeAnswering(HELD)
+    const instruct = vi.spyOn(parts.store, 'instruct')
+    let savedReading!: (value: AgentInstructionsReading) => void
+    const saved = new Promise<AgentInstructionsReading>((resolve) => {
+      savedReading = resolve
+    })
+    let reading = Promise.resolve(HELD)
+    parts.store.instructionsFor = () => reading
+    const sheet = mount(OwnInstructions, { profileSlug: 'worker', store: parts.store }, SHEET)
+    const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
+    await expect.poll(() => editor().value).toBe('Never force-push.')
+    editor().value = 'First saved edit'
+    editor().dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    reading = saved
+    sheet.q('own-instructions-save').click()
+    await expect.poll(() => parts.wrote.map(({ text }) => text)).toEqual(['First saved edit'])
+    await expect.poll(() => editor().disabled).toBe(false)
+    expect(
+      sheet.q('own-instructions').querySelector('[data-cy="own-instructions-newer-rules"]'),
+    ).toBeNull()
+    editor().value = 'My next edit'
+    editor().dispatchEvent(new Event('input', { bubbles: true }))
+    savedReading({
+      ...HELD,
+      own: {
+        ...HELD.own,
+        versions: [
+          { ...HELD.own.versions[0]!, version: 3, text: 'First saved edit' },
+          ...HELD.own.versions,
+        ],
+      },
+    })
+    await expect
+      .poll(() => sheet.q('own-instructions-version-3').textContent)
+      .toContain('First saved edit')
+    expect(editor().value).toBe('My next edit')
+    sheet.q('own-instructions-save').click()
+    await expect
+      .poll(() => instruct.mock.calls[1])
+      .toEqual(['worker', 'My next edit', undefined, { expectedVersion: 3 }])
   })
 
   it('⚠️ the box does not scroll the page sideways, at the width this sheet actually has', async () => {
