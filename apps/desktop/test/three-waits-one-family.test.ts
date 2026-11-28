@@ -1,27 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
 import type { RoutedRequest } from '../src/shared/question-contracts'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  AgentToolset,
-  ResumeOptions,
-  SessionHandle,
-  SessionRef,
-  StartOptions,
-} from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AgentToolset, SessionHandle } from '@brobot2/runtime'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   TASK_IS_OPEN,
   TASK_WAITS,
@@ -32,13 +15,10 @@ import {
 } from '../src/shared/tasks'
 import { WORK_STATE_WORD } from '../src/renderer/src/lib/work-report'
 import { aPersonOwesAnAnswerIn } from '../src/shared/questions'
-import {
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { ToolWatchingResumeRuntime } from './lib/provider-double'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * 🔴 **609 · three waits, one family** — `HO-088` §5, straight after B1 (`608`).
@@ -74,66 +54,7 @@ import { callOn } from './helpers/call-tool'
  * it is re-aimed rather than copied here. ⚑ What is new is the two other sources, the precedence
  * between them, and the consequences for the stall notice.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('609 · three waits, one family', () => {
-  class ToolWatchingRuntime extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly handed: AgentToolset[],
-      sessions: FakeProviderSessions,
-    ) {
-      super(provider, { sessions })
-    }
-    override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-      const handle = await super.start(options)
-      if (options.agentTools) this.handed.push(options.agentTools)
-      // ⚑ **D-005a · one launch may be handed a sign-in the test can move on** — see
-      // {@link aSignInThatCanMoveOn}.
-      const latch = latchNext
-      latchNext = null
-      return (latch === null ? handle : aSignInThatCanMoveOn(handle, latch)) as never
-    }
-    override async resume(
-      ref: SessionRef,
-      options: ResumeOptions,
-    ): ReturnType<FakeRuntime['resume']> {
-      const handle = await super.resume(ref, options)
-      if (options.agentTools) this.handed.push(options.agentTools)
-      return handle
-    }
-  }
-
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   /**
    * ⚑ **D-005a · the next launch's handle, with a sign-in that moves on when the test says** —
    * `checkSignIn()` answering `true` is *superseded* (`assertSignInCurrent`), and
@@ -150,68 +71,29 @@ describe('609 · three waits, one family', () => {
       },
     })
 
+  const world = aToolWatchingWorld({
+    prefix: '609',
+    clockStart: 9_000_000,
+    runtime: ToolWatchingResumeRuntime,
+    hostClass: RuntimeHost,
+    decorateStart: (handle) => {
+      const latch = latchNext
+      latchNext = null
+      return latch === null ? handle : aSignInThatCanMoveOn(handle, latch)
+    },
+  })
+  const { personOpens, theToolsetJustHandedOut, ledger, clearTheCard } = world
+
   beforeEach(() => {
     latchNext = null
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-609-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-609-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  /**
-   * ⛔ **Answer the card the Fake parks every turn on**, which is how a conversation is made idle
-   * AND how its `waiting-on-a-person` arm is cleared. ⚠️ Both matter: without this, every test
-   * below would measure the PERSON arm because it wins the precedence.
-   */
-  const clearTheCard = async (sessionId: string, surface: RecordingSink): Promise<void> => {
-    const card = ledger(sessionId)
-      .filter(
-        (event): event is TranscriptEvent & { type: 'permission_request'; id: string } =>
-          event.type === 'permission_request',
-      )
-      .at(-1)
-    if (card === undefined) throw new Error(`${sessionId} is not parked on anything`)
-    await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, surface)
-  }
-
   /** ⚑ What the giver's `list_tasks` board says of one piece it gave (D-016: `pieceBoard`). */
   const stateSeenBy = (giver: string, piece: string): string | undefined =>
-    host.pieceBoard(giver).gave.find((one) => one.piece === piece)?.state
+    world.host.pieceBoard(giver).gave.find((one) => one.piece === piece)?.state
 
   /** ⚑ The one open piece a conversation holds — a give's — or a throw naming what never opened. */
   const theOpenPieceOf = (owner: string, what: string): PieceRow => {
-    const found = store.piecesOwnedBy(owner).find((one) => TASK_IS_OPEN[one.state])
+    const found = world.store.piecesOwnedBy(owner).find((one) => TASK_IS_OPEN[one.state])
     if (found === undefined) throw new Error(`${what} never opened a piece`)
     return found
   }
@@ -488,7 +370,7 @@ describe('609 · three waits, one family', () => {
       // ⚑ **D-016** — the give starts the middle, and its brief is the middle's first turn, which
       // parks on the Fake's card (the top's `ask`).
       const seeded = await personOpens('worker')
-      await host.close(seeded, window)
+      await world.host.close(seeded, world.window)
       const top = await personOpens('pm')
       const topTools = theToolsetJustHandedOut()
       const given = await callOn(topTools, 'give_work', {
@@ -505,7 +387,7 @@ describe('609 · three waits, one family', () => {
       const mine = theOpenPieceOf(middle, 'the give')
 
       const surface = new RecordingSink('webContents:9')
-      host.claimSession(middle, surface)
+      world.host.claimSession(middle, surface)
       await waitFor(
         () => ledger(middle).some((event) => event.type === 'permission_request'),
         'the middle conversation to park on its card',
@@ -515,7 +397,7 @@ describe('609 · three waits, one family', () => {
       // agree-measures-nothing` is about.
       await clearTheCard(middle, surface)
       const itsRow = (): PieceRow | undefined =>
-        store.piecesOwnedBy(middle).find((one) => one.piece === mine.piece)
+        world.store.piecesOwnedBy(middle).find((one) => one.piece === mine.piece)
       await waitFor(() => itsRow()?.state === 'stalled', 'the middle conversation’s turn to end')
       // ⛔ **THE BEFORE**: with nothing handed out, the raw fold and every surface agree that
       // nothing is driving it. ⚑ This is the state `609` is about to change, measured first.
@@ -542,15 +424,15 @@ describe('609 · three waits, one family', () => {
       expect(stateSeenBy(top, mine.piece)).toBe('waiting-on-a-worker')
       // ⚑ **And the work tab, which is the store's own walk rather than the host's read** —
       // `HO-091` §1's *every surface reads that one composition*.
-      expect(store.workGivenOutBy(top).rows.find((one) => one.piece === mine.piece)?.state).toBe(
-        'waiting-on-a-worker',
-      )
+      expect(
+        world.store.workGivenOutBy(top).rows.find((one) => one.piece === mine.piece)?.state,
+      ).toBe('waiting-on-a-worker')
 
       // 🔴 **THE CONTROL THAT MAKES IT A MEASUREMENT: the work comes back, and the wait ENDS.**
       // ⛔ Without this the state would be *this conversation once handed work out*, which is a
       // row nobody can ever clear — `TASK_IS_OPEN` over the hand-over fold is what makes the fact
       // about NOW. ⚑ `a-positive-assertion-must-differ-from-the-default`, at the source.
-      const subTools = handed.at(-1)
+      const subTools = world.handed.at(-1)
       if (subTools === undefined) throw new Error('no toolset for the sub')
       const subPiece = theOpenPieceOf(sub, 'the handed-on work')
       const replied = await callOn(subTools, 'reply_to_parent', {
@@ -563,12 +445,12 @@ describe('609 · three waits, one family', () => {
       // whole property, arriving here as a fixture obligation. ⛔ Clearing it is what isolates the
       // WORKER arm from the PERSON arm; without it this control would pass for the wrong reason.
       await waitFor(
-        () => aPersonOwesAnAnswerIn(store.routedRequestsOf(middle)),
+        () => aPersonOwesAnAnswerIn(world.store.routedRequestsOf(middle)),
         'the middle conversation to park on the fresh card',
       )
       await clearTheCard(middle, surface)
       await waitFor(
-        () => !aPersonOwesAnAnswerIn(store.routedRequestsOf(middle)),
+        () => !aPersonOwesAnAnswerIn(world.store.routedRequestsOf(middle)),
         'the card to clear',
       )
       expect(stateSeenBy(top, mine.piece)).toBe('stalled')
@@ -592,7 +474,7 @@ describe('609 · three waits, one family', () => {
     notices: () => string[]
   }> => {
     const seeded = await personOpens('worker')
-    await host.close(seeded, window)
+    await world.host.close(seeded, world.window)
     const top = await personOpens('pm')
     const topTools = theToolsetJustHandedOut()
     latchNext = latch
@@ -609,7 +491,7 @@ describe('609 · three waits, one family', () => {
     const middleTools = theToolsetJustHandedOut()
     const report = theOpenPieceOf(middle, 'the give')
     const surface = new RecordingSink('webContents:9')
-    host.claimSession(middle, surface)
+    world.host.claimSession(middle, surface)
     await waitFor(
       () => ledger(middle).some((event) => event.type === 'permission_request'),
       'the owner to park on its card',
@@ -650,7 +532,7 @@ describe('609 · three waits, one family', () => {
       await clearTheCard(middle, surface)
       await waitFor(
         () =>
-          store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)?.state ===
+          world.store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)?.state ===
           'stalled',
         'the owner’s turn to end',
       )
@@ -672,14 +554,16 @@ describe('609 · three waits, one family', () => {
         'the reply to start the owner’s turn',
       )
       await waitFor(
-        () => aPersonOwesAnAnswerIn(store.routedRequestsOf(middle)),
+        () => aPersonOwesAnAnswerIn(world.store.routedRequestsOf(middle)),
         'the owner to park on its wake turn’s card',
       )
       // ⛔ **No notice**: its work was being driven the whole time.
       expect(notices()).toEqual([])
       // ⚑ **And the fold reads it working in the wake turn** — the composition says the card
       // it is parked on, which outranks it (`609`'s precedence).
-      expect(store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)).toMatchObject({
+      expect(
+        world.store.piecesOwnedBy(middle).find((one) => one.piece === report.piece),
+      ).toMatchObject({
         state: 'working',
         stalledBecause: null,
       })
@@ -716,7 +600,7 @@ describe('609 · three waits, one family', () => {
       expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
       // The premise, read off the owner's ledger: its helper's work is closed, and the answer is
       // waiting in its queue rather than delivered.
-      expect(store.piecesOwnedBy(helper)[0]?.state).toBe('answered')
+      expect(world.store.piecesOwnedBy(helper)[0]?.state).toBe('answered')
       expect(ledger(middle).some((event) => event.type === 'message_queued')).toBe(true)
       return { top, middle, surface, report, notices }
     }
@@ -730,13 +614,15 @@ describe('609 · three waits, one family', () => {
         'the waiting answer to start the owner’s next turn',
       )
       await waitFor(
-        () => aPersonOwesAnAnswerIn(store.routedRequestsOf(middle)),
+        () => aPersonOwesAnAnswerIn(world.store.routedRequestsOf(middle)),
         'the owner to park on its wake turn’s card',
       )
       // ⛔ **No notice at the turn's end, nor since**: the answer was waiting to drive the work.
       expect(notices()).toEqual([])
       // ⚑ …and the turn's end never stalled it: no row of the fold ever read stalled.
-      expect(store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)).toMatchObject({
+      expect(
+        world.store.piecesOwnedBy(middle).find((one) => one.piece === report.piece),
+      ).toMatchObject({
         state: 'working',
         stalledBecause: null,
       })
@@ -772,9 +658,9 @@ describe('609 · three waits, one family', () => {
       ).toBe(false)
       // ⛔ **No notice**: the answer was waiting to drive the work, and it did.
       expect(notices()).toEqual([])
-      expect(store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)?.state).not.toBe(
-        'stalled',
-      )
+      expect(
+        world.store.piecesOwnedBy(middle).find((one) => one.piece === report.piece)?.state,
+      ).not.toBe('stalled')
     })
   })
 
