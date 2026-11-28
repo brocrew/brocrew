@@ -134,6 +134,7 @@ export const TAB_OF_HOOK = {
   'cast-controls': 'open',
   'cast-latest-first': 'open',
   'cast-show-idle': 'open',
+  'cast-idle-shown': 'open',
   'cast-idle-hidden': 'open',
   // …and the conversation's own settings on the card: plan first beside the model and effort, the
   // approval mode beside the plate with the panel it opens, and what the pick became. The panel's

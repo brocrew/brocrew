@@ -8,6 +8,7 @@ import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home
 import { isAnApproval, stopKey, usePersonsQueue } from '../lib/persons-queue'
 import { usageSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
+import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import AttentionQueue from './AttentionQueue.vue'
 import InstructionAsks from './InstructionAsks.vue'
@@ -263,9 +264,13 @@ watch(
 
 /**
  * Keep the open list still while the person reads it. Opening a list or changing its order sorts
- * it whole. Arrivals wait behind the "new" pill.
+ * it whole. Arrivals wait behind the "new" pill. The chosen order is remembered.
  */
-const sort = ref<'oldest' | 'newest'>('oldest')
+const sort = usePersistentChoice(
+  'brobot2.waitingOnYou.order',
+  'oldest' as 'oldest' | 'newest',
+  (value): value is 'oldest' | 'newest' => value === 'oldest' || value === 'newest',
+)
 const inDateOrder = (cards: readonly Aged[], previous?: ReadonlyMap<string, number>): Aged[] => {
   const direction = sort.value === 'oldest' ? 1 : -1
   const rank = ({ at }: Aged) => (at === null ? Infinity : direction * at)
