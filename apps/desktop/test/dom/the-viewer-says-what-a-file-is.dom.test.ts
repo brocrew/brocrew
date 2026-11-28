@@ -241,6 +241,35 @@ describe('the viewer says what a file is', () => {
     expect(bare.all('canonical-document-from')).toHaveLength(0)
   })
 
+  it('a Show in the file manager press that settles after a later one does not speak for it', async () => {
+    type Said = { ok: true; changed: boolean } | { ok: false; reason: 'gone' }
+    const answers: ((said: Said) => void)[] = []
+    const reveal = vi.fn(
+      () =>
+        new Promise<Said>((done) => {
+          answers.push(done)
+        }),
+    )
+    const m = viewer({ result: RESULT, reveal })
+    await drawnReady()
+    const finder = m.q('canonical-document-finder')
+
+    // The first press is slow; the person presses again, and the second answers first.
+    finder.click()
+    finder.click()
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!({ ok: true, changed: false })
+    await nextTick()
+    // Control: the latest press found the file where it is kept, so nothing is said.
+    expect(m.all('canonical-document-revealed')).toEqual([])
+
+    // The earlier press settles last, with what it found then.
+    answers[0]!({ ok: false, reason: 'gone' })
+    await nextTick()
+    await nextTick()
+    expect(m.all('canonical-document-revealed')).toEqual([])
+  })
+
   it('Copy path puts the kept path on the clipboard with the message paths’ Copied check, and never draws it', async () => {
     const copied: string[] = []
     vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text) => {
