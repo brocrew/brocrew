@@ -560,7 +560,9 @@ export class QueuedDeliveries {
       ...(piece.givenFolder === null ? {} : { givenFolder: piece.givenFolder }),
       ...(pairAsked === null ? {} : { asked: pairAsked }),
     }
-    const publishArchiveRestoration = this.host.writeRecord(
+    const giver = piece.giver
+    const giverSession = giver === null ? null : (this.slots.get(giver)?.session ?? null)
+    const { receipt, publishArchiveRestoration } = this.host.writeRecord(
       owner,
       'work,work_resource,events,archived_conversation',
       () => {
@@ -588,7 +590,17 @@ export class QueuedDeliveries {
           event,
           at,
         )
-        return piece.giver === null ? null : this.host.restoreArchiveForNewWork(owner)
+        if (giver === null) return { receipt: null, publishArchiveRestoration: null }
+        const sent = workSent({ ...piece, as: 'given', to: owner })
+        const giverOrdinal = Math.max(
+          giverSession?.ordinal ?? 0,
+          this.deps.store.nextOrdinal(giver),
+        )
+        this.deps.store.append(giver, giverOrdinal, sent, at)
+        return {
+          receipt: { sessionId: giver, ordinal: giverOrdinal, event: sent, at },
+          publishArchiveRestoration: this.host.restoreArchiveForNewWork(owner),
+        }
       },
     )
     const publish = (
@@ -603,43 +615,44 @@ export class QueuedDeliveries {
       this.host.rememberLedgerOrdinal(session, ordinal)
       if (opening?.mailboxEntry !== undefined) session.mailbox.push(opening.mailboxEntry)
     }
+    if (receipt !== null && giverSession !== null) {
+      giverSession.ordinal = receipt.ordinal + 1
+      this.host.rememberLedgerOrdinal(giverSession, receipt.ordinal)
+    }
     if (titled !== null && titledAt !== null) {
       publish(titledAt, titled)
     }
     if (opening !== undefined && queuedAt !== null) publish(queuedAt, opening.queued)
     publish(ordinal, event)
+    if (receipt !== null) {
+      if (giverSession === null) this.host.showTheWindowsLookingAt(receipt.sessionId, receipt)
+      else this.host.emitOurs(giverSession, receipt)
+    }
     publishArchiveRestoration?.()
     // 🔴 **638 · work was GIVEN** — it opens the giver's *waiting on a worker* as well as the
     // owner's own list. ⛔ After the write, never before.
     this.host.theWorldMoved('work')
   }
 
-  /**
-   * 🔴 **D-047 · what a conversation gave, in its OWN ledger** — {@link WorkSentEvent}: a piece it
-   * gave ({@link giveWork}) or a new brief it gave one ({@link updateWork}), with the title and brief
-   * whole. ⚑ **Written once, as the give or the new brief succeeds and before its call answers**, so
-   * the giver's window lands it on that call and draws what the call's arguments cut at 200.
-   * ⚑ **Whatever state the giver is in** ({@link writeIntoItsLedger}): a call can answer inside its
-   * conversation's stop. ⛔ **Moves nothing**: the piece is its owner's ledger's.
-   */
-  noteWhatItGave(
-    giver: string,
-    sent: Omit<WorkSentEvent, 'type' | 'givenFolder'> & {
-      readonly givenFolder?: GivenFolder | null
-    },
-  ): void {
-    // ⛔ **Field by field**: a give's {@link Giving} carries its folder and inputs too, and a spread
-    // would write them into this row.
-    this.host.writeIntoItsLedger(giver, {
-      type: 'work_sent',
-      piece: sent.piece,
-      label: sent.label,
-      as: sent.as,
-      to: sent.to,
-      title: sent.title,
-      brief: sent.brief,
-      // ⚑ **W4.189** — what it granted, or the folder it started the conversation in.
-      ...(sent.givenFolder == null ? {} : { givenFolder: sent.givenFolder }),
-    })
+  /** Write the receipt for a new brief into its giver's ledger. */
+  noteWhatItGave(giver: string, sent: WorkSentFacts): void {
+    this.host.writeIntoItsLedger(giver, workSent(sent))
+  }
+}
+
+type WorkSentFacts = Omit<WorkSentEvent, 'type' | 'givenFolder'> & {
+  readonly givenFolder?: GivenFolder | null
+}
+
+function workSent(sent: WorkSentFacts): WorkSentEvent {
+  return {
+    type: 'work_sent',
+    piece: sent.piece,
+    label: sent.label,
+    as: sent.as,
+    to: sent.to,
+    title: sent.title,
+    brief: sent.brief,
+    ...(sent.givenFolder == null ? {} : { givenFolder: sent.givenFolder }),
   }
 }

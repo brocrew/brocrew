@@ -1949,8 +1949,6 @@ export class RuntimeHost implements LiveHost {
       },
       acceptAtTheService: (service, giving, pairAsked) =>
         this.acceptAtTheService(service, giving, newQueuedMessageId(), pairAsked),
-      noteWhatItGave: (giver, giving, to) =>
-        this.noteWhatItGave(giver, { ...giving, as: 'given', to }),
       whenItsActivePieceStalled: (service) => this.whenItsActivePieceStalled(service),
       queuedAhead: (piece, owner) => this.queuedAhead(piece, owner),
       stallsIn: (conversation, giver, stalledWhenRecorded) =>
@@ -13944,8 +13942,8 @@ export class RuntimeHost implements LiveHost {
    * ⛔ **The piece — its `work` row, its inputs' rows and its `work_given` row — once the brief is
    * sent or held**, in the conversation it actually reached ({@link recordTheGive}, from
    * {@link queueAs}). A refused or failed send leaves no piece; the number it took is burned, which
-   * is honest — numbers never repeat. 🔴 **D-047 · then, before the call answers, the giver's own
-   * `work_sent`** ({@link noteWhatItGave}): the title and brief whole, which its card draws.
+   * is honest — numbers never repeat. The same write records the giver's `work_sent` receipt with the title
+   * and brief.
    *
    * ⚠️ **A launch or a delivery that fails after admission still THROWS**, and that is not a rail:
    * `give_work` classifies it, as `message_agent` and a start do.
@@ -20136,41 +20134,11 @@ export class RuntimeHost implements LiveHost {
     // Null only for rows written before the mode was recorded, and for adopted ones we never
     // ran; those resume PROMPTING, which is the safe direction — never the other way round.
     const approvalMode = row.approvalMode ?? 'ask'
-    // Read the history and the seam BEFORE the pump can add to either, so the snapshot
-    // is exactly what happened before now and everything after it arrives live.
     // A turn that was open when the app quit has no ending in the ledger, and nothing else would
     // ever close it (045). Closed HERE, before the history is read, with the only truthful reason:
     // we did not observe how it went. Leaving it open would resurrect the session as `working` — the
     // durable half of the rule `markReopened` already applies in the renderer (034's ancestor).
     this.deps.store.closeOpenTurn(sessionId, 'unknown', this.now())
-    // A WINDOW, not the ledger (054). Reopening handed the renderer every event a session had ever
-    // recorded: measured on the packaged app against a real 171-turn conversation, 27,251 entries
-    // and 22.6 MB across IPC, 7.6 s to first paint, 1.5 GB peak. The rest is not lost and is not
-    // fetched twice — `earlierHistory` pages back through the same ledger from `from`.
-    //
-    // Read AFTER `closeOpenTurn` and BEFORE the pump, exactly as the whole read was: the page has to
-    // include the turn that was just closed, and nothing that arrives live afterwards.
-    // A background resume seeds only core work relationships; its history is not delivered.
-    const startingOrdinal = this.deps.store.nextOrdinal(sessionId)
-    const ancestryWindow =
-      page === 'not-read'
-        ? this.deps.store.turnWindow(sessionId, {
-            turns: HISTORY_WINDOW_TURNS,
-            maxEvents: HISTORY_WINDOW_MAX_EVENTS,
-          })
-        : undefined
-    const ancestryContext =
-      ancestryWindow === undefined
-        ? undefined
-        : this.deps.store.ancestryContext(
-            sessionId,
-            ancestryWindow.entries,
-            ancestryWindow.entries.at(-1)?.ordinal ?? -1,
-            HISTORY_WINDOW_MAX_EVENTS,
-          )
-    const history =
-      page === 'not-read' ? noPageBefore(startingOrdinal) : this.historyWindow(sessionId, {})
-
     // 🔴 **D-042 · R1 — every start names its model and effort: the ROW's** (024's effort, 038's
     // model) — replayed at an idle stop's next start, a restart, a person's Reopen and an agent's
     // message alike, so each conversation keeps its own pair until it is changed there (R2). ⚑ The
@@ -20387,6 +20355,43 @@ export class RuntimeHost implements LiveHost {
                   ownInstructionsVersion: retained.ownInstructionsVersion,
                 }),
           }
+    // A WINDOW, not the ledger (054). Reopening handed the renderer every event a session had ever
+    // recorded: measured on the packaged app against a real 171-turn conversation, 27,251 entries
+    // and 22.6 MB across IPC, 7.6 s to first paint, 1.5 GB peak. The rest is not lost and is not
+    // fetched twice — `earlierHistory` pages back through the same ledger from `from`.
+    //
+    // Read the page and its seam at registration, so they include receipts committed while
+    // starting the provider and exclude the new life's events.
+    // A background resume seeds only core work relationships; its history is not delivered.
+    let startingOrdinal: number
+    let ancestryWindow: ReturnType<SessionStore['turnWindow']> | undefined
+    let ancestryContext: ReturnType<SessionStore['ancestryContext']> | undefined
+    let history: HistoryWindow
+    try {
+      startingOrdinal = this.deps.store.nextOrdinal(sessionId)
+      ancestryWindow =
+        page === 'not-read'
+          ? this.deps.store.turnWindow(sessionId, {
+              turns: HISTORY_WINDOW_TURNS,
+              maxEvents: HISTORY_WINDOW_MAX_EVENTS,
+            })
+          : undefined
+      ancestryContext =
+        ancestryWindow === undefined
+          ? undefined
+          : this.deps.store.ancestryContext(
+              sessionId,
+              ancestryWindow.entries,
+              ancestryWindow.entries.at(-1)?.ordinal ?? -1,
+              HISTORY_WINDOW_MAX_EVENTS,
+            )
+      history =
+        page === 'not-read' ? noPageBefore(startingOrdinal) : this.historyWindow(sessionId, {})
+    } catch (error) {
+      await this.handBack(slot, handle)
+      throw error
+    }
+
     const session = this.register(slot, {
       id: sessionId,
       provider: row.provider,
@@ -20514,7 +20519,7 @@ export class RuntimeHost implements LiveHost {
       history,
       handover: 'resumed',
       // ⚑ **Not needed on a RESUME, and proven rather than assumed** (653). The window above was
-      // read before the provider was asked, so every entry in it is the previous life and the life
+      // read before registration, so every entry in it is the previous life and the life
       // begins exactly where the page ends — which is what the renderer already takes as the epoch
       // (`record.liveFrom = record.nextOrdinal`). ⛔ Sending it here as well would be a second
       // answer to a question the page already answers; `a-woken-conversation-drawn-as-ended.test.ts`
