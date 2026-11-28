@@ -6,7 +6,14 @@ import {
   turnCompletedNotification,
   turnStartResponse,
 } from './fixtures/codex-protocol'
-import { FakeTransport, adopt, collect, okThread, startCodex } from './helpers/fake-codex-transport'
+import {
+  FakeTransport,
+  adopt,
+  collect,
+  okThread,
+  startCodex,
+  startCodexOn,
+} from './helpers/fake-codex-transport'
 
 describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
   /** Start a session, run one turn, and hand back what `turn/start` was given. */
@@ -122,12 +129,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     const transport = new FakeTransport()
     const handshake = okThread('th_1')
     delete handshake['model']
-    transport.onRequest('thread/start', () => handshake)
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      planMode: true,
-    })
+    const handle = await startCodexOn(transport, handshake, { planMode: true })
     await expect(handle.send('plan this')).rejects.toThrow(/plan-mode turn/)
     expect(transport.requests.some((r) => r.method === 'turn/start')).toBe(false)
     // ⚠️ …and the REFUSAL does not brick the session (057 review). The first version of this guard
@@ -225,23 +227,21 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     // asserts what that buys: yolo keeps its profile, the plan rides along with it, and nothing is
     // raised for anyone to answer.
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({
-      ...okThread('th_1'),
-      approvalPolicy: 'never',
-      approvalsReviewer: 'user',
-      sandbox: { type: 'dangerFullAccess' },
-    }))
     const sent: unknown[] = []
     transport.onRequest('turn/start', (params) => {
       sent.push(params)
       return turnStartResponse('tn_1')
     })
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      approvalMode: 'auto',
-      planMode: true,
-    })
+    const handle = await startCodexOn(
+      transport,
+      {
+        ...okThread('th_1'),
+        approvalPolicy: 'never',
+        approvalsReviewer: 'user',
+        sandbox: { type: 'dangerFullAccess' },
+      },
+      { approvalMode: 'auto', planMode: true },
+    )
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     await handle.send('plan and go')
@@ -365,16 +365,12 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // that never planned sends NO `collaborationMode` at all, because sending one replaces the
     // thread's developer instructions.
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
     const sent: Record<string, unknown>[] = []
     transport.onRequest('turn/start', (params) => {
       sent.push(params as Record<string, unknown>)
       return turnStartResponse(`tn_${sent.length}`)
     })
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-    })
+    const handle = await startCodexOn(transport, { ...okThread('th_1'), model: 'gpt-5.6-sol' })
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     const runTurn = async (text: string): Promise<void> => {
@@ -530,11 +526,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // codebase keeps naming. The second refusal matters just as much: by then the plan really has
     // been approved, and a call that "worked" would suggest it had not.
     const quiet = new FakeTransport()
-    quiet.onRequest('thread/start', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
-    const ordinary = await new CodexRuntime(adopt(quiet)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-    })
+    const ordinary = await startCodexOn(quiet, { ...okThread('th_1'), model: 'gpt-5.6-sol' })
     expect(ordinary.planNeedsGoAhead).toBe(false)
     await expect(ordinary.setPlanMode(false)).rejects.toThrow(/not planning/)
     await ordinary.close()
@@ -567,12 +559,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     const transport = new FakeTransport()
     const handshake = okThread('th_1')
     delete handshake['model']
-    transport.onRequest('thread/start', () => handshake)
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      planMode: true,
-    })
+    const handle = await startCodexOn(transport, handshake, { planMode: true })
     await handle.setPlanMode(false)
     await expect(handle.send('go ahead')).rejects.toThrow(/post-plan turn/)
     expect(transport.requests.some((r) => r.method === 'turn/start')).toBe(false)
@@ -589,24 +576,22 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // unattended session that never receives one runs to completion, and one that does keeps its
     // profile intact.
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({
-      ...okThread('th_1'),
-      model: 'gpt-5.6-sol',
-      approvalPolicy: 'never',
-      approvalsReviewer: 'user',
-      sandbox: { type: 'dangerFullAccess' },
-    }))
     const sent: Record<string, unknown>[] = []
     transport.onRequest('turn/start', (params) => {
       sent.push(params as Record<string, unknown>)
       return turnStartResponse(`tn_${sent.length}`)
     })
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      approvalMode: 'auto',
-      planMode: true,
-    })
+    const handle = await startCodexOn(
+      transport,
+      {
+        ...okThread('th_1'),
+        model: 'gpt-5.6-sol',
+        approvalPolicy: 'never',
+        approvalsReviewer: 'user',
+        sandbox: { type: 'dangerFullAccess' },
+      },
+      { approvalMode: 'auto', planMode: true },
+    )
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
 

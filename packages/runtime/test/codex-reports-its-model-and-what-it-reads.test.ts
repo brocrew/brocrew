@@ -105,13 +105,11 @@ describe('the effective model + reasoning come from the PROVIDER (081)', () => {
 
   it('a later model/rerouted preserves the handshake effort (082 + 081 no-erase)', async () => {
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({
+    const handle = await startCodexOn(transport, {
       ...okThread('th_1'),
       model: 'gpt-5.1-codex',
       reasoningEffort: 'high',
-    }))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    })
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     transport.notification('model/rerouted', {
@@ -382,9 +380,7 @@ describe('CodexRuntime — the image path is CHECKED, not believed (067)', () =>
     consumer: Promise<void>
   }> {
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome })
+    const handle = await startCodexOn(transport, okThread('th_1'), { providerHome })
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     // A turn, because `item/completed` is turn-scoped and a notification outside the bound turn is

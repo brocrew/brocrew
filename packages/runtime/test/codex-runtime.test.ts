@@ -14,6 +14,7 @@ import {
   has,
   okThread,
   startCodex,
+  startCodexOn,
   startCodexInTurn,
 } from './helpers/fake-codex-transport'
 
@@ -318,13 +319,7 @@ describe('CodexRuntime — approvals', () => {
 
   it('605 · a granted server is declared on thread/start as a config overlay', async () => {
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      externalMcp: KIBANA,
-    })
+    const handle = await startCodexOn(transport, okThread('th_1'), { externalMcp: KIBANA })
     const started = transport.requests.find((one) => one.method === 'thread/start')
     // ⛔ **The overlay, and NOT a byte in the home's `config.toml`** — `348`'s refusal, kept:
     // *"that file has already cost this project a hard parse failure and a deleted `trust_level`."*
@@ -340,19 +335,14 @@ describe('CodexRuntime — approvals', () => {
     // granted nothing declares no `mcp_servers`. ⚑ Since provider follow-ups 1 every thread's overlay
     // carries {@link CODEX_PLAN_TOOL_CONFIG} — Codex 0.152.0 turned its planning tool off by default.
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    const handle = await startCodexOn(transport)
     const started = transport.requests.find((one) => one.method === 'thread/start')
     expect((started?.params as { config?: unknown }).config).toEqual(EVERY_THREAD_OVERLAY)
     await handle.close()
     // ⚠️ **And an EMPTY grant is the same answer as no grant**, which is the arm a store with a
     // registration nobody was granted produces.
     const second = new FakeTransport()
-    second.onRequest('thread/start', () => okThread('th_2'))
-    const other = await new CodexRuntime(adopt(second)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
+    const other = await startCodexOn(second, okThread('th_2'), {
       externalMcp: { servers: [], reservedToolNames: ['spawn_agent'] },
     })
     expect(
@@ -1622,9 +1612,7 @@ describe('CodexRuntime — approvals', () => {
     consumer: Promise<void>
   }> {
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => okThread('th_1'))
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
+    const handle = await startCodexOn(transport, okThread('th_1'), {
       providerHome: home,
       externalMcp: BROBOT723,
     })
@@ -1690,9 +1678,7 @@ describe('CodexRuntime — approvals', () => {
     await consumer
     // ⚑ **The next launch in this home declares it** where Codex reads it — the server's own table.
     const next = new FakeTransport()
-    next.onRequest('thread/start', () => okThread('th_2'))
-    const again = await new CodexRuntime(adopt(next)).start({
-      cwd: '/tmp/x',
+    const again = await startCodexOn(next, okThread('th_2'), {
       providerHome: home,
       externalMcp: BROBOT723,
     })
@@ -1802,9 +1788,7 @@ describe('CodexRuntime — approvals', () => {
       },
     }
     const started = new FakeTransport()
-    started.onRequest('thread/start', () => okThread('th_1'))
-    const one = await new CodexRuntime(adopt(started)).start({
-      cwd: '/tmp/x',
+    const one = await startCodexOn(started, okThread('th_1'), {
       providerHome: home,
       externalMcp: TWO,
     })

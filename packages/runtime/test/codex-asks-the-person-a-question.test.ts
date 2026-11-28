@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent } from '../src/index'
 import { MAX_PERMISSION_DETAIL_CHARS } from '../src/events'
 import { THE_AGENT_ASKS_FOR_ACCESS } from '../src/codex/codex-runtime'
-import { FakeTransport, firstOfType, has, startCodexInTurn } from './helpers/fake-codex-transport'
+import {
+  FakeTransport,
+  firstOfType,
+  has,
+  startCodexInTurn,
+  undisplayablePermissions,
+} from './helpers/fake-codex-transport'
 
 describe('CodexRuntime — user-input requests (007 P2-1)', () => {
   const questionParams = {
@@ -335,20 +341,8 @@ describe('CodexRuntime — user-input requests (007 P2-1)', () => {
       startedAtMs: 0,
       cwd: '/tmp/x',
       reason: 'needs something we cannot render',
-      permissions: {
-        network: { enabled: false },
-        // A `special:unknown` path has no truthful display — so accepting must grant NOTHING.
-        fileSystem: {
-          read: null,
-          write: null,
-          entries: [
-            {
-              path: { type: 'special', value: { kind: 'unknown', path: '/???', subpath: null } },
-              access: 'write',
-            },
-          ],
-        },
-      },
+      // A `special:unknown` path has no truthful display — so accepting must grant NOTHING.
+      permissions: undisplayablePermissions(),
     })
     await vi.waitFor(has(events, (e) => e.type === 'user_input_request'))
     await handle.respondUserInput('number:88', { kind: 'answer', answers: {} }) // a POSITIVE answer…

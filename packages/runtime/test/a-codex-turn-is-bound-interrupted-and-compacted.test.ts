@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent, type SessionHandle, TurnInProgress } from '../src/index'
-import { CodexRuntime } from '../src/codex'
 import { A_COMPACTION_IS_STILL_OUTSTANDING } from '../src/codex/codex-runtime'
 import {
   completedTurn,
@@ -10,12 +9,11 @@ import {
 } from './fixtures/codex-protocol'
 import {
   FakeTransport,
-  adopt,
   collect,
   has,
-  okThread,
   startCodex,
   startCodexInTurn,
+  startCodexOn,
 } from './helpers/fake-codex-transport'
 
 /**
@@ -377,10 +375,8 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
 
   it('a malformed turn/start response (no turn id) is a provider protocol error → fails closed (errored), never proceeds uncorrelated (036 P1-C)', async () => {
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => okThread('th_1'))
     transport.onRequest('turn/start', () => malformedTurnStartResponse) // named: no turn id
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    const handle = await startCodexOn(transport)
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     await handle.send('go')

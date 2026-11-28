@@ -6,10 +6,8 @@ import {
   isAlwaysHonoured,
   type RuntimeEvent,
 } from '../src/index'
-import { CodexRuntime } from '../src/codex'
 import {
   FakeTransport,
-  adopt,
   collect,
   firstOfType,
   has,
@@ -17,6 +15,8 @@ import {
   startCodexInTurn,
   scopeOf,
   commandParams,
+  startCodexOn,
+  undisplayablePermissions,
 } from './helpers/fake-codex-transport'
 
 describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
@@ -584,21 +584,9 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
       command: 'setup',
       cwd: '/tmp/x',
       availableDecisions: ['accept', 'decline'], // accept IS offered…
-      additionalPermissions: {
-        network: { enabled: false },
-        // …but a `special:unknown` path cannot be shown truthfully, so accepting would grant
-        // filesystem access the user never saw.
-        fileSystem: {
-          read: null,
-          write: null,
-          entries: [
-            {
-              path: { type: 'special', value: { kind: 'unknown', path: '/???', subpath: null } },
-              access: 'write',
-            },
-          ],
-        },
-      },
+      // …but a `special:unknown` path cannot be shown truthfully, so accepting would grant
+      // filesystem access the user never saw.
+      additionalPermissions: undisplayablePermissions(),
     })
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     expect(scopeOf(events).scope.underDisclosed).toBe(true)
@@ -632,19 +620,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
       command: 'setup',
       cwd: '/tmp/x',
       // no availableDecisions at all → would otherwise assume the standard four
-      additionalPermissions: {
-        network: { enabled: false },
-        fileSystem: {
-          read: null,
-          write: null,
-          entries: [
-            {
-              path: { type: 'special', value: { kind: 'unknown', path: '/???', subpath: null } },
-              access: 'write',
-            },
-          ],
-        },
-      },
+      additionalPermissions: undisplayablePermissions(),
     })
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     // ⚑ **487 · NOT the widened standard four** — fail-closed still wins on every positive — and
@@ -697,18 +673,16 @@ describe('the approval mode is disclosed on the permission scope (078)', () => {
     // In `auto` a card is itself an anomaly — so if one surfaces, it must state that everything
     // else in this session is running unprompted.
     const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({
-      ...okThread('th_1'),
-      approvalPolicy: 'never',
-      approvalsReviewer: 'user',
-      sandbox: { type: 'dangerFullAccess' },
-    }))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      approvalMode: 'auto',
-    })
+    const handle = await startCodexOn(
+      transport,
+      {
+        ...okThread('th_1'),
+        approvalPolicy: 'never',
+        approvalsReviewer: 'user',
+        sandbox: { type: 'dangerFullAccess' },
+      },
+      { approvalMode: 'auto' },
+    )
     const events: RuntimeEvent[] = []
     const consumer = collect(handle, events)
     await handle.send('go')

@@ -666,9 +666,7 @@ describe('CodexRuntime — CLI ↔ vendored-protocol version gate (043 P2-6)', (
   it('a matching CLI version launches normally', async () => {
     const transport = new FakeTransport()
     transport.userAgent = uaFor(CODEX_PROTOCOL_VERSION)
-    transport.onRequest('thread/start', () => okThread('th_1'))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    const handle = await startCodexOn(transport)
     expect(handle.ref?.sessionId).toBe('th_1')
     await handle.close()
   })

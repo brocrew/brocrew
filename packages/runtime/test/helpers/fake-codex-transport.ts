@@ -205,6 +205,24 @@ const okThread = (id: string, cwd = '/tmp/x'): Record<string, unknown> =>
   threadStartResponse(id, cwd) as unknown as Record<string, unknown>
 
 /**
+ * A permission profile Codex can ask for that nobody can be shown truthfully: no network, and
+ * write access to a `special:unknown` path. A fresh object each call.
+ */
+const undisplayablePermissions = (): Record<string, unknown> => ({
+  network: { enabled: false },
+  fileSystem: {
+    read: null,
+    write: null,
+    entries: [
+      {
+        path: { type: 'special', value: { kind: 'unknown', path: '/???', subpath: null } },
+        access: 'write',
+      },
+    ],
+  },
+})
+
+/**
  * A Codex session started on `transport`: `thread/start` answers `thread`, and the launch is the
  * usual `/tmp/x` with `options` on top.
  */
@@ -333,4 +351,5 @@ export {
   startCodex,
   startCodexInTurn,
   startCodexOn,
+  undisplayablePermissions,
 }

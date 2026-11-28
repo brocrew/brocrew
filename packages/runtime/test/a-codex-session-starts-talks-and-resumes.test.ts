@@ -425,9 +425,7 @@ describe('CodexRuntime — close/fatal barrier (028 P1-A)', () => {
     process.on('unhandledRejection', onRej)
     try {
       const transport = new FakeTransport()
-      transport.onRequest('thread/start', () => okThread('th_1'))
-      const runtime = new CodexRuntime(adopt(transport))
-      const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+      const handle = await startCodexOn(transport)
       const events: RuntimeEvent[] = []
       const consumer = collect(handle, events)
       await handle.send('go') // an approval only exists inside a live turn (061)
@@ -801,9 +799,7 @@ describe('managed resume ownership', () => {
     transport.quiesced = new Promise<void>((resolve) => {
       quiet = resolve
     })
-    transport.onRequest('thread/start', () => okThread('fictional-thread'))
-    const runtime = new CodexRuntime(adopt(transport))
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+    const handle = await startCodexOn(transport, okThread('fictional-thread'))
     try {
       expect(handle.awaitProcessExit!()).toBe(transport.quiesced)
       let proved = false
