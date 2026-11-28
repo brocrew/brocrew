@@ -110,20 +110,23 @@ export function createTurnEvidenceRead(
     return { id: row.id, generation, blocked: row.blocked_at !== null, openedAt: row.opened_at }
   }
 
+  /** A conversation's last recorded moment in its active generation; `null` for no row. */
+  function theLastMoment(sessionId: string): number | null {
+    const last = cutTurnSql().lastMoment.get(sessionId, activeGeneration(sessionId)) as
+      { at: number } | undefined
+    return last?.at ?? null
+  }
+
   function whatACrashLeftRunning(running: ReadonlySet<string>): readonly LeftRunning[] {
     const sql = cutTurnSql()
     return (sql.leftRunning.all() as { id: string; status: LeftRunning['status'] }[])
       .filter((row) => !running.has(row.id))
-      .map((row) => {
-        const last = sql.lastMoment.get(row.id, activeGeneration(row.id)) as
-          { at: number } | undefined
-        return {
-          sessionId: row.id,
-          status: row.status,
-          turn: theOpenTurnOf(row.id),
-          lastAt: last?.at ?? null,
-        }
-      })
+      .map((row) => ({
+        sessionId: row.id,
+        status: row.status,
+        turn: theOpenTurnOf(row.id),
+        lastAt: theLastMoment(row.id),
+      }))
   }
 
   function theOpenTurn(sessionId: string): OpenTurn | null {
@@ -283,6 +286,7 @@ export function createTurnEvidenceRead(
 
   return {
     whatACrashLeftRunning,
+    theLastMoment,
     theOpenTurn,
     theNewestTurn,
     aLifeOpenedTheTurn,

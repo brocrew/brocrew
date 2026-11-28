@@ -723,10 +723,12 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       reason: TurnEndReason,
       at: number,
       terminal: 'ended' | 'errored' | null,
+      /** When the open turn ended, if earlier than `at`: the conversation is still updated at `at`. */
+      turnEndedAt: number = at,
     ): boolean => {
       const open = selectOpenTurnId.get(sessionId, activeGeneration(sessionId)) as
         { id: string } | undefined
-      if (open) closeTurn.run(at, reason, open.id)
+      if (open) closeTurn.run(turnEndedAt, reason, open.id)
       const row = selectStatus.get(sessionId) as { status: SessionStatus } | undefined
       if (row && row.status !== 'ended' && row.status !== 'errored') {
         updateStatus.run(terminal ?? 'idle', at, sessionId)

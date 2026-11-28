@@ -10,7 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   fixtureProviderConfig,
@@ -201,5 +201,28 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
     expect(endingsOf(sessionId, 'second, held')).toEqual([
       expect.objectContaining({ reason: 'abandoned', detail: THE_CRASHS_WORDS }),
     ])
+  })
+
+  it('⚑ 795 · a turn a crash cut is said to have ended when the app stopped, not when it was next opened', async () => {
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: 'worker', approvalMode: 'ask', cwd: root },
+      window,
+    )
+    await host.send(sessionId, 'first', window)
+    await waitFor(() => parkedOnACard(sessionId) > 0, 'the turn to stop on a card')
+    const lastRecorded = Math.max(...store.events(sessionId).map((entry) => entry.at))
+
+    // Killed at once; the next launch is seven hours later.
+    clock = lastRecorded + 7 * 60 * 60_000
+    crashAndRelaunch()
+
+    const card = host.agentCard(sessionId, THE_APP_ITSELF, sessionId)
+    expect(card?.lastEndedTurn?.how, 'the premise: nobody saw how it ended').toBe(
+      'nothing-has-said',
+    )
+    expect(
+      card!.lastEndedTurn!.endedAt - lastRecorded,
+      'the cut turn is said to have run until the next launch',
+    ).toBeLessThan(60_000)
   })
 })

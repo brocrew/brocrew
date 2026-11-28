@@ -412,6 +412,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
 
   const {
     whatACrashLeftRunning,
+    theLastMoment,
     theOpenTurn,
     theNewestTurn,
     aLifeOpenedTheTurn,
@@ -425,7 +426,12 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
       const stranded = rows.filter(
         (row) => !running.has(row.id) && (owners === undefined || owners.has(row.id)),
       )
-      for (const row of stranded) settleTx(row.id, 'unknown', at, null)
+      // A turn the crash cut ended when the app stopped: its conversation's last recorded moment,
+      // as the cut turn's words say (card 795), never later than now. The conversation itself is
+      // updated now, when it was repaired.
+      for (const row of stranded) {
+        settleTx(row.id, 'unknown', at, null, Math.min(at, theLastMoment(row.id) ?? at))
+      }
       return stranded.length
     },
   )

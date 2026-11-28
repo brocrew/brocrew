@@ -107,7 +107,12 @@ describe('a session a dead process left mid-run', () => {
     // an invention, `failed` a verdict nobody reported; `unknown` is the enum member that exists for
     // "the app was gone for the ending" — the same one resume uses, for the same reason.
     expect(turn?.endReason).toBe('unknown')
-    expect(turn?.closedAt).toBe(1_700_000_100_000)
+    // It ended when the app stopped: the last row the conversation recorded, not the repair's time.
+    expect(turn?.closedAt).toBe(1_700_000_000_002)
+    // …while the conversation was updated when it was repaired.
+    expect(store.resumable().find((row) => row.sessionId === 'sess_crashed')?.updatedAt).toBe(
+      1_700_000_100_000,
+    )
   })
 
   it('leaves the conversation in the list — the status was the lie, not the row', () => {
