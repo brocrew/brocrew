@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { AgentToolset } from '@brobot2/runtime'
+import type { AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
@@ -84,6 +84,12 @@ export interface ToolWatchingWorld {
   }
   /** The caller a PM's own tools present: `agentCallerId`, spelled once. */
   asPm: (pm: string) => { ownerId: string }
+  /** Answers the permission card a conversation's turn is parked on, from `surface`. */
+  clearTheCard: (sessionId: string, surface: RecordingSink) => Promise<void>
+  /** Waits for the card a turn parks on and returns its id. */
+  cardOn: (sessionId: string) => Promise<string>
+  /** Answers the card a turn parks on, as the claiming window, and waits for the turn's terminal. */
+  letTheTurnFinish: (sessionId: string) => Promise<void>
   /** Sends a long piece of work and waits until its turn parks on its permission card. */
   makeItWork: (handle: FakeSessionHandle) => Promise<void>
   busy: (sessionId: string, handle: FakeSessionHandle, by?: { ownerId: string }) => Promise<void>
@@ -105,7 +111,10 @@ export function aToolWatchingWorld(options: {
     provider: Provider,
     handed: AgentToolset[],
     sessions: FakeProviderSessions,
+    decorateStart?: (handle: SessionHandle) => SessionHandle,
   ) => ToolWatchingRuntime
+  /** What a launch's handle is given before the host gets it, with the `runtime` above. */
+  decorateStart?: (handle: SessionHandle) => SessionHandle
   /** Or any other provider double, made from the world's handles and sessions. */
   makeRuntime?: (
     provider: Provider,
@@ -168,7 +177,7 @@ export function aToolWatchingWorld(options: {
       ...neutralHostDeps(() => world.userData),
       createRuntime: (provider: Provider) =>
         options.makeRuntime?.(provider, world) ??
-        new options.runtime!(provider, world.handed, world.issued),
+        new options.runtime!(provider, world.handed, world.issued, options.decorateStart),
       prepareProviderHome: syntheticProviderHome(() => world.userData),
       providerHomePath: (provider: Provider) => join(world.userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(world.userData, sessionId, requested),
@@ -192,6 +201,43 @@ export function aToolWatchingWorld(options: {
   world.makeItWork = async (handle) => {
     handle.simulateThinking({ text: 'driving the browser', redacted: false })
     await waitFor(() => handle.status() === 'working', 'the conversation to be working')
+  }
+  world.clearTheCard = async (sessionId, surface) => {
+    const card = world
+      .ledger(sessionId)
+      .filter(
+        (event): event is TranscriptEvent & { type: 'permission_request'; id: string } =>
+          event.type === 'permission_request',
+      )
+      .at(-1)
+    if (card === undefined) throw new Error(`${sessionId} is not parked on anything`)
+    await world.host.respondPermission(sessionId, card.id, { outcome: 'allow' }, surface)
+  }
+  world.cardOn = async (sessionId) => {
+    await waitFor(
+      () => world.ledger(sessionId).some((event) => event.type === 'permission_request'),
+      'the card the turn parks on',
+    )
+    const asked = world
+      .ledger(sessionId)
+      .filter((event) => event.type === 'permission_request')
+      .at(-1)
+    if (asked === undefined || asked.type !== 'permission_request') {
+      throw new Error('no permission request on the ledger')
+    }
+    return asked.id
+  }
+  world.letTheTurnFinish = async (sessionId) => {
+    const id = await world.cardOn(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
+    }
+    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
+    await waitFor(
+      () => world.ledger(sessionId).some((event) => event.type === 'turn'),
+      'the turn to reach its own terminal',
+    )
   }
   world.busy = async (sessionId, handle, by = world.window) => {
     await world.host.send(sessionId, 'a long piece of work', by)
