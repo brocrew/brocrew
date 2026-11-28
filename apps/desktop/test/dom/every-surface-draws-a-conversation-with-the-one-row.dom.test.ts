@@ -1,7 +1,7 @@
 import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { settleTicks } from '../helpers/test-timing'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { providerCatalogue } from '../../src/renderer/src/client-provider/catalogue'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
@@ -387,4 +387,52 @@ describe('every surface draws a conversation with the one row', () => {
     expect(rowOf(showing(one, TITLE)).dataset.form).toBe('compact')
     expectSuppliedName(one, 'claude')
   })
+})
+
+it('an open palette search shows a found conversation’s new title after it is renamed', async () => {
+  let title = 'Driftquartz ledger'
+  let reads = 0
+  const searchConversations = async (): Promise<WorkSearchResult> => {
+    reads++
+    return {
+      ok: true,
+      page: { ...ONE_HIT, hits: [{ ...HIT, title, line: title }], complete: true },
+    }
+  }
+  const named = (words: string): WorkThatNamesIt => ({ label: 'W90', title: words })
+  const live = reactive({
+    conversations: [{ ...PALETTE_ROW, sessionId: HIT.conversation, named: named(title) }],
+  })
+  const palette = ref<{ toggle: () => void } | null>(null)
+  mount(
+    defineComponent({
+      setup: () => () =>
+        h(CommandPalette, {
+          ...PALETTE,
+          conversations: live.conversations,
+          searchCaller: 'sess_caller',
+          searchConversations,
+          ref: palette,
+        }),
+    }),
+    {},
+  )
+  await settle()
+  palette.value!.toggle()
+  await settle()
+  const box = inDocument('palette-search') as HTMLInputElement
+  box.value = 'driftquartz'
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  await expect
+    .poll(() => inDocument('palette-row-open-sess_found')?.textContent ?? '')
+    .toContain('Driftquartz ledger')
+  expect(reads).toBe(1)
+
+  // The conversation is renamed while the palette stays open: the screen's own rows say so.
+  title = 'Driftquartz ledger renamed'
+  live.conversations = [{ ...live.conversations[0]!, named: named(title) }]
+  await settle()
+  await expect
+    .poll(() => inDocument('palette-row-open-sess_found')?.textContent ?? '', { timeout: 2_000 })
+    .toContain('Driftquartz ledger renamed')
 })

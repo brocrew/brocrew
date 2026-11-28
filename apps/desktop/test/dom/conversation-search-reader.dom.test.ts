@@ -581,10 +581,13 @@ it('searches recorded conversations with the same cursor and opens an archived m
   profile.value = 'editor'
   profile.dispatchEvent(new Event('change', { bubbles: true }))
 
+  // The caller is open on the screen as piece W90.1 (its fixture's name), so its row says that
+  // name, not the title the search read.
   await expect
     .poll(() => insidePalette(`palette-row-open-${caller}`)?.textContent)
-    .toContain('Recorded result title')
+    .toContain(workerRows(1)[0]!.named!.label)
   const first = insidePalette(`palette-row-open-${caller}`)!
+  expect(first.textContent).not.toContain('Recorded result title')
   const detail = first.querySelector('small')!
   expect(detail.textContent).toContain(' · active · ')
   expect(detail.textContent).toContain(fullTime(1_700_000_000_000))

@@ -14,6 +14,7 @@ import { fullTime } from '../lib/clock'
 import { useProviderLabel } from './useProviderLabel'
 import type { PaletteCommand, PaletteOpenRow } from '../lib/command-palette'
 import { readableError } from '../lib/session-record'
+import { conversationTitle } from '../lib/conversation-list'
 
 interface PaletteSearchProps {
   conversations: readonly PaletteOpenRow[]
@@ -172,9 +173,12 @@ export function usePaletteSearch(
 
   function readerCommand(hit: GroupedWorkSearchPreview, profileId: string | null): SearchRow {
     const row = loadedConversations.value.get(hit.conversation)
+    // ⚑ **The name the screen's own row says, when it names one**: the hit's title is what the
+    // search read, and a conversation renamed while the palette stays open must not keep it.
+    const title = row?.named ? conversationTitle(row.label, row.named) : hit.title
     return {
       id: `open-${hit.conversation}`,
-      title: hit.title,
+      title,
       recorded: hit.metadata,
       recordedStatus: hit.status,
       detail: [
@@ -198,9 +202,9 @@ export function usePaletteSearch(
       row: {
         id: hit.conversation,
         facets: row?.facets ?? null,
-        plateLabel: hit.title,
+        plateLabel: title,
         head: 'plain',
-        title: hit.title,
+        title,
         marks: [
           ...(hit.metadata?.archived_at != null
             ? [
