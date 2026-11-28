@@ -314,10 +314,17 @@ async function main() {
   for (const row of notPerformed) {
     console.log(`⚠ ${row.arm}: NOT PERFORMED — ${row.notPerformed ?? row.error}`)
   }
+  // How many arms ran to a measurement, out of how many ran; only a ✔ line exits 0.
+  const performed = rows.length - notPerformed.length
+  const ofArms = `of ${String(rows.length)} arm${rows.length === 1 ? '' : 's'} performed`
   console.log(
-    failed.length === 0
-      ? `✔ every arm performed: the draft came back, caret at the end`
-      : `✖ ${failed.map((row) => row.arm).join(', ')}: the draft did not come back as typed`,
+    failed.length > 0
+      ? `✖ ${String(performed)} ${ofArms}; ${failed.map((row) => row.arm).join(', ')}: the draft did not come back as typed`
+      : performed === 0
+        ? `⚠ none ${ofArms}: no draft was measured`
+        : performed < rows.length
+          ? `⚠ ${String(performed)} ${ofArms}: in each, the draft came back, caret at the end`
+          : `✔ ${String(performed)} ${ofArms}: the draft came back, caret at the end`,
   )
   process.exitCode = failed.length === 0 && notPerformed.length === 0 ? 0 : 1
 }
