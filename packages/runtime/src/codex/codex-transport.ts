@@ -81,6 +81,8 @@ export interface CodexTransport {
   respondError(id: string | number, code: number, message: string): void
   /** Notifications + server-initiated requests, in order. Single consumer. */
   incoming(): AsyncIterable<CodexIncoming>
+  /** Aborts at the terminal transition, before pending requests are rejected. */
+  readonly closedSignal?: AbortSignal
   /** Shut the transport (kills the child process tree for the spawn transport). */
   close(): void | Promise<void>
   /**
@@ -301,8 +303,8 @@ export class SpawnCodexTransport implements CodexTransport {
   private readonly answerBytes = new Map<string, number>()
   private buffer = ''
   private stderrTail = ''
-  /** Non-null once the transport is terminal; the reason every pending/future op is rejected with. */
-  private terminalError: Error | null = null
+  private readonly terminal = new AbortController()
+  readonly closedSignal = this.terminal.signal
   /** Single-flight guard so repeated/concurrent close() share one teardown. */
   private closing: Promise<void> | null = null
   /** Single-flight bounded process-group teardown; runs on EVERY terminal transition (031). */
@@ -591,8 +593,8 @@ export class SpawnCodexTransport implements CodexTransport {
    * the group is reaped on ANY termination, not only the explicit `close()` path.
    */
   private terminate(error: Error): void {
-    if (this.terminalError) return
-    this.terminalError = error
+    if (this.closedSignal.aborted) return
+    this.terminal.abort(error)
     for (const waiter of this.pending.values()) waiter.reject(error)
     this.pending.clear()
     this.queue.close()
@@ -609,7 +611,7 @@ export class SpawnCodexTransport implements CodexTransport {
   // --- client → server ---
 
   request(method: string, params: unknown): Promise<unknown> {
-    if (this.terminalError) return Promise.reject(this.terminalError)
+    if (this.closedSignal.aborted) return Promise.reject(this.closedSignal.reason)
     const id = this.nextId++
     return new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { method, resolve, reject })
@@ -639,7 +641,7 @@ export class SpawnCodexTransport implements CodexTransport {
   }
 
   private write(object: Record<string, unknown>): void {
-    if (this.terminalError) throw this.terminalError // never a silent never-settle (007 P1-5)
+    this.closedSignal.throwIfAborted()
     // ⚑ **705 · no stream to write to: the spawn failed and its `'error'` is queued.** A request made
     // now stays pending, and {@link onSpawnError}'s terminal transition rejects it WITH the errno —
     // never a silent never-settle, because Node always delivers that `'error'`.
