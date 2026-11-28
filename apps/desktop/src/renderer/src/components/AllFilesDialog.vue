@@ -2,7 +2,7 @@
 import ListDialogShell from './ListDialogShell.vue'
 import { computed, ref } from 'vue'
 import type { KeptFile } from '../../../shared/runtime-ipc'
-import { fileKindOf } from '../lib/files-kept'
+import { FILES_DID_NOT_ANSWER, fileKindOf } from '../lib/files-kept'
 import FileRows from './FileRows.vue'
 
 /**
@@ -11,6 +11,7 @@ import FileRows from './FileRows.vue'
 const props = defineProps<{
   files: readonly KeptFile[]
   canOpen: boolean
+  stale?: boolean
   /** The search the card's filter box already holds. */
   query?: string
 }>()
@@ -102,6 +103,9 @@ function open(resourceId: string): void {
         @open-document="open"
       />
       <p v-else class="list-empty" data-cy="all-files-empty">No file matches this view.</p>
+      <p v-if="props.stale" class="bb-note-box" role="status">
+        {{ FILES_DID_NOT_ANSWER }}
+      </p>
     </template>
   </ListDialogShell>
 </template>

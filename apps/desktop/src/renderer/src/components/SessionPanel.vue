@@ -422,6 +422,7 @@ const panel = computed(() => sessionPanel(props.state))
         :files="props.files ?? []"
         :can-open="props.canOpenDocument ?? false"
         :query="agent.fileFilter.value"
+        :stale="props.filesStale"
         @close="agent.filesDialogOpen.value = false"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
       />
