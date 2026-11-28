@@ -173,9 +173,9 @@ export function leftTheListsFromElsewhere(
   runningHere: readonly string[],
 ): string[] {
   if (listedBefore === null || listedNow === null) return []
-  return [...listedBefore].filter(
-    (sessionId) => !listedNow.includes(sessionId) && !runningHere.includes(sessionId),
-  )
+  const now = new Set(listedNow)
+  const running = new Set(runningHere)
+  return [...listedBefore].filter((sessionId) => !now.has(sessionId) && !running.has(sessionId))
 }
 
 /** Drop the window's unsent words and attached paths for conversations that no longer exist. */
