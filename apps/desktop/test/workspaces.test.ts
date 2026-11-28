@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NESTED_USERDATA_SIGNS } from '../../../scripts/lib/clean-base.mjs'
 import { pinTheDataFolder, workspaceOf, type PinnableApp } from '../src/main/data-folder'
@@ -387,6 +387,15 @@ describe('§4 · a new workspace’s name and folder', () => {
       ['console', 'console'],
     ] as const) {
       expect(folderForANewWorkspace(home, name), name).toBe(join(home, 'BroBot workspaces', folder))
+    }
+  })
+
+  it('a name shortened to fit a disk still ends without a space or a dot', () => {
+    // 33 characters of three bytes each, then a space: the 100-byte cut lands just after it.
+    const home = aFolder()
+    for (const name of [`${'研'.repeat(33)} notes`, `${'研'.repeat(33)}.notes`]) {
+      const folder = basename(folderForANewWorkspace(home, name))
+      expect(folder, name).not.toMatch(/[. ]$/)
     }
   })
 

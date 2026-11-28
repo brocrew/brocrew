@@ -44,7 +44,7 @@ export function sanitizeDownloadName(
   if (platform === 'win32' && WINDOWS_DEVICE.test(name)) name = `_${name}`
   if (name.length > MAX_DOWNLOAD_NAME) {
     const ext = path.extname(name).slice(0, 20)
-    name = name.slice(0, MAX_DOWNLOAD_NAME - ext.length) + ext
+    name = (name.slice(0, MAX_DOWNLOAD_NAME - ext.length) + ext).replace(/[. ]+$/, '')
   }
   return name
 }

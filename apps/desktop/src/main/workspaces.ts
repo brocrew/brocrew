@@ -330,7 +330,7 @@ function aFolderName(name: string): string {
   if (safe === '') return 'Workspace'
   if (RESERVED_ON_WINDOWS.test(safe)) safe = `Workspace ${safe}`
   while (Buffer.byteLength(safe) > 100) safe = [...safe].slice(0, -1).join('')
-  return safe
+  return safe.replace(/[. ]+$/, '')
 }
 
 /** Where new workspaces go unless the person chooses: `~/BroBot workspaces/`. */
