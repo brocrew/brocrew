@@ -72,7 +72,6 @@ export function useRuntimeScreenReadings({
   runtime,
   archivedHere,
   deletedHere,
-  holdTheirWords,
   resolveMessageLink,
   refreshAgents,
   refreshConversationStars,
@@ -97,7 +96,6 @@ export function useRuntimeScreenReadings({
   runtime: () => ClientScreenApi
   archivedHere: (conversations: readonly string[]) => void
   deletedHere: (conversations: readonly string[]) => void
-  holdTheirWords: (conversations: readonly string[]) => void
   resolveMessageLink: ResolveMessageLink
   refreshAgents: () => void
   refreshConversationStars: () => Promise<void>
@@ -617,9 +615,6 @@ export function useRuntimeScreenReadings({
   let listedLastTime: ReadonlySet<string> | null = null
 
   async function leftElsewhere(sessionId: string): Promise<void> {
-    // The words typed here wait while the host answers, so a move to another conversation in between
-    // cannot let the sweep drop them.
-    holdTheirWords([sessionId])
     const now = await resolveMessageLink(
       `brocrew://conversation/${encodeURIComponent(sessionId)}`,
     ).catch(() => null)
@@ -638,17 +633,17 @@ export function useRuntimeScreenReadings({
     const listedNow = rail.value?.theOneList?.map((row) => row.sessionId) ?? null
     const before = listedLastTime
     if (listedNow !== null) listedLastTime = new Set(listedNow)
-    // Archived or deleted from another window, or by an agent: the host says which, and the view
-    // reacts as to its own press, so an archive keeps the words typed here and a delete drops them.
+    // Archived or deleted from another window, or by an agent, the one on screen or not: the host says
+    // which, and each reacts as to its own press, so an archive keeps the words typed here and a
+    // delete drops them. Their words wait for the answer, held where the sweep sees the list change.
     const left = leftTheListsFromElsewhere(
-      sessionId,
       before,
       listedNow,
       store.live.value.map((record) => record.sessionId),
     )
-    if (left !== null) {
-      void leftElsewhere(left)
-      return
+    if (left.length > 0) {
+      for (const one of left) void leftElsewhere(one)
+      if (sessionId !== null && left.includes(sessionId)) return
     }
     if (sessionId === null) return
     const record = store.get(sessionId)

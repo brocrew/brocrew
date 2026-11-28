@@ -345,12 +345,14 @@ describe('an archive keeps the words a person had typed', () => {
     sweep.stop()
   })
 
-  it('⛔ the control: a conversation that leaves the lists with no hold takes its draft with it', async () => {
+  it('⛔ a conversation that leaves the lists with no word yet keeps its draft, and a delete then drops it', async () => {
     const { book, listed, sweep } = await swept()
     listed.value = []
     await nextTick()
+    expect(book.read(draftKey(A))).toBe('half a thought')
+    expect(book.paths.read(draftKey(A))).toEqual([attached])
+    dropTheirDrafts(book, [A])
     expect(book.read(draftKey(A))).toBe('')
-    expect(book.paths.read(draftKey(A))).toEqual([])
     sweep.stop()
   })
 
@@ -371,15 +373,14 @@ describe('a view reacts when its conversation leaves the lists from elsewhere', 
   const was = new Set([ON, 'sess_other'])
 
   it('🔴 listed at the last answer, gone at this one, and not run here: it left', () => {
-    expect(leftTheListsFromElsewhere(ON, was, ['sess_other'], [])).toBe(ON)
+    expect(leftTheListsFromElsewhere(was, ['sess_other'], [])).toEqual([ON])
   })
 
   it('⛔ still listed, never listed, run here, or a list not answered yet: it did not', () => {
-    expect(leftTheListsFromElsewhere(ON, was, [ON, 'sess_other'], [])).toBeNull()
-    expect(leftTheListsFromElsewhere(ON, new Set(['sess_other']), ['sess_other'], [])).toBeNull()
-    expect(leftTheListsFromElsewhere(ON, was, ['sess_other'], [ON])).toBeNull()
-    expect(leftTheListsFromElsewhere(ON, null, ['sess_other'], [])).toBeNull()
-    expect(leftTheListsFromElsewhere(ON, was, null, [])).toBeNull()
-    expect(leftTheListsFromElsewhere(null, was, ['sess_other'], [])).toBeNull()
+    expect(leftTheListsFromElsewhere(was, [ON, 'sess_other'], [])).toEqual([])
+    expect(leftTheListsFromElsewhere(new Set(['sess_other']), ['sess_other'], [])).toEqual([])
+    expect(leftTheListsFromElsewhere(was, ['sess_other'], [ON])).toEqual([])
+    expect(leftTheListsFromElsewhere(null, ['sess_other'], [])).toEqual([])
+    expect(leftTheListsFromElsewhere(was, null, [])).toEqual([])
   })
 })
