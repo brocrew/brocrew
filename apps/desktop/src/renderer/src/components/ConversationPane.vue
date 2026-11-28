@@ -3,7 +3,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 
-import { attachmentsNotRestored, puttingItBack, withTheseToo } from '../lib/drafts'
+import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { TAB_OF_THE_BAND } from '../lib/drawer'
 import {
   controlHoldsTheStart,
@@ -132,13 +132,14 @@ async function showTaskSection(): Promise<void> {
 }
 
 /**
- * ⚑ **D-010 · *Put it back* APPENDS** — {@link puttingItBack} and {@link withTheseToo}: several
- * messages may wait, so one put back joins what is in the composer rather than replacing it.
+ * ⚑ **D-010 · *Put it back* APPENDS** — {@link joiningTheBox} and {@link withTheseToo}: several
+ * messages may wait, so one put back joins what is in the composer rather than replacing it, and a
+ * message the box already holds is not added again (786), as for a refused send.
  * ⛔ Into the draft's own transaction (292 §2), which is where the composer reads it from — the
  * same slot, whether this pane is on screen when it lands or not.
  */
 function restoreQueued(text: string, handed: HandedPath[]): void {
-  emit('update:draft', puttingItBack(props.draft, text))
+  emit('update:draft', joiningTheBox(props.draft, text))
   const merged = withTheseToo(props.handing.staged, handed)
   props.handing.stage(merged.staged)
   if (merged.didNotFit > 0) props.handing.refuse(attachmentsNotRestored(merged.didNotFit))
