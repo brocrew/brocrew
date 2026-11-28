@@ -15,6 +15,7 @@ import type {
   ResumableSessionInfo,
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
+import type { WorkSearchResult } from '../../src/shared/work-search'
 import { mount, parseColor, record, unmountAll, type Mounted } from './harness'
 import { memoryStorage } from './memory-storage'
 import { drawnReady, titleRecovers } from './drawn'
@@ -364,6 +365,67 @@ it("shows BroBot's own conversations from the first page and says the rest is st
   finishFull()
   await expect.poll(() => m.all('conversations-loading').length).toBe(0)
   expect(brobots()).toEqual(['brobot-root'])
+})
+
+it('offers recorded search while a first rail page already names a conversation', async () => {
+  const known = row('searchable-record', 'reviewer', 1)
+  let finishFull!: () => void
+  const full = new Promise<void>((resolve) => {
+    finishFull = resolve
+  })
+  const searchConversations = vi.fn(async (): Promise<WorkSearchResult> => ({
+    ok: true,
+    page: {
+      hits: [
+        {
+          conversation: 'matching-record',
+          address: 'W1.2',
+          title: 'Matching recorded conversation',
+          line: 'Matching recorded conversation',
+          profile: 'reviewer',
+          last_active_at: NOW,
+          status: null,
+          matched_tasks: [],
+          tasks_omitted: 0,
+        },
+      ],
+      next_cursor: null,
+      searched: 1,
+      rows_unread: 0,
+      ledgers_skipped: 0,
+      complete: true,
+    },
+  }))
+  const m = await rail([known], { searchConversations }, 266, {
+    rows: [{ ...known, identity: null }],
+    until: full,
+  })
+  try {
+    expect(m.all('open-session-searchable-record')).toHaveLength(1)
+    expect(m.all('conversations-loading')).toHaveLength(1)
+    expect(m.all('rail-find-destination')).toHaveLength(1)
+    m.q('rail-find-destination').click()
+    await nextTick()
+
+    const input = document.querySelector<HTMLInputElement>('[data-cy="palette-search"]')!
+    input.value = 'matching'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await expect
+      .poll(
+        () => document.querySelector('[data-cy="palette-row-open-matching-record"]')?.textContent,
+      )
+      .toContain('Matching recorded conversation')
+    expect(searchConversations).toHaveBeenCalledWith(known.sessionId, {
+      words: 'matching',
+      limit: 20,
+      includeConversationMetadata: true,
+    })
+    expect(m.all('conversations-loading')).toHaveLength(1)
+  } finally {
+    finishFull()
+  }
+  await expect.poll(() => m.all('conversations-loading').length).toBe(0)
+  expect(m.all('rail-find-destination')).toHaveLength(1)
 })
 
 it('puts Needs you first, then one Recent list across the existing profiles', async () => {
