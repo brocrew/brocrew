@@ -1358,15 +1358,22 @@ export class CodexSessionHandle implements SessionHandle {
     }
     const localId = this.machine.beginTurn()
     if (localId === null) throw this.machine.refusedTurn()
-    this.currentTurn = newCodexTurn(localId)
     const modeBefore = this.approvals.effective
-    const approvalMode = this.approvals.adopt()
     const settingsBefore = {
       model: this.models.effective,
       effort: this.efforts.effective,
       phase: this.plan.effective,
       workFolders: this.folders.effective,
     }
+    const unadopt = () => {
+      this.approvals.rollback(modeBefore)
+      this.models.rollback(settingsBefore.model)
+      this.efforts.rollback(settingsBefore.effort)
+      this.plan.rollback(settingsBefore.phase)
+      this.folders.rollback(settingsBefore.workFolders)
+    }
+    this.currentTurn = { ...newCodexTurn(localId), unadopt }
+    const approvalMode = this.approvals.adopt()
     const askedModel = this.models.adopt()
     const askedEffort = this.efforts.adopt()
     const phase = this.plan.adopt()
@@ -1420,11 +1427,7 @@ export class CodexSessionHandle implements SessionHandle {
         (error: unknown) => {
           if (this.currentTurn?.localId === localId) {
             this.currentTurn = null
-            this.approvals.rollback(modeBefore)
-            this.models.rollback(settingsBefore.model)
-            this.efforts.rollback(settingsBefore.effort)
-            this.plan.rollback(settingsBefore.phase)
-            this.folders.rollback(settingsBefore.workFolders)
+            unadopt()
             const providerFailure =
               error instanceof CodexRequestRefused && error.method === 'turn/start'
                 ? observedTurnFailure(
@@ -1619,6 +1622,7 @@ export class CodexSessionHandle implements SessionHandle {
     this.settleRequests()
     if (this.managedPluginWait && this.managedPluginWait.localId === this.currentTurn?.localId) {
       this.cancelManagedPluginWait()
+      this.currentTurn?.unadopt?.()
       this.currentTurn = null
       this.machine.forceEnd(false)
       return
