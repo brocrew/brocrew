@@ -57,4 +57,59 @@ describe('the Codex rollout parser', () => {
     )
     expect(timeless.entries[0]?.at).toBe(AT)
   })
+
+  it('keeps a freeform Codex tool call and its result beside the reply', () => {
+    const records = [
+      {
+        type: 'custom_tool_call',
+        call_id: 'call_example',
+        name: 'apply_patch',
+        input: 'Example note',
+      },
+      { type: 'custom_tool_call_output', call_id: 'call_example', output: 'Example recorded' },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Done.' }],
+      },
+    ]
+    const { entries, unreadable } = importCodexRollout(
+      records.map((payload) => JSON.stringify({ type: 'response_item', payload })),
+      AT,
+    )
+
+    expect(unreadable).toBe(0)
+    expect(entries.map(({ event }) => event)).toEqual([
+      expect.objectContaining({ type: 'tool_call', id: 'call_example', name: 'apply_patch' }),
+      expect.objectContaining({ type: 'tool_result', id: 'call_example' }),
+      { type: 'assistant_message', text: 'Done.' },
+    ])
+  })
+
+  it('reads a freeform call that answers with content items as their text', () => {
+    const records = [
+      { type: 'custom_tool_call', call_id: 'call_exec', name: 'exec', input: 'print(1)' },
+      {
+        type: 'custom_tool_call_output',
+        call_id: 'call_exec',
+        output: [
+          { type: 'input_text', text: 'Script completed' },
+          { type: 'input_image', image_url: 'data:image/png;base64,AAAA' },
+        ],
+      },
+    ]
+    const { entries } = importCodexRollout(
+      records.map((payload) => JSON.stringify({ type: 'response_item', payload })),
+      AT,
+    )
+
+    expect(entries.map(({ event }) => event)).toEqual([
+      expect.objectContaining({ type: 'tool_call', id: 'call_exec', name: 'exec' }),
+      expect.objectContaining({
+        type: 'tool_result',
+        id: 'call_exec',
+        summary: 'Script completed',
+      }),
+    ])
+  })
 })
