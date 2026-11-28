@@ -565,6 +565,42 @@ describe('plugin owner recovery after the caller stops waiting', () => {
     // The guardian's own receipt is left as it wrote it.
     expect(await readFile(join(run, 'exit.json'), 'utf8')).toBe(receipt)
   })
+  it.each([
+    ['more than 4096 earlier runs', 4097, false],
+    ['a stray file beside its runs', 1, true],
+  ] as const)(
+    'recovers an unclean owner after %s',
+    async (_, count, stray) => {
+      // Every plugin start leaves its run folder behind, so the history only grows.
+      const { root, options } = await fixture()
+      for (let i = 0; i < count; i++) {
+        const runId = randomUUID()
+        const run = join(root, 'host/runs', runId)
+        await mkdir(run, { recursive: true, mode: 0o700 })
+        const receipt = JSON.stringify({
+          format: 1,
+          runId,
+          pluginId: 'fictional',
+          releaseDigest: 'f'.repeat(64),
+          guardianPid: 404941,
+          groups: [],
+          exited: false,
+        })
+        await writeFile(join(run, 'exit.json'), receipt, { mode: 0o600 })
+      }
+      if (stray) await writeFile(join(root, 'host/runs/.DS_Store'), '', { mode: 0o600 })
+      await deadOwner(root, options.workspaceRoot)
+      const advice = vi.fn()
+      owner = await PluginSupervisor.start({
+        root,
+        workspaceRoots: [options.workspaceRoot],
+        recoverPrevious: (previous) =>
+          previousRunsProvenStopped(root, { previous, onRebootRequired: advice }),
+      })
+      expect(advice).not.toHaveBeenCalled()
+    },
+    60_000,
+  )
   it('recovers a missing owner record with no historical runs while retaining the original lock inode', async () => {
     const { root, options } = await fixture()
     await lease!.close()
