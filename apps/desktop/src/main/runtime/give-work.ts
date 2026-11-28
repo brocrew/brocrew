@@ -92,7 +92,6 @@ export interface GiveWorkHost {
     giving: Giving,
     pairAsked: ModelAndEffort | null,
   ) => void
-  readonly noteWhatItGave: (giver: string, giving: Giving, to: string) => void
   readonly whenItsActivePieceStalled: (service: string) => number | null
   readonly queuedAhead: (piece: string, owner: string) => number | null
   readonly stallsIn: (
@@ -248,7 +247,6 @@ export class GiveWork {
       } catch (error) {
         return gaveNothing(error)
       }
-      h.noteWhatItGave(giving.giver, giving, service)
       const queueStalledAt = h.whenItsActivePieceStalled(service)
       const judged = h.theProviderOfConversation(service) ?? giver.provider
       const behind = h.queuedAhead(giving.piece, service) ?? 0
@@ -296,7 +294,6 @@ export class GiveWork {
       }
       const owner = store.workById(giving.piece)?.owner ?? reached ?? goes.conversation
       const judged = h.theProviderOfConversation(goes.conversation) ?? giver.provider
-      h.noteWhatItGave(giving.giver, giving, owner)
       const stalled = h
         .stallsIn(owner, giving.giver, stallsAtRecord)
         .filter((one) => one.label !== giving.label)
@@ -348,7 +345,6 @@ export class GiveWork {
     }
     const delivered =
       cannotRun === undefined && (await h.firstBriefWasDelivered(sessionId, giving.piece))
-    h.noteWhatItGave(giving.giver, giving, sessionId)
     return {
       ok: true,
       piece: giving.piece,
