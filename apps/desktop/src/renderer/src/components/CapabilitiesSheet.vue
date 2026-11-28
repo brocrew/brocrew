@@ -132,21 +132,12 @@ const isService = computed(
 const saving = ref(false)
 /** The refusal the last save came back with, or null. Cleared when anything is edited. */
 const saveRefusal = ref<string | null>(null)
-/**
- * 🔴 **What the control SHOWS, held locally — because the row does not move until the write lands.**
- *
- * ⛔ **Bound straight to `identity.provider` it visibly snapped back.** `choosingProvider` is set
- * before the `await`, so Vue re-renders while the IPC is still in flight; and Vue force-patches a
- * `<select>`'s `value` on every update — `value` is the one property it never skips when the new
- * value equals the old DOM one. ⚠️ So the disabled control showed the PREVIOUS provider for the
- * whole round trip and then jumped, which reads as *my change was rejected* at the exact moment a
- * person is waiting to learn whether it was. Found in this dispatch's own review.
- *
- * ⚑ **It follows the row when the row changes**, which is how a refusal puts it back: `save`'s
- * re-read replaces the identity, the watch below re-seeds this, and a write that never landed
- * leaves the old word on screen because that is what the database still says.
- */
-const shownProvider = ref<string>('')
+const choosingProvider = ref(false)
+const pendingProvider = ref('')
+// Keep the selected value visible while the store is waiting for the write.
+const shownProvider = computed(() =>
+  choosingProvider.value ? pendingProvider.value : (identity.value?.provider ?? ''),
+)
 
 function touched(): void {
   saveRefusal.value = null
@@ -289,8 +280,7 @@ watch(
   () => identity.value?.id ?? null,
   () => {
     const row = identity.value
-    // ⚑ 433 · what the provider control shows, re-seeded from the row every time it changes.
-    shownProvider.value = row?.provider ?? ''
+    pendingProvider.value = row?.provider ?? ''
     // ⚑ 516 · and the servers this identity holds, from the same row in the same pass.
     grantedServers.value = [...(row?.externalMcpServerIds ?? [])].sort()
     saveRefusal.value = null
@@ -320,9 +310,6 @@ async function save(): Promise<void> {
 const providers = computed<Provider[]>(() => Object.keys(PROVIDER_NAME) as Provider[])
 const nameOf = useProviderNames(useClientProviders())
 const names = computed(() => providerNamesIn(nameOf))
-
-/** In flight, so a second change cannot race the first — {@link saving}'s shape, one gesture over. */
-const choosingProvider = ref(false)
 
 /** The refusal the last provider change came back with, or null. */
 const providerRefusal = ref<string | null>(null)
@@ -366,9 +353,7 @@ const providerWillClear = computed(() =>
 async function onProviderChange(event: Event): Promise<void> {
   const picked = (event.target as HTMLSelectElement).value
   const chosen = providers.value.find((one) => one === picked) ?? null
-  // ⚑ **The screen follows the gesture immediately**; the row catches up when the write lands, and
-  // the watch puts this back to whatever the database says either way.
-  shownProvider.value = chosen ?? ''
+  pendingProvider.value = chosen ?? ''
   choosingProvider.value = true
   providerCleared.value = null
   const answer = await store.chooseProviderFor(props.profileSlug, chosen)
@@ -382,12 +367,6 @@ async function onProviderChange(event: Event): Promise<void> {
     // at once, rather than one read later beside the line saying it was cleared.
     heldChoice.value = null
   }
-  // ⛔ **A refusal puts the control back to what the database says**, because the row did not move
-  // and a control left showing a choice that did not take is a surface claiming a write. ⚠️ The
-  // watch above cannot do this: it keys on the identity's ID, which does not change when a column
-  // does — the *"do not re-fill while it is being edited"* rule above, whose cost is that the one
-  // place a re-fill IS wanted has to ask for it.
-  if (providerRefusal.value !== null) shownProvider.value = identity.value?.provider ?? ''
 }
 
 /** `Mod+Enter` saves, the way every other confirming surface in this app does. */
