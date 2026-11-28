@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -102,6 +102,15 @@ const CODEX_ROWS: ModelChoice[] = [
     isDefault: true,
   },
 ]
+/** A catalogue read that answers only when the test resolves it. */
+function aHeldCatalogue(): {
+  promise: Promise<ModelChoice[]>
+  resolve: (rows: ModelChoice[]) => void
+} {
+  let resolve!: (rows: ModelChoice[]) => void
+  const promise = new Promise<ModelChoice[]>((answer) => (resolve = answer))
+  return { promise, resolve }
+}
 function levels(...ids: string[]): { id: string; label: string }[] {
   return ids.map((id) => ({ id, label: id }))
 }
@@ -293,6 +302,48 @@ describe('685 · a person chooses each agent’s model and effort — over the r
     ])
     expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
     expect(announced).toEqual(['agents'])
+  })
+
+  /** Runs `meanwhile` while an earlier Save of Opus at max waits for its catalogue, then lets it answer. */
+  async function whileAnEarlierSaveWaits(meanwhile: () => Promise<void>): Promise<void> {
+    anAgent('worker')
+    expect(
+      sessions.setModelChoice('worker', { provider: 'claude', model: 'opus', effort: 'high' }),
+    ).toBe(true)
+    const catalogue = aHeldCatalogue()
+    const list = vi.spyOn(CatalogueDouble.prototype, 'listModels')
+    list.mockImplementationOnce(() => catalogue.promise)
+    const earlier = agents.chooseModelFor('worker', {
+      provider: 'claude',
+      model: 'opus',
+      effort: 'max',
+    })
+    try {
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+      await meanwhile()
+    } finally {
+      catalogue.resolve(CLAUDE_ROWS)
+      await earlier
+      list.mockRestore()
+    }
+  }
+
+  it('keeps a later clear when an earlier model save was waiting for its catalogue', async () => {
+    await whileAnEarlierSaveWaits(async () => {
+      expect(await agents.chooseModelFor('worker', null)).toEqual({ ok: true, held: null })
+      expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
+    })
+    expect(await agents.modelChoiceFor('worker')).toEqual({ held: null })
+  })
+
+  it('keeps a later save when an earlier one was waiting for a catalogue asked again since', async () => {
+    const later = { provider: 'claude' as const, model: 'opus', effort: 'low' }
+    await whileAnEarlierSaveWaits(async () => {
+      // A finished setup makes the next save ask the provider again, and that answer comes first.
+      host.providerSetupCompleted('claude', 'install')
+      expect(await agents.chooseModelFor('worker', later)).toEqual({ ok: true, held: later })
+    })
+    expect(await agents.modelChoiceFor('worker')).toEqual({ held: later })
   })
 
   /* ─────────────────────────────────────────────────────────────── §3 · a refusal ── */

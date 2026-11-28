@@ -45,6 +45,8 @@ export class ModelCatalogues {
   private readonly settledModelProbes = new WeakSet<Promise<ModelCatalogue>>()
   private readonly modelsAnswered = new WeakMap<Promise<ModelCatalogue>, ModelCatalogue>()
   private readonly modelVersions = new Map<Provider, string>()
+  /** Each identity's newest Save or Clear of its default, so an older one does not write after it. */
+  private readonly newestModelChoice = new Map<string, object>()
 
   constructor(
     private readonly store: Pick<
@@ -175,6 +177,8 @@ export class ModelCatalogues {
     if (this.store.agentIdentityOf(profileSlug) === null) {
       return refuseModelChoice('no-such-agent', said)
     }
+    const thisChoice = {}
+    this.newestModelChoice.set(profileSlug, thisChoice)
     if (choice === null) {
       if (!this.store.setModelChoice(profileSlug, null)) {
         return refuseModelChoice('no-such-agent', said)
@@ -199,6 +203,10 @@ export class ModelCatalogues {
       })
     }
     const list = await this.theListFor(choice.provider, profileSlug)
+    // A Save or Clear made while the list was read is the later one, and stands.
+    if (this.newestModelChoice.get(profileSlug) !== thisChoice) {
+      return { ok: true, choice: this.store.modelChoiceOf(profileSlug) }
+    }
     const row = theListedRow(list.rows, choice.model)
     // ⚠️ **A model a person added, while the provider's list could not be read, offers efforts
     // nobody knows** — not *"none"* — so it is the list's absence that is said, as the agents' seam
