@@ -314,6 +314,21 @@ describe('library imports and rebuilds through the host', () => {
     expect(view.all('library-rebuild-fictional-thread')).toHaveLength(0)
   })
 
+  it('still offers Rebuild for an older conversation this app recorded in its own folders', async () => {
+    host(
+      entry({
+        origin: 'ours',
+        recordId: 'fictional-own-record',
+        readable: true,
+        onDisk: false,
+        derived: 'stale',
+      }),
+    )
+    const view = mount(SessionLibrary, {})
+    await expect.poll(() => view.all('library-rebuild-fictional-thread').length).toBe(1)
+    expect(view.q('library-rebuild-fictional-thread').textContent!.trim()).toBe('Rebuild')
+  })
+
   it('reports a stopped rebuild, then replaces the stale row after a successful retry', async () => {
     const stale = entry({ recordId: 'fictional-record', readable: true, derived: 'stale' })
     const runtime = host(stale)
