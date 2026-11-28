@@ -311,6 +311,7 @@ import {
   WorkReconciler,
   WORK_RECONCILIATION_MS,
   currentIncident,
+  whoWasTold,
   type ReconciliationPiece,
 } from './work-reconciliation'
 import type {
@@ -11592,11 +11593,7 @@ export class RuntimeHost implements LiveHost {
         const last = episode.at(-1)
         if (last?.step !== 'person') continue
         if (piece.issue?.waitKey !== undefined && last.waitKey !== piece.issue.waitKey) continue
-        const told: { holder?: number; giver?: number } = {}
-        for (const receipt of episode) {
-          if (receipt.outcome !== 'delivered') continue
-          if (receipt.step === 'holder' || receipt.step === 'giver') told[receipt.step] = receipt.at
-        }
+        const told = whoWasTold(episode, (to, id) => this.deps.store.reconciliationDelivery(to, id))
         rows.push({
           piece: piece.piece,
           label: piece.label,
