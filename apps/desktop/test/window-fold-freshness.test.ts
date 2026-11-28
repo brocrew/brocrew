@@ -7,7 +7,10 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import { windowWriterSampler, type WindowWriterStamp } from '../src/main/db/window-writer-stamp'
+import {
+  windowWriterSampler,
+  type WindowWriterStamp,
+} from '../src/main/database/window-writer-stamp'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
 import { withWindowWriteFence } from '../src/main/db/window-write-fence'
 import type { TranscriptEvent } from '../src/shared/conversation-events'

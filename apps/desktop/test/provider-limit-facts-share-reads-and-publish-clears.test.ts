@@ -13,7 +13,7 @@ import {
   LimitsReaderLifetime,
   type LimitsReader,
 } from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/db/limits-read-protocol'
+import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { KeptAccounts } from '../src/main/providers/claude/account-record'
 import { NO_CUTS_KEPT } from '../src/main/turns-the-app-cut-file'

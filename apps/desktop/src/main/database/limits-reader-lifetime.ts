@@ -3,7 +3,7 @@ import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from '../db/limits-read-protocol'
+} from './limits-read-protocol'
 
 export interface LimitsReader {
   execute(input: LimitsReadInput): Promise<LimitsReadResult>

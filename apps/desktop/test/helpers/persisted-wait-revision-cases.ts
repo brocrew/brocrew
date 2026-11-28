@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { WindowStoreReader } from '../../src/main/db/window-read-protocol'
+import type { WindowStoreReader } from '../../src/main/database/window-read-protocol'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { ReconciliationReceipt } from '../../src/shared/reconciliation-contracts'
 import { waitFor } from '../lib/f093-host'

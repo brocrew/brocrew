@@ -26,7 +26,7 @@ import {
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import type { WindowReadQuery, WindowReadResult } from '../src/main/db/window-read-protocol'
+import type { WindowReadQuery, WindowReadResult } from '../src/main/database/window-read-protocol'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
 import {

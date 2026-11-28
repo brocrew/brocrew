@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest'
 import { aServiceWorld } from './helpers/a-service-world'
 import { aLibraryHost } from './helpers/files-library-fixture'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import type { WindowReadQuery } from '../src/main/db/window-read-protocol'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 
 it('shows the conversation list while a writer moves after every consistent snapshot', async () => {

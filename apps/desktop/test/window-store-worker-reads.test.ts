@@ -22,10 +22,10 @@ import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowStoreReader,
-} from '../src/main/db/window-read-protocol'
+} from '../src/main/database/window-read-protocol'
 import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../src/main/database/window-reads'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost } from './helpers/files-library-fixture'

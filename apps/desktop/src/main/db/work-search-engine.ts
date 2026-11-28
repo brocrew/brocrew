@@ -24,7 +24,7 @@ import {
   isRecordedServiceConversation,
 } from '../runtime/conversation-address'
 import { createSessionStore, type SessionStore } from './session-store'
-import { LimitsReadUnavailable } from './limits-read-protocol'
+import { LimitsReadUnavailable } from '../database/limits-read-protocol'
 import type { EventRow } from './ledger-row-types'
 import { persistedEventsFrom } from './stored-event-codec'
 import { matchingWorkTitles, type WorkSearchTitleMatch } from './work-search-titles'

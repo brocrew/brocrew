@@ -798,7 +798,7 @@ import {
   freshLimitsSnapshot,
   type LimitsWriterStamp,
 } from '../database/limits-checks'
-import { type LimitsReadInput, type LimitsReadResult } from '../db/limits-read-protocol'
+import { type LimitsReadInput, type LimitsReadResult } from '../database/limits-read-protocol'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
 import type { StateWork } from '../database/window-work-reading'
@@ -806,7 +806,7 @@ import type {
   WindowReadQuery,
   WindowReconciliationFolds,
   WindowReadResult,
-} from '../db/window-read-protocol'
+} from '../database/window-read-protocol'
 import {
   WINDOW_CHECKPOINT_EVERY_MS,
   WINDOW_CHECKPOINT_FIRST_MS,

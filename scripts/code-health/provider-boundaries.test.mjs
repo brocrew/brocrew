@@ -16,13 +16,13 @@ for (const [name, importer, target, rule] of [
   [
     'engine to storage read machinery',
     'apps/desktop/src/main/runtime/host.ts',
-    'apps/desktop/src/main/db/window-read-cache.ts',
+    'apps/desktop/src/main/db/window-read-engine.ts',
     'engine-not-to-storage-read-machinery',
   ],
   [
     'engine names a storage read type',
     'apps/desktop/src/main/runtime/host-types.ts',
-    'apps/desktop/src/main/db/window-read-protocol.ts',
+    'apps/desktop/src/main/db/window-fold-checkpoint.ts',
     null,
   ],
   [

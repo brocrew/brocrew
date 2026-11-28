@@ -3,7 +3,7 @@ import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from './limits-read-protocol'
+} from '../database/limits-read-protocol'
 
 type Subscriber = {
   readonly resolve: (result: LimitsReadResult) => void

@@ -7,7 +7,7 @@ import {
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
-} from '../src/main/db/limits-read-protocol'
+} from '../src/main/database/limits-read-protocol'
 
 const context = { capturedAt: 10, signInChangedAt: {}, usage: {} }
 function result(input: LimitsReadInput): LimitsReadResult {

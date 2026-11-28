@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3'
 import type { WindowReadQuery } from './window-read-protocol'
-import { ROUTED_REQUEST_EVENT_TYPES, THREAD_LEAD_EVENT_TYPES } from './session-store'
-import { setWindowWriteFence } from './window-write-fence'
-import { FOLD_TYPE_LIST } from './fold-index'
+import { ROUTED_REQUEST_EVENT_TYPES, THREAD_LEAD_EVENT_TYPES } from '../db/session-store'
+import { setWindowWriteFence } from '../db/window-write-fence'
+import { FOLD_TYPE_LIST } from '../db/fold-index'
 
 export interface WindowWriterStamp {
   readonly writer: object

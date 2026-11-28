@@ -1,6 +1,6 @@
 import type { AppDatabase, AppStatement } from './connection'
 import { LimitsMaterialization } from './bounded-limits-statements'
-import { LimitsReadUnavailable } from './limits-read-protocol'
+import { LimitsReadUnavailable } from '../database/limits-read-protocol'
 import { rowsUnreadOnce, type RowsUnread } from './rows-unread'
 import { WORK_SEARCH_BOUNDS } from '../../shared/work-search'
 

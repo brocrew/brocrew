@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WindowRoutingReads } from '../src/main/db/window-routing-reads'
 import type { SessionStore } from '../src/main/db/session-store'
-import type { RoutingReading, WindowRoutes } from '../src/main/db/window-read-protocol'
+import type { RoutingReading, WindowRoutes } from '../src/main/database/window-read-protocol'
 
 const reading = (sessionId: string): RoutingReading =>
   ({ sessionId, requests: [], skipped: [] }) as unknown as RoutingReading

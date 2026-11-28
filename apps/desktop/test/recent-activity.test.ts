@@ -13,7 +13,7 @@ import {
   windowReadQuery,
   windowReadResult,
   type WindowStoreReader,
-} from '../src/main/db/window-read-protocol'
+} from '../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'

@@ -1,5 +1,5 @@
 import { WindowIncidentReads } from '../db/window-incident-reads'
-import { WindowReadCache, type WindowReadHost } from '../db/window-read-cache'
+import { WindowReadCache, type WindowReadHost } from './window-read-cache'
 import { WindowRoutingReads } from '../db/window-routing-reads'
 
 /**

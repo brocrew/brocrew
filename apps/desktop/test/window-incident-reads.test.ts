@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { WindowIncidentReads, INCIDENT_READ_LIMIT } from '../src/main/db/window-incident-reads'
 import type { SessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/main/db/rows-unread'
-import type { WindowWriterStamp } from '../src/main/db/window-writer-stamp'
+import type { WindowWriterStamp } from '../src/main/database/window-writer-stamp'
 import type { LimitsWriterStamp } from '../src/main/database/limits-checks'
-import { type WindowIncidents } from '../src/main/db/window-read-protocol'
+import { type WindowIncidents } from '../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 
 function fixture() {
