@@ -107,7 +107,7 @@ interface QueuedDeliveriesHost {
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
-  restoreArchiveForNewWork(owner: string): void
+  restoreArchiveForNewWork(owner: string): (() => void) | null
   theWorldMoved(what: 'work'): void
   writeIntoItsLedger(sessionId: string, row: WorkSentEvent): void
   now(): number
@@ -560,32 +560,37 @@ export class QueuedDeliveries {
       ...(piece.givenFolder === null ? {} : { givenFolder: piece.givenFolder }),
       ...(pairAsked === null ? {} : { asked: pairAsked }),
     }
-    this.host.writeRecord(owner, 'work,work_resource,events', () => {
-      this.host.keepAgain(piece.inputBytes)
-      if (opening?.conversation !== undefined) this.deps.store.create(opening.conversation)
-      if (titled !== null && titledAt !== null) {
-        this.deps.store.titleConversation(owner, titledAt, titled, at)
-      }
-      if (opening !== undefined && queuedAt !== null) {
-        this.deps.store.append(owner, queuedAt, opening.queued, at)
-      }
-      this.deps.store.recordGive(
-        {
-          piece: piece.piece,
-          parent: piece.parent,
-          number: piece.number,
-          owner,
-          givenBy: piece.giver,
-          title: piece.title,
-          brief: piece.brief,
-          folder: piece.folder,
-          inputs: piece.inputs,
-        },
-        ordinal,
-        event,
-        at,
-      )
-    })
+    const publishArchiveRestoration = this.host.writeRecord(
+      owner,
+      'work,work_resource,events,archived_conversation',
+      () => {
+        this.host.keepAgain(piece.inputBytes)
+        if (opening?.conversation !== undefined) this.deps.store.create(opening.conversation)
+        if (titled !== null && titledAt !== null) {
+          this.deps.store.titleConversation(owner, titledAt, titled, at)
+        }
+        if (opening !== undefined && queuedAt !== null) {
+          this.deps.store.append(owner, queuedAt, opening.queued, at)
+        }
+        this.deps.store.recordGive(
+          {
+            piece: piece.piece,
+            parent: piece.parent,
+            number: piece.number,
+            owner,
+            givenBy: piece.giver,
+            title: piece.title,
+            brief: piece.brief,
+            folder: piece.folder,
+            inputs: piece.inputs,
+          },
+          ordinal,
+          event,
+          at,
+        )
+        return piece.giver === null ? null : this.host.restoreArchiveForNewWork(owner)
+      },
+    )
     const publish = (
       ord: number,
       event: WorkGivenEvent | ConversationTitledEvent | QueuedMessageEvent,
@@ -603,7 +608,7 @@ export class QueuedDeliveries {
     }
     if (opening !== undefined && queuedAt !== null) publish(queuedAt, opening.queued)
     publish(ordinal, event)
-    if (piece.giver !== null) this.host.restoreArchiveForNewWork(owner)
+    publishArchiveRestoration?.()
     // 🔴 **638 · work was GIVEN** — it opens the giver's *waiting on a worker* as well as the
     // owner's own list. ⛔ After the write, never before.
     this.host.theWorldMoved('work')
