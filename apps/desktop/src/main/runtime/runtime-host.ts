@@ -25,6 +25,7 @@ import { SignInReopens } from './host-split/signin-reopens'
 import { ProviderLimitReads } from './host-split/provider-limits-and-person-reads'
 import { CutTurnContinuations } from './host-split/cut-turn-continuations'
 import { AgentKnowledgeAndSettings } from './host-split/agent-knowledge-and-settings'
+import { AgentDirectoryReads } from './host-split/agent-directory-reads'
 import { TurnHandover } from './host-split/turn-handover'
 import { WindowLooksAndClaims } from './host-split/window-looks-and-claims'
 import { TurnWords } from './host-split/turn-words'
@@ -218,12 +219,10 @@ import type {
   ConversationOnARecord,
   PieceOnARecord,
 } from './agent-records'
-import { PROFILES_PER_PAGE } from './agent-records'
 export type { ProfileReading, WhoStartedIt, ConversationOnARecord } from './agent-records'
 import {
   errorMessage,
   theGoAheadWasNotSent,
-  effectiveApprovalOf,
   approvalDisclosure,
   sessionDisclosures,
   settingsDisclosure,
@@ -245,7 +244,6 @@ import {
 export { scheduleNoticesText, type NoticeAboutAJob } from './schedule-notices'
 
 import {
-  conversationDirectoryPage,
   type AgentsListed,
   type DirectoryPageInput,
   type ArchivedListed,
@@ -842,7 +840,7 @@ import { limitIdentity, type ReadingInUse } from '../providers/limits-in-use'
 import type { KnownAccount } from '../provider-accounts-file'
 import { whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
-import { aChoiceIsInForce, sameModel } from '../../shared/model-choice'
+import { sameModel } from '../../shared/model-choice'
 import type {
   AgentModelChoice,
   ModelAndEffort,
@@ -6727,33 +6725,42 @@ export class RuntimeHost implements LiveHost {
     return howAFailureReads(error, readsTranscripts)
   }
 
-  /**
-   * 🔴 **The conversation a caller speaks as, as this host holds it** — the facts a give or a create
-   * spends, or `null` when this host has no session for it (none, or a reservation whose provider
-   * has not arrived: nothing to spend).
-   *
-   * ⚑ **A conversation whose process is stopping still speaks as itself** (D-016c, ruling b): a stop
-   * changes nothing about a conversation (`05`), `message_agent` and `ask_question` never refuse a
-   * sender for it, and a tool call reaches this host inside a stop — the provider delivers until its
-   * query is closed, after a bounded interrupt. ⚑ **Its approval mode is the EFFECTIVE one** (499,
-   * HO-036) — see `effectiveApprovalOf`: `auto` only while it runs `auto` and is not on its way back
-   * to `ask`.
-   */
+  private readonly agentDirectoryReads = new AgentDirectoryReads(() => this.deps, {
+    archived: () => this.archived,
+    replacedBy: () => this.replacedBy,
+    slots: () => this.slots,
+    profileExecution: () => this.profileExecution,
+    profileExecutionConflicts: () => this.profileExecutionConflicts,
+    calledUnder: (conversation, piece, agent) => this.calledUnder(conversation, piece, agent),
+    cardFor: (slot, reads, seeHeldPiece) => this.cardFor(slot, reads, seeHeldPiece),
+    cardReads: () => this.cardReads(),
+    commandedNow: (target) => this.commandedNow(target),
+    itGaveItToAService: (row, by) => this.itGaveItToAService(row, by),
+    itsProvider: (profileSlug) => this.itsProvider(profileSlug),
+    mayInterrupt: (sessionId) => this.mayInterrupt(sessionId),
+    now: () => this.now(),
+    profileOf: (conversation) => this.profileOf(conversation),
+    providerUsage: () => this.providerUsage(),
+    readQuestionFailure: (holder, asker) => this.readQuestionFailure(holder, asker),
+    startable: (sessionId) => this.startable(sessionId),
+    stoppedCard: (stopped, reads, seeHeldPiece) => this.stoppedCard(stopped, reads, seeHeldPiece),
+    stoppedCardFor: (sessionId, _by, _me, seeHeldPiece) =>
+      this.stoppedCardFor(sessionId, _by, _me, seeHeldPiece),
+    theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
+    theServiceAgent: (profile) => this.theServiceAgent(profile),
+    theServiceOf: (conversation, rootlessReading) =>
+      this.theServiceOf(conversation, rootlessReading),
+    usageWindowsSeen: () => this.usageWindowsSeen(),
+    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+    workThatNames: (conversation, unread) => this.workThatNames(conversation, unread),
+  })
+
   private runningAs(sessionId: string): GivingConversation | null {
-    const session = this.slots.get(sessionId)?.session
-    if (session === null || session === undefined) return null
-    return {
-      sessionId,
-      profileId: session.profileId,
-      provider: session.provider,
-      cwd: session.cwd,
-      approvalMode: effectiveApprovalOf(session),
-    }
+    return this.agentDirectoryReads.runningAs(sessionId)
   }
 
   agentsVisibleTo(_by: Caller, _me: string | null, input: DirectoryPageInput = {}): AgentsListed {
-    const { rows, ...continuation } = this.conversationDirectoryPage(input, false)
-    return { agents: rows.map((row) => row.card), ...continuation }
+    return this.agentDirectoryReads.agentsVisibleTo(_by, _me, input)
   }
 
   archivedVisibleTo(
@@ -6761,195 +6768,57 @@ export class RuntimeHost implements LiveHost {
     _me: string | null,
     input: DirectoryPageInput = {},
   ): ArchivedListed {
-    const { rows, ...continuation } = this.conversationDirectoryPage(input, true)
-    return {
-      archived: rows.flatMap(({ card, archivedAt }) =>
-        archivedAt === null ? [] : [{ card, archivedAt }],
-      ),
-      readAt: this.now(),
-      ...continuation,
-    }
+    return this.agentDirectoryReads.archivedVisibleTo(_by, _me, input)
   }
 
   whenItWasArchived(id: string): number | null {
-    return this.archived.archivedAt(this.theOneInItsPlace(id))
+    return this.agentDirectoryReads.whenItWasArchived(id)
   }
 
-  private conversationDirectoryPage(input: DirectoryPageInput, archived: boolean) {
-    const reads = this.cardReads()
-    return conversationDirectoryPage(input, archived, {
-      store: this.deps.store,
-      slots: this.slots.values(),
-      now: this.now(),
-      archivedAt: (id) => this.archived.archivedAt(id),
-      visible: (row) =>
-        this.slots.has(row.sessionId) ||
-        (!this.replacedBy.has(row.sessionId) && aRowADeliveryCanStart(row)),
-      card: (id) => {
-        const slot = this.slots.get(id)
-        if (slot !== undefined) return this.cardFor(slot, reads)
-        const stopped = this.startable(id)
-        return stopped === null ? null : this.stoppedCard(stopped, reads)
-      },
-    })
-  }
-
-  /** What opened the last ended turn, if its ledger has one. */
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null
     readonly readAt: number
   } {
-    const target = this.theOneInItsPlace(id)
-    return {
-      took: this.deps.store.whatOpenedTheLastEndedTurn(target),
-      readAt: this.now(),
-    }
+    return this.agentDirectoryReads.whatOpenedItsLastTurn(id)
   }
 
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null {
-    return this.readAgentCard(id, by, me)
+    return this.agentDirectoryReads.agentCard(id, by, me)
   }
 
   agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null {
-    const failures: AgentStatusRead['failures'][number][] = []
-    const card = this.readAgentCard(id, by, me, (piece) => {
-      const failure = piece.providerTurnFailure
-      if (piece.giver === me && failure !== undefined)
-        failures.push({ piece: piece.piece, failure })
-    })
-    if (card === null) return null
-    if (failures.length !== 0) return { card, failures, questionFailure: null }
-    return { card, failures, ...this.readQuestionFailure(card.agent, me) }
+    return this.agentDirectoryReads.agentStatus(id, by, me)
   }
 
-  private readAgentCard(
-    id: string,
-    by: Caller,
-    me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null {
-    const sessionId = this.theOneInItsPlace(id)
-    const slot = this.slots.get(sessionId)
-    if (slot === undefined) return this.stoppedCardFor(sessionId, by, me, seeHeldPiece)
-    return this.cardFor(slot, this.cardReads(), seeHeldPiece)
-  }
-
-  /** Whether this caller's words may reach that conversation, at the send and command doors. */
   withinMessagingReach(sessionId: string, by: Caller, me: string | null = null): boolean {
-    // ⚑ **D-017 · R2 · …or one this app is not running**, whose two fields are the ones
-    // {@link mayCommand} reads below — see {@link startable}. ⚑ It is answered as for a running
-    // one: a message starts it ({@link ensureRunning}).
-    const target = this.slots.get(sessionId) ?? this.startable(sessionId)
-    if (target === undefined || target === null) return false
-    if (target.id === me) return true
-    // ⚑ **D-017 · R10** — a commander that could never be reopened commands through the one in its
-    // place ({@link commandedNow}).
-    if (mayCommand(this.commandedNow(target), by)) return true
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null || speaking === sessionId) return false
-    // A service's work comes through give_work, one piece at a time.
-    return this.theServiceOf(sessionId) === null
+    return this.agentDirectoryReads.withinMessagingReach(sessionId, by, me)
   }
 
   messageDestination(address: string): string | null {
-    const destination = resolveConversationAddress(address, this.deps.store)
-    const current = this.theOneInItsPlace(destination)
-    return this.slots.has(current) || this.deps.store.recordedOne(current) !== null
-      ? destination
-      : null
+    return this.agentDirectoryReads.messageDestination(address)
   }
 
-  /** Ask also accepts a service profile, whose one shared conversation already exists. */
   questionDestination(address: string): string | null {
-    const conversation = this.messageDestination(address)
-    if (conversation !== null) return conversation
-    const service = this.theServiceAgent(address)
-    return service.is === 'service' ? service.conversation : null
+    return this.agentDirectoryReads.questionDestination(address)
   }
 
-  /** A known piece label names its owner for reads; other doors retain their own reach. */
   theConversationAddressed(
     address: string,
     by: Caller,
     me: string | null,
     reach: TheDoorsReach,
   ): string {
-    const owner = resolveConversationAddress(address, this.deps.store)
-    if (owner === address) return address
-    const row = this.deps.store.workByLabel(address)!
-    // A stop still addresses the service piece itself, whether it is queued or active.
-    if (reach === 'interrupting') {
-      return this.itGaveItToAService(row, by) || this.mayInterrupt(this.theOneInItsPlace(owner))
-        ? owner
-        : address
-    }
-    const admitted =
-      reach === 'answering' ||
-      this.withinMessagingReach(this.theOneInItsPlace(owner), by, me) ||
-      (reach === 'messaging' && this.itGaveItToAService(row, by)) ||
-      reach === 'reading'
-    return admitted ? owner : address
+    return this.agentDirectoryReads.theConversationAddressed(address, by, me, reach)
   }
 
-  /**
-   * 🔴 **Which IDENTITIES this caller may be told about** (488, HO-020's `list_profiles`,
-   * HO-031 §2.3) — the population {@link RuntimeHost.agentsVisibleTo} cannot reach.
-   *
-   * ## ⛔ Why it is not that method narrowed, and cannot be
-   *
-   * ⚠️ **`467`'s sentence, one population over:** *"a conversation with nothing waiting on anybody
-   * produces no queue row at all"* — and an identity that has never run produces no CONVERSATION.
-   * ⛔ So the safe direction does not exist: a roster derived from live slots under-reports exactly
-   * the identities nobody has started, which is the set a supervisor asking *who can I hire* is
-   * asking about.
-   *
-   * ## ⚑ Every identity this app holds, and no grant read (D-014)
-   *
-   * ⛔ **Any agent may start a conversation as any agent this app holds**, so the listing is the
-   * whole roster and there is nothing to fold it by. ⚠️ What it adds over a name an agent already
-   * knows: whether this app holds an identity by that name at all (any other is `unknown-profile`),
-   * what each one runs on, and all of it AS IT STANDS — `460` measured that nothing tells a running
-   * conversation anything, so a launch-time line is a snapshot and this is a reading.
-   *
-   * ⚑ The page and its count use the same identity table as Give. A profile with no conversation
-   * still has a row here.
-   */
   profilesVisibleTo(after = ''): ProfileReading {
-    const { identities, count } = this.deps.store.agentIdentityPage(after, PROFILES_PER_PAGE + 1)
-    const page = identities.slice(0, PROFILES_PER_PAGE)
-    const next = identities.length > PROFILES_PER_PAGE ? page.at(-1)?.slug : undefined
-    return {
-      profiles: page.map((one) => this.profileReport(one)),
-      count,
-      ...(next === undefined ? {} : { next }),
-      usage: this.providerUsage(),
-      windowsSeen: this.usageWindowsSeen(),
-      readAt: this.now(),
-    }
+    return this.agentDirectoryReads.profilesVisibleTo(after)
   }
 
   private profileReport(
     one: Pick<AgentIdentity, 'id' | 'slug' | 'displayName' | 'createdAt'>,
   ): ProfileReport {
-    const chosen = this.deps.store.modelChoiceOf(one.slug)
-    const runsOn = this.itsProvider(one.slug).provider
-    const kind = kindOf(
-      this.profileExecution,
-      this.profileExecutionConflicts,
-      one.id,
-      one.createdAt,
-    )
-    return {
-      profile: one.slug,
-      displayName: one.displayName,
-      provider: runsOn,
-      // ⚑ **D-042 · R6 — the default in force.**
-      defaultModel:
-        chosen !== null && aChoiceIsInForce(chosen, runsOn)
-          ? { provider: chosen.provider, model: chosen.model, effort: chosen.effort }
-          : null,
-      ...(kind === 'service' ? { isAService: true } : {}),
-    }
+    return this.agentDirectoryReads.profileReport(one)
   }
 
   /** Read an agent’s conversations and work; keep the existing standing-rules check. */
@@ -7030,81 +6899,22 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * ⚑ **F009 · the conversation standing in the place of one that could never be reopened** — the end
-   * of its chain of replacements (D-017 · R10), with the work that names it — or `null`: it was never
-   * replaced. ⚠️ A chain that loops — only a hand-edited ledger makes one — has no end, so it names
-   * none ({@link theEndOf}'s rule).
-   */
   private whoStandsInItsPlace(
     conversation: string,
     unread: RowsUnread,
   ): ConversationOnARecord['inItsPlace'] {
-    if (!this.replacedBy.has(conversation)) return null
-    const standing = this.theOneInItsPlace(conversation)
-    if (standing === conversation || this.replacedBy.has(standing)) return null
-    return { conversation: standing, named: this.workThatNames(standing, unread) }
+    return this.agentDirectoryReads.whoStandsInItsPlace(conversation, unread)
   }
 
-  /**
-   * ⚑ **F009 · who started a conversation of an agent's record** — a person, when no conversation
-   * did; the reader itself as `you`; else that conversation, named by its own piece above the piece
-   * this one was started with (`SessionStore.pieceItWasStartedWith`: what its first words gave) — the
-   * piece it started it from — as a sentence about one piece names a conversation (F033), with no
-   * mark, ⛔ and never by its work now: a starter that has moved on is not named by work begun after
-   * it started this one. ⚑ **Started with no piece** — by a message, as a conversation standing in
-   * another's place usually is (D-017 · R10), whatever it is given later — **its name alone**, ⚑ but
-   * a root owner's root still: a root names its owner in every sentence and is as old as it is.
-   */
   private whoStartedIt(
     one: { readonly conversation: string; readonly parent: string | null },
     itself: readonly string[],
     agentOf: (conversation: string) => string,
     unread: RowsUnread,
   ): WhoStartedIt {
-    const starter = one.parent
-    if (starter === null) return { is: 'a-person' }
-    if (itself.includes(starter)) return { is: 'you' }
-    const from = this.thePieceItWasStartedFrom(one.conversation, starter, unread)
-    return {
-      is: 'an-agent',
-      conversation: starter,
-      called:
-        from === null ? agentOf(starter) : this.calledUnder(starter, from, agentOf(starter)).called,
-    }
+    return this.agentDirectoryReads.whoStartedIt(one, itself, agentOf, unread)
   }
 
-  /**
-   * ⚑ **The piece a conversation's starter started it from** — {@link whoStartedIt}'s rule: the
-   * starter's own piece above the piece the conversation was started with (what its first words
-   * gave), else — started with no piece, by a message — a root owner's root, else none. ⛔ Never the
-   * starter's work now.
-   */
-  private thePieceItWasStartedFrom(
-    conversation: string,
-    starter: string,
-    unread?: RowsUnread,
-  ): string | null {
-    const startedWith = this.deps.store.pieceItWasStartedWith(conversation, unread)
-    return (
-      (startedWith === null ? null : this.deps.store.pieceOfItsChainHeldBy(startedWith, starter)) ??
-      this.deps.store.rootOf(starter)?.piece ??
-      null
-    )
-  }
-
-  /**
-   * 🔴 **W4.175 — who started this conversation, as its launch line says it** — by the rule an
-   * agent's record names a starter by ({@link whoStartedIt}): its own piece it started this one
-   * from, as one piece alone with no mark, ⛔ never by its work now. ⚑ On a first launch from a
-   * give, that piece is the give's own ({@link SessionSlot.startedFrom}), since the give is written
-   * down after the brief; on every other launch it is read off the conversation's first words. ⚑
-   * Started with no piece — by a message — a root owner by its root, else its name alone.
-   *
-   * ⚠️ **A first launch can say less than every later one**, and only of a starter that owns no
-   * root: a conversation a second give reaches while it is still starting, whose first words may be
-   * that give's — named by the first give's piece. It reads right from the next launch on.
-   */
   private theStarterCalled(
     starter: string,
     conversation: string | null,
@@ -7115,26 +6925,15 @@ export class RuntimeHost implements LiveHost {
      */
     agent: string = this.whatToCallTheConversation(starter),
   ): string {
-    const from =
-      startedFrom ??
-      (conversation === null
-        ? (this.deps.store.rootOf(starter)?.piece ?? null)
-        : this.thePieceItWasStartedFrom(conversation, starter))
-    return from === null ? agent : this.calledUnder(starter, from, agent).called
+    return this.agentDirectoryReads.theStarterCalled(starter, conversation, startedFrom, agent)
   }
 
-  /**
-   * ⚑ **W4.209 · {@link AgentCard.parentCalled}** — {@link theStarterCalled}, its agent named off the
-   * roster the card already read ({@link CardReads}).
-   */
   private theStarterOnACard(
     starter: string | null,
     conversation: string,
     reads: CardReads,
   ): string | null {
-    if (starter === null) return null
-    const agent = nameTheConversation(whoseConversationIs(this.profileOf(starter), reads.roster))
-    return this.theStarterCalled(starter, conversation, null, agent)
+    return this.agentDirectoryReads.theStarterOnACard(starter, conversation, reads)
   }
 
   // ── the pieces a conversation holds and gave, taking one back, and replies (393, S2 + S3) ───────
