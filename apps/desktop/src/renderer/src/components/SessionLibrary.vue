@@ -21,6 +21,7 @@ import { useHomeScan } from '../lib/home-scan'
 import { useClientApi } from '../client-provider/injection'
 import { useLibraryRowActions } from '../composables/useLibraryRowActions'
 import { useProviderNames } from '../composables/useProviderNames'
+import { useMinuteClock } from '../composables/useMinuteClock'
 import { useRecordedLibraryActions } from '../composables/useRecordedLibraryActions'
 import {
   NO_FILTERS,
@@ -419,8 +420,9 @@ const unreadable = computed(() => {
 })
 
 /** The recency bands, in order, with the empty ones dropped rather than drawn as bare headings. */
+const minute = useMinuteClock()
 const groups = computed(() => {
-  const now = Date.now()
+  const now = minute.value
   const bands: { key: Recency; label: string; entries: LibraryEntry[] }[] = [
     { key: 'today', label: 'Today', entries: [] },
     { key: 'week', label: 'Earlier this week', entries: [] },

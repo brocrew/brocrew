@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import SessionLibrary, {
   narrowingDeclaredBy,
@@ -883,4 +883,30 @@ describe('Check homes', () => {
     m.q('library-scan-note')
     expect(m.all('library-skipped')).toEqual([])
   })
+})
+
+it('moves a conversation out of Today at midnight while the library stays open', async () => {
+  vi.useFakeTimers()
+  try {
+    const beforeMidnight = new Date(2026, 10, 28, 23, 59, 50).getTime()
+    vi.setSystemTime(beforeMidnight)
+    const m = await open(() =>
+      page({
+        entries: [entry({ title: 'Fictional conversation', updatedAt: beforeMidnight - 60_000 })],
+        matched: 1,
+      }),
+    )
+    expect(m.q('library-band-today').textContent).toBe('Today')
+    expect(m.q('library-rows').textContent).toContain('Fictional conversation')
+
+    vi.advanceTimersByTime(70_000)
+    await nextTick()
+
+    expect(m.all('library-band-today')).toHaveLength(0)
+    expect(m.q('library-band-week').textContent).toBe('Earlier this week')
+    expect(m.q('library-rows').textContent).toContain('Fictional conversation')
+  } finally {
+    unmountAll()
+    vi.useRealTimers()
+  }
 })
