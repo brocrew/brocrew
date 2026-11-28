@@ -196,7 +196,11 @@ const draftFor = (slug: string, current: string | null): string =>
 
 async function rename(slug: string, current: string | null): Promise<void> {
   busy.value = slug
+  const sent = draftNames.value[slug]
   message.value = await store.renameTo(slug, draftFor(slug, current).trim() || null)
+  // Once the name is saved the field follows the store, so a later rename elsewhere shows. An edit
+  // typed while the save was in flight is still unsaved and stays.
+  if (message.value === null && draftNames.value[slug] === sent) delete draftNames.value[slug]
   busy.value = null
 }
 

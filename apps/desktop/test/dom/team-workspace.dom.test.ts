@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
+import type { ClientAgentApi } from '../../src/shared/client-agent-api'
 import type { AgentIdentities, AgentIdentity } from '../../src/shared/runtime-ipc'
-import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
+import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { mount, unmountAll } from './harness'
 
 const row = (slug: string, over: Partial<AgentIdentity> = {}): AgentIdentity => ({
@@ -72,6 +73,49 @@ afterEach(unmountAll)
 beforeEach(() => vi.clearAllMocks())
 
 describe('Team workspace fold and door', () => {
+  it('shows a later rename from another window after saving the local name', async () => {
+    const slug = 'unnamed'
+    const original = agents.identities.find((identity) => identity.slug === slug)!
+    let saved = original
+    const bridge: Pick<ClientAgentApi, 'agentIdentities' | 'setAgentDisplayName'> = {
+      agentIdentities: async () => ({
+        ...agents,
+        identities: agents.identities.map((identity) =>
+          identity.slug === slug ? saved : identity,
+        ),
+      }),
+      setAgentDisplayName: async ({ displayName }) => {
+        saved = { ...saved, displayName }
+        return saved
+      },
+    }
+    const localStore = createAgentStore(bridge as ClientAgentApi)
+    await localStore.load()
+    const mounted = mount(
+      defineComponent({
+        setup: () => () =>
+          h(TeamWorkspace, { agents: localStore.identities.value, store: localStore }),
+      }),
+      {},
+    )
+    mounted.q('team-more-unnamed').click()
+    const name = mounted.q('team-card-unnamed').querySelector('input')!
+    name.value = 'Cedar'
+    name.dispatchEvent(new Event('input', { bubbles: true }))
+    mounted.q('team-rename-unnamed').click()
+    await vi.waitFor(() => {
+      expect(mounted.q('team-open-unnamed').textContent).toContain('Cedar')
+      expect((mounted.q('team-rename-unnamed') as HTMLButtonElement).disabled).toBe(false)
+    })
+    expect(name.value).toBe('Cedar')
+
+    saved = { ...saved, displayName: 'Juniper' }
+    await localStore.load()
+    await nextTick()
+    expect(mounted.q('team-open-unnamed').textContent).toContain('Juniper')
+    expect(name.value).toBe('Juniper')
+  })
+
   it('keeps both arrow axes, wrap and focus on the selected team tab', async () => {
     const view = mount(TeamWorkspace, { agents, store })
     for (const [key, destination] of [
