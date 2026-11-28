@@ -4,6 +4,7 @@ import {
   type AdmissionFailure,
 } from '../route-admission-trace'
 import { PluginStateError } from '../state/format'
+import { pendingOn } from '../state/store'
 import {
   pluginStartupDiagnostic,
   pluginFailureCause,
@@ -918,15 +919,15 @@ export class PluginLifecycleController {
       if (this.blocks.get(id) === token) this.blocks.delete(id)
       this.agentScopeChanged()
     } catch (error) {
+      if (!this.cleanup.has(id) && !pendingOn(this.options.state, id)) {
+        if (this.blocks.get(id) === token) this.blocks.delete(id)
+        this.agentScopeChanged()
+      }
       if (
         error instanceof PluginSupervisorError &&
         ['policy-refused', 'source-mismatch'].includes(error.code)
       )
         throw error
-      if (!this.cleanup.has(id) && !this.options.state.inspect().pending) {
-        if (this.blocks.get(id) === token) this.blocks.delete(id)
-        this.agentScopeChanged()
-      }
       return refuse()
     }
   }
@@ -1059,14 +1060,14 @@ export class PluginLifecycleController {
       if (this.blocks.get(id) === token) this.blocks.delete(id)
       this.agentScopeChanged()
     } catch (error) {
+      if (!pendingOn(this.options.state, id) && this.blocks.get(id) === token)
+        this.blocks.delete(id)
+      this.agentScopeChanged()
       if (
         error instanceof PluginSupervisorError &&
         ['policy-refused', 'source-mismatch'].includes(error.code)
       )
         throw error
-      if (!this.options.state.inspect().pending && this.blocks.get(id) === token)
-        this.blocks.delete(id)
-      this.agentScopeChanged()
       return refuse()
     }
   }
@@ -1381,12 +1382,13 @@ export class PluginLifecycleController {
       this.agentScopeChanged()
       return outcome
     } catch {
-      if (absent) {
+      // Only a removal that started leaves cleanup to prove; a refusal before it changed nothing.
+      if (!absent && pendingOn(this.options.state, id)) this.cleanup.add(id)
+      if (absent || !this.cleanup.has(id)) {
         if (!this.cleanup.has(id) && this.blocks.get(id) === token) this.blocks.delete(id)
         this.agentScopeChanged()
         return refuse()
       }
-      this.cleanup.add(id)
       return pending()
     }
   }

@@ -135,6 +135,22 @@ export interface WorkspaceAdmission {
   readonly guardIds: readonly string[]
   readonly installations: readonly ActivationSnapshot['entries'][number][]
 }
+/**
+ * Whether an unfinished operation still changes this plugin: its own, or a global restore. It
+ * reads the owner's state without the writer lock, because a failed change asks after releasing
+ * it and the next queued writer may already hold it. Unreadable state counts as pending.
+ */
+export function pendingOn(
+  state: Pick<GlobalPluginState, 'readWorkspaceAdmission'>,
+  id: string,
+): boolean {
+  try {
+    const pending = state.readWorkspaceAdmission().pendingPlugin
+    return pending === id || pending === '*'
+  } catch {
+    return true
+  }
+}
 
 function pendingPlugin(state: LifecycleState): string | null {
   return state.pending ? (state.pending.request.consent.pluginId ?? '*') : null
