@@ -37,7 +37,7 @@ const roles = [
   ['made', 'Made'],
   ['input', 'Inputs'],
 ] as const
-const countSuffix = computed(() => (library?.page.value?.complete === false ? '+' : ''))
+const countSuffix = computed(() => library?.countSuffix.value ?? '')
 function onScroll(): void {
   if (!props.active || !library || !scroller.value) return
   const element = scroller.value

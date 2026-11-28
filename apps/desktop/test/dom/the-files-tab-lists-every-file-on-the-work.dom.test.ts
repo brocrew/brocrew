@@ -177,3 +177,23 @@ it('opens a library representative directly without recovering it from old tree/
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
 })
+
+it('shows that the tab count is provisional while more files are being read', async () => {
+  const fixture = filesLibraryReplies()
+  const { m } = await pane(async (request) => {
+    const answer = await fixture.read(request)
+    if (answer.type !== 'files' || request.operation !== 'query') return answer
+    return {
+      ...answer,
+      complete: false,
+      files: answer.files.slice(0, 2),
+      next: 'fictional-next-page',
+      totalFiles: 2,
+      totalKeeps: 2,
+    }
+  })
+
+  await vi.waitFor(() => expect(m.q('files-count').textContent).toContain('2+ files'))
+  expect(m.all('library-file')).toHaveLength(2)
+  expect(m.q('main-tab-files-count').textContent).toContain('2+')
+})
