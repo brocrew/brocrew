@@ -17,6 +17,8 @@ import type { LedgerGenerations } from '../../database/ledger-generations'
 import { asyncLedgerGenerations } from '../../database/sqlite/ledger/generations'
 import type { DiscoveredRowTerms, LibraryAdoption } from '../../database/library-adoption'
 import { asyncLibraryAdoption } from '../../database/sqlite/ledger/library-adoption'
+import type { StarredConversations } from '../../database/starred-conversations'
+import { asyncStarredConversations } from '../../database/sqlite/starring'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import type { Provider } from '@brobot2/shared'
 import { readLines } from '../../archive/native-file'
@@ -45,7 +47,6 @@ import type { ResolveImagePath } from '../../archive/transcript-types'
 import { providerDefinitions } from '../../providers/index'
 import { resolveAssetRequest } from '../../asset-protocol'
 import { assetUrl } from '../../../shared/asset-url'
-import { libraryProviderId } from '../../../shared/runtime-ipc-parts/library-vocabulary'
 import { createArchiveCoordinator } from '../../archive/archive-coordinator'
 import type { UserHomeDiscovery } from '../../adopt/user-homes'
 import type { SessionSlot } from './session-slot'
@@ -82,6 +83,8 @@ export class LibraryImport {
   private readonly generations: LedgerGenerations
   /** What recording one discovered conversation writes. */
   private readonly adoption: LibraryAdoption
+  /** What starring a conversation writes. */
+  private readonly starring: StarredConversations
 
   constructor(
     private readonly deps: { readonly store: SessionStore } & Pick<
@@ -97,6 +100,7 @@ export class LibraryImport {
   ) {
     this.generations = asyncLedgerGenerations(deps.store)
     this.adoption = asyncLibraryAdoption(deps.store)
+    this.starring = asyncStarredConversations(deps.store)
   }
 
   /**
@@ -565,35 +569,8 @@ export class LibraryImport {
     return readStarredLibrary(this.libraryDeps(), this.deps.store.starredLibraryIds())
   }
 
-  setStarredConversation({ target, starred }: SetStarredConversation): void {
-    const store = this.deps.store
-    let id: string
-    let previousId: string | undefined
-    if ('recordId' in target) {
-      const row = store.recordedOne(target.recordId)
-      if (row === null && starred) return
-      if (row?.providerSessionId != null) {
-        id = libraryProviderId(row.provider, row.providerSessionId)
-        previousId = row.sessionId
-      } else {
-        id = target.recordId
-      }
-    } else {
-      id = libraryProviderId(target.provider, target.providerSessionId)
-      const recordId = store.findByProviderRef(target.provider, target.providerSessionId)
-      if (recordId !== null) {
-        const row = store.recordedOne(recordId)
-        if (
-          row?.provider === target.provider &&
-          row.providerSessionId === target.providerSessionId
-        ) {
-          previousId = recordId
-        }
-      }
-    }
-    if (store.setStarredLibraryId(id, starred, previousId === id ? undefined : previousId)) {
-      this.host.theWorldMoved('starred-conversations')
-    }
+  async setStarredConversation(said: SetStarredConversation): Promise<void> {
+    if (await this.starring.starConversation(said)) this.host.theWorldMoved('starred-conversations')
   }
 
   hasStarredRecord(recordIds: Iterable<string>): boolean {
@@ -648,6 +625,7 @@ export class LibraryImport {
           importFromHome(
             {
               store: this.deps.store,
+              adoption: this.adoption,
               generations: this.generations,
               newSessionId: () => this.deps.newSessionId(),
               lines: (path) => (from, maxLines) => {

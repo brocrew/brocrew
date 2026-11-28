@@ -2,7 +2,10 @@ import type { SessionStore } from '../../../db/session-store'
 import type { LibraryAdoption } from '../../library-adoption'
 
 export function asyncLibraryAdoption(
-  store: Pick<SessionStore, 'findByProviderRef' | 'nameItsLaunch' | 'refreshAdopted' | 'adopt'>,
+  store: Pick<
+    SessionStore,
+    'adopt' | 'findByProviderRef' | 'learnDescent' | 'nameItsLaunch' | 'refreshAdopted'
+  >,
 ): LibraryAdoption {
   return {
     async recordDiscovered(session, terms) {
@@ -35,6 +38,16 @@ export function asyncLibraryAdoption(
         ...(session.child ? { child: session.child } : {}),
       })
       return { kind: 'recorded', id }
+    },
+    async learnDescent(id, child) {
+      return store.learnDescent(id, child)
+    },
+    async adoptFromHome(said) {
+      // The lookup runs in the same step as the insert, so a row recorded meanwhile is not doubled.
+      const held = store.findByProviderRef(said.provider, said.sessionId)
+      if (held !== null) return held
+      store.adopt(said)
+      return said.id
     },
   }
 }
