@@ -232,6 +232,7 @@ describe('importing one conversation from a provider home', () => {
       expect(readHomes).not.toHaveBeenCalled()
       host.setStarredConversation({ target, starred: true })
       host.setStarredConversation({ target, starred: true })
+      expect(announce).toHaveBeenCalledExactlyOnceWith({ what: 'starred-conversations' })
       const [before] = await host.listStarredConversations()
       expect(readHomes).toHaveBeenCalledTimes(1)
       expect(before).toMatchObject({ ...target, recordId: null, readable: false })
@@ -267,6 +268,21 @@ describe('importing one conversation from a provider home', () => {
       expect(readHomes).not.toHaveBeenCalled()
       expect(readDescriptions).not.toHaveBeenCalled()
       expect(after).toMatchObject({ ...target, id: before?.id, recordId, readable: true })
+
+      announce.mockClear()
+      expect(await host.archiveConversation(recordId)).toMatchObject({ done: true })
+      expect(announce).toHaveBeenCalledWith({ what: 'starred-conversations' })
+      expect(await host.listStarredConversations()).toMatchObject([
+        { recordId, archivedAt: expect.any(Number) },
+      ])
+
+      announce.mockClear()
+      expect(host.restoreConversation(recordId)).toMatchObject({ done: true })
+      expect(announce).toHaveBeenCalledWith({ what: 'starred-conversations' })
+      const restored = await host.listStarredConversations()
+      expect(restored).toMatchObject([{ recordId }])
+      expect(restored[0]).not.toHaveProperty('archivedAt')
+      expect(readHomes).not.toHaveBeenCalled()
 
       host.setStarredConversation({ target: { recordId }, starred: false })
       expect(await host.listStarredConversations()).toEqual([])

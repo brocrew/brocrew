@@ -4,6 +4,7 @@ import type {} from '@vitest/browser-playwright'
 import { defineComponent, Fragment, h, nextTick, onMounted, type Component } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
+import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import SessionLibraryRow from '../../src/renderer/src/components/SessionLibraryRow.vue'
 import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
@@ -227,6 +228,7 @@ it('keeps a Library star through import and reload above BroBot using the shared
       onMounted(stars.refresh)
       return () =>
         h(Fragment, [
+          h(IconSprite),
           h(SideRail, {
             open: [],
             activeId: null,
@@ -245,12 +247,14 @@ it('keeps a Library star through import and reload above BroBot using the shared
   })
   const draw = () => rail([listed], {}, 266, undefined, StarRail)
   const first = await draw()
+  expect(first.host.querySelector('symbol#i-star')).not.toBeNull()
   expect(first.all('rail-section-starred')).toHaveLength(0)
   const star = () =>
     first
       .q(`library-row-${providerEntry.id}`)
       .querySelector<HTMLButtonElement>('[data-cy="conversation-star"]')
   await expect.poll(() => star()?.getAttribute('aria-pressed')).toBe('false')
+  expect(star()?.querySelector('use')?.getAttribute('href')).toBe('#i-star')
   star()!.click()
   await expect.poll(() => first.all(`open-starred-${providerEntry.id}`).length).toBe(1)
   expect(setStarredConversation).toHaveBeenCalledWith({
@@ -295,6 +299,7 @@ it('keeps a Library star through import and reload above BroBot using the shared
 
   const remove = starred.querySelector<HTMLButtonElement>('[data-cy="conversation-star"]')!
   expect(remove.getAttribute('aria-pressed')).toBe('true')
+  expect(remove.querySelector('use')?.getAttribute('href')).toBe('#i-star')
   remove.click()
   await expect.poll(() => m.all('rail-section-starred').length).toBe(0)
   expect(setStarredConversation).toHaveBeenLastCalledWith({
