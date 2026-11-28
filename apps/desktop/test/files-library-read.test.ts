@@ -680,3 +680,29 @@ it.each([1, 100])(
     expect(released[0]!.checkpointed).toBe(released[0]!.log)
   },
 )
+
+it('does not count an unreadable older keep of the same file in an exact total', () => {
+  const f = fixture()
+  f.owner('fictional')
+  const root = f.store.rootOf('fictional')!.piece
+  const bytes = sha('same fictional content')
+  f.keep('older', root, bytes, { at: 1 })
+  f.keep('newer', root, bytes, { at: 2 })
+  const query = { operation: 'query' as const, query: workspaceQuery }
+  expect(files(f.engine.read(query, libraryContext))).toMatchObject({
+    totalFiles: 1,
+    totalKeeps: 2,
+    complete: true,
+  })
+
+  f.db
+    .prepare('UPDATE work_resource SET created_at = ? WHERE id = ?')
+    .run(-9_000_000_000_000_000, 'older')
+  const oldest = f.engine.read(
+    { ...query, query: { ...workspaceQuery, sort: 'oldest' } },
+    libraryContext,
+  )
+  expect(oldest).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
+  const result = f.engine.read(query, libraryContext)
+  expect(result).toMatchObject({ type: 'unavailable', cause: 'metadata', complete: false })
+})
