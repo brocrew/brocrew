@@ -86,7 +86,7 @@ export type ResourceReading =
        * An empty text file is `''`; an unsupported binary preview is `null`.
        */
       text: string | null
-      /** What was recorded when it was kept, so the panel can say how big it is without measuring. */
+      /** The size of the bytes this reading read. */
       bytes: number
     }
   | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' | 'changed' }
