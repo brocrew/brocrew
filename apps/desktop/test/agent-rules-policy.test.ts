@@ -43,7 +43,7 @@ type PolicyHost = {
     expectedVersion: number,
     by: Caller,
   ): AgentInstructionsReading | null
-  markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): boolean
+  markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean>
   instructAgent(
     profile: string,
     text: string,

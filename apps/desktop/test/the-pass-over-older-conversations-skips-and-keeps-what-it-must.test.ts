@@ -12,6 +12,7 @@ import { newestReplyModel } from '../src/main/providers/claude/native-record'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionSettingRows } from '../src/main/database/session-settings'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
@@ -235,5 +236,27 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     host = buildHost()
     expect(await host.recordWhatTheOlderOnesRan()).toEqual({ recorded: 1, noRecordLeft: 0 })
     expect(store.whatItRunsOn(plain)).toMatchObject({ reportedModel: 'm1' })
+  })
+
+  it('🔴 answers once what it recorded is written, even a turn later — ⚑ and a report that landed first stands', async () => {
+    const plain = thePlainOne()
+    const reported = aConversationThisAppStarted(
+      'sess_reported',
+      'claude',
+      aTranscript('p_sess_reported', aReply('m-transcript')),
+    )
+    const at = host as unknown as { settingRows: SessionSettingRows }
+    const rows = at.settingRows
+    at.settingRows = {
+      ...rows,
+      keepAnEarlierReport: async (sessionId, model) => {
+        await new Promise((resolve) => setImmediate(resolve))
+        if (sessionId === reported) store.setReportedModel(reported, 'm-reported', null)
+        return rows.keepAnEarlierReport(sessionId, model)
+      },
+    }
+    expect(await host.recordWhatTheOlderOnesRan()).toEqual({ recorded: 1, noRecordLeft: 0 })
+    expect(store.whatItRunsOn(plain)).toMatchObject({ reportedModel: 'm1' })
+    expect(store.whatItRunsOn(reported)).toMatchObject({ reportedModel: 'm-reported' })
   })
 })

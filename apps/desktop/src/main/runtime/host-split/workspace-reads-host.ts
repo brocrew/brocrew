@@ -2,6 +2,7 @@ import type { WorkReads } from '../work-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionSlot } from './session-slot'
+import type { SessionSettingRows } from '../../database/session-settings'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { RuntimeChangeMessage, RunningState } from '../../../shared/runtime-ipc'
 import type { LastReported } from '../../../shared/who-called-whom'
@@ -23,6 +24,7 @@ export interface WorkspaceReadsHost {
   deps(): Pick<RuntimeHostDeps, 'store' | 'nativeTranscriptPath'>
   launches(): Pick<LaunchRegistry, 'closed'>
   slots(): ReadonlyMap<string, SessionSlot>
+  settingRows(): SessionSettingRows
   providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   contextAsLastRead(): Map<

@@ -43,6 +43,7 @@ function aTurnLater(rows: SessionSettingRows): SessionSettingRows {
       await later(),
       rows.setDefaultApprovalMode(...said)
     ),
+    keepAnEarlierReport: async (...said) => (await later(), rows.keepAnEarlierReport(...said)),
   }
 }
 

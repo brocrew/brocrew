@@ -15,7 +15,9 @@ export function asyncSessionSettingRows(
     | 'setDefaultApprovalMode'
     | 'setModel'
     | 'setReasoningEffort'
+    | 'setReportedModel'
     | 'startPlanMode'
+    | 'whatItRunsOn'
   >,
 ): SessionSettingRows {
   return {
@@ -41,6 +43,13 @@ export function asyncSessionSettingRows(
     },
     async setDefaultApprovalMode(mode) {
       store().setDefaultApprovalMode(mode)
+    },
+    async keepAnEarlierReport(sessionId, model) {
+      const rows = store()
+      const runsOn = rows.whatItRunsOn(sessionId)
+      if (runsOn === null || runsOn.reportedModel !== null || runsOn.model !== null) return false
+      rows.setReportedModel(sessionId, model, runsOn.reportedEffort)
+      return true
     },
   }
 }

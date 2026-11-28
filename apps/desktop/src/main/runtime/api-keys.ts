@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { providerAuthPolicies } from '../providers/index'
 import { providerDescriptor, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { ApiKeyCheck, ApiKeyStatus } from '../../shared/runtime-ipc'
-import type { SessionStore } from '../db/session-store'
+import type { SealedApiKeys } from '../database/sealed-api-keys'
 import { writeAtomically } from '../recovery/files'
 import { ApiKeyUnreadableError, SAVED_KEY_UNREADABLE } from '../providers/api-key-error'
 export { ApiKeyUnreadableError } from '../providers/api-key-error'
@@ -46,9 +46,9 @@ export class ApiKeys {
     userData: string,
     private readonly clock: () => number = Date.now,
     /** A key an earlier version sealed: it is never opened, and can't be used until saved again. */
-    private readonly sealed: Pick<SessionStore, 'hasSealedApiKey' | 'forgetSealedApiKey'> = {
+    private readonly sealed: SealedApiKeys = {
       hasSealedApiKey: () => false,
-      forgetSealedApiKey: () => {},
+      forgetSealedApiKey: async () => {},
     },
   ) {
     this.path = join(userData, API_KEYS_FILE)
@@ -60,7 +60,7 @@ export class ApiKeys {
   static async open(
     userData: string,
     clock: () => number = Date.now,
-    sealed?: Pick<SessionStore, 'hasSealedApiKey' | 'forgetSealedApiKey'>,
+    sealed?: SealedApiKeys,
   ): Promise<ApiKeys> {
     const keys = new ApiKeys(userData, clock, sealed)
     await keys.observe()
@@ -141,7 +141,7 @@ export class ApiKeys {
     } catch {
       return "Couldn't save the key. Try again."
     }
-    this.sealed.forgetSealedApiKey(provider)
+    await this.sealed.forgetSealedApiKey(provider)
     this.legacy.delete(provider)
     return null
   }
@@ -158,7 +158,7 @@ export class ApiKeys {
       had = true
       return true
     })
-    this.sealed.forgetSealedApiKey(provider)
+    await this.sealed.forgetSealedApiKey(provider)
     this.legacy.delete(provider)
     return had
   }

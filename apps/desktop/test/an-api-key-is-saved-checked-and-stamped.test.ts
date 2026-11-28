@@ -188,7 +188,7 @@ it('a key an earlier version sealed is never opened: its start refuses in plain 
   const sealed = new Set(['claude', 'codex'])
   const store = {
     hasSealedApiKey: (provider: string) => sealed.has(provider),
-    forgetSealedApiKey: (provider: string) => void sealed.delete(provider),
+    forgetSealedApiKey: async (provider: string) => void sealed.delete(provider),
   }
   const keys = await ApiKeys.open(userData, () => 5, store)
   for (const provider of ['claude', 'codex'] as const) {
@@ -204,7 +204,7 @@ it('a key an earlier version sealed is never opened: its start refuses in plain 
 })
 
 it('a key saved again outranks a sealed row the save did not get to clear', async () => {
-  const store = { hasSealedApiKey: () => true, forgetSealedApiKey: () => {} }
+  const store = { hasSealedApiKey: () => true, forgetSealedApiKey: async () => {} }
   const keys = await ApiKeys.open(userData, () => 5, store)
   expect(await keys.set('codex', KEY)).toBeNull()
   expect(keys.status('codex')).toMatchObject({ set: true, inUse: true })

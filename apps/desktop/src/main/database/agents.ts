@@ -26,3 +26,11 @@ export interface AgentNotes {
   ownNotesUnread(profile: string): Promise<OwnNotesUnread>
   markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): Promise<boolean>
 }
+
+/**
+ * What an agent's standing rules write outside a rules change, as awaited commands (card 327). A
+ * rules change and the asks it settles stay one store transaction until they move together.
+ */
+export interface AgentRulesBook {
+  markInstructionsSeen(profileSlug: string, version: number, by: ActedBy): Promise<boolean>
+}

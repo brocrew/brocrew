@@ -32,7 +32,7 @@ import { THE_APP_DID_IT, type ActedBy } from '../../../shared/who-did-it'
 import type { IdentityCreator } from '../../../shared/agent-identity-contracts'
 import type { OwnInstructionsCommit } from '../../db/agent-knowledge-history'
 import type { SessionStore } from '../../db/session-store'
-import type { AgentNotes } from '../../database/agents'
+import type { AgentNotes, AgentRulesBook } from '../../database/agents'
 import { foldProfileName } from '../../db/identity'
 import { newInstructionAskId } from '../../db/ids'
 import { whoDidIt, type Caller } from '../conversation-caller'
@@ -58,8 +58,8 @@ interface InstructionDecisionOperations {
     | 'agentIdentityOf'
     | 'instructionUnread'
     | 'undoOwnInstructions'
-    | 'markInstructionsSeen'
   >
+  rules(): AgentRulesBook
   readCurrentAgentRules: SessionStore['readCurrentAgentRules']
   writeDirectAgentRules: SessionStore['writeDirectAgentRules']
   notes(): Pick<AgentNotes, 'currentOwnNotesOf' | 'writeOwnNotes' | 'undoOwnNotes' | 'ownNotesOf'>
@@ -465,9 +465,9 @@ export class InstructionDecisions {
     return this.ops.agentInstructions(profile)
   }
 
-  markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): boolean {
+  async markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
     const actor = whoDidIt(by)
-    const marked = this.ops.store().markInstructionsSeen(profile, throughVersion, actor)
+    const marked = await this.ops.rules().markInstructionsSeen(profile, throughVersion, actor)
     if (marked) this.ops.theWorldMoved('agents')
     return marked
   }

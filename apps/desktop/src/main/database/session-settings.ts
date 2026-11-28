@@ -14,4 +14,9 @@ export interface SessionSettingRows {
   startPlanMode(sessionId: string, at: number): Promise<void>
   endPlanMode(sessionId: string, at: number): Promise<void>
   setDefaultApprovalMode(mode: 'ask' | 'auto'): Promise<void>
+  /**
+   * The model an older conversation's own transcript names, kept as what its provider reported,
+   * while its row still names no model and no report. `true` when it was written.
+   */
+  keepAnEarlierReport(sessionId: string, model: string): Promise<boolean>
 }

@@ -120,12 +120,10 @@ export class WorkspaceReads {
           return null
         }
       })()
-      // ⚑ Read and written with nothing awaited between: no report can land in the meantime.
+      // ⚑ The command reads the row again as it writes, so a report that landed meanwhile stands.
       if (model === null) noRecordLeft += 1
-      else {
-        this.host.deps().store.setReportedModel(one.sessionId, model, runsOn.reportedEffort)
+      else if (await this.host.settingRows().keepAnEarlierReport(one.sessionId, model))
         recorded += 1
-      }
       await handBackTheMainProcess()
     }
     // ⚑ The lists' rows carry what a provider reported, so an open window reads them again.

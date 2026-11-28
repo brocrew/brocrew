@@ -461,7 +461,8 @@ import type {
 export type { GiveOutcome } from './spawn-rails'
 import { agentIdentityRowId, foldProfileName } from '../db/identity'
 import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
-import type { AgentNotes } from '../database/agents'
+import type { AgentNotes, AgentRulesBook } from '../database/agents'
+import { asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
 import { LinkAnswers, type ReadLinkAnswer } from './link-answers'
 import type { Exchange, ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
@@ -11980,6 +11981,7 @@ export class RuntimeHost implements LiveHost {
       deps: () => this.deps,
       launches: () => this.launches,
       slots: () => this.slots,
+      settingRows: () => this.settingRows,
       providerHomeFor: (...args) => this.providerHomeFor(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       contextAsLastRead: () => this.contextAsLastRead,
@@ -21803,8 +21805,12 @@ export class RuntimeHost implements LiveHost {
     return this.instructionDecisions.instructAgent(profileSlug, text, broughtBack, by, baseline)
   }
 
+  /** What marking an agent's rules seen writes, as an awaited command; the store is read when used. */
+  private readonly rulesBook: AgentRulesBook = asyncAgentRulesBook(() => this.deps.store)
+
   private readonly instructionDecisions: InstructionDecisions = new InstructionDecisions({
     store: () => this.deps.store,
+    rules: () => this.rulesBook,
     readCurrentAgentRules: (profile) =>
       this.deps.readCurrentAgentRules?.(profile) ?? this.deps.store.readCurrentAgentRules(profile),
     writeDirectAgentRules: (...args) =>
@@ -21911,7 +21917,7 @@ export class RuntimeHost implements LiveHost {
     return this.instructionDecisions.undoAgentRules(profile, expectedVersion, by)
   }
 
-  markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): boolean {
+  markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
     return this.instructionDecisions.markAgentRulesSeen(profile, throughVersion, by)
   }
 
