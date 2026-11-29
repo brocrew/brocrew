@@ -107,7 +107,11 @@ describe('319 §1.4 · it says who reported it, and does not blur into the write
 
   it('is a different row from the write-side one, and neither is a tool card', () => {
     const view = pane([
-      { type: 'memory_note', notes: [{ path: '/homes/codex/memories/x.md', text: 'hi' }] },
+      {
+        type: 'memory_note',
+        check: 'finished',
+        notes: [{ path: '/homes/codex/memories/x.md', text: 'hi' }],
+      },
       recall(),
     ] as TranscriptEvent[])
     // ⚑ 319 §1.4: they sit together and they are not the same claim. Both on screen, both distinct,
