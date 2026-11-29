@@ -19,7 +19,8 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { wholeAnswerOn as fullCall } from './helpers/call-tool'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -117,17 +118,6 @@ describe('an agent’s record — the cases beyond what-an-agent-has-done', () =
       window,
     )
     return sessionId
-  }
-
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
   }
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
