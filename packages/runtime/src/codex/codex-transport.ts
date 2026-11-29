@@ -406,6 +406,7 @@ export class SpawnCodexTransport implements CodexTransport {
     this.child.stdout.setEncoding('utf8')
     this.child.stderr.setEncoding('utf8')
     this.child.stdout.on('data', (chunk: string) => this.onStdout(chunk))
+    this.stdoutDone = new Promise((done) => this.child.stdout.once('close', done))
     this.child.stderr.on('data', (chunk: string) => this.onStderr(chunk))
     // Swallow EPIPE etc. on stdin so a broken pipe can't crash the process; the
     // terminal transition + `write` guard are the real failure signal.
@@ -417,6 +418,7 @@ export class SpawnCodexTransport implements CodexTransport {
    * and nothing will be read; the `'error'` that says why is already queued.
    */
   private readonly streamless: boolean
+  private stdoutDone: Promise<void> = Promise.resolve()
 
   // --- stdout framing (split / partial / multiple-per-chunk, non-JSON ignored) ---
 
@@ -548,7 +550,8 @@ export class SpawnCodexTransport implements CodexTransport {
     this.dead = true
     this.endedAt = fileTimeOf(Date.now())
     this.markExited()
-    this.terminate(new CodexExited(this.exitMessage()))
+    void this.reapGroup()
+    void this.stdoutDone.then(() => this.terminate(new CodexExited(this.exitMessage())))
   }
 
   /**
@@ -588,9 +591,8 @@ export class SpawnCodexTransport implements CodexTransport {
   /**
    * The one terminal transition (idempotent): reject every pending request, make
    * future `request`/`write` fail, close the incoming stream so `incoming()`
-   * completes, and **reap the process group** (031, fixing 023 P1-E). Called by
-   * spawn-error, unexpected child-exit, and `close()` — so a descendant spawned in
-   * the group is reaped on ANY termination, not only the explicit `close()` path.
+   * completes (after an exit, once stdout ends), and **reap the group** (031, fixing 023 P1-E).
+   * Spawn errors, unexpected exits and `close()` all reap descendants in the group.
    */
   private terminate(error: Error): void {
     if (this.closedSignal.aborted) return
