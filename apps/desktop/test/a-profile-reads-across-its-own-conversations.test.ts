@@ -607,6 +607,42 @@ describe('D-024 · a profile reads across its own conversations', () => {
     expect(read.structured.sha256).toBe(shaOf(content))
   })
 
+  it('find_files goes on to the older files after the conversation holding the last listed file is deleted', async () => {
+    const ali = await personOpens('ali')
+    const carol = await personOpens('carol')
+    const aliRoot = rootLabelOf(ali)
+
+    // Oldest first: two of Ali's, then Carol's, then 24 newer of Ali's — so Carol's file is the 25th
+    // newest, the last one a first page lists.
+    await keeps(ali, aliRoot, 'old1.md', 'old one\n')
+    await keeps(ali, aliRoot, 'old2.md', 'old two\n')
+    const boundary = await keeps(carol, rootLabelOf(carol), 'boundary.md', 'carol’s file\n')
+    for (let n = 1; n <= 24; n++) {
+      const name = `n${String(n).padStart(2, '0')}.md`
+      await keeps(ali, aliRoot, name, `content of ${name}\n`)
+    }
+
+    const first = await callOn(ali, 'find_files', { where: 'everywhere' })
+    const firstNames = (first.files as { name: string }[]).map((one) => one.name)
+    expect(firstNames).toHaveLength(25)
+    expect(firstNames.at(-1)).toBe('boundary.md')
+    expect(first.older).toBe(2)
+    expect(first.older_than).toBe(boundary)
+
+    // The person deletes Carol's conversation before Ali asks for the next page.
+    await host.close(carol, window)
+    await host.archiveConversation(carol)
+    expect(await host.deleteConversation(carol, ['records'])).toMatchObject({ done: true })
+
+    // Ali's two older files still exist, and the id the first page gave must still lead to them.
+    const next = await callOn(ali, 'find_files', { where: 'everywhere', older_than: boundary })
+    expect(next.outcome, JSON.stringify(next)).toBe('ok')
+    expect((next.files as { name: string }[]).map((one) => one.name)).toEqual([
+      'old2.md',
+      'old1.md',
+    ])
+  })
+
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §4 · the bound
   // ───────────────────────────────────────────────────────────────────────────────────────────
