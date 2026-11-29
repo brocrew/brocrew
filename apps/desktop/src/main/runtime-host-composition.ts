@@ -71,7 +71,7 @@ import {
 } from './providers'
 import { readSavedMethods } from './saved-methods'
 import { createSavedMethodService } from './saved-method-service'
-import { createMethodChangeStore } from './db/method-changes'
+import { createMethodChangeStore } from './database/sqlite/agents/method-changes'
 import {
   createMemoryService,
   type CloseMemoryJournal,

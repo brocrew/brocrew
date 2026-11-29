@@ -24,7 +24,7 @@ import {
   createMethodChangeStore,
   type MethodChangeStore,
   type MethodChangeReconciler,
-} from '../src/main/db/method-changes'
+} from '../src/main/database/sqlite/agents/method-changes'
 import type { MethodDeleteSelection, MethodLibrary } from '../src/shared/saved-method-library'
 import type { ActedBy } from '../src/shared/who-did-it'
 
