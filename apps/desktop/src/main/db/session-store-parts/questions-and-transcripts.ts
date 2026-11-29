@@ -190,9 +190,12 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
                         ORDER BY ordinal DESC LIMIT 1)
       ORDER BY ordinal`,
   )
+  // The unary plus keeps the conversation off the indexes, so the turn's own rows are found by
+  // its turn even where the hint is dropped (read-only workers): through the conversation's
+  // ordinal index a long conversation is read whole for one turn.
   const selectProviderFailureTurnEnd = db.prepare(
     `SELECT type, ordinal, payload, created_at FROM events INDEXED BY events_turn_idx
-       WHERE session_id = ? AND generation = ? AND turn_id = ?
+       WHERE +session_id = ? AND +generation = ? AND turn_id = ?
          AND (type IN ('turn', 'work_interrupted')
            OR (type = 'user_decision' AND CASE WHEN json_valid(payload)
              THEN json_extract(payload, '$.outcome') = 'cancel' ELSE 1 END))
