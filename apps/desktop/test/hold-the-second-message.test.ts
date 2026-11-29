@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { ResumeError } from '@brobot2/runtime'
 import type { AgentRuntime, AgentToolAnswer } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -81,6 +82,8 @@ describe('657 · hold the second message instead of refusing it', () => {
   let signInReached: { promise: Promise<void>; open: () => void }
   /** ⚑ A launch held inside `prepareProviderHome` — §6's reopen in flight. */
   let homeHold: { promise: Promise<void>; open: () => void } | null
+  /** ⚑ Card 103 · the next provider resume fails once, so a start fails after its words are kept. */
+  let failNextResume: boolean
   /** ⚑ **D-016** — the cards a person has allowed already, so a later turn's card is told apart. */
   let answeredCards: Set<string>
 
@@ -130,8 +133,13 @@ describe('657 · hold the second message instead of refusing it', () => {
                 wrap(await target.start(opts))
             }
             if (prop === 'resume') {
-              return async (...args: Parameters<AgentRuntime['resume']>) =>
-                wrap(await target.resume(...args))
+              return async (...args: Parameters<AgentRuntime['resume']>) => {
+                if (failNextResume) {
+                  failNextResume = false
+                  throw new ResumeError(args[0], 'resume failed: once')
+                }
+                return wrap(await target.resume(...args))
+              }
             }
             return bind(target, prop)
           },
@@ -174,6 +182,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     gateTheSecondAttempt = false
     signInReached = latch()
     homeHold = null
+    failNextResume = false
     answeredCards = new Set()
     host = buildHost()
     window = new RecordingSink('webContents:1')
@@ -688,6 +697,15 @@ describe('657 · hold the second message instead of refusing it', () => {
       .slice(reopened)
       .filter((event) => event.type === 'user_turn')
     expect(turns.length).toBeGreaterThan(0)
+    // ⚑ Card 103 · move 1: the notice is kept before the start that delivers it.
+    const keptAt = eventsOf(child).findIndex(
+      (event) =>
+        event.type === 'message_queued' &&
+        event.appNotice === 'inputs-added-to-a-piece' &&
+        isTheNotice(event),
+    )
+    expect(keptAt).toBeGreaterThan(-1)
+    expect(keptAt).toBeLessThan(reopened)
     expect(isTheNotice(turns[0] ?? { type: 'none' })).toBe(true)
     expect(turns.some((event) => String(event.text).includes('needs attention'))).toBe(false)
   })
@@ -721,6 +739,25 @@ describe('657 · hold the second message instead of refusing it', () => {
       .slice(reopened)
       .find((event) => event.type === 'assistant_message')
     expect(echo?.text).toBe(`echo: ${sent}`)
+  })
+
+  it('§4.4 card 103 · move 1: files a giver adds to a stopped holder whose start fails are kept for its next start, and update_work says held', async () => {
+    const { child, call, label } = await anIdleHolderOfAnOpenPiece()
+    await host.close(child, window)
+    const added = join(work, 'added-later.txt')
+    writeFileSync(added, 'fictional added input')
+    failNextResume = true
+    const updated = payload(await call('update_work', { piece: label, resources: [added] }))
+    expect(failNextResume).toBe(false)
+    expect(updated).toMatchObject({ outcome: 'ok', delivery: 'held' })
+    const kept = eventsOf(child).filter(
+      (event) =>
+        event.type === 'message_queued' &&
+        event.appNotice === 'inputs-added-to-a-piece' &&
+        String(event.text).includes('added files to'),
+    )
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ forItsNextStart: true })
   })
 
   it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
