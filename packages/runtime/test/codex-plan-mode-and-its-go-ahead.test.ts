@@ -33,6 +33,77 @@ function recordingTurns(): { transport: FakeTransport; sent: Record<string, unkn
   return { transport, sent }
 }
 
+/**
+ * A planning session plus every `turn/start` it sends, so a mode change is visible turn by turn.
+ *
+ * `turn(text)` sends AND terminalizes, because one live turn per session is a `SessionMachine`
+ * invariant (008) and this suite's whole subject is what the SECOND turn carries.
+ */
+async function planning(
+  options: Record<string, unknown> = {},
+  handshake: Record<string, unknown> = {},
+) {
+  const { transport, sent } = recordingTurns()
+  const handle = await startCodexOn(
+    transport,
+    { ...okThread('th_1'), model: 'gpt-5.6-sol', ...handshake },
+    { planMode: true, ...options },
+  )
+  const events: RuntimeEvent[] = []
+  const consumer = collect(handle, events)
+  async function turn(text: string): Promise<void> {
+    const n = sent.length + 1
+    await handle.send(text)
+    transport.notification(
+      'turn/completed',
+      turnCompletedNotification('th_1', completedTurn(`tn_${n}`)),
+    )
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+  }
+  return { transport, handle, sent, events, consumer, turn }
+}
+
+/** A session resumed with `options`, and every `turn/start` it sends. */
+async function resumed(
+  options: Partial<Parameters<CodexRuntime['resume']>[1]>,
+  handshake: Record<string, unknown> = {},
+) {
+  const transport = new FakeTransport()
+  transport.onRequest('thread/resume', () => ({
+    ...okThread('th_1'),
+    model: 'gpt-5.6-sol',
+    ...handshake,
+  }))
+  const sent: Record<string, unknown>[] = []
+  transport.onRequest('turn/start', (params) => {
+    sent.push(params as Record<string, unknown>)
+    return turnStartResponse('tn_1')
+  })
+  const handle = await new CodexRuntime(adopt(transport)).resume(
+    { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
+    { providerHome: '/tmp/x/home', ...options },
+  )
+  return { handle, sent }
+}
+
+/** A planning session whose handshake reports no model. */
+async function planningWithoutAModel() {
+  const transport = new FakeTransport()
+  const handshake = okThread('th_1')
+  delete handshake['model']
+  const handle = await startCodexOn(transport, handshake, { planMode: true })
+  return { transport, handle }
+}
+
+/** The plan document, scoped the way a conformant app-server scopes it. */
+function planDocumentArrives(transport: FakeTransport): void {
+  transport.notification('item/completed', {
+    threadId: 'th_1',
+    turnId: 'tn_1',
+    item: { type: 'plan', id: 'p1', text: '# Plan\n\nDo the thing.' },
+  })
+}
+
 describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
   /** Start a session, run one turn, and hand back what `turn/start` was given. */
   async function turnParams(
@@ -43,20 +114,12 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     transport: FakeTransport
     handle: SessionHandle
   }> {
-    const transport = new FakeTransport()
-    transport.onRequest('thread/start', () => ({ ...okThread('th_1'), ...handshake }))
-    const sent: unknown[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params)
-      return turnStartResponse('tn_1')
-    })
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      ...options,
-    })
+    const { transport, handle, sent } = await planning(
+      { planMode: undefined, ...options },
+      { model: 'gpt-5', ...handshake },
+    )
     await handle.send('do the thing')
-    return { params: sent[0] as Record<string, unknown>, transport, handle }
+    return { params: sent[0]!, transport, handle }
   }
 
   it('a planning session sends the exact shape the app-server accepts', async () => {
@@ -120,21 +183,9 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     // The thread's `collaborationMode` is sticky server-side, so a resume that dropped the flag
     // would leave the thread planning while the session believed it was not — invisible AND still
     // in force. Re-sending it every turn is what keeps the two in agreement.
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => okThread('th_1'))
-    const sent: unknown[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params)
-      return turnStartResponse('tn_1')
-    })
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', planMode: true },
-    )
+    const { handle, sent } = await resumed({ planMode: true }, { model: 'gpt-5' })
     await handle.send('carry on')
-    expect((sent[0] as Record<string, unknown>)['collaborationMode']).toMatchObject({
-      mode: 'plan',
-    })
+    expect(sent[0]?.['collaborationMode']).toMatchObject({ mode: 'plan' })
     await handle.close()
   })
 
@@ -144,10 +195,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     // cannot fill it has to choose between failing loudly and running un-planned while the UI still
     // shows the tick. `ThreadStartResponse.model` is required and validated, so this is a guard
     // against a future that stops reporting it — never a state seen on the wire.
-    const transport = new FakeTransport()
-    const handshake = okThread('th_1')
-    delete handshake['model']
-    const handle = await startCodexOn(transport, handshake, { planMode: true })
+    const { transport, handle } = await planningWithoutAModel()
     await expect(handle.send('plan this')).rejects.toThrow(/plan-mode turn/)
     expect(transport.requests.some((r) => r.method === 'turn/start')).toBe(false)
     // ⚠️ …and the REFUSAL does not brick the session (057 review). The first version of this guard
@@ -179,11 +227,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
       ],
     })
     await vi.waitFor(() => expect(events.some((e) => e.type === 'plan_update')).toBe(true))
-    transport.notification('item/completed', {
-      threadId: 'th_1',
-      turnId: 'tn_1',
-      item: { type: 'plan', id: 'p1', text: '# Plan\n\nDo the thing.' },
-    })
+    planDocumentArrives(transport)
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'plan_update')).toHaveLength(2))
     const document = events.filter((e) => e.type === 'plan_update').at(-1)
     expect(document).toMatchObject({
@@ -223,11 +267,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     })
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'plan_update')).toHaveLength(2))
 
-    transport.notification('item/completed', {
-      threadId: 'th_1',
-      turnId: 'tn_1',
-      item: { type: 'plan', id: 'p1', text: '# Plan\n\nDo the thing.' },
-    })
+    planDocumentArrives(transport)
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'plan_update')).toHaveLength(3))
 
     expect(events.filter((e) => e.type === 'plan_update').at(-1)).toMatchObject({
@@ -265,11 +305,7 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
     // The plan document arrives, and asks nothing of anybody. Scoped the way a conformant
     // app-server scopes it (060/061): an unscoped notification is dropped, and working around that
     // here would be testing a wire nobody sends.
-    transport.notification('item/completed', {
-      threadId: 'th_1',
-      turnId: 'tn_1',
-      item: { type: 'plan', id: 'p1', text: '# Plan\n\nDo the thing.' },
-    })
+    planDocumentArrives(transport)
     await vi.waitFor(() => expect(events.some((e) => e.type === 'plan_update')).toBe(true))
     expect(events.filter((e) => e.type === 'user_input_request')).toHaveLength(0)
     expect(events.filter((e) => e.type === 'permission_request')).toHaveLength(0)
@@ -279,35 +315,6 @@ describe('plan mode reaches the Codex wire as collaborationMode (057)', () => {
 })
 
 describe('the go-ahead that ends Codex plan mode (060)', () => {
-  /**
-   * A planning session plus every `turn/start` it sends, so a mode change is visible turn by turn.
-   *
-   * `turn(text)` sends AND terminalizes, because one live turn per session is a `SessionMachine`
-   * invariant (008) and this suite's whole subject is what the SECOND turn carries.
-   */
-  async function planning(options: Record<string, unknown> = {}) {
-    const { transport, sent } = recordingTurns()
-    transport.onRequest('thread/start', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
-    const handle = await new CodexRuntime(adopt(transport)).start({
-      cwd: '/tmp/x',
-      providerHome: '/tmp/x/home',
-      planMode: true,
-      ...options,
-    })
-    const events: RuntimeEvent[] = []
-    const consumer = collect(handle, events)
-    async function turn(text: string): Promise<void> {
-      const n = sent.length + 1
-      await handle.send(text)
-      transport.notification(
-        'turn/completed',
-        turnCompletedNotification('th_1', completedTurn(`tn_${n}`)),
-      )
-      await vi.waitFor(() => expect(handle.status()).toBe('idle'))
-    }
-    return { transport, handle, sent, events, consumer, turn }
-  }
-
   it('⚠️ leaving without approving reaches the wire as the SAME transition (085)', async () => {
     // Plan-off and the go-ahead use the same wire transition. Assert that through the bytes
     // so the person can enter and leave planning mode without a second transition vocabulary.
@@ -484,17 +491,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // The durable half. Resumed as a plain "not planning" session, the adapter would send no mode at
     // all — and the thread's sticky value is whatever the last landed turn set, so a conversation the
     // user had released could quietly go back to proposing after a restart, with the bar gone.
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
-    const sent: Record<string, unknown>[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params as Record<string, unknown>)
-      return turnStartResponse('tn_1')
-    })
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', planMode: true, planModeEnded: true },
-    )
+    const { handle, sent } = await resumed({ planMode: true, planModeEnded: true })
     expect(handle.planNeedsGoAhead, 'a released plan is not waiting on anyone').toBe(false)
     await handle.send('carry on')
     expect(sent[0]?.['collaborationMode']).toMatchObject({ mode: 'default' })
@@ -507,17 +504,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // and `developer_instructions: null` means "use the built-in ones for this mode" — so it would
     // REPLACE the workspace instructions a `systemHint` put there (057 §6.3, 006's files). A stray
     // or malformed flag must therefore mean nothing at all rather than something quiet and wrong.
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => ({ ...okThread('th_1'), model: 'gpt-5.6-sol' }))
-    const sent: Record<string, unknown>[] = []
-    transport.onRequest('turn/start', (params) => {
-      sent.push(params as Record<string, unknown>)
-      return turnStartResponse('tn_1')
-    })
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', planModeEnded: true },
-    )
+    const { handle, sent } = await resumed({ planModeEnded: true })
     await handle.send('hello')
     expect(sent[0]).not.toHaveProperty('collaborationMode')
     expect(handle.planNeedsGoAhead).toBe(false)
@@ -559,10 +546,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     // built, and a `left` session that let the turn go anyway would send exactly the payload the
     // probe's CONTROL sent — no mode at all — which made the agent re-plan. So the failure of
     // dropping it here is not "the turn runs unplanned", it is "the go-ahead is silently withdrawn".
-    const transport = new FakeTransport()
-    const handshake = okThread('th_1')
-    delete handshake['model']
-    const handle = await startCodexOn(transport, handshake, { planMode: true })
+    const { transport, handle } = await planningWithoutAModel()
     await handle.setPlanMode(false)
     await expect(handle.send('go ahead')).rejects.toThrow(/post-plan turn/)
     expect(transport.requests.some((r) => r.method === 'turn/start')).toBe(false)
@@ -588,11 +572,7 @@ describe('the go-ahead that ends Codex plan mode (060)', () => {
     const consumer = collect(handle, events)
 
     await handle.send('plan and go')
-    transport.notification('item/completed', {
-      threadId: 'th_1',
-      turnId: 'tn_1',
-      item: { type: 'plan', id: 'p1', text: '# Plan\n\nDo the thing.' },
-    })
+    planDocumentArrives(transport)
     await vi.waitFor(() => expect(events.some((e) => e.type === 'plan_update')).toBe(true))
     transport.notification(
       'turn/completed',

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type RuntimeEvent } from '../src/index'
+import { type RuntimeEvent, type SessionHandle } from '../src/index'
 import { CodexRuntime } from '../src/codex'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
@@ -61,6 +61,52 @@ describe('348 · dynamic tools, on the wire', () => {
     transport.requests.find((one) => one.method === 'thread/start')?.params as
       Record<string, unknown> | undefined
 
+  function toolCall(
+    transport: FakeTransport,
+    tool: string,
+    args: Record<string, unknown>,
+    rpc = 7,
+    callId = 'c1',
+  ): void {
+    transport.serverRequest(rpc, 'item/tool/call', {
+      callId,
+      namespace: 'brobot',
+      tool,
+      arguments: args,
+    })
+  }
+
+  function resumeOn(
+    transport: FakeTransport,
+    options: Partial<Parameters<CodexRuntime['resume']>[1]>,
+  ) {
+    return new CodexRuntime(adopt(transport)).resume(
+      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
+      { providerHome: '/tmp/x/home', ...options },
+    )
+  }
+
+  function completeTurn(
+    transport: FakeTransport,
+    overrides?: Parameters<typeof completedTurn>[1],
+  ): void {
+    transport.notification(
+      'turn/completed',
+      turnCompletedNotification('th_1', completedTurn(transport.lastTurnId, overrides)),
+    )
+  }
+
+  async function cancelAndAwaitTheInterrupt(
+    card: { id: string },
+    transport: FakeTransport,
+    handle: SessionHandle,
+  ): Promise<void> {
+    await handle.respondPermission(card.id, { outcome: 'cancel' })
+    await vi.waitFor(() =>
+      expect(transport.requests.some((one) => one.method === 'turn/interrupt')).toBe(true),
+    )
+  }
+
   it('thread/start declares current MCP tools, and no toolset declares no server', async () => {
     const withTools = await inTurn(tools().set)
     const config = started(withTools.transport)?.['config'] as {
@@ -117,10 +163,7 @@ describe('348 · dynamic tools, on the wire', () => {
     // published nothing would read as a conversation whose tools had gone.
     const transport = new FakeTransport()
     transport.onRequest('thread/resume', () => okThread('th_1'))
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', agentTools: tools().set },
-    )
+    const handle = await resumeOn(transport, { agentTools: tools().set })
     const events: RuntimeEvent[] = []
     void collect(handle, events)
     await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_inventory')).toBe(true))
@@ -139,10 +182,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('thread/resume supplies current MCP tools without replacing legacy dynamic state', async () => {
     const transport = new FakeTransport()
     transport.onRequest('thread/resume', () => okThread('th_1'))
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', agentTools: tools().set },
-    )
+    const handle = await resumeOn(transport, { agentTools: tools().set })
     const resumed = transport.requests.find((one) => one.method === 'thread/resume')?.params
     // ⛔ `ThreadResumeParams` has no such field; `probe:codex-dynamic-tools` arm D measured a second
     // app-server process resuming a thread and rebuilding the same inventory. This negative is
@@ -168,26 +208,14 @@ describe('348 · dynamic tools, on the wire', () => {
       approvalsReviewer: 'user',
       sandbox: { type: 'dangerFullAccess' },
     }))
-    const handle = await new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      {
-        providerHome: '/tmp/x/home',
-        agentTools: set,
-        approvalMode: 'auto',
-      },
-    )
+    const handle = await resumeOn(transport, { agentTools: set, approvalMode: 'auto' })
     const events: RuntimeEvent[] = []
     void collect(handle, events)
     await handle.send('go')
     await vi.waitFor(() =>
       expect(events.filter((e) => e.type === 'status').at(-1)?.state).toBe('working'),
     )
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
     expect(calls).toEqual([{ profile_slug: 'worker' }])
     expect((transport.responses[0]!.result as { success: boolean }).success).toBe(true)
@@ -197,12 +225,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('⛔ in auto, a tool call runs and is answered with the tool’s own result — no card', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'auto')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
     expect(calls).toEqual([{ profile_slug: 'worker' }])
     const answer = transport.responses[0]!.result as { success: boolean; contentItems: unknown[] }
@@ -216,12 +239,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('🔴 in ask, the call waits behind a card and runs only when a person allows it', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     // The card is the same `command` card Claude publishes for `mcp__brobot__spawn_agent`.
     expect(card.kind).toBe('command')
@@ -252,12 +270,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('🔴 in ask, a verb whose rails are the whole gate runs with NO card — and the one beside it still cards', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'reply_to_parent',
-      arguments: { task_id: 'task_1' },
-    })
+    toolCall(transport, 'reply_to_parent', { task_id: 'task_1' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
     // ⛔ **It RAN**, and nobody was asked anything — HO-031 §2.9's *"it had to ask permission to
     // answer me"*, closed.
@@ -267,12 +280,7 @@ describe('348 · dynamic tools, on the wire', () => {
 
     // ⚑ **The paired positive, same session, same mode, one fact over**: the verb that starts
     // something outside this app is still behind a card, and nothing has run for it.
-    transport.serverRequest(8, 'item/tool/call', {
-      callId: 'c2',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' }, 8, 'c2')
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     expect(card.action).toBe('spawn_agent')
     expect(calls).toEqual([{ task_id: 'task_1' }])
@@ -287,12 +295,7 @@ describe('348 · dynamic tools, on the wire', () => {
     // exemption by spelling — which is `asksAPersonOnly`'s rule arriving at this adapter.
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'a_verb_this_session_never_declared',
-      arguments: {},
-    })
+    toolCall(transport, 'a_verb_this_session_never_declared', {})
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     expect(card.action).toBe('a_verb_this_session_never_declared')
     expect(calls).toEqual([])
@@ -352,12 +355,7 @@ describe('348 · dynamic tools, on the wire', () => {
       },
       'ask',
     )
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'coordination',
-      namespace: 'brobot',
-      tool: name,
-      arguments: args,
-    })
+    toolCall(transport, name, args, 7, 'coordination')
     await vi.waitFor(() => expect(call).toHaveBeenCalledExactlyOnceWith(args))
     expect(events.filter((event) => event.type === 'permission_request')).toEqual([])
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
@@ -368,12 +366,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('⛔ a person’s Deny runs nothing, and says so as a broken call rather than as a rail', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     await handle.respondPermission(card.id, { outcome: 'deny' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
@@ -414,12 +407,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('🔴 agent-tool Cancel asks Codex to stop — the tool result, then turn/interrupt (492)', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     // ⛔ The button exists, which is the half `478` asked for and `482` shipped.
     expect(card.scope.availableDecisions).toContain('cancel')
@@ -453,13 +441,7 @@ describe('348 · dynamic tools, on the wire', () => {
 
     // ⚑ **The word arrives as the PROVIDER's**, which is what makes the latch unnecessary rather
     // than merely unwanted — measured on the pinned binary, `turn/completed{status:'interrupted'}`.
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification(
-        'th_1',
-        completedTurn(transport.lastTurnId, { status: 'interrupted' }),
-      ),
-    )
+    completeTurn(transport, { status: 'interrupted' })
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'interrupted'))
     await handle.close()
   })
@@ -483,21 +465,10 @@ describe('348 · dynamic tools, on the wire', () => {
   it('⛔ …and a completion nobody stopped keeps its own word, which the latch made impossible (492)', async () => {
     const { set } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-    await handle.respondPermission(card.id, { outcome: 'cancel' })
-    await vi.waitFor(() =>
-      expect(transport.requests.some((one) => one.method === 'turn/interrupt')).toBe(true),
-    )
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn(transport.lastTurnId)),
-    )
+    await cancelAndAwaitTheInterrupt(card, transport, handle)
+    completeTurn(transport)
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     // 🔴 **The whole of `483`'s finding, gone**: no local rename of a word the provider did not say.
     expect(events.some((e) => e.type === 'turn' && e.state === 'interrupted')).toBe(false)
@@ -513,17 +484,9 @@ describe('348 · dynamic tools, on the wire', () => {
     // the machine's own, and marked so (R71).
     const { set } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-    await handle.respondPermission(card.id, { outcome: 'cancel' })
-    await vi.waitFor(() =>
-      expect(transport.requests.some((one) => one.method === 'turn/interrupt')).toBe(true),
-    )
+    await cancelAndAwaitTheInterrupt(card, transport, handle)
     transport.endIncoming()
     await vi.waitFor(has(events, (e) => e.type === 'turn'))
     await vi.waitFor(has(events, (e) => e.type === 'error'))
@@ -539,12 +502,7 @@ describe('348 · dynamic tools, on the wire', () => {
     // what refuses a latch widened to every answer.
     const { set } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     await handle.respondPermission(card.id, { outcome: 'deny' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
@@ -560,12 +518,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('⚑ …and the control one fact over: the same press as DENY leaves the turn completed (482)', async () => {
     const { set, calls } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: { profile_slug: 'worker' },
-    })
+    toolCall(transport, 'spawn_agent', { profile_slug: 'worker' })
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     await handle.respondPermission(card.id, { outcome: 'deny' })
     await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
@@ -576,10 +529,7 @@ describe('348 · dynamic tools, on the wire', () => {
     // turn to stop, and this is the assertion `483` wrote about the cancel, now true of the verb it
     // is actually true of.
     expect(transport.requests.some((request) => request.method === 'turn/interrupt')).toBe(false)
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn(transport.lastTurnId)),
-    )
+    completeTurn(transport)
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     // ⛔ And the divergence is real: a deny never claims the turn.
     expect(events.some((e) => e.type === 'turn' && e.state === 'interrupted')).toBe(false)
@@ -590,12 +540,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('⚠️ a session-wide grant is not on offer for these tools', async () => {
     const { set } = tools()
     const { transport, handle, events } = await inTurn(set, 'ask')
-    transport.serverRequest(7, 'item/tool/call', {
-      callId: 'c1',
-      namespace: 'brobot',
-      tool: 'spawn_agent',
-      arguments: {},
-    })
+    toolCall(transport, 'spawn_agent', {})
     const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
     // ⛔ 001 non-negotiable 1: a tool pre-approved before anyone looks at its arguments. The Claude
     // side's allow is one-shot for the same reason, so this outcome is never offered here.
