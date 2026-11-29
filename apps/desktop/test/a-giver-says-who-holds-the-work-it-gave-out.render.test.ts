@@ -85,7 +85,7 @@ import {
   settleFixtureTurns,
 } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import { callOn } from './helpers/call-tool'
+import { callOn, wholeAnswerOn as fullCall } from './helpers/call-tool'
 
 // The window names providers as the catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -462,13 +462,6 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
  */
 type StartGate = ResumeGate & { release: () => void }
 
-/** The conversation a person is behind: the sink a window hands the host. */
-/** What a tool answered: the payload a model parses and the sentence it reads. */
-interface Answer {
-  readonly structured: Record<string, unknown>
-  readonly text: string
-}
-
 describe('D-036 · the host says who holds the work a conversation gave out', () => {
   let userData: string
   let root: string
@@ -544,16 +537,6 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     return sessionId
   }
 
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
-  }
   const callOn = async (
     toolset: AgentToolset,
     name: ToolName,
