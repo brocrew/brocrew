@@ -6,7 +6,7 @@ import { paneProps, record } from '../../test/dom/harness'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { boxOf, crop, scene } from '../capture'
 
-/** The note check's four outcomes in one conversation turn each, Classic theme. */
+/** The note check's outcomes, and a row stored before the flag, one turn each, Classic theme. */
 scene('memory-note-check', async (stage) => {
   applyTheme(null)
   const path = '/sample/notes/route-preferences.md'
@@ -17,6 +17,9 @@ scene('memory-note-check', async (stage) => {
     ['unfinished-notes', { type: 'memory_note', check: 'unfinished', notes: [note] }],
     ['unfinished-nothing-captured', { type: 'memory_note', check: 'unfinished', notes: [] }],
     ['finished-empty', { type: 'memory_note', check: 'finished', notes: [] }],
+    // Rows stored before the flag existed: the look must equal main's.
+    ['legacy-notes', { type: 'memory_note', notes: [note] }],
+    ['legacy-empty', { type: 'memory_note', notes: [] }],
   ]
   for (const [index, [name, check]] of states.entries()) {
     const session = record(
@@ -41,7 +44,7 @@ scene('memory-note-check', async (stage) => {
     )
     for (let i = 0; i < 4; i++) await nextTick()
     await document.fonts.ready
-    if (name === 'finished-empty') {
+    if (name === 'finished-empty' || name === 'legacy-empty') {
       expect(view.all('memory-note')).toHaveLength(0)
     } else {
       expect(view.all('memory-note')).toHaveLength(1)

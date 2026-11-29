@@ -99,6 +99,18 @@ describe('318 §2.1 · the write is in the conversation', () => {
     expect(empty.all('memory-note-row')).toHaveLength(0)
   })
 
+  it('draws a row stored before the flag existed exactly as it always was', () => {
+    const legacy = (notes: MemoryNoteSeen[]): TranscriptEvent =>
+      ({ type: 'memory_note', notes }) as TranscriptEvent
+    const view = pane([legacy([HIS_NOTES[1]!])])
+    expect(view.q('memory-note-provenance').textContent?.trim()).toBe('Seen in the memory store')
+    expect(view.q('memory-note-heading').textContent?.trim()).toBe('Kept memory')
+    expect(view.all('memory-note-incomplete')).toHaveLength(0)
+    expect(view.q('memory-note-text').textContent).toContain("The user's name is Bob.")
+    // Empty and unflagged still draws nothing, as before.
+    expect(pane([legacy([])]).all('memory-note')).toHaveLength(0)
+  })
+
   it('draws nothing for a finished check that found nothing', () => {
     const view = pane([{ type: 'user_turn', text: 'hello' }, memoryNote([])])
     expect(view.all('memory-note')).toHaveLength(0)
