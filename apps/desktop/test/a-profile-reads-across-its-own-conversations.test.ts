@@ -697,6 +697,34 @@ describe('D-024 · a profile reads across its own conversations', () => {
     expect((next.files as { name: string }[]).map((one) => one.name)).toEqual(['older.md'])
   })
 
+  it('a file the giver keeps while closing a piece is listed as made by the giver’s profile, not the holder’s', async () => {
+    await bringIdentityIntoBeing('ali')
+    const pm = await personOpens('pm')
+    const p1 = await aGive(pm, 'ali', 'the index', 'index it')
+    const ali = p1.agent
+
+    // The giver closes the piece and keeps its ending evidence with it.
+    const closed = await callOn(pm, 'update_work', {
+      piece: p1.label,
+      close: true,
+      status: 'not needed any more',
+      resources: [wrote('evidence.md', 'why the giver closed it\n')],
+    })
+    expect(closed.outcome, JSON.stringify(closed)).toBe('ok')
+    const kept = store.resourcesOf(p1.piece).find((one) => one.name === 'evidence.md')
+    // ⚠️ The premise, off the store: the giver handed it in, and it is kept as made.
+    expect(kept?.addedBy).toBe(pm)
+    expect(kept?.role).toBe('made')
+
+    // The giver's profile made it; the holder's did not.
+    const pms = await callFull(pm, 'list_tasks', { made: true })
+    const alis = await callFull(ali, 'list_tasks', { made: true })
+    expect({ pm: namesOf(pms.structured.made), ali: namesOf(alis.structured.made) }).toEqual({
+      pm: ['evidence.md'],
+      ali: [],
+    })
+  })
+
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §4 · the bound
   // ───────────────────────────────────────────────────────────────────────────────────────────
