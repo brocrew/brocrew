@@ -1,13 +1,6 @@
-import { neutralHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
@@ -17,8 +10,10 @@ import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src
 import { type RuntimeBridge, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { DemoWindow, IssuedSessionRuntime } from './lib/demo-runtime-window'
 import { waitFor } from './helpers/test-timing'
-
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+import {
+  hostsOverAScratchDatabase,
+  oneProviderHomeUnder,
+} from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **340 §5 · the acceptance, performed** — an agent gives another agent work, the work stops to
@@ -77,8 +72,8 @@ const NOT_YOURS = describeUnavailable('not-yours')
 const HELD_BY_NOBODY = describeUnavailable('held-by-nobody')
 
 describe('340 §5 · an agent gives the work, a person decides what it may do', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-commanded-demo-')
   let userData: string
-  let db: AppDatabase
   let host: RuntimeHost
   let ledger: SessionStore
   let provider: IssuedSessionRuntime
@@ -93,24 +88,11 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
   let outsider: RuntimeBridge
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-commanded-demo-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store: ledger } = scratch)
     provider = new IssuedSessionRuntime('claude')
-    ledger = createSessionStore(db)
-    let counter = 0
-    host = new RuntimeHost({
-      store: ledger,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: () => provider,
-      prepareProviderHome: () => {
-        const home = join(userData, 'provider-homes', 'claude')
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: () => join(userData, 'provider-homes', 'claude'),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
+      ...oneProviderHomeUnder(() => userData, 'claude'),
       readProviderConfig: (_provider, home) => ({
         home,
         homeEnv: 'CLAUDE_CONFIG_DIR',
@@ -125,12 +107,6 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     storeA = createRendererStore(windowA.bridge(host))
     agent = windowB.bridge(host, false)
     outsider = windowC.bridge(host, false)
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   const recorded = (sessionId: string): TranscriptEvent[] =>
