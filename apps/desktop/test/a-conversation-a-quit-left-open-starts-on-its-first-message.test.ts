@@ -18,6 +18,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { createSessionStore, type FirstMessageCameTo } from '../src/renderer/src/lib/session-store'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
+import { dropTheirDrafts } from '../src/renderer/src/lib/archive-and-delete'
 import { createDraftBook, draftKey, sweepDrafts } from '../src/renderer/src/lib/drafts'
 import { stalledWorkView } from '../src/renderer/src/lib/persons-queue'
 import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'
@@ -662,7 +663,7 @@ describe('§1 · 701 · `692` F-a, D-017b — through a real host, a real ledger
  * runs it.
  */
 describe('§3 · 701 · `sweepDrafts`’ fourth door — every conversation the one list names', () => {
-  it('🔴 a draft under a listed id survives a sweep while it is listed, and goes when it leaves — an id in no list goes at once', async () => {
+  it('🔴 a draft under a listed id survives a sweep while it is listed, waits when it leaves until a delete drops it — an id in no list goes at once', async () => {
     const drafts = createDraftBook()
     drafts.write(draftKey('sess_listed'), 'typed before the start')
     drafts.write(draftKey('sess_neither'), 'typed for nothing listed')
@@ -678,7 +679,12 @@ describe('§3 · 701 · `sweepDrafts`’ fourth door — every conversation the 
       expect(drafts.read(draftKey('sess_neither'))).toBe('')
       expect(drafts.read(draftKey('sess_listed'))).toBe('typed before the start')
 
+      // ⚑ Leaving the list is an archive or a delete, and the sweep cannot tell which: the words
+      // wait for the host's answer, and a delete drops them.
       listedIds.value = []
+      await nextTick()
+      expect(drafts.read(draftKey('sess_listed'))).toBe('typed before the start')
+      dropTheirDrafts(drafts, ['sess_listed'])
       await nextTick()
       expect(drafts.read(draftKey('sess_listed'))).toBe('')
     } finally {
