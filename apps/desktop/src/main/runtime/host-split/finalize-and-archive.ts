@@ -1,5 +1,6 @@
 import type { HostedSession } from './hosted-session'
-import { type SessionEnding, errorMessage, terminalFor } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { type SessionEnding, terminalFor } from '../session-disclosures'
 import { RecordWriteFailed } from '../record-write'
 import { isRunnableHeldMessage, type OwedQuestion } from './deliveries'
 import { type RuntimeEventSink, THE_APP_ITSELF, type Caller } from '../conversation-caller'

@@ -79,7 +79,7 @@ export function countForeignDrop(drops: Map<string, number>, method: string): vo
 }
 
 import type { SessionRef } from '../../session-ref'
-import { readString } from './wire-values'
+import { readString } from '../../wire-values'
 
 export function namesForeignThread(
   method: string,

@@ -6,7 +6,7 @@ import type {
   TheStopItsWordsAsked,
   InterruptOutcome,
 } from '../message-records'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import { onItsWayOut, type SessionSlot } from './session-slot'

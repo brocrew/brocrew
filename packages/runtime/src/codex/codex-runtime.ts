@@ -64,7 +64,7 @@ import {
   numericIdFromKey,
   readField,
   readStringArray,
-} from './runtime-parts/wire-values'
+} from '../wire-values'
 import {
   initializeParams,
   phasesOf,

@@ -33,6 +33,7 @@ import { SessionSettings } from './host-split/session-settings'
 import { TurnGate } from './host-split/turn-gate'
 import { CallerGates } from './host-split/caller-gates'
 import { StopAsks } from './host-split/stop-asks'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 export type {
   WaitOnAsked,
   TakeBackOutcome,
@@ -228,7 +229,6 @@ import type {
 } from './agent-records'
 export type { ProfileReading, WhoStartedIt, ConversationOnARecord } from './agent-records'
 import {
-  errorMessage,
   theGoAheadWasNotSent,
   approvalDisclosure,
   sessionDisclosures,

@@ -5,7 +5,7 @@ import { sha256Hex } from '../../resources/resources'
 import { savedMethodsHelp } from '../../saved-methods'
 import type { InstructionContext, TheBuildRunning } from '../factory-text'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { peerActivityText, type OtherConversations } from '../what-this-app-adds-to-a-turn'
 
 /** What LaunchInstructionFacts reaches in RuntimeHost, each read only when called. */

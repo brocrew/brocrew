@@ -1,9 +1,9 @@
 import {
   elicitationWords,
-  isRecord,
   readString,
   type McpElicitation as CodexElicitation,
 } from '../mcp-elicitation'
+import { isPlainRecord } from '../wire-values'
 export {
   mcpElicitation as codexElicitation,
   elicitationContent,
@@ -83,7 +83,7 @@ function displayedParameters(listed: unknown): { kept: ToolParameter[]; omitted:
   const kept: ToolParameter[] = []
   let used = 0
   for (const [at, entry] of entries.entries()) {
-    if (!isRecord(entry)) return { kept, omitted: entries.length - at }
+    if (!isPlainRecord(entry)) return { kept, omitted: entries.length - at }
     const shown = readString(entry, 'display_name') || readString(entry, 'name')
     const said = displayValue(entry['value'])
     const name = shown === '' ? '' : wordsForACard(shown)
@@ -97,14 +97,15 @@ function displayedParameters(listed: unknown): { kept: ToolParameter[]; omitted:
 }
 
 export function codexToolApproval(params: unknown): CodexToolApproval | null {
-  if (!isRecord(params)) return null
+  if (!isPlainRecord(params)) return null
   const meta = params['_meta']
-  if (!isRecord(meta) || meta['codex_approval_kind'] !== CODEX_TOOL_APPROVAL_KIND) return null
+  if (!isPlainRecord(meta) || meta['codex_approval_kind'] !== CODEX_TOOL_APPROVAL_KIND) return null
   const serverName = readString(params, 'serverName')
   if (serverName === '' || readString(params, 'mode') !== 'form') return null
 
   const schema = params['requestedSchema']
-  const properties = isRecord(schema) && isRecord(schema['properties']) ? schema['properties'] : {}
+  const properties =
+    isPlainRecord(schema) && isPlainRecord(schema['properties']) ? schema['properties'] : {}
   if (Object.keys(properties).length > 0) return null
   const question = readString(params, 'message')
   const tool = readString(meta, 'tool_name') || null
@@ -150,8 +151,8 @@ export class McpCallsInFlight {
   /** Feed every turn-scoped notification; only an `mcpToolCall` item's start and end are read. */
   note(method: string, params: unknown): void {
     if (method !== 'item/started' && method !== 'item/completed') return
-    const item = isRecord(params) ? params['item'] : undefined
-    if (!isRecord(item) || item['type'] !== 'mcpToolCall') return
+    const item = isPlainRecord(params) ? params['item'] : undefined
+    if (!isPlainRecord(item) || item['type'] !== 'mcpToolCall') return
     const id = readString(item, 'id')
     if (id === '') return
     if (method === 'item/completed') {

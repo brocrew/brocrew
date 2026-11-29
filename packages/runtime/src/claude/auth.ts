@@ -6,10 +6,7 @@ import { join } from 'node:path'
 import type { AuthHealth, ProviderSetup } from '../internal/auth'
 import type { AuthState, LoginAbsence } from '../auth-state'
 import { transientSetupFailureOf } from '../runtime'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '../wire-values'
 
 /**
  * Yields the Anthropic API key a person entered in the app, or null when none is set. Read on every
