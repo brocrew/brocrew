@@ -237,21 +237,28 @@ export function closingOnlyWhenReleased<Handle extends SessionHandle>(
 
 /**
  * `394`'s double, with the handles kept — a test has to BE the provider to emit a status row. A test
- * that never holds a resume can leave the gate out.
+ * that never holds a resume can leave the fourth argument out; a test that wraps each started handle
+ * (a decoration it chooses per start) passes the wrapper there instead of a gate.
  */
 export class ProviderDouble extends FakeRuntime {
+  private readonly resumeGate: ResumeGate
+  private readonly decorate: ((handle: FakeSessionHandle) => FakeSessionHandle) | undefined
   constructor(
     provider: Provider,
     private readonly handles: FakeSessionHandle[],
     sessions: FakeProviderSessions,
-    private readonly resumeGate: ResumeGate = anOpenGate(),
+    gateOrDecorate: ResumeGate | ((handle: FakeSessionHandle) => FakeSessionHandle) = anOpenGate(),
   ) {
     super(provider, { sessions })
+    const decorates = typeof gateOrDecorate === 'function'
+    this.resumeGate = decorates ? anOpenGate() : gateOrDecorate
+    this.decorate = decorates ? gateOrDecorate : undefined
   }
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
     const fails = this.resumeGate.startFails
     if (fails !== undefined) throw fails()
-    const handle = await super.start(options)
+    const started = await super.start(options)
+    const handle = this.decorate?.(started) ?? started
     this.handles.push(handle)
     const held = this.resumeGate.closeOfTheNextStart
     if (held === undefined || held === null) return handle
