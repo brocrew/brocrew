@@ -1,4 +1,5 @@
 import type { FileChange } from '../file-change'
+import { isRecord, readString } from '../wire-values'
 
 /**
  * Which files a `fileChange` approval is about. `FileChangeRequestApprovalParams` carries no paths,
@@ -17,15 +18,6 @@ export interface PatchTarget {
   readonly status: FileChange['status']
   /** Where a renamed file came from (Codex's `move_path` case). Present only for `renamed`. */
   readonly oldPath?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readString(value: unknown, key: string): string {
-  if (isRecord(value) && typeof value[key] === 'string') return value[key]
-  return ''
 }
 
 /**

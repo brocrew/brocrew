@@ -4,7 +4,7 @@ import type {
   RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
 import { answerRefusalOf, type PermissionDecision, type UserInputResponse } from '@brobot2/runtime'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { NO_LONGER_WAITING } from './server-requests'
 import { type Caller, whoDidIt } from '../conversation-caller'
 import type { HostedSession } from './hosted-session'

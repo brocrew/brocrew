@@ -10,7 +10,7 @@ import { coreApprovalDeadline, CORE_APPROVAL_TIMEOUT } from '../core-tool-deadli
 import { agentToolCard } from './request-cards'
 import { codexToolCall, declinedToolCall, safeRefusal, type RequestState } from './server-requests'
 import type { CodexTurn } from './turn-state'
-import { requestKey, readField, readString } from './wire-values'
+import { requestKey, readField, readString } from '../../wire-values'
 
 export interface AgentCallContext {
   readonly tools: AgentToolset | undefined

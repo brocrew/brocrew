@@ -16,6 +16,7 @@ import { goAheadNotSent } from '../../shared/the-go-ahead'
 import { clockTimeFrom } from '../../shared/clock'
 import { instructionScope } from './instruction-scope'
 import { queuedDisclosure, type QueuedMessage } from './queued-message'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /**
  * 🔴 **W4.189 · a folder an open piece grants the conversation holding it** — read from the piece's
@@ -146,10 +147,6 @@ export type SessionEnding = 'closed' | 'close-timeout' | 'stream-ended' | 'strea
  */
 export function terminalFor(ending: SessionEnding): 'ended' | 'errored' {
   return ending === 'stream-failed' ? 'errored' : 'ended'
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /**

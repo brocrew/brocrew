@@ -35,7 +35,7 @@ import {
 } from '../send-overflow'
 import type { UserDecisionEvent } from '../../../shared/conversation-events'
 import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outcome'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { SendFacts, sendReceipt } from '../send-receipt'
 import type { TheWordsOfAQuestion, SessionSlot } from './session-slot'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'

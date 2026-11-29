@@ -1,5 +1,6 @@
 import type { AuthState } from '../auth-state'
 import type { CodexTransport } from './codex-transport'
+import { isRecord, readField, readString } from '../wire-values'
 
 /**
  * Ask Codex whether this profile's credential still works, using two local requests that spend no
@@ -22,19 +23,6 @@ const ACCOUNT_PARAMS = { refreshToken: false }
  * stays verbatim for diagnostics.
  */
 export const CODEX_UNAUTHORIZED = 'unauthorized'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readField(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined
-}
-
-function readString(value: unknown, key: string): string {
-  const field = readField(value, key)
-  return typeof field === 'string' ? field : ''
-}
 
 /**
  * The `codexErrorInfo` members that carry the provider's HTTP status: a 401 on any of them is the

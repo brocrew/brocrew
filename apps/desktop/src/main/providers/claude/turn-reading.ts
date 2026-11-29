@@ -8,7 +8,6 @@ import {
   TurnReadingOptions,
   TurnReading,
   Json,
-  isRecord,
   asText,
   kept,
   blocksOf,
@@ -17,6 +16,7 @@ import {
   whatItLeavesOut,
   notInTheRecord,
 } from '../../archive/turn-reading'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 /**
  * Claude Code's own records, known by how their text opens, in plain words — a later change to
  * one (*"…no longer available…"*) opens otherwise, and is left to its provider name.
@@ -91,7 +91,7 @@ const CLAUDE_SYSTEM_NOT_SENT = new Set([
 const CLAUDE_ATTACHMENT_NOT_SENT = new Set(['session_context'])
 
 const contentOf = (record: Json): unknown =>
-  isRecord(record['message']) ? record['message']['content'] : undefined
+  isPlainRecord(record['message']) ? record['message']['content'] : undefined
 
 /**
  * Whether a `user` record is a message BroBot handed over: a string, or text beside an image.
@@ -104,7 +104,7 @@ function isHandedOver(record: Json): boolean {
   const content = contentOf(record)
   if (typeof content === 'string') return true
   if (!Array.isArray(content)) return false
-  const kinds = content.map((block: unknown) => (isRecord(block) ? asText(block['type']) : ''))
+  const kinds = content.map((block: unknown) => (isPlainRecord(block) ? asText(block['type']) : ''))
   return !kinds.includes('tool_result') && kinds.includes('image') && kinds.includes('text')
 }
 
@@ -221,7 +221,7 @@ export function readingClaude(asked: TurnAsked, options: TurnReadingOptions): Tu
       }
       // In the turn: everything up to the model's answer, or the next message.
       if (type === 'assistant') {
-        const said = isRecord(record['message']) ? record['message']['model'] : undefined
+        const said = isPlainRecord(record['message']) ? record['message']['model'] : undefined
         model = typeof said === 'string' && said !== '' ? said : null
         state = 'done'
         return 'done'
@@ -245,7 +245,7 @@ export function readingClaude(asked: TurnAsked, options: TurnReadingOptions): Tu
         return 'done'
       }
       if (type === 'attachment') {
-        const attachment = isRecord(record['attachment']) ? record['attachment'] : {}
+        const attachment = isPlainRecord(record['attachment']) ? record['attachment'] : {}
         const label = asText(attachment['type']) || 'attachment'
         version ??= typeof record['version'] === 'string' ? record['version'] : null
         const rendered = record['rendered']
@@ -261,7 +261,7 @@ export function readingClaude(asked: TurnAsked, options: TurnReadingOptions): Tu
         // What it is: a reminder in the user's role, or a section in the system's, which went where
         // the model's kind puts it ({@link claudePartsAsTheModelGotThem}).
         for (const one of rendered) {
-          const text = isRecord(one) ? blocksOf(one['content']).join('\n\n') : ''
+          const text = isPlainRecord(one) ? blocksOf(one['content']).join('\n\n') : ''
           added.push({
             as: role === 'user' ? 'reminder' : 'section',
             part: titled({ author: 'the-provider', label, role, text }),

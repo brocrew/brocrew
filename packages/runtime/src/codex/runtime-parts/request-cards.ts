@@ -11,7 +11,7 @@ import {
   fileDetail,
   CODEX_EXEC_POLICY_RULES,
 } from './server-requests'
-import { isRecord, readString, readOptionalString, requestKey } from './wire-values'
+import { isRecord, readString, readOptionalString, requestKey } from '../../wire-values'
 
 import { join } from 'node:path'
 

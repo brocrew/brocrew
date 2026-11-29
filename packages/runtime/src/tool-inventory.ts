@@ -1,5 +1,6 @@
 import { z, type ZodRawShape } from 'zod'
 import type { ToolNaming } from '@brobot2/shared/tool-naming'
+import { isPlainRecord, clip } from './wire-values'
 
 export { qualify as qualifyWith, splitQualified } from '@brobot2/shared/tool-naming'
 export type { ToolNaming } from '@brobot2/shared/tool-naming'
@@ -295,9 +296,9 @@ export function parametersOf(shape: ZodRawShape): ToolParameter[] {
   } catch {
     return []
   }
-  if (!isRecord(document)) return []
+  if (!isPlainRecord(document)) return []
   const properties = document['properties']
-  if (!isRecord(properties)) return []
+  if (!isPlainRecord(properties)) return []
   const required = new Set(
     Array.isArray(document['required'])
       ? document['required'].filter((one): one is string => typeof one === 'string')
@@ -307,7 +308,7 @@ export function parametersOf(shape: ZodRawShape): ToolParameter[] {
     name,
     type: typeWordOf(schema),
     required: required.has(name),
-    ...(isRecord(schema) && typeof schema['description'] === 'string'
+    ...(isPlainRecord(schema) && typeof schema['description'] === 'string'
       ? { description: schema['description'] }
       : {}),
   }))
@@ -324,7 +325,7 @@ export function parametersOf(shape: ZodRawShape): ToolParameter[] {
  * every other type word.
  */
 function typeWordOf(schema: unknown): string {
-  if (!isRecord(schema)) return 'unknown'
+  if (!isPlainRecord(schema)) return 'unknown'
   // ⛔ **`enum` is read BEFORE `type`, and that ordering is the whole value of this branch.** Zod 4
   // emits an enum as `{type:'string', enum:['ask','auto']}`, so a reader that took `type` first
   // would print `string` about an argument with exactly two legal values — which is what the first
@@ -346,20 +347,4 @@ function typeWordOf(schema: unknown): string {
     if (words.length > 0) return words.join(' | ')
   }
   return 'unknown'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
- * Keep `max` characters, ellipsis included.
- *
- * ⚑ **A local copy rather than an import of `provider-commands.ts`'s `clip`, and the reason is that
- * file's own note about itself**: *"The module it lives in is about command palettes and this is
- * about memory; nothing else crosses between them, and nothing else should."* Four lines of
- * arithmetic is a smaller debt than a dependency between two vocabularies that share nothing else.
- */
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }

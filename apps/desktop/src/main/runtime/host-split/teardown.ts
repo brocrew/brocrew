@@ -10,7 +10,8 @@ import { withDeadline, type SessionHandle, RejectedSessionLaunch } from '@brobot
 import { type Caller, THE_APP_ITSELF, aPersonIsAsking } from '../conversation-caller'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { HostedSession } from './hosted-session'
-import { errorMessage, type SessionEnding } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { SessionEnding } from '../session-disclosures'
 import type { admitInterrupt } from '../interrupt-rails'
 import type { RuntimeHostDeps } from '../host-dependencies'
 

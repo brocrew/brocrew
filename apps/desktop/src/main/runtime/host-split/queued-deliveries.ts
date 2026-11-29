@@ -17,7 +17,7 @@ import {
   type WordsKeptForItsStart,
 } from '../../../shared/runtime-ipc'
 import { recheckHandedPaths } from '../handed-path'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import { TurnInProgress } from '@brobot2/runtime'
 import { newQueuedMessageId, type QueuedMessage } from '../queued-message'
