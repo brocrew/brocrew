@@ -1,31 +1,19 @@
 import { personOpener } from './helpers/person-opens-session'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { pieceNumbersOf } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { code, spellingsIn } from './lib/task-spellings'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 705 · R38 — anywhere a person may read it, a task is *Task #N*
@@ -55,9 +43,6 @@ import {
  * `#N` — so every section below asks the label where it asked *Task #N*.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** ⚑ A tool's answer: the text a model reads first, and the structured half it acts on. */
 interface Answer {
   readonly text: string
@@ -72,51 +57,31 @@ const NO_BARE_NUMBER = /(?<!Task )#\d/
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('705 · R38 — the receipts a model and a person both read', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-705-r38-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let gate: ResumeGate
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-705-r38-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-705-r38-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-705-r38-root-')
     clock = 7_050_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
+      ...syntheticHomesUnder(() => userData),
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(host)
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const events = (sessionId: string): TranscriptEvent[] =>
@@ -280,16 +245,13 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     ({ provider, named, summary }) => {
       const TO = 1_800_000_000_000
       const FROM = TO - 12 * 3_600_000
+      const digest = hostsOverAScratchDatabase('brobot2-705-digest-')
       let digestDir: string
-      let digestDb: AppDatabase
       let digestStore: SessionStore
       let ordinal: number
 
       beforeEach(() => {
-        digestDir = mkdtempSync(join(tmpdir(), 'brobot2-705-digest-'))
-        digestDb = openDatabase(join(digestDir, 'db.sqlite'))
-        applyMigrations(digestDb, migrationsFolder)
-        digestStore = createSessionStore(digestDb)
+        ;({ dir: digestDir, store: digestStore } = digest)
         digestStore.create({
           id: 'sess_worker',
           provider,
@@ -298,11 +260,6 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
           profileId: 'worker',
         })
         ordinal = 0
-      })
-
-      afterEach(() => {
-        digestDb.close()
-        rmSync(digestDir, { recursive: true, force: true })
       })
 
       /**
