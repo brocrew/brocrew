@@ -19,6 +19,8 @@ import { transcriptMessageForDisplay } from '../../providers/error-presentation'
 import type { TurnOrigin } from '../turn-origin'
 import type { OneLook } from './answer-reads'
 import type { SessionStore } from '../../db/session-store'
+import type { RowToAppend } from '../../database/ledger-appends'
+import { appendTheseRowsInTransaction } from '../../database/sqlite/ledger/appends'
 
 /** What LedgerWrites reaches in RuntimeHost, each read only when called. */
 interface LedgerWritesHost {
@@ -438,26 +440,51 @@ export class LedgerWrites {
    * does, and the transaction writes nothing. The callers refuse that case before they write.
    */
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {
+    const { row, once } = this.aRowForItsLedger(conversation, event)
+    const [ordinal] = appendTheseRowsInTransaction(this.deps.store, [row])
+    return () => once(ordinal!)
+  }
+
+  /**
+   * {@link appendInTheTransaction}'s row, for an "append these rows" command: refused now for a
+   * conversation whose start is under way, and floored at a running one's next ordinal. Answers it
+   * and what to do once it is down at the ordinal the command says it took.
+   */
+  aRowForItsLedger(
+    conversation: string,
+    event: IntoItsLedger,
+  ): { readonly row: RowToAppend; readonly once: (ordinal: number) => void } {
     const slot = this.host.slots().get(conversation)
     const session = slot?.session ?? null
     if (slot !== undefined && session === null) {
       throw new Error(`${conversation} is starting, so ${event.type} cannot be written into it now`)
     }
-    const next = this.deps.store.nextOrdinal(conversation)
-    const ordinal = session === null ? next : Math.max(session.ordinal, next)
     const at = this.host.now()
-    this.deps.store.append(conversation, ordinal, event, at)
+    const row: RowToAppend = {
+      sessionId: conversation,
+      event,
+      at,
+      ordinal: { atLeast: session === null ? 0 : session.ordinal },
+    }
+    return { row, once: (ordinal) => this.itsRowIsDown(conversation, session, event, ordinal, at) }
+  }
+
+  private itsRowIsDown(
+    conversation: string,
+    session: HostedSession | null,
+    event: IntoItsLedger,
+    ordinal: number,
+    at: number,
+  ): void {
     const message: RuntimeEventMessage = { sessionId: conversation, ordinal, at, event }
-    return () => {
-      if (session !== null) session.ordinal = Math.max(session.ordinal, ordinal + 1)
-      try {
-        if (session === null) this.showTheWindowsLookingAt(conversation, message)
-        else this.host.emitOurs(session, message)
-      } catch (error) {
-        console.warn(
-          `runtime host wrote ${event.type} into ${conversation}'s record and could not show it: ${errorMessage(error)}`,
-        )
-      }
+    if (session !== null) session.ordinal = Math.max(session.ordinal, ordinal + 1)
+    try {
+      if (session === null) this.showTheWindowsLookingAt(conversation, message)
+      else this.host.emitOurs(session, message)
+    } catch (error) {
+      console.warn(
+        `runtime host wrote ${event.type} into ${conversation}'s record and could not show it: ${errorMessage(error)}`,
+      )
     }
   }
 }

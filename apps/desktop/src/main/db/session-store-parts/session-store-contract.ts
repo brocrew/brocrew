@@ -603,8 +603,12 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     readonly total: number
   }
   pieceItWasStartedWith(conversation: string, unread?: RowsUnread): string | null
+  /** Keeps one resource row, under `input.resource` when the caller minted its id first. */
   addResource(
-    input: Omit<ResourceRow, 'resource' | 'createdAt' | 'title'> & { readonly title: string },
+    input: Omit<ResourceRow, 'resource' | 'createdAt' | 'title'> & {
+      readonly title: string
+      readonly resource?: string
+    },
     at: number,
   ): ResourceRow
   /** The resources kept for one piece, oldest first. */

@@ -52,6 +52,8 @@ import {
   type OfferedFileBytes,
 } from '../resources/resources'
 import type { ReplyRefusal } from './reply-rails'
+import type { ResourceToKeep } from '../database/work-replies'
+import { newResourceId } from '../db/ids'
 import { keepPlainSendFile, type SendOverflow } from './send-overflow'
 import {
   inFoundOrder,
@@ -118,6 +120,45 @@ const FILES_TITLED_AT_ONCE = 50
  * pass reads stays the files kept before it rather than growing with every file kept.
  */
 const FRONT_MATTER_READ_EVERYWHERE_SINCE = Date.UTC(2026, 9, 11)
+
+/** A send's overflow file, as the resource it is kept as, under an id minted now. */
+export function anOverflowToKeep(
+  piece: string,
+  { file: { name, title, sha256, bytes } }: SendOverflow,
+  sender: string,
+  role: ResourceRole = 'made',
+): ResourceToKeep {
+  return {
+    resource: newResourceId(),
+    piece,
+    role,
+    name,
+    title,
+    summary: null,
+    sha256,
+    bytes,
+    addedBy: sender,
+  }
+}
+
+/** The files a conversation hands over, in order, as resources under ids minted now. */
+export function madeFilesToKeep(
+  piece: string,
+  files: readonly (OfferedFile & { readonly title: string })[],
+  addedBy: string,
+): ResourceToKeep[] {
+  return files.map((file) => ({
+    resource: newResourceId(),
+    piece,
+    role: 'made',
+    title: file.title,
+    summary: null,
+    name: file.name,
+    sha256: file.sha256,
+    bytes: file.bytes.length,
+    addedBy,
+  }))
+}
 
 export class KeptFiles {
   constructor(
@@ -566,15 +607,12 @@ export class KeptFiles {
 
   recordOverflow(
     piece: string,
-    { file: { name, title, sha256, bytes } }: SendOverflow,
+    overflow: SendOverflow,
     sender: string,
     at: number,
     role: ResourceRole = 'made',
   ): ResourceRow {
-    return this.deps.store.addResource(
-      { piece, role, name, title, summary: null, sha256, bytes, addedBy: sender },
-      at,
-    )
+    return this.deps.store.addResource(anOverflowToKeep(piece, overflow, sender, role), at)
   }
 
   recordMadeFiles(
@@ -583,20 +621,8 @@ export class KeptFiles {
     addedBy: string,
     at: number,
   ): ResourceRow[] {
-    return files.map((file) =>
-      this.deps.store.addResource(
-        {
-          piece,
-          role: 'made',
-          title: file.title,
-          summary: null,
-          name: file.name,
-          sha256: file.sha256,
-          bytes: file.bytes.length,
-          addedBy,
-        },
-        at,
-      ),
+    return madeFilesToKeep(piece, files, addedBy).map((file) =>
+      this.deps.store.addResource(file, at),
     )
   }
 

@@ -177,7 +177,13 @@ import {
   isRecordedServiceConversation,
   resolveConversationAddress,
 } from './conversation-address'
-import { appendWorkReplyInTransaction } from './reply-commit'
+import { theWorkReplyEvent } from './reply-commit'
+import type { WorkReplies } from '../database/work-replies'
+import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
+import type { MovedRequests } from '../database/moved-requests'
+import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
+import type { RowToAppend } from '../database/ledger-appends'
+import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
 import { outboundQuestionText } from './outbound-question-words'
 import {
@@ -332,13 +338,8 @@ import {
   TURN_ATTRIBUTION_KEYS,
   type SetStarredConversation,
 } from '../../shared/runtime-ipc'
-import {
-  moveOfferDecisions,
-  originalMoveRequest,
-  previousMoveDecision,
-  recordMovedRequest,
-  rejectOpenMoveOffersForTurn,
-} from './move-request'
+import { moveOfferDecisions, recordMovedRequest, rejectOpenMoveOffersForTurn } from './move-request'
+import { originalMoveRequest, previousMoveDecision } from '../database/sqlite/ledger/move-reads'
 import { DO_IT_HERE, MOVE_IT, MOVE_WORDS } from '../../shared/move-request'
 import type { MoveOffer, MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
@@ -1901,6 +1902,9 @@ export class RuntimeHost implements LiveHost {
   private readonly conversationInspection: ConversationInspection
   private readonly agentNotes: AgentNotes
   private readonly workspaceAnswers: WorkspaceAnswers
+  /** The awaited write commands a Move and a reply are recorded through (card 327). */
+  private readonly workReplies: WorkReplies
+  private readonly movedRequests: MovedRequests
 
   constructor(private readonly deps: RuntimeHostDeps) {
     this.ledgerIdentity = deps.store
@@ -1927,6 +1931,7 @@ export class RuntimeHost implements LiveHost {
       now: () => this.now(),
     })
     this.agentNotes = createSqliteAgentNotes(this.deps.store)
+    this.workReplies = sqliteWorkReplies(this.deps.store)
     this.mcpServerRequests = new McpServerRequests(this.deps, {
       slotOf: (sessionId) => this.slots.get(sessionId),
       runningAs: (sessionId) => this.runningAs(sessionId),
@@ -2117,6 +2122,7 @@ export class RuntimeHost implements LiveHost {
     }
 
     this.archived = deps.archived ?? archivedInMemory()
+    this.movedRequests = sqliteMovedRequests(this.deps.store, this.archived)
     this.workSearch = new WorkSearch(this.deps, this.launches, this.archived)
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
@@ -7821,6 +7827,62 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
+   * {@link endTheCopies}' rows, for an "append these rows" command, and what to do once they are
+   * down at the ordinals it says they took, in order.
+   */
+  private theCopyEndings(
+    copies: PassedUpCopies,
+    ending: QuestionEndedWithItsPieceEvent['ending'],
+  ): {
+    readonly rows: readonly RowToAppend[]
+    readonly once: (ordinals: readonly number[]) => void
+  } {
+    const prepared = copies.map(({ passer, requestId }) =>
+      this.ledgerWrites.aRowForItsLedger(passer, {
+        type: 'question_ended_with_its_piece',
+        requestId,
+        ending,
+      }),
+    )
+    return {
+      rows: prepared.map((one) => one.row),
+      once: (ordinals) => prepared.forEach((one, index) => one.once(ordinals[index]!)),
+    }
+  }
+
+  /**
+   * Shows a row an awaited command has already committed. ⛔ The row stands whatever happens here,
+   * so a failure to show it is warned and never read as a failed write.
+   */
+  private showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void {
+    try {
+      show()
+    } catch (error) {
+      console.warn(
+        `runtime host wrote ${entry.event.type} into ${entry.sessionId}'s record and could not show it: ${errorMessage(error)}`,
+      )
+    }
+  }
+
+  /**
+   * {@link writeRecord} for a write that is one awaited named command: a failure is reported and
+   * thrown by {@link writeRecord} itself, so both say it the same way.
+   */
+  private async writeTheRecord<T>(
+    sessionId: string,
+    table: string,
+    write: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await write()
+    } catch (error) {
+      return this.writeRecord(sessionId, table, () => {
+        throw error
+      })
+    }
+  }
+
+  /**
    * 🔴 **Finish a piece, and tell whoever gave it** (393, HO-007 S2, criterion 3; pieces since
    * D-016).
    *
@@ -7997,23 +8059,40 @@ export class RuntimeHost implements LiveHost {
       // ⚑ **Absent, never false** — a reply that did not claim it leaves no key at all.
       ...(input.needsUserAction ? { needsUserAction: true as const } : {}),
     }
-    const { resources, entry, publishQuestionEndings } = this.writeRecord(
-      session.id,
-      'events,work_resource',
-      () =>
-        appendWorkReplyInTransaction(
-          this.deps.store,
-          { conversation: session.id, ordinal, at, reply, resultIndex, overflowIndex },
-          () => {
-            const rows = this.recordMadeFiles(piece.piece, kept.files, speaking, at)
-            if (overflow !== null)
-              rows.push(this.recordOverflow(piece.piece, overflow, speaking, at))
-            return rows
+    // The resource ids are minted now, so the reply's row names them before anything is written.
+    const toKeep = madeFilesToKeep(piece.piece, kept.files, speaking)
+    if (overflow !== null) toKeep.push(anOverflowToKeep(piece.piece, overflow, speaking))
+    const resources: ResourceRow[] = toKeep.map((one) => ({ ...one, createdAt: at }))
+    const entry = {
+      sessionId: session.id,
+      ordinal,
+      at,
+      event: theWorkReplyEvent(reply, toKeep, resultIndex, overflowIndex),
+    }
+    // ⚑ **Card 584 · the reply is its giver's wake-up for a wait on this piece** — counted before the
+    // awaited write, so the reminder pass its commit sets off finds it on its way.
+    const onItsWay = givenByAConversation(piece)
+      ? this.aReplyOnItsWay(piece.giver, piece.piece)
+      : null
+    try {
+      await this.writeTheRecord(session.id, 'events,work_resource', async () => {
+        const endings = this.theCopyEndings(copies.copies, 'work-replied')
+        await this.workReplies.recordWorkReply({
+          at,
+          resources: toKeep,
+          rows: [{ ...entry, ordinal }, ...endings.rows],
+          // As it commits: the reply is shown, and each passer's counter moves past its ending.
+          onAppended: ([, ...copyOrdinals]) => {
+            this.rememberLedgerOrdinal(session, ordinal)
+            this.showWhatIsDown(entry, () => this.emitOurs(session, entry))
+            endings.once(copyOrdinals)
           },
-          () => this.endTheCopies(copies.copies, 'work-replied'),
-        ),
-    )
-    this.rememberLedgerOrdinal(session, ordinal)
+        })
+      })
+    } catch (error) {
+      onItsWay?.()
+      throw error
+    }
     const replied = entry.event
     const overflowResource = resources[overflowIndex]
     const hasOverflow =
@@ -8025,8 +8104,6 @@ export class RuntimeHost implements LiveHost {
               file: { ...overflow.file, resource: overflowResource.resource },
             },
           }
-    this.emitOurs(session, entry)
-    publishQuestionEndings()
     // 🔴 **638 · work was ANSWERED** — one of the transitions that take a row out of
     // {@link TASK_IS_OPEN}, so it closes the giver's *waiting on a worker* too. ⚑ Announced before
     // the delivery is awaited, because what moved is the LEDGER and the delivery is a separate fact.
@@ -8046,9 +8123,7 @@ export class RuntimeHost implements LiveHost {
         delivered: null,
       }
     }
-    // ⚑ **Card 584 · the reply is its giver's wake-up for a wait on this piece** — counted before the
-    // first await, so the reminder pass the row above set off finds it on its way.
-    const delivery = await this.whileTheReplyIsOnItsWay(piece.giver, piece.piece, () =>
+    const delivery = await this.whileTheReplyIsOnItsWay(onItsWay!, () =>
       this.deliverReply(
         piece,
         { ...input, summary: replied.summary },
@@ -12438,22 +12513,34 @@ export class RuntimeHost implements LiveHost {
   }
 
   /**
-   * ⚑ **Card 584 · `deliver` hands `giver` the reply to `piece`.** Counted from the call, in the
-   * stretch that wrote the reply, so the reminder pass that row set off reads the giver's wait on
-   * `piece` as ended by a reply on its way ({@link theReplyIsOnItsWay}). Once the delivery settles the
+   * ⚑ **Card 584 · `deliver` hands the giver the reply to its piece**, counted by `onItsWay` from
+   * before the reply was written ({@link aReplyOnItsWay}), so the reminder pass that row set off reads
+   * the giver's wait as ended by a reply on its way ({@link theReplyIsOnItsWay}). Once the delivery settles the
    * giver is read again: a reply that reached no one, or one only kept for a start that failed
    * ({@link itsResultWaitsForItsNextStart}), leaves the reminder to wake it.
    */
   private async whileTheReplyIsOnItsWay<T>(
-    giver: string,
-    piece: string,
+    onItsWay: () => void,
     deliver: () => Promise<T>,
   ): Promise<T> {
-    const key = `${giver}\n${piece}`
-    this.repliesOnTheirWay.set(key, (this.repliesOnTheirWay.get(key) ?? 0) + 1)
     try {
       return await deliver()
     } finally {
+      onItsWay()
+    }
+  }
+
+  /**
+   * ⚑ **Card 584** · counts the reply to `piece` as on its way to `giver` until the answer is called,
+   * once; then the giver is read again ({@link whileTheReplyIsOnItsWay}).
+   */
+  private aReplyOnItsWay(giver: string, piece: string): () => void {
+    const key = `${giver}\n${piece}`
+    this.repliesOnTheirWay.set(key, (this.repliesOnTheirWay.get(key) ?? 0) + 1)
+    let settled = false
+    return () => {
+      if (settled) return
+      settled = true
       const left = (this.repliesOnTheirWay.get(key) ?? 1) - 1
       if (left > 0) this.repliesOnTheirWay.set(key, left)
       else this.repliesOnTheirWay.delete(key)
@@ -18171,7 +18258,7 @@ export class RuntimeHost implements LiveHost {
         return { outcome: 'refused', reason: errorMessage(error) }
       }
     }
-    let recorded: ReturnType<typeof recordMovedRequest>
+    let recorded: Awaited<ReturnType<typeof recordMovedRequest>>
     try {
       const unread = rowsUnreadOnce()
       const named = this.workThatNames(offer.destination, unread)
@@ -18180,7 +18267,7 @@ export class RuntimeHost implements LiveHost {
       const at = this.now()
       const forNextStart = !this.runsNow(offer.destination)
       const destinationName = named?.title ?? this.whatToCallTheConversation(offer.destination)
-      recorded = recordMovedRequest(
+      recorded = await recordMovedRequest(
         this.deps.store,
         input.sessionId,
         input.requestId,
@@ -18189,20 +18276,30 @@ export class RuntimeHost implements LiveHost {
         handed.paths,
         whoDidIt(by),
         at,
-        { forNextStart, destinationTitle: destinationName, archived: this.archived },
+        {
+          forNextStart,
+          destinationTitle: destinationName,
+          archived: this.archived,
+          commands: this.movedRequests,
+          // As the rows commit: each running conversation's counter moves past its rows, and they
+          // are shown.
+          onRecorded: (entries) => {
+            for (const entry of entries) {
+              const session = this.slots.get(entry.sessionId)?.session
+              if (session != null) session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
+              // A stopped source or destination is drawn from these rows too.
+              this.showWhatIsDown(entry, () => {
+                if (session != null) this.emitOurs(session, entry)
+                else this.showTheWindowsLookingAt(entry.sessionId, entry)
+              })
+            }
+          },
+        },
       )
     } catch {
       return { outcome: 'refused', reason: MOVE_WORDS.notRecorded }
     }
-    recorded.publishArchiveRemoval?.()
-    for (const entry of recorded.entries) {
-      const session = this.slots.get(entry.sessionId)?.session
-      if (session != null) session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
-      // A stopped source or destination is drawn from these rows too.
-      if (session != null) this.emitOurs(session, entry)
-      else this.showTheWindowsLookingAt(entry.sessionId, entry)
-    }
-    if (recorded.publishArchiveRemoval !== null) this.publishArchiveRestoration([offer.destination])
+    if (recorded.removedFromTheArchive) this.publishArchiveRestoration([offer.destination])
     if (recorded.queued !== null) {
       const queued = recorded.queued
       const session = this.slots.get(offer.destination)?.session

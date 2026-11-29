@@ -491,8 +491,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   }
 
   const methods: WorkGivenMethods & ThisType<SessionStore> = {
-    addResource(input, at) {
-      const id = newResourceId()
+    addResource({ resource, ...input }, at) {
+      const id = resource ?? newResourceId()
       db.transaction(() => {
         committed.kept(input.piece, id)
         workSql().insertResource.run(
