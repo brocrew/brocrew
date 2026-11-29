@@ -20,9 +20,8 @@ import {
   startFailureOf,
   startRefusalOf,
   type AgentRuntime,
-  type StartOptions,
 } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import {
   CodexRuntime,
   CODEX_TOOL_NAMING,
@@ -305,22 +304,6 @@ class ScriptedCodex implements CodexTransport {
   }
 }
 
-/** A FakeRuntime that keeps its handles, so a test can read what a launch was handed. */
-class KeptHandles extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
 
 interface Harness {
@@ -591,7 +574,7 @@ describe('§3 · the lead a Codex life carries', () => {
     return anApp(
       (provider) =>
         provider === 'claude'
-          ? new KeptHandles('claude', claudes, sessions)
+          ? new GatedDouble('claude', claudes, sessions, { keepsResumes: false })
           : new CodexRuntime((launch: CodexLaunchContext) => {
               const transport = new ScriptedCodex(launch.providerHome, script)
               transports.push(transport)
