@@ -1,18 +1,13 @@
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RecordingSink } from './lib/host-fixture'
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type SessionAccount } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { usageKeptIn } from '../src/main/provider-usage-file'
 import { NOTHING_KEPT } from './lib/usage-kept-fixture'
@@ -25,6 +20,8 @@ import {
 } from '../src/main/providers/claude/account-record'
 import { APP_STATE_FILES, NOT_STATE } from '../src/main/recovery/state-files'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { homesUnder } from './helpers/scratch-host'
 
 /**
  * # A usage reading belongs to the account it was read on
@@ -43,8 +40,6 @@ import { ProviderDouble, anOpenGate } from './lib/provider-double'
  * ⚑ Fake readings and a made-up account only: no provider, credential or network is touched.
  */
 
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-
 const HOUR = 60 * 60_000
 const WEEK = 7 * 24 * HOUR
 const ONE = 'a1'.repeat(16)
@@ -57,9 +52,9 @@ const ACCOUNT_B: SessionAccount = { email: 'someone.else@account.test' }
 const ACCOUNT_A_AT_WORK: SessionAccount = { email: EMAIL, organization: 'Another Organization' }
 
 describe('a usage reading belongs to the account it was read on', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-usage-account-')
   let userData: string
   let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   let window: RecordingSink
   let handles: FakeSessionHandle[]
@@ -73,14 +68,10 @@ describe('a usage reading belongs to the account it was read on', () => {
   })
   const hostOn = (accountsKept = keptAccounts()): RuntimeHost => {
     const issued = new FakeProviderSessions()
-    return new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    return scratch.host({
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, anOpenGate()),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...homesUnder(() => userData),
       newSessionId: () => `sess_${String(++counter)}`,
       now: () => clock,
       usageKept: usageKeptIn(db),
@@ -96,20 +87,11 @@ describe('a usage reading belongs to the account it was read on', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-usage-account-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData, db } = scratch)
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
     handles = []
     clock = Date.UTC(2026, 9, 7, 21, 0)
     host = hostOn()
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   const pump = async (): Promise<void> => {

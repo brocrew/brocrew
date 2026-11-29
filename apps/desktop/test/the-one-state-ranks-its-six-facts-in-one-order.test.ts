@@ -1,19 +1,10 @@
 import type { AgentStateArmFacts, AgentStateFacts } from '../src/shared/agent-state-contracts'
 import { pollUntil } from './helpers/test-timing'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   IN_THE_BACKGROUND,
   NOTHING_IN_THE_BACKGROUND,
@@ -24,12 +15,8 @@ import {
   agentStateWords,
 } from '../src/shared/agent-state'
 import { workLeftBehind } from '../src/renderer/src/lib/agent-state'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # D-017 · R11 — the one state, and the one order it ranks its facts in
@@ -262,9 +249,6 @@ describe('§1b · workLeftBehind — the plate’s own mark, ranked the same way
 // §2 · the same ranking, reached from a live host — `HostedSession.background` / `.scheduled`
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** ⚑ Captures the real `FakeSessionHandle` behind every session this host starts, so a test can
  *  push a `background_work` / `scheduled_work` frame at it — the only way either level is stated. */
 class Watching extends FakeRuntime {
@@ -283,41 +267,25 @@ class Watching extends FakeRuntime {
 }
 
 describe('§2 · a live session’s levels reach the wire as the ONE state', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-1017-state-')
   let userData: string
   let work: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let window: RecordingSink
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-1017-state-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-1017-state-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData } = scratch)
+    work = scratch.folder('brobot2-1017-state-work-')
     handles = []
     let counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new Watching(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(work, { recursive: true, force: true })
   })
 
   const waitFor = (predicate: () => boolean, what: string) =>
