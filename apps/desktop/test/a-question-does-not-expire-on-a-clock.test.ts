@@ -371,13 +371,14 @@ describe('591 · a question does not expire on a clock', () => {
       // asked to one function, and the route is in there.
       const code = codeOf(mainRoot, 'runtime/runtime-host.ts')
       const answers = codeOf(mainRoot, 'runtime/host-split/question-answers.ts')
-      expect(code + answers).not.toContain('aTurnIsWaiting')
+      const providerAnswers = codeOf(mainRoot, 'runtime/host-split/provider-answers.ts')
+      expect(code + answers + providerAnswers).not.toContain('aTurnIsWaiting')
       const agentAnswer = bodyOf(answers, 'async answerQuestion(').replace(/\s+/g, '')
       expect(agentAnswer).toContain(
         'consttold=this.host.deliverAnswer(decisionForStoppedAsker===undefined?words:{...words,decisionForStoppedAsker},request.requestId,speaking,said,null,null,stopAs,files.files,)',
       )
-      expect(bodyOf(code, 'async respondUserInput(')).toContain(
-        'return await this.aPersonAnswersAQuestionThisAppAsked(',
+      expect(bodyOf(providerAnswers, 'async respondUserInput(')).toContain(
+        'return await this.host.aPersonAnswersAQuestionThisAppAsked(',
       )
       expect(bodyOf(code, 'private async aPersonAnswersAQuestionThisAppAsked(')).toContain(
         'const delivered = this.deliverAnswer(asked, requestId, null, said, null, theSurfaceAsking(by))',
