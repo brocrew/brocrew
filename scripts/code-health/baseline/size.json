@@ -112,7 +112,6 @@
   "apps/desktop/test/this-app-adds-a-block-at-the-end-of-a-turn.test.ts": 1907,
   "apps/desktop/test/what-a-turn-of-several-held-messages-says-and-keeps.test.ts": 1645,
   "apps/desktop/test/what-this-agent-was-given.test.ts": 1419,
-  "apps/desktop/test/when-codex-asks-to-run-an-mcp-tool.render.test.ts": 1308,
   "apps/desktop/test/who-wrote-it-and-which-task.render.test.ts": 1178,
   "apps/desktop/test/window-store-worker-reads.test.ts": 1017,
   "apps/desktop/test/words-the-person-did-not-say.test.ts": 1079,
