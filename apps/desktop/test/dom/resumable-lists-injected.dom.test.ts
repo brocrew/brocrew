@@ -6,6 +6,7 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { mount, unmountAll } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 const closing = vi.hoisted(() => ({ value: false }))
 vi.mock('../../src/renderer/src/lib/app-closing', () => ({ appClosing: closing }))
@@ -52,13 +53,6 @@ const closedRow = (sessionId: string): UnresumableSessionInfo => ({
   reason: 'Fern retained the conversation.',
   updatedAt: 2,
 })
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
 afterEach(() => {
   unmountAll()
   vi.restoreAllMocks()
