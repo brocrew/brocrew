@@ -82,10 +82,9 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  ProviderDouble,
-  type ResumeGate,
   settleFixtureTurns,
 } from './lib/host-fixture'
+import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
 // The window names providers as the catalogue supplies them.
@@ -457,7 +456,7 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
 // ─── §8 to §14 · the host ────────────────────────────────────────────────────────────────────────
 
 /**
- * A start the test can hold at the provider: `hold` is awaited by every `start`, and `release`
+ * A start the test can hold at the provider: `held` is awaited by every `resume`, and `release`
  * lets the held ones go — which the teardown calls too, so a case that failed with a start still
  * held cannot leave the host waiting for it.
  */
@@ -521,7 +520,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     hosts = []
     handles = []
     pushed = []
-    startGate = { hold: null, release: () => undefined, entered: 0 }
+    startGate = { ...anOpenGate(), release: () => undefined }
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
@@ -934,7 +933,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     store.setApprovalMode(standIn, 'auto')
     host = buildHost()
     await host.resumeSession(ada, window)
-    startGate.hold = new Promise<void>((resolve) => {
+    startGate.held = new Promise<void>((resolve) => {
       startGate.release = resolve
     })
     const entered = startGate.entered
@@ -947,7 +946,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     expect(saidOf(standIn).map((one) => one.state.is)).toEqual(['active'])
     startGate.release()
     const { sessionId: next } = await reopening
-    startGate.hold = null
+    startGate.held = null
     // The premise: a new conversation stands in the parent's place.
     expect(next).toBe(standIn)
     expect(next).not.toBe(parent)
