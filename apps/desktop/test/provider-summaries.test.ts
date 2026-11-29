@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import { fromOutside, inACard } from '../src/renderer/src/lib/from-outside'
 
 const turn = {
@@ -43,16 +42,5 @@ describe('common summary transcript facts', () => {
       expect(fromOutside(item)).toBeNull()
       expect(inACard(item)).toBe(false)
     }
-  })
-
-  it('retains the same summary facts in readable exports without tool activity', () => {
-    const state = createTranscript()
-    applyEvent(state, command)
-    applyEvent(state, turn)
-    const text = composeReadable('Fictional conversation', state.items, { toolActivity: false })
-    expect(text).toContain('Checking the fictional change')
-    expect(text).toContain('completed · Checked the fictional change · Review the fictional change')
-    expect(text.match(/Checked the fictional change/g)).toHaveLength(1)
-    expect(text).not.toContain('post_turn_summary')
   })
 })

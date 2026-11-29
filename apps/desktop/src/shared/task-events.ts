@@ -351,8 +351,7 @@ export interface WorkInterruptedEvent {
    * row would name one agent two ways after a rename. ⚠️ **Absent** on every row written before
    * `732`, and for a conversation this app holds no identity for — ⛔ a reader then says the
    * category (`stoppedBy(by, null)`: *"an agent"*), never the `sess_…` handle (`HO-095` §5.3,
-   * `nameTheConversation`). ⚠️ **A reader with no roster** — the readable export folds a transcript
-   * without one — must be handed one or say the category; it may not print the slug.
+   * `nameTheConversation`). ⚠️ **A reader with no roster** says the category.
    * ⚑ Bounded on replay by the slug's own rule (`boundRelayedIdentity`) — the PERSISTED copy: the
    * live wire carries what the writer built, as it does for `relayedFromProfile`.
    */
