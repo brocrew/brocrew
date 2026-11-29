@@ -414,8 +414,6 @@ import {
   // ⛔ A second naming rule here would be the defect `449` closed on the other side: *"the identity
   // a person NAMED showed up under its name in one list and under its slug in another."*
   agentName,
-  NOTHING_TO_SEND,
-  hasSomethingToSend,
   PROVIDER_NAME,
 } from '../../shared/runtime-ipc'
 import type {
