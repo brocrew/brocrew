@@ -20,6 +20,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { settle } from './helpers/test-timing'
 
 /**
  * A wait names what will end it.
@@ -39,12 +40,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** Long enough for every pump and every flush a row arms to have run. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 /** The provider double: it keeps the handles it gives out, so a test can report background work. */
 

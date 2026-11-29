@@ -23,6 +23,7 @@ import { processMemoryWords } from '../src/renderer/src/lib/process-memory'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
 import type { ProcessMemory, RuntimeBridge } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # D-018 · the memory a running agent holds is read by pid, and never kept
@@ -87,14 +88,6 @@ function withAProcess(
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },
   })
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 type Reader = (pids: readonly number[]) => Promise<ReadonlyMap<number, number>>

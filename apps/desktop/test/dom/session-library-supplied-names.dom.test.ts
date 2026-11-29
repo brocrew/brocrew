@@ -9,6 +9,7 @@ import SessionLibrary, { originChipOf } from '../../src/renderer/src/components/
 import { providersBridge } from '../../look/fixtures/providers'
 import { ROWS, page } from './library-filter-fixture'
 import { mount, unmountAll } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 let previous: PropertyDescriptor | undefined
 beforeEach(() => {
@@ -22,13 +23,6 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
   if (previous) Object.defineProperty(window, 'api', previous)
 })
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
 async function library(name = 'Fern', late = false, otherName = 'Birch') {
   const names = PROVIDER_DESCRIPTORS.map((entry) => ({
     ...entry,

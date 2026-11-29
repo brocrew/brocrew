@@ -26,6 +26,7 @@ import {
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 import { personOpener } from './helpers/person-opens-session'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * F059 · `update_work` on a piece that has ended says how, when and by whom it ended (`1abdb8ab`).
@@ -65,14 +66,6 @@ const DAY_MS = 86_400_000
 const STOP = 'stop work on that piece; no further reply is owed.'
 const ONLY_THE_TITLE = 'only its title may still be changed.'
 const NOTHING_CHANGED = 'so nothing was changed.'
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · anEndedPieceSaid, over a literal detail — no host, no database
