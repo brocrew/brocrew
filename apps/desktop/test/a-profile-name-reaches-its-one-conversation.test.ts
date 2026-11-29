@@ -12,17 +12,13 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { wholeAnswerOn as fullCall } from './helpers/call-tool'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { numberedFixtureHostPaths, RecordingSink } from './lib/host-fixture'
 /** An outbound Message or Ask uses an exact conversation address on either provider. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-interface Answer {
-  readonly structured: Record<string, unknown>
-  readonly text: string
-}
 
 describe('a profile name reaches its one conversation', () => {
   let userData: string
@@ -66,16 +62,6 @@ describe('a profile name reaches its one conversation', () => {
     return sessionId
   }
 
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
-  }
   const callOn = async (
     toolset: AgentToolset,
     name: ToolName,
