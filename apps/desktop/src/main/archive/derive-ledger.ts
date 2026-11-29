@@ -5,6 +5,7 @@ import type { ResolveImagePath } from './transcript-types'
 import { providerDefinitions } from '../providers/index'
 import type { LineChunk } from './native-file'
 import { NORMALIZER_VERSION } from './normalizer'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /**
  * **Project a provider's own file into the conversation the app renders** — once, or again.
@@ -130,10 +131,6 @@ const DEFAULT_DERIVE_BATCH = 2_000
  */
 function yieldToLoop(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export async function deriveLedger(

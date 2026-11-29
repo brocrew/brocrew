@@ -2,6 +2,7 @@ import type { AsSentPart, WhatTheRecordLeavesOut } from '../../shared/turn-as-se
 
 export type { TurnAsked } from '../../shared/turn-as-sent'
 import type { TurnAsked } from '../../shared/turn-as-sent'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 /**
  * ⚑ **What a reading may ask of this build**: whether a Claude model, as a turn's answer names it,
@@ -16,9 +17,6 @@ export type TurnReading = PortableTurnReading<DesktopProviderValues>
 const RAW_MAX = 20_000
 
 export type Json = Record<string, unknown>
-
-export const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export const asText = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -41,7 +39,7 @@ export function blocksIn(content: unknown): Block[] {
   if (typeof content === 'string') return [{ text: content, isText: true }]
   if (!Array.isArray(content)) return []
   return content.flatMap((block: unknown): Block[] => {
-    if (!isRecord(block)) return []
+    if (!isPlainRecord(block)) return []
     const kind = asText(block['type'])
     if (TEXT_BLOCKS.has(kind)) return [{ text: asText(block['text']), isText: true }]
     if (kind === 'image' || kind === 'input_image') return [{ text: '[an image]', isText: false }]
@@ -67,7 +65,7 @@ export function textOf(content: unknown): string {
 export function parsed(text: string): Json | { readonly unreadable: string } {
   try {
     const value = JSON.parse(text) as unknown
-    return isRecord(value) ? value : { unreadable: text }
+    return isPlainRecord(value) ? value : { unreadable: text }
   } catch {
     return { unreadable: text }
   }

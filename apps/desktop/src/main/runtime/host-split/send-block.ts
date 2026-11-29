@@ -65,7 +65,7 @@ import {
   isRunnableHeldMessage,
   ItStoppedUnderTheDelivery,
 } from './deliveries'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { recheckHandedPaths } from '../handed-path'
 import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
 import type { ToolName } from '../tool-families/catalog'

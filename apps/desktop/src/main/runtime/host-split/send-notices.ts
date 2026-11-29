@@ -15,7 +15,7 @@ import {
   whoDidIt,
 } from '../conversation-caller'
 import { didIt } from '../../../shared/who-did-it'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** Live state and operations used to record sending and notify a sender of cancellation. */
 interface SendNoticesHost {

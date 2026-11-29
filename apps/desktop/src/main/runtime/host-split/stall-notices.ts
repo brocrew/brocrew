@@ -1,4 +1,4 @@
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type {
   PieceRow,
   TaskStallCause,

@@ -8,7 +8,7 @@ import {
 } from '../background-work'
 import type { RuntimeEvent } from '../events'
 import { unrefTimers, type UnrefTimers } from '../internal/stall-watchdog'
-import { truncate } from './normalize'
+import { isPlainRecord, readString, truncate } from '../wire-values'
 
 /**
  * Codex's live PTY processes as `background_work`. Codex never sends `item/completed` for a detached
@@ -63,16 +63,6 @@ interface Page {
   cursor: string | undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readString(source: unknown, key: string): string {
-  if (!isRecord(source)) return ''
-  const value = source[key]
-  return typeof value === 'string' ? value : ''
-}
-
 /**
  * One `ThreadBackgroundTerminal` as a {@link BackgroundWork}, or undefined when it has no usable
  * `processId` (the stop key; such rows are counted as dropped). `kind` is omitted because Codex
@@ -96,8 +86,8 @@ function toWork(row: unknown): BackgroundWork | undefined {
 
 /** One `ThreadBackgroundTerminalsListResponse`, read defensively as provider data. */
 export function readTerminalPage(result: unknown): Page {
-  const data = isRecord(result) ? result['data'] : undefined
-  const cursorValue = isRecord(result) ? result['nextCursor'] : undefined
+  const data = isPlainRecord(result) ? result['data'] : undefined
+  const cursorValue = isPlainRecord(result) ? result['nextCursor'] : undefined
   const cursor = typeof cursorValue === 'string' && cursorValue !== '' ? cursorValue : undefined
   if (!Array.isArray(data)) return { rows: [], skipped: 0, cursor }
   const rows: BackgroundWork[] = []
@@ -212,9 +202,9 @@ export class BackgroundTerminals {
       threadId,
       processId: id,
     })
-    if (isRecord(answer) && answer['terminated'] === true) this.confirmedStopped.add(id)
+    if (isPlainRecord(answer) && answer['terminated'] === true) this.confirmedStopped.add(id)
     this.refresh()
-    said?.(isRecord(answer) && answer['terminated'] === true)
+    said?.(isPlainRecord(answer) && answer['terminated'] === true)
     // True means the request went out, even for `{terminated:false}`; the row leaving is reported
     // through the event channel. The early returns above are the only false.
     return true

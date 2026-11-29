@@ -12,7 +12,7 @@ import {
   continuationsInARow,
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
 } from './wakes-and-restarts'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { THE_APP_ITSELF, type Caller, type RuntimeEventSink } from '../conversation-caller'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'

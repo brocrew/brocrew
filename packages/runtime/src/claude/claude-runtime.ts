@@ -62,7 +62,6 @@ import {
   ClaudeSessionHandle,
   CLOSE_EXIT_RECEIPT_TIMEOUT_MS,
   claudeEffort,
-  errorMessage,
   flagSettingsFor,
   permissionModeFor,
   USER_INPUT_TOOLS,
@@ -70,6 +69,7 @@ import {
   type ClaudeQuery,
 } from './claude-session-handle'
 import type { ToolPermissionOptions } from './permission-offers'
+import { errorMessage } from '../wire-values'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 

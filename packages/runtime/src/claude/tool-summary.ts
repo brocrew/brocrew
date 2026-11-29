@@ -1,11 +1,9 @@
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord, truncate } from '../wire-values'
 
 export const TOOL_SUMMARY_MAX = 200
 
 export function truncateToolSummary(text: string, max = TOOL_SUMMARY_MAX): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
+  return truncate(text, max)
 }
 
 /** Keep receipt blocks separate for the full-answer panel. */

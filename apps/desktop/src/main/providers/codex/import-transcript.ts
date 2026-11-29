@@ -3,11 +3,8 @@ import type { ResolveImagePath } from '../../archive/transcript-types'
 
 import { wrapUnknown } from '@brobot2/runtime'
 import { splitCodexMessage } from './codex-injected'
-import {
-  truncate,
-  type ImportedEntry,
-  type ImportedTranscript,
-} from '../../archive/transcript-types'
+import { type ImportedEntry, type ImportedTranscript } from '../../archive/transcript-types'
+import { isPlainRecord, readString, truncate } from '@brobot2/runtime/wire-values'
 
 /**
  * Turn a Codex rollout file into the entries our ledger holds, the counterpart to
@@ -31,15 +28,6 @@ import {
 
 type Record_ = Record<string, unknown>
 
-function isRecord(value: unknown): value is Record_ {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readString(source: unknown, key: string): string {
-  const value = isRecord(source) ? source[key] : undefined
-  return typeof value === 'string' ? value : ''
-}
-
 /** Epoch ms from the line's own ISO-8601 `timestamp`, or null when it does not carry a readable one. */
 function parseAt(record: Record_): number | null {
   const raw = record['timestamp']
@@ -58,7 +46,7 @@ export function messageText(content: unknown): string {
   if (!Array.isArray(content)) return ''
   let text = ''
   for (const block of content) {
-    if (!isRecord(block)) continue
+    if (!isPlainRecord(block)) continue
     const type = block['type']
     if (type !== 'input_text' && type !== 'output_text' && type !== 'text') continue
     if (typeof block['text'] === 'string') text += block['text']
@@ -75,7 +63,7 @@ function reasoningText(payload: Record_): string {
   if (!Array.isArray(summary)) return ''
   let text = ''
   for (const part of summary) {
-    if (isRecord(part) && typeof part['text'] === 'string') text += part['text']
+    if (isPlainRecord(part) && typeof part['text'] === 'string') text += part['text']
   }
   return text
 }
@@ -90,7 +78,7 @@ function callSummary(payload: Record_): string {
   if (!raw) return ''
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) return raw
+    if (!isPlainRecord(parsed)) return raw
     const command = parsed['command']
     if (Array.isArray(command)) return command.filter((c) => typeof c === 'string').join(' ')
     if (typeof command === 'string') return command
@@ -106,7 +94,7 @@ function outputSummary(payload: Record_): string {
   if (typeof raw !== 'string') return typeof raw === 'undefined' ? '' : JSON.stringify(raw)
   try {
     const parsed: unknown = JSON.parse(raw)
-    if (isRecord(parsed) && typeof parsed['output'] === 'string') return parsed['output']
+    if (isPlainRecord(parsed) && typeof parsed['output'] === 'string') return parsed['output']
     return raw
   } catch {
     return raw
@@ -223,14 +211,14 @@ export function importCodexRollout(
       unreadable += 1
       continue
     }
-    if (!isRecord(record)) {
+    if (!isPlainRecord(record)) {
       unreadable += 1
       continue
     }
     const at = parseAt(record)
     if (at !== null) lastAt = at
     const payload = record['payload']
-    if (!isRecord(payload)) continue
+    if (!isPlainRecord(payload)) continue
     // `event_msg` duplicates `response_item`, except a generated image, which appears only here.
     // Named exactly so a second `event_msg` kind cannot arrive through the same door.
     if (record['type'] === 'event_msg') {

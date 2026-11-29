@@ -12,6 +12,7 @@ import {
 } from '../permission'
 import { isWithin } from '../internal/confinement'
 import { realResolve } from '../internal/real-path'
+import { isRecord } from '../wire-values'
 
 export const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 
@@ -291,10 +292,6 @@ function claudeGrantsOf(
     if (alwaysFile !== undefined) grants.alwaysFile = alwaysFile
   }
   return Object.keys(grants).length === 0 ? null : grants
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function planDocument(toolName: string, input: Record<string, unknown>): string {
