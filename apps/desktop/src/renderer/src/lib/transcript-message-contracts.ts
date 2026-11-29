@@ -742,8 +742,8 @@ interface Placed {
 export interface MemoryNoteItem {
   kind: 'memoryNote'
   id: string
-  /** Whether the folder was listed at both ends of the turn; `false` draws "didn't finish". */
-  finished: boolean
+  /** Whether the folder was listed at both ends of the turn; absent on a row stored before the flag. */
+  check?: 'finished' | 'unfinished'
   notes: MemoryNoteSeen[]
   /** Notes past the per-event cap. Absent or 0 normally, and the row says so when it is not. */
   dropped?: number
