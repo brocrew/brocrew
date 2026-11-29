@@ -34,12 +34,17 @@ export function waitFor(predicate: () => boolean, what: string): Promise<void> {
   return pollUntil(predicate, what)
 }
 
-/** Long enough for every pump and every flush a row arms to have run. */
-export async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
+/** Each round lets five immediates run, then waits `delayMs` on a timer. */
+export async function settleTurns(rounds: number, delayMs: number): Promise<void> {
+  for (let round = 0; round < rounds; round++) {
     for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
   }
+}
+
+/** Long enough for every pump and every flush a row arms to have run. */
+export function settle(): Promise<void> {
+  return settleTurns(2, 30)
 }
 
 /** A promise a test settles by hand. */
