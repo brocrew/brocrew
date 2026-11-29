@@ -72,7 +72,6 @@ function surface() {
     listLibrary,
     exportSession: vi.fn<ClientSessionApi['exportSession']>(async function (this: unknown, input) {
       expect(this).toBe(transport)
-      if (input.exportKind === 'reading') throw new Error('No readable export offered here')
       return exported(input.exportKind, `/supplied/${input.sessionId}`)
     }),
     importRecordedSession: vi.fn<ClientSessionApi['importRecordedSession']>(async function (
