@@ -13,6 +13,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { MEMORY_NOTES_PER_EVENT, MEMORY_NOTE_TEXT_CAP } from '../src/shared/runtime-ipc'
 import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
 
@@ -36,8 +37,11 @@ const migrationsDir = join(here, '../src/main/db/migrations')
 
 /** A window's sink: the tests below answer for a person through it. */
 class RecordingSink extends WindowSink {
+  /** The note checks that carried notes; every turn of ours also records an empty one. */
   notes(): MemoryNoteEvent[] {
-    return this.events().filter((event): event is MemoryNoteEvent => event.type === 'memory_note')
+    return this.events().filter(
+      (event): event is MemoryNoteEvent => event.type === 'memory_note' && event.notes.length > 0,
+    )
   }
 
   /**
@@ -417,6 +421,8 @@ describe('318 · the host says what appeared while the turn ran', () => {
     expect(announced, 'the pre-existing store was announced as this turn’s news').toEqual([
       join(dir, '2026-09-04T00-00-00-new.md'),
     ])
+    // Compared against an older listing, so the check did not finish.
+    expect(sink.notes()[0]!.check).toBe('unfinished')
   })
 
   /**
@@ -437,6 +443,58 @@ describe('318 · the host says what appeared while the turn ran', () => {
     expect(sink.notes()[0]!.notes.map((each) => each.path)).toEqual([
       join(notesDir(), '2026-09-04T00-00-00-new.md'),
     ])
+  })
+
+  /**
+   * A replay has only the ledger. A check that finished and found nothing must read finished, and
+   * one whose folder could not be listed at the turn's end must read unfinished — a missing row
+   * would make the two the same.
+   */
+  it('keeps a finished-empty check apart from an unfinished one across a replay', async () => {
+    const created = await host.createSession({ provider: 'codex' }, sink)
+    await turnWith(created.sessionId, () => {})
+    await turnWith(created.sessionId, () => {
+      // A folder that is a file cannot be listed, so the ending listing fails.
+      mkdirSync(dirname(notesDir()), { recursive: true })
+      rmSync(notesDir(), { recursive: true, force: true })
+      writeFileSync(notesDir(), 'not a folder')
+    })
+    await waitFor(
+      () => appended().filter((event) => event.type === 'memory_note').length >= 2,
+      'both turns to record their note check',
+    )
+
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-memory-check-')))
+    const db = openDatabase(join(dir, 'db.sqlite'))
+    try {
+      applyMigrations(db, migrationsDir)
+      const store = createSessionStore(db)
+      store.create({
+        id: 'sess_r',
+        provider: 'codex',
+        cwd: dir,
+        approvalMode: 'ask',
+        profileId: 'd',
+      })
+      recorded.forEach((row, index) => store.append('sess_r', index, row.event, index + 1))
+      const replayed = store.events('sess_r').map(({ event }) => event)
+
+      const checks = replayed.filter(
+        (event): event is MemoryNoteEvent => event.type === 'memory_note',
+      )
+      expect(checks.map((event) => [event.check, event.notes.length])).toEqual([
+        ['finished', 0],
+        ['unfinished', 0],
+      ])
+
+      const state = createTranscript()
+      for (const event of replayed) applyEvent(state, event)
+      const drawn = state.items.filter((item) => item.kind === 'memoryNote')
+      expect(drawn.map((item) => item.finished)).toEqual([false])
+    } finally {
+      db.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   /**
@@ -685,6 +743,8 @@ describe('318 · a memory note is bounded on the way back out of the ledger', ()
     expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).notes).toEqual([
       { path: '/homes/codex/memories/extensions/ad_hoc/notes/ok.md', bytes: 3, text: 'hi' },
     ])
+    // A row stored without an outcome may have been compared against an older listing.
+    expect((store.events('sess_m')[2]!.event as MemoryNoteEvent).check).toBe('unfinished')
     db.close()
   })
 })
