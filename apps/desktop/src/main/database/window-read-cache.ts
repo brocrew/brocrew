@@ -512,9 +512,15 @@ class WindowReadCache {
     const before = this.sample(query)
     const reader = this.host.windowReader()
     if (before === null || reader === undefined || this.host.closed()) return undefined
+    let asked = query
+    const kept = this.windowFoldKept
+    if (query.kind === 'reconciliation-folds' && kept !== undefined) {
+      const changed = this.host.windowWriterStamp()?.changedOwners?.(kept.stamp, before)
+      if (changed != null) asked = { ...query, reuse: { token: kept.token, changed: [...changed] } }
+    }
     let result: WindowReadResult
     try {
-      result = await reader.read(query)
+      result = await reader.read(asked)
     } catch (error) {
       if (error instanceof WindowReadUnavailable) return undefined
       throw error

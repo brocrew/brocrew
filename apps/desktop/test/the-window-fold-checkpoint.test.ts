@@ -1,10 +1,10 @@
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
-import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
+import { aFoldCountingEngine } from './helpers/fold-counting-engine'
 
 /**
  * After a restart the window's first list starts from the checkpoint of its folds: a ledger whose
@@ -25,25 +25,7 @@ function fixture() {
   return { ...f, holder: given.holder }
 }
 
-/** An engine whose piece-fold rows are counted, as a restarted worker would read them. */
-function anEngine(file: string, madeBy?: string) {
-  const engine = new WindowReadEngine(file, madeBy)
-  onTestFinished(() => engine.close())
-  const db = (engine as unknown as { db: AppDatabase }).db
-  const prepare = db.prepare.bind(db)
-  const counted = { rows: 0 }
-  vi.spyOn(db, 'prepare').mockImplementation((sql) => {
-    const statement = prepare(sql)
-    if (sql.includes('json_remove')) {
-      const iterate = statement.iterate.bind(statement)
-      vi.spyOn(statement, 'iterate').mockImplementation(function* (...args) {
-        for (const row of iterate(...args)) yield (counted.rows++, row)
-      })
-    }
-    return statement
-  })
-  return { engine, counted }
-}
+const anEngine = aFoldCountingEngine
 
 const withoutToken = (result: WindowReadResult) => {
   const { cacheToken: _token, ...rest } = result as WindowReadResult & { cacheToken?: string }

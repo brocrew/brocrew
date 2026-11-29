@@ -216,8 +216,12 @@ export class WindowReadEngine {
       query.kind === 'publication' ||
       query.kind === 'incidents' ||
       query.kind === 'checkpoint' ||
-      // Work and Files read the same piece folds; they use them only when asked to reuse.
-      ((query.kind === 'work-given' || query.kind === 'files') && query.reuse !== undefined)
+      // Work, Files and the reconciliation sweep read the same piece folds; they use them only
+      // when asked to reuse.
+      ((query.kind === 'work-given' ||
+        query.kind === 'files' ||
+        query.kind === 'reconciliation-folds') &&
+        query.reuse !== undefined)
     let cold = false
     if (keepsFolds) {
       if (query.reuse === undefined || !this.tokensGiven.has(query.reuse.token)) {

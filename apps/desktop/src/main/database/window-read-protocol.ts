@@ -56,7 +56,13 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('incidents'), reuse: foldReuse.optional() }).strict(),
   z.object({ kind: z.literal('checkpoint'), reuse: foldReuse.optional() }).strict(),
-  z.object({ kind: z.literal('reconciliation-folds'), holders: conversationIds }).strict(),
+  z
+    .object({
+      kind: z.literal('reconciliation-folds'),
+      holders: conversationIds,
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),
   z
     .object({
