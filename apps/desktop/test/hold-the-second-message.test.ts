@@ -427,9 +427,15 @@ describe('657 · hold the second message instead of refusing it', () => {
       brief: 'then do this',
     }
 
-    const answers = (
-      await Promise.all([call('message_agent', asked), call('give_work', given)])
-    ).map(payload)
+    // ⚑ message_agent keeps its text through an awaited write before it reads its receiver, so
+    // the give starts once the message waits at the sign-in check: the gap the race is about.
+    signInGate = latch()
+    const asking = call('message_agent', asked)
+    await signInReached.promise
+    const giving = call('give_work', given)
+    signInGate.open()
+    signInGate = null
+    const answers = (await Promise.all([asking, giving])).map(payload)
 
     // ⛔ **The premise, measured rather than assumed**: both texts were HANDED to the provider, so
     // the second really did lose a handover — one of the two was refused by the adapter.
@@ -639,6 +645,8 @@ describe('657 · hold the second message instead of refusing it', () => {
     await parkItOnACard(child, call)
     signInGate = latch()
     const asking = call('message_agent', { agent: child, text: 'are you there', kind: 'note' })
+    // ⚑ It keeps its text through an awaited write first, so the close starts once it is parked.
+    await signInReached.promise
     host.claimSession(child, window)
     const closing = host.close(child, window)
     await closing

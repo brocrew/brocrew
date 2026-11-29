@@ -906,7 +906,14 @@ describe('591 · a question does not expire on a clock', () => {
       // verb in this class and the claim is about the body.
       const body = ask.slice(ask.indexOf('): Promise<AskOutcome> {'))
       expect(body.length, 'the slice found no raiseAQuestion body').toBeGreaterThan(400)
-      expect(body.match(/\bawait\s+this\.\w+/g)).toEqual(['await this.deliverQuestion'])
+      // ⚑ **327 W3**: the files and overflow text it hands over are kept through awaited writes
+      // before the question is recorded. Those are writes, not a wait on the answer.
+      expect(body.match(/\bawait\s+this\.\w+/g)).toEqual([
+        'await this.prepareFilesForSend',
+        'await this.prepareTextForSend',
+        'await this.prepareTextForSend',
+        'await this.deliverQuestion',
+      ])
       expect(body).not.toContain('setTimeout')
       expect(body).not.toContain('new Promise')
       expect(body).not.toContain('Promise.race')
