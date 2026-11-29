@@ -24,6 +24,7 @@ import type {
 import { SignInReopens } from './host-split/signin-reopens'
 import { ProviderLimitReads } from './host-split/provider-limits-and-person-reads'
 import { CutTurnContinuations } from './host-split/cut-turn-continuations'
+import { AgentKnowledgeAndSettings } from './host-split/agent-knowledge-and-settings'
 import { TurnHandover } from './host-split/turn-handover'
 import { WindowLooksAndClaims } from './host-split/window-looks-and-claims'
 import { TurnWords } from './host-split/turn-words'
@@ -93,12 +94,7 @@ export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../connections/catalogues'
 import { ModelProbe } from './host-split/model-probe'
-import {
-  aKeyIsSaved,
-  connectionForLaunch,
-  prepareConnectionHome,
-  providerConnections,
-} from '../connections/runtime'
+import { aKeyIsSaved, connectionForLaunch, prepareConnectionHome } from '../connections/runtime'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
 import { HomeLaunchesAndSignIns } from './host-split/home-launches-and-sign-ins'
@@ -107,10 +103,6 @@ import { FirstMessageStarts } from './host-split/first-message-starts'
 import { ProviderUsage } from './host-split/provider-usage'
 import { ProviderCredentials } from './host-split/provider-credentials'
 import { ActionsAndTakeBacks } from './host-split/actions-and-take-backs'
-import {
-  providerLaunchChoices as launchChoicesFor,
-  resolveProviderLaunch as resolveLaunch,
-} from '../connections/launch'
 import type {
   ProviderLaunchChoices,
   ResolveProviderLaunchInput,
@@ -372,7 +364,6 @@ import type {
 } from '@brobot2/runtime'
 import { join } from 'node:path'
 import {
-  allProviderCapabilities,
   askedOfTheChannel,
   type UserInputQuestion,
   resolveReasoningEffort,
@@ -961,11 +952,7 @@ import {
   nameTheConversation,
   keptFileOf,
 } from './host-split/whose-words'
-import {
-  type UnclaimedSession,
-  NO_SURFACE,
-  CHECKING_A_FOLDER,
-} from './host-split/unclaimed-sessions'
+import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import {
   ITS_PIECE_HAD_ENDED,
   isANoticeForItsNextInput,
@@ -21423,126 +21410,61 @@ export class RuntimeHost implements LiveHost {
     return this.conversationInspection.sendToChild(sessionId, agentId, text, by)
   }
 
-  /**
-   * What one sub-agent did (112) — the answer to *"where can I actually see what the sub agents
-   * did?"*
-   *
-   * ⚠️ **Three steps, and the order is the boundary.** The ledger is asked first whether this
-   * session ever reported that agent; only then is a directory composed, out of the session's own
-   * provider home, cwd and provider session id; only then is a file opened. The renderer supplies
-   * an agent id and a word, and nothing that reaches a filesystem.
-   *
-   * A journal and a script belong to the RUN, so they are asked for by task id and this resolves
-   * the run through **whichever of its agents has a file** — see {@link runAgentFor}.
-   *
-   * ⚑ **Both providers, since 115.** `112` refused Codex by name and said what it would take;
-   * `115` built it — see {@link readCodexChild}. What is still `unsupported` is a JOURNAL or a
-   * SCRIPT of a Codex child, and that is a different sentence: a thread is not a run, so those two
-   * artefacts do not exist for it rather than being unread.
-   */
+  private readonly agentBookAndModels = new AgentKnowledgeAndSettings(() => this.deps, {
+    agentCreation: () => this.agentCreation,
+    agentKnowledgeOperations: () => this.agentKnowledgeOperations,
+    conversationInspection: () => this.conversationInspection,
+    instructionDecisions: () => this.instructionDecisions,
+    mcpServerRequests: () => this.mcpServerRequests,
+    modelCatalogues: () => this.modelCatalogues,
+    checkProviderAuth: (...args) => this.checkProviderAuth(...args),
+    modelList: (provider, profileId) => this.modelList(provider, profileId),
+    record: (...args) => this.record(...args),
+    runningAs: (sessionId) => this.runningAs(sessionId),
+    theWorldMoved: (what) => this.theWorldMoved(what),
+  })
+
   readChildWork(sessionId: string, input: ChildWorkInput): ChildWorkResult {
-    // ⚑ 697 · `676` §5: one count per answer, on every arm — the ledger's reads happen in the
-    // candidate lookup, and whatever the file read then says, the count says what they passed over.
-    const unread = rowsUnreadOnce()
-    return {
-      ...this.conversationInspection.childWorkRead(sessionId, input, unread),
-      rowsUnread: unread.count,
-    }
+    return this.agentBookAndModels.readChildWork(sessionId, input)
   }
 
-  /**
-   * The page of conversation before `before` (054) — what scrolling back asks for.
-   *
-   * One method behind both this and the page every hand-over carries — {@link resumeSession}'s,
-   * {@link attachHeldSession}'s and a {@link look} drawn from the ledger: one definition of what a
-   * page IS. Splitting them is how a running conversation's view and a recorded one's would come to
-   * disagree about where a page ends.
-   */
   earlierHistory(sessionId: string, before: number, turns?: number): HistoryWindow {
-    return this.historyWindow(sessionId, { before, ...(turns === undefined ? {} : { turns }) })
+    return this.agentBookAndModels.earlierHistory(sessionId, before, turns)
   }
 
-  /**
-   * The newest page of a session's ledger (054) — what "jump to latest" reads: the same query as
-   * the page every hand-over carries, whether or not anything runs the conversation.
-   */
   latestHistory(sessionId: string): HistoryWindow {
-    return this.historyWindow(sessionId, {})
+    return this.agentBookAndModels.latestHistory(sessionId)
   }
 
   private historyWindow(
     sessionId: string,
     options: { before?: number; turns?: number },
   ): HistoryWindow {
-    return this.conversationInspection.historyWindow(sessionId, options)
+    return this.agentBookAndModels.historyWindow(sessionId, options)
   }
 
-  /**
-   * What each provider can do, as its adapter declares it (039).
-   *
-   * A pass-through holding no state, and that is the point: this is the only route by which a
-   * capability fact reaches a surface, so there is nowhere for the host to form a second opinion
-   * about one. The renderer looks up the provider it has selected; it never names one.
-   */
   capabilities(): ProviderCapabilityMap {
-    return allProviderCapabilities()
+    return this.agentBookAndModels.capabilities()
   }
 
-  /** Static registration facts; this read starts no provider operation. */
   providerCatalogue(): ReturnType<typeof registeredProviderCatalogue> {
-    return registeredProviderCatalogue()
+    return this.agentBookAndModels.providerCatalogue()
   }
 
-  /** Return declared metadata only, without invoking any provider or credential operation. */
   providerConnections(): readonly ProviderConnection[] {
-    return providerConnections(this.deps)
+    return this.agentBookAndModels.providerConnections()
   }
 
-  /**
-   * **Which profiles exist** (167) — what the launcher's menu is built from.
-   *
-   * A pass-through for the same reason {@link capabilities} is: the answer belongs to the layer that
-   * owns the directory layout, and a host that computed one would be a second opinion about a
-   * question the filesystem already settles.
-   *
-   * ⚠️ **Free and re-read rather than cached**, unlike {@link providerModels}. It is a `readdir` of one
-   * shallow directory, and it CHANGES while the app runs — starting a session in a name that was
-   * typed into the launcher is what brings that profile into existence. A cache here would mean a
-   * profile you just created not appearing in the menu until you restarted the app.
-   */
   profiles(provider?: Provider): string[] {
-    return this.deps.listProfiles?.(provider) ?? [DEFAULT_PROFILE_ID]
+    return this.agentBookAndModels.profiles(provider)
   }
 
-  /**
-   * **Would a launch accept this folder** (203, from 195 H4).
-   *
-   * ⛔ **It asks {@link RuntimeHostDeps.resolveCwd} — the SAME call `startSession` makes**, rather
-   * than a second, friendlier copy of the rule. 076 §3 built `checkSessionCwd` so the folder PICKER
-   * and the launch could not disagree; the launcher can now type a path as well as pick one, and
-   * the cheapest way to keep that promise for the typed half is not to share a function but to make
-   * the same call and report what it says.
-   *
-   * ⚠️ **A blank path is `ok` and provisions nothing.** Blank means "the profile's own home" — and
-   * it is short-circuited HERE rather than left to `resolveCwd`, whose blank branch makes that home
-   * and would make a keystroke create a directory. `path` is deliberately absent from that answer:
-   * there is no resolved path to show for a folder the user has not named.
-   *
-   * ⚠️ **Advisory.** A folder can vanish between this answer and the press, so this is what stops
-   * the app offering a gesture it already knows cannot work — 106/118's rule — and not what makes
-   * the launch safe. That is the ordering in `startSession`, which refuses before it provisions.
-   */
   checkCwd(path: string): CwdVerdict {
-    if (path.trim() === '') return { ok: true, path: '' }
-    try {
-      return { ok: true, path: this.deps.resolveCwd(CHECKING_A_FOLDER, path) }
-    } catch (error) {
-      return { ok: false, reason: errorMessage(error) }
-    }
+    return this.agentBookAndModels.checkCwd(path)
   }
 
   createAgent(said: NewAgent, by?: Caller): AgentIdentity {
-    return this.agentCreation.createAgent(said, by)
+    return this.agentBookAndModels.createAgent(said, by)
   }
 
   createAgentFor(
@@ -21552,7 +21474,7 @@ export class RuntimeHost implements LiveHost {
     itsOwnRules: string | null,
     itsDefault: AgentModelChoice | null,
   ): CreateAgentOutcome {
-    return this.agentCreation.createAgentFor(me, said, by, itsOwnRules, itsDefault)
+    return this.agentBookAndModels.createAgentFor(me, said, by, itsOwnRules, itsDefault)
   }
 
   private readonly agentCreation: AgentCreation = new AgentCreation({
@@ -21583,49 +21505,39 @@ export class RuntimeHost implements LiveHost {
   }
 
   runAgentKnowledgeTool(run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer> {
-    return this.trackAgentKnowledge(run())
+    return this.agentBookAndModels.runAgentKnowledgeTool(run)
   }
 
-  /** Bind attribution to the actual running conversation, never a supplied profile or label. */
   private rulesAuthor(me: string, by: Caller): RulesAuthor | null {
-    if (sessionSpeakingAs(by) !== me) return null
-    const caller = this.runningAs(me)
-    const identity = this.deps.store.identityOf(me)
-    if (
-      caller === null ||
-      identity === null ||
-      foldProfileName(caller.profileId) !== identity.profileSlug
-    )
-      return null
-    const named = this.deps.store.agentIdentityNameById(agentIdentityRowId(identity.profileSlug))
-    if (named === null) return null
-    return { profile: named.slug, name: agentName(named.slug, [named]) }
+    return this.agentBookAndModels.rulesAuthor(me, by)
   }
 
-  /** Reading another profile returns data; only the caller's own live identity authenticates it. */
   readOwnNotes(
     me: string,
     about: string | undefined,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<AgentOwnNotesReading>> {
-    return this.instructionDecisions.readOwnNotes(me, about, by)
+    return this.agentBookAndModels.readOwnNotes(me, about, by)
   }
 
-  /** All bound conversations of one profile share this page, including its helpers. */
   writeOwnNotes(
     me: string,
     said: OwnNotesWrite,
     by: Caller,
   ): Promise<AgentOwnNotesOutcome<OwnNotesReceipt>> {
-    return this.instructionDecisions.writeOwnNotes(me, said, by)
+    return this.agentBookAndModels.writeOwnNotes(me, said, by)
   }
 
   agentOwnNotes(profile: string): OwnNotesReading | null {
-    return this.instructionDecisions.agentOwnNotes(profile)
+    return this.agentBookAndModels.agentOwnNotes(profile)
   }
 
   agentOwnNotesUnread(profile: string) {
-    return this.instructionDecisions.agentOwnNotesUnread(profile)
+    return this.agentBookAndModels.agentOwnNotesUnread(profile)
+  }
+
+  private trackAgentKnowledge<T>(operation: Promise<T>): Promise<T> {
+    return this.agentBookAndModels.trackAgentKnowledge(operation)
   }
 
   saveOwnNotes(profile: string, said: OwnNotesWrite, by: Caller): Promise<OwnNotesReading | null> {
@@ -21643,10 +21555,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean {
-    return this.instructionDecisions.markOwnNotesSeen(profile, throughVersion, by)
+    return this.agentBookAndModels.markOwnNotesSeen(profile, throughVersion, by)
   }
 
-  /** Known agents may propose changes. Historical relay grants no longer authorize a write. */
   proposeAgentRules(
     me: string,
     said: {
@@ -21658,25 +21569,23 @@ export class RuntimeHost implements LiveHost {
     },
     by: Caller,
   ): ProposeRulesOutcome {
-    return this.instructionDecisions.proposeAgentRules(me, said, by)
+    return this.agentBookAndModels.proposeAgentRules(me, said, by)
   }
 
-  /** Internal preparation for the agent tool; public exposure follows the history and Undo UI. */
   readAgentRules(
     me: string,
     about: string,
     by: Caller,
   ): Promise<AgentRulesOutcome<AgentRulesReading>> {
-    return this.instructionDecisions.readAgentRules(me, about, by)
+    return this.agentBookAndModels.readAgentRules(me, about, by)
   }
 
-  /** The host's fixed role policy ignores dormant per-profile grants. */
   writeAgentRules(
     me: string,
     said: AgentRulesWrite,
     by: Caller,
   ): Promise<AgentRulesOutcome<AgentRulesReceipt>> {
-    return this.instructionDecisions.writeAgentRules(me, said, by)
+    return this.agentBookAndModels.writeAgentRules(me, said, by)
   }
 
   requestMcpServer(me: string, said: McpServerAsked): McpServerRequestOutcome {
@@ -21884,52 +21793,49 @@ export class RuntimeHost implements LiveHost {
   }
 
   removeExternalMcpServer(serverId: string): boolean {
-    return this.mcpServerRequests.removeExternalMcpServer(serverId)
+    return this.agentBookAndModels.removeExternalMcpServer(serverId)
   }
 
   setAgentProvider(profileSlug: string, provider: Provider | null): AgentProviderSet | null {
-    return this.modelCatalogues.setAgentProvider(profileSlug, provider)
+    return this.agentBookAndModels.setAgentProvider(profileSlug, provider)
   }
 
   setAgentModelAndEffort(
     profileSlug: string,
     choice: AgentModelChoice | null,
   ): Promise<ModelChoiceSaved> {
-    return this.modelCatalogues.setAgentModelAndEffort(profileSlug, choice)
+    return this.agentBookAndModels.setAgentModelAndEffort(profileSlug, choice)
   }
 
   agentModelAndEffort(profileSlug: string): AgentModelChoice | null {
-    return this.modelCatalogues.agentModelAndEffort(profileSlug)
+    return this.agentBookAndModels.agentModelAndEffort(profileSlug)
   }
 
   modelList(provider: Provider, profileId: string = DEFAULT_PROFILE_ID): Promise<ModelList> {
-    return this.modelCatalogues.modelList(provider, profileId)
+    return this.agentBookAndModels.modelList(provider, profileId)
   }
 
-  async providerLaunchChoices(
+  providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
   ): Promise<ProviderLaunchChoices> {
-    const list = await this.modelList(provider, profileId)
-    const auth = await this.checkProviderAuth(provider, profileId)
-    return launchChoicesFor(list, auth)
+    return this.agentBookAndModels.providerLaunchChoices(provider, profileId)
   }
 
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
-    const identity = this.modelCatalogues.itsProvider(input.profileId ?? DEFAULT_PROFILE_ID)
-    return resolveLaunch(input, identity.provider)
+    return this.agentBookAndModels.resolveProviderLaunch(input)
   }
 
   addHandAddedModel(provider: Provider, model: string): readonly string[] {
-    return this.modelCatalogues.addHandAddedModel(provider, model)
+    return this.agentBookAndModels.addHandAddedModel(provider, model)
   }
 
   aPersonPicked(provider: Provider, profileId: string, pair: ModelAndEffort): Promise<void> {
-    return this.modelCatalogues.aPersonPicked(provider, profileId, pair)
+    return this.agentBookAndModels.aPersonPicked(provider, profileId, pair)
   }
 
   deleteHandAddedModel(provider: Provider, model: string): readonly string[] {
-    return this.modelCatalogues.deleteHandAddedModel(provider, model)
+    return this.agentBookAndModels.deleteHandAddedModel(provider, model)
   }
 
   judgeTheDefaultItNames(
@@ -21940,11 +21846,11 @@ export class RuntimeHost implements LiveHost {
     | { readonly ok: true; readonly chosen: AgentModelChoice }
     | { readonly ok: false; readonly refusal: ModelRefusal }
   > {
-    return this.modelCatalogues.judgeTheDefaultItNames(me, named, asked)
+    return this.agentBookAndModels.judgeTheDefaultItNames(me, named, asked)
   }
 
   private theListsAsLastRead(): ListsAsLastRead {
-    return this.modelCatalogues.theListsAsLastRead()
+    return this.agentBookAndModels.theListsAsLastRead()
   }
 
   private theSelectedModel(
@@ -21953,99 +21859,20 @@ export class RuntimeHost implements LiveHost {
     profileSlug: string | null,
     named: { readonly model?: string; readonly effort?: string },
   ): Promise<SelectedModel> {
-    return this.modelCatalogues.theSelectedModel(provider, profileSlug, named)
+    return this.agentBookAndModels.theSelectedModel(provider, profileSlug, named)
   }
 
-  /**
-   * 🔴 **D-042 · R5 — what the PROVIDER reports this conversation runs, kept on its row** — the
-   * model from Claude's per-turn `init` or Codex's handshake, settings and reroute; the effort only
-   * where the provider reports one: Codex's with its settings, ⚑ F099 · Claude's at each turn's end
-   * (its `Stop`), a request until then.
-   *
-   * ⚑ **Before the pump's watched gate**, so a helper nobody watches is recorded too; ⚑ written
-   * only when it moved. ⚑ **F099 · a Claude life's FIRST report keeps the effort on record** while
-   * its model is the same: a reopened conversation's first `init` names its model and no effort
-   * (Claude states one only as a turn ends), and is not a report that the effort became unknown.
-   * ⚠️ Only the first: later in a life, an `init` with no reported effort means the ask moved or
-   * the model did, and what was on record is not what it runs any more.
-   */
   private recordWhatItReportsRunning(session: HostedSession): void {
-    const model = session.handle.agentInfo?.model ?? null
-    if (model === null) return
-    const info = session.handle.agentInfo
-    const effort = info?.reasoningEffortReported === true ? (info.reasoningEffort ?? null) : null
-    const key = `${model}\u0000${effort ?? ''}`
-    if (session.lastReported === key) return
-    const firstOfThisLife = session.lastReported === ''
-    this.record(
-      session,
-      () => {
-        const onRecord =
-          effort === null &&
-          firstOfThisLife &&
-          providerDefinitions[session.provider].transcripts.keepEarlierReportedEffort()
-            ? this.deps.store.whatItRunsOn(session.id)
-            : null
-        const kept = onRecord?.reportedModel === model ? onRecord.reportedEffort : null
-        this.deps.store.setReportedModel(session.id, model, effort ?? kept)
-      },
-      'provider_session',
-    )
-    session.lastReported = key
+    return this.agentBookAndModels.recordWhatItReportsRunning(session)
   }
 
   private readonly agentKnowledgeOperations = new Set<Promise<unknown>>()
 
-  private trackAgentKnowledge<T>(operation: Promise<T>): Promise<T> {
-    this.agentKnowledgeOperations.add(operation)
-    const finished = () => this.agentKnowledgeOperations.delete(operation)
-    void operation.then(finished, finished)
-    return operation
-  }
-
-  /**
-   * 🔴 **Correct what an identity is CALLED** (558, `HO-063` gap 2) — the rename, and the reason
-   * `538`'s refusal no longer binds.
-   *
-   * ## ⛔ What this unlocks, stated as the measurement it reverses
-   *
-   * ⚠️ **`538` was asked to make BroBot use `create_agent`'s display-name field and DECLINED**, on
-   * two measurements rather than a preference. The second was this: *"`display_name` has EXACTLY
-   * ONE WRITER AND NO RENAME, so an invented word would be permanent and uncorrectable."* ⚑ Both
-   * halves of that were re-measured at 558 and both held — one `INSERT OR IGNORE`, zero `UPDATE`s
-   * naming the column — and this method is what retires the second one. ⛔ **A name a person can
-   * correct is a name this app may invent**, which is `HO-063` gap 2's unlock; whether it then
-   * SHOULD invent one is `538`'s first measurement and is untouched here.
-   *
-   * ## ⚠️ `HO-016` §2 governs, and the direction is what satisfies it
-   *
-   * ⛔ ***"The app may seed a default at creation; it never re-grants what a person removed."*** ⚑
-   * The app's two writers are `ensureIdentityRow`'s `INSERT OR IGNORE`, which cannot touch a row
-   * that exists. A seed cannot overwrite a rename because of those statement shapes.
-   *
-   * ⚑ **Read back rather than echoed**, which is {@link setAgentProvider}'s shape and 339's rule:
-   * the store folds a blank to null, so what comes back is what the column now says rather than
-   * what was asked for.
-   *
-   * ⛔ **`null` when there was no row** — criterion 12, through a third configuration door.
-   *
-   * 🔴 **534 · announced, for {@link createAgent}'s reason exactly.** A display name is what every
-   * surface in this app draws an identity BY — `agentName` is `profileLabel` plus this column — so
-   * a rename moves the words in the rail, in every conversation header and on every work row.
-   * ⛔ **The rule is *a display name moved*, not *a display name moved where somebody could not be
-   * told*:** the window that pressed this re-reads anyway, and an exception carved out for the
-   * caller this door happens to have today is the rule that produced `534`.
-   */
   setAgentDisplayName(
     profileSlug: string,
     displayName: string | null,
   ): Promise<AgentIdentity | null> {
-    return this.trackAgentKnowledge(
-      this.deps.store.renameAgentDisplayName(profileSlug, displayName).then((identity) => {
-        if (identity !== null) this.theWorldMoved('agents')
-        return identity
-      }),
-    )
+    return this.agentBookAndModels.setAgentDisplayName(profileSlug, displayName)
   }
 
   /**
