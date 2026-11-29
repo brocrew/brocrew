@@ -1,0 +1,433 @@
+.input-popup {
+  display: flex;
+  /* Clear of the stop lane, which sits in the left corner only (`OverlayHost`'s
+     `.overlay-corner`): the left margin keeps it clear and the reader takes the rest of the width,
+     centred in what is left. */
+  width: min(var(--dialog-w), calc(100% - var(--lane-clear) - var(--space-5)));
+  margin-right: var(--space-5);
+  margin-left: var(--lane-clear);
+  /* Never taller than the window: the body scrolls, the head, tabs and foot stay. */
+  max-height: min(var(--dialog-max-h), calc(100dvh - var(--dialog-gutter) * 2));
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  container: agent-input / inline-size;
+}
+
+.popup-head,
+.popup-tabs,
+.popup-foot {
+  flex: none;
+}
+
+.popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: var(--dialog-padding);
+  border-bottom: var(--border-width) solid var(--line);
+  gap: var(--control-gap);
+}
+
+.popup-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--type-small);
+  gap: var(--space-3);
+}
+
+.popup-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.popup-version {
+  color: var(--muted);
+}
+
+.popup-tabs {
+  margin: var(--space-5) var(--dialog-padding) 0;
+  /* One strip of tabs at every width: a narrow popup scrolls it sideways rather than stacking it. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.popup-tabs .bb-tab,
+.popup-acts .bb-button,
+.intro .bb-button {
+  white-space: nowrap;
+}
+
+.tab-number {
+  margin-right: var(--space-2);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.popup-body {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  padding: var(--dialog-padding);
+  overflow: auto;
+  gap: var(--space-4);
+  align-content: start;
+  font-size: var(--type-body);
+  /* F100 · each row as tall as its content, however many there are: the body scrolls instead. */
+  grid-auto-rows: max-content;
+}
+
+.input-popup :where(h2, h3, p, pre) {
+  margin: 0;
+}
+
+.launch {
+  color: var(--text-soft);
+  font-size: var(--type-small);
+}
+
+.intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--control-gap);
+}
+
+.intro .bb-muted {
+  margin-top: var(--space-2);
+  max-width: 64ch;
+}
+
+.note,
+:deep(.input-copy-notice) {
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-soft);
+  font-size: var(--type-small);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--metric-min), 1fr));
+  gap: var(--control-gap);
+}
+
+.total {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.total strong {
+  font-size: var(--type-heading);
+}
+
+.share {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.share-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.settings {
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--type-small);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 3fr);
+  gap: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.setting-line {
+  display: block;
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.launch-memory {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  gap: var(--space-3);
+}
+
+/* One reader: the parts sit on one surface, a hairline apart, in the order they were sent. */
+.stream {
+  /* Where a row's text starts: past its fold mark and its number. */
+  --reader-inset: calc(var(--space-6) + 1ch + 3ch + 2 * var(--space-4));
+
+  overflow: clip;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.part + .part,
+.join + .part,
+.boundary + .part,
+.part + .join,
+.part + .boundary {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.part > summary {
+  display: flex;
+  align-items: center;
+  padding: var(--space-5) var(--space-6);
+  gap: var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+
+.part > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chev {
+  width: 1ch;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.part[open] > summary .chev {
+  transform: rotate(90deg);
+}
+
+.index {
+  min-width: 3ch;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  min-width: 0;
+  flex: 1;
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.labels {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: var(--space-4);
+}
+
+.who {
+  flex: none;
+  color: var(--accent-text);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-bold);
+}
+
+.trust {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.part-body {
+  display: grid;
+  padding: 0 var(--space-6) var(--space-6) var(--reader-inset);
+  gap: var(--space-4);
+}
+
+/* Where this app's text joins the provider's: a marked line, never a new reader. Between rows it
+   starts where a row's text does. */
+.join {
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--reader-inset);
+  border-left: var(--border-edge-width) solid var(--accent);
+  background: var(--accent-fill-strong);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+}
+
+.boundary {
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--reader-inset);
+  background: var(--wash-1);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.join.inner,
+.boundary.inner {
+  padding-left: var(--space-6);
+  border-radius: var(--radius-sm);
+}
+
+.varies {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.skills,
+.skill {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.skills {
+  gap: var(--space-4);
+}
+
+.skills-head,
+.skill-head,
+.skill-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.skill-description,
+.skill-path {
+  overflow-wrap: anywhere;
+}
+
+.skill-description {
+  color: var(--text-soft);
+  font-size: var(--type-small);
+}
+
+.piece-label {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.missing {
+  padding: var(--space-4) var(--space-6);
+  border: var(--border-width) dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  font-size: var(--type-small);
+}
+
+.nested > summary {
+  padding: var(--space-4) var(--space-5);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.server {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.reader {
+  /* No height of its own: the tab is one continuous reader, and the popup's body scrolls. */
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--text-soft);
+  font: var(--type-small) / var(--leading-reading) var(--font-mono);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.not-yet,
+:deep(.input-provider-why) {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--type-small);
+}
+
+.params {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-small);
+}
+
+.params th,
+.params td {
+  padding: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere;
+  border-bottom: var(--border-width) solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* After the base rules it narrows: same specificity, so the later rule wins. */
+@container agent-input (max-width: 640px) {
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .part > summary {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .title {
+    flex-basis: calc(100% - 6ch);
+  }
+
+  /* Who wrote it and where it came from drop under the title, starting where the title does. */
+  .labels {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-left: calc(var(--reader-inset) - var(--space-6));
+  }
+
+  .trust {
+    text-align: left;
+  }
+
+  .skills-head .labels {
+    padding-left: 0;
+  }
+
+  /* The tab's intro and its Open all stack, so neither is squeezed. */
+  .intro {
+    flex-direction: column;
+  }
+
+  .popup-tabs .bb-tab {
+    padding-inline: var(--space-4);
+  }
+}
+
+.popup-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-4) var(--dialog-padding);
+  border-top: var(--border-width) solid var(--line);
+  gap: var(--space-4);
+}
