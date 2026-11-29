@@ -54,13 +54,21 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
         >{{ words.lead || text }}</span
       >
       <span
-        v-if="card.said !== null"
+        v-if="card.said !== null && !card.held"
         class="todo-said"
         role="status"
         :data-cy="`${cy}-todo-said-${card.row.key}`"
       >
         <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>{{ card.said }}
       </span>
+      <p
+        v-else-if="card.said !== null"
+        class="todo-said-line todo-held"
+        role="status"
+        :data-cy="`${cy}-todo-said-${card.row.key}`"
+      >
+        {{ card.said }}
+      </p>
       <span class="todo-spacer"></span>
       <button
         v-if="!card.listed && cy === 'persons-queue'"
@@ -394,6 +402,16 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
   min-width: 0;
   align-items: center;
   gap: var(--space-6);
+}
+
+/* The host's words for an answer that did not go on: a line of their own, last. */
+.todo-answered:has(> .todo-held) {
+  flex-wrap: wrap;
+}
+
+.todo-held {
+  order: 1;
+  flex: 1 0 100%;
 }
 
 .todo-what {
