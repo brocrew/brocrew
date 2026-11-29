@@ -17,14 +17,8 @@
 const WORKFLOW_TASK_TYPE = 'local_workflow'
 
 export class WorkflowTasks {
-  /** task_id → the `Workflow` tool call's id, or `''` when we were admitted without ever seeing one. */
-  private readonly runs = new Map<string, string>()
-  /**
-   * Tasks we saw start and deliberately did not open. Declining a `skip_transcript` task must leave a
-   * trace, or the next `task_progress` (which carries a roster and so names itself) would walk in
-   * through {@link join} and un-hide a task the SDK asked us to hide.
-   */
-  private readonly hidden = new Set<string>()
+  /** Each task's tool-call anchor, `''` for an unanchored run, or null for a refused start. */
+  private readonly runs = new Map<string, string | null>()
 
   /**
    * Decide, at `task_started`, whether this task is a workflow, and remember its anchor.
@@ -35,15 +29,10 @@ export class WorkflowTasks {
    * task to hide, and a task hidden at birth has no ending to show.
    */
   start(taskId: string, taskType: string, subagentType: string, skipTranscript: boolean): boolean {
-    if (this.runs.has(taskId)) return true
-    if (skipTranscript) {
-      this.hidden.add(taskId)
-      return false
-    }
-    if (subagentType) return false
-    if (taskType !== WORKFLOW_TASK_TYPE) return false
-    this.runs.set(taskId, '')
-    return true
+    if (this.knows(taskId)) return true
+    const admitted = !skipTranscript && !subagentType && taskType === WORKFLOW_TASK_TYPE
+    this.runs.set(taskId, admitted ? '' : null)
+    return admitted
   }
 
   /**
@@ -51,9 +40,7 @@ export class WorkflowTasks {
    * tree. Nothing else can: `usage` and `last_tool_name` are what a `local_bash` task sends too.
    */
   join(taskId: string, carriesRoster: boolean): boolean {
-    if (this.runs.has(taskId)) return true
-    // Hidden at birth, hidden for good: a roster does not overrule the SDK asking us not to show it.
-    if (this.hidden.has(taskId)) return false
+    if (this.runs.has(taskId)) return this.knows(taskId)
     if (!carriesRoster) return false
     this.runs.set(taskId, '')
     return true
@@ -61,7 +48,7 @@ export class WorkflowTasks {
 
   /** Is this task one we opened a tree for? The only question the two endings can be asked. */
   knows(taskId: string): boolean {
-    return this.runs.has(taskId)
+    return typeof this.runs.get(taskId) === 'string'
   }
 
   /**
@@ -73,7 +60,7 @@ export class WorkflowTasks {
    */
   anchor(taskId: string, toolUseId: string): string {
     const known = this.runs.get(taskId)
-    if (known === undefined) return ''
+    if (typeof known !== 'string') return ''
     if (known || !toolUseId) return known
     this.runs.set(taskId, toolUseId)
     return toolUseId

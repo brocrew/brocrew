@@ -21,22 +21,22 @@
 const AGENT_TASK_TYPE = 'local_agent'
 
 export class SubAgentTasks {
-  private readonly agents = new Set<string>()
+  private readonly agents = new Map<string, boolean>()
 
   /**
    * Decide, at `task_started`, whether this task is a sub-agent, and remember it, since no later
-   * phase can be asked. `skipTranscript` suppresses the opening: the SDK marks it as an ambient task
-   * to hide, and a hidden task is not recorded.
+   * phase can be asked. A refused start keeps later progress from opening a card.
    *
    * Admission is never revoked: a second `task_started` under an id we opened a card for is answered
    * from the registry. Re-deciding could evict a card already on screen and leave it with no legible
    * ending, because endings can only ask {@link knows}; a lingering card beats a spinning one.
    */
   start(taskId: string, subagentType: string, taskType: string, skipTranscript: boolean): boolean {
-    if (skipTranscript) return this.agents.has(taskId)
-    if (!subagentType && taskType !== AGENT_TASK_TYPE) return this.agents.has(taskId)
-    this.agents.add(taskId)
-    return true
+    const admitted =
+      this.knows(taskId) ||
+      (!skipTranscript && (subagentType !== '' || taskType === AGENT_TASK_TYPE))
+    this.agents.set(taskId, admitted)
+    return admitted
   }
 
   /**
@@ -44,8 +44,8 @@ export class SubAgentTasks {
    * joined mid-flight) can still identify itself.
    */
   join(taskId: string, subagentType: string): boolean {
-    if (!subagentType) return false
-    this.agents.add(taskId)
+    if (this.agents.get(taskId) === false || !subagentType) return false
+    this.agents.set(taskId, true)
     return true
   }
 
@@ -55,6 +55,6 @@ export class SubAgentTasks {
    * carries the usage and summary.
    */
   knows(taskId: string): boolean {
-    return this.agents.has(taskId)
+    return this.agents.get(taskId) === true
   }
 }

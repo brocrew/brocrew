@@ -139,6 +139,22 @@ describe('the workflow gate — which tracked tasks become a run (108)', () => {
     expect(events.some((event) => event.type === 'workflow_run')).toBe(false)
   })
 
+  it('…and its later roster and ending stay with the sub-agent card', () => {
+    const feed = session()
+    feed(started({ subagent_type: 'Explore' }))
+    const during = feed(progress({ workflow_progress: [...phases, agentEntry()] }))
+    expect(during.some((event) => event.type === 'workflow_run')).toBe(false)
+    const ending = feed({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: TASK,
+      tool_use_id: TOOL,
+      status: 'completed',
+      session_id: 's',
+    })
+    expect(ending[0]).toMatchObject({ type: 'sub_agent', phase: 'ended' })
+  })
+
   it('an ambient task is hidden at birth, and stays hidden through its ending', () => {
     const feed = session()
     expect(feed(started({ skip_transcript: true }))[0]?.type).toBe('unknown')
