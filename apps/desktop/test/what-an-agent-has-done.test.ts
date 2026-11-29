@@ -20,7 +20,8 @@ import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import { howTheRulesBegin } from '../src/shared/own-instructions'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { wholeAnswerOn as fullCall } from './helpers/call-tool'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -56,7 +57,6 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/** The conversation a person is behind: the sink a window hands the host. */
 /** What a tool answered: the payload a model parses and the sentence it reads. */
 interface Answer {
   readonly structured: Record<string, unknown>
@@ -153,17 +153,6 @@ describe('F009 · what an agent has done, read on demand', () => {
       window,
     )
     return sessionId
-  }
-
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
   }
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
