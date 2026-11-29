@@ -1,19 +1,13 @@
-import { neutralHostDeps } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { answerFor, attentionQueue } from '../src/renderer/src/lib/attention'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import type { CreatedSession, RuntimeCommand, RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * **Answering from the overview, end to end** (Slice 2 · 205 §2).
@@ -30,9 +24,6 @@ import type { CreatedSession, RuntimeCommand, RuntimeEventMessage } from '../src
  * TWO conversations and the answer is sent for the SECOND — the one that is not first, not active,
  * and not the one the other row names.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** A sink that keeps what it was sent, exactly as 203's does. */
 function sinkNamed(ownerId: string): RuntimeEventSink & { events: () => RuntimeEventMessage[] } {
@@ -56,21 +47,15 @@ async function waitFor(predicate: () => boolean, what: string): Promise<void> {
 }
 
 describe('answering from the overview', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-overview-')
   let dir: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   let owner: ReturnType<typeof sinkNamed>
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'brobot2-overview-'))
-    db = openDatabase(join(dir, 'db.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir } = scratch)
     let counter = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => dir),
+    host = scratch.host({
       createRuntime: (provider) => new FakeRuntime(provider),
       prepareProviderHome: (provider, profileId) =>
         join(dir, 'provider-homes', profileId, provider),
@@ -86,12 +71,6 @@ describe('answering from the overview', () => {
       }),
     })
     owner = sinkNamed('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
   })
 
   const ask = (sink: RuntimeEventSink, command: RuntimeCommand): Promise<unknown> =>

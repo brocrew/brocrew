@@ -3,24 +3,20 @@ import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping
 import { waitFor } from './lib/f093-host'
 import type { PieceRow } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
 import { settle } from './helpers/test-timing'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * A wait names what will end it.
@@ -36,15 +32,12 @@ import { settle } from './helpers/test-timing'
  * double is the provider.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** The provider double: it keeps the handles it gives out, so a test can report background work. */
 
 describe('a wait names what will end it', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-wait-on-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
@@ -55,19 +48,14 @@ describe('a wait names what will end it', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-wait-on-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-wait-on-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-wait-on-root-')
     clock = 1_800_000_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     handles = []
     const issued = new FakeProviderSessions()
     buildHost = () =>
-      new RuntimeHost({
-        store,
-        ...neutralHostDeps(() => userData),
+      scratch.host({
         resourcesRoot: () => resourcesRoot(userData),
         createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
         prepareProviderHome: (provider: Provider, profileId?: string) => {
@@ -85,12 +73,6 @@ describe('a wait names what will end it', () => {
       })
     host = buildHost()
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const call = async (

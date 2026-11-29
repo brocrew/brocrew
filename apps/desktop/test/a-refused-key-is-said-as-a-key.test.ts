@@ -1,17 +1,14 @@
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError, allProviderCapabilities, type RuntimeEvent } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { whyNoClaudeLogin, claudeProjectDirName } from '@brobot2/runtime/claude'
 import type { Provider } from '@brobot2/shared'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { nativeTranscriptPath } from '../src/main/archive/native-file'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
@@ -19,6 +16,7 @@ import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { transcriptEventForDisplay } from '../src/main/providers/error-presentation'
 import { derivePieces } from '../src/shared/tasks'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # A Claude key that stops working is said as a key, and reading old history needs no credential
@@ -219,12 +217,11 @@ describe('§4 · the Claude card’s facts are true with a key saved and without
 
 const here = dirname(fileURLToPath(import.meta.url))
 const CLAUDE_FIXTURE = join(here, 'fixtures/claude-transcript.jsonl')
-const migrations = join(here, '../src/main/db/migrations')
 const ID = 'sess_child'
 
 describe('§5 · an import with no login and no key reads the files it already has', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-no-credential-')
   let dir: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   /** How many times anything asked for a credential (the launch call). */
@@ -234,13 +231,9 @@ describe('§5 · an import with no login and no key reads the files it already h
     join(dir, 'homes', profileId, provider)
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'brobot2-no-credential-'))
-    db = openDatabase(join(dir, 'db.sqlite'))
-    applyMigrations(db, migrations)
-    store = createSessionStore(db)
+    ;({ dir, store } = scratch)
     launchesAsked = 0
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath,
       exportDirectory: () => join(dir, 'exports'),
@@ -279,12 +272,6 @@ describe('§5 · an import with no login and no key reads the files it already h
     )
     mkdirSync(projectDir, { recursive: true })
     writeFileSync(join(projectDir, `${ID}-thread.jsonl`), readFileSync(CLAUDE_FIXTURE, 'utf8'))
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
   })
 
   it('🔴 a Library row’s Import brings the conversation in, and asks for no credential', async () => {

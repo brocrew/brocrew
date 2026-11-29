@@ -6,18 +6,10 @@ import type {
   RequestOnlyAPersonCanSettle,
 } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   NOTHING_OPEN_HEAD,
   PANEL_EMPTY_WORDS,
@@ -29,57 +21,31 @@ import { personsQueueView, type PersonsQueueWorld } from '../src/renderer/src/li
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { decisionReading, readingSentence, aPersonsSince } from '../src/shared/questions'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 import {
   askedOfTheParent,
   personsQueueWorld,
   routedProviderQuestion,
 } from './helpers/queue-fixtures'
-
-const HERE = dirname(fileURLToPath(import.meta.url))
-const MIGRATIONS = join(HERE, '..', 'src', 'main', 'db', 'migrations')
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 const FROM = 1_760_000_000_000
 const NAME = (id: string): string => id.replace('sess_', '')
 
 describe('§1 · which row raised it, read off the ledger', () => {
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-602-', { now: () => tick() })
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let clock: number
-  let counter: number
   const ordinals = new Map<string, number>()
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-602-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-602-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, MIGRATIONS)
+    ;({ store } = scratch)
+    root = scratch.folder('brobot2-602-root-')
     clock = FROM + 60_000
-    counter = 0
     ordinals.clear()
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) =>
-        new FakeRuntime(provider, { sessions: new FakeProviderSessions() }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    host = scratch.host({ ...syntheticHomesUnder(() => scratch.dir), now: tick })
   })
 
   const conversation = (id: string, parentSessionId?: string): void => {
