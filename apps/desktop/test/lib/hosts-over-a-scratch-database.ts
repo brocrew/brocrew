@@ -91,8 +91,21 @@ export interface ScratchHosts {
  */
 export function hostsOverAScratchDatabase(
   prefix: string,
-  options: { readonly now?: () => number } = {},
+  options: {
+    readonly now?: () => number
+    /**
+     * One `sess_N` sequence for the whole test instead of one per host, so a host rebuilt after a
+     * quit or a crash never hands out an id an earlier host already gave.
+     */
+    readonly idsAcrossHosts?: boolean
+    /**
+     * Every host gets {@link syntheticHomesUnder}'s homes, folders and provider config under this
+     * test's folder, and `now` as its clock as well as the store's.
+     */
+    readonly synthetic?: boolean
+  } = {},
 ): ScratchHosts {
+  let issuedThisTest = 0
   const built: Pick<RuntimeHost, 'closeAll'>[] = []
   const others: Pick<AppDatabase, 'open' | 'close'>[] = []
   const folders: string[] = []
@@ -102,6 +115,7 @@ export function hostsOverAScratchDatabase(
   let ordinals = new Map<string, number>()
   beforeEach(() => {
     ordinals = new Map()
+    issuedThisTest = 0
     dir = mkdtempSync(join(tmpdir(), prefix))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, MIGRATIONS)
@@ -142,8 +156,11 @@ export function hostsOverAScratchDatabase(
           prepareProviderHome: (provider) => join(dir, 'homes', provider),
           providerHomePath: (provider) => join(dir, 'homes', provider),
           resolveCwd: (sessionId, requested) => requested ?? join(dir, 'scratch', sessionId),
-          newSessionId: () => `sess_${++counter}`,
+          newSessionId: () => `sess_${options.idsAcrossHosts ? ++issuedThisTest : ++counter}`,
           readProviderConfig: providerConfigOf('CODEX_HOME', 'file-based'),
+          ...(options.synthetic === true
+            ? { ...syntheticHomesUnder(() => dir), ...(options.now ? { now: options.now } : {}) }
+            : {}),
           ...overrides,
         }),
       )
