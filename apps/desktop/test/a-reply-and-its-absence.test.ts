@@ -35,6 +35,7 @@ import {
 } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import type { QueueOutcome } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
 import {
   RecordingSink,
@@ -1186,16 +1187,21 @@ describe('393 · a reply, and its absence', () => {
       const { pm, worker, task } = await workWasGiven()
       await host.send(pm, 'the parent is thinking', window)
       await cardOn(pm)
-      const queueMessage = host.queueMessage.bind(host)
+      // ⚑ Card 103 · a reply goes through the host's kept-first delivery, so the hold is caught there.
+      type KeptFirst = (...args: unknown[]) => Promise<QueueOutcome>
+      const delivery = host as unknown as { deliverKeptFirst: KeptFirst }
+      const deliverKeptFirst = delivery.deliverKeptFirst.bind(host)
       let cancelled: string | undefined
-      const queued = vi.spyOn(host, 'queueMessage').mockImplementationOnce(async (...args) => {
-        const outcome = await queueMessage(...args)
-        if (outcome.outcome === 'queued') {
-          cancelled = outcome.messageId
-          await host.cancelQueuedMessage(pm, cancelled, window)
-        }
-        return outcome
-      })
+      const queued = vi
+        .spyOn(delivery, 'deliverKeptFirst')
+        .mockImplementationOnce(async (...args) => {
+          const outcome = await deliverKeptFirst(...args)
+          if (outcome.outcome === 'queued') {
+            cancelled = outcome.messageId
+            await host.cancelQueuedMessage(pm, cancelled, window)
+          }
+          return outcome
+        })
       try {
         const replied = await reply(worker, { piece: task, outcome: 'done', summary: 'completed' })
         expect(replied).toMatchObject({ outcome: 'ok', piece: task })

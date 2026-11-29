@@ -302,6 +302,19 @@ class ItStoppedUnderTheDelivery extends Error {
 }
 
 /**
+ * Card 103 · a start that failed after its words were kept for the next one
+ * ({@link RuntimeHost.keepThenStart}): `to` holds them, and `failed` is what the start threw.
+ */
+class AStartAfterItsWordsWereKept extends Error {
+  constructor(
+    readonly to: string,
+    readonly failed: unknown,
+  ) {
+    super(failed instanceof Error ? failed.message : String(failed))
+  }
+}
+
+/**
  * ⚑ **D-022 · R2 — the piece a new brief was on its way to had ended when the words reached its
  * holder** — {@link RuntimeHost.tellItsOwnerItsNewBrief} catches it. ⛔ Never reaches a caller.
  */
@@ -478,6 +491,7 @@ export {
   type AnswerDelivery,
   aQuestionKey,
   aReasonGiven,
+  AStartAfterItsWordsWereKept,
   deliveryOf,
   type HowItWasTakenBack,
   type IntoItsLedger,
