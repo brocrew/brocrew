@@ -2,13 +2,24 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ResumableSessionInfo, RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
-import { agentName } from '../../src/shared/runtime-ipc'
+import { agentNamer } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 vi.mock('../../src/shared/runtime-ipc', { spy: true })
-const conversationNamesRead = () =>
-  vi.mocked(agentName).mock.calls.filter(([profile]) => profile === 'synthetic-worker').length
+// The rail names its rows through the namer agentNamer returns (614), so count the rows it names.
+const { agentNamer: realNamer } = await vi.importActual<
+  typeof import('../../src/shared/runtime-ipc')
+>('../../src/shared/runtime-ipc')
+let namesRead = 0
+vi.mocked(agentNamer).mockImplementation((identities) => {
+  const nameOf = realNamer(identities)
+  return (profile) => {
+    if (profile === 'synthetic-worker') namesRead += 1
+    return nameOf(profile)
+  }
+})
+const conversationNamesRead = () => namesRead
 
 it('updates nine states without deriving the details of 1960 conversations again', async () => {
   let folder = '/synthetic/workspace'
@@ -56,7 +67,7 @@ it('updates nine states without deriving the details of 1960 conversations again
       )
     const before = order()
     expect(before).toEqual(conversations.slice(0, 15).map((row) => row.sessionId))
-    vi.mocked(agentName).mockClear()
+    namesRead = 0
     const moved = Array.from({ length: 9 }, (_, i) => ({
       conversation: `conversation-${i}`,
       state: { is: 'active' as const },
