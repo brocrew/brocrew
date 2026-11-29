@@ -15,6 +15,7 @@ import { performance } from 'node:perf_hooks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { prepareBuiltInSkills, readBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { sweepSkillViews } from '../src/main/skills/sweep-skill-views'
+import { deferred } from './helpers/test-timing'
 
 // Pause only the cleanup's event-loop yields, leaving real installation I/O and launches running.
 const scheduling = vi.hoisted(() => ({ wait: undefined as (() => Promise<void>) | undefined }))
@@ -42,13 +43,6 @@ afterEach(async () => {
   await sweepSkillViews(root, home, '')
   rmSync(root, { recursive: true, force: true })
 })
-function deferred() {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
 function legacy(index: number, skills = 1) {
   const folder = join(home, `brobot-skills-${'a'.repeat(64)}-${index.toString().padStart(6, '0')}`)
   if (skills === 0) mkdirSync(folder, { mode: 0o700 })
