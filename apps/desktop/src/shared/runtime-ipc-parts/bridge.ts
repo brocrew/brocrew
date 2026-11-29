@@ -146,6 +146,7 @@ import type {
   ProcessMemory,
   ProviderAnswerAck,
   QueueOutcome,
+  WordsKeptForItsStart,
   RefusedLaunch,
   ReleasedSession,
   RespondPermissionInput,
@@ -193,12 +194,12 @@ export interface RuntimeBridge {
   createSession<Asked extends true | undefined = undefined>(
     input: CreateSessionInput & { readonly answerARefusal?: Asked },
   ): Promise<Asked extends true ? CreatedSession | RefusedLaunch : CreatedSession>
-  send(input: SendInput): Promise<void>
+  send(input: SendInput): Promise<WordsKeptForItsStart | void>
   /**
    * Send even while a turn is running: asks it to stop first, then sends once it has ended (074;
    * R43 — it may finish first, `739`).
    */
-  sendInterrupting(input: SendInput): Promise<void>
+  sendInterrupting(input: SendInput): Promise<WordsKeptForItsStart | void>
   /** Hold this until the running turn ends, then send it (077). */
   queueMessage(input: SendInput): Promise<QueueOutcome>
   /** Take the queued message back before it goes (077), naming which one (354). */

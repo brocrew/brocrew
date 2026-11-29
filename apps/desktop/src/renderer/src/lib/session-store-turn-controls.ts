@@ -1,5 +1,5 @@
 import { MOVE_WORDS } from '../../../shared/move-request'
-import { hasSomethingToSend } from '../../../shared/runtime-ipc'
+import { hasSomethingToSend, type WordsKeptForItsStart } from '../../../shared/runtime-ipc'
 import { markRequestFailed } from './transcript'
 import { readableError } from './session-record'
 import { overTheWire } from './session-store-wire'
@@ -69,8 +69,13 @@ export function createTurnControls(
           text,
           ...(attachments.length > 0 ? { attachments: overTheWire(attachments) } : {}),
         }
+        // Card 103 · words kept after a failed start are the one copy: the draft clears and the
+        // conversation's failure line says why it did not start.
+        const keptOrSent = (answer: WordsKeptForItsStart | void): void => {
+          if (answer) record.error = answer.kept.why
+        }
         // Honor the requested intent rather than infer interruption or queueing from status. The composer gives the person that choice during a running turn.
-        if (intent === 'interrupt') return await bridge.sendInterrupting(input)
+        if (intent === 'interrupt') return keptOrSent(await bridge.sendInterrupting(input))
         if (intent === 'queue') {
           await bridge.queueMessage(input)
           return
@@ -91,7 +96,7 @@ export function createTurnControls(
           await bridge.queueMessage(input)
           return
         }
-        await bridge.send(input)
+        keptOrSent(await bridge.send(input))
       })
       return ok
     },

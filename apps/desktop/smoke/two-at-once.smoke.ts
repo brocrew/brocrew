@@ -227,7 +227,7 @@ async function until(ok: () => boolean, withinMs: number, complaint: () => strin
 }
 
 /** A send whose refusal is REMEMBERED rather than swallowed — see the call site for why. */
-function fireAndRemember(sent: Promise<void>): { refusal: string | null } {
+function fireAndRemember(sent: Promise<unknown>): { refusal: string | null } {
   const held: { refusal: string | null } = { refusal: null }
   sent.catch((error: unknown) => {
     held.refusal = error instanceof Error ? error.message : String(error)

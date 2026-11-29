@@ -109,6 +109,7 @@ import type {
   ProcessMemory,
   ProviderAnswerAck,
   QueueOutcome,
+  WordsKeptForItsStart,
   RefusedLaunch,
   ReleasedSession,
   ResumedSession,
@@ -128,14 +129,14 @@ export interface RuntimeCommandResults {
   skills: SkillsReply
   /** ⚑ **716** · {@link RefusedLaunch} only when the command asked for one (`answerARefusal`). */
   createSession: CreatedSession | RefusedLaunch
-  send: void
+  send: WordsKeptForItsStart | void
   /**
    * Ask whatever is running to stop, then send once it has ended — the "do this instead" path
    * (074). ⚠️ Since R43 (`709`) the provider may finish the turn first; the words go either way
    * (`739`, `737` F-7) — unless the turn has not ended within the host's bounded wait (the ask's,
    * then `waitForIdle`'s), when the send is refused and the words come back.
    */
-  sendInterrupting: void
+  sendInterrupting: WordsKeptForItsStart | void
   /**
    * Hold this message until the running turn ends, then send it (077) — the "finish that first"
    * path, and the other half of the choice {@link sendInterrupting} makes.

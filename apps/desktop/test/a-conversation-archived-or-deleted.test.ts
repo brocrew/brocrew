@@ -139,9 +139,23 @@ describe('archiving a conversation', () => {
     await closing
 
     expect(await archiving).toEqual({ done: true, conversations: [root] })
-    await expect(sent).rejects.toThrow(
-      'This conversation is being archived, so it was not started.',
-    )
+    // ⚑ Card 103 · the words were kept before the start the archive refused: one copy, for the next
+    // message that starts it, and the send says why.
+    expect(await sent).toEqual({
+      kept: {
+        messageId: expect.any(String),
+        why: 'This conversation is being archived, so it was not started.',
+      },
+    })
+    expect(
+      world
+        .ledger(root)
+        .filter(
+          (event) =>
+            event.type === 'message_queued' &&
+            (event as { text?: unknown }).text === 'one more thing',
+        ),
+    ).toHaveLength(1)
     expect(listed()).not.toContain(root)
     expect(world.launchesOf(root)).toHaveLength(1)
     expect(world.ledger(root).some((event) => event.type === 'reopened')).toBe(false)

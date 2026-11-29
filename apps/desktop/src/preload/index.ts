@@ -212,9 +212,8 @@ const runtime: RuntimeBridge = Object.freeze({
   createSession: ((input: CreateSessionInput & { readonly answerARefusal?: true }) =>
     command({ kind: 'createSession', ...input })) as RuntimeBridge['createSession'],
 
-  send: (input: SendInput): Promise<void> => command({ kind: 'send', ...input }),
-  sendInterrupting: (input: SendInput): Promise<void> =>
-    command({ kind: 'sendInterrupting', ...input }),
+  send: (input: SendInput) => command({ kind: 'send', ...input }),
+  sendInterrupting: (input: SendInput) => command({ kind: 'sendInterrupting', ...input }),
   queueMessage: (input: SendInput): Promise<QueueOutcome> =>
     command({ kind: 'queueMessage', ...input }),
   cancelQueuedMessage: (input: CancelQueuedMessageInput): Promise<void> =>
