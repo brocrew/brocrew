@@ -142,6 +142,7 @@ interface SendBlockHost {
   readonly profileOf: (conversation: string) => string | null
   originalAskPart({ asks }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'>
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object
+  forgetReplyHandoff(handoff: object): void
   aCallersWordsNoLongerGoStraightIn(sessionId: string, by: Caller): boolean
   compactBeforeTheNextInput(session: HostedSession): void
   readonly pendingAskRecording: WeakMap<HostedSession, { retry: () => void; release: () => void }>
@@ -482,6 +483,7 @@ export class SendBlock {
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
       if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
+      this.host.forgetReplyHandoff(moveHandoff)
       // 🔴 **670 · a lost race, held** — see {@link send}. ⛔ **By CLASS, never by text**, and only
       // that class: every other throw is a real failure and still is one. ⚑ The ORIGINAL paths go
       // back in, because the hold checks them again against the disk as it is then.
@@ -550,6 +552,7 @@ export class SendBlock {
     try {
       this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover, askReceipt)
     } catch (error) {
+      this.host.forgetReplyHandoff(moveHandoff)
       // The provider has the words: a turn record that could not be saved is that record's
       // failure, already shown by the write, and never words that did not go.
       if (!(error instanceof RecordWriteFailed)) throw error

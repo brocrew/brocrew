@@ -48,6 +48,7 @@ interface SendAndQueueHost {
     content: WhatTheGateIsAsked,
   ): Promise<WhatTheGateDecided>
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object
+  forgetReplyHandoff(handoff: object): void
   compactBeforeTheNextInput(session: HostedSession): void
   deliverWhenItRuns<T>(
     sessionId: string,
@@ -459,6 +460,7 @@ export class SendAndQueue {
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
       if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
+      this.host.forgetReplyHandoff(moveHandoff)
       if (
         !(error instanceof TurnInProgress) &&
         !(error instanceof StoppedBeforeSend) &&
@@ -499,6 +501,7 @@ export class SendAndQueue {
     try {
       this.host.publishOurs(session, turn, undefined, moveHandoff, personalHandover)
     } catch (error) {
+      this.host.forgetReplyHandoff(moveHandoff)
       // As in sendAs: the provider has the words, so a failed record is the record's own.
       if (!(error instanceof RecordWriteFailed)) throw error
       return

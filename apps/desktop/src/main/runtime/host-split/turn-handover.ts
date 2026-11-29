@@ -66,7 +66,7 @@ interface TurnHandoverHost {
     askedForTheStop: boolean,
     nothingRuns?: boolean,
   ): WhoseTurnItIs
-  declineMoveOffersFromText(session: HostedSession, by: Caller): void
+  closeOffersWhenReplyIsRecorded(handoff: object, by: Caller): void
   emit(session: HostedSession, message: RuntimeEventMessage): void
   noteHeldNoticesSent(session: HostedSession, notices: readonly QueuedMessage[]): void
   readThreadLeads(
@@ -118,16 +118,17 @@ export class TurnHandover {
   }
 
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object {
+    const handoff = this.beginMoveHandoff(
+      session,
+      TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || turn[key] === undefined),
+    )
     if (
       aPersonIsAsking(by) &&
       sessionSpeakingAs(by) === null &&
       TURN_ATTRIBUTION_KEYS.every((key) => turn[key] === undefined)
     )
-      this.host.declineMoveOffersFromText(session, by)
-    return this.beginMoveHandoff(
-      session,
-      TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || turn[key] === undefined),
-    )
+      this.host.closeOffersWhenReplyIsRecorded(handoff, by)
+    return handoff
   }
 
   beginMoveHandoff(session: HostedSession, person: boolean): object {

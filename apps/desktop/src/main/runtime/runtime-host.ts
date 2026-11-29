@@ -12146,12 +12146,14 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
+  private readonly offersClosedWithTheReply = new WeakMap<object, Caller>()
+
   private readonly turnHandover = new TurnHandover(() => this.deps, {
     slots: () => this.slots,
     now: () => this.now(),
     aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
       this.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
-    declineMoveOffersFromText: (session, by) => this.declineMoveOffersFromText(session, by),
+    closeOffersWhenReplyIsRecorded: (handoff, by) => this.offersClosedWithTheReply.set(handoff, by),
     emit: (session, message) => this.emit(session, message),
     noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
     readThreadLeads: (sessionId, before, signal) => this.readThreadLeads(sessionId, before, signal),
@@ -12421,6 +12423,7 @@ export class RuntimeHost implements LiveHost {
       },
       originalAskPart: (...args) => this.originalAskPart(...args),
       beginImmediateMoveHandoff: (...args) => this.beginImmediateMoveHandoff(...args),
+      forgetReplyHandoff: (handoff) => this.offersClosedWithTheReply.delete(handoff),
       aCallersWordsNoLongerGoStraightIn: (...args) =>
         this.aCallersWordsNoLongerGoStraightIn(...args),
       compactBeforeTheNextInput: (...args) => this.compactBeforeTheNextInput(...args),
@@ -12560,6 +12563,7 @@ export class RuntimeHost implements LiveHost {
       }
     }
     this.emitOurs(session, written)
+    if (event.type === 'user_turn') this.closeOffersForRecordedHandoff(session, moveHandoff)
 
     // 🔴 **D-033 · a turn whose `working` status came before its words: compared again, now the words
     // name what it drives** ({@link HostedSession.itsWorkWasReadBeforeItsWords}) — once, and
@@ -12835,6 +12839,7 @@ export class RuntimeHost implements LiveHost {
     assertCanTakeTurn: (session, verb, content) => this.assertCanTakeTurn(session, verb, content),
     beginImmediateMoveHandoff: (session, by, turn) =>
       this.beginImmediateMoveHandoff(session, by, turn),
+    forgetReplyHandoff: (handoff) => this.offersClosedWithTheReply.delete(handoff),
     compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
     deliverWhenItRuns: <T>(
       sessionId: string,
@@ -14447,7 +14452,8 @@ export class RuntimeHost implements LiveHost {
       this.noteTheSending(origin, target, kind, about, messageId, toProfile, words, receiver),
     assertAcceptsMessages: (session, verb) => this.assertAcceptsMessages(session, verb),
     thePieceTheseWordsDrive: (recipient, facts) => this.thePieceTheseWordsDrive(recipient, facts),
-    declineMoveOffersFromText: (session, by) => this.declineMoveOffersFromText(session, by),
+    forgetTheMoveHandoff: (session, by) => this.forgetTheMoveHandoff(session, by),
+    closeMoveOffersForReply: (session, by) => this.closeMoveOffersForReply(session, by),
     publishOurs: (session, event) => this.publishOurs(session, event),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     copyHomeWhenIdle: (provider, profileId) => this.copyHomeWhenIdle(provider, profileId),
@@ -16347,7 +16353,14 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  private declineMoveOffersFromText(session: HostedSession, by: Caller): void {
+  private closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void {
+    if (handoff === undefined) return
+    const closing = this.offersClosedWithTheReply.get(handoff)
+    this.offersClosedWithTheReply.delete(handoff)
+    if (closing !== undefined) this.closeMoveOffersForReply(session, closing)
+  }
+
+  private closeMoveOffersForReply(session: HostedSession, by: Caller): void {
     if (!aPersonIsAsking(by) || sessionSpeakingAs(by) !== null) return
     const source = session.id
     const offer = this.deps.store.latestMoveOffer?.(source)?.move
@@ -16360,6 +16373,10 @@ export class RuntimeHost implements LiveHost {
       for (const row of show) row()
       if (show.length > 0) this.theWorldMoved('work')
     }
+  }
+
+  private forgetTheMoveHandoff(session: HostedSession, by: Caller): void {
+    if (!aPersonIsAsking(by) || sessionSpeakingAs(by) !== null) return
     // A late provider return cannot make the request eligible again after a queued reply.
     session.moveRequestHandoff = null
     session.moveRequestRowPending = false
@@ -16383,6 +16400,9 @@ export class RuntimeHost implements LiveHost {
     const previous = previousMoveDecision(this.deps.store, input.sessionId, asked.move)
     if (previous !== null) return previous
     if (!REQUEST_IS_OPEN[request.state]) return { outcome: 'refused', reason: MOVE_WORDS.ended }
+    const replying = this.slots.get(input.sessionId)?.session?.moveRequestHandoff
+    if (replying != null && this.offersClosedWithTheReply.has(replying))
+      return { outcome: 'refused', reason: MOVE_WORDS.ended }
     if (input.decision === 'here') {
       const response = await this.respondUserInput(
         input.sessionId,
