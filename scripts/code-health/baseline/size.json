@@ -104,7 +104,6 @@
   "apps/desktop/test/process-ownership.test.ts": 1160,
   "apps/desktop/test/provider-auth.test.ts": 1008,
   "apps/desktop/test/recovery/coordinator.test.ts": 1296,
-  "apps/desktop/test/recovery/restore.test.ts": 1912,
   "apps/desktop/test/request-mcp-server.test.ts": 1374,
   "apps/desktop/test/runtime-host.test.ts": 1412,
   "apps/desktop/test/schedule-receipts-clean-room.test.ts": 1104,
