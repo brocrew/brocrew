@@ -30,7 +30,7 @@ import { REQUEST_IS_OPEN, permissionShaped } from '../src/shared/questions'
 import { APPROVALS_ARE_THE_PERSONS } from './lib/the-core'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { RecordingSink } from './lib/host-fixture'
-import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { nativeQuestionOn } from './helpers/native-question'
 
 /**
@@ -63,7 +63,11 @@ import { nativeQuestionOn } from './helpers/native-question'
  */
 
 describe('394 · a question finds a person, and a permission never travels', () => {
-  const scratch = hostsOverAScratchDatabase('brobot2-question-', { now: () => tick() })
+  const scratch = hostsOverAScratchDatabase('brobot2-question-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -72,7 +76,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
   let handed: AgentToolset[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let claimed: Set<string>
@@ -96,16 +99,12 @@ describe('394 · a question finds a person, and a permission never travels', () 
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, { handed }),
-      ...syntheticHomesUnder(() => userData),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
     })
 
   beforeEach(() => {
     ;({ dir: userData, db, store } = scratch)
     root = scratch.folder('brobot2-question-root-')
     clock = 8_000_000
-    counter = 0
     handed = []
     handles = []
     issued = new FakeProviderSessions()

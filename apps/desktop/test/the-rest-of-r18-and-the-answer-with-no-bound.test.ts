@@ -15,7 +15,7 @@ import type { ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { exchangePreviewLines } from '../src/shared/last-exchange'
 import { RecordingSink } from './lib/host-fixture'
-import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 676 — the rest of R18, and the answer with no bound
@@ -40,7 +40,11 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 const TORN = '{not json'
 
 describe('676 · the rest of R18, and the answer with no bound', () => {
-  const scratch = hostsOverAScratchDatabase('brobot2-676-', { now: () => tick() })
+  const scratch = hostsOverAScratchDatabase('brobot2-676-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -49,7 +53,6 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
   let handed: AgentToolset[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   const tick = (): number => clock++
@@ -60,9 +63,6 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
         resourcesRoot: () => resourcesRoot(userData),
         createRuntime: (provider: Provider) =>
           new ProviderDouble(provider, handles, issued, { handed }),
-        ...syntheticHomesUnder(() => userData),
-        newSessionId: () => `sess_${++counter}`,
-        now: tick,
       }),
     )
 
@@ -70,7 +70,6 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     ;({ dir: userData, db, store } = scratch)
     root = scratch.folder('brobot2-676-root-')
     clock = 6_760_000
-    counter = 0
     handed = []
     handles = []
     issued = new FakeProviderSessions()
