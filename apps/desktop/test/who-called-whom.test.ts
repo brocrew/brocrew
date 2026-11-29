@@ -1,27 +1,24 @@
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { openElsewhere } from '../src/renderer/src/lib/taking-over'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { walkCovers } from '../src/shared/questions'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import type { WhoCalledWhom } from '../src/shared/who-called-whom'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { homesUnder } from './helpers/scratch-host'
 
 /**
  * Who called whom: the host's read of which conversation started which and what work passed
@@ -32,12 +29,10 @@ import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/hos
  * The provider is a double and every directory is temporary.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 const NOW = 1_800_000_000_000
 
 describe('543 · who called whom', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-543-', { now: () => tick() })
   let userData: string
   let workspace: string
   let db: AppDatabase
@@ -49,21 +44,15 @@ describe('543 · who called whom', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-543-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-543-cwd-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, db, store } = scratch)
+    workspace = scratch.folder('brobot2-543-cwd-')
     clock = NOW
     announced = []
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       ...snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...homesUnder(() => userData),
       newSessionId: () => `sess_543_${String(tick())}`,
       now: tick,
       readProviderConfig: (provider, home) => ({
@@ -77,13 +66,6 @@ describe('543 · who called whom', () => {
         announced.push(message)
       },
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(workspace, { recursive: true, force: true })
   })
 
   /** A conversation this app started, as an identity, optionally started BY another one. */
