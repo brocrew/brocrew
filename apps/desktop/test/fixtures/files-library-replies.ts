@@ -179,10 +179,11 @@ export function filesLibraryReplies(dense = false) {
         clipped: false,
         children: tasks.filter((child) => child.parent === task.id).length,
       }))
+    const parent = tasks.find((task) => task.id === request.parent)
     return {
       type: 'tasks',
       ...stamp(),
-      parentTask: null,
+      parentTask: parent ? { id: parent.id, label: parent.label, title: parent.title } : null,
       tasks: found,
       total: found.length,
       next: null,

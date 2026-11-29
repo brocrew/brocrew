@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
   libraryUnavailable,
   type LibraryTask,
+  type LibraryTaskRef,
   type FilesLibraryResult,
   type LibraryUnavailable,
 } from '../../../shared/files-library'
@@ -28,9 +29,9 @@ const emit = defineEmits<{
 }>()
 // This cross-workspace task index carries no conversation or working folder.
 const paths = useClientMessagePaths(() => null)
-const query = ref(''),
-  parent = ref<string | null>(null),
-  parentTask = shallowRef<LibraryTask | null>(null)
+const query = ref('')
+const parentTask = shallowRef<LibraryTaskRef | null>(null)
+const parent = computed(() => parentTask.value?.id ?? null)
 const depth = ref(props.includeSubtasks),
   selectedId = ref<string | null>(null)
 const result = shallowRef<Extract<FilesLibraryResult, { type: 'tasks' }> | null>(null)
@@ -65,7 +66,8 @@ async function readTasks(more = false): Promise<void> {
   if (answer.type === 'tasks' && more && before !== null && answer.snapshot !== before.snapshot) {
     failure.value = libraryFailureSays(libraryUnavailable('invalid-cursor'))
     result.value = { ...before, stale: true }
-  } else if (answer.type === 'tasks')
+  } else if (answer.type === 'tasks') {
+    parentTask.value = answer.parentTask
     result.value = {
       ...answer,
       stale:
@@ -74,7 +76,7 @@ async function readTasks(more = false): Promise<void> {
         mutation !== props.mutationVersion,
       tasks: more && before !== null ? [...before.tasks, ...answer.tasks] : answer.tasks,
     }
-  else if (answer.type === 'unavailable') {
+  } else if (answer.type === 'unavailable') {
     failure.value = libraryFailureSays(answer)
     emit('unavailable', answer)
   } else {
@@ -82,13 +84,11 @@ async function readTasks(more = false): Promise<void> {
   }
 }
 function browse(task: LibraryTask): void {
-  parent.value = task.id
   parentTask.value = task
   query.value = ''
   selectedId.value = null
 }
 function roots(): void {
-  parent.value = null
   parentTask.value = null
 }
 watch([query, parent], () => {
