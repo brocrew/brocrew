@@ -1,19 +1,13 @@
-import { neutralHostDeps } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type ResumeOptions, type SessionRef, type StartOptions } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 class Window implements RuntimeEventSink {
   readonly ownerId = 'window:birch'
@@ -33,8 +27,8 @@ async function until(predicate: () => boolean): Promise<void> {
 
 // Real host, tools, SQLite and delivery; only provider execution and exit proof are fictional.
 describe('Windows-suite Codex delegation round trip', () => {
+  const scratch = hostsOverAScratchDatabase('birch-delegation-')
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let window: Window
@@ -46,10 +40,7 @@ describe('Windows-suite Codex delegation round trip', () => {
   let holdExit: boolean
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'birch-delegation-'))
-    db = openDatabase(join(root, 'db.sqlite'))
-    applyMigrations(db, migrations)
-    store = createSessionStore(db)
+    ;({ dir: root, store } = scratch)
     window = new Window()
     exit = new Promise<void>((resolve) => {
       proveExit = resolve
@@ -83,9 +74,7 @@ describe('Windows-suite Codex delegation round trip', () => {
       }
     }
     let next = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => root),
+    host = scratch.host({
       resourcesRoot: () => resourcesRoot(root),
       createRuntime: () => new Runtime('codex', { sessions }),
       prepareProviderHome: (_provider, profile = 'default') => {
@@ -107,11 +96,8 @@ describe('Windows-suite Codex delegation round trip', () => {
     })
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     proveExit()
-    await host.closeAll()
-    db.close()
-    rmSync(root, { recursive: true, force: true })
   })
 
   const open = async (profileId: string) =>
