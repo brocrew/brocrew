@@ -35,6 +35,7 @@ import {
 import { type HostedSession, livenessFor } from './hosted-session'
 import type { ConversationAtWork } from '../../../shared/what-is-being-done'
 import type { ReopenAndAttachHost } from './reopen-and-attach-host'
+import { builtInSkillOptions } from './built-in-skill-options'
 
 export class ReopenAndAttach {
   constructor(private readonly host: ReopenAndAttachHost) {}
@@ -277,17 +278,7 @@ export class ReopenAndAttach {
         return runtime.resume(row.ref, {
           startPhases,
           providerHome,
-          ...(builtInSkills
-            ? {
-                builtInSkills: builtInSkills.context,
-                ...(builtInSkills.sharedRoot
-                  ? {
-                      sharedSkillsRoot: builtInSkills.sharedRoot,
-                      beforeSkillDiscovery: this.host.deps.beforeSkillDiscovery,
-                    }
-                  : {}),
-              }
-            : {}),
+          ...builtInSkillOptions(builtInSkills, this.host.deps),
           approvalMode,
           signal: slot.launch.signal, // as in `startSession` (070)
           ...(reasoningEffort ? { reasoningEffort } : {}),
