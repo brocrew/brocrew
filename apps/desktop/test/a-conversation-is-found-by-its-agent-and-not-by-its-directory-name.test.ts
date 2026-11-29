@@ -1,19 +1,16 @@
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
 import { forestOf, THE_WHOLE_WORKSPACE } from './lib/forest-of-host'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ForestConversation, TheWholeForest } from '../src/shared/the-whole-forest'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * D-016a, second commit: a conversation this app placed is the one with an agent identity
@@ -40,9 +37,6 @@ import type { ForestConversation, TheWholeForest } from '../src/shared/the-whole
  * `auth.json` is touched.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 const NOW = 1_800_000_000_000
 const HOUR = 3_600_000
 const FROM = NOW - HOUR
@@ -59,6 +53,7 @@ function nodeFor(forest: TheWholeForest, conversation: string): ForestConversati
 }
 
 describe('a conversation is found by its agent and not by its directory name', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-by-identity-', { now: () => tick() })
   let userData: string
   let workspace: string
   let db: AppDatabase
@@ -95,16 +90,11 @@ describe('a conversation is found by its agent and not by its directory name', (
     ).profile_id
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-by-identity-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-by-identity-cwd-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, db, store } = scratch)
+    workspace = scratch.folder('brobot2-by-identity-cwd-')
     clock = NOW
     ordinals = new Map()
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -163,13 +153,6 @@ describe('a conversation is found by its agent and not by its directory name', (
     at('sess_pre', NOW, { type: 'turn', state: 'completed' })
     at('sess_swept', NOW, { type: 'turn', state: 'completed' })
     at('sess_mixed', NOW, { type: 'turn', state: 'completed' })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(workspace, { recursive: true, force: true })
   })
 
   it('a conversation is placed by its identity: one with no directory name is placed, and one with no identity is held by no agent', async () => {

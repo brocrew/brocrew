@@ -1,22 +1,17 @@
 import type { HandedPath } from '../src/shared/attachment-contracts'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { realpathSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /** An ordinary first message with an attachment reaches the reopened conversation. */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 class AWindow implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true
@@ -28,6 +23,7 @@ class AWindow implements RuntimeEventSink {
 }
 
 describe('735 M4 · a race the second ask sees refuses without joining the arrivals queue', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-735-m4-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -40,9 +36,8 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    scratch.host({
       store,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -53,24 +48,15 @@ describe('735 M4 · a race the second ask sees refuses without joining the arriv
     })
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-735-m4-'))
+    ;({ dir: userData, db, store } = scratch)
     // ⚑ Real path: a handed attachment is refused when the path it names and the path it resolves
     // to differ, and macOS hands out `/var/…` for `/private/var/…`.
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'brobot2-735-m4-root-')))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    root = realpathSync(scratch.folder('brobot2-735-m4-root-'))
     clock = 9_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new AWindow('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const listed = (sessionId: string): { running: string } => {

@@ -1,33 +1,21 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { UNAVAILABLE_REASONS, describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
+import { RecordingSink, syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const NOW = 1_800_000_000_000
 
 describe('504 · the row he cannot press', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-504-', { now: () => tick() })
   let userData: string
   let workspace: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let clock: number
@@ -36,15 +24,10 @@ describe('504 · the row he cannot press', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-504-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-504-cwd-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, store } = scratch)
+    workspace = scratch.folder('brobot2-504-cwd-')
     clock = NOW
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -54,13 +37,6 @@ describe('504 · the row he cannot press', () => {
       readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:504')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(workspace, { recursive: true, force: true })
   })
 
   const lostBeforeItsId = (id: string): string => {
