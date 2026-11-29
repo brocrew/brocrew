@@ -26,8 +26,14 @@ afterEach(disposeRuntimeScreenFixture)
 const keyboardSheets = [
   { overlay: { kind: 'newAgent' }, ready: 'new-agent' },
   { overlay: { kind: 'externalMcpServers' }, ready: 'external-mcp-registry' },
-  { overlay: { kind: 'agentSections', profileSlug: 'editor' }, ready: 'agent-sections-sheet' },
-  { overlay: { kind: 'agentCapabilities', profileSlug: 'editor' }, ready: 'capabilities-sheet' },
+  {
+    overlay: { kind: 'agentProfile', profileSlug: 'editor', section: 'rules' },
+    ready: 'capabilities-sheet',
+  },
+  {
+    overlay: { kind: 'agentProfile', profileSlug: 'editor', section: 'settings' },
+    ready: 'capabilities-sheet',
+  },
   { overlay: { kind: 'startAsAgent', profileSlug: 'editor' }, ready: 'start-as-agent' },
   {
     overlay: { kind: 'deleteConversation', sessionId: LISTED.conversation },
@@ -77,11 +83,11 @@ it.each(keyboardSheets)(
           // Supply each real sheet payload through the root's existing overlay store.
           useOverlays().open(overlay)
           await expect.poll(() => m.all(ready).length).toBe(1)
-          if (overlay.kind === 'agentSections' || overlay.kind === 'agentCapabilities') {
+          if (overlay.kind === 'agentProfile') {
             await expect.poll(() => m.all('own-instructions-read-at').length).toBe(1)
             expect(m.all('own-instructions-unreadable')).toHaveLength(0)
           }
-          if (overlay.kind === 'agentCapabilities') {
+          if (overlay.kind === 'agentProfile' && overlay.section === 'settings') {
             await expect.poll(() => m.all('agent-model-loading').length).toBe(0)
             expect(m.all('agent-model-unreadable')).toHaveLength(0)
           }
@@ -108,7 +114,7 @@ it.each(keyboardSheets)(
           const first = m.q('close-overlay')
           const last = [
             ...host.querySelectorAll<HTMLElement>(
-              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), details > summary:first-of-type',
             ),
           ]
             .filter((el) => el.getClientRects().length > 0)

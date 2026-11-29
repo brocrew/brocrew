@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { page } from 'vitest/browser'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
-import AgentBook from '../../src/renderer/src/components/AgentSectionsSheet.vue'
+import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
+
+const RULES = { runsOn: null, section: 'rules' } as const
 
 const inventory = [
   {
@@ -69,6 +71,9 @@ function fixture() {
       readAt: 1700000000000,
     }),
     instruct: async () => null,
+    identities: ref(null),
+    loaded: ref(true),
+    loadError: ref(null),
   } as unknown as AgentStore
   return { skills, bridge, store }
 }
@@ -81,9 +86,9 @@ describe('the read-only Skills page in the agent book', () => {
       defineComponent({
         setup: () => () => [
           h(IconSprite),
-          h(AgentBook, {
+          h(ProfileSheet, {
+            ...RULES,
             profileSlug: 'quill',
-            agentName: 'Quill',
             bridge: f.bridge,
             store: f.store,
           }),
@@ -93,11 +98,11 @@ describe('the read-only Skills page in the agent book', () => {
       { width: 1000, height: 1100 },
     )
     expect(
-      view.host.querySelector('[data-cy="agent-book-tab-skills"]'),
+      view.host.querySelector('[data-cy="profile-tab-skills"]'),
       'the book needs a Skills tab',
     ).not.toBeNull()
     expect(f.skills).not.toHaveBeenCalled()
-    view.q('agent-book-tab-skills').click()
+    view.q('profile-tab-skills').click()
     await vi.waitFor(() =>
       expect(f.skills).toHaveBeenCalledWith({ operation: 'profile-list', profileId: 'quill' }),
     )
@@ -121,10 +126,10 @@ describe('the read-only Skills page in the agent book', () => {
     ).toBeNull()
     await document.fonts.ready
     await page.screenshot({
-      element: view.q('agent-sections-sheet'),
+      element: view.q('capabilities-sheet'),
       path: '__screenshots__/agent-skills-preview.png',
     })
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await nextTick()
     expect(f.skills).toHaveBeenCalledTimes(1)
   })
@@ -132,14 +137,15 @@ describe('the read-only Skills page in the agent book', () => {
   it('emits a Settings navigation intent and never sends a skill mutation', async () => {
     const f = fixture()
     const openSettings = vi.fn()
-    const view = mount(AgentBook, {
+    const view = mount(ProfileSheet, {
+      ...RULES,
       profileSlug: 'quill',
       bridge: f.bridge,
       store: f.store,
       onSettings: openSettings,
     })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-skills"]')).not.toBeNull()
-    view.q('agent-book-tab-skills').click()
+    expect(view.host.querySelector('[data-cy="profile-tab-skills"]')).not.toBeNull()
+    view.q('profile-tab-skills').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="agent-skills-settings"]')).not.toBeNull(),
     )
@@ -156,9 +162,14 @@ describe('the read-only Skills page in the agent book', () => {
     f.skills.mockRejectedValue(
       new Error(`ENOENT: missing '/fictional/skills/recipe-check/SKILL.md'`),
     )
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-skills"]')).not.toBeNull()
-    view.q('agent-book-tab-skills').click()
+    const view = mount(ProfileSheet, {
+      ...RULES,
+      profileSlug: 'quill',
+      bridge: f.bridge,
+      store: f.store,
+    })
+    expect(view.host.querySelector('[data-cy="profile-tab-skills"]')).not.toBeNull()
+    view.q('profile-tab-skills').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="agent-skills-error"]')).not.toBeNull(),
     )
@@ -175,24 +186,24 @@ describe('the read-only Skills page in the agent book', () => {
     const profile = ref('quill')
     const wrapper = defineComponent({
       setup: () => () =>
-        h(AgentBook, { profileSlug: profile.value, bridge: f.bridge, store: f.store }),
+        h(ProfileSheet, { ...RULES, profileSlug: profile.value, bridge: f.bridge, store: f.store }),
     })
     const view = mount(wrapper, {})
     const open = () => {
-      expect(view.host.querySelector('[data-cy="agent-book-tab-skills"]')).not.toBeNull()
-      view.q('agent-book-tab-skills').click()
+      expect(view.host.querySelector('[data-cy="profile-tab-skills"]')).not.toBeNull()
+      view.q('profile-tab-skills').click()
     }
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(1))
     profile.value = 'wren'
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-rules').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-rules').getAttribute('aria-selected')).toBe('true'),
     )
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(2))
     profile.value = 'quill'
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-rules').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-rules').getAttribute('aria-selected')).toBe('true'),
     )
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(3))

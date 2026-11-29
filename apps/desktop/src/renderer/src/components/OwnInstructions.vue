@@ -62,18 +62,8 @@ const props = withDefaults(
      */
     store?: AgentStore
     bridge?: RulesBridge
-    /**
-     * ⛔ **The heading, or `null` where the PARENT has already written one** (626).
-     *
-     * ⚠️ **It exists because this component is now mounted behind two doors** — `CapabilitiesSheet`,
-     * where it heads its own block, and `AgentSectionsSheet`, where `EXT-015` §2's framework has
-     * already drawn the section heading above it. 🔴 **Two headings for one thing is the defect
-     * this avoids**, and hiding the framework's instead would make the section that CAN be filled
-     * the only one shaped differently from the three that cannot.
-     */
-    heading?: string | null
   }>(),
-  { store: undefined, bridge: undefined, heading: 'Its own instructions' },
+  { store: undefined, bridge: undefined },
 )
 
 const store = computed(() => props.store ?? useAgentStore())
@@ -388,7 +378,7 @@ async function reviewChanges(): Promise<void> {
 
 <template>
   <div class="own-instructions" data-cy="own-instructions">
-    <h3 v-if="props.heading !== null">{{ props.heading }}</h3>
+    <h3>Standing rules</h3>
 
     <!-- 🔴 **Standing rule 8.2's sentence, rendered from one constant and scoped to itself.**
          ⚠️ It says what this write does and what a person must do INSTEAD for a live agent, which
@@ -685,8 +675,8 @@ async function reviewChanges(): Promise<void> {
    ⛔ `CapabilitiesSheet`'s `.identity-note` and `.sheet-state` are scoped to that sheet: they reach
    this component's ROOT and no element inside it, so every note, *Reading…* and error below was
    drawn in the browser's default ink, size and margins (`685` O1, photographed). ⚑ **Spelled here,
-   as `AgentModelChoice` spells them for the same reason**, so both mount sites — the capabilities
-   sheet and the sections sheet — draw them in the sheet's own registers. */
+   as `AgentModelChoice` spells them for the same reason**, so they draw in the sheet's own
+   registers. */
 .own-instructions h3 {
   margin: 0;
   /* ⚑ The sheet's LABEL register — `.provider-row > span` (*Runs on*) and `.agent-model-label`

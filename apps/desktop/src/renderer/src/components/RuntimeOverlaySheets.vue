@@ -35,10 +35,10 @@ import { useOverlays, type Overlay } from '../lib/overlay-store'
 import OverlayHost from './OverlayHost.vue'
 import NewAgent from './NewAgent.vue'
 import ExternalMcpRegistry from './ExternalMcpRegistry.vue'
-import AgentSectionsSheet from './AgentSectionsSheet.vue'
 import CapabilitiesSheet from './CapabilitiesSheet.vue'
 import NewConversation from './NewConversation.vue'
 import SheetShell from './SheetShell.vue'
+import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import DeleteConversation from './DeleteConversation.vue'
 
 const props = defineProps<{
@@ -105,7 +105,6 @@ function placementAuthChanged(profileId: string): void {
 const overlayProvider = ref<Provider | null>(null)
 const overlayProviderLoading = ref(false)
 const overlayProviderError = ref<string | null>(null)
-const overlayProviderStatus = ref<HTMLElement | null>(null)
 const overlayProviderBody = ref<HTMLElement | null>(null)
 let providerOverlay: Overlay | null = null
 let overlayProviderRead = 0
@@ -119,7 +118,7 @@ async function resolveOverlayProvider(): Promise<void> {
   }
   providerOverlay = overlay
   overlayProviderError.value = null
-  if (overlay?.kind !== 'agentCapabilities' && overlay?.kind !== 'startAsAgent') {
+  if (overlay?.kind !== 'agentProfile' && overlay?.kind !== 'startAsAgent') {
     overlayProviderLoading.value = false
     return
   }
@@ -137,7 +136,8 @@ async function resolveOverlayProvider(): Promise<void> {
       providers: [],
     })
     if (ownsAnswer()) {
-      focusArrivedSheet = overlayProviderStatus.value?.contains(document.activeElement) === true
+      focusArrivedSheet =
+        document.activeElement?.closest('[data-cy="overlay-provider-status"]') != null
       overlayProvider.value = answer.provider
       answered = true
     }
@@ -231,9 +231,7 @@ function overlayLabel(overlay: Overlay): string {
       return 'New agent'
     case 'externalMcpServers':
       return 'External tools'
-    case 'agentSections':
-      return 'Agent knowledge'
-    case 'agentCapabilities':
+    case 'agentProfile':
       return agentHeadingFor(overlay.profileSlug)
     case 'startAsAgent':
       return `New conversation as ${agentHeadingFor(overlay.profileSlug)}`
@@ -256,43 +254,51 @@ function overlayLabel(overlay: Overlay): string {
       v-else-if="overlays.overlay.value.kind === 'externalMcpServers'"
       @close="overlays.close()"
     />
-    <AgentSectionsSheet
-      v-else-if="overlays.overlay.value.kind === 'agentSections'"
-      :profile-slug="overlays.overlay.value.profileSlug"
-      :agent-name="agentHeadingFor(overlays.overlay.value.profileSlug)"
-      :store="agentStore"
-      @close="overlays.close()"
-      @settings="
-        () => {
-          overlays.close()
-          emit('settings', 'skills')
-        }
-      "
-    />
+    <!-- The profile sheet draws at once; only its Settings section waits for the provider. -->
     <div
-      v-else-if="
-        overlays.overlay.value.kind === 'agentCapabilities' ||
-        overlays.overlay.value.kind === 'startAsAgent'
-      "
+      v-else-if="overlays.overlay.value.kind === 'agentProfile'"
+      ref="overlayProviderBody"
+      style="display: contents"
+    >
+      <CapabilitiesSheet
+        :key="overlays.overlay.value.profileSlug"
+        :profile-slug="overlays.overlay.value.profileSlug"
+        :section="overlays.overlay.value.section"
+        :runs-on="overlayProvider"
+        :settings-held="overlayProviderLoading || overlayProviderError !== null"
+        :capabilities="props.capabilities"
+        :store="agentStore"
+        @close="overlays.close()"
+        @settings="
+          () => {
+            overlays.close()
+            emit('settings', 'skills')
+          }
+        "
+        @start-conversation="(slug) => overlays.open({ kind: 'startAsAgent', profileSlug: slug })"
+      >
+        <template #settings-status>
+          <LaunchChoicesStatus
+            :loading="overlayProviderLoading"
+            :error="overlayProviderError"
+            @retry="resolveOverlayProvider"
+          />
+        </template>
+      </CapabilitiesSheet>
+    </div>
+    <div
+      v-else-if="overlays.overlay.value.kind === 'startAsAgent'"
       style="display: flex; flex-direction: column; align-items: center"
     >
-      <div
-        v-if="overlayProviderLoading || overlayProviderError"
-        ref="overlayProviderStatus"
-        role="status"
-        data-cy="overlay-provider-status"
+      <LaunchChoicesStatus
+        :loading="overlayProviderLoading"
+        :error="overlayProviderError"
+        @retry="resolveOverlayProvider"
       >
-        <p v-if="overlayProviderLoading">Reading launch choices…</p>
-        <template v-else>
-          <p>{{ overlayProviderError }}</p>
-          <button type="button" data-cy="overlay-provider-retry" @click="resolveOverlayProvider">
-            Try again
-          </button>
-        </template>
         <button type="button" data-cy="overlay-provider-close" @click="closeOverlay()">
           Close
         </button>
-      </div>
+      </LaunchChoicesStatus>
       <div
         v-if="overlayProvider !== null"
         ref="overlayProviderBody"
@@ -300,16 +306,8 @@ function overlayLabel(overlay: Overlay): string {
         :inert="overlayProviderLoading || overlayProviderError !== null"
         style="display: contents"
       >
-        <CapabilitiesSheet
-          v-if="overlays.overlay.value.kind === 'agentCapabilities'"
-          :profile-slug="overlays.overlay.value.profileSlug"
-          :runs-on="overlayProvider"
-          :capabilities="props.capabilities"
-          @close="overlays.close()"
-          @start-conversation="(slug) => overlays.open({ kind: 'startAsAgent', profileSlug: slug })"
-        />
         <SheetShell
-          v-else-if="placement && placementProvider"
+          v-if="placement && placementProvider"
           :glyph="placement.profileId.slice(0, 1).toUpperCase()"
           class="start-as-agent"
           style="--sheet-width: 620px; --sheet-body-padding: var(--space-8) var(--space-9)"

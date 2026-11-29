@@ -10,7 +10,6 @@ import ContextDialog from '../../src/renderer/src/components/ContextDialog.vue'
 import HumanAnswerDialog from '../../src/renderer/src/components/HumanAnswerDialog.vue'
 import DeleteConversation from '../../src/renderer/src/components/DeleteConversation.vue'
 import { createTranscript } from '../../src/renderer/src/lib/transcript'
-import AgentSectionsSheet from '../../src/renderer/src/components/AgentSectionsSheet.vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import ExternalMcpRegistry from '../../src/renderer/src/components/ExternalMcpRegistry.vue'
 import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.vue'
@@ -254,16 +253,6 @@ const PATHS = [
     panel: 'CapabilitiesSheet',
     cy: 'capabilities-sheet',
     open: () => h(CapabilitiesSheet, { profileSlug: 'pm', runsOn: 'codex' }),
-  },
-  // 626 · what shapes one agent, read from the Team page with no conversation
-  // open (`EXT-015` §1). ⚑ Mounted with a slug and nothing else, exactly as `CapabilitiesSheet`
-  // above it is: both sheets read their own answer through `useAgentStore`, which is what makes the
-  // overlay member a slug rather than a snapshot.
-  {
-    host: 'RuntimeScreen',
-    panel: 'AgentSectionsSheet',
-    cy: 'agent-sections-sheet',
-    open: () => h(AgentSectionsSheet, { profileSlug: 'pm', agentName: 'Pat' }),
   },
   // 516 · the screen's host's external MCP registry. ⚑ It takes no
   // props: the overlay member carries nothing, because the registry is app-wide and this surface is

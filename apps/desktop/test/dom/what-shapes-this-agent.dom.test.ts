@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import AgentSectionsSheet from '../../src/renderer/src/components/AgentSectionsSheet.vue'
+import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { AgentMemoryReading } from '../../src/shared/agent-memory'
@@ -57,15 +57,40 @@ function fixture() {
     agentMethodChanges: vi.fn(async () => ({ ok: true, changes: [] })),
     agentMemory: vi.fn(async () => memory()),
     whatThisAgentWasGiven: vi.fn(),
+    agentIdentities: vi.fn(async () => ({
+      identities: [
+        {
+          id: 'agp:default:quill',
+          slug: 'quill',
+          displayName: 'Quill',
+          createdAt: 1700000000000,
+          createdBy: null,
+          provider: null,
+          externalMcpServerIds: [],
+        },
+      ],
+      foldersWithoutARow: [],
+      use: [],
+      defaultApprovalMode: 'ask',
+      externalMcpServers: [],
+    })),
   }
   return bridge
 }
 async function open(bridge = fixture()) {
   await page.viewport(1200, 1000)
   const api = bridge as unknown as RuntimeBridge
+  const store = createAgentStore(api)
+  await store.load()
   const view = mount(
-    AgentSectionsSheet,
-    { profileSlug: 'quill', agentName: 'Quill', store: createAgentStore(api), bridge: api },
+    ProfileSheet,
+    {
+      runsOn: null,
+      section: 'rules',
+      profileSlug: 'quill',
+      store,
+      bridge: api,
+    },
     { width: 1100, height: 950 },
   )
   return { view, bridge }
@@ -79,6 +104,7 @@ describe('the agent book from the profile door', () => {
     )
     const tabs = [...view.host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      'Settings',
       'Standing rules',
       'Saved methods',
       'Memory',
@@ -90,9 +116,9 @@ describe('the agent book from the profile door', () => {
       expect(controlled).toBeTruthy()
       expect(view.host.querySelector(`[id="${controlled}"]`)?.getAttribute('role')).toBe('tabpanel')
     }
-    const headings = [...view.host.querySelectorAll('[role="tabpanel"]')].map((panel) =>
-      panel.querySelector('h3')!,
-    )
+    const headings = [...view.host.querySelectorAll('[role="tabpanel"]')]
+      .slice(1)
+      .map((panel) => panel.querySelector('h3')!)
     expect(headings.map((heading) => heading.textContent?.trim())).toEqual([
       'Standing rules',
       'Saved methods',
@@ -108,7 +134,7 @@ describe('the agent book from the profile door', () => {
   })
   it('can read both providers without opening a conversation and distinguishes their empty states', async () => {
     const { view, bridge } = await open()
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="memory-store-codex"]')).not.toBeNull(),
     )
@@ -121,7 +147,7 @@ describe('the agent book from the profile door', () => {
   })
   it('shows missing saved methods as a missing folder rather than a blank section', async () => {
     const { view } = await open()
-    view.q('agent-book-tab-methods').click()
+    view.q('profile-tab-methods').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="methods-missing"]')).not.toBeNull(),
     )
@@ -135,7 +161,7 @@ describe('the agent book from the profile door', () => {
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-instructions-unreadable"]')).not.toBeNull(),
     )
-    view.q('agent-book-tab-methods').click()
+    view.q('profile-tab-methods').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="methods-missing"]')).not.toBeNull(),
     )
@@ -148,9 +174,9 @@ describe('the agent book from the profile door', () => {
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-instructions-empty"]')).not.toBeNull(),
     )
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await vi.waitFor(() => expect(view.q('memory-error').textContent).toContain("couldn't be read"))
-    view.q('agent-book-tab-rules').click()
+    view.q('profile-tab-rules').click()
     expect(view.host.querySelector('[data-cy="own-instructions-text"]')).not.toBeNull()
   })
   it('does not hold another section behind a slow rules read', async () => {
@@ -163,13 +189,13 @@ describe('the agent book from the profile door', () => {
         }),
     )
     const { view } = await open(parts)
-    view.q('agent-book-tab-methods').click()
+    view.q('profile-tab-methods').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="methods-missing"]')).not.toBeNull(),
     )
     expect(view.host.querySelector('[data-cy="own-instructions-empty"]')).toBeNull()
     resolve({ own: { identity: 'quill', versions: [] }, waiting: [], readAt: 1700000000000 })
-    view.q('agent-book-tab-rules').click()
+    view.q('profile-tab-rules').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-instructions-empty"]')).not.toBeNull(),
     )

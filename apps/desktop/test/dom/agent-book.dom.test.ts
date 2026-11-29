@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { page } from 'vitest/browser'
-import AgentBookSheet from '../../src/renderer/src/components/AgentSectionsSheet.vue'
+import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
@@ -48,6 +48,9 @@ function parts(initialUnread = false) {
       readAt: 1700000000000,
     }),
     instruct: async () => null,
+    identities: ref(null),
+    loaded: ref(true),
+    loadError: ref(null),
   } as unknown as AgentStore
   return {
     bridge,
@@ -63,9 +66,10 @@ describe('the shared agent book', () => {
   it('keeps the conversation-rules pointer below Standing rules without adding an action', async () => {
     await page.viewport(1200, 1100)
     const fixture = parts()
-    const view = mount(AgentBookSheet, {
+    const view = mount(ProfileSheet, {
+      runsOn: null,
+      section: 'rules',
       profileSlug: 'quill',
-      agentName: 'Quill',
       bridge: fixture.bridge,
       store: fixture.store,
     })
@@ -84,9 +88,9 @@ describe('the shared agent book', () => {
     expect(editor.compareDocumentPosition(pointer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(pointer.querySelector('a, button, [role="button"], [tabindex]')).toBeNull()
     expect(pointer.hasAttribute('tabindex')).toBe(false)
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await vi.waitFor(() => expect(pointer.getClientRects()).toHaveLength(0))
-    view.q('agent-book-tab-rules').click()
+    view.q('profile-tab-rules').click()
     await vi.waitFor(() => expect(pointer.getBoundingClientRect().height).toBeGreaterThan(0))
   })
   it('keeps an unsaved rules draft while moving between independently loaded sections', async () => {
@@ -95,9 +99,10 @@ describe('the shared agent book', () => {
     const wrapper = defineComponent({
       setup: () => () => [
         h(IconSprite),
-        h(AgentBookSheet, {
+        h(ProfileSheet, {
+          runsOn: null,
+          section: 'rules',
           profileSlug: 'quill',
-          agentName: 'Quill',
           bridge: fixture.bridge,
           store: fixture.store,
         }),
@@ -110,14 +115,14 @@ describe('the shared agent book', () => {
     const input = view.q('own-instructions-text') as HTMLTextAreaElement
     input.value = 'Keep this unsaved draft'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-memory').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-memory').getAttribute('aria-selected')).toBe('true'),
     )
     expect(view.host.querySelector('[data-cy="memory-book"]')).not.toBeNull()
-    view.q('agent-book-tab-rules').click()
+    view.q('profile-tab-rules').click()
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-rules').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-rules').getAttribute('aria-selected')).toBe('true'),
     )
     expect((view.q('own-instructions-text') as HTMLTextAreaElement).value).toBe(
       'Keep this unsaved draft',
@@ -178,38 +183,40 @@ describe('the shared agent book', () => {
   })
   it('uses keyboard tab navigation without destroying another section’s state', async () => {
     const fixture = parts()
-    const view = mount(AgentBookSheet, {
+    const view = mount(ProfileSheet, {
+      runsOn: null,
+      section: 'rules',
       profileSlug: 'quill',
       bridge: fixture.bridge,
       store: fixture.store,
     })
-    const tab = view.q('agent-book-tab-rules')
+    const tab = view.q('profile-tab-rules')
     tab.focus()
     tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-methods').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-methods').getAttribute('aria-selected')).toBe('true'),
     )
-    expect(document.activeElement).toBe(view.q('agent-book-tab-methods'))
+    expect(document.activeElement).toBe(view.q('profile-tab-methods'))
     for (const [key, destination] of [
-      ['Home', 'rules'],
+      ['Home', 'settings'],
       ['ArrowLeft', 'skills'],
-      ['ArrowRight', 'rules'],
+      ['ArrowRight', 'settings'],
       ['End', 'skills'],
     ]) {
       const on = view.host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')!
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
       on.dispatchEvent(event)
       await vi.waitFor(() =>
-        expect(view.q(`agent-book-tab-${destination}`).getAttribute('aria-selected')).toBe('true'),
+        expect(view.q(`profile-tab-${destination}`).getAttribute('aria-selected')).toBe('true'),
       )
       expect(event.defaultPrevented).toBe(true)
-      expect(document.activeElement).toBe(view.q(`agent-book-tab-${destination}`))
+      expect(document.activeElement).toBe(view.q(`profile-tab-${destination}`))
     }
     for (const key of ['ArrowUp', 'ArrowDown', 'Enter']) {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-      view.q('agent-book-tab-skills').dispatchEvent(event)
+      view.q('profile-tab-skills').dispatchEvent(event)
       expect(event.defaultPrevented).toBe(false)
-      expect(view.q('agent-book-tab-skills').getAttribute('aria-selected')).toBe('true')
+      expect(view.q('profile-tab-skills').getAttribute('aria-selected')).toBe('true')
     }
   })
 })

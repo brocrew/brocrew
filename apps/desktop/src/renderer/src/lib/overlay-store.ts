@@ -11,6 +11,9 @@ import { ref, type Ref } from 'vue'
  * around it, so it is driven directly in a test.
  */
 
+/** The sections a profile sheet can be opened on. */
+export type ProfileSection = 'settings' | 'rules'
+
 export type Overlay =
   /**
    * 🔴 **An agent being brought into being** (423, HO-023 §3).
@@ -19,39 +22,26 @@ export type Overlay =
    * The sheet holds its own four boxes and hands them to `AgentStore.create`, which is the one
    * place a person's `agent_identity` row comes into being.
    *
-   * ⚠️ **A separate member rather than a nullable `profileSlug` on `agentCapabilities`.** That
+   * ⚠️ **A separate member rather than a nullable `profileSlug` on `agentProfile`.** That
    * overlay is an editor over rows the spawn rails read at the moment a spawn is asked for; a null
    * slug on it would make every guard in `CapabilitiesSheet` conditional — and a creation form is
    * not an editor.
    */
   | { kind: 'newAgent' }
   /**
-   * 🔴 **One agent identity's capabilities, opened to be read and changed** (355).
+   * 🔴 **One agent profile's sheet, opened on one section**: Settings from its name, Standing rules
+   * from Book.
    *
    * ⛔ **Slugs, not a snapshot.** This is an editor over rows the spawn rails read at the moment a
    * spawn is asked for; a copy taken at open time is how an editor comes to save over a change it
    * never saw. The sheet reads its own list through `useAgentStore`, which is the one place that
    * answer comes from.
    */
-  | { kind: 'agentCapabilities'; profileSlug: string }
-  /**
-   * 🔴 **What shapes one agent, read with no conversation open** (626, `EXT-015` §1).
-   *
-   * ⛔ **A SLUG, for {@link agentCapabilities}' reason** — the sheet reads its own answer through
-   * `useAgentStore`, and a snapshot taken at open time is how a surface comes to show rules a
-   * person has since rewritten in the other door.
-   *
-   * ⚠️ **A separate member rather than a flag on `agentCapabilities`.** That overlay is an EDITOR
-   * over the rows the spawn rails read; this one is a READING organised by whose text it is, and
-   * the only thing they share is that both name an identity. ⛔ Folding them would make every
-   * guard in `CapabilitiesSheet` conditional on which of two questions it was opened for — the
-   * split `newAgent` argues two members up.
-   */
-  | { kind: 'agentSections'; profileSlug: string }
+  | { kind: 'agentProfile'; profileSlug: string; section: ProfileSection }
   /**
    * 🔴 **A conversation opened as one identity** (423 relay 1, HO-023 §2).
    *
-   * ⛔ **A SLUG, for `agentCapabilities`' reason** — this is about the row the spawn rails and the
+   * ⛔ **A SLUG, for `agentProfile`'s reason** — this is about the row the spawn rails and the
    * launch both read at the moment they are asked, and a snapshot taken at open time is how a
    * surface comes to start a conversation on a provider the identity has since stopped naming.
    *
@@ -66,7 +56,7 @@ export type Overlay =
    * member that names something names one row; this surface is about the WHOLE registry, which is
    * app-wide like the spawning switch rather than about any identity. ⚑ The grants are elsewhere by
    * ruling: *"Register the server once, globally. Grant it per identity"*, so the tick-boxes live on
-   * {@link agentCapabilities}' sheet and nothing here grants anybody.
+   * {@link agentProfile}'s sheet and nothing here grants anybody.
    */
   | { kind: 'externalMcpServers' }
   /**

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { page } from 'vitest/browser'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
-import AgentBook from '../../src/renderer/src/components/AgentSectionsSheet.vue'
+import ProfileSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
@@ -10,6 +10,8 @@ import type { OwnNotesVersion } from '../../src/shared/own-notes'
 import { mount, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
+
+const RULES = { runsOn: null, section: 'rules' } as const
 
 function agentVersion(version = 2, text = 'Keep the agreed scope.'): OwnNotesVersion {
   return {
@@ -22,6 +24,9 @@ function agentVersion(version = 2, text = 'Keep the agreed scope.'): OwnNotesVer
     writtenAt: 1700000000000 + version,
   }
 }
+
+const openBook = (f: ReturnType<typeof fixture>) =>
+  mount(ProfileSheet, { ...RULES, profileSlug: 'quill', bridge: f.bridge, store: f.store })
 
 function fixture() {
   let versions: OwnNotesVersion[] = [agentVersion()]
@@ -78,6 +83,9 @@ function fixture() {
       readAt: 1700000000000,
     }),
     instruct: async () => null,
+    identities: ref(null),
+    loaded: ref(true),
+    loadError: ref(null),
   } as unknown as AgentStore
   return {
     bridge,
@@ -103,14 +111,14 @@ async function input(element: HTMLElement, value: string) {
 describe('Own notes in the agent book', () => {
   it('reads and acknowledges notes only when their tab is visible, independently of rules', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
+    const view = openBook(f)
     expect(
-      view.host.querySelector('[data-cy="agent-book-tab-notes"]'),
+      view.host.querySelector('[data-cy="profile-tab-notes"]'),
       'the book needs an Own notes tab',
     ).not.toBeNull()
     expect(f.agentOwnNotes).not.toHaveBeenCalled()
     expect(f.markOwnNotesSeen).not.toHaveBeenCalled()
-    view.q('agent-book-tab-notes').click()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(view.q('own-notes-text')).toBeDefined())
     await vi.waitFor(() =>
       expect(f.markOwnNotesSeen).toHaveBeenCalledWith({ profileId: 'quill', throughVersion: 2 }),
@@ -122,7 +130,7 @@ describe('Own notes in the agent book', () => {
       'The person asked me to retain this convention.',
     )
     expect(f.markAgentRulesSeen).not.toHaveBeenCalled()
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     f.markOwnNotesSeen.mockClear()
     f.publish([agentVersion(3, 'New hidden notes.')])
     await new Promise((done) => setTimeout(done, 30))
@@ -131,17 +139,17 @@ describe('Own notes in the agent book', () => {
 
   it('preserves an unsaved draft across tab changes and sends its exact baseline and reason', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-notes-text"]')).not.toBeNull(),
     )
     await input(view.q('own-notes-text'), '  Keep this exact new wish.\n')
     await input(view.q('own-notes-why'), 'Correct the standing convention.')
-    view.q('agent-book-tab-memory').click()
+    view.q('profile-tab-memory').click()
     await nextTick()
-    view.q('agent-book-tab-notes').click()
+    view.q('profile-tab-notes').click()
     await nextTick()
     expect((view.q('own-notes-text') as HTMLTextAreaElement).value).toBe(
       '  Keep this exact new wish.\n',
@@ -160,9 +168,9 @@ describe('Own notes in the agent book', () => {
 
   it('keeps a dirty old draft and leaves a newer agent version unread', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
     await input(view.q('own-notes-text'), 'My unfinished edit.')
     f.markOwnNotesSeen.mockClear()
@@ -176,9 +184,9 @@ describe('Own notes in the agent book', () => {
 
   it('counts code points, accepts 4000 emoji, and refuses an over-limit save in the window', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-notes-text"]')).not.toBeNull(),
     )
@@ -193,9 +201,9 @@ describe('Own notes in the agent book', () => {
 
   it('asks Undo against the visible latest version without sending a replacement or actor', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-notes-undo"]')).not.toBeNull(),
     )
@@ -233,9 +241,9 @@ describe('Own notes in the agent book', () => {
       defineComponent({
         setup: () => () => [
           h(IconSprite),
-          h(AgentBook, {
+          h(ProfileSheet, {
+            ...RULES,
             profileSlug: 'quill',
-            agentName: 'Quill',
             bridge: f.bridge,
             store: f.store,
           }),
@@ -244,8 +252,8 @@ describe('Own notes in the agent book', () => {
       {},
       { width: 1000, height: 1100 },
     )
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-notes-text"]')).not.toBeNull(),
     )
@@ -265,7 +273,7 @@ describe('Own notes in the agent book', () => {
     expect(f.markAgentRulesSeen).not.toHaveBeenCalled()
     await document.fonts.ready
     await page.screenshot({
-      element: view.q('agent-sections-sheet'),
+      element: view.q('capabilities-sheet'),
       path: '__screenshots__/agent-own-notes-preview.png',
     })
   })
@@ -273,9 +281,9 @@ describe('Own notes in the agent book', () => {
   it('leaves notes unread when reading fails and does not present that failure as an empty page', async () => {
     const f = fixture()
     f.agentOwnNotes.mockRejectedValue(new Error('Fictional interrupted reading.'))
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(view.host.querySelector('[data-cy="own-notes-unreadable"]')).not.toBeNull(),
     )
@@ -294,24 +302,24 @@ describe('Own notes in the agent book', () => {
     const profile = ref('quill')
     const wrapper = defineComponent({
       setup: () => () =>
-        h(AgentBook, { profileSlug: profile.value, bridge: f.bridge, store: f.store }),
+        h(ProfileSheet, { ...RULES, profileSlug: profile.value, bridge: f.bridge, store: f.store }),
     })
     const view = mount(wrapper, {})
     const open = () => {
-      expect(view.host.querySelector('[data-cy="agent-book-tab-notes"]')).not.toBeNull()
-      view.q('agent-book-tab-notes').click()
+      expect(view.host.querySelector('[data-cy="profile-tab-notes"]')).not.toBeNull()
+      view.q('profile-tab-notes').click()
     }
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(1))
     profile.value = 'wren'
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-rules').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-rules').getAttribute('aria-selected')).toBe('true'),
     )
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(2))
     profile.value = 'quill'
     await vi.waitFor(() =>
-      expect(view.q('agent-book-tab-rules').getAttribute('aria-selected')).toBe('true'),
+      expect(view.q('profile-tab-rules').getAttribute('aria-selected')).toBe('true'),
     )
     open()
     await vi.waitFor(() => expect(pending).toHaveLength(3))
@@ -330,8 +338,8 @@ describe('Own notes in the agent book', () => {
 
   it('keeps a draft typed while a clean refresh was already waiting', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
     let finish!: (value: { profile: string; versions: OwnNotesVersion[] }) => void
     f.agentOwnNotes.mockImplementationOnce(
@@ -358,8 +366,8 @@ describe('Own notes in the agent book', () => {
 
   it('does not let an older pending refresh rewind a successful person save', async () => {
     const f = fixture()
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
     let finish!: (value: { profile: string; versions: OwnNotesVersion[] }) => void
     f.agentOwnNotes.mockImplementationOnce(
@@ -420,12 +428,12 @@ describe('Own notes in the agent book', () => {
       agentVersion(20 - n, `Saved role wish ${20 - n}.`),
     )
     f.publish(history)
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() =>
       expect(f.markOwnNotesSeen).toHaveBeenCalledWith({ profileId: 'quill', throughVersion: 20 }),
     )
-    const scroll = view.q('agent-sections-sheet').querySelector<HTMLElement>('.book-body')!
+    const scroll = view.q('capabilities-sheet').querySelector<HTMLElement>('.sheet-body')!
     scroll.scrollTop = scroll.scrollHeight
     await nextTick()
     expect(view.q('own-notes-text').getBoundingClientRect().bottom).toBeLessThan(
@@ -453,8 +461,8 @@ describe('Own notes in the agent book', () => {
       if (++broadcasts <= 3) f.publish([agentVersion()])
       return true
     })
-    const view = mount(AgentBook, { profileSlug: 'quill', bridge: f.bridge, store: f.store })
-    view.q('agent-book-tab-notes').click()
+    const view = openBook(f)
+    view.q('profile-tab-notes').click()
     await vi.waitFor(() => expect(f.markOwnNotesSeen).toHaveBeenCalled())
     await new Promise((done) => setTimeout(done, 80))
     expect(f.markOwnNotesSeen).toHaveBeenCalledTimes(1)

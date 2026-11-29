@@ -21,12 +21,12 @@ const sheets = {
     overlay: { kind: 'externalMcpServers' },
     ready: 'external-mcp-registry',
   },
-  agentSections: {
-    overlay: { kind: 'agentSections', profileSlug: 'editor' },
-    ready: 'agent-sections-sheet',
+  profileRules: {
+    overlay: { kind: 'agentProfile', profileSlug: 'editor', section: 'rules' },
+    ready: 'capabilities-sheet',
   },
-  agentCapabilities: {
-    overlay: { kind: 'agentCapabilities', profileSlug: 'editor' },
+  profileSettings: {
+    overlay: { kind: 'agentProfile', profileSlug: 'editor', section: 'settings' },
     ready: 'capabilities-sheet',
   },
   startAsAgent: {
@@ -59,11 +59,11 @@ scene('runtime-overlays', async (stage) => {
   await expect.poll(() => agentStore.loaded.value).toBe(true)
   useOverlays().open(chosen.overlay)
   await expect.poll(() => screen.all(chosen.ready).length).toBe(1)
-  if (sheet === 'agentSections' || sheet === 'agentCapabilities') {
+  if (sheet === 'profileRules' || sheet === 'profileSettings') {
     await expect.poll(() => screen.all('own-instructions-read-at').length).toBe(1)
     expect(screen.all('own-instructions-unreadable')).toHaveLength(0)
   }
-  if (sheet === 'agentCapabilities') {
+  if (sheet === 'profileSettings') {
     await expect.poll(() => screen.all('agent-model-loading').length).toBe(0)
     expect(screen.all('agent-model-unreadable')).toHaveLength(0)
   }

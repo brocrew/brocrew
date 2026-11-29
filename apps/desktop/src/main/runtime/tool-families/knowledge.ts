@@ -246,7 +246,7 @@ export function createWriteAgentRulesTool(
         const receipt = outcome.result
         return answer(
           { outcome: 'ok', ...receipt },
-          `Saved rules for ${receipt.profile} as version ${receipt.version}. ${receipt.author.name} wrote this, replacing version ${receipt.previousVersion}. A person can see and undo it under Agent knowledge.`,
+          `Saved rules for ${receipt.profile} as version ${receipt.version}. ${receipt.author.name} wrote this, replacing version ${receipt.previousVersion}. A person can see and undo it in the agent's profile, under Standing rules.`,
         )
       }),
   }
@@ -285,7 +285,7 @@ export function createWriteOwnNotesTool(
   return {
     name: 'write_own_notes' as const,
     description:
-      "Replace your own complete notes. First read_own_notes, then supply its exact version, the complete replacement, and why. You can write only your own profile's notes. The host refuses a stale baseline. Notes are limited to 4000 characters, load after the standing rules at each start, and the person can edit or undo them in Agent knowledge. All conversations of your profile share this page.",
+      "Replace your own complete notes. First read_own_notes, then supply its exact version, the complete replacement, and why. You can write only your own profile's notes. The host refuses a stale baseline. Notes are limited to 4000 characters, load after the standing rules at each start, and the person can edit or undo them in your profile, under Own notes. All conversations of your profile share this page.",
     input: {
       current_version: notesWriteQuery.shape.current_version.describe(
         'The current version returned by read_own_notes. Zero means no notes have been saved.',
@@ -317,7 +317,7 @@ export function createWriteOwnNotesTool(
         const receipt = outcome.result
         return answer(
           { outcome: 'ok', ...receipt },
-          `Saved your own notes as version ${receipt.version}, replacing version ${receipt.previousVersion}. They load after the standing rules at your next start. A person can see and undo this change under Agent knowledge. All conversations of your profile share this page.`,
+          `Saved your own notes as version ${receipt.version}, replacing version ${receipt.previousVersion}. They load after the standing rules at your next start. A person can see and undo this change in your profile, under Own notes. All conversations of your profile share this page.`,
         )
       }),
   }

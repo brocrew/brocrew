@@ -233,7 +233,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
       suppliedPlacedProvider('claude'),
     )
     const screen = await placedProviderScreen(resolve)
-    useOverlays().open({ kind: 'agentCapabilities', profileSlug: 'editor' })
+    useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'settings' })
     await expect.poll(() => screen.all('capabilities-sheet').length).toBe(1)
     expect(screen.q('capabilities-provider-note').textContent).toContain('Claude')
     screen.q('capabilities-start-conversation').click()
@@ -281,7 +281,7 @@ export function registerRootProviderCases(RuntimeScreen: Component) {
     expect(screen.all('start-as-agent')).toHaveLength(0)
     answers[4]!(suppliedPlacedProvider('claude'))
     await expect.poll(() => screen.all('start-as-agent').length).toBe(1)
-    useOverlays().open({ kind: 'agentCapabilities', profileSlug: 'editor' })
+    useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'settings' })
     await nextTick()
     unmountAll()
     answers[5]!(suppliedPlacedProvider('codex'))

@@ -162,7 +162,7 @@ import type { ConversationIdentityBatchInput } from '../../../shared/conversatio
 import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
 import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
 import FilesLibraryPreview from './FilesLibraryPreview.vue'
-import { useOverlays } from '../lib/overlay-store'
+import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { LAUNCHER, useSurface } from '../composables/useSurface'
 import type { FirstMessageCameTo, LaunchDoor, SendIntent } from '../lib/session-store'
@@ -233,6 +233,8 @@ const store = useSessionStore()
  * thing back exactly as it was.
  */
 const overlays = useOverlays()
+const openProfile = (profileSlug: string, section: ProfileSection) =>
+  overlays.open({ kind: 'agentProfile', profileSlug, section })
 
 /**
  * The agent identities, read once and kept for the
@@ -1714,7 +1716,7 @@ onUnmounted(() => {
             :agents="agentStore.identities.value"
             @decide="decideFromOverview"
             @open-request="openRequest"
-            @open-agent="(profileSlug) => overlays.open({ kind: 'agentCapabilities', profileSlug })"
+            @open-agent="(profileSlug) => openProfile(profileSlug, 'settings')"
             :since-last-here="sinceLastHere"
             @see-recent-activity="place = 'away'"
           />
@@ -1760,8 +1762,8 @@ onUnmounted(() => {
             :forest-error="forestError"
             @forest-window="chooseForestWindow"
             @create="overlays.open({ kind: 'newAgent' })"
-            @open="(profileSlug) => overlays.open({ kind: 'agentCapabilities', profileSlug })"
-            @open-shapes="(profileSlug) => overlays.open({ kind: 'agentSections', profileSlug })"
+            @open="(profileSlug) => openProfile(profileSlug, 'settings')"
+            @open-shapes="(profileSlug) => openProfile(profileSlug, 'rules')"
             @open-conversation="select"
           />
 
@@ -1848,7 +1850,7 @@ onUnmounted(() => {
             @respond="respond"
             @move="moveFromConversation"
             @open-conversation="goToTheWork"
-            @open-book="(profileSlug) => overlays.open({ kind: 'agentSections', profileSlug })"
+            @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
             @interrupt="stopIt"
             :on-stop-background-work="stopBackgroundWork"
             :on-read-command-output="readCommandOutput"

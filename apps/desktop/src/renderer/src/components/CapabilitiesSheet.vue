@@ -2,7 +2,7 @@
 import SheetShell from './SheetShell.vue'
 import type { AgentModelChoice as HeldModelChoice } from '../../../shared/model-choice-contracts'
 
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { RULE_WRITING_POLICY } from '../../../shared/capabilities'
 import {
   EXTERNAL_MCP_EVERYONES,
@@ -14,6 +14,7 @@ import type {
   CapabilityStatus,
   Provider,
   ProviderCapabilityMap,
+  RuntimeBridge,
 } from '../../../shared/runtime-ipc'
 import { PROVIDER_NAME, agentName } from '../../../shared/runtime-ipc'
 import { identityIn, runsOnIn, type AgentStore } from '../lib/agent-store'
@@ -34,16 +35,25 @@ import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { WHERE_AGENTS_ARE_CREATED } from '../lib/where-agents-are-created'
 import { useAgentStore } from '../composables/useAgentStore'
+import { tabDestination } from '../lib/tab-destination'
+import type { ProfileSection } from '../lib/overlay-store'
 import OwnInstructions from './OwnInstructions.vue'
+import OwnNotes from './OwnNotes.vue'
+import SavedMethods from './SavedMethods.vue'
+import MemoryBook from './MemoryBook.vue'
+import ProfileSkills from './ProfileSkills.vue'
 import AgentModelChoice from './AgentModelChoice.vue'
 
 /**
- * One agent identity's sheet: its provider, its standing rules and model choice, and which
- * restricted external MCP servers it may use. Standing rules follow one fixed policy, shown here.
+ * One agent profile's sheet. Settings holds its provider, model choice and which restricted
+ * external MCP servers it may use; the other sections hold what it knows: standing rules, saved
+ * methods, memory, own notes and skills.
  */
 const props = withDefaults(
   defineProps<{
     profileSlug: string
+    /** The section the sheet opens on. */
+    section?: ProfileSection
     /**
      * 🔴 **What a conversation a PERSON starts as this identity WOULD run on today** (433) —
      * resolved by the screen, never by this sheet. ⚠️ **696 · a person's**: an agent-started launch
@@ -59,8 +69,12 @@ const props = withDefaults(
      * ⚠️ **It is the RESOLVED answer and not the column.** The column can say *nobody has said*,
      * which is not a thing to print in a sentence about what will happen — see
      * {@link providerTakesEffectNextTime}.
+     *
+     * Null while the screen is still reading it: Settings waits, and the other sections do not.
      */
-    runsOn: Provider
+    runsOn: Provider | null
+    /** True while the screen re-reads {@link runsOn}: Settings stays drawn but takes no input. */
+    settingsHeld?: boolean
     /**
      * 🔴 **516 · what each provider declares it can do** — the map the screen already holds.
      *
@@ -78,10 +92,15 @@ const props = withDefaults(
     store?: AgentStore
     /** ⚑ **UI-012** — injectable for tests; the window's one holder of the model lists otherwise. */
     lists?: ModelLists
+    /** Injectable for tests; the window's bridge otherwise. */
+    bridge?: RuntimeBridge
   }>(),
   {
+    section: 'settings',
+    settingsHeld: false,
     store: undefined,
     lists: undefined,
+    bridge: undefined,
     capabilities: null,
   },
 )
@@ -98,7 +117,39 @@ const emit = defineEmits<{
    * already names the identity the conversation would open as.
    */
   startConversation: [profileSlug: string]
+  /** Skills links to where skills are managed. */
+  settings: ['skills']
 }>()
+
+const tabs = [
+  { key: 'settings', name: 'Settings' },
+  { key: 'rules', name: 'Standing rules' },
+  { key: 'methods', name: 'Saved methods' },
+  { key: 'memory', name: 'Memory' },
+  { key: 'notes', name: 'Own notes' },
+  { key: 'skills', name: 'Skills' },
+] as const
+type Tab = (typeof tabs)[number]['key']
+const selected = ref<Tab>(props.section)
+watch([() => props.profileSlug, () => props.section], () => (selected.value = props.section))
+const nav = ref<HTMLElement | null>(null)
+const id = useId()
+function panel(key: Tab) {
+  return {
+    id: `${id}-panel-${key}`,
+    role: 'tabpanel',
+    'aria-labelledby': `${id}-tab-${key}`,
+    tabindex: 0,
+  }
+}
+function move(event: KeyboardEvent): void {
+  const index = tabs.findIndex((tab) => tab.key === selected.value)
+  const next = tabDestination(event.key, index, tabs.length)
+  if (next === null) return
+  event.preventDefault()
+  selected.value = tabs[next]!.key
+  nav.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
 
 const store = props.store ?? useAgentStore()
 /**
@@ -207,8 +258,8 @@ const usableCount = computed(
  *
  * ⛔ **No provider is NAMED here.** `039`'s rule: the renderer asks what the session supports.
  */
-const externalMcpStatus = computed<CapabilityStatus | null>(
-  () => props.capabilities?.[props.runsOn]?.externalMcpServers ?? null,
+const externalMcpStatus = computed<CapabilityStatus | null>(() =>
+  props.runsOn === null ? null : (props.capabilities?.[props.runsOn]?.externalMcpServers ?? null),
 )
 
 /**
@@ -301,6 +352,8 @@ async function save(): Promise<void> {
   // Keep any unsaved selection visible for the next save.
   if (current.length !== submitted.length || current.some((id, index) => id !== submitted[index]))
     return
+  // A person who moved to another section while this saved is working there; keep it open.
+  if (selected.value !== 'settings') return
   emit('close')
 }
 
@@ -369,10 +422,25 @@ async function onProviderChange(event: Event): Promise<void> {
   }
 }
 
-/** `Mod+Enter` saves, the way every other confirming surface in this app does. */
+/** On Settings, `Mod+Enter` saves, the way every other confirming surface in this app does. */
 function onKey(event: KeyboardEvent): void {
-  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !saving.value) void save()
+  if (!canSave.value) return
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save()
 }
+
+/** Settings has a form to save only once the profile's row and its provider are read. */
+const settingsReady = computed(
+  () =>
+    identity.value !== null &&
+    store.loaded.value &&
+    !store.loadError.value &&
+    props.runsOn !== null,
+)
+/** Exactly when the Save button is on screen and enabled. */
+const canSave = computed(
+  () =>
+    selected.value === 'settings' && settingsReady.value && !props.settingsHeld && !saving.value,
+)
 </script>
 
 <template>
@@ -389,141 +457,159 @@ function onKey(event: KeyboardEvent): void {
     </template>
 
     <template #state>
-      <p v-if="!store.loaded.value" class="sheet-state" data-cy="capabilities-loading">
-        Reading the agent identities…
-      </p>
-      <p
-        v-else-if="store.loadError.value"
-        class="sheet-state err"
-        data-cy="capabilities-load-error"
-        role="alert"
-      >
-        <svg class="icon"><use href="#i-alert" /></svg>
-        <span>{{ store.loadError.value }}</span>
-      </p>
-      <!-- ⛔ **A profile with no row is a REAL state and this is what the surface does with it** (§4).
+      <nav ref="nav" class="profile-tabs" role="tablist" aria-label="Profile" @keydown="move">
+        <button
+          v-for="tab in tabs"
+          :id="`${id}-tab-${tab.key}`"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="selected === tab.key"
+          :aria-controls="`${id}-panel-${tab.key}`"
+          :tabindex="selected === tab.key ? 0 : -1"
+          :data-cy="`profile-tab-${tab.key}`"
+          @click="selected = tab.key"
+        >
+          {{ tab.name }}
+        </button>
+      </nav>
+    </template>
+
+    <!-- Every section stays mounted while another is shown, so unsaved text and confirmations stay. -->
+    <template #body>
+      <section v-show="selected === 'settings'" v-bind="panel('settings')" class="settings-panel">
+        <slot name="settings-status" />
+        <p v-if="!store.loaded.value" class="sheet-state" data-cy="capabilities-loading">
+          Reading the agent identities…
+        </p>
+        <p
+          v-else-if="store.loadError.value"
+          class="sheet-state err"
+          data-cy="capabilities-load-error"
+          role="alert"
+        >
+          <svg class="icon"><use href="#i-alert" /></svg>
+          <span>{{ store.loadError.value }}</span>
+        </p>
+        <!-- ⛔ **A profile with no row is a REAL state and this is what the surface does with it** (§4).
          It is not an error and it is not an empty form: there is nothing to configure, because
          `setExternalMcpServers` refuses to create the row that would make it configurable. ⚠️ Opening this
          sheet does not bring one into being. -->
-      <!-- ⚠️ **678 · re-worded (rule 8.1).** It said *"…in this project yet. An identity exists once a
+        <!-- ⚠️ **678 · re-worded (rule 8.1).** It said *"…in this project yet. An identity exists once a
          conversation has actually run as it"* — false since `419` (an identity is created with New
          agent, before any conversation) and never scoped to a project — and it named the spawn
          *rails*, a word this app shows a person nowhere else. ⚑ Now `agent-store.ts`' refusal, in
          the same words, rendered from the Team page's own button label. -->
-      <p v-else-if="!identity" class="sheet-state" data-cy="capabilities-no-row">
-        There is no agent identity called <code>{{ profileSlug }}</code
-        >, so there is nothing to configure — opening this sheet does not create one. Create it
-        {{ WHERE_AGENTS_ARE_CREATED }}, or one appears once a conversation has run as it.
-      </p>
-    </template>
+        <p v-else-if="!identity" class="sheet-state" data-cy="capabilities-no-row">
+          There is no agent identity called <code>{{ profileSlug }}</code
+          >, so there is nothing to configure — opening this sheet does not create one. Create it
+          {{ WHERE_AGENTS_ARE_CREATED }}, or one appears once a conversation has run as it.
+        </p>
+        <div
+          v-else-if="props.runsOn !== null"
+          class="settings-fields"
+          :inert="props.settingsHeld"
+          data-cy="capabilities-settings"
+        >
+          <div class="identity" data-cy="capabilities-identity">
+            <div class="fact">
+              <span>Slug</span><strong data-cy="capabilities-slug">{{ identity.slug }}</strong>
+            </div>
+            <div class="fact">
+              <span>Row id</span>
+              <strong class="mono" data-cy="capabilities-row-id">{{ identity.id }}</strong>
+            </div>
+            <div class="fact">
+              <span>Exists since</span>
+              <strong data-cy="capabilities-created">
+                {{ calendarDay(identity.createdAt) }}
+              </strong>
+            </div>
+          </div>
 
-    <template v-if="identity && store.loaded.value && !store.loadError.value" #body>
-      <div class="identity" data-cy="capabilities-identity">
-        <div class="fact">
-          <span>Slug</span><strong data-cy="capabilities-slug">{{ identity.slug }}</strong>
-        </div>
-        <div class="fact">
-          <span>Row id</span>
-          <strong class="mono" data-cy="capabilities-row-id">{{ identity.id }}</strong>
-        </div>
-        <div class="fact">
-          <span>Exists since</span>
-          <strong data-cy="capabilities-created">
-            {{ calendarDay(identity.createdAt) }}
-          </strong>
-        </div>
-      </div>
-
-      <div class="provider-choice" data-cy="capabilities-provider">
-        <label class="provider-row">
-          <span>Default provider</span>
-          <select
-            data-cy="capabilities-provider-select"
-            :value="shownProvider"
-            :disabled="choosingProvider"
-            @change="onProviderChange"
-          >
-            <!-- ⚑ **`NewAgent`'s own words for the same empty state**, so the door that creates an
+          <div class="provider-choice" data-cy="capabilities-provider">
+            <label class="provider-row">
+              <span>Default provider</span>
+              <select
+                data-cy="capabilities-provider-select"
+                :value="shownProvider"
+                :disabled="choosingProvider"
+                @change="onProviderChange"
+              >
+                <!-- ⚑ **`NewAgent`'s own words for the same empty state**, so the door that creates an
                  identity and the door that changes one do not name one fact two ways. -->
-            <option value="">{{ noProviderSavedSays(runsOnNow, names) }}</option>
-            <option v-for="(each, index) in providers" :key="each" :value="each">
-              {{ nameOf(each) ?? `Provider ${index + 1} (name not read)` }}
-            </option>
-          </select>
-        </label>
-        <!-- 🔴 **HO-025, through `433` relay 1:** *"changing it means a new conversation, and the
+                <option value="">{{ noProviderSavedSays(runsOnNow, names) }}</option>
+                <option v-for="(each, index) in providers" :key="each" :value="each">
+                  {{ nameOf(each) ?? `Provider ${index + 1} (name not read)` }}
+                </option>
+              </select>
+            </label>
+            <!-- 🔴 **HO-025, through `433` relay 1:** *"changing it means a new conversation, and the
              app should SAY that rather than offer a control that silently relaunches."* ⚑ The
              sentence lives beside `417`'s front-door one, in `front-door-words.ts`, and is rendered
              from the RESOLVED provider so that *nobody has said* is never what a person reads. -->
-        <!-- ⚑ An agent whose conversations ran on both, with none saved: no agent can start a
+            <!-- ⚑ An agent whose conversations ran on both, with none saved: no agent can start a
              conversation with it until a person chooses here, so the sheet says so first. -->
-        <p
-          v-if="runsOnNow?.from === 'its-conversations-differ'"
-          class="identity-note not-chosen"
-          data-cy="capabilities-provider-not-chosen"
-          role="status"
-        >
-          {{ aProviderNotChosenSays(null, runsOnNow.startedOn, names) }}
-        </p>
-        <p v-else class="identity-note" data-cy="capabilities-provider-note">
-          {{ providerTakesEffectNextTime(props.runsOn, true, isService, names) }}
-        </p>
-        <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
+            <p
+              v-if="runsOnNow?.from === 'its-conversations-differ'"
+              class="identity-note not-chosen"
+              data-cy="capabilities-provider-not-chosen"
+              role="status"
+            >
+              {{ aProviderNotChosenSays(null, runsOnNow.startedOn, names) }}
+            </p>
+            <p v-else class="identity-note" data-cy="capabilities-provider-note">
+              {{ providerTakesEffectNextTime(props.runsOn, true, isService, names) }}
+            </p>
+            <!-- 🔴 **712 · R56 — what the press WOULD take, before it** — see `providerWillClear`.
              ⚑ Beside the select it is about, and gone while a press is in flight. -->
-        <p
-          v-if="providerWillClear && !choosingProvider"
-          class="identity-note"
-          data-cy="capabilities-provider-will-clear"
-        >
-          {{ providerWillClear }}
-        </p>
-        <!-- 🔴 **`696` · what the press took, in the door's answer** — see `providerCleared`. -->
-        <p
-          v-if="providerCleared"
-          class="identity-note"
-          data-cy="capabilities-provider-cleared"
-          role="status"
-        >
-          {{ whatTheProviderPressCleared(providerCleared.choice, providerCleared.nowOn, names) }}
-        </p>
-        <p
-          v-if="providerRefusal"
-          class="sheet-state err"
-          data-cy="capabilities-provider-error"
-          role="alert"
-        >
-          <svg class="icon"><use href="#i-alert" /></svg>
-          <span>{{ providerRefusal }}</span>
-        </p>
-      </div>
+            <p
+              v-if="providerWillClear && !choosingProvider"
+              class="identity-note"
+              data-cy="capabilities-provider-will-clear"
+            >
+              {{ providerWillClear }}
+            </p>
+            <!-- 🔴 **`696` · what the press took, in the door's answer** — see `providerCleared`. -->
+            <p
+              v-if="providerCleared"
+              class="identity-note"
+              data-cy="capabilities-provider-cleared"
+              role="status"
+            >
+              {{
+                whatTheProviderPressCleared(providerCleared.choice, providerCleared.nowOn, names)
+              }}
+            </p>
+            <p
+              v-if="providerRefusal"
+              class="sheet-state err"
+              data-cy="capabilities-provider-error"
+              role="alert"
+            >
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span>{{ providerRefusal }}</span>
+            </p>
+          </div>
 
-      <!-- 🔴 **685 · the model and effort this agent runs on when ANOTHER agent starts it
+          <!-- 🔴 **685 · the model and effort this agent runs on when ANOTHER agent starts it
            — a spawn, or its message** (`677`, `R25`). ⚑ **Beside the provider choice, because a model belongs to a
            provider** (`R25` §1.2) and the menus are the one *Runs on* resolves — ⚠️ or, since
            `696`, a no-provider agent's CHOICE's provider (`theMenusAreFor`). ⛔ **Its own
            component and its own gesture**, for the reason the provider row and `OwnInstructions`
            give: this sheet's Save means *the capabilities*. -->
-      <AgentModelChoice
-        :profile-slug="profileSlug"
-        :runs-on="props.runsOn"
-        :its-provider="runsOnNow?.provider ?? null"
-        :capabilities="props.capabilities"
-        :store="props.store"
-        :lists="props.lists"
-        :names="names"
-        @held="(choice) => (heldChoice = choice)"
-      />
+          <AgentModelChoice
+            :profile-slug="profileSlug"
+            :runs-on="props.runsOn"
+            :its-provider="runsOnNow?.provider ?? null"
+            :capabilities="props.capabilities"
+            :store="props.store"
+            :lists="props.lists"
+            :names="names"
+            @held="(choice) => (heldChoice = choice)"
+          />
 
-      <!-- 🔴 **582 · the `configured` layer's editor** (`HO-063` gap 4, `HO-009` §2.2).
-           ⛔ **Its own component with its own gesture**, for the provider choice's reason directly
-           above: this sheet has one Save button and a second write behind it could half-succeed.
-           ⚠️ **ABOVE the rails and outside them, because it is not one.** Nothing a person writes
-           here refuses anything — it is text an agent reads, not a gate — and putting it under
-           `spawn-rail-means` would make the header's *"every rail below"* false. -->
-      <p class="identity-note" data-cy="rules-fixed-policy">{{ RULE_WRITING_POLICY }}</p>
-      <OwnInstructions :profile-slug="profileSlug" :store="props.store" />
-
-      <!-- 🔴 **516 · the external MCP servers this identity may use** (HO-040 §4.2, `HO-042` §6).
+          <!-- 🔴 **516 · the external MCP servers this identity may use** (HO-040 §4.2, `HO-042` §6).
            ⛔ **Presence is the grant, so there is no *Use the default* here.** A restricted server is
            ticked or it is not; there is no *nobody has chosen* state for a row to be in, which is
            exactly what `HO-042` §6 endorsed — *"no nullable boolean, no role-derived default"*.
@@ -532,29 +618,29 @@ function onKey(event: KeyboardEvent): void {
            a grant**, which was true under the withdrawn model; an available-to-all server is used
            with nothing ticked, so it is drawn above the boxes and carries no control — see
            {@link everyonesServers}. -->
-      <div class="field capability" data-cy="capability-external-mcp">
-        <span class="lbl">
-          May also use these external tool servers
-          <!-- 🔴 **524 · it counts what this identity may USE, which is no longer what it was granted.**
+          <div class="field capability" data-cy="capability-external-mcp">
+            <span class="lbl">
+              May also use these external tool servers
+              <!-- 🔴 **524 · it counts what this identity may USE, which is no longer what it was granted.**
             ⛔ `grantedServers.length` alone would have read *None granted* on an identity that can
             call every server in the app, which is the same sentence the withdrawn model made true
             and this ruling makes a lie. ⚑ It counts the drawn rows, so the number and the list
             cannot disagree. -->
-          <em class="stored" data-cy="external-mcp-state">
-            {{ usableCount === 0 ? 'None' : `${usableCount} usable` }}
-          </em>
-        </span>
+              <em class="stored" data-cy="external-mcp-state">
+                {{ usableCount === 0 ? 'None' : `${usableCount} usable` }}
+              </em>
+            </span>
 
-        <!-- 🔴 **524 · the sentence had to move, because it described the withdrawn model** (`HO-048`
+            <!-- 🔴 **524 · the sentence had to move, because it described the withdrawn model** (`HO-048`
              §1). ⛔ It read *"Tick the servers … may call tools on"*, which since this dispatch is
              true of the EXCEPTION and false of the common case: a server registered as everyone's
              has no box and is used all the same. ⚑ Standing rule 19's corollary — a repair that
              changes behaviour a sentence describes corrects the sentence in the same commit. -->
-        <p class="identity-note" data-cy="external-mcp-direction">
-          Everyone's tools are included. Select extra tools for {{ called }}.
-        </p>
+            <p class="identity-note" data-cy="external-mcp-direction">
+              Everyone's tools are included. Select extra tools for {{ called }}.
+            </p>
 
-        <!-- 🔴 **The refusal, drawn with the PROVIDER's own reason** (brief §2).
+            <!-- 🔴 **The refusal, drawn with the PROVIDER's own reason** (brief §2).
              ⛔ **The sentence is `HO-037` §1's *tell, don't clamp*** — it withholds nothing a person
              could otherwise have had, because a grant a provider cannot act on would mean BroBot
              saying `ask` and then not asking. ⚠️ **It does not destroy a grant this row already
@@ -570,117 +656,159 @@ function onKey(event: KeyboardEvent): void {
              {@link externalMcpHeldBackBecause}'s null arm). ⚠️ **The hook is no longer named after
              a provider**, for the reason `039` gives: `external-mcp-not-on-codex` hard-coded a
              verdict into a selector, and three tests keyed off it. -->
-        <p
-          v-if="externalMcpIsHeldBack"
-          class="note err block"
-          data-cy="external-mcp-held-back"
-          role="status"
-        >
-          <svg class="icon"><use href="#i-alert" /></svg>
-          <span>{{ externalMcpHeldBackBecause }}</span>
-        </p>
-        <!-- ⚑ **524 · the half `HO-048` §3 said was owed *whichever way it goes*** — see
+            <p
+              v-if="externalMcpIsHeldBack"
+              class="note err block"
+              data-cy="external-mcp-held-back"
+              role="status"
+            >
+              <svg class="icon"><use href="#i-alert" /></svg>
+              <span>{{ externalMcpHeldBackBecause }}</span>
+            </p>
+            <!-- ⚑ **524 · the half `HO-048` §3 said was owed *whichever way it goes*** — see
              {@link externalMcpAnswersForTheFallback}. ⛔ Its own paragraph and NOT appended to the
              provider's sentence: that string belongs to `ProviderCapabilities` and this app does not
              own it, so growing it here would be composing a second refusal (`423` §2). -->
-        <p
-          v-if="externalMcpAnswersForTheFallback"
-          class="identity-note"
-          data-cy="external-mcp-answers-for-the-fallback"
-        >
-          {{ externalMcpAnswersForTheFallback }}
-        </p>
+            <p
+              v-if="externalMcpAnswersForTheFallback"
+              class="identity-note"
+              data-cy="external-mcp-answers-for-the-fallback"
+            >
+              {{ externalMcpAnswersForTheFallback }}
+            </p>
 
-        <!-- 🔴 **524 · the servers this identity may use without being granted anything** (`HO-048` §1).
+            <!-- 🔴 **524 · the servers this identity may use without being granted anything** (`HO-048` §1).
              ⛔ **No `<input>` at all, rather than a ticked one that is `disabled`.** A checkbox is a
              control, and one drawn checked-and-frozen makes a person hunt for the state that would
              unfreeze it; there is no such state, so there is no control. ⚑ `EXTERNAL_MCP_REACH_IS_FIXED`
              below says where the answer does live, which is `106`'s rule for exactly this shape. -->
-        <div v-if="everyonesServers.length > 0" class="grants" data-cy="external-mcp-everyones">
-          <p
-            v-for="server in everyonesServers"
-            :key="server.id"
-            class="grant reads"
-            :data-cy="`external-mcp-everyones-${server.name}`"
-          >
-            <span>{{ server.name }}</span>
-            <em>{{ server.url }}</em>
-            <em class="stored">{{ EXTERNAL_MCP_EVERYONES }}</em>
-          </p>
-          <p class="identity-note" data-cy="external-mcp-reach-fixed">
-            {{ EXTERNAL_MCP_REACH_IS_FIXED }}
-          </p>
-        </div>
+            <div v-if="everyonesServers.length > 0" class="grants" data-cy="external-mcp-everyones">
+              <p
+                v-for="server in everyonesServers"
+                :key="server.id"
+                class="grant reads"
+                :data-cy="`external-mcp-everyones-${server.name}`"
+              >
+                <span>{{ server.name }}</span>
+                <em>{{ server.url }}</em>
+                <em class="stored">{{ EXTERNAL_MCP_EVERYONES }}</em>
+              </p>
+              <p class="identity-note" data-cy="external-mcp-reach-fixed">
+                {{ EXTERNAL_MCP_REACH_IS_FIXED }}
+              </p>
+            </div>
 
-        <!-- ⛔ **The narrow half, unelaborated** (`HO-048` §1.1) — `516`'s grant table exactly as it
+            <!-- ⛔ **The narrow half, unelaborated** (`HO-048` §1.1) — `516`'s grant table exactly as it
              shipped, now drawing only the rows a person restricted. ⚠️ Nobody has needed one yet. -->
-        <div v-if="grantableServers.length > 0" class="grants" data-cy="external-mcp-grants">
-          <label
-            v-for="server in grantableServers"
-            :key="server.id"
-            class="grant"
-            :data-cy="`external-mcp-grant-${server.name}`"
-          >
-            <input
-              type="checkbox"
-              :checked="grantedServers.includes(server.id)"
-              :disabled="externalMcpIsHeldBack"
-              @change="toggleServer(server.id, ($event.target as HTMLInputElement).checked)"
-            />
-            <span>{{ server.name }}</span>
-            <em>{{ server.url }}</em>
-          </label>
-        </div>
-        <!-- ⛔ **An empty registry is a real state and this is what the surface does with it** — the
+            <div v-if="grantableServers.length > 0" class="grants" data-cy="external-mcp-grants">
+              <label
+                v-for="server in grantableServers"
+                :key="server.id"
+                class="grant"
+                :data-cy="`external-mcp-grant-${server.name}`"
+              >
+                <input
+                  type="checkbox"
+                  :checked="grantedServers.includes(server.id)"
+                  :disabled="externalMcpIsHeldBack"
+                  @change="toggleServer(server.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span>{{ server.name }}</span>
+                <em>{{ server.url }}</em>
+              </label>
+            </div>
+            <!-- ⛔ **An empty registry is a real state and this is what the surface does with it** — the
              no-row paragraph's rule, one grant over. It is not an error and it is not an empty form:
              there is nothing to tick, and the sentence says where the thing that would fill it
              lives, because *a disabled control must say what would let it* (`106`). -->
-        <!-- ⛔ **`v-if` on the WHOLE registry, and it stopped being a `v-else` at 524.** ⚠️ Chained to
+            <!-- ⛔ **`v-if` on the WHOLE registry, and it stopped being a `v-else` at 524.** ⚠️ Chained to
              the block above it, this paragraph would have claimed *nothing is registered* whenever
              no server happened to be RESTRICTED — which after this ruling is the normal state.
              ⚑ An empty registry is a real state and this is what the surface does with it: not an
              error, not an empty form, and it says where the thing that would fill it lives, because
              *a disabled control must say what would let it* (`106`). -->
-        <!-- The empty-state pointer names the Settings row and its Tools tab. -->
-        <p v-if="registry.length === 0" class="note" data-cy="external-mcp-empty">
-          No external tools registered. Add one in Settings → Tools.
-        </p>
+            <!-- The empty-state pointer names the Settings row and its Tools tab. -->
+            <p v-if="registry.length === 0" class="note" data-cy="external-mcp-empty">
+              No external tools registered. Add one in Settings → Tools.
+            </p>
 
-        <p class="identity-note" data-cy="external-mcp-when">{{ EXTERNAL_MCP_TAKES_EFFECT }}</p>
-      </div>
+            <p class="identity-note" data-cy="external-mcp-when">{{ EXTERNAL_MCP_TAKES_EFFECT }}</p>
+          </div>
 
-      <p v-if="saveRefusal" class="note err block" data-cy="capabilities-save-refusal" role="alert">
-        <svg class="icon"><use href="#i-alert" /></svg>
-        <span>{{ saveRefusal }}</span>
-      </p>
+          <p
+            v-if="saveRefusal"
+            class="note err block"
+            data-cy="capabilities-save-refusal"
+            role="alert"
+          >
+            <svg class="icon"><use href="#i-alert" /></svg>
+            <span>{{ saveRefusal }}</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- Rules, notes and methods are their own gestures, so they never ride on Settings' Save. -->
+      <section v-show="selected === 'rules'" v-bind="panel('rules')" class="knowledge">
+        <OwnInstructions :profile-slug="profileSlug" :store="props.store" :bridge="props.bridge" />
+        <p>Open a conversation to see its rules.</p>
+        <details class="bb-disclosure" data-cy="rules-who-can-edit">
+          <summary>Who can edit</summary>
+          <p class="bb-disclosure-body identity-note" data-cy="rules-fixed-policy">
+            {{ RULE_WRITING_POLICY }}
+          </p>
+        </details>
+      </section>
+      <section v-show="selected === 'methods'" v-bind="panel('methods')" class="knowledge">
+        <SavedMethods :profile-slug="profileSlug" :bridge="props.bridge" />
+      </section>
+      <section v-show="selected === 'memory'" v-bind="panel('memory')" class="knowledge">
+        <MemoryBook :profile-slug="profileSlug" :bridge="props.bridge" />
+      </section>
+      <section v-show="selected === 'notes'" v-bind="panel('notes')" class="knowledge">
+        <OwnNotes
+          :profile-slug="profileSlug"
+          :active="selected === 'notes'"
+          :bridge="props.bridge"
+        />
+      </section>
+      <section v-show="selected === 'skills'" v-bind="panel('skills')" class="knowledge">
+        <ProfileSkills
+          :profile-slug="profileSlug"
+          :active="selected === 'skills'"
+          :bridge="props.bridge"
+          @settings="emit('settings', 'skills')"
+        />
+      </section>
     </template>
 
-    <!-- ⛔ **The SAME condition the body is drawn under** (review). It was `v-if="identity"` alone, so
-         a failed re-read drew the error line, no controls at all, and a live Save button — which
-         would have written every field of a row nobody could see. -->
-    <template v-if="identity && store.loaded.value && !store.loadError.value" #actions>
+    <!-- ⛔ **The SAME condition the settings form is drawn under** (review). It was
+         `v-if="identity"` alone, so a failed re-read drew the error line, no controls at all, and a
+         live Save button — which would have written every field of a row nobody could see. -->
+    <template v-if="selected === 'settings' && settingsReady" #actions>
       <!-- 🔴 **The other door HO-023 §2 promised** (423 relay 1). ⛔ **It does not save first**:
            this sheet's Save is its own gesture and a control that quietly committed an edit on
            the way past would be doing work nobody asked for — the grants a conversation reads are
            whatever the database holds when it asks. -->
-      <button
-        type="button"
-        data-cy="capabilities-start-conversation"
-        @click="emit('startConversation', props.profileSlug)"
-      >
-        New conversation…
-      </button>
-      <span class="spacer"></span>
-      <button type="button" data-cy="capabilities-cancel" @click="emit('close')">Cancel</button>
-      <button
-        class="primary"
-        type="button"
-        :disabled="saving"
-        data-cy="capabilities-save"
-        @click="save"
-      >
-        {{ saving ? 'Saving…' : 'Save' }}
-      </button>
+      <div class="settings-actions" :inert="props.settingsHeld">
+        <button
+          type="button"
+          data-cy="capabilities-start-conversation"
+          @click="emit('startConversation', props.profileSlug)"
+        >
+          New conversation…
+        </button>
+        <span class="spacer"></span>
+        <button type="button" data-cy="capabilities-cancel" @click="emit('close')">Cancel</button>
+        <button
+          class="primary"
+          type="button"
+          :disabled="saving"
+          data-cy="capabilities-save"
+          @click="save"
+        >
+          {{ saving ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
     </template>
   </SheetShell>
 </template>
@@ -695,6 +823,55 @@ function onKey(event: KeyboardEvent): void {
 
 .sheet-state {
   padding: var(--space-9);
+}
+
+.profile-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-7);
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.profile-tabs button {
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.profile-tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.settings-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.settings-fields,
+.settings-actions {
+  display: contents;
+}
+
+.knowledge {
+  min-width: 0;
+}
+
+/* Each section's heading reads in the sheet's label register, as Settings' labels do. */
+.knowledge :deep(h3) {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-normal);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* An agent no other agent can start a conversation with until a person chooses: the summons ink. */
