@@ -115,6 +115,9 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const updateStatus = db.prepare(
     `UPDATE provider_session SET status = ?, updated_at = ? WHERE id = ?`,
   )
+  // Card 836 · a stop's own rows record the stop and leave the last activity where it was.
+  const updateRefAtAStop = db.prepare(`UPDATE provider_session SET external_ref = ? WHERE id = ?`)
+  const updateStatusAtAStop = db.prepare(`UPDATE provider_session SET status = ? WHERE id = ?`)
   const stampClosedByTheQuit = db.prepare(
     `UPDATE provider_session SET closed_by_the_quit_at = ? WHERE id = ?`,
   )
@@ -365,9 +368,14 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       ledgerWrites.set(sessionId, { ordinal, generation })
       committed.appended(committedRowOf(sessionId, generation, ordinal, event))
 
+      // ⚑ **Card 836 · a stop is not activity.** The provider's `session: ended` and `status: ended`
+      // close a run, whoever asked for it; the rail's order and "ago" and an agent's "last active"
+      // read `updated_at`, so these two rows leave it at the conversation's last real activity.
+      const aStop = (event.type === 'session' || event.type === 'status') && event.state === 'ended'
       if (event.type === 'session' || event.type === 'conversation_reset') {
         const previous = sessionCatalogueRead.recordedOne(sessionId)
-        updateRef.run(serializeSessionRef(event.ref), at, sessionId)
+        if (aStop) updateRefAtAStop.run(serializeSessionRef(event.ref), sessionId)
+        else updateRef.run(serializeSessionRef(event.ref), at, sessionId)
         if (
           previous?.providerSessionId != null &&
           previous.providerSessionId !== event.ref.sessionId
@@ -392,7 +400,9 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         if (event.state === 'working') setTurnBlocked.run(null, open.id)
       }
 
-      if (reconcileStatus)
+      if (reconcileStatus && aStop)
+        updateStatusAtAStop.run(currentStatus(sessionId, event, generation), sessionId)
+      else if (reconcileStatus)
         updateStatus.run(currentStatus(sessionId, event, generation), at, sessionId)
     },
   )

@@ -34,11 +34,11 @@ describe('one list of running and stopped conversations', () => {
     /**
      * 🔴 **The sort itself, unsorted** — every existing test that reads `list_agents`' output
      * compares membership without order, so a reversed comparator in
-     * `conversationDirectoryPage` survives the whole suite up to this file. ⚑ **The pre-close read is
-     * its own positive control**: the two reads below disagree only in `worker1`'s position, so an
-     * assertion the sort could satisfy by coincidence would have to coincide twice.
+     * `conversationDirectoryPage` survives the whole suite up to this file. ⚑ **The second read
+     * pins the merge**: a stopped conversation is listed among the running ones at its own place,
+     * not appended at the end. ⚑ Card 836: a stop is not activity, so that place does not move.
      */
-    it("list_agents orders newest activity first, and closing an older conversation moves it back to the front of a running one's", async () => {
+    it('list_agents orders newest activity first, and closing an older conversation keeps its place', async () => {
       // ⚑ **BroBot opens first**; the whole test is about ORDER.
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
       const brobotTools = agentToolsFor(host, 'unrecorded-test-caller')
@@ -54,10 +54,9 @@ describe('one list of running and stopped conversations', () => {
       // 🔴 **worker1 stops** — the last write this store sees before the second read.
       await host.close(worker1, world.window)
 
-      // ⛔ **worker1 jumps to the front of the others.** Stopping is activity: a stopped conversation is read off
-      // the same walk as a running one (D-017 R2/R12), sorted by the same clock — not appended at
-      // the end of the list, and not dropped back to its creation-order slot.
-      expect(await listedAgentIds(brobotTools)).toEqual([worker1, worker3, worker2, brobot])
+      // ⛔ **worker1 keeps its place.** A stopped conversation is read off the same walk as a running
+      // one (D-017 R2/R12), sorted by the same clock, and not appended at the end of the list.
+      expect(await listedAgentIds(brobotTools)).toEqual([worker3, worker2, worker1, brobot])
     })
   })
 
