@@ -395,6 +395,25 @@ const toolOpts = (toolUseID: string) => ({
   requestId: `r_${toolUseID}`,
 })
 
+/**
+ * What a permission card's outcomes tell the provider on the two Claude-shaped seams.
+ *
+ * `allow_for_session` is withheld from an OPAQUE tool (058): a command that discloses no path has
+ * nothing to scope a narrow grant to, so the card does not draw the button — and since 186 the
+ * double refuses it too.
+ */
+const SEAM_OUTCOMES: Record<PermissionOutcome, Told> = {
+  allow: 'ran',
+  allow_for_session: 'not-offered',
+  allow_all_for_session: 'ran',
+  // ⚑ 736 · R95 — offered only where the PROVIDER offered its own choice that outlives the
+  // conversation (a Codex prefix rule or *Always allow*, a Claude settings-file suggestion);
+  // this seam's opened card carries none.
+  allow_always: 'not-offered',
+  deny: 'refused',
+  cancel: 'refused',
+}
+
 const claudeDriver: Driver = {
   provider: 'claude',
   reportsBurst: true,
@@ -484,19 +503,7 @@ const claudeDriver: Driver = {
     )
   },
   ledger: {
-    outcomes: {
-      allow: 'ran',
-      // `claudeDecisionsFor` withholds the narrow grant from an OPAQUE tool (031's measurement:
-      // approving `Bash — echo ALPHA` for the session let `rm -f …` run with no card at all).
-      allow_for_session: 'not-offered',
-      allow_all_for_session: 'ran',
-      // ⚑ 736 · R95 — offered only where the PROVIDER offered its own choice that outlives the
-      // conversation (a Codex prefix rule or *Always allow*, a Claude settings-file suggestion);
-      // this seam's opened card carries none.
-      allow_always: 'not-offered',
-      deny: 'refused',
-      cancel: 'refused',
-    },
+    outcomes: SEAM_OUTCOMES,
     wholesaleGrant: 'standing',
     unattended: 'no-card',
     gaps: {
@@ -653,19 +660,7 @@ const fakeDriver: Driver = {
     )
   },
   ledger: {
-    outcomes: {
-      allow: 'ran',
-      // The OPAQUE offer (058): a command that discloses no path has nothing to scope a narrow
-      // grant to, so the card does not draw the button — and since 186 the double refuses it too.
-      allow_for_session: 'not-offered',
-      allow_all_for_session: 'ran',
-      // ⚑ 736 · R95 — offered only where the PROVIDER offered its own choice that outlives the
-      // conversation (a Codex prefix rule or *Always allow*, a Claude settings-file suggestion);
-      // this seam's opened card carries none.
-      allow_always: 'not-offered',
-      deny: 'refused',
-      cancel: 'refused',
-    },
+    outcomes: SEAM_OUTCOMES,
     wholesaleGrant: 'standing',
     unattended: 'no-card',
     gaps: {

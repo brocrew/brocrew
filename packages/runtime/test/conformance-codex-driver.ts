@@ -53,25 +53,16 @@ function echoingThreadResponse(params: unknown, id = 'th_1'): Record<string, unk
   }) as unknown as Record<string, unknown>
 }
 
-class FakeTransport implements CodexTransport {
-  private readonly queue = new AsyncQueue<CodexIncoming>()
+/**
+ * What both fake transports share: the incoming queue, the turn id bound by `turn/start`, the
+ * answers to `initialize` and `turn/start`, and how notifications and server requests are queued.
+ */
+class FakeTransportBase {
+  protected readonly queue = new AsyncQueue<CodexIncoming>()
   private turnSeq = 0
   private lastTurnId = ''
-  /** Every outbound request, so tests can assert on the REAL call args (056). */
-  readonly requests: Array<{ method: string; params: unknown }> = []
-  /**
-   * Every response written back to a SERVER request (186) — what the app-server was actually told.
-   *
-   * Recorded rather than dropped for the same reason {@link requests} is: the ledger's currency is
-   * what the provider heard, and a transport that swallows the answer makes every decision on this
-   * seam look identical from the outside.
-   */
-  readonly responses: Array<{ id: string | number; result: unknown }> = []
-  request(method: string, params?: unknown): Promise<unknown> {
-    this.requests.push({ method, params })
-    if (method === 'thread/start' || method === 'thread/resume') {
-      return Promise.resolve(echoingThreadResponse(params))
-    }
+  /** The answer to `initialize` and `turn/start`; any other method is answered with `{}`. */
+  protected answerCommon(method: string): Promise<unknown> {
     // A conformant app-server attests the adopted CODEX_HOME (P1-H); the driver launches at /tmp/x/home.
     if (method === 'initialize')
       return Promise.resolve({ userAgent: CONFORMANT_USER_AGENT, codexHome: '/tmp/x/home' })
@@ -84,12 +75,6 @@ class FakeTransport implements CodexTransport {
     return Promise.resolve({})
   }
   notify(): void {}
-  respond(id: string | number, result: unknown): void {
-    this.responses.push({ id, result })
-  }
-  respondError(id: string | number, code: number, message: string): void {
-    this.responses.push({ id, result: { error: { code, message } } })
-  }
   incoming(): AsyncIterable<CodexIncoming> {
     return this.queue
   }
@@ -117,6 +102,32 @@ class FakeTransport implements CodexTransport {
   }
 }
 
+class FakeTransport extends FakeTransportBase implements CodexTransport {
+  /** Every outbound request, so tests can assert on the REAL call args (056). */
+  readonly requests: Array<{ method: string; params: unknown }> = []
+  /**
+   * Every response written back to a SERVER request (186) — what the app-server was actually told.
+   *
+   * Recorded rather than dropped for the same reason {@link requests} is: the ledger's currency is
+   * what the provider heard, and a transport that swallows the answer makes every decision on this
+   * seam look identical from the outside.
+   */
+  readonly responses: Array<{ id: string | number; result: unknown }> = []
+  request(method: string, params?: unknown): Promise<unknown> {
+    this.requests.push({ method, params })
+    if (method === 'thread/start' || method === 'thread/resume') {
+      return Promise.resolve(echoingThreadResponse(params))
+    }
+    return this.answerCommon(method)
+  }
+  respond(id: string | number, result: unknown): void {
+    this.responses.push({ id, result })
+  }
+  respondError(id: string | number, code: number, message: string): void {
+    this.responses.push({ id, result: { error: { code, message } } })
+  }
+}
+
 /**
  * A realistic write-rejecting transport (007's explicit ask for the close path):
  * once `close()` runs, writes are DROPPED — they never reach the wire — exactly
@@ -124,28 +135,17 @@ class FakeTransport implements CodexTransport {
  * permissive `FakeTransport` masks the P1-1 decline-before-close bug because it
  * records writes even after close; this one exposes it.
  */
-class StrictFakeTransport implements CodexTransport {
+class StrictFakeTransport extends FakeTransportBase implements CodexTransport {
   readonly wire: Array<{ id: string | number; result: unknown }> = []
   readonly attempts: Array<{ id: string | number; result: unknown; afterClose: boolean }> = []
   private closed = false
-  private readonly queue = new AsyncQueue<CodexIncoming>()
-  private turnSeq = 0
-  private lastTurnId = ''
   request(method: string): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error('transport closed'))
     if (method === 'thread/start' || method === 'thread/resume') {
       return Promise.resolve(okThreadResponse())
     }
-    if (method === 'initialize')
-      return Promise.resolve({ userAgent: CONFORMANT_USER_AGENT, codexHome: '/tmp/x/home' })
-    if (method === 'turn/start') {
-      // The AUTHORITATIVE TurnStartResponse — a FULL Turn (053), the correlation source (037).
-      this.lastTurnId = `tn_${++this.turnSeq}`
-      return Promise.resolve(turnStartResponse(this.lastTurnId))
-    }
-    return Promise.resolve({})
+    return this.answerCommon(method)
   }
-  notify(): void {}
   respond(id: string | number, result: unknown): void {
     this.attempts.push({ id, result, afterClose: this.closed })
     if (this.closed) return // dropped: never reaches the wire
@@ -157,31 +157,9 @@ class StrictFakeTransport implements CodexTransport {
     if (this.closed) return
     this.wire.push({ id, result })
   }
-  incoming(): AsyncIterable<CodexIncoming> {
-    return this.queue
-  }
-  close(): void {
+  override close(): void {
     this.closed = true
-    this.queue.close()
-  }
-  notification(method: string, params: unknown): void {
-    this.queue.push({ kind: 'notification', method, params })
-  }
-  /**
-   * A server request as a CONFORMANT app-server sends it (061): the supported request shapes
-   * declare `threadId`/`turnId` as required fields, so the faithful default is the active thread
-   * plus the turn id bound by this fake's `turn/start` response. An explicit field overrides it.
-   */
-  serverRequest(id: string | number, method: string, params: unknown): void {
-    const scoped =
-      typeof params === 'object' && params !== null
-        ? { threadId: 'th_1', turnId: this.lastTurnId, ...params }
-        : params
-    this.queue.push({ kind: 'request', id, method, params: scoped })
-  }
-  /** The provider turn id the last `turn/start` RESPONSE bound (037) — used to drive its notifications. */
-  currentTurnId(): string {
-    return this.lastTurnId
+    super.close()
   }
 }
 
