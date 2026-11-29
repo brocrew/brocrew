@@ -8349,7 +8349,9 @@ export class RuntimeHost implements LiveHost {
     inputs: readonly { readonly resource: string; readonly name: string }[],
   ): Promise<Told> {
     const text = `${this.whatToCallTheConversation(giver)} added files to ${pieceLine(piece.label, piece.title)}. ${resourcesSaid('Its new inputs', inputs)}`
-    // ⛔ Only to the conversation holding it, never to one that took its place (D-016 · R11).
+    // ⛔ Only to the conversation holding it, never to one that took its place (D-016 · R11). Asked
+    // once, here: replacements are read only at startup and only shrink (`replacedBy`), so none
+    // can appear while the notice is on its way.
     if (this.theOneInItsPlace(piece.owner) !== piece.owner) return deliveryOf(null)
     const facts = {
       appNotice: 'inputs-added-to-a-piece' as const,
@@ -18430,8 +18432,9 @@ export class RuntimeHost implements LiveHost {
 
   /**
    * Card 103 · this app's words for a conversation that is not running: kept in its record, then
-   * it is started, so its start delivers them with whatever else waited. In arrival order; one
-   * that runs by its turn in the line takes them straight in. A start that fails leaves them kept
+   * it is started, so its start delivers them with whatever else waited. In arrival order, its
+   * rails asked as any start's are ({@link inLineWithItsRails}); one that runs by its turn in the
+   * line takes them straight in. A start that fails leaves them kept
    * ({@link AStartAfterItsWordsWereKept}).
    */
   private keepThenStart(
@@ -18442,26 +18445,30 @@ export class RuntimeHost implements LiveHost {
     straightIn: (to: string) => Promise<QueueOutcome>,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome> {
-    return this.afterWhatArrivedFirst(address, async () => {
-      const to = this.theOneInItsPlace(address)
-      if (this.startupRepairs.has(to)) await this.settleBeforeUse(to)
-      if (this.runsNow(to)) {
+    const messageAct = facts.messageAct
+    return this.inLineWithItsRails(
+      address,
+      text,
+      THE_APP_ITSELF,
+      [],
+      messageAct,
+      async (to, runs) => {
         onRecipient?.(to)
-        return straightIn(to)
-      }
-      await this.refuseBeforeAStart(to, text, THE_APP_ITSELF, [], facts.messageAct)
-      onRecipient?.(to)
-      const kept = await this.keptUntilItStarts(to, text, facts, kind)
-      try {
-        await this.ensureRunning(to, null)
-      } catch (error) {
-        throw new AStartAfterItsWordsWereKept(to, kept.messageId, error)
-      }
-      await this.slots.get(to)?.session?.flushing?.catch(() => undefined)
-      return this.stateOfARecordedMessage(to, kept.messageId).kind === 'started'
-        ? { outcome: 'sent' }
-        : { outcome: 'queued', messageId: kept.messageId }
-    })
+        if (runs) return straightIn(to)
+        const kept = await this.keptUntilItStarts(to, text, facts, kind)
+        try {
+          // ⚑ `to`, not the id this answers: replacements are read only at startup and only shrink
+          // (`replacedBy`), so the conversation in its place cannot change while it starts.
+          await this.ensureRunning(to, null)
+        } catch (error) {
+          throw new AStartAfterItsWordsWereKept(to, kept.messageId, error)
+        }
+        await this.slots.get(to)?.session?.flushing?.catch(() => undefined)
+        return this.stateOfARecordedMessage(to, kept.messageId).kind === 'started'
+          ? { outcome: 'sent' }
+          : { outcome: 'queued', messageId: kept.messageId }
+      },
+    )
   }
 
   /** Keep the recipient's message before opening a stopped conversation. */
@@ -19977,33 +19984,58 @@ export class RuntimeHost implements LiveHost {
     deliver: (to: string) => Promise<T>,
     messageAct?: string,
   ): Promise<T> {
+    return this.inLineWithItsRails(
+      sessionId,
+      text,
+      by,
+      attachments,
+      messageAct,
+      async (to, runs) => {
+        if (runs) {
+          this.aPersonsWindowTakesIt(to, theSurfaceAsking(by))
+          return deliver(to)
+        }
+        const waker = sessionSpeakingAs(by)
+        let ran: string
+        try {
+          ran = await this.ensureRunning(to, theSurfaceAsking(by))
+        } catch (error) {
+          throw waker === null ? error : new AStartThatDidNotHappen(error)
+        }
+        return deliver(ran)
+      },
+    )
+  }
+
+  /**
+   * ⚑ **D-017 · R1 — the line a delivery to a conversation that is not running joins, its rails
+   * asked on arrival and again at its turn** ({@link refuseBeforeAStart}): a refused delivery is
+   * refused at once and starts nothing, and the line keeps arrival order. ⚑ **R10** — `atItsTurn`
+   * is handed the conversation in its place, and whether it runs; one that does not had its rails
+   * asked again just now, for the facts a wait can change.
+   */
+  private inLineWithItsRails<T>(
+    address: string,
+    text: string,
+    by: Caller,
+    attachments: readonly HandedPath[],
+    messageAct: string | undefined,
+    atItsTurn: (to: string, runs: boolean) => Promise<T>,
+  ): Promise<T> {
+    const railsFor = (to: string): Promise<void> =>
+      this.refuseBeforeAStart(to, text, by, attachments, messageAct)
     const onArrival = (async () => {
-      const arriving = this.theOneInItsPlace(sessionId)
+      const arriving = this.theOneInItsPlace(address)
       if (this.startupRepairs.has(arriving)) await this.settleBeforeUse(arriving)
-      if (!this.runsNow(arriving)) {
-        await this.refuseBeforeAStart(arriving, text, by, attachments, messageAct)
-      }
+      if (!this.runsNow(arriving)) await railsFor(arriving)
     })()
-    const inLine = this.afterWhatArrivedFirst(sessionId, async () => {
-      // ⚑ A message refused on arrival passes its place in the line: nothing is started for it.
+    const inLine = this.afterWhatArrivedFirst(address, async () => {
+      // ⚑ A delivery refused on arrival passes its place in the line: nothing is started for it.
       await onArrival
-      // ⚑ **D-017 · R10 — a delivery ahead of this one may have found it could never be reopened**,
-      // and this one goes where that one went — a person's words too: the conversation they wrote
-      // to is the one in its place.
-      const to = this.theOneInItsPlace(sessionId)
-      if (this.runsNow(to)) {
-        this.aPersonsWindowTakesIt(to, theSurfaceAsking(by))
-        return deliver(to)
-      }
-      await this.refuseBeforeAStart(to, text, by, attachments, messageAct)
-      const waker = sessionSpeakingAs(by)
-      let ran: string
-      try {
-        ran = await this.ensureRunning(to, theSurfaceAsking(by))
-      } catch (error) {
-        throw waker === null ? error : new AStartThatDidNotHappen(error)
-      }
-      return deliver(ran)
+      const to = this.theOneInItsPlace(address)
+      if (this.runsNow(to)) return atItsTurn(to, true)
+      await railsFor(to)
+      return atItsTurn(to, false)
     })
     // ⚑ The caller hears a refusal on arrival at once; the line's own rejection of it is the same
     // refusal again, already answered.
