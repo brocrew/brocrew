@@ -1,15 +1,11 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { BUILD_IS_DEV, type Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import {
   profileBundleSpans,
@@ -20,8 +16,8 @@ import {
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * Each launch reads which build of the app is running, through `RuntimeHostDeps.whichBuild`, and
@@ -30,9 +26,6 @@ import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
  *
  * Only the provider is a double. No Electron, no port, no userData but a temporary one.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const SHA = 'e76e7c6aaaabbbbccccddddeeeeffff000011112'
 const STAMPED: TheBuildRunning = { id: 'e76e7c6', commit: SHA, dirty: false, schema: 7 }
@@ -77,6 +70,7 @@ class Sink implements RuntimeEventSink {
 }
 
 describe('each launch reads the build, and a build it cannot read costs only the build', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-f006-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -95,16 +89,12 @@ describe('each launch reads the build, and a build it cannot read costs only the
   const tick = (): number => clock++
 
   const buildHost = (wired: { whichBuild: boolean } = { whichBuild: true }): RuntimeHost => {
-    const built = new RuntimeHost({
+    const built = scratch.host({
       store,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new LaunchWatchingRuntime(provider, launches, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
       ...(wired.whichBuild
         ? {
             whichBuild: (): TheBuildRunning => {
@@ -142,13 +132,10 @@ describe('each launch reads the build, and a build it cannot read costs only the
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f006-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-f006-root-'))
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-f006-root-')
     mkdirSync(join(userData, 'home'), { recursive: true })
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
     counter = 0
     hosts = []
     launches = []
@@ -160,11 +147,8 @@ describe('each launch reads the build, and a build it cannot read costs only the
     window = new Sink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string): Promise<string> => {
