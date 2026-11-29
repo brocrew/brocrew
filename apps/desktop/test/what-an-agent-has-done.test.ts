@@ -1,4 +1,4 @@
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
+import { ProviderDouble } from './lib/provider-double'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
 import {
