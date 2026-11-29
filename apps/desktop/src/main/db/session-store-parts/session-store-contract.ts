@@ -48,11 +48,11 @@ import {
 } from '../../../shared/conversation-title'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { type OwnNotesStore } from '../../database/sqlite/agents/own-notes-store'
-import {
-  type MethodChangeIntent,
-  type MethodChangeRecord,
-  type MethodFileState,
-} from '../method-changes'
+import type {
+  MethodChangeIntent,
+  MethodChangeRecord,
+  MethodFileState,
+} from '../../database/methods'
 import { type Committed } from '../../database/committed-changes'
 import type {
   PastWorkSearchResult,
