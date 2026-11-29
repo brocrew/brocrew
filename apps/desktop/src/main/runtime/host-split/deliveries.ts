@@ -303,11 +303,13 @@ class ItStoppedUnderTheDelivery extends Error {
 
 /**
  * Card 103 · a start that failed after its words were kept for the next one
- * ({@link RuntimeHost.keepThenStart}): `to` holds them, and `failed` is what the start threw.
+ * ({@link RuntimeHost.keepThenStart}): `to` holds them under `messageId`, and `failed` is what the
+ * start threw.
  */
 class AStartAfterItsWordsWereKept extends Error {
   constructor(
     readonly to: string,
+    readonly messageId: string,
     readonly failed: unknown,
   ) {
     super(failed instanceof Error ? failed.message : String(failed))

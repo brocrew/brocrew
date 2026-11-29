@@ -8349,9 +8349,18 @@ export class RuntimeHost implements LiveHost {
     inputs: readonly { readonly resource: string; readonly name: string }[],
   ): Promise<Told> {
     const text = `${this.whatToCallTheConversation(giver)} added files to ${pieceLine(piece.label, piece.title)}. ${resourcesSaid('Its new inputs', inputs)}`
+    // ⛔ Only to the conversation holding it, never to one that took its place (D-016 · R11).
+    if (this.theOneInItsPlace(piece.owner) !== piece.owner) return deliveryOf(null)
+    const facts = {
+      appNotice: 'inputs-added-to-a-piece' as const,
+      aboutPiece: { piece: piece.piece, label: piece.label },
+    }
     try {
-      return deliveryOf(await this.anAppNoticeToItsHolder(piece, text, 'inputs-added-to-a-piece'))
+      return deliveryOf(await this.deliverKeptFirst(piece.owner, text, 'notice', facts))
     } catch (error) {
+      // ⚑ Card 103 · kept before a start that failed: the holder's next start reads it.
+      if (error instanceof AStartAfterItsWordsWereKept)
+        return deliveryOf({ outcome: 'queued', messageId: error.messageId })
       console.warn(
         `runtime host could not tell ${piece.owner} of the new inputs of ${piece.label}: ${errorMessage(error)}`,
       )
@@ -8538,35 +8547,10 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  private anAppNoticeToItsHolder(
-    piece: Pick<PieceRow, 'piece' | 'owner' | 'label'>,
-    text: string,
-    appNotice: AppNotice,
-  ): Promise<QueueOutcome | null> {
-    const facts = { appNotice, aboutPiece: { piece: piece.piece, label: piece.label } }
-    return this.toItsHolderAlone(
-      piece,
-      text,
-      THE_APP_ITSELF,
-      WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-      (to, onAStop) =>
-        this.queueAs(
-          to,
-          text,
-          THE_APP_ITSELF,
-          [],
-          'notice',
-          facts,
-          WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-          'as-it-finds-it',
-          onAStop,
-        ),
-    )
-  }
-
   /**
    * 🔴 **D-016 · words about a piece, to the conversation holding it and to no other** (spec D27) —
-   * a take-back, a close, the inputs its giver added, and a new brief. ⚑ {@link queueMessage}'s two
+   * a new brief riding a give that still waits (card 103: the rest are kept first, or held for its
+   * next input). ⚑ {@link queueMessage}'s two
    * branches: straight in when it takes a delivery now, a stop under the handover waited out and it
    * started again; otherwise {@link deliverWhenItRuns}, which wakes it (D-017).
    *
@@ -18471,7 +18455,7 @@ export class RuntimeHost implements LiveHost {
       try {
         await this.ensureRunning(to, null)
       } catch (error) {
-        throw new AStartAfterItsWordsWereKept(to, error)
+        throw new AStartAfterItsWordsWereKept(to, kept.messageId, error)
       }
       await this.slots.get(to)?.session?.flushing?.catch(() => undefined)
       return this.stateOfARecordedMessage(to, kept.messageId).kind === 'started'
