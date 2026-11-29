@@ -239,6 +239,17 @@ async function startCodexOn(
   })
 }
 
+/** The thread `th_1` resumed on `transport`, with `options` on top of the usual `/tmp/x` launch. */
+function resumeCodexOn(
+  transport: FakeTransport,
+  options: Partial<Parameters<CodexRuntime['resume']>[1]>,
+) {
+  return new CodexRuntime(adopt(transport)).resume(
+    { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
+    { providerHome: '/tmp/x/home', ...options },
+  )
+}
+
 async function startCodex(): Promise<{
   transport: FakeTransport
   handle: Awaited<ReturnType<CodexRuntime['start']>>
@@ -347,6 +358,7 @@ export {
   has,
   inTurn,
   okThread,
+  resumeCodexOn,
   scopeOf,
   startCodex,
   startCodexInTurn,
