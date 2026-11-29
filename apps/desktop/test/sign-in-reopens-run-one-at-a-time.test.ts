@@ -12,11 +12,29 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { ReopenQueue } from '../src/main/runtime/reopen-queue'
-import { MainThreadWork, startStallWatch } from '../src/main/stall-watch'
+import { MainThreadWork, startStallWatch, timedMethods } from '../src/main/stall-watch'
 import type { RuntimeEventMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+
+/** The session store's work on the real clock, timed as the app times it, kept as the watch takes it. */
+class StoreWork extends MainThreadWork {
+  readonly taken: ReturnType<MainThreadWork['take']>[] = []
+
+  override take(): ReturnType<MainThreadWork['take']> {
+    const taken = super.take()
+    this.taken.push(taken)
+    return taken
+  }
+}
+
+/** How late a stall watch line says the thread was. */
+function lateIn(line: string): number {
+  const said = /up to (\d+) ms|(\d+) ms late in all/.exec(line)
+  if (said === null) throw new Error(`no lateness in: ${line}`)
+  return Number(said[1] ?? said[2])
+}
 
 function deferred() {
   let resolve!: () => void
@@ -46,6 +64,7 @@ describe('sign-in reopens share a yielding queue', () => {
   /** A read of the sign-in held until resolved, by provider session, once its handle was closed. */
   let readsHeld: Map<string, ReturnType<typeof deferred>>
   let timing: MainThreadWork
+  let storeWork: StoreWork
   let workClock: number
   let costs: { close: number; resume: number; send: number; state: number }
 
@@ -68,6 +87,7 @@ describe('sign-in reopens share a yielding queue', () => {
     workClock = 0
     costs = { close: 0, resume: 0, send: 0, state: 0 }
     timing = new MainThreadWork(() => workClock)
+    storeWork = new StoreWork()
     const sessions = new FakeProviderSessions()
     let ordinal = 0
 
@@ -119,7 +139,7 @@ describe('sign-in reopens share a yielding queue', () => {
 
     host = new RuntimeHost({
       mainThreadWork: timing,
-      store: createSessionStore(db),
+      store: timedMethods(createSessionStore(db), 'store', storeWork),
       ...neutralHostDeps(() => folder),
       createRuntime: (provider) => new Runtime(provider, { sessions }),
       prepareProviderHome: (provider) => {
@@ -290,15 +310,16 @@ describe('sign-in reopens share a yielding queue', () => {
   })
 
   // ⚑ Measured by the app's own stall watch, at its own floor: a late tick is a stall when it used
-  // the CPU, and a wait when the thread sat on a file or a lock. A slow disk's synchronous commit is
-  // a wait; the watch prints its line, with its CPU, and only a stall fails this.
-  it('the main thread does not stall while three synthetic launch waits run', async () => {
+  // the CPU, and a wait when the thread sat on a file, a lock or a child. Any stall fails this. A
+  // wait passes only when the store's own work, timed as the app times it, covers most of it: a slow
+  // disk's synchronous commit. A child process, or any other wait, in the reopen path fails it.
+  it('the main thread neither stalls nor waits on anything but the store while three synthetic launch waits run', async () => {
     const sender = await open()
     const receivers = [await open(), await open(), await open()]
     moved = true
     const lines: string[] = []
     const watch = startStallWatch({
-      work: timing,
+      work: storeWork,
       log: (line) => lines.push(line),
       tickMs: 10,
       observeGc: false,
@@ -317,6 +338,13 @@ describe('sign-in reopens share a yielding queue', () => {
       expect(peak).toBe(1)
       expect(counts.ticks).toBeGreaterThan(3)
       expect(counts.stalls, lines.join('\n')).toBe(0)
+      // Each line took what ran since the tick before it, in the order the lines were written.
+      expect(storeWork.taken).toHaveLength(lines.length)
+      const notTheStore = lines.filter((line, at) => {
+        const storeMs = Math.max(0, ...storeWork.taken[at]!.map((work) => work.ms))
+        return storeMs < lateIn(line) / 2
+      })
+      expect(notTheStore).toEqual([])
     } finally {
       watch.stop()
     }
