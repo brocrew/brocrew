@@ -21,7 +21,7 @@ import {
   type SessionBundle,
 } from '../../archive/export-session'
 import { readBundleFile } from '../../archive/read-bundle'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'

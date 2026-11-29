@@ -10,7 +10,7 @@ import {
   type RuntimeChangeMessage,
   type LedgerStatus,
 } from '../../../shared/runtime-ipc'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import { type DeriveOutcome, deriveLedger } from '../../archive/derive-ledger'
 import type { LedgerGenerations } from '../../database/ledger-generations'

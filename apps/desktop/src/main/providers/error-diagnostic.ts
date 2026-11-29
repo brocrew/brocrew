@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { ErrorFacts } from '../../shared/error-facts'
+import { isRecord } from '@brobot2/runtime/wire-values'
 
 export const TURN_FAILED = 'turn failed'
 const TURN_FAILED_PREFIX = `${TURN_FAILED}: `
@@ -53,8 +54,4 @@ export function turnFailureDetail(message: string): string | null {
   if (message === TURN_FAILED) return ''
   if (message.startsWith(TURN_FAILED_PREFIX)) return message.slice(TURN_FAILED_PREFIX.length)
   return null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

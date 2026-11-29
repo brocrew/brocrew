@@ -31,6 +31,3 @@ export interface RepeatingWarning {
   readonly kind: string
   readonly said: (message: string) => boolean
 }
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)

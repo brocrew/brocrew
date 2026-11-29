@@ -13,7 +13,7 @@ import {
   A_TOOLS_SESSION_GRANT,
   type RequestState,
 } from './server-requests'
-import { errorMessage } from './wire-values'
+import { errorMessage } from '../../wire-values'
 
 // Validate and keep standing grants before spending; a failed persistence write leaves the card open.
 export function answerPermission(

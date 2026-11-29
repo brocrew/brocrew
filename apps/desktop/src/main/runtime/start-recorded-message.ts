@@ -1,6 +1,6 @@
 import type { MessageRecipientState, SendRecipientState } from '../../shared/tool-outcome'
 import type { RecordedAgentMessage } from './message-records'
-import { errorMessage } from './session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 interface RecordedMessage {
   readonly id: string

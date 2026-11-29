@@ -23,7 +23,7 @@ import { pluginInstructionSection, readPluginInstructions } from '../../plugins/
 import { savedMethodsRefusalNotice, savedMethodLine } from '../../saved-methods'
 import { SUPPORTED_PROVIDERS, type RuntimeEvent, type TurnProvenance } from '@brobot2/runtime'
 import { providerKnowledge } from '../../providers/index'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   describeConversation,
   type describeConversationForRead,

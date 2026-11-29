@@ -16,7 +16,7 @@ import {
   oneMessageAsTheModelGotIt,
 } from '../what-this-agent-was-given'
 import { providerKnowledge } from '../../providers/index'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { relative, resolve as resolvePath, isAbsolute } from 'node:path'
 import { SessionUnavailable } from '../session-unavailable'
 import { savedMethodsUseOf } from '../../saved-methods'

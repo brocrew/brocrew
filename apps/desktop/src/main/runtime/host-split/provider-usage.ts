@@ -15,7 +15,7 @@ import {
 } from '../../providers/limits-in-use'
 import { RESOURCE_SAMPLE_MS } from './host-waits'
 import { resourcesFromTheListing } from '../process-listing'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import { type ProviderUsageEvent, MAX_USAGE_WINDOWS, SUPPORTED_PROVIDERS } from '@brobot2/runtime'
 import type { KnownAccount } from '../../provider-accounts-file'
