@@ -754,7 +754,7 @@ export interface MemoryNoteItem {
  *
  * ⛔ **The OTHER half of {@link MemoryNoteItem}, and 319 §1.4 is the rule that keeps them apart.**
  * That row is *the agent wrote this* — a directory listing BroBot took itself, app-authored, and
- * carefully worded as *"seen on disk … not reported as a tool call"*. This row is *the agent read
+ * worded *"Seen in the memory store"*. This row is *the agent read
  * this* — reported by the provider, on the message item, parsed by the app-server out of the model's
  * own citation block. ⚠️ **Two different sources of truth for two different acts**, and the reason
  * 318 was so careful about its own wording is precisely so this one can say something stronger.

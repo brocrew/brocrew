@@ -351,8 +351,8 @@ export interface SessionInstructions {
    * not be a fact; two fields can each be one.
    *
    * ⛔ **`false` on Codex is measured, not unknown.** Across fifteen config arms of a real `0.146.0`
-   * child the app-server publishes no item at all for a memory write — which is why
-   * `MemoryNoteEntry` exists and says *"seen on disk … not reported as a tool call"*. A disk
+   * child the app-server publishes no item at all for a memory write — which is why the
+   * kept-memory row exists and says *"Seen in the memory store"* (`MemoryEntry`). A disk
    * observation is not the conversation showing the write, and a panel that said it was would be
    * overstating.
    *

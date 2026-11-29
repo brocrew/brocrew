@@ -52,138 +52,75 @@ function pane(events: TranscriptEvent[], over: Record<string, unknown> = {}) {
 }
 
 describe('332 §2 · the sentence, on the screen it was missing from', () => {
-  it('🔴 says the conversation opened with this profile’s memory index in the prompt', () => {
+  it('🔴 says the conversation opened with this profile’s memory index (W7.128 heading)', () => {
     const view = pane(HIS_LAUNCH)
 
-    expect(view.q('memory-loaded-heading').textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'This conversation opened with this profile’s memory index in the prompt',
+    expect(view.q('memory-loaded-heading').textContent?.trim()).toBe('Loaded memory index')
+  })
+
+  it('⛔ names both acts in the approved words: the provider loaded it, this app saw the store', () => {
+    // 601 §4.1 and 332 §2.2, in W7.128's approved caption: the provider put the index in at launch,
+    // and the store was seen by this app (that is how the path and the count are known).
+    const view = pane(HIS_LAUNCH)
+    expect(view.q('memory-loaded-provenance').textContent?.trim()).toBe(
+      'Provider at launch · store seen by app',
     )
+    expect(view.q('memory-loaded').textContent?.toLowerCase()).not.toContain('tool call')
   })
 
-  it('⛔ says the reading was OURS, and that nothing here is a tool call', () => {
-    // 332 §2.2 — `MemoryNoteEntry`'s honesty, matched rather than a second vocabulary invented.
-    // ⚑ **601 re-aimed the first clause**: this line is now OUR act only, and the provider's moved
-    // to a line of its own above it (asserted next). The sentence still names the disk read and
-    // still refuses the provider's voice.
-    const said = pane(HIS_LAUNCH).q('memory-loaded-provenance').textContent?.replace(/\s+/g, ' ')
-
-    // ⛔ **BOTH acts, because the row rests on both** — the index was READ (that is how the path
-    // is known) and the store was LISTED (that is where `beside` comes from). The contract says
-    // *"this app looked at a directory and says so"* and for one commit no visible sentence did.
-    expect(said).toContain('This app looked at that store as this session was launched')
-    expect(said).toContain('it read this index and listed what sits beside it')
-    expect(said).toContain('Nothing here is a tool call')
-  })
-
-  it('🔴 601 §4.1 · names the PROVIDER as the one that loaded it, and this app as not', () => {
-    // ⛔ **The whole point of the dispatch**: before this, *who* was a clause in the middle of the
-    // faint line. ⚑ The paired positive and negative are about the SAME act — the provider put the
-    // file in the prompt, and this app did not.
-    const by = pane(HIS_LAUNCH).q('memory-loaded-by').textContent?.replace(/\s+/g, ' ') ?? ''
-
-    // ⛔ **The clause is asserted WHOLE, including `before the first message`** — review found the
-    // old assertion stopped one character short of the only temporal bound on the provider's act,
-    // so a sweep that deleted it would have gone unnoticed.
-    // ⚑ **And the wording is the PANEL's**, word for word (`instructions.ts`: *"an index the
-    // provider puts in front of the model"*) — the contract's *"this row does not re-decide it"*
-    // is a promise about vocabulary, and a second phrasing for one fact is how a reader comes to
-    // believe there are two.
-    expect(by).toContain(
-      'The provider puts this file in front of the model itself, before the first message',
-    )
-    expect(by).toContain('This app did not put it there')
-  })
-
-  it('⛔ 601 §5 · says this app does not see the prompt — no clause implies it checked one', () => {
-    // ⚠️ **The LIMIT, asserted as copy rather than left to a docblock** (rule 5: a safety sentence
-    // with no test is a comment). ⚑ Paired with the reading above: the row states the limit AND
-    // still states the fact, which is what stops it reading as a refusal to answer.
+  it('⛔ 601 §5 · no clause implies this app checked the prompt', () => {
     const row = pane(HIS_LAUNCH).q('memory-loaded').textContent?.replace(/\s+/g, ' ') ?? ''
 
-    expect(row).toContain('does not see the prompt the provider builds')
-    // ⛔ **Widened after review.** The needles used to be `we checked` / `confirmed the prompt`,
-    // and the table's OWN model of this defect plants *"has checked"* — which matched none of
-    // them. ⚑ The rule is *verified, checked or bounded*, so the sweep is now the rule's own
-    // words, and `601 M8` plants one WITHOUT removing the positive above, so this loop is killed
-    // by a row of its own (`a-line-no-mutation-can-kill-is-not-carrying-its-rule`).
+    // ⚑ Paired positive, so the sweep below runs over a row that has words in it.
+    expect(row).toContain('Provider at launch')
     for (const checked of ['verified', 'checked', 'validated', 'confirmed', 'bounded']) {
       expect(row.toLowerCase()).not.toContain(checked)
     }
   })
 
-  it('🔴 601 §4.1 · is drawn at the row’s CONTENT weight, not the note’s — 593’s footnote cost', () => {
-    // ⛔ **The claim §4.1 makes is about WEIGHT, so the assertion is about the resolved colour** —
-    // a string test cannot tell a stated fact from fine print. ⚑ **Derived, never a hex**: the
-    // provider line must match the colour this row states its other FACT in (`ml-beside`), and
-    // must differ from the colour of the note ABOUT the row (`ml-sub`). A token rename moves all
-    // three together and this still means what it says.
-    const view = pane(HIS_LAUNCH)
-    const ink = (cy: string): string => getComputedStyle(view.q(cy)).color
-
-    expect(ink('memory-loaded-by')).toBe(ink('memory-loaded-beside'))
-    expect(ink('memory-loaded-by')).not.toBe(ink('memory-loaded-provenance'))
-  })
-
   it('⛔ claims NO reading by the agent, anywhere on the row — 319 §3 is not reopened', () => {
-    // ⚠️ **The whole row, not one element**, because the hazard is a word leaking in anywhere. ⚑ The
-    // paired positive is the one permitted appearance of the agent as a subject: it *may* choose to.
     const row = pane(HIS_LAUNCH).q('memory-loaded').textContent ?? ''
 
-    expect(row).toContain('the agent reads only if it chooses to')
+    expect(row).toContain('MEMORY.md')
     for (const claim of ['recalled', 'looked up', 'the agent read this', 'cited', 'searched']) {
       expect(row.toLowerCase()).not.toContain(claim)
     }
   })
 
-  it('⚑ names WHICH store — the whole path, selectable, and the directory beside the filename', () => {
+  it('⚑ names WHICH store — the whole path, selectable, under the filename', () => {
     const view = pane(HIS_LAUNCH)
 
-    // The record: the whole path, on its own element, exactly as stored.
     expect(view.q('memory-loaded-path').textContent?.trim()).toBe(INDEX)
-    // ⛔ **And the readable line, asserted SEPARATELY** — on the whole row this passed with the
-    // directory line deleted, because the path element contains it too (found by M22 surviving).
-    // ⚠️ The two spans are separated by a flex `gap`, not by whitespace, so `textContent` runs them
-    // together — asserted as the two facts it holds rather than as one string that looks wrong.
-    const name = view.q('memory-loaded-name').textContent?.replace(/\s+/g, ' ').trim() ?? ''
-    expect(name.startsWith('MEMORY.md')).toBe(true)
-    expect(name).toContain(`in ${STORE}`)
+    expect(getComputedStyle(view.q('memory-loaded-path')).userSelect).toBe('all')
+    expect(view.q('memory-loaded-name').textContent?.trim()).toBe('MEMORY.md')
   })
 })
 
 describe('332 §2.4 · what it says about the memories beside the index', () => {
-  it('🔴 counts them, and says the agent reads one only if it chooses to (322’s words)', () => {
+  it('🔴 counts them, as seen at launch', () => {
     const said = pane([launch(3)])
       .q('memory-loaded-beside')
       .textContent?.replace(/\s+/g, ' ')
 
-    // ⚑ **601 §4.3, the half that needed no new fact**: the count is PAST and is attributed to the
-    // act it was taken during. ⛔ *"3 memories sit"* read as a claim about now, on a row a person
-    // may open a week later — and the phantom this dispatch came from was exactly a count nobody
-    // could scope. ⚠️ The clock itself is not here; see the component's docblock.
-    // ⛔ **A WINDOW, not a moment.** The row draws `item.at` in its header and that stamp is the
-    // APPEND, not the look — so a phrase naming an instant would hand a reader the wrong number to
-    // bind it to. *As this session was launched* contains both acts, which is
-    // `MemoryNoteEntry`'s *"between the start and the end of this turn"* device.
-    expect(said).toContain('3 memories sat beside it in this store as this session was launched')
-    expect(said).not.toContain('when this app looked')
-    expect(said).toContain('which the agent reads only if it chooses to')
+    // ⚑ 601 §4.3: the count is attributed to the launch it was taken at, not read as now.
+    expect(said?.trim()).toBe('3 other notes at launch')
   })
 
   it('⚠️ one memory is singular', () => {
-    expect(pane([launch(1)]).q('memory-loaded-beside').textContent).toContain('1 memory sat')
+    expect(
+      pane([launch(1)])
+        .q('memory-loaded-beside')
+        .textContent?.trim(),
+    ).toBe('1 other note at launch')
   })
 
   it('⛔ an index with NOTHING beside it draws no count clause — and still draws the row', () => {
-    // 317's empty state as noise: *"0 memories"* is a number rendered as news. ⚑ The paired positive
-    // is on the same mount — the row is there, the launch fact is still true and still stated.
     const view = pane([launch(0)])
 
     expect(view.all('memory-loaded'), 'the row itself vanished').toHaveLength(1)
-    expect(view.q('memory-loaded').textContent).toContain('memory index in the prompt')
-    // ⚑ **601 §6.4 · the sentence that must survive an empty store.** The count clause is the only
-    // thing `beside: 0` removes; who loaded the file is true of every store and `.ml-by` carries
-    // no `v-if`, so the zero state is asserted to still SAY it rather than merely to draw a row.
-    expect(view.q('memory-loaded-by').textContent).toContain('The provider puts this file')
+    expect(view.q('memory-loaded-heading').textContent?.trim()).toBe('Loaded memory index')
+    // 601 §6.4: who loaded it is true of every store, so the zero state still says it.
+    expect(view.q('memory-loaded-provenance').textContent).toContain('Provider at launch')
     expect(view.all('memory-loaded-beside')).toHaveLength(0)
   })
 })
@@ -191,9 +128,7 @@ describe('332 §2.4 · what it says about the memories beside the index', () => 
 describe('332 §2.3 · the door is the one that already exists', () => {
   it('carries a way to the store, and pressing it asks for the drawer', async () => {
     const view = pane([launch(3)])
-    expect(view.q('memory-loaded-open-store').textContent).toContain(
-      'Where this profile keeps its memory',
-    )
+    expect(view.q('memory-loaded-open-store').textContent?.trim()).toBe('Memory store')
 
     const raised: string[] = []
     const listening = mount(
@@ -223,7 +158,7 @@ describe('332 §2.3 · the door is the one that already exists', () => {
     // ⛔ **556: counting the row is not reading it.** The row's own heading is what tells a person
     // this conversation opened with the index in its prompt; the press is absent BESIDE it, which
     // is `106`, and a row rendered empty would satisfy the count alone.
-    expect(view.q('memory-loaded-heading').textContent).toContain('memory index in the prompt')
+    expect(view.q('memory-loaded-heading').textContent).toContain('Loaded memory index')
     expect(view.all('memory-loaded-open-store')).toHaveLength(0)
   })
 })
@@ -262,7 +197,7 @@ describe('332 · where the row is, and where it is not', () => {
     // pairing this file's own rule warns about. A row that drew its heading is what proves the
     // guard above removed something a person would otherwise have been reading.
     expect(pane([launch(3)]).q('memory-loaded-heading').textContent).toContain(
-      'memory index in the prompt',
+      'Loaded memory index',
     )
   })
 })

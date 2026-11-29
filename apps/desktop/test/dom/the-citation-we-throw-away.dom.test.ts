@@ -90,17 +90,16 @@ describe('319 §1.4 · it says who reported it, and does not blur into the write
    * not say we saw what we were only told.
    */
   it('says the provider reported it AND that it is the agent’s own account', () => {
-    const said = pane([recall()]).q('memory-recall-provenance').textContent ?? ''
-    expect(said).toContain('The provider reported this')
-    expect(said).toContain('own account of what it used')
-    expect(said).toContain('not a tool call')
-    // ⚠️ Paired with the positives, or this passes over an element that rendered nothing.
-    expect(said.length).toBeGreaterThan(40)
+    const view = pane([recall()])
+    // W7.128's approved words: reported with the reply, which is the provider's account.
+    expect(view.q('memory-recall-provenance').textContent?.trim()).toBe('Reported with the reply')
+    expect(view.q('memory-recall-heading').textContent?.trim()).toBe('Cited memory')
+    expect(view.q('memory-recall').textContent?.toLowerCase()).not.toContain('tool call')
   })
 
   it('⛔ never says it WATCHED or READ the file — the verb is “cited”', () => {
     const view = pane([recall()])
-    const whole = view.q('memory-recall').textContent ?? ''
+    const whole = view.q('memory-recall').textContent?.toLowerCase() ?? ''
     expect(whole).toContain('cited')
     expect(whole, 'the row claims an observation nobody made').not.toContain('we read')
     expect(whole, 'the row claims a tool ran').not.toContain('called')
@@ -116,8 +115,8 @@ describe('319 §1.4 · it says who reported it, and does not blur into the write
     expect(view.all('memory-note')).toHaveLength(1)
     expect(view.all('memory-recall')).toHaveLength(1)
     expect(view.all('tool-card')).toHaveLength(0)
-    expect(view.q('memory-note-provenance').textContent).toContain('Seen on disk')
-    expect(view.q('memory-recall-provenance').textContent).toContain('The provider reported this')
+    expect(view.q('memory-note-provenance').textContent).toContain('Seen in the memory store')
+    expect(view.q('memory-recall-provenance').textContent).toContain('Reported with the reply')
   })
 
   it('⛔ nothing in the row is clickable — every path in it was written by the model', () => {
@@ -128,7 +127,7 @@ describe('319 §1.4 · it says who reported it, and does not blur into the write
     // ⛔ **556: *nothing in the row is clickable* is a claim about a row somebody is READING.**
     // Two counts of zero are equally true of a row rendered blank, so the words come first and the
     // absence of a control is asserted about a row that has something in it to press.
-    expect(row.textContent).toContain('cited')
+    expect(row.textContent).toContain('Cited memory')
     expect(row.querySelectorAll('button')).toHaveLength(0)
     expect(row.querySelectorAll('a')).toHaveLength(0)
   })

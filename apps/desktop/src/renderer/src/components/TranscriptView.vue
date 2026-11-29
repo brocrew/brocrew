@@ -20,9 +20,7 @@ import RelayedEntry from './RelayedEntry.vue'
 import WorkReportEntry from './WorkReportEntry.vue'
 import ConversationResetEntry from './ConversationResetEntry.vue'
 import ImageEntry from './ImageEntry.vue'
-import MemoryLoadedEntry from './MemoryLoadedEntry.vue'
-import MemoryNoteEntry from './MemoryNoteEntry.vue'
-import MemoryRecallEntry from './MemoryRecallEntry.vue'
+import MemoryEntry from './MemoryEntry.vue'
 import NoticeEntry from './NoticeEntry.vue'
 import PlanEntry from './PlanEntry.vue'
 import { workingLine } from '../lib/working-line'
@@ -693,23 +691,15 @@ defineExpose({ focusItem })
           :can-open="props.canOpenImages"
           @open="() => $emit('openImage', row.item as ImageItem)"
         />
-        <!-- ⛔ **A file that appeared in the memory store, not a call anybody reported** (318 §2.1).
-           Both modes, for the reason the two rows above are in both: it is the one place the
-           conversation says a memory was kept, and 316 measured that nothing else ever will. -->
-        <MemoryNoteEntry
-          v-else-if="row.item.kind === 'memoryNote'"
-          :item="row.item"
-          :can-open-store="props.canOpenStore"
-          @open-instructions="$emit('openInstructions')"
-        />
-        <!-- Keep recalled-memory facts visible without making model-supplied paths clickable. -->
-        <MemoryRecallEntry v-else-if="row.item.kind === 'memoryRecall'" :item="row.item" />
-        <!-- ⛔ **How the conversation OPENED** (332) — the third memory row, and the only one that is
-           about a moment before the first turn. Both modes, for its two neighbours' reason. ⚠️ It
-           takes `can-open-store` like the first of them and for the same reason: `ReadingPane` has
-           no drawer, and a button that does nothing when pressed is `106`. -->
-        <MemoryLoadedEntry
-          v-else-if="row.item.kind === 'memoryLoaded'"
+        <!-- ⛔ **The conversation's memory, in both modes** (318, 319, 332, W7.128): a note kept in
+           the store during a turn, files the agent cited, and the index loaded at launch. One row,
+           one look. Store access is gated by the surface because `ReadingPane` has no drawer. -->
+        <MemoryEntry
+          v-else-if="
+            row.item.kind === 'memoryNote' ||
+            row.item.kind === 'memoryRecall' ||
+            row.item.kind === 'memoryLoaded'
+          "
           :item="row.item"
           :can-open-store="props.canOpenStore"
           @open-instructions="$emit('openInstructions')"

@@ -344,7 +344,7 @@ export function outgoingCard(
  * outside the message's box**, so it cannot be read as the message's last words either, and the
  * box's `textContent` is exactly the words (`001`'s rule, `WorkReportEntry`'s note).
  *
- * ⚑ **`MemoryNoteEntry`'s sentence, word for word** — the one other place this product tells a
+ * ⚑ **`MemoryEntry`'s sentence, word for word** — the one other place this product tells a
  * person it cut a text — so one product says it one way (standing rule 17.2's last paragraph).
  * ⚠️ **It does not say where the rest is**, on purpose: a body read out of a refused call's
  * arguments went nowhere. ⚑ **UI-011 · a give's brief that reached a conversation this card can

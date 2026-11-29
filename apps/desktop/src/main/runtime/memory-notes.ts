@@ -24,7 +24,7 @@ import { providerKnowledge } from '../providers/index'
  * ## ⚠️ The three claims it refuses to make, and where each is enforced
  *
  * 1. **Not a tool call.** Nothing here reads a wire. {@link MemoryNoteSeen} says the row is a file
- *    that appeared, and `MemoryNoteEntry.vue` says so on screen in those words.
+ *    that appeared, and `MemoryEntry.vue` says on screen it was seen in the memory store.
  * 2. **Not the pipeline's writing.** `MEMORY.md`, `memory_summary.md`, `raw_memories.md` and
  *    `rollout_summaries/` are rewritten by the background extractor **after a LATER session's turn**
  *    — 312 measured 14 s and 51 s. ⛔ Attributing one of those to the conversation on screen would

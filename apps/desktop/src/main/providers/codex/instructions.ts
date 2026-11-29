@@ -91,7 +91,7 @@ export function readSessionInstructions(inputs: InstructionInputs): SessionLaunc
       // False because the memory tools live inside the code-mode `exec` surface and the app-server
       // publishes no `item/*` for a nested call, so nothing on this wire reports a write. A
       // `memory_note` row is not this flag: it is a directory listing this app took around a turn,
-      // our observation rather than the provider's report (see `MemoryNoteEntry`).
+      // our observation rather than the provider's report (see `MemoryEntry`).
       writesReported: false,
       // Composed here, in one call, so the string a person reads and the one the adapter is handed
       // are the same value. `injected` is empty because this provider reads its own instruction

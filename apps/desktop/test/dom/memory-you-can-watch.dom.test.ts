@@ -68,13 +68,13 @@ describe('318 §2.1 · the write is in the conversation', () => {
    */
   it('says it saw a file and does not claim a tool call', () => {
     const view = pane([memoryNote([HIS_NOTES[1]!])])
-    const said = view.q('memory-note-provenance').textContent ?? ''
-    expect(said).toContain('Seen on disk')
-    expect(said).toContain('not reported as a tool call')
-    // ⚠️ Paired with the positive above, or this passes over an element that rendered nothing.
-    expect(said.length).toBeGreaterThan(20)
-    // The subject is the PROFILE, because a profile is the shared-memory boundary (085).
-    expect(view.q('memory-note-heading').textContent).toContain('profile')
+    const said = view.q('memory-note-provenance').textContent?.trim() ?? ''
+    // W7.128's approved words: what this app saw in the store, never a call anybody reported.
+    expect(said).toBe('Seen in the memory store')
+    expect(view.q('memory-note-heading').textContent?.trim()).toBe('Kept memory')
+    const whole = view.q('memory-note').textContent?.toLowerCase() ?? ''
+    expect(whole, 'the row claims a tool ran').not.toContain('tool call')
+    expect(whole).not.toContain('called')
   })
 
   it('counts the notes it did not list', () => {
@@ -164,7 +164,7 @@ describe('318 §2.3 · the panel is one gesture away from the conversation', () 
   it('the row carries a way to the store, and pressing it asks for BOTH halves', async () => {
     const view = pane([memoryNote(HIS_NOTES)])
     const link = view.q('memory-note-open-store')
-    expect(link.textContent).toContain('Where this profile keeps its memory')
+    expect(link.textContent?.trim()).toBe('Memory store')
 
     // ⚑ The pane is the component under test: the emit is what `RuntimeScreen` turns into
     // `drawerOpen = true` and `drawerTab = 'info'`, and a link that raised nothing would look
