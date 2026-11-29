@@ -5,18 +5,13 @@ import { waitFor } from './lib/f093-host'
 import { MAILBOX_KINDS } from '../src/shared/conversation-events'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ProviderDouble } from './lib/provider-double'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import { CHANNEL_REFUSALS, CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { TOOL_NAMES, agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -29,18 +24,13 @@ import {
 import { REPLY_RAILS } from '../src/main/runtime/reply-rails'
 import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { mailboxOf, stillHeld } from '../src/shared/mailbox'
 import { REQUEST_IS_OPEN, permissionShaped } from '../src/shared/questions'
 import { APPROVALS_ARE_THE_PERSONS } from './lib/the-core'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 import { nativeQuestionOn } from './helpers/native-question'
 
 /**
@@ -72,46 +62,13 @@ import { nativeQuestionOn } from './helpers/native-question'
  * the provider.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
-/**
- * `373`'s double, with the handles kept too.
- *
- * ⛔ **A test has to BE the provider here**, because the thing under test is what the app does when a
- * provider asks its user something — and no fake can raise that on the app's behalf without a handle
- * to raise it from. ⚑ Its registry is shared so a restart finds the refs the first launch issued.
- */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handed: AgentToolset[],
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 describe('394 · a question finds a person, and a permission never travels', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-question-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
@@ -133,32 +90,22 @@ describe('394 · a question finds a person, and a permission never travels', () 
    * find every session in `workRunningElsewhere` and exclude it from the startup repair — which is
    * an exclusion, not a crash. A crash leaves nothing alive.
    */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+  const buildHost = (over: SessionStore = store): RuntimeHost =>
+    scratch.host({
       store: over,
-      ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handed, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      createRuntime: (provider: Provider) =>
+        new ProviderDouble(provider, handles, issued, { handed }),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
-  }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-question-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-question-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-question-root-')
     clock = 8_000_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handed = []
     handles = []
     issued = new FakeProviderSessions()
@@ -166,12 +113,6 @@ describe('394 · a question finds a person, and a permission never travels', () 
     window = new RecordingSink('webContents:1')
     claimed = new Set<string>()
     pairs = 0
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
