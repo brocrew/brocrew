@@ -2,26 +2,18 @@ import { newConversationGive } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { forestOf } from './lib/forest-of-host'
-import {
-  RecordingSink,
-  fixtureProviderConfig,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { RecordingSink, fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # A torn reply in a holder's own ledger is counted by the forest
@@ -43,11 +35,9 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * torn row the fold does not select are the controls.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** `373`'s double; its registry is shared so every launch's toolset can be reached. */
 describe('a torn reply in a holder’s own ledger is counted by the forest', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-torn-reply-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -61,19 +51,14 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-torn-reply-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-torn-reply-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-torn-reply-root-')
     clock = 7_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     handed = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -82,12 +67,6 @@ describe('a torn reply in a holder’s own ledger is counted by the forest', () 
       now: tick,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')

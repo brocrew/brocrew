@@ -1,12 +1,8 @@
-import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { fixtureProviderConfig } from './lib/host-fixture'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
@@ -14,8 +10,7 @@ import type { SessionStore as RendererStore } from '../src/renderer/src/lib/sess
 import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { DemoWindow, IssuedSessionRuntime } from './lib/demo-runtime-window'
 import { waitFor } from './helpers/test-timing'
-
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **336 §5 · the acceptance, performed** — a conversation nobody asked for, taken over by a
@@ -89,8 +84,8 @@ function onScreen(record: SessionRecord | null): string {
 }
 
 describe('336 §5 · a conversation nobody asked for, taken over and shown', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-took-over-')
   let userData: string
-  let db: AppDatabase
   let host: RuntimeHost
   let ledger: SessionStore
   let provider: IssuedSessionRuntime
@@ -100,15 +95,11 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
   let storeB: RendererStore
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-took-over-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store: ledger } = scratch)
     provider = new IssuedSessionRuntime('claude')
-    ledger = createSessionStore(db)
     let counter = 0
-    host = new RuntimeHost({
+    host = scratch.host({
       store: ledger,
-      ...neutralHostDeps(() => userData),
       createRuntime: () => provider,
       prepareProviderHome: () => {
         const home = join(userData, 'provider-homes', 'claude')
@@ -124,12 +115,6 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
     windowB = new DemoWindow(2)
     storeA = createRendererStore(windowA.bridge(host))
     storeB = createRendererStore(windowB.bridge(host))
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** The event TYPES the ledger holds for one session — asked of the store, not of the host. */
