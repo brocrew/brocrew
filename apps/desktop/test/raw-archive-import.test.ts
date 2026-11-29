@@ -635,6 +635,16 @@ describe('an archived authentication failure (110)', () => {
     // …and the paired positive, so the two assertions above are not passing over an empty string.
     expect(error.message).toBe('claude is rate-limited')
   })
+
+  it('keeps the error of an assistant record whose message is written as a list', () => {
+    const { entries } = importClaudeTranscript(
+      [JSON.stringify({ type: 'assistant', error: 'rate_limit', message: [] })],
+      0,
+    )
+    expect(entries.map((entry) => entry.event)).toEqual([
+      { type: 'error', message: 'claude is rate-limited', fatal: false },
+    ])
+  })
 })
 
 /**
