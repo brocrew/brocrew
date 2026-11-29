@@ -15,7 +15,7 @@ import { createOwnNotesStore } from '../database/sqlite/agents/own-notes-store'
 import { sqliteStarredConversations } from '../database/sqlite/starred-conversations'
 import { createMemoryRecoveryStore } from './memory-recovery'
 export { createMemoryAmendmentObserver } from './memory-recovery'
-import { createMethodChangeStore } from './method-changes'
+import { createMethodChangeStore } from '../database/sqlite/agents/method-changes'
 import { withOptionalIndexes } from './optional-indexes'
 import { committedChangesOf } from '../database/committed-changes'
 
