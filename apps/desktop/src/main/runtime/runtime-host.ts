@@ -19258,18 +19258,16 @@ export class RuntimeHost implements LiveHost {
     let notice: 'sent' | 'held' | 'not-delivered' | null = null
     if (giver !== null) {
       try {
-        const delivery = await this.queueMessage(
+        const delivery = await this.deliverKeptFirst(
           this.theOneInItsPlace(giver),
           `The person gave ${this.whatToCallTheConversation(session.id)} new work: ${taking.title}.`,
-          THE_APP_ITSELF,
-          [],
           'notice',
           { appNotice: 'a-person-gave-new-work' },
-          'note',
         )
         notice = delivery.outcome === 'sent' ? 'sent' : 'held'
-      } catch {
-        notice = 'not-delivered'
+      } catch (error) {
+        // ⚑ Card 103 · kept before a start that failed: the giver's next start reads it.
+        notice = error instanceof AStartAfterItsWordsWereKept ? 'held' : 'not-delivered'
       }
     }
     if (queued) this.aServiceMayTakeItsNext(session.id)
