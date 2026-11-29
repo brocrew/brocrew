@@ -39,17 +39,40 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_CREATED: ${{ github.event.created }}
           MANUAL_BASE: ${{ inputs.clone_base }}
           SCHEDULE_MAIN: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
           run_time=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+          candidate=$(git rev-parse HEAD)
+          zero=0000000000000000000000000000000000000000
           cutoff=''
           main_anchor=''
           case "$GITHUB_EVENT_NAME" in
             pull_request) base="$PR_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
+            push)
+              base="$PUSH_BEFORE"
+              if [[ "$GITHUB_REF" == refs/heads/gate/prepare-ordered-* ]]; then
+                # The first push carries both pins so the predecessor never has to be pushed to this ref.
+                if [[ "$PUSH_CREATED" != true || "$PUSH_BEFORE" != "$zero" ||
+                  ! "$GITHUB_REF" =~ ^refs/heads/gate/prepare-ordered-([a-f0-9]{40})-([a-f0-9]{40})$ ]]; then
+                  echo 'Create gate/prepare-ordered-<base SHA>-<candidate SHA> directly at its final candidate.' >&2
+                  exit 2
+                fi
+                base="${BASH_REMATCH[1]}"
+                if [[ "${BASH_REMATCH[2]}" != "$candidate" || "$candidate" != "$GITHUB_SHA" ]]; then
+                  echo 'Ordered gate ref does not match the pushed candidate.' >&2
+                  exit 2
+                fi
+                if [[ "$base" == "$candidate" || "$(git cat-file -t "$base")" != commit ]] ||
+                  ! git merge-base --is-ancestor "$base" "$candidate"; then
+                  echo 'Ordered gate base must be a full commit SHA preceding the candidate.' >&2
+                  exit 2
+                fi
+              fi
+              ;;
             workflow_dispatch) base="$MANUAL_BASE" ;;
             schedule)
               test "$GITHUB_REF" = refs/heads/main
@@ -61,7 +84,7 @@ jobs:
               ;;
             *) echo 'Missing clone reference policy for this event' >&2; exit 2 ;;
           esac
-          if [[ ! "$base" =~ ^[a-f0-9]{40}$ || "$base" = 0000000000000000000000000000000000000000 ]]; then
+          if [[ ! "$base" =~ ^[a-f0-9]{40}$ || "$base" = "$zero" ]]; then
             echo 'Missing exact clone reference; no fallback is allowed' >&2
             exit 2
           fi
@@ -73,7 +96,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/code-health"
           {
             printf 'event %s\nrun_time %s\ncutoff %s\nmain_anchor %s\n' "$GITHUB_EVENT_NAME" "$run_time" "$cutoff" "$main_anchor"
-            printf 'candidate %s\nbase %s\nbase_tree %s\n' "$(git rev-parse HEAD)" "$base" "$base_tree"
+            printf 'candidate %s\nbase %s\nbase_tree %s\n' "$candidate" "$base" "$base_tree"
           } | tee "$RUNNER_TEMP/code-health/reference.txt"
           printf 'sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
