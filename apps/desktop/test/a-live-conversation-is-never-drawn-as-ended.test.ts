@@ -15,6 +15,7 @@ import {
   type RuntimeEventSink,
 } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # 🔴 421 · what the host says it is DOING with a row, and what a gesture costs
@@ -72,14 +73,6 @@ function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHan
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },
   })
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 describe('421 · a live conversation is never drawn as ended', () => {

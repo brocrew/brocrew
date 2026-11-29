@@ -31,6 +31,7 @@ import { createSessionStore, type FirstMessageCameTo } from '../src/renderer/src
 import { NOTHING_TO_SEND, type FirstMessageAnswer } from '../src/shared/runtime-ipc'
 import { FixtureRuntimeWindow as AWindow } from './lib/runtime-command-bridge'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * D-017b · a message sent from a conversation's view goes where the HOST ruled, and the window says
@@ -115,14 +116,6 @@ class LaunchCountingRuntime extends FakeRuntime {
     this.launches.push({ kind: 'resume', handle })
     return handle
   }
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 describe('D-017b · a message from a conversation’s view goes where the host ruled', () => {

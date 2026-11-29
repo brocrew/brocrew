@@ -39,6 +39,7 @@ import type { LibraryEntry, RuntimeStatesMessage } from '../src/shared/runtime-i
 import { calendarDay, fullTime } from '../src/renderer/src/lib/clock'
 import { proseSpans } from './lib/prose-spans'
 import { aJobMade } from './lib/scheduling-calls-fixture'
+import { settle } from './helpers/test-timing'
 
 /**
  * Zone-file reads are served here; an unserved zone path throws ENOENT, independent of the
@@ -1275,12 +1276,6 @@ describe('§5 · the window, main and the host agree on the zone', () => {
 // ─── The host half ─────────────────────────────────────────────────────────────────────────────
 
 /** A stretch of the event loop long enough for everything a provider row starts to have run. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 describe('§6 · the host puts a job’s time in the zone the Mac moved to', () => {
   let userData: string
