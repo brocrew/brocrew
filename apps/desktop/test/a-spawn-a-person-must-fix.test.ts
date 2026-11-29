@@ -1,13 +1,10 @@
 import { format } from 'node:util'
-import { closeHostFixture } from './lib/host-fixture'
 import { expectRecordedGiveKept, recordedSendNotices } from './lib/recorded-send'
 import { newConversationGive, spawnFailureFixture } from './lib/give-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AuthUnavailableError,
@@ -19,15 +16,14 @@ import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { CodexRuntime, createSpawnTransportFactory } from '@brobot2/runtime/codex'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { aSpawnRefusedAfterItsPipes } from '../../../packages/runtime/test/fixtures/a-spawn-that-failed'
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * ⚑ **Codex's transport spawns through `node:child_process` with no seam**, so the ONE spawn a test
@@ -73,9 +69,6 @@ vi.mock('node:child_process', async (importOriginal) => {
  * reaches a wake.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** ⚑ The new word — spelled here as a string, so `main` (which has no such word) can run this file. */
 
 /** The shape Node throws AT ONCE for a spawn it will not defer — `new ErrnoException(err, 'spawn')`. */
@@ -83,9 +76,9 @@ const thrownAtOnce = (code: string): Error =>
   Object.assign(new Error(`spawn ${code}`), { code, syscall: 'spawn' })
 
 describe('710 · R51 — a spawn a person must fix', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-710-r51-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
@@ -99,21 +92,16 @@ describe('710 · R51 — a spawn a person must fix', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-710-r51-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-710-r51-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-710-r51-root-')
     clock = 7_100_000
-    store = createSessionStore(db, tick)
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     homeFails = undefined
     armed.next = null
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: (provider: Provider, profileId?: string) => {
         if (homeFails !== undefined) throw homeFails()
@@ -130,10 +118,9 @@ describe('710 · R51 — a spawn a person must fix', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     armed.next = null
     vi.restoreAllMocks()
-    await closeHostFixture(host, db, userData, root)
   })
 
   const events = (sessionId: string): TranscriptEvent[] =>

@@ -1,6 +1,4 @@
 import { fixtureProviderConfig } from './lib/host-fixture'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
@@ -10,7 +8,10 @@ import type { SessionStore as RendererStore } from '../src/renderer/src/lib/sess
 import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { DemoWindow, IssuedSessionRuntime } from './lib/demo-runtime-window'
 import { waitFor } from './helpers/test-timing'
-import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import {
+  hostsOverAScratchDatabase,
+  oneProviderHomeUnder,
+} from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **336 §5 · the acceptance, performed** — a conversation nobody asked for, taken over by a
@@ -97,18 +98,9 @@ describe('336 §5 · a conversation nobody asked for, taken over and shown', () 
   beforeEach(() => {
     ;({ dir: userData, store: ledger } = scratch)
     provider = new IssuedSessionRuntime('claude')
-    let counter = 0
     host = scratch.host({
-      store: ledger,
       createRuntime: () => provider,
-      prepareProviderHome: () => {
-        const home = join(userData, 'provider-homes', 'claude')
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: () => join(userData, 'provider-homes', 'claude'),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
+      ...oneProviderHomeUnder(() => userData, 'claude'),
       readProviderConfig: fixtureProviderConfig,
     })
     windowA = new DemoWindow(1)
