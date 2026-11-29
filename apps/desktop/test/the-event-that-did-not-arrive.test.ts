@@ -1,21 +1,8 @@
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RecordingSink } from './lib/host-fixture'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import {
   MOST_MISSING_ORDINALS_TRACKED,
@@ -26,6 +13,7 @@ import {
   reopenAtLatest,
 } from '../src/renderer/src/lib/session-record'
 import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 623 · the event that did not arrive — `HO-095` §2
@@ -55,17 +43,14 @@ import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-i
  *    the earlier one back.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 // §1 · the allocator, across the exact sequence HO-095 names
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§1 · a refused call and its retry take contiguous ordinals', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-623-', { now: () => tick() })
   let userData: string
   let work: string
-  let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
   let sessions: FakeProviderSessions
@@ -75,33 +60,18 @@ describe('§1 · a refused call and its retry take contiguous ordinals', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-623-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-623-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    work = scratch.folder('brobot2-623-work-')
     clock = 3_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: () => new FakeRuntime('claude', { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(work, { recursive: true, force: true })
   })
 
   /**

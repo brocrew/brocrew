@@ -3,33 +3,22 @@ import { newConversationGive, giveToConversation, openGiverAndGivePages } from '
 import { waitFor } from './lib/f093-host'
 import { registerToDoRouteCase } from './helpers/to-do-route-case'
 import type { PieceRow } from '../src/shared/task-contracts'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  settleFixtureTurns,
-} from './lib/host-fixture'
+import { RecordingSink, settleFixtureTurns } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 
 /** The to-do lifecycle through RuntimeHost and SQLite, with a provider double. */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** Long enough for every pump and every flush a row arms to have run. */
 const settle = (): Promise<void> => settleFixtureTurns(2, 30)
@@ -38,6 +27,7 @@ const settle = (): Promise<void> => settleFixtureTurns(2, 30)
 let gate = anOpenGate()
 
 describe('a to-do for a person', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-to-do-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
@@ -50,36 +40,25 @@ describe('a to-do for a person', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-to-do-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-to-do-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-to-do-root-')
     clock = 1_800_000_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     handles = []
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
       statesMoved: () => undefined,
     })
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     gate = anOpenGate()
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const call = async (

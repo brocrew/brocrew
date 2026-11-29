@@ -1,25 +1,14 @@
 import { giveToALaunchedWorker } from './lib/give-fixture'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { RecordingSink } from './lib/host-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeLaunchGate, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, RuntimeEvent, SessionHandle } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **659 · one question, every place that asks it: is this conversation on its way out?**
@@ -44,9 +33,6 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * §5 is the census that keeps it one question: every phase comparison in `runtime-host.ts` goes
  * through `onItsWayOut`, and the readers that ask the OTHER question are named.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⛔ One launch: its toolset, and the two levers on its handle. */
 interface Launch {
@@ -125,7 +111,7 @@ class LeveredRuntime extends FakeRuntime {
 }
 
 describe('659 · the question every teardown asks', () => {
-  let db: AppDatabase
+  const scratch = hostsOverAScratchDatabase('brobot2-659-', { now: () => tick() })
   let store: SessionStore
   let host: RuntimeHost
   let userData: string
@@ -138,35 +124,24 @@ describe('659 · the question every teardown asks', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-659-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-659-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-659-root-')
     clock = 5_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     launches = []
     gate = undefined
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new LeveredRuntime(provider, launches, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     gate?.release()
     for (const launch of launches) launch.letCloseFinish()
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
