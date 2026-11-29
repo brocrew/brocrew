@@ -1,5 +1,5 @@
-import type { LiveHistoryState } from './conversation-inspection'
-import type { ProviderFailureEpisode } from '../../db/session-store'
+import type { ProviderFailureEpisode, SessionStore } from '../../db/session-store'
+import type { WorkAncestryRead } from '../work-ancestry'
 import {
   sessionDisclosures,
   type BackgroundWorkEnded,
@@ -75,6 +75,16 @@ interface WhoseTurnItIs {
 interface ProviderHandover {
   readonly accepted: Promise<void>
   noteInputRecorded?(): void
+}
+
+export interface LiveHistoryState {
+  readonly workAncestry: WorkAncestryRead
+  workAncestryAfter: number
+  ancestrySeed?: {
+    from: number
+    through: number
+    context: ReturnType<SessionStore['ancestryContext']>
+  }
 }
 
 interface HostedSession extends LiveHistoryState {
