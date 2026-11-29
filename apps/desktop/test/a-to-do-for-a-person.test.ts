@@ -17,6 +17,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { RecordingSink, settleFixtureTurns } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { callOn } from './helpers/call-tool'
 
 /** The to-do lifecycle through RuntimeHost and SQLite, with a provider double. */
 
@@ -61,21 +62,12 @@ describe('a to-do for a person', () => {
     gate = anOpenGate()
   })
 
-  const call = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return (await tool.call(args)).structured as Record<string, unknown>
-  }
   const ok = async (
     toolset: AgentToolset,
     name: ToolName,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
-    const answer = await call(toolset, name, args)
+    const answer = await callOn(toolset, name, args)
     expect(answer, JSON.stringify(answer)).toMatchObject({ outcome: 'ok' })
     return answer
   }
@@ -136,7 +128,7 @@ describe('a to-do for a person', () => {
     ada: string,
     on: Record<string, unknown>,
   ): Promise<Record<string, unknown>> =>
-    call(agentToolsFor(host, ada), 'update_work', { piece: 'W1.1', status: 'waiting', on })
+    callOn(agentToolsFor(host, ada), 'update_work', { piece: 'W1.1', status: 'waiting', on })
 
   /** Words this app put in front of Ada: delivered, or held for her next turn. */
   const toldAda = (ada: string): string[] =>
@@ -150,7 +142,7 @@ describe('a to-do for a person', () => {
     ada: string,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> =>
-    call(agentToolsFor(host, ada), 'request_action', { piece: 'W1.1', ...args })
+    callOn(agentToolsFor(host, ada), 'request_action', { piece: 'W1.1', ...args })
 
   it('is in the person’s queue as a to-do, with its files kept for the piece, and the piece can wait on it', async () => {
     const { ada, piece } = await aHelperWithAPiece()
@@ -250,9 +242,9 @@ describe('a to-do for a person', () => {
       )
     // The row reads its newest open piece, W1.2: it waits on W1.1.1, which Ada gave another agent.
     const theNewest = (on: Record<string, unknown>) =>
-      call(agentToolsFor(host, ada), 'update_work', { piece: other.label, status: 'waiting', on })
-    await call(agentToolsFor(host, ada), 'create_agent', { profile_slug: 'writer' })
-    const handedOn = await call(agentToolsFor(host, ada), 'give_work', {
+      callOn(agentToolsFor(host, ada), 'update_work', { piece: other.label, status: 'waiting', on })
+    await callOn(agentToolsFor(host, ada), 'create_agent', { profile_slug: 'writer' })
+    const handedOn = await callOn(agentToolsFor(host, ada), 'give_work', {
       ...newConversationGive('writer', 'Check the copy', 'check the copy'),
       under: 'W1.1',
     })
@@ -335,7 +327,7 @@ describe('a to-do for a person', () => {
     const question = await asks(ada, 'a-person')
     const queued = () => host.questionsForAPerson().rows.map((one) => one.request.requestId)
     expect(queued()).toEqual(expect.arrayContaining([toDo, question]))
-    const replied = await call(agentToolsFor(host, ada), 'reply_to_parent', {
+    const replied = await callOn(agentToolsFor(host, ada), 'reply_to_parent', {
       piece: 'W1.1',
       outcome: 'done',
       summary: 'Finished another way.',
@@ -369,7 +361,7 @@ describe('a to-do for a person', () => {
     })
     const id = ofBea.question as string
     expect(
-      await call(agentToolsFor(host, brobot), 'update_work', {
+      await callOn(agentToolsFor(host, brobot), 'update_work', {
         piece: 'W1.1',
         status: 'waiting on the tone',
         on: { agent: id },
@@ -436,7 +428,7 @@ describe('a to-do for a person', () => {
         'work-replied',
         'The work that question was about was handed back, so your answer was not sent.',
         (ada: string) =>
-          call(agentToolsFor(host, ada), 'reply_to_parent', {
+          callOn(agentToolsFor(host, ada), 'reply_to_parent', {
             piece: 'W1.1',
             outcome: 'done',
             summary: 'Finished another way.',
@@ -447,14 +439,14 @@ describe('a to-do for a person', () => {
         'work-withdrawn',
         'The work that question was about was taken back, so your answer was not sent.',
         (_ada: string, brobot: string) =>
-          call(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
+          callOn(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
       ],
       [
         'closed',
         'work-closed',
         'The work that question was about was closed, so your answer was not sent.',
         (_ada: string, brobot: string) =>
-          call(agentToolsFor(host, brobot), 'update_work', { piece: 'W1.1', close: true }),
+          callOn(agentToolsFor(host, brobot), 'update_work', { piece: 'W1.1', close: true }),
       ],
     ] as const) {
       it(`when the piece is ${how}, both questions end, the queue drops it, and the person’s answer is refused`, async () => {
@@ -519,7 +511,7 @@ describe('a to-do for a person', () => {
       await stopped(ada)
       failsToWrite('question_ended_with_its_piece')
       await expect(
-        call(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
+        callOn(agentToolsFor(host, brobot), 'withdraw_task', { piece: 'W1.1' }),
       ).rejects.toThrow(/could not save/)
       await settle()
       expect(store.events(ada).filter((entry) => entry.event.type === 'work_taken_back')).toEqual(
@@ -583,7 +575,7 @@ describe('a to-do for a person', () => {
         'handed back',
         'work-replied',
         (bea: string, _ada: string, label: string) =>
-          call(agentToolsFor(host, bea), 'reply_to_parent', {
+          callOn(agentToolsFor(host, bea), 'reply_to_parent', {
             piece: label,
             outcome: 'done',
             summary: 'Written.',
@@ -593,13 +585,13 @@ describe('a to-do for a person', () => {
         'taken back',
         'work-withdrawn',
         (_bea: string, ada: string, label: string) =>
-          call(agentToolsFor(host, ada), 'withdraw_task', { piece: label }),
+          callOn(agentToolsFor(host, ada), 'withdraw_task', { piece: label }),
       ],
       [
         'closed',
         'work-closed',
         (_bea: string, ada: string, label: string) =>
-          call(agentToolsFor(host, ada), 'update_work', { piece: label, close: true }),
+          callOn(agentToolsFor(host, ada), 'update_work', { piece: label, close: true }),
       ],
     ] as const
 
@@ -724,7 +716,7 @@ describe('a to-do for a person', () => {
         return raised(sessionId, unread)
       }
       expect(
-        await call(agentToolsFor(host, ada), 'update_work', {
+        await callOn(agentToolsFor(host, ada), 'update_work', {
           piece: label,
           status: 'no longer needed',
           close: true,
@@ -887,7 +879,7 @@ describe('a to-do for a person', () => {
       })
       await settle()
       expect(
-        await call(agentToolsFor(host, bea), 'reply_to_parent', {
+        await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
           piece: label,
           outcome: 'done',
           summary: 'Written.',
@@ -914,7 +906,7 @@ describe('a to-do for a person', () => {
         db.prepare(`UPDATE events SET payload = ${damage} WHERE id = ?`).run(routing.id)
         await routing.reread()
         expect(
-          await call(agentToolsFor(host, bea), 'reply_to_parent', {
+          await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
             piece: label,
             outcome: 'done',
             summary: 'Written.',
@@ -975,7 +967,7 @@ describe('a to-do for a person', () => {
         })
         await settle()
         expect(
-          await call(agentToolsFor(host, bea), 'reply_to_parent', {
+          await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
             piece: label,
             outcome: 'done',
             summary: 'Written.',
@@ -998,7 +990,7 @@ describe('a to-do for a person', () => {
       await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
       try {
         let answer: Record<string, unknown> | null = null
-        void call(agentToolsFor(host, bea), 'reply_to_parent', {
+        void callOn(agentToolsFor(host, bea), 'reply_to_parent', {
           piece: label,
           outcome: 'done',
           summary: 'Written.',
@@ -1023,7 +1015,7 @@ describe('a to-do for a person', () => {
         return read
       }
       expect(
-        await call(agentToolsFor(host, bea), 'reply_to_parent', {
+        await callOn(agentToolsFor(host, bea), 'reply_to_parent', {
           piece: label,
           outcome: 'done',
           summary: 'Written.',
