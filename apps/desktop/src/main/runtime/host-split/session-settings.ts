@@ -201,21 +201,15 @@ export class SessionSettings {
         // ⚑ A new model's effort, when the one it ran at is not one the model offers.
         if (named.effort !== undefined) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
-          this.host.record(
-            session,
-            () => this.deps.store.setReasoningEffort(sessionId, named.effort ?? null),
-            'provider_session',
-          )
         }
         this.host.record(
           session,
-          () => this.deps.store.setModel(sessionId, named.model),
-          'provider_session',
-        )
-        // Record the person's choice after the provider accepted it.
-        this.host.record(
-          session,
-          () => this.deps.store.aPersonSetItsModelOrEffort(sessionId, this.host.now()),
+          () => {
+            const { model, reasoningEffort } = session.handle.settings
+            this.deps.store.setReasoningEffort(sessionId, reasoningEffort.requested ?? null)
+            this.deps.store.setModel(sessionId, model.requested ?? null)
+            this.deps.store.aPersonSetItsModelOrEffort(sessionId, this.host.now())
+          },
           'provider_session',
         )
         break

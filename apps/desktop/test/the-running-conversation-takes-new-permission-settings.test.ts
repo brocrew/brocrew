@@ -175,7 +175,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
     // Persisting is what makes the control mean anything past a restart: a session resumed from a
     // stale row would quietly go back to the model the conversation opened with, and nothing on
     // screen would explain it. Publishing is the same argument across windows.
-    const created = await host.createSession({ provider: 'claude' }, sink)
+    const created = await host.createSession({ provider: 'claude', reasoningEffort: 'high' }, sink)
     const { settings: after } = await host.setSessionSetting(
       created.sessionId,
       {
@@ -184,7 +184,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
       },
       sink,
     )
-    expect(writes).toEqual([`model:${created.sessionId}:haiku`])
+    expect(writes).toEqual([`effort:${created.sessionId}:high`, `model:${created.sessionId}:haiku`])
     expect(after.pendingModel, 'the change is queued, not claimed as running').toEqual({
       value: 'haiku',
     })
