@@ -16,6 +16,50 @@ import {
   startCodexOn,
 } from './helpers/fake-codex-transport'
 
+const completeTurn = (
+  transport: FakeTransport,
+  turnId: string,
+  overrides?: Parameters<typeof completedTurn>[1],
+): void =>
+  transport.notification(
+    'turn/completed',
+    turnCompletedNotification('th_1', completedTurn(turnId, overrides)),
+  )
+
+const turnStates = (events: RuntimeEvent[]): string[] =>
+  events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : ''))
+
+/** Turn one: its response binds tn_1, Codex says it started, and its own completion ends it. */
+async function runFirstTurnToItsEnd(
+  transport: FakeTransport,
+  handle: SessionHandle,
+  events: RuntimeEvent[],
+): Promise<void> {
+  await handle.send('one')
+  expect(transport.turnStartIds).toEqual(['tn_1']) // the response returned the correlation id
+  transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
+  completeTurn(transport, 'tn_1')
+  await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn').length).toBe(1))
+}
+
+/** A command card raised in a live turn, answered with `outcome`, and then the stream ends. */
+async function answerACardThenEndTheStream(
+  outcome: 'cancel' | 'deny',
+): Promise<Awaited<ReturnType<typeof startCodexInTurn>>> {
+  const started = await startCodexInTurn()
+  const { transport, handle, events, consumer } = started
+  transport.serverRequest(64, 'item/commandExecution/requestApproval', {
+    command: 'rm -rf build',
+    cwd: '/tmp/x',
+  })
+  await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
+  await handle.respondPermission('number:64', { outcome })
+  await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 64)).toBe(true))
+  transport.endIncoming()
+  await consumer
+  return started
+}
+
 /**
  * 🔴 **704 · an interrupt Codex REFUSED, because the turn it names was not running yet.**
  *
@@ -70,10 +114,7 @@ describe('CodexRuntime — 704 · an interrupt asked before Codex has started th
     await vi.waitFor(() => expect(interrupts(transport)).toHaveLength(1))
     // ⚑ Asked after `turn/started`, so the one RPC is the one that reaches a running turn — the
     // turn then ends, and nothing more is sent for it.
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_1', { status: 'interrupted' })
     await vi.waitFor(() => expect(events.filter((event) => event.type === 'turn')).toHaveLength(1))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(interrupts(transport)).toHaveLength(1)
@@ -87,10 +128,7 @@ describe('CodexRuntime — 704 · an interrupt asked before Codex has started th
     await vi.waitFor(() => expect(transport.turnStartIds).toEqual(['tn_1']))
     await handle.interrupt()
     await vi.waitFor(() => expect(interrupts(transport)).toHaveLength(1))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_1', { status: 'interrupted' })
     await vi.waitFor(() => expect(events.filter((event) => event.type === 'turn')).toHaveLength(1))
     await vi.waitFor(() => expect(handle.status()).toBe('idle'))
     await handle.send('two') // the replacement — binds tn_2
@@ -139,10 +177,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
     // ⚑ **Codex honours it, in its own word** — `interrupted`, measured by
     // `probe:codex-early-interrupt` on 704's adapter (4 of 4). 🔴 **709 · R43: and that word is what
     // the turn records**; it used to be whatever Codex said, renamed by the latch.
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_1', { status: 'interrupted' })
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'interrupted'))
     await handle.close()
     await consumer
@@ -161,14 +196,9 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
     await vi.waitFor(() =>
       expect(transport.requests.some((r) => r.method === 'turn/interrupt')).toBe(true),
     )
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await vi.waitFor(has(events, (e) => e.type === 'turn'))
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['completed'])
+    expect(turnStates(events)).toEqual(['completed'])
     await handle.close()
     await consumer
   })
@@ -177,14 +207,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
     const { transport, handle, events, consumer } = await startCodex()
     // Turn 1: the turn/start RESPONSE binds tn_1 (authoritative); a matching turn/started is a
     // validated no-op; its own completion ends it.
-    await handle.send('one')
-    expect(transport.turnStartIds).toEqual(['tn_1']) // the response returned the correlation id
-    transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
-    await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn').length).toBe(1))
+    await runFirstTurnToItsEnd(transport, handle, events)
 
     // Turn 2: the RESPONSE binds tn_2 IMMEDIATELY — before any turn/started notification arrives.
     await handle.send('two')
@@ -195,19 +218,13 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
     // rebind turn 2 (pre-fix, binding came from THIS notification, so turn 2 — not yet bound —
     // latched onto the old tn_1), and a STALE turn/completed(tn_1) must NOT terminalize it.
     transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await new Promise((r) => setTimeout(r, 25))
     expect(events.filter((e) => e.type === 'turn')).toHaveLength(1) // still only turn 1's terminal
     expect(handle.status()).toBe('working') // turn 2 is still live, bound to tn_2
 
     // Turn 2's OWN provider completion terminalizes it — and only it (exactly one more terminal).
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_2')),
-    )
+    completeTurn(transport, 'tn_2')
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn').length).toBe(2))
     await handle.close()
     await consumer
@@ -215,14 +232,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
 
   it('a stale turn-scoped delta/item for an OLD provider turn is ignored (validated against the response-bound id)', async () => {
     const { transport, handle, events, consumer } = await startCodex()
-    await handle.send('one')
-    expect(transport.turnStartIds).toEqual(['tn_1'])
-    transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
-    await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn').length).toBe(1))
+    await runFirstTurnToItsEnd(transport, handle, events)
 
     // Turn 2 (bound tn_2). A LATE delta for the OLD turn tn_1 must not surface as turn-2 content.
     await handle.send('two')
@@ -243,10 +253,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
       expect(events.some((e) => e.type === 'assistant_delta' && e.text === 'FRESH')).toBe(true),
     )
     expect(events.some((e) => e.type === 'assistant_delta' && e.text === 'STALE')).toBe(false) // dropped: wrong turn
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_2')),
-    )
+    completeTurn(transport, 'tn_2')
     await handle.close()
     await consumer
   })
@@ -328,10 +335,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
       const { transport, handle, events, consumer } = await startCodex()
       await handle.send('one')
       transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
-      transport.notification(
-        'turn/completed',
-        turnCompletedNotification('th_1', completedTurn('tn_1')),
-      )
+      completeTurn(transport, 'tn_1')
       await vi.waitFor(() => expect(events.filter((e) => e.type === 'turn').length).toBe(1))
 
       const before = events.length
@@ -345,10 +349,7 @@ describe('CodexRuntime — turn correlation (037/029 P1-C: bound from the turn/s
         false,
       )
 
-      transport.notification(
-        'turn/completed',
-        turnCompletedNotification('th_1', completedTurn('tn_2')),
-      )
+      completeTurn(transport, 'tn_2')
       await handle.close()
       await consumer
     },
@@ -402,10 +403,7 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     // ⚑ **Codex's own terminal is what closes the turn, in Codex's own word** — `interrupted`, what
     // an interrupt of a running turn gets (`probe:codex-early-interrupt`'s late arm). 🔴 **709 · R43:
     // the word is Codex's; nothing reclassifies it** — see the IN KIND test below.
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_1', { status: 'interrupted' })
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'interrupted'))
     // ⛔ **No `error` anywhere.** That absence is the one wire-level signal present for every fault
     // and for no interruption, and it is the same on both providers — which is a thing this file
@@ -428,9 +426,7 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     expect(errors[0]).toMatchObject({ fatal: true })
     expect(events.some((e) => e.type === 'status' && e.state === 'errored')).toBe(true)
     // ⛔ **And the turn is `failed`, not `interrupted`** — nothing had asked it to stop.
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['failed'])
+    expect(turnStates(events)).toEqual(['failed'])
     await handle.close()
   })
 
@@ -442,40 +438,18 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     // than `failed`, the fault alone. ⚑ The pair is the test below: the same card, answered Deny.
     // ⚑ The agent-tool door reads `interrupted` for the same sequence since `720` (R71: *"both
     // latch"*) — pinned in the 492 block, with its Deny control.
-    const { transport, handle, events, consumer } = await startCodexInTurn()
-    transport.serverRequest(64, 'item/commandExecution/requestApproval', {
-      command: 'rm -rf build',
-      cwd: '/tmp/x',
-    })
-    await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
-    await handle.respondPermission('number:64', { outcome: 'cancel' })
-    await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 64)).toBe(true))
-    transport.endIncoming()
-    await consumer
+    const { handle, events } = await answerACardThenEndTheStream('cancel')
     expect(events.filter((e) => e.type === 'error')).toMatchObject([{ fatal: true }])
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted'])
+    expect(turnStates(events)).toEqual(['interrupted'])
     await handle.close()
   })
 
   it('⚑ 709 · …and the control one fact over: the same card answered DENY, then the stream ends, is the fault alone', async () => {
     // ⛔ **Only the answer moves.** A Deny asks nothing to stop, so no latch may be set — a latch
     // widened to every answer would draw this fault `it-was-stopped-and-it-faulted` too.
-    const { transport, handle, events, consumer } = await startCodexInTurn()
-    transport.serverRequest(64, 'item/commandExecution/requestApproval', {
-      command: 'rm -rf build',
-      cwd: '/tmp/x',
-    })
-    await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
-    await handle.respondPermission('number:64', { outcome: 'deny' })
-    await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 64)).toBe(true))
-    transport.endIncoming()
-    await consumer
+    const { handle, events } = await answerACardThenEndTheStream('deny')
     expect(events.filter((e) => e.type === 'error')).toMatchObject([{ fatal: true }])
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['failed'])
+    expect(turnStates(events)).toEqual(['failed'])
     await handle.close()
   })
 
@@ -500,10 +474,7 @@ describe('395 · telling a Codex interruption from a Codex fault', () => {
     expect(handle.status()).toBe('working')
     // ⚑ **Only the provider's own terminal ends it, and in the provider's own word** (709, R43) —
     // it used to reclassify whatever outcome that terminal carried.
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_1', { status: 'interrupted' })
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'interrupted'))
     await handle.close()
     await consumer
@@ -532,7 +503,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
     transport.notification('turn/started', turnStartedNotification('th_1', id))
     transport.notification('item/started', compactionItem(id, 'started'))
     transport.notification('item/completed', compactionItem(id, 'completed'))
-    transport.notification('turn/completed', turnCompletedNotification('th_1', completedTurn(id)))
+    completeTurn(transport, id)
   }
 
   const compactions = (events: RuntimeEvent[]) =>
@@ -575,10 +546,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
     // Codex's automatic compaction runs inside the turn that filled the window, under its id.
     transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
     transport.notification('item/completed', compactionItem('tn_1', 'completed'))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     expect(compactions(events)).toEqual([
       { type: 'compaction', compactionId: 'cc_tn_1', source: 'contextCompaction' },
@@ -622,10 +590,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
     transport.notification('item/started', on(command))
     transport.notification('item/completed', on({ ...command, status: 'completed' }))
     transport.notification('item/completed', on({ type: 'agentMessage', id: 'm1', text: 'done' }))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     // ⚑ Non-vacuity: the turn DID raise a live activity — just never this one.
     expect(events.some((e) => e.type === 'activity' && e.phase === 'thinking')).toBe(true)
@@ -663,10 +628,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
       turnId,
       item: { type: 'contextCompaction', id: 'cc_own' },
     })
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn(turnId)),
-    )
+    completeTurn(transport, turnId)
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     // ⚑ The child was really there — its card was born from the announcement.
     expect(events.some((e) => e.type === 'sub_agent' && e.agentId === 'th_child')).toBe(true)
@@ -704,10 +666,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
   it('⛔ a late duplicate of the turn BEFORE never binds it — the compaction’s own `turn/started` does', async () => {
     const { transport, handle, events, consumer } = await startCodexInTurn()
     transport.notification('turn/started', turnStartedNotification('th_1', 'tn_1'))
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     await handle.compact?.()
     // ⚠️ 037's hazard, on the one bind that reads a notification: the previous turn, again.
@@ -734,10 +693,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
         { method: 'turn/interrupt', params: { threadId: 'th_1', turnId: 'tn_compact' } },
       ]),
     )
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_compact', { status: 'interrupted' })),
-    )
+    completeTurn(transport, 'tn_compact', { status: 'interrupted' })
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'interrupted'))
     await handle.close()
     await consumer
@@ -828,10 +784,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
     // ⚑ The control: a `turn/started` for the turn this session bound is not the stray showing
     // itself — still the outstanding sentence, not `TurnInProgress`.
     await expect(handle.compact?.()).rejects.toThrow(A_COMPACTION_IS_STILL_OUTSTANDING)
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_1')),
-    )
+    completeTurn(transport, 'tn_1')
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     await handle.compact?.()
     expect(transport.requests.filter((r) => r.method === 'thread/compact/start')).toHaveLength(2)
@@ -852,10 +805,7 @@ describe('CodexRuntime — 713 · R59, a compaction asked for', () => {
     }
     expect(events.some((e) => e.type === 'turn' && e.state === 'failed')).toBe(false)
     expect(handle.status()).toBe('working')
-    transport.notification(
-      'turn/completed',
-      turnCompletedNotification('th_1', completedTurn('tn_compact')),
-    )
+    completeTurn(transport, 'tn_compact')
     await vi.waitFor(has(events, (e) => e.type === 'turn' && e.state === 'completed'))
     await handle.close()
     await consumer

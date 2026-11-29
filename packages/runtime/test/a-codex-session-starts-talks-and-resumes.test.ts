@@ -24,6 +24,19 @@ import {
   startCodexOn,
 } from './helpers/fake-codex-transport'
 
+/** A `thread/resume` for `th_x` answered with `response`, which the adapter must refuse. */
+async function expectResumeRefused(response: unknown): Promise<void> {
+  const transport = new FakeTransport()
+  transport.onRequest('thread/resume', () => response)
+  const runtime = new CodexRuntime(adopt(transport))
+  await expect(
+    runtime.resume(
+      { provider: 'codex', sessionId: 'th_x', cwd: '/tmp/x', rotation: 0 },
+      { providerHome: '/tmp/x/home' },
+    ),
+  ).rejects.toBeInstanceOf(ResumeError)
+}
+
 it.each(['handshake', 'callback'] as const)(
   'fresh allocation is owned before a failed %s and retains its unsettled exit witness',
   async (failure) => {
@@ -348,51 +361,19 @@ describe('CodexRuntime — honest resume', () => {
   })
 
   it('resume: malformed thread/resume ({}) → ResumeError, does not echo the requested id', async () => {
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => malformedThreadStartResponse) // named: no thread at all
-    const runtime = new CodexRuntime(adopt(transport))
-    await expect(
-      runtime.resume(
-        { provider: 'codex', sessionId: 'th_x', cwd: '/tmp/x', rotation: 0 },
-        { providerHome: '/tmp/x/home' },
-      ),
-    ).rejects.toBeInstanceOf(ResumeError)
+    await expectResumeRefused(malformedThreadStartResponse) // named: no thread at all
   })
 
   it('resume: returned thread.id differs from requested → ResumeError', async () => {
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => threadStartResponse('th_OTHER', '/tmp/x'))
-    const runtime = new CodexRuntime(adopt(transport))
-    await expect(
-      runtime.resume(
-        { provider: 'codex', sessionId: 'th_x', cwd: '/tmp/x', rotation: 0 },
-        { providerHome: '/tmp/x/home' },
-      ),
-    ).rejects.toBeInstanceOf(ResumeError)
+    await expectResumeRefused(threadStartResponse('th_OTHER', '/tmp/x'))
   })
 
   it('resume: returned cwd differs from requested → ResumeError', async () => {
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => threadStartResponse('th_x', '/tmp/OTHER'))
-    const runtime = new CodexRuntime(adopt(transport))
-    await expect(
-      runtime.resume(
-        { provider: 'codex', sessionId: 'th_x', cwd: '/tmp/x', rotation: 0 },
-        { providerHome: '/tmp/x/home' },
-      ),
-    ).rejects.toBeInstanceOf(ResumeError)
+    await expectResumeRefused(threadStartResponse('th_x', '/tmp/OTHER'))
   })
 
   it('resume: response omits cwd → ResumeError (cwd must be proven, not echoed)', async () => {
-    const transport = new FakeTransport()
-    transport.onRequest('thread/resume', () => threadStartResponseWithoutCwd('th_x')) // matching id, no cwd
-    const runtime = new CodexRuntime(adopt(transport))
-    await expect(
-      runtime.resume(
-        { provider: 'codex', sessionId: 'th_x', cwd: '/tmp/x', rotation: 0 },
-        { providerHome: '/tmp/x/home' },
-      ),
-    ).rejects.toBeInstanceOf(ResumeError)
+    await expectResumeRefused(threadStartResponseWithoutCwd('th_x')) // matching id, no cwd
   })
 
   it('resume with a wrong-provider ref → ResumeError', async () => {

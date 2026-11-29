@@ -19,6 +19,30 @@ import {
   undisplayablePermissions,
 } from './helpers/fake-codex-transport'
 
+type PermissionCard = Extract<RuntimeEvent, { type: 'permission_request' }>
+
+/** Waits for the card raised for server request `id` and returns it. */
+async function cardFor(events: RuntimeEvent[], id: number): Promise<PermissionCard> {
+  await vi.waitFor(() =>
+    expect(events.some((e) => e.type === 'permission_request' && e.id === `number:${id}`)).toBe(
+      true,
+    ),
+  )
+  const card = events.find(
+    (e): e is PermissionCard => e.type === 'permission_request' && e.id === `number:${id}`,
+  )
+  if (card === undefined) throw new Error(`no card for number:${id}`)
+  return card
+}
+
+async function expectNotOffered(
+  handle: Awaited<ReturnType<typeof startCodexInTurn>>['handle'],
+  id: number,
+  outcome: PermissionOutcome,
+): Promise<void> {
+  await expect(handle.respondPermission(`number:${id}`, { outcome })).rejects.toThrow(/not offered/)
+}
+
 describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
   it('always allows a cancel (turn-kill) even when the request omits it', async () => {
     const { transport, handle, events, consumer } = await startCodexInTurn()
@@ -47,16 +71,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
       params: Record<string, unknown>,
     ): Promise<{ offer: PermissionOutcome[]; because: string | undefined }> => {
       transport.serverRequest(id, method, params)
-      await vi.waitFor(() =>
-        expect(events.some((e) => e.type === 'permission_request' && e.id === `number:${id}`)).toBe(
-          true,
-        ),
-      )
-      const card = events.find(
-        (e): e is Extract<RuntimeEvent, { type: 'permission_request' }> =>
-          e.type === 'permission_request' && e.id === `number:${id}`,
-      )
-      if (card === undefined) throw new Error(`no card for number:${id}`)
+      const card = await cardFor(events, id)
       return { offer: card.scope.availableDecisions, because: card.scope.noPositiveBecause }
     }
     const COMMAND = 'item/commandExecution/requestApproval'
@@ -203,17 +218,9 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
       // ⛔ Two refusals this app maps, and one token it does not. No accept was offered at all.
       availableDecisions: ['decline', 'cancel', 'somethingThisAppCannotRead'],
     })
-    await vi.waitFor(() =>
-      expect(events.some((e) => e.type === 'permission_request' && e.id === 'number:76')).toBe(
-        true,
-      ),
-    )
-    const card = events.find(
-      (e): e is Extract<RuntimeEvent, { type: 'permission_request' }> =>
-        e.type === 'permission_request' && e.id === 'number:76',
-    )
-    expect(card?.scope.availableDecisions).toEqual(['deny', 'cancel'])
-    expect(card?.scope.noPositiveBecause).toBe('could-not-represent-the-answers')
+    const card = await cardFor(events, 76)
+    expect(card.scope.availableDecisions).toEqual(['deny', 'cancel'])
+    expect(card.scope.noPositiveBecause).toBe('could-not-represent-the-answers')
     await handle.close()
     await consumer
   })
@@ -252,17 +259,9 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
         availableDecisions: ['accept', 'decline'],
         additionalPermissions,
       })
-      const at = `number:${id}`
-      await vi.waitFor(() =>
-        expect(events.some((e) => e.type === 'permission_request' && e.id === at)).toBe(true),
-      )
-      const card = events.find(
-        (e): e is Extract<RuntimeEvent, { type: 'permission_request' }> =>
-          e.type === 'permission_request' && e.id === at,
-      )
+      const card = await cardFor(events, id)
       // ⛔ **The WHOLE scope minus `paths`**, so a field added to the event later cannot start
       // carrying the shape without failing here. `paths` is compared separately below.
-      if (card === undefined) throw new Error(`no card for ${at}`)
       const { paths, ...rest } = card.scope
       published.set(name, { scope: rest, pathsLength: paths.length })
     }
@@ -314,17 +313,9 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
       availableDecisions: ['accept', 'decline'],
       additionalPermissions: { fileSystem: { read: ['/a'] }, network: { enabled: true } },
     })
-    await vi.waitFor(() =>
-      expect(events.some((e) => e.type === 'permission_request' && e.id === 'number:99')).toBe(
-        true,
-      ),
-    )
-    const shown = events.find(
-      (e): e is Extract<RuntimeEvent, { type: 'permission_request' }> =>
-        e.type === 'permission_request' && e.id === 'number:99',
-    )
-    expect(shown?.scope.availableDecisions).toEqual(['allow', 'deny', 'cancel'])
-    expect(shown?.scope.noPositiveBecause).toBeUndefined()
+    const shown = await cardFor(events, 99)
+    expect(shown.scope.availableDecisions).toEqual(['allow', 'deny', 'cancel'])
+    expect(shown.scope.noPositiveBecause).toBeUndefined()
 
     await handle.close()
     await consumer
@@ -411,9 +402,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     })
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     // 'allow' → 'accept' is not offered → rejected, request stays pending
-    await expect(handle.respondPermission('number:53', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
+    await expectNotOffered(handle, 53, 'allow')
     // 'deny' → 'decline' is offered → accepted
     await handle.respondPermission('number:53', { outcome: 'deny' })
     await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 53)).toBe(true))
@@ -444,9 +433,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     expect(req.scope.underDisclosed).toBe(true) // an unrepresentable amendment-form decision was offered
     expect(req.scope.amendments).toContainEqual({ kind: 'exec', detail: 'curl *' }) // the amendment is surfaced, not dropped
     // Plain allow ('accept') was NOT offered → rejected, never sent on the wire.
-    await expect(handle.respondPermission('number:60', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
+    await expectNotOffered(handle, 60, 'allow')
     expect(transport.responses.some((r) => r.id === 60)).toBe(false)
     await handle.close()
     await consumer
@@ -470,16 +457,10 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     expect(req.scope.noPositiveBecause).toBe('could-not-represent-the-answers')
     expect(req.scope.underDisclosed).toBe(true)
     // Both positive outcomes fail closed (unoffered); only a safe cancel/decline works.
-    await expect(handle.respondPermission('number:61', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
-    await expect(
-      handle.respondPermission('number:61', { outcome: 'allow_for_session' }),
-    ).rejects.toThrow(/not offered/)
+    await expectNotOffered(handle, 61, 'allow')
+    await expectNotOffered(handle, 61, 'allow_for_session')
     // ⚑ 736 · and the look-alike is never echoed as an *Always allow* either.
-    await expect(
-      handle.respondPermission('number:61', { outcome: 'allow_always' }),
-    ).rejects.toThrow(/not offered/)
+    await expectNotOffered(handle, 61, 'allow_always')
     expect(transport.responses.some((r) => r.id === 61)).toBe(false) // nothing sent on the wire
     await handle.respondPermission('number:61', { outcome: 'cancel' }) // safe fallback always works
     await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 61)).toBe(true))
@@ -506,12 +487,8 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     // The whole command is shown and Codex offered nothing the card cannot draw: no warning.
     expect(req.scope.underDisclosed).toBe(false)
     // Every positive outcome fails closed; nothing is written to the wire.
-    await expect(handle.respondPermission('number:62', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
-    await expect(
-      handle.respondPermission('number:62', { outcome: 'allow_for_session' }),
-    ).rejects.toThrow(/not offered/)
+    await expectNotOffered(handle, 62, 'allow')
+    await expectNotOffered(handle, 62, 'allow_for_session')
     expect(transport.responses.some((r) => r.id === 62)).toBe(false)
     // The safe negatives still work (so the turn can always proceed).
     await handle.respondPermission('number:62', { outcome: 'deny' })
@@ -602,9 +579,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     // it because the grant riding along could not be shown.
     expect(scopeOf(events).scope.noPositiveBecause).toBe('could-not-describe-the-grant')
     // Positives fail closed even though the provider offered accept — nothing on the wire.
-    await expect(handle.respondPermission('number:65', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
+    await expectNotOffered(handle, 65, 'allow')
     expect(transport.responses.some((r) => r.id === 65)).toBe(false)
     await handle.respondPermission('number:65', { outcome: 'deny' }) // safe negative still works
     await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 65)).toBe(true))
@@ -628,12 +603,8 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     expect(scopeOf(events).scope.availableDecisions).toEqual(['deny', 'cancel'])
     expect(scopeOf(events).scope.noPositiveBecause).toBe('could-not-describe-the-grant')
     expect(scopeOf(events).scope.underDisclosed).toBe(true)
-    await expect(handle.respondPermission('number:66', { outcome: 'allow' })).rejects.toThrow(
-      /not offered/,
-    )
-    await expect(
-      handle.respondPermission('number:66', { outcome: 'allow_for_session' }),
-    ).rejects.toThrow(/not offered/)
+    await expectNotOffered(handle, 66, 'allow')
+    await expectNotOffered(handle, 66, 'allow_for_session')
     expect(transport.responses.some((r) => r.id === 66)).toBe(false) // nothing reached the wire
     await handle.respondPermission('number:66', { outcome: 'cancel' }) // safe negative always works
     await vi.waitFor(() => expect(transport.responses.some((r) => r.id === 66)).toBe(true))

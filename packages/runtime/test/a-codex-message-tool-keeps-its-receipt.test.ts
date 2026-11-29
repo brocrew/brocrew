@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { QUESTION_REQUEST_KEYS, askedOfTheChannel } from '../src/index'
+import {
+  QUESTION_REQUEST_KEYS,
+  askedOfTheChannel,
+  type RuntimeEvent,
+  type SessionHandle,
+} from '../src/index'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
 import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
@@ -54,29 +59,47 @@ describe('348 · dynamic tools, on the wire', () => {
       },
     })
   }
+  function messageCall(transport: FakeTransport, rpc: number, callId: string, act: string): void {
+    transport.serverRequest(rpc, 'item/tool/call', {
+      callId,
+      namespace: 'brobot',
+      tool: 'message_agent',
+      arguments: { act },
+    })
+  }
+  /** On the `card` path the tool asks a person first; on the others the set is used as given. */
+  function behindACard(original: AgentToolset, path: 'auto' | 'rails' | 'card'): AgentToolset {
+    return path === 'card'
+      ? {
+          ...original,
+          tools: original.tools.map((one) => ({
+            ...one,
+            beyondItsRails: 'it-destroys-work-in-flight',
+          })),
+        }
+      : original
+  }
+  async function allowTheCard(events: RuntimeEvent[], handle: SessionHandle): Promise<void> {
+    const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
+    await handle.respondPermission(card.id, { outcome: 'allow' })
+  }
+  const toolResults = (events: RuntimeEvent[]) =>
+    events.filter((event) => event.type === 'tool_result')
+  const waitForToolResults = (events: RuntimeEvent[], count: number) =>
+    vi.waitFor(() => expect(toolResults(events)).toHaveLength(count))
+  const waitForAToolResult = (events: RuntimeEvent[]) =>
+    vi.waitFor(() => expect(events.some((event) => event.type === 'tool_result')).toBe(true))
 
   it.each(['auto', 'rails', 'card'] as const)(
     'the %s dispatch exit keeps a receipt inside the app',
     async (path) => {
-      const original = messageTools(async () => messageAnswer(firstAct))
-      const set: AgentToolset =
-        path === 'card'
-          ? {
-              ...original,
-              tools: original.tools.map((one) => ({
-                ...one,
-                beyondItsRails: 'it-destroys-work-in-flight',
-              })),
-            }
-          : original
+      const set = behindACard(
+        messageTools(async () => messageAnswer(firstAct)),
+        path,
+      )
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
-        transport.serverRequest(1, 'item/tool/call', {
-          callId: 'a',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: firstAct },
-        })
+        messageCall(transport, 1, 'a', firstAct)
         if (path === 'card') {
           const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
           expect(transport.responses).toHaveLength(0)
@@ -88,9 +111,7 @@ describe('348 · dynamic tools, on the wire', () => {
           success: true,
         })
         finishedMessage(transport, 'a')
-        await vi.waitFor(() =>
-          expect(events.some((event) => event.type === 'tool_result')).toBe(true),
-        )
+        await waitForAToolResult(events)
         expect(events.find((event) => event.type === 'tool_result')).toMatchObject({
           id: 'a',
           messageAct: firstAct,
@@ -115,31 +136,20 @@ describe('348 · dynamic tools, on the wire', () => {
       })
       const { transport, handle, events } = await inTurn(set, 'auto')
       try {
-        transport.serverRequest(1, 'item/tool/call', {
-          callId: 'a',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: firstAct },
-        })
+        messageCall(transport, 1, 'a', firstAct)
         await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
         finishedMessage(
           transport,
           'a',
           path === 'failed-result' ? { success: false, status: 'failed' } : {},
         )
-        await vi.waitFor(() =>
-          expect(events.some((event) => event.type === 'tool_result')).toBe(true),
-        )
+        await waitForAToolResult(events)
         expect(events.find((event) => event.type === 'tool_result')).not.toHaveProperty(
           'messageAct',
         )
         finishedMessage(transport, 'a')
-        await vi.waitFor(() =>
-          expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(2),
-        )
-        expect(events.filter((event) => event.type === 'tool_result')[1]).not.toHaveProperty(
-          'messageAct',
-        )
+        await waitForToolResults(events, 2)
+        expect(toolResults(events)[1]).not.toHaveProperty('messageAct')
       } finally {
         await handle.close()
       }
@@ -152,18 +162,8 @@ describe('348 · dynamic tools, on the wire', () => {
       'auto',
     )
     try {
-      transport.serverRequest(700, 'item/tool/call', {
-        callId: 'a',
-        namespace: 'brobot',
-        tool: 'message_agent',
-        arguments: { act: firstAct },
-      })
-      transport.serverRequest(701, 'item/tool/call', {
-        callId: 'b',
-        namespace: 'brobot',
-        tool: 'message_agent',
-        arguments: { act: secondAct },
-      })
+      messageCall(transport, 700, 'a', firstAct)
+      messageCall(transport, 701, 'b', secondAct)
       await vi.waitFor(() => expect(transport.responses).toHaveLength(2))
       for (const response of transport.responses)
         expect(response.result).toMatchObject({
@@ -172,21 +172,16 @@ describe('348 · dynamic tools, on the wire', () => {
         })
       finishedMessage(transport, 'b')
       finishedMessage(transport, 'a')
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(2),
-      )
-      expect(events.filter((event) => event.type === 'tool_result')).toMatchObject([
+      await waitForToolResults(events, 2)
+      expect(toolResults(events)).toMatchObject([
         { id: 'b', messageAct: secondAct },
         { id: 'a', messageAct: firstAct },
       ])
       finishedMessage(transport, 'a')
       finishedMessage(transport, '700')
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(4),
-      )
+      await waitForToolResults(events, 4)
       expect(
-        events
-          .filter((event) => event.type === 'tool_result')
+        toolResults(events)
           .slice(2)
           .every((event) => !('messageAct' in event)),
       ).toBe(true)
@@ -201,12 +196,7 @@ describe('348 · dynamic tools, on the wire', () => {
       'auto',
     )
     try {
-      transport.serverRequest(1, 'item/tool/call', {
-        callId: 'a',
-        namespace: 'brobot',
-        tool: 'message_agent',
-        arguments: { act: firstAct },
-      })
+      messageCall(transport, 1, 'a', firstAct)
       await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
       finishedMessage(transport, 'a', { namespace: 'foreign' })
       transport.notification('item/completed', {
@@ -222,16 +212,9 @@ describe('348 · dynamic tools, on the wire', () => {
         },
       })
       finishedMessage(transport, 'a')
-      await vi.waitFor(() =>
-        expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(2),
-      )
-      expect(events.filter((event) => event.type === 'tool_result')).toMatchObject([
-        { id: 'a' },
-        { id: 'a', messageAct: firstAct },
-      ])
-      expect(events.filter((event) => event.type === 'tool_result')[0]).not.toHaveProperty(
-        'messageAct',
-      )
+      await waitForToolResults(events, 2)
+      expect(toolResults(events)).toMatchObject([{ id: 'a' }, { id: 'a', messageAct: firstAct }])
+      expect(toolResults(events)[0]).not.toHaveProperty('messageAct')
     } finally {
       await handle.close()
     }
@@ -243,18 +226,10 @@ describe('348 · dynamic tools, on the wire', () => {
       'auto',
     )
     try {
-      for (const rpc of [1, 2])
-        transport.serverRequest(rpc, 'item/tool/call', {
-          callId: 'a',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: firstAct },
-        })
+      for (const rpc of [1, 2]) messageCall(transport, rpc, 'a', firstAct)
       await vi.waitFor(() => expect(transport.responses).toHaveLength(2))
       finishedMessage(transport, 'a')
-      await vi.waitFor(() =>
-        expect(events.some((event) => event.type === 'tool_result')).toBe(true),
-      )
+      await waitForAToolResult(events)
       expect(events.find((event) => event.type === 'tool_result')).not.toHaveProperty('messageAct')
     } finally {
       await handle.close()
@@ -265,44 +240,24 @@ describe('348 · dynamic tools, on the wire', () => {
     'a provider resolves a deferred %s message before its response, so its late answer has no receipt',
     async (path) => {
       let finish: ((answer: import('../src/agent-tools').AgentToolAnswer) => void) | undefined
-      const original = messageTools(async (args) =>
-        args.act === firstAct
-          ? new Promise((resolve) => {
-              finish = resolve
-            })
-          : messageAnswer(secondAct),
+      const set = behindACard(
+        messageTools(async (args) =>
+          args.act === firstAct
+            ? new Promise((resolve) => {
+                finish = resolve
+              })
+            : messageAnswer(secondAct),
+        ),
+        path,
       )
-      const set: AgentToolset =
-        path === 'card'
-          ? {
-              ...original,
-              tools: original.tools.map((one) => ({
-                ...one,
-                beyondItsRails: 'it-destroys-work-in-flight',
-              })),
-            }
-          : original
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
-        transport.serverRequest(700, 'item/tool/call', {
-          callId: 'a',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: firstAct },
-        })
-        if (path === 'card') {
-          const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-          await handle.respondPermission(card.id, { outcome: 'allow' })
-        }
+        messageCall(transport, 700, 'a', firstAct)
+        if (path === 'card') await allowTheCard(events, handle)
         await vi.waitFor(() => expect(finish).toBeDefined())
         expect(transport.responses).toHaveLength(0)
         transport.notification('serverRequest/resolved', { threadId: 'th_1', requestId: 700 })
-        transport.serverRequest(701, 'item/tool/call', {
-          callId: 'b',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: secondAct },
-        })
+        messageCall(transport, 701, 'b', secondAct)
         if (path === 'card') {
           const next = await vi.waitFor(() => {
             const cards = events.filter((event) => event.type === 'permission_request')
@@ -315,10 +270,8 @@ describe('348 · dynamic tools, on the wire', () => {
         finish!(messageAnswer(firstAct))
         finishedMessage(transport, 'a')
         finishedMessage(transport, 'b')
-        await vi.waitFor(() =>
-          expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(2),
-        )
-        const results = events.filter((event) => event.type === 'tool_result')
+        await waitForToolResults(events, 2)
+        const results = toolResults(events)
         expect(results[0]).toMatchObject({ id: 'a' })
         expect(results[0]).not.toHaveProperty('messageAct')
         expect(results[1]).toMatchObject({ id: 'b', messageAct: secondAct })
@@ -333,46 +286,25 @@ describe('348 · dynamic tools, on the wire', () => {
   it.each(['auto', 'rails', 'card'] as const)(
     'a response sent before provider resolution keeps its %s message receipt',
     async (path) => {
-      const original = messageTools(async () => messageAnswer(firstAct))
-      const set: AgentToolset =
-        path === 'card'
-          ? {
-              ...original,
-              tools: original.tools.map((one) => ({
-                ...one,
-                beyondItsRails: 'it-destroys-work-in-flight',
-              })),
-            }
-          : original
+      const set = behindACard(
+        messageTools(async () => messageAnswer(firstAct)),
+        path,
+      )
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
-        transport.serverRequest(700, 'item/tool/call', {
-          callId: 'a',
-          namespace: 'brobot',
-          tool: 'message_agent',
-          arguments: { act: firstAct },
-        })
-        if (path === 'card') {
-          const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-          await handle.respondPermission(card.id, { outcome: 'allow' })
-        }
+        messageCall(transport, 700, 'a', firstAct)
+        if (path === 'card') await allowTheCard(events, handle)
         await vi.waitFor(() => expect(transport.responses.map((one) => one.id)).toEqual([700]))
         transport.notification('serverRequest/resolved', { threadId: 'th_1', requestId: 700 })
         finishedMessage(transport, 'a')
-        await vi.waitFor(() =>
-          expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(1),
-        )
+        await waitForToolResults(events, 1)
         expect(events.find((event) => event.type === 'tool_result')).toMatchObject({
           id: 'a',
           messageAct: firstAct,
         })
         finishedMessage(transport, 'a')
-        await vi.waitFor(() =>
-          expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(2),
-        )
-        expect(events.filter((event) => event.type === 'tool_result')[1]).not.toHaveProperty(
-          'messageAct',
-        )
+        await waitForToolResults(events, 2)
+        expect(toolResults(events)[1]).not.toHaveProperty('messageAct')
         expect(transport.responses.map((one) => one.id)).toEqual([700])
       } finally {
         await handle.close()
@@ -392,12 +324,7 @@ describe('348 · dynamic tools, on the wire', () => {
       'auto',
     )
     try {
-      transport.serverRequest(1, 'item/tool/call', {
-        callId: 'a',
-        namespace: 'brobot',
-        tool: 'message_agent',
-        arguments: { act: firstAct },
-      })
+      messageCall(transport, 1, 'a', firstAct)
       await vi.waitFor(() => expect(finish).toBeDefined())
       transport.notification(
         'turn/completed',
@@ -411,9 +338,7 @@ describe('348 · dynamic tools, on the wire', () => {
       finish!(messageAnswer(firstAct))
       await handle.send('next')
       finishedMessage(transport, 'a')
-      await vi.waitFor(() =>
-        expect(events.some((event) => event.type === 'tool_result')).toBe(true),
-      )
+      await waitForAToolResult(events)
       expect(events.find((event) => event.type === 'tool_result')).not.toHaveProperty('messageAct')
     } finally {
       await handle.close()
