@@ -5,7 +5,6 @@ import { SqliteSkillCatalogue } from '../src/main/skills/catalogue-store'
 import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
 import { createHash } from 'node:crypto'
-import { builtInSkillReminders } from '../src/main/skills/built-in-catalogue'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,6 +20,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { giverStallReceipts, RuntimeHost } from './helpers/giver-notice-host'
 import type { RuntimeEventSink, RuntimeHostDeps } from './helpers/giver-notice-host'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
+import { thisConversationSpans } from '../src/main/runtime/factory-text'
 import type { TextPackRead } from '../src/main/skills/text-pack'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PERSON_LAST_WROTE_WITHIN_TURNS } from '../src/main/db/session-store'
@@ -160,7 +160,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
                     path: `/fictional/skills/${input.provider}/${skill.name}/SKILL.md`,
                   })),
                 },
-                reminder: builtInSkillReminders(input.provider, selected),
                 version: shipped.version,
                 isCurrent: input.isCurrent,
               }
@@ -529,7 +528,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       if (!launched || launched.type !== 'launched') throw new Error('Missing launch record')
       const given = aLaunchRecordIn(launched.given)
       expect(given?.builtInSkills?.listed).toHaveLength(11)
-      expect(given?.builtInSkills?.reminder).toContain(`${source.alias} — Check quantities.`)
+      expect(given?.builtInSkills?.listed.some((one) => one.name.endsWith(source.alias))).toBe(true)
       expect(given?.builtInSkills?.versions?.find((one) => one.id === source.id)?.versionId).toBe(
         source.versionId,
       )
@@ -552,8 +551,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         .filter((event) => event.type === 'launched')
         .at(-1)
       const resumed = aLaunchRecordIn(reopened?.given)
-      expect(resumed?.builtInSkills?.reminder).toContain(
-        `${source.alias} — Check fictional temperatures.`,
+      expect(resumed?.builtInSkills?.versions?.find((one) => one.id === source.id)?.versionId).toBe(
+        catalogue.detail(source.id)!.versionId,
       )
       expect(composedEndOfTheCurrentLife(worker)).not.toContain('Check fictional temperatures.')
       expect(seeded).not.toBe(worker)
@@ -642,12 +641,29 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   })
 
   it.each(['claude', 'codex'] as const)(
-    '%s stops repeating the installed skill list on briefs, person turns, notices and resume',
+    '%s stops repeating the installed skill list on launches, briefs, person turns, notices and resume',
     async (provider) => {
-      host = buildHost(true)
+      // The launch text, and the skills the provider lists itself, at every launch.
+      const told: string[] = []
+      const bundle = readBuiltInSkills(join(import.meta.dirname, '../resources/built-in-skills'))
+      const telling: Partial<RuntimeHostDeps> = {
+        prepareBuiltInSkills: (input) =>
+          prepareBuiltInSkills({ ...input, managedRoot: userData, shipped: () => bundle }),
+        readInstructions: (one, cwd, providerHome, context) => {
+          told.push(thisConversationSpans(context, undefined, one).text)
+          const read = readSessionInstructions({ provider: one, cwd, providerHome, home: userData })
+          return { instructions: read.instructions, systemHint: undefined }
+        },
+      }
+      const delegateListed = () =>
+        launchContexts.at(-1)?.context?.skills.some((one) => one.name.endsWith('delegate'))
+      host = buildHost(false, telling)
       const { worker, surface } = await aWorkerBetweenTurns(provider)
       await itsTurnEnds(worker, surface)
-      const expected = builtInSkillReminders(provider, shipped.skills)
+      const expected = shipped.skills[0]!.reminder
+      const launchesBefore = told.length
+      expect(launchesBefore).toBeGreaterThan(0)
+      expect(delegateListed()).toBe(true)
       expect(handedOver(worker).at(-1)).not.toContain(expected)
       const person = await theBlockOfATurn(worker, 'Fictional person request.', surface, surface)
       expect(person).not.toContain(expected)
@@ -656,8 +672,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(notice).not.toContain('build-a-team — ')
       expect(notice).not.toContain('add-a-capability — ')
       await host.closeAll()
-      host = buildHost(true)
+      host = buildHost(false, telling)
       await host.resumeSession(worker, surface)
+      expect(launchContexts.at(-1)?.kind).toBe('resume')
+      expect(told).toHaveLength(launchesBefore + 1)
+      expect(delegateListed()).toBe(true)
+      for (const text of told) expect(text).toContain('Your working directory is')
+      for (const text of told) expect(text).not.toContain(expected)
       await host.send(worker, 'Fictional resumed request.', surface)
       await waitFor(
         () => handedOver(worker).some((one) => one.includes('Fictional resumed request.')),

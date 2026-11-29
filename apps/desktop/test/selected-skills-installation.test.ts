@@ -124,7 +124,6 @@ describe.each(['claude', 'codex'] as const)(
       expect(selected.context.skills.map((one) => [one.name, one.description])).toEqual(
         legacy.context.skills.map((one) => [one.name, one.description]),
       )
-      expect(selected.reminder).toBe(legacy.reminder)
       for (const [index, item] of selected.context.skills.entries()) {
         const old = legacy.context.skills[index]
         if (!old) throw new Error('Missing fictional launch entry')
@@ -139,7 +138,6 @@ describe.each(['claude', 'codex'] as const)(
       for (const skill of catalogue.list().items) catalogue.select(id, skill.id, 'off', revision())
       const prepared = await prepare()
       expect(prepared.context.skills).toEqual([])
-      expect(prepared.reminder).toBe('')
       expect(prepared.versions).toEqual([])
       expect(existsSync(prepared.context.root)).toBe(true)
       if (provider === 'claude') {

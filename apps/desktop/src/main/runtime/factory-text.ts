@@ -496,7 +496,6 @@ export interface InstructionContext {
   readonly peerRevision?: string
   readonly savedMethodsHelp?: string
   readonly sharedSkillsDirectory?: string
-  readonly builtInSkillGuide?: string
   readonly rulesVersion?: number
   /** A service gets the service text after the core. */
   readonly isAService?: true
@@ -566,7 +565,6 @@ function dynamicLayer(context: InstructionContext): string[] {
     lines.push(
       `- Shared skills: ${context.sharedSkillsDirectory}. Add or edit a skill there; changes appear in a later turn.`,
     )
-  if (context.builtInSkillGuide) lines.push(context.builtInSkillGuide.trimEnd())
   if (context.savedMethodsHelp) lines.push(`\n${context.savedMethodsHelp}`)
   return lines
 }

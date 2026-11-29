@@ -27,12 +27,6 @@ async function popup(provider: Provider, count?: 6 | 7 | 8) {
       ? undefined
       : {
           version: 'v6',
-          reminder:
-            names
-              .map(
-                (name) => `${provider === 'claude' ? 'brobot:' : ''}${name} — Fictional reminder.`,
-              )
-              .join('\n') + '\n',
           listed: names.map((name) => ({
             name: provider === 'claude' ? `brobot:${name}` : name,
             description: `The complete description of ${name}.`,
@@ -67,7 +61,7 @@ async function popup(provider: Provider, count?: 6 | 7 | 8) {
 describe('the popup records the offered built-in skills separately from a provider copy', () => {
   for (const provider of ['claude', 'codex'] as const) {
     for (const count of [6, 7, 8] as const) {
-      it(`${provider} shows all ${count} offered names, full descriptions, paths and reminder`, async () => {
+      it(`${provider} shows all ${count} offered names, full descriptions and paths, and no second list`, async () => {
         const { m, offered } = await popup(provider, count)
         const part = m.host.querySelector<HTMLDetailsElement>(
           '[data-cy="input-part"][data-key="built-in-skills"]',
@@ -91,15 +85,8 @@ describe('the popup records the offered built-in skills separately from a provid
         )
         m.q(provider === 'claude' ? 'input-tab-3' : 'input-tab-4').click()
         await nextTick()
-        const reminder = m.host.querySelector<HTMLDetailsElement>(
-          '[data-key="built-in-skill-reminder"]',
-        )!
-        expect(reminder).not.toBeNull()
-        reminder.querySelector('summary')!.click()
-        await vi.waitFor(() => expect(reminder.querySelector('pre')).not.toBeNull())
-        expect(reminder.querySelector('pre')!.textContent).toBe(`v6\n${offered!.reminder}`)
-        expect(visible(reminder)).toBe(true)
-        expect(reminder.querySelector('[data-cy="input-part-author"]')!.textContent).toBe('BroCrew')
+        // The provider lists these skills itself, so the launch text carries no copy of them.
+        expect(m.host.querySelector('[data-key="built-in-skill-reminder"]')).toBeNull()
       })
     }
     it(`${provider} does not invent a built-in set for an older launch`, async () => {

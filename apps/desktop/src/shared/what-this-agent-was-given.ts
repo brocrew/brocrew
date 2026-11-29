@@ -438,7 +438,6 @@ export interface GivenBuiltInSkills {
   readonly catalogueRevision?: number
   readonly versions?: readonly InstalledSkillVersion[]
   readonly version: string
-  readonly reminder: string
   readonly listed: readonly GivenSkill[]
 }
 

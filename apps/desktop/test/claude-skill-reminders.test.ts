@@ -32,7 +32,6 @@ it.each(['claude', 'codex'] as const)(
       writeFileSync(join(methods, 'rotate.md'), '# Rotate\n')
       writeFileSync(join(methods, 'index.md'), first + '\n')
       let revision = 'original'
-      const builtInGuide = 'built-in-guide — Use the fictional built-in skill.'
       const host = world.buildHost(true, {
         readPromptSkills: () => ({
           root,
@@ -45,7 +44,6 @@ it.each(['claude', 'codex'] as const)(
         readSavedMethodsFor: (_profile, at) => readSavedMethods(methods, at),
         prepareBuiltInSkills: async () => ({
           context: { root, skills: [] },
-          reminder: builtInGuide,
           version: 'fictional-v1',
           isCurrent: () => true,
         }),
@@ -62,10 +60,8 @@ it.each(['claude', 'codex'] as const)(
       const firstFooter = firstWords.slice(firstWords.indexOf('This app adds what follows'))
       const start = world.end.newest().options.systemHint ?? firstWords
       expect(start).toContain('To save a method')
-      expect(start).toContain(builtInGuide)
       expect(firstFooter).toContain('Rotate the fictional log')
       expect(firstFooter).not.toContain('To save a method')
-      expect(firstFooter).not.toContain(builtInGuide)
       expect(firstFooter).not.toContain('Unchanged guide')
 
       revision = 'edited body'
@@ -88,7 +84,6 @@ it.each(['claude', 'codex'] as const)(
       expect(repeated).not.toContain('Unchanged guide')
       expect(repeated).not.toContain('Check the fictional backup')
       expect(repeated).not.toContain('Rotate the fictional log')
-      expect(repeated).not.toContain(builtInGuide)
 
       world.end.newest().handle.simulateCompaction()
       await vi.waitFor(() => expect(world.countOf(id, 'compaction')).toBe(1))

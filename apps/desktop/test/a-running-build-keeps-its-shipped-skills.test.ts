@@ -57,7 +57,9 @@ describe('the shipped skills, kept for the run', () => {
     rewrite(folder)
     const later = await launch()
     expect(later.version).toBe(first.version)
-    expect(later.reminder).toBe(first.reminder)
+    expect(later.context.skills.map((one) => [one.name, one.description])).toEqual(
+      first.context.skills.map((one) => [one.name, one.description]),
+    )
     expect(delegateIn(later)).toBe(delegateIn(first))
     expect(delegateIn(later)).toBe(shippedDelegate())
     // The control: the rewrite is real, and a fresh read takes it.

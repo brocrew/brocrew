@@ -1,7 +1,6 @@
 import { legacySkillReminderFormats } from '../providers/index'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
 import { BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
 
 /**
@@ -89,11 +88,6 @@ const BuiltInSkillCatalogueSchema = z
 
 type BuiltInSkillCatalogue = z.infer<typeof BuiltInSkillCatalogueSchema>
 export type BuiltInSkill = BuiltInSkillCatalogue['skills'][number]
-
-export function builtInSkillReminders(provider: Provider, skills: readonly BuiltInSkill[]): string {
-  const prefix = providerDescriptor(provider).skillReminderPrefix
-  return skills.length === 0 ? '' : skills.map((item) => prefix + item.reminder).join('\n') + '\n'
-}
 
 export const skillDigest = (value: string | Uint8Array): string =>
   createHash('sha256').update(value).digest('hex')

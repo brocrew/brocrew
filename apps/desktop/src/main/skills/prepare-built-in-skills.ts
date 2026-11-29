@@ -13,11 +13,7 @@ import { join, resolve } from 'node:path'
 import type { BuiltInSkillsContext } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import { BUILT_IN_SKILLS_FAILURE, BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
-import {
-  builtInSkillReminders,
-  verifyBuiltInSkills,
-  type VerifiedBuiltInSkills,
-} from './built-in-catalogue'
+import { verifyBuiltInSkills, type VerifiedBuiltInSkills } from './built-in-catalogue'
 import { selectedSkillView } from './selected-skill-view'
 import { retainSkillView, sweepSkillViews } from './sweep-skill-views'
 import type { SkillLaunchSelection } from './launch-selection'
@@ -27,7 +23,6 @@ import { builtInSkillView, installNewSkillView, type NewSkillViewStorage } from 
 export interface PreparedBuiltInSkills {
   readonly sharedRoot?: string
   readonly context: BuiltInSkillsContext
-  readonly reminder: string
   readonly version: string
   readonly isCurrent: () => boolean
   readonly catalogueRevision?: number
@@ -133,7 +128,6 @@ export async function prepareBuiltInSkills(input: {
           providerKnowledge[input.provider].skills.launchedEntry(installed.discoveryPath, item),
         ),
       },
-      reminder: expanded?.reminder ?? builtInSkillReminders(input.provider, selected),
       ...(input.selection && expanded
         ? { catalogueRevision: input.selection.revision, versions: expanded.versions }
         : {}),

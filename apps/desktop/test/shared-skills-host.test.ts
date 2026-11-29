@@ -27,7 +27,6 @@ it.each(['claude', 'codex'] as const)(
         })
         return {
           context: { root: join(world.userData, 'built-ins'), skills: [] },
-          reminder: '',
           version: 'v23',
           isCurrent,
         }
