@@ -27,5 +27,5 @@
     "vitest.config.ts",
     "vitest.dom.config.ts"
   ],
-  "exclude": ["test/**/*.render.test.ts", "test/dom/**"]
+  "exclude": ["test/**/*.render.test.ts", "test/**/*.render.fixture.ts", "test/dom/**"]
 }

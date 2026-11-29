@@ -14,6 +14,7 @@
     // A test that RENDERS a component is a renderer file: it imports an SFC, so it has to be
     // checked by vue-tsc rather than by the node project's plain tsc.
     "test/**/*.render.test.ts",
+    "test/**/*.render.fixture.ts",
     // ⚠️ The engine tier (083) is renderer code twice over: it imports SFCs *and* it touches
     // `document`, `HTMLElement` and `getComputedStyle`, none of which are in the node project's
     // `lib`. Everything under `test/dom` — the harness included, which is why this is the

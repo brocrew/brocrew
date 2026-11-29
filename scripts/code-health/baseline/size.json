@@ -76,7 +76,6 @@
   "apps/desktop/test/a-work-wait-is-reconciled.test.ts": 2655,
   "apps/desktop/test/adopt-sessions.test.ts": 1304,
   "apps/desktop/test/agent-state.test.ts": 1523,
-  "apps/desktop/test/always-allow-on-every-surface.render.test.ts": 1447,
   "apps/desktop/test/dom/a-path-in-a-message-opens-or-shows.dom.test.ts": 1068,
   "apps/desktop/test/dom/a-question-is-answered-where-it-is-asked-and-the-words-around-it-are-plain.dom.test.ts": 1495,
   "apps/desktop/test/dom/a-stop-a-modal-cannot-cover.dom.test.ts": 1235,
