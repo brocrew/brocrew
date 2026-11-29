@@ -687,6 +687,7 @@ const APP_EVENTS: Record<
   },
   memory_note: {
     type: 'memory_note',
+    check: 'finished',
     notes: [{ path: '/p/memories/extensions/ad_hoc/notes/2026-09-04T00-00-00-x.md', bytes: 3 }],
   },
   // 332 · the second new member since this `Record` was written, and it went in as a compile error
