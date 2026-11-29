@@ -44,7 +44,7 @@ export interface Bridge {
   call(
     route: string,
     body: unknown,
-    options: { signal?: AbortSignal; timeoutMs: number },
+    options: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<BridgeReply>
   /** Starts showing QR codes. */
   pair(): Promise<boolean>
@@ -187,6 +187,7 @@ export function startBridge(options: {
   let startedAt = 0
   let pollTimer: NodeJS.Timeout | undefined
   let launchTimer: NodeJS.Timeout | undefined
+  let logoutStartupTimer: NodeJS.Timeout | undefined
   let polling = false
   // Kept until the next link starts; the bridge itself never knows.
   let removeOnPhone = false
@@ -212,7 +213,7 @@ export function startBridge(options: {
   async function call(
     route: string,
     body: unknown,
-    { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs: number },
+    { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<BridgeReply> {
     if (!port || !child) throw new BridgeUnavailable()
     const response = await fetch(`http://127.0.0.1:${port}${route}`, {
@@ -223,7 +224,10 @@ export function startBridge(options: {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: 'error',
-      signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(timeoutMs)]),
+      signal:
+        timeoutMs === undefined
+          ? signal
+          : AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(timeoutMs)]),
     }).catch(() => {
       throw new BridgeUnavailable()
     })
@@ -294,6 +298,14 @@ export function startBridge(options: {
       })
   }
 
+  function finishLogoutIfStartupStalls(running: ChildProcess): void {
+    // Keep the original startup allowance for logout to reach the phone before local cleanup.
+    const remaining = Math.min(30_000, Math.max(0, startedAt + 30_000 - Date.now()))
+    logoutStartupTimer = later(remaining, () => {
+      if (child === running && !port && wipeOnExit) running.kill('SIGTERM')
+    })
+  }
+
   async function launch(): Promise<void> {
     if (closing) return
     if (status.state !== 'unlinked') status = unavailableStatus('starting')
@@ -333,9 +345,8 @@ export function startBridge(options: {
       }) + '\n',
     )
     const lines = createInterface({ input: started.stdout! })
-    const ready = setTimeout(() => started.kill('SIGTERM'), 30_000)
     lines.once('line', (line) => {
-      clearTimeout(ready)
+      clearTimeout(logoutStartupTimer)
       try {
         const announced = (JSON.parse(line) as { listening?: unknown }).listening
         if (!Number.isInteger(announced) || (announced as number) <= 0) throw new Error()
@@ -350,9 +361,9 @@ export function startBridge(options: {
     const end = (code: number | null) => {
       if (ended) return
       ended = true
+      clearTimeout(logoutStartupTimer)
       // A phone-side logout must survive shutdown or an interrupted local wipe.
       if (code === EXIT_UNLINKED) fs.writeFileSync(pending, '', { mode: 0o600 })
-      clearTimeout(ready)
       lines.close()
       if (child === started) {
         child = undefined
@@ -392,6 +403,7 @@ export function startBridge(options: {
     // A program that cannot start reports an error and may never report an exit.
     started.once('error', () => end(null))
     started.once('exit', (code) => end(code))
+    if (wipeOnExit) finishLogoutIfStartupStalls(started)
   }
 
   void launch()
@@ -428,6 +440,7 @@ export function startBridge(options: {
       const done = new Promise<void>((resolve) => wiped.push(resolve))
       if (wipeOnExit) return done
       wipeOnExit = true
+      logoutAnswered = false
       status = unavailableStatus('unlinked')
       groups = []
       groupsAt = 0
@@ -439,13 +452,14 @@ export function startBridge(options: {
         wipe()
         relaunch(0)
       } else if (port) sendLogout(running)
-      // A bridge that is still starting logs out as soon as it listens.
+      else finishLogoutIfStartupStalls(running)
       return done
     },
     async close() {
       closing = true
       clearTimeout(pollTimer)
       clearTimeout(launchTimer)
+      clearTimeout(logoutStartupTimer)
       const running = child
       if (!running) return
       await new Promise<void>((resolve) => {

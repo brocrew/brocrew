@@ -1,6 +1,10 @@
 let revision = 0
 let closed = false
-const { rpc, pending } = window.createPluginUiRpc(
+const {
+  rpc,
+  close: closeRpc,
+  hasPending,
+} = window.createPluginUiRpc(
   () => revision,
   () => closed,
 )
@@ -510,15 +514,11 @@ document.querySelector('#create').addEventListener('submit', (event) => {
     })
 })
 const timer = setInterval(() => {
-  if (!closed && !composing && pending.size === 0) void refresh()
+  if (!closed && !composing && !hasPending()) void refresh()
 }, 1500)
 window.addEventListener('pagehide', () => {
   closed = true
   clearInterval(timer)
-  for (const p of pending.values()) {
-    clearTimeout(p.timer)
-    p.reject(new Error('closed'))
-  }
-  pending.clear()
+  closeRpc()
 })
 void refresh()

@@ -158,7 +158,7 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 			writeCode(w, code)
 			return
 		}
-		rows, err := s.store.listChats(q)
+		rows, err := s.store.listChats(r.Context(), q)
 		if err != nil {
 			writeCode(w, "unavailable")
 			return
@@ -171,7 +171,7 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 			writeCode(w, code)
 			return
 		}
-		rows, err := s.store.listMessages(q)
+		rows, err := s.store.listMessages(r.Context(), q)
 		if err != nil {
 			writeCode(w, "unavailable")
 			return
@@ -184,7 +184,7 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 			writeCode(w, code)
 			return
 		}
-		rows, err := s.store.searchContacts(q.Query)
+		rows, err := s.store.searchContacts(r.Context(), q.Query)
 		if err != nil {
 			writeCode(w, "unavailable")
 			return

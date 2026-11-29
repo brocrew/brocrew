@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startBridge, type Bridge } from '../src/bridge.js'
 import { loadConfig } from '../src/config.js'
@@ -67,11 +68,20 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(dataDir && fs.existsSync(path.join(dataDir, 'fake-phone-logout-on-close')) ? 3 : 0))
 `
 
+const HELD_ANNOUNCEMENT = FAKE.replace(
+  "  server.listen(0, '127.0.0.1', () => process.stdout.write(JSON.stringify({ listening: server.address().port }) + '\\n'))",
+  `  const waiting = setInterval(() => {
+    if (!fs.existsSync(path.join(cfg.dataDir, 'fake-announce'))) return
+    clearInterval(waiting)
+    server.listen(0, '127.0.0.1', () => process.stdout.write(JSON.stringify({ listening: server.address().port }) + '\\n'))
+  }, 20)`,
+)
+
 async function until(check: () => boolean, ms = 10_000): Promise<void> {
   const end = Date.now() + ms
   while (!check()) {
     if (Date.now() > end) throw new Error('timed out')
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await delay(20)
   }
 }
 
@@ -123,6 +133,55 @@ function setup(program = FAKE, built = program) {
 }
 
 describe('the bridge program', () => {
+  it('accepts a late port announcement from the original bridge', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { bridge, config, run } = setup(HELD_ANNOUNCEMENT)
+      await until(() => run() !== null)
+      const firstPid = run()!.pid
+      expect(bridge.status().state).toBe('starting')
+      await vi.advanceTimersByTimeAsync(30_001)
+      fs.writeFileSync(path.join(config.bridgeData, 'fake-announce'), '')
+      await until(() => bridge.status().state !== 'starting')
+      expect(bridge.status().state).toBe('unlinked')
+      expect(run()!.pid).toBe(firstPid)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finishes an explicit logout when the original bridge never announces a port', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const { bridge, config, run, unlinked } = setup(HELD_ANNOUNCEMENT)
+      await until(() => run() !== null)
+      const pid = run()!.pid
+      const marker = path.join(config.home, 'log-out.pending')
+      const messages = path.join(config.bridgeData, 'messages.db')
+      fs.writeFileSync(messages, 'older fictional messages')
+
+      await vi.advanceTimersByTimeAsync(10_000)
+      const done = bridge.unlink()
+      expect(bridge.status().state).toBe('unlinked')
+      expect(fs.existsSync(marker)).toBe(true)
+      await vi.advanceTimersByTimeAsync(19_999)
+      expect(fs.existsSync(messages)).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(1)
+      // Poll the actual child exit without advancing the process's startup clock.
+      const deadline = performance.now() + 1000
+      while (unlinked() === 0 && performance.now() < deadline) await delay(20)
+      expect(unlinked()).toBe(1)
+      await done
+      expect(() => process.kill(pid, 0)).toThrow()
+      expect(fs.existsSync(marker)).toBe(false)
+      expect(fs.existsSync(messages)).toBe(false)
+      expect(bridge.status().removeOnPhone).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('runs the local program even when its bytes differ from the build digest', async () => {
     const { bridge, config, run } = setup(FAKE, FAKE + '// another build\n')
     await until(() => bridge.status().state !== 'starting')

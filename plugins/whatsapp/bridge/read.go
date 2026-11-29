@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 )
@@ -74,7 +75,7 @@ func chatScope(column string, chats []string) (string, []any) {
 	return column + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(chats)), ",") + ")", args
 }
 
-func (store *MessageStore) listChats(q listQuery) ([]chatRow, error) {
+func (store *MessageStore) listChats(ctx context.Context, q listQuery) ([]chatRow, error) {
 	limit := bounded(q.Limit, 20, 100)
 	page := max(q.Page, 0)
 	clauses := []string{}
@@ -91,7 +92,7 @@ func (store *MessageStore) listChats(q listQuery) ([]chatRow, error) {
 		where = "WHERE " + strings.Join(clauses, " AND ")
 	}
 	args = append(args, limit, page*limit)
-	rows, err := store.db.Query(`
+	rows, err := store.db.QueryContext(ctx, `
 		SELECT chats.jid, COALESCE(chats.name, ''), COALESCE(chats.last_message_time, 0),
 			COALESCE((SELECT content FROM messages m WHERE m.chat_jid = chats.jid ORDER BY m.timestamp DESC LIMIT 1), ''),
 			COALESCE((SELECT is_from_me FROM messages m WHERE m.chat_jid = chats.jid ORDER BY m.timestamp DESC LIMIT 1), 0)
@@ -134,7 +135,7 @@ func scanMessages(rows *sql.Rows) ([]messageRow, error) {
 	return result, rows.Err()
 }
 
-func (store *MessageStore) listMessages(q listQuery) ([]messageRow, error) {
+func (store *MessageStore) listMessages(ctx context.Context, q listQuery) ([]messageRow, error) {
 	limit := bounded(q.Limit, 20, 100)
 	page := max(q.Page, 0)
 	clauses := []string{}
@@ -163,7 +164,7 @@ func (store *MessageStore) listMessages(q listQuery) ([]messageRow, error) {
 		where = "WHERE " + strings.Join(clauses, " AND ")
 	}
 	args = append(args, limit, page*limit)
-	rows, err := store.db.Query(`SELECT `+messageColumns+` FROM messages JOIN chats ON messages.chat_jid = chats.jid `+where+`
+	rows, err := store.db.QueryContext(ctx, `SELECT `+messageColumns+` FROM messages JOIN chats ON messages.chat_jid = chats.jid `+where+`
 		ORDER BY messages.timestamp DESC LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
@@ -171,8 +172,8 @@ func (store *MessageStore) listMessages(q listQuery) ([]messageRow, error) {
 	return scanMessages(rows)
 }
 
-func (store *MessageStore) searchContacts(query string) ([]contactRow, error) {
-	rows, err := store.db.Query(`SELECT jid, COALESCE(name, '') FROM chats
+func (store *MessageStore) searchContacts(ctx context.Context, query string) ([]contactRow, error) {
+	rows, err := store.db.QueryContext(ctx, `SELECT jid, COALESCE(name, '') FROM chats
 		WHERE (LOWER(name) LIKE LOWER(?) ESCAPE '\' OR LOWER(jid) LIKE LOWER(?) ESCAPE '\') AND jid NOT LIKE '%@g.us'
 		ORDER BY name, jid LIMIT 50`, like(query), like(query))
 	if err != nil {

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -117,36 +119,51 @@ func fictionalStore(t *testing.T) *MessageStore {
 
 func TestReadingTheStore(t *testing.T) {
 	store := fictionalStore(t)
-	chats, err := store.listChats(listQuery{Query: "rowing"})
+	chats, err := store.listChats(t.Context(), listQuery{Query: "rowing"})
 	if err != nil || len(chats) != 1 || !chats[0].Group || chats[0].Name != "Harbour Rowing Club" {
 		t.Fatalf("chat search: %+v %v", chats, err)
 	}
-	if chats, _ := store.listChats(listQuery{Query: "%"}); len(chats) != 1 || chats[0].Name != "50% Off Bakery" {
+	if chats, _ := store.listChats(t.Context(), listQuery{Query: "%"}); len(chats) != 1 || chats[0].Name != "50% Off Bakery" {
 		t.Fatalf("a %% in a search matches only itself: %+v", chats)
 	}
-	messages, err := store.listMessages(listQuery{Chat: "120363000000000001@g.us"})
+	messages, err := store.listMessages(t.Context(), listQuery{Chat: "120363000000000001@g.us"})
 	if err != nil || len(messages) != 3 || messages[0].ID != "MSG00003" || messages[2].SenderName != "Ines" {
 		t.Fatalf("messages of one chat, newest first: %+v %v", messages, err)
 	}
 	if messages[1].SenderName != "50% Off Bakery" {
 		t.Fatalf("a sender with no name of their own goes by their chat's name: %+v", messages[1])
 	}
-	found, _ := store.listMessages(listQuery{Query: "thursday"})
+	found, _ := store.listMessages(t.Context(), listQuery{Query: "thursday"})
 	if len(found) != 2 {
 		t.Fatalf("search across chats: %+v", found)
 	}
-	window, _ := store.listMessages(listQuery{Chat: "120363000000000001@g.us", After: 1_800_000_000, Before: 1_800_000_120})
+	window, _ := store.listMessages(t.Context(), listQuery{Chat: "120363000000000001@g.us", After: 1_800_000_000, Before: 1_800_000_120})
 	if len(window) != 1 || window[0].ID != "MSG00002" {
 		t.Fatalf("messages between two times: %+v", window)
 	}
 	if _, err := store.GetMediaInfo("MSG09999", "120363000000000001@g.us"); err != errNoMessage {
 		t.Fatalf("an unknown message: %v", err)
 	}
-	contacts, _ := store.searchContacts("c")
+	contacts, _ := store.searchContacts(t.Context(), "c")
 	for _, c := range contacts {
 		if strings.HasSuffix(c.JID, "@g.us") {
 			t.Fatal("a group listed as a contact")
 		}
+	}
+}
+
+func TestLocalReadsHonorCanceledContext(t *testing.T) {
+	store := fictionalStore(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.listChats(ctx, listQuery{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled chats query: %v", err)
+	}
+	if _, err := store.listMessages(ctx, listQuery{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled messages query: %v", err)
+	}
+	if _, err := store.searchContacts(ctx, "Ines"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled contacts query: %v", err)
 	}
 }
 
@@ -231,11 +248,11 @@ func TestAnOwnSendIsRecordedAsSentByAnAgent(t *testing.T) {
 	if err := store.StoreMessage(storedMessage{ID: "OWN00001", ChatJID: "120363000000000001@g.us", Sender: "me", Content: "🤖 Boats are booked", FromMe: true, Time: stamp}); err != nil {
 		t.Fatal(err)
 	}
-	messages, _ := store.listMessages(listQuery{Chat: "120363000000000001@g.us", Limit: 1})
+	messages, _ := store.listMessages(t.Context(), listQuery{Chat: "120363000000000001@g.us", Limit: 1})
 	if len(messages) != 1 || !messages[0].SentByAgent || !messages[0].FromMe {
 		t.Fatalf("own send: %+v", messages)
 	}
-	chats, _ := store.listChats(listQuery{})
+	chats, _ := store.listChats(t.Context(), listQuery{})
 	if chats[0].JID != "120363000000000001@g.us" {
 		t.Fatal("the chat did not move to the top")
 	}

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { loadConfig } from '../src/config.js'
+import type { Bridge, BridgeReply } from '../src/bridge.js'
 import { startWhatsApp, VERSION } from '../src/app.js'
 import { silentLogger } from '../src/logger.js'
 import { REFUSALS, fileRefusal } from '../src/refusals.js'
@@ -43,12 +44,10 @@ async function boot(options: { read?: boolean; writable?: string[]; prefix?: boo
   const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`
   const request = requestFor(url)
   const client = new Client({ name: 'fictional-agent', version: '1.0.0' })
-  await connectClient(
-    client,
-    new StreamableHTTPClientTransport(new URL(url + '/mcp'), {
-      requestInit: { headers: { authorization: `Bearer ${mcpToken}` } },
-    }),
-  )
+  const transport = new StreamableHTTPClientTransport(new URL(url + '/mcp'), {
+    requestInit: { headers: { authorization: `Bearer ${mcpToken}` } },
+  })
+  await connectClient(client, transport)
   async function call(name: string, args: Record<string, unknown> = {}) {
     const result = (await client.callTool({ name, arguments: args })) as {
       content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>
@@ -65,6 +64,7 @@ async function boot(options: { read?: boolean; writable?: string[]; prefix?: boo
     settings: server.settings,
     bridge,
     client,
+    sessionId: transport.sessionId,
     request,
     call,
     text,
@@ -342,6 +342,71 @@ describe('reading', () => {
       1,
     )
     expect(JSON.parse(await text('search_contacts', { query: 'e' })).contacts).toHaveLength(2)
+  })
+
+  it('passes each local read the MCP request signal without a bridge deadline', async () => {
+    const { text, bridge } = await boot({ read: true })
+    const call = vi.spyOn(bridge as Bridge, 'call')
+    await text('list_chats')
+    await text('read_messages', { chat: ROWING.jid })
+    await text('search_messages', { query: 'thursday' })
+    await text('search_contacts', { query: 'Ines' })
+
+    expect(call.mock.calls.map(([route]) => route)).toEqual([
+      '/chats',
+      '/messages',
+      '/messages',
+      '/contacts',
+    ])
+    for (const [, , options] of call.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal)
+      expect(options.timeoutMs).toBeUndefined()
+    }
+  })
+
+  it('cancels a held local read on an MCP notification before closing HTTP', async () => {
+    const { url, sessionId, bridge } = await boot({ read: true })
+    const held = Promise.withResolvers<BridgeReply>()
+    const call = vi.spyOn(bridge as Bridge, 'call').mockReturnValueOnce(held.promise)
+    const http = new AbortController()
+    const headers = {
+      authorization: `Bearer ${mcpToken}`,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-session-id': sessionId!,
+    }
+    const read = fetch(url + '/mcp', {
+      method: 'POST',
+      headers,
+      signal: http.signal,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'held-read',
+        method: 'tools/call',
+        params: { name: 'list_chats', arguments: {} },
+      }),
+    }).catch(() => undefined)
+    try {
+      await vi.waitFor(() => expect(call).toHaveBeenCalledOnce())
+      const signal = call.mock.calls[0]![2].signal!
+      expect(signal.aborted).toBe(false)
+      const canceled = await fetch(url + '/mcp', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'notifications/cancelled',
+          params: { requestId: 'held-read' },
+        }),
+      })
+      expect(canceled.status).toBe(202)
+      await vi.waitFor(() => expect(signal.aborted).toBe(true))
+      expect(http.signal.aborted).toBe(false)
+    } finally {
+      held.resolve({ status: 200, body: { chats: [] } })
+      http.abort()
+      await (await read)?.body?.cancel().catch(() => undefined)
+    }
   })
 
   it.each([

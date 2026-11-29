@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { expect, it } from 'vitest'
-function screen() {
+import { expect, it, vi } from 'vitest'
+function screen(withTimers = false) {
   class Element {
     textContent = ''
     dataset: Record<string, string> = {}
@@ -58,8 +58,8 @@ function screen() {
         querySelectorAll: () => [nodes.get('#profiles'), nodes.get('#create')],
         createElement: () => new Element(),
       },
-      setTimeout: () => 1,
-      clearTimeout() {},
+      setTimeout: withTimers ? setTimeout : () => 1,
+      clearTimeout: withTimers ? clearTimeout : () => {},
       setInterval: (callback: () => void) => {
         interval = callback
         return 1
@@ -87,6 +87,32 @@ function screen() {
     },
   }
 }
+it('draws a late host reply and ignores a reply after page close', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const view = screen(true)
+    await vi.advanceTimersByTimeAsync(10_001)
+    const snapshot = {
+      configRevision: 1,
+      profiles: [{ name: 'fern', enabled: true, open: true }],
+      tabs: [],
+    }
+    view.reply(snapshot)
+    await settle()
+    expect(view.nodes.get('#profiles')!.children[0]?.dataset.profile).toBe('fern')
+
+    view.tick()
+    const pending = view.packets.at(-1)!
+    expect(pending.requestId).toBe('2')
+    view.events.get('pagehide')!({})
+    view.reply({ ...snapshot, profiles: [] }, undefined, pending)
+    await settle()
+    expect(view.nodes.get('#profiles')!.children[0]?.dataset.profile).toBe('fern')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('uses only bounded DOM RPC, displays current windows/tabs as text, and proposes opening without a login state', async () => {
   const view = screen()
   expect(view.packets).toEqual([

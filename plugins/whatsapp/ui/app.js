@@ -1,6 +1,10 @@
 let revision = 0
 let closed = false
-const { rpc, pending } = window.createPluginUiRpc(
+const {
+  rpc,
+  close: closeRpc,
+  hasPending,
+} = window.createPluginUiRpc(
   () => revision,
   () => closed,
 )
@@ -192,16 +196,12 @@ $('prefix').addEventListener('change', (event) =>
   propose({ action: 'set-prefix', enabled: event.target.checked }),
 )
 const timer = setInterval(() => {
-  if (!closed && pending.size === 0) void refresh()
+  if (!closed && !hasPending()) void refresh()
 }, 1500)
 window.addEventListener('pagehide', () => {
   closed = true
   clearInterval(timer)
   clearTimeout(confirming)
-  for (const p of pending.values()) {
-    clearTimeout(p.timer)
-    p.reject(new Error('closed'))
-  }
-  pending.clear()
+  closeRpc()
 })
 void refresh()
