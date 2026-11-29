@@ -457,6 +457,66 @@ describe('ending notices ride the next input', () => {
     })
   })
 
+  /**
+   * Card 103 · a notice held while the holder runs rides the held words its turn's end hands over:
+   * one message goes through the door for a message alone, two through the door for a turn of
+   * several. Either way the notice is in front of the words once, is recorded sent once, and does
+   * not ride the next turn.
+   */
+  it.each([
+    ['a message alone', ['Read the notes.']],
+    ['a turn of several', ['Read the notes.', 'Then the index.']],
+  ])('a held notice rides %s once, in front, and is recorded sent', async (_, messages) => {
+    const notice = 'a-queued-message-was-cancelled'
+    const holder = await open('holder')
+    await host.send(holder, 'Keep this turn open.', world.window)
+    await waitFor(() => cards(holder).length === 1, 'the holder parked')
+    const target = await open('target')
+    await host.send(target, 'Keep this turn open too.', world.window)
+    await waitFor(() => cards(target).length === 1, 'the target parked')
+    const queued = await host.queueMessage(target, 'Include the index.', {
+      ownerId: agentCallerId(holder),
+    })
+    if (queued.outcome !== 'queued') throw new Error('the target did not hold the message')
+    await host.cancelQueuedMessage(target, queued.messageId, world.window)
+    const [cancelled] = heldNotices(holder, notice)
+    expect(cancelled).toContain('cancelled your queued message')
+    const noticeId = world
+      .ledger(holder)
+      .flatMap((event) =>
+        event.type === 'message_queued' && event.appNotice === notice ? [event.messageId] : [],
+      )[0]
+    expect(noticeId).toBeDefined()
+    for (const text of messages) {
+      const held = await host.queueMessage(holder, text, world.window)
+      expect(held.outcome).toBe('queued')
+    }
+
+    await host.respondPermission(holder, cards(holder)[0]!.id, { outcome: 'allow' }, world.window)
+    await waitFor(() => handed(holder).length === 2, 'the held words to be handed over')
+    const turn = handed(holder)[1]!
+    expect(turn.split(cancelled!), turn).toHaveLength(2)
+    for (const text of messages) expect(turn.indexOf(cancelled!)).toBeLessThan(turn.indexOf(text))
+    if (messages.length === 1) expect(turn).not.toContain('messages were held for you')
+    else expect(turn.indexOf(cancelled!)).toBeLessThan(turn.indexOf('2 messages were held for you'))
+    const sent = () =>
+      world
+        .ledger(holder)
+        .filter(
+          (event) =>
+            event.type === 'message_unqueued' &&
+            event.reason === 'sent' &&
+            event.messageId === noticeId,
+        )
+    await waitFor(() => sent().length === 1, 'the notice to be recorded sent')
+
+    await endTheTurn(holder, 2)
+    await host.send(holder, 'Ordinary input.', world.window)
+    await waitFor(() => handed(holder).length === 3, 'the next input')
+    expect(handed(holder)[2]).not.toContain(cancelled!)
+    expect(sent()).toHaveLength(1)
+  })
+
   it('stop and compact accept a call without a reason', async () => {
     const pm = await open('pm')
     const { label } = await aTaskFor(pm, 'worker', 'the index')
