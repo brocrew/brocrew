@@ -2,22 +2,8 @@ import type { LibraryChild } from '../conversation-listing-contracts'
 import type { LibraryArchived, LibraryKind, LibraryOrigin } from './library-vocabulary'
 import type { Provider, TurnEnding } from '@brobot2/shared'
 
-/**
- * What an export produced (089). `native` is a copy of the provider's own file; `bundle` is one
- * self-contained document that needs no provider home and no
- * database.
- *
- * ## 🔴 633 · a THIRD kind, and it is the only one a person reads
- *
- * `native` preserves the provider file for resuming and `bundle` is JSON. `reading` is Markdown composed from the UI fold for a person to read.
- *
- * 🔴 **And it is the one kind whose BODY the renderer supplies**, which is the whole of `633` §2's
- * question. ⛔ *"The same as what the UI shows"* is `TranscriptItem[]`, and that fold lives in the
- * renderer; a second fold in main would be `HO-095` §4's *never two sources of truth*. ⚠️ So the
- * host writes bytes for this kind rather than composing them — see `RuntimeCommand`'s own
- * `exportSession`, where the payload says which.
- */
-export type ExportKind = 'native' | 'bundle' | 'reading'
+/** A copy of the provider's file or a self-contained bundle. */
+export type ExportKind = 'native' | 'bundle'
 
 export type StarredConversationTarget =
   | { readonly recordId: string }
@@ -28,16 +14,10 @@ export interface SetStarredConversation {
   readonly starred: boolean
 }
 
-/**
- * 🔴 **What a caller asks an export for** (633) — declared ONCE, so the wire, the bridge and the
- * preload cannot disagree about which kind carries a body.
- *
- * ⚑ `MemoryAmendmentAsked`'s shape one door over, and for its reason: a payload with one
- * declaration has one answer to *who BUILT this*.
- */
-export type ExportAsked =
-  | { readonly sessionId: string; readonly exportKind: 'native' | 'bundle' }
-  | { readonly sessionId: string; readonly exportKind: 'reading'; readonly body: string }
+export interface ExportAsked {
+  readonly sessionId: string
+  readonly exportKind: ExportKind
+}
 
 export interface ExportedSession {
   kind: ExportKind

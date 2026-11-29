@@ -10,7 +10,6 @@ import {
   prependOlder,
 } from '../src/renderer/src/lib/session-record'
 import { createWindow, openAt, foldWindow } from '../src/renderer/src/lib/transcript-window'
-import { readWholeConversation } from '../src/renderer/src/lib/readable-export'
 import {
   applyEvent,
   createTranscript,
@@ -115,18 +114,6 @@ it('projects actual host live errors and old SQLite history through windows, ref
     const window = createWindow()
     openAt(window, page, id)
     expect(notices(foldWindow(window.entries, null))).toEqual([sentence, 'turn failed'])
-    const whole = await readWholeConversation({
-      sessionId: id,
-      liveFrom: null,
-      latest: async () => page,
-      earlier: async ({ before }) => host.earlierHistory(id, before),
-    })
-    expect(whole.ok).toBe(true)
-    if (!whole.ok) throw new Error('Expected a readable history')
-    expect(whole.items.filter((item) => item.kind === 'notice').map((item) => item.text)).toEqual([
-      sentence,
-      'turn failed',
-    ])
     expect(saved()).toEqual(before)
   } finally {
     await world.dispose()

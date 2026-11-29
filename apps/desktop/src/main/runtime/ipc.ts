@@ -350,28 +350,6 @@ export async function executeRuntimeCommand(
       // switch whose rejection is not this function's to own.
       return (await host.adoptSessions()) satisfies Answer<'adoptSessions'>
     case 'exportSession':
-      // ⚑ **633 · the whole command, not two fields** — one kind carries a body and the TYPE is
-      // what says which, so the host is handed the payload rather than a pair somebody has to keep
-      // in step. ⛔ `readingBody` arrives as `readingBody`; the host reads `body`, so the one
-      // translation lives here where the wire's own name is chosen.
-      // ⛔ **The pairing is refused HERE, once, because the schema could not say it** — see the
-      // `readingBody` note above. ⚠️ A `reading` with no body is a caller that named a kind and
-      // sent nothing to write; saying so is better than a host arm reached with `undefined`.
-      if (command.exportKind === 'reading') {
-        if (command.readingBody === undefined) {
-          throw new Error('a readable export needs the composed body')
-        }
-        return (await host.exportSession({
-          sessionId: command.sessionId,
-          exportKind: 'reading',
-          body: command.readingBody,
-        })) satisfies Answer<'exportSession'>
-      }
-      if (command.readingBody !== undefined) {
-        throw new Error(
-          `only a readable export carries a body, and this one is ${command.exportKind}`,
-        )
-      }
       return (await host.exportSession({
         sessionId: command.sessionId,
         exportKind: command.exportKind,

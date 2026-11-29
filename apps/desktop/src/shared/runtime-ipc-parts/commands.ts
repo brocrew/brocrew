@@ -17,7 +17,7 @@ import type { MethodDeleteSelection } from '../saved-method-library'
 import type { SkillsRequest } from '../skills-window'
 import type { ForestScope } from '../the-whole-forest'
 import type { NewAgent } from './identity'
-import type { ExportKind, LibraryQuery, SetStarredConversation } from './library'
+import type { ExportAsked, LibraryQuery, SetStarredConversation } from './library'
 import type { CheckProviderAuthInput, ProviderProfileInput } from './providers'
 import type {
   ChildWorkInput,
@@ -71,34 +71,7 @@ export type RuntimeCommand =
   | { kind: 'listResumable' }
   | { kind: 'listUnresumable' }
   | { kind: 'adoptSessions' }
-  /**
-   * 🔴 **633 · one door for *write this conversation out*, and one kind of it carries a BODY.**
-   *
-   * ⛔ **`readingBody` is Markdown the RENDERER composed from `TranscriptItem[]`** — the fold the
-   * screen is made of — and it is present only for `exportKind: 'reading'`. ⚑ For that kind the
-   * host writes bytes and composes nothing; for the other two it reads the provider's file and
-   * this field is absent. `HO-095` §4 is why: a second fold in main would be a second source of
-   * truth about one conversation.
-   *
-   * ## ⚠️ It is an OPTIONAL field and not a second union member, and that is a limitation rather
-   * than a preference
-   *
-   * ⛔ **`runtimeCommandSchema` is a `z.discriminatedUnion('kind', …)`**, so two members sharing
-   * `kind: 'exportSession'` cannot be told apart by it — the parse picks one and the inferred type
-   * loses the other. 🔴 **So the pairing lives in TWO places instead of in the shape**: the zod
-   * member refines it (a `reading` without a body, or a body without `reading`, is refused at the
-   * boundary), and {@link RuntimeHost.exportSession} refuses it again. ⚑ **{@link ExportAsked} —
-   * what a CALLER hands the bridge — IS discriminated**, because nothing parses it and the type
-   * can say it there.
-   *
-   * ⚠️ **Bounded at the wire by {@link MAX_READING_BYTES}**, and the refusal names the size.
-   */
-  | {
-      kind: 'exportSession'
-      sessionId: string
-      exportKind: ExportKind
-      readingBody?: string
-    }
+  | ({ kind: 'exportSession' } & ExportAsked)
   | { kind: 'importBundleFile'; path: string }
   | ({ kind: 'resume' } & ResumeInput)
   | ({ kind: 'look' } & LookInput)

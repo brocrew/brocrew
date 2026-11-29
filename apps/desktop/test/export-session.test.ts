@@ -426,17 +426,6 @@ describe('exporting a session', () => {
       return { host, sessionId }
     }
 
-    it('🔴 the READABLE export is written — it needs nothing of the provider’s', async () => {
-      const { host, sessionId } = await aConversationNeverNamed()
-      const written = await host.exportSession({
-        sessionId,
-        exportKind: 'reading',
-        body: '# what was said\n',
-      })
-      expect(readFileSync(written.path, 'utf8')).toBe('# what was said\n')
-      expect(written.kind).toBe('reading')
-    })
-
     it('🔴 a provider file and a bundle are refused as what they are — never *"no recorded session"*', async () => {
       const { host, sessionId } = await aConversationNeverNamed()
       await expect(host.exportSession({ sessionId, exportKind: 'native' })).rejects.toThrow(
@@ -452,7 +441,6 @@ describe('exporting a session', () => {
       for (const said of [
         { sessionId: 'sess_nobody', exportKind: 'native' },
         { sessionId: 'sess_nobody', exportKind: 'bundle' },
-        { sessionId: 'sess_nobody', exportKind: 'reading', body: 'x' },
       ] as const) {
         await expect(host.exportSession(said)).rejects.toThrow('no recorded session: sess_nobody')
       }

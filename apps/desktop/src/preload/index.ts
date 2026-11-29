@@ -272,10 +272,6 @@ const runtime: RuntimeBridge = Object.freeze({
   listResumable: (): Promise<ResumableSessionInfo[]> => command({ kind: 'listResumable' }),
   listUnresumable: (): Promise<UnresumableSessionInfo[]> => command({ kind: 'listUnresumable' }),
   adoptSessions: (): Promise<AdoptionReport> => command({ kind: 'adoptSessions' }),
-  // 633 · ⚑ `{ kind, ...input }` like every verb beside it, and the payload is primitives — a slug,
-  // a kind word, and for one kind a STRING the renderer composed. ⛔ **`body` is the largest thing
-  // this app puts on the wire**, and it is still a primitive: `the-bridge-that-clones-nothing.test.ts`
-  // files it as `plain-by-construction` on both halves of `363`'s question.
   exportSession: (input: ExportAsked): Promise<ExportedSession> =>
     command({ kind: 'exportSession', ...input }),
   /** ⛔ The other half of the loop (214 §1) — a bundle brought back, or the reason it was not. */
