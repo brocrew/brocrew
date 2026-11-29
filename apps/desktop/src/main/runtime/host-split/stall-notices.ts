@@ -16,6 +16,7 @@ import {
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from '../../../shared/tasks'
 import { aPersonsOwn } from './whose-words'
+import type { StateLedger } from '../work-records'
 import { undrivenWorkText, theAskNamed, workUndriven } from '../reply-rails'
 import { THE_APP_ITSELF, type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { SessionSlot } from './session-slot'
@@ -42,11 +43,16 @@ interface StallNoticesHost {
   aTurnRunsIn(session: HostedSession): boolean
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   keptStopped(sessionId: string): boolean
+  /** Archived, or being archived: not deleted, and not only its files. */
+  itIsArchived(sessionId: string): boolean
   limitAccountOf(conversation: string, at: number): string | null
   mayReadTheTranscriptOf(target: string): boolean
   nameByItsWork(conversation: string): string
   nameByItsWorkUnder(conversation: string, piece: string | null): string
-  oneWaitReadPerAnswer(): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer(
+    ledger?: (id: string) => StateLedger,
+  ): (id: string) => WhatAConversationIsWaitingOn
+  oneStateLedgerReadPerAnswer(): (id: string) => StateLedger
   piecesCoveredByProviderFailureNotice(holder: string): ReadonlySet<string>
   publishOurs(session: HostedSession, event: WorkStallTold): void
   queueMessage(
@@ -294,8 +300,24 @@ export class StallNotices {
   whatItHolds(holder: string): readonly PieceRow[] {
     return composeWhatEachPieceIsWaitingOn(
       this.deps.store.piecesOwnedBy(holder),
-      this.host.oneWaitReadPerAnswer(),
+      this.whatEachHolderWaitsOn(),
     )
+  }
+
+  /**
+   * ⚑ **843 · what each holder waits on, for its stall notice.** An archived holder's questions to
+   * a person are left off the person's lists, so they hold no piece here: its giver is told the
+   * work stalled, once, as for any stalled piece. ⚑ Its questions to agents and its open child
+   * work still hold their pieces, and a holder only being deleted, or losing only its files, reads
+   * as before.
+   */
+  private whatEachHolderWaitsOn(): (holder: string) => WhatAConversationIsWaitingOn {
+    const ledger = this.host.oneStateLedgerReadPerAnswer()
+    return this.host.oneWaitReadPerAnswer((id) => {
+      const read = ledger(id)
+      if (!this.host.itIsArchived(id)) return read
+      return { ...read, routings: read.routings.filter((one) => one.went.to !== 'a-person') }
+    })
   }
 
   /**
@@ -339,7 +361,7 @@ export class StallNotices {
       // their work is this conversation's to be told about.
       for (const piece of composeWhatEachPieceIsWaitingOn(
         this.host.theIdsItStandsFor(session.id).flatMap((id) => this.deps.store.piecesGivenBy(id)),
-        this.host.oneWaitReadPerAnswer(),
+        this.whatEachHolderWaitsOn(),
       )) {
         this.tellIfNobodyHasYet(piece)
       }
@@ -638,7 +660,7 @@ export class StallNotices {
       // in, and a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
       for (const piece of composeWhatEachPieceIsWaitingOn(
         this.deps.store.piecesOwnedBy(session.id),
-        this.host.oneWaitReadPerAnswer(),
+        this.whatEachHolderWaitsOn(),
       )) {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }

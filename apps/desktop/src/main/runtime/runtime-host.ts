@@ -9514,11 +9514,14 @@ export class RuntimeHost implements LiveHost {
     aTurnRunsIn: (session) => this.aTurnRunsIn(session),
     ensureRunning: (sessionId, window) => this.ensureRunning(sessionId, window),
     keptStopped: (sessionId) => this.keptStopped(sessionId),
+    itIsArchived: (sessionId) =>
+      this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
     limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
     mayReadTheTranscriptOf: (target) => this.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
-    oneWaitReadPerAnswer: () => this.oneWaitReadPerAnswer(),
+    oneWaitReadPerAnswer: (ledger) => this.oneWaitReadPerAnswer(undefined, ledger),
+    oneStateLedgerReadPerAnswer: () => this.oneStateLedgerReadPerAnswer(),
     piecesCoveredByProviderFailureNotice: (holder) =>
       this.piecesCoveredByProviderFailureNotice(holder),
     publishOurs: (session, event) => this.publishOurs(session, event),
