@@ -143,6 +143,7 @@ interface SendBlockHost {
   originalAskPart({ asks }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'>
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object
   forgetReplyHandoff(handoff: object): void
+  closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void
   aCallersWordsNoLongerGoStraightIn(sessionId: string, by: Caller): boolean
   compactBeforeTheNextInput(session: HostedSession): void
   readonly pendingAskRecording: WeakMap<HostedSession, { retry: () => void; release: () => void }>
@@ -913,6 +914,7 @@ export class SendBlock {
       askReceipt.afterCommit?.(result?.endings ?? null)
       if (result !== null)
         this.host.publishRecordedOurs(session, result.turn, moveHandoff, personalHandover)
+      else this.host.closeOffersForRecordedHandoff(session, moveHandoff)
       askReceipt.noteInputRecorded()
     }
     this.host.pendingAskRecording.set(session, {

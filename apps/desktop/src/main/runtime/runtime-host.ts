@@ -12424,6 +12424,8 @@ export class RuntimeHost implements LiveHost {
       originalAskPart: (...args) => this.originalAskPart(...args),
       beginImmediateMoveHandoff: (...args) => this.beginImmediateMoveHandoff(...args),
       forgetReplyHandoff: (handoff) => this.offersClosedWithTheReply.delete(handoff),
+      closeOffersForRecordedHandoff: (session, handoff) =>
+        this.closeOffersForRecordedHandoff(session, handoff),
       aCallersWordsNoLongerGoStraightIn: (...args) =>
         this.aCallersWordsNoLongerGoStraightIn(...args),
       compactBeforeTheNextInput: (...args) => this.compactBeforeTheNextInput(...args),
