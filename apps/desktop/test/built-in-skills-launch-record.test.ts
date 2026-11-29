@@ -52,7 +52,7 @@ describe('the text pack kept on a launch', () => {
     expect(aLaunchRecordIn({ placement: 'first-message', textPack: used })?.textPack).toEqual(used)
     const refused = {
       folder: '/fictional/pack',
-      refused: { kind: 'turn-line-without', skill: 'remember' },
+      refused: { kind: 'skill-missing', skill: 'remember' },
     }
     expect(aLaunchRecordIn({ placement: 'first-message', textPack: refused })?.textPack).toEqual(
       refused,

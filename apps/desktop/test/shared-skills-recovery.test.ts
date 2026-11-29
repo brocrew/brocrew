@@ -61,7 +61,6 @@ const body =
 const draft = {
   name: 'recipe-check',
   description: 'Check a fictional recipe.',
-  reminder: 'Check the recipe.',
   body,
   bytes: Buffer.byteLength(body),
   path: 'recipe-check/SKILL.md',
