@@ -791,7 +791,12 @@ export class LibraryImport {
           (from, maxLines) => readLines(path, from, maxLines),
           {
             fallbackAt: row.createdAt,
-            cancelled,
+            // ⚑ **Asked again at every batch, not only before the queue**: the check above ran when
+            // the rebuild was asked for, and the job can wait behind other archive work or run for
+            // minutes. A conversation reopened meanwhile owns its ledger, and promoting this
+            // projection would replace what the reopened run recorded. The derive stops, and the
+            // projection that was there stays.
+            cancelled: () => cancelled() || this.host.slots().has(sessionId),
             rebuild: true,
             ...(resolveImage ? { resolveImage } : {}),
           },

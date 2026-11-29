@@ -237,6 +237,12 @@ export async function deriveLedger(
     return 'nothing-readable'
   }
 
+  // ⚠️ **Asked once more at the flip itself.** From here to the transaction there is no turn of the
+  // event loop, so an answer of "stop" given now holds when the generation is swapped in.
+  if (options.cancelled?.() === true) {
+    await generations.abandonGeneration(sessionId, generation, null)
+    return 'stopped'
+  }
   const promoted = await generations.promoteGeneration(sessionId, generation, {
     normalizerVersion: NORMALIZER_VERSION,
     derivedThrough: linesRead,
