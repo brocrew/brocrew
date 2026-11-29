@@ -15,7 +15,7 @@ import {
 } from './lib/host-fixture'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 /**
@@ -143,14 +143,20 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
   const ledger = (sessionId: string) =>
     store.events(sessionId).map((row) => row.event as { type: string; text?: string })
 
-  it('delivers fern, then birch and cedar, each once, after a CLI exit mid-reload', async () => {
+  /**
+   * The first launch's CLI exits mid-reload while `fern` is on its way and birch and cedar, a
+   * person's, are held behind it; every send settles. Card 103 sends `fern` two ways.
+   */
+  const fernCaughtByTheExit = async (
+    fern: (sessionId: string, window: RecordingSink) => Promise<unknown>,
+  ): Promise<string> => {
     const window = new RecordingSink('webContents:1')
     const { sessionId } = await host.createSession(
       { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
       window,
     )
     await waitFor(() => queries.length === 1, 'the first launch')
-    const sends = [host.send(sessionId, 'fern', window)]
+    const sends = [fern(sessionId, window)]
     await waitFor(() => reloadsAsked === 1, 'the held reload')
     sends.push(host.send(sessionId, 'birch', window), host.send(sessionId, 'cedar', window))
     await waitFor(
@@ -164,12 +170,32 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
 
     const settled = await Promise.allSettled(sends)
     expect(settled.map((one) => one.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+    return sessionId
+  }
+
+  it('delivers fern, then birch and cedar, each once, after a CLI exit mid-reload', async () => {
+    const sessionId = await fernCaughtByTheExit((id, window) => host.send(id, 'fern', window))
     const delivered = (): string[] =>
       ledger(sessionId)
         .filter((event) => event.type === 'user_turn')
         .flatMap((event) => String(event.text).split('\n\n'))
     await waitFor(() => delivered().length === 3, 'all three delivered')
     expect(delivered()).toEqual(['fern', 'birch', 'cedar'])
+    expect(queries).toHaveLength(2)
+  })
+
+  it('card 103 · this app’s words a stop caught come after what waited, as their own turn', async () => {
+    // ⚑ The same exit as above, with the first words this app's (a reply or a notice), not a person's.
+    const sessionId = await fernCaughtByTheExit((id) =>
+      host.queueMessage(id, 'fern', THE_APP_ITSELF, [], 'notice'),
+    )
+    const turns = (): string[] =>
+      ledger(sessionId)
+        .filter((event) => event.type === 'user_turn')
+        .map((event) => String(event.text))
+    await waitFor(() => turns().length === 2, 'both turns delivered')
+    // ⚑ Card 613's hold is a person's send's alone: the start delivers what waited, then these.
+    expect(turns()).toEqual(['birch\n\ncedar', 'fern'])
     expect(queries).toHaveLength(2)
   })
 })
