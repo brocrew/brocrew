@@ -63,7 +63,7 @@ export function useRuntimeQueueActions({
     request: string,
     done: boolean,
     note: string,
-  ) => Promise<string | null>
+  ) => Promise<string | null | { readonly kept: string }>
 }) {
   const {
     needsYou,
