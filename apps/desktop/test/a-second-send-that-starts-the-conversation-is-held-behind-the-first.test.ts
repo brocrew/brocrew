@@ -14,6 +14,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { whatThisAppAdded } from './lib/what-this-app-adds'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -38,6 +39,13 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  */
 
 const RESUMED_HOME = 'the-second-send-races-the-first-start'
+
+/** Card 103 · what the model reads before a person's words, today. */
+const A_PERSONS_LEAD =
+  'Sent by a person, typed into this app.\n\nYou are answering a person. For a question about a ' +
+  "piece another conversation gave you, use the-parent unless that piece's brief says otherwise. " +
+  "If no conversation gave you work, use a-person when you need the person's decision. " +
+  'ask_question takes who_answers and there is no default.\n\n'
 
 describe("670 M2 · a second send is held behind the conversation's own start", () => {
   let userData: string
@@ -85,6 +93,12 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
   })
 
   const eventsOf = (): TranscriptEvent[] => window.messages.map((message) => message.event)
+  /** Card 103 · the turns since the conversation's last start. */
+  const turnsOfTheLastStart = (events: readonly TranscriptEvent[]) => {
+    const reopened = events.map((event) => event.type).lastIndexOf('reopened')
+    expect(reopened).toBeGreaterThan(-1)
+    return events.slice(reopened).flatMap((event) => (event.type === 'user_turn' ? [event] : []))
+  }
   const cardIds = (): string[] =>
     eventsOf()
       .filter((event) => event.type === 'permission_request')
@@ -158,5 +172,25 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
       eventsOf().some((event) => event.type === 'user_turn' && event.text === 'nothing in the way'),
     ).toBe(true)
     expect(eventsOf().filter((event) => event.type === 'message_queued')).toHaveLength(0)
+  })
+
+  it('card 103 · a person whose words start a stopped conversation with nothing waiting is read as one turn, in these exact words', async () => {
+    const { sessionId } = await host.createSession(
+      { provider: 'codex', approvalMode: 'ask' },
+      window,
+    )
+    await host.close(sessionId, window)
+    const words = 'the person wakes it'
+    await expect(host.send(sessionId, words, window)).resolves.toBeUndefined()
+    const turns = turnsOfTheLastStart(eventsOf())
+    // ⚑ The start's first and only turn is the person's words.
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.text).toBe(words)
+    // ⚑ What the model reads: the person's lead, their words, then this app's block.
+    const sent = String(turns[0]?.sent)
+    expect(sent.startsWith(`${A_PERSONS_LEAD}${words}\n\n—\n`)).toBe(true)
+    expect(whatThisAppAdded(sent)).toMatch(
+      /^—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nNothing of yours is waiting on the person\.\nYour current work: task W1 · untitled, in conversation W1 · BroBot\.\nUpdate outdated work with update_work\.$/,
+    )
   })
 })
