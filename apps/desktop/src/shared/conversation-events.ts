@@ -294,10 +294,13 @@ export interface MemoryNoteEvent {
    * listing or not compared at all.
    *
    * ⛔ **Written at every ending of a turn of ours, empty or not**, because a missing row cannot
-   * tell a check that found nothing from one that never ran. A row stored without this field reads
-   * back as `unfinished`: its opening listing may have been an older one.
+   * tell a check that found nothing from one that never ran.
+   *
+   * ⚠️ **Absent only on a row stored before this field existed**, and absent says nothing: such a
+   * row replays and draws exactly as it always did, because a missing flag does not prove the
+   * check failed.
    */
-  check: 'finished' | 'unfinished'
+  check?: 'finished' | 'unfinished'
   /** The notes that appeared, newest name first. Empty when none appeared or none could be listed. */
   notes: MemoryNoteSeen[]
   /**

@@ -47,8 +47,10 @@ const LOOK = {
 } as const
 const look = computed(() => LOOK[props.item.kind])
 // An unfinished note check cannot claim both folder listings: it says so instead of a heading,
-// and keeps what it captured (card 440).
-const unfinished = computed(() => props.item.kind === 'memoryNote' && !props.item.finished)
+// and keeps what it captured.
+const unfinished = computed(
+  () => props.item.kind === 'memoryNote' && props.item.check === 'unfinished',
+)
 
 const UNREAD_WORDS: Record<string, string> = {
   symlink: 'a link this row did not follow to a file',
