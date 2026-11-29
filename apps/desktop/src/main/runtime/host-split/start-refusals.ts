@@ -10,7 +10,7 @@ import {
   transientSetupFailureOf,
 } from '@brobot2/runtime'
 import { SessionUnavailable, saidOfAReopen, whatAFolderRefused } from '../session-unavailable'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { theProviderLostIt } from './reopens'
 import { folderIsGone } from '../scratch-cwd'
 

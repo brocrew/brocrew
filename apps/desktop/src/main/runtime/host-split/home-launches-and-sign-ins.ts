@@ -15,7 +15,7 @@ import {
   type SessionHandle,
   type RuntimeEvent,
 } from '@brobot2/runtime'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import { providerAuthPolicies } from '../../providers/index'
 import { type ResourceClaim, claimResource } from '../held-resources'

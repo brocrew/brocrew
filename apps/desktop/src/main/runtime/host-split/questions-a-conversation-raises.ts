@@ -65,7 +65,7 @@ import type { SessionSlot, TheWordsOfAQuestion } from './session-slot'
 import type { UserInputQuestion } from '@brobot2/runtime'
 import type { WorkRow } from '../../db/session-store'
 import { newAskedQuestionId } from '../../db/ids'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RecordWriteFailed } from '../record-write'
 import { originalMoveRequest, previousMoveDecision } from '../../database/sqlite/ledger/move-reads'
 

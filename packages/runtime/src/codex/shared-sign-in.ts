@@ -1,7 +1,6 @@
 import {
   type FSWatcher,
   mkdirSync,
-  readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -17,6 +16,7 @@ import {
   codexAccountOf,
   codexRefreshedAt,
   lstatOrNull,
+  readOrNull,
   statOrNull,
 } from './auth'
 
@@ -420,14 +420,6 @@ function passOnTheWorkspaceSignIn(source: string, workspace: string, bytes: Buff
         `could not update a Codex home's sign-in: ${error instanceof Error ? error.message : String(error)}`,
       )
     }
-  }
-}
-
-function readOrNull(path: string): Buffer | null {
-  try {
-    return readFileSync(path)
-  } catch {
-    return null
   }
 }
 

@@ -3,7 +3,7 @@ import { answerCodexToolCall } from './agent-tools'
 import { openAgentMcpHttp, type AgentMcpLaunch } from './agent-mcp-http'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
 import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
-import { isRecord, readString, requestKey } from './runtime-parts/wire-values'
+import { isRecord, readString, requestKey } from '../wire-values'
 import type { JsonValue } from './protocol/serde_json/JsonValue'
 
 // The endpoint owns the caller closure; native metadata binds each call to its current turn.

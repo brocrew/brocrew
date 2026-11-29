@@ -2,7 +2,8 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { SessionStore } from '../../db/session-store'
 import type { ThePieceATurnCarries } from '../message-records'
 import { filesystemSpelling } from '../scratch-cwd'
-import { errorMessage, type HeldGrant } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { HeldGrant } from '../session-disclosures'
 import type { HostedSession } from './hosted-session'
 
 /** What the folder-grant reads need of RuntimeHost's deps. */

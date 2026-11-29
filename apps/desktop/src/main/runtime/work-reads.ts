@@ -1,5 +1,5 @@
 import { workStateWord } from '../../shared/work-state-words'
-import { errorMessage } from './session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { questionKey } from './question-rails'
 import {
   TURN_BLOCK_WORDS,

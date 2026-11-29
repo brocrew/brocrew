@@ -14,7 +14,7 @@ import type {
 import { agentName, type RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { ThePieceWrittenDown } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   type Caller,
   THE_APP_ITSELF,
