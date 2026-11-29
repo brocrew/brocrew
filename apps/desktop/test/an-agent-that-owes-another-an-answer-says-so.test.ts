@@ -33,10 +33,9 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
-  ProviderDouble,
-  type ResumeGate,
   settleFixtureTurns,
 } from './lib/host-fixture'
+import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 
 /**
  * A conversation whose turn ended with a question another conversation put to it still open reads
@@ -133,7 +132,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     hosts = []
     handles = []
     pushed = []
-    startGate = { hold: null, release: () => undefined, entered: 0 }
+    startGate = { ...anOpenGate(), release: () => undefined }
     issued = new FakeProviderSessions()
     fired = new Set()
     // Call-through: the host still gets real timers, the test gets to read what it armed.
@@ -487,7 +486,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     })
     host = buildHost()
     await host.resumeSession(ada, window)
-    startGate.hold = new Promise<void>((resolve) => {
+    startGate.held = new Promise<void>((resolve) => {
       startGate.release = resolve
     })
     const entered = startGate.entered
@@ -503,7 +502,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     const answer = await sending
     if (!('sent' in answer)) throw new Error(`nothing was sent: ${JSON.stringify(answer)}`)
     const next = answer.sent.sessionId
-    startGate.hold = null
+    startGate.held = null
     // The premise: a new conversation stands in the parent's place.
     expect(next).toBe(standIn)
     expect(ledger(brobot).some((event) => event.type === 'replaced_by')).toBe(true)

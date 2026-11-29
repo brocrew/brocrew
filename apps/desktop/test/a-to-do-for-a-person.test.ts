@@ -8,9 +8,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -26,6 +25,7 @@ import {
   fixtureProviderConfig,
   settleFixtureTurns,
 } from './lib/host-fixture'
+import { ProviderDouble, anOpenGate } from './lib/provider-double'
 
 /** The to-do lifecycle through RuntimeHost and SQLite, with a provider double. */
 const here = dirname(fileURLToPath(import.meta.url))
@@ -35,31 +35,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const settle = (): Promise<void> => settleFixtureTurns(2, 30)
 
 /** While set, every resume waits for it: the conversation stays starting until it settles. */
-let resumesWait: Promise<void> | null = null
-let resumesAsked = 0
-
-/** The provider double: it keeps the handles it gives out, so a test can report background work. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    resumesAsked++
-    if (resumesWait !== null) await resumesWait
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
+let gate = anOpenGate()
 
 describe('a to-do for a person', () => {
   let userData: string
@@ -87,7 +63,7 @@ describe('a to-do for a person', () => {
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
+      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
@@ -100,8 +76,7 @@ describe('a to-do for a person', () => {
   })
 
   afterEach(async () => {
-    resumesWait = null
-    resumesAsked = 0
+    gate = anOpenGate()
     await host.closeAll()
     db.close()
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
@@ -673,10 +648,10 @@ describe('a to-do for a person', () => {
           await aChainOfTwoPassers()
         await stopped(brobot)
         let letItStart = (): void => {}
-        resumesWait = new Promise<void>((resolve) => (letItStart = resolve))
-        const asked = resumesAsked
+        gate.held = new Promise<void>((resolve) => (letItStart = resolve))
+        const asked = gate.entered
         const starting = host.send(brobot, 'Carry on.', window)
-        await waitFor(() => resumesAsked > asked, 'BroBot’s start to be under way')
+        await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
         let ended = false
         const answered = end(bea, ada, label).then((answer) => {
           ended = true
@@ -735,10 +710,10 @@ describe('a to-do for a person', () => {
         ]
         await stopped(brobot)
         let letItStart = (): void => {}
-        resumesWait = new Promise<void>((resolve) => (letItStart = resolve))
-        const asked = resumesAsked
+        gate.held = new Promise<void>((resolve) => (letItStart = resolve))
+        const asked = gate.entered
         const starting = host.send(brobot, 'Carry on.', window)
-        await waitFor(() => resumesAsked > asked, 'BroBot’s start to be under way')
+        await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
         // A slow PC's start (card 197): well past the 3 × 5 s the ending used to give it.
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         let answer: Awaited<ReturnType<typeof end>> | undefined
@@ -1038,10 +1013,10 @@ describe('a to-do for a person', () => {
       const { brobot, bea, label } = await aChainOfTwoPassers()
       await stopped(brobot)
       let letItStart = (): void => {}
-      resumesWait = new Promise<void>((resolve) => (letItStart = resolve))
-      const asked = resumesAsked
+      gate.held = new Promise<void>((resolve) => (letItStart = resolve))
+      const asked = gate.entered
       const starting = host.send(brobot, 'Carry on.', window)
-      await waitFor(() => resumesAsked > asked, 'BroBot’s start to be under way')
+      await waitFor(() => gate.entered > asked, 'BroBot’s start to be under way')
       try {
         let answer: Record<string, unknown> | null = null
         void call(agentToolsFor(host, bea), 'reply_to_parent', {
