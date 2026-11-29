@@ -28,4 +28,5 @@ const emit = defineEmits<{ toggle: [] }>()
   </h3>
 </template>
 
+<style scoped src="./fold-heading-presentation.css"></style>
 <style scoped src="./ProviderCard.css"></style>
