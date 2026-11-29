@@ -705,7 +705,7 @@ export interface UserInputItem {
    * carrying none.
    *
    * ⚑ **It is copied out for display**: `attentionQueue` (onto {@link AttentionRequest.refused}), the
-   * question card's reading and the readable export each show this one field's sentence.
+   * question card's reading shows this one field's sentence.
    */
   refused: string | null
 }

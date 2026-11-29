@@ -4,7 +4,6 @@ import {
   PATH_SEGMENT_RULE,
   MAX_HANDED_PATHS,
   MAX_PATH_CHARS,
-  MAX_READING_BYTES,
   PATH_SEGMENT_MAX_LENGTH,
   AGENT_DISPLAY_NAME_CHARS,
   NOTHING_TO_SEND,
@@ -99,25 +98,6 @@ const ownNotesVersion = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
  * that passed a character bound and failed the byte one would be refused by the filesystem after
  * the door said yes.
  */
-/**
- * 🔴 **633 · the Markdown a readable export carries, bounded where it ENTERS.**
- *
- * ⛔ **BYTES, not characters**, and it is {@link memoryText}'s argument one field over: the writer
- * counts bytes and so does a filesystem, and an accented conversation is longer than its length.
- * ⚑ The ceiling is `MAX_READING_BYTES` — a SHARED constant, so the wire and `write-reading.ts`
- * cannot hold two different numbers.
- *
- * ⚠️ **No `.min(1)`**: an empty body is refused by the WRITER, with a sentence, rather than by a
- * schema answering *the arguments did not match what this tool accepts* about a conversation that
- * happens to be empty.
- */
-const readingBody = z
-  .string()
-  .refine(
-    (text) => Buffer.byteLength(text, 'utf8') <= MAX_READING_BYTES,
-    `must be at most ${String(MAX_READING_BYTES)} bytes`,
-  )
-
 const memoryText = z
   .string()
   .refine(
@@ -312,7 +292,6 @@ export {
   ownInstructions,
   ownNotesText,
   ownNotesVersion,
-  readingBody,
   memoryText,
   externalMcpServerName,
   externalMcpUrl,

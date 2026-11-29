@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import {
   acceptEvent,
   createSessionRecord,
@@ -57,7 +56,6 @@ type NoticeItem = Extract<TranscriptItem, { kind: 'notice' }>
  * | 1 | the asker | *an agent* — never the `sess_` handle the row carries; every asker by its kind | — |
  * | 2 | the three clears | the next `turn`, a newer ask, a reopen each let go of the fact; the notice stays as history | the `turn` row's own notice is the same words with or without the fact |
  * | 3 | a window release | the fact survives a release whose released prefix held its row | a `turn` after it → nothing standing; the retained rows alone never say it |
- * | 4 | the readable export | prints the fold's provider-less sentence, as `This app · warn` | the ask's own line is printed on both trees |
  *
  * ⚠️ **What `main` does instead.** On b9b1a4fc `transcript.ts`' `case 'stop_unanswered'` is a bare
  * `return`: no item, and `TranscriptState` has no `stopUnanswered` (so it reads `undefined`), and
@@ -246,8 +244,7 @@ describe('§1 · `stop_unanswered` is a warn notice in R83’s words, and a fact
   it('🔴 one new item: a warn notice saying *The provider has not answered the stop asked for by a person*, holding the facts', async () => {
     const before = folded(started, asked, working, aPersonsAsk)
     const state = folded(started, asked, working, aPersonsAsk, unanswered)
-    // ⚑ The premise: the fold KNOWS this is Codex — and the sentence still names no provider,
-    // because the fold's text is what a reader with no provider prints (the export, a reading pane).
+    // The fold knows this is Codex and leaves the provider unnamed in the generic notice.
     expect(state.ref?.provider).toBe('codex')
     expect(state.items).toHaveLength(before.items.length + 1)
     const notice = state.items.at(-1)
@@ -490,31 +487,5 @@ describe('§3 · the fact survives a window release whose released prefix held i
       waitedMs: 2_000,
     })
     expect(standing(foldWindow([], null, carry))).toEqual({ by: 'a-person', waitedMs: 2_000 })
-  })
-})
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// §4 · the readable export — a reader with no provider
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-describe('§4 · the readable export prints the fold’s own sentence', () => {
-  it('🔴 a `This app · warn` block with *The provider has not answered the stop asked for by a person*', () => {
-    const state = folded(started, asked, working, aPersonsAsk, unanswered)
-    const md = composeReadable('x', state.items, { toolActivity: false })
-    expect(md).toContain(THE_PROVIDER_HAS_NOT_ANSWERED)
-    expect(md.split(THE_PROVIDER_HAS_NOT_ANSWERED)).toHaveLength(2)
-    const blocks = md.split('\n\n')
-    const at = blocks.findIndex((block) => block.includes(THE_PROVIDER_HAS_NOT_ANSWERED))
-    // ⚑ Its heading is the block before it — `This app · warn`, the reading view's own level.
-    expect(at).toBeGreaterThan(0)
-    expect(blocks[at - 1]).toContain('This app · warn')
-    expect(md).not.toContain('Codex has not answered')
-  })
-
-  it('⚑ THE CONTROL — the ask’s own line is printed on both trees', () => {
-    const state = folded(started, asked, working, aPersonsAsk, unanswered)
-    const md = composeReadable('x', state.items, { toolActivity: false })
-    expect(md).toContain(`${ASKED_TO_STOP} by ${stoppedBy('a-person', null)}`)
-    expect(md).toContain('This app · warn')
   })
 })
