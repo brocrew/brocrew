@@ -117,6 +117,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     await cardOn(gone.worker)
     const toldTask = pieceOf(live.worker).piece
     const nobodyTask = pieceOf(gone.worker).piece
+    await world.host.send(gone.pm, 'said before the close', world.window)
     await world.host.close(gone.pm, world.window)
     world.issued.forgetAll()
     await interruptTheTurn(gone.worker)
@@ -211,6 +212,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('the work a person stops')
       await cardOn(worker)
       const task = pieceOf(worker).piece
+      await world.host.send(pm, 'said before the close', world.window)
       await world.host.close(pm, world.window)
       world.issued.forgetAll()
       world.host.claimSession(worker, world.window)
@@ -338,6 +340,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('the work he stopped watching')
       await cardOn(worker)
       const task = pieceOf(worker).piece
+      await world.host.send(pm, 'said before the close', world.window)
       await world.host.close(pm, world.window)
       world.window.alive = false
 
@@ -373,6 +376,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       expect(second.outcome, JSON.stringify(second)).toBe('ok')
       expect(second.agent).toBe(worker)
       const unfinished = world.store.piecesOwnedBy(worker)[1]?.piece ?? ''
+      await world.host.send(pm, 'said before the close', world.window)
       await world.host.close(pm, world.window)
       world.window.alive = false
       const next = buildHost(createSessionStore(world.db, tick))
@@ -523,9 +527,11 @@ describe('557 · work that stalls with nobody left to tell', () => {
     it('⛔ two stalls come back oldest-first, by the moment the engine observed each one', async () => {
       const first = await aGiverAndItsWorker('the older work')
       await cardOn(first.worker)
+      await world.host.send(first.pm, 'said before the close', world.window)
       await world.host.close(first.pm, world.window)
       const second = await aGiverAndItsWorker('the newer work')
       await cardOn(second.worker)
+      await world.host.send(second.pm, 'said before the close', world.window)
       await world.host.close(second.pm, world.window)
       world.issued.forgetAll()
       const older = pieceOf(first.worker).piece

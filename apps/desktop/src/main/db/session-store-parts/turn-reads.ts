@@ -64,6 +64,7 @@ type TurnReadsMethods = Pick<
   | 'whatTheCrashLeftOpen'
   | 'backgroundTheRestartStopped'
   | 'terminate'
+  | 'forgetAThreadNoTurnWentInto'
   | 'lastOrdinalWrite'
   | 'nextOrdinal'
   | 'resumable'
@@ -730,6 +731,19 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     return open.blocked_at === null ? 'working' : 'waiting_permission'
   }
 
+  // Clear a missing thread only before its first turn. Adopted or restored rows keep their refs.
+  // Keep the event list in step with history-bearing event kinds so existing history keeps its ref.
+  const clearAThreadNoTurnWentInto = db.prepare(
+    `UPDATE provider_session SET external_ref = NULL, launched_as = NULL
+      WHERE id = @id AND external_ref IS NOT NULL AND adopted_at IS NULL AND restored_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM events WHERE session_id = @id AND type IN (
+            'user_turn', 'turn', 'assistant_message', 'assistant_delta', 'thinking', 'tool_call',
+            'tool_result', 'file_change', 'compaction', 'conversation_reset', 'background_work',
+            'scheduled_work', 'workflow_run', 'memory_recall'))
+        AND NOT EXISTS (SELECT 1 FROM turn WHERE session_id = @id)`,
+  )
+
   const settleTx = db.transaction(
     (
       sessionId: string,
@@ -890,6 +904,10 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
 
     terminate(sessionId, status, reason, at) {
       return settleTx(sessionId, reason, at, status)
+    },
+
+    forgetAThreadNoTurnWentInto(sessionId) {
+      return clearAThreadNoTurnWentInto.run({ id: sessionId }).changes > 0
     },
 
     lastOrdinalWrite(sessionId) {

@@ -198,11 +198,12 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
   const NOTHING_RUNS_IT = { running: 'not-running' }
 
   /** ⚑ A person's conversation, idle when the person quit; at the next launch nothing runs it. */
-  const aConversationTheQuitStopped = async (): Promise<string> => {
+  const aConversationTheQuitStopped = async (aTurnWentIn = false): Promise<string> => {
     const { sessionId } = await host.createSession(
       { provider: 'claude', approvalMode: 'ask', cwd: root },
       window,
     )
+    if (aTurnWentIn) await host.send(sessionId, 'said before the quit', window)
     await host.closeAll()
     store = createSessionStore(db, tick)
     host = buildHost()
@@ -718,7 +719,7 @@ describe('735, D-017b · a person’s message continues a conversation in one ac
     })
 
     it('a missing provider session refuses the start without replacing the conversation', async () => {
-      const id = await aConversationTheQuitStopped()
+      const id = await aConversationTheQuitStopped(true)
       const ref = store.find(id)?.ref
       if (ref === undefined) throw new Error('no ref')
       const rootTask = store.rootOf(id)

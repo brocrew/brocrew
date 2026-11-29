@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { ResumeError } from '@brobot2/runtime'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -30,15 +31,20 @@ const untilIt = async (holds: () => boolean): Promise<boolean> => {
   return holds()
 }
 
-/** The fake provider, noting what each handle it starts or resumes is sent. */
+/**
+ * The fake provider, noting what each handle it starts or resumes is sent. Like the bundled Codex,
+ * it keeps nothing of a thread no turn went into: resuming one answers that the thread is gone.
+ */
 class NotesWhatItIsSent extends FakeRuntime {
   readonly sent: string[] = []
+  private readonly threadsWithATurn = new Set<string>()
 
   private noted(handle: FakeSessionHandle): FakeSessionHandle {
     const send = handle.send.bind(handle)
     Object.defineProperty(handle, 'send', {
       value: (text: string, ...rest: unknown[]) => {
         this.sent.push(text)
+        this.threadsWithATurn.add(handle.ref.sessionId)
         return (send as (...args: unknown[]) => Promise<void>)(text, ...rest)
       },
     })
@@ -50,6 +56,12 @@ class NotesWhatItIsSent extends FakeRuntime {
   }
 
   override async resume(...args: Parameters<FakeRuntime['resume']>): Promise<FakeSessionHandle> {
+    const [ref] = args
+    if (!this.threadsWithATurn.has(ref.sessionId)) {
+      throw new ResumeError(ref, `no rollout found for thread id ${ref.sessionId}`, {
+        noSuchSession: true,
+      })
+    }
     return this.noted(await super.resume(...args))
   }
 }
@@ -175,16 +187,51 @@ describe('a conversation stopped before its first turn', () => {
     return aHost(600_000)
   }
 
-  it('takes the next message on Codex, whose conversation is named at the start', async () => {
-    const { sessionId, writesOn } = await stoppedBeforeATurn('codex', byTheIdleStop, 20)
-    const answer = await asThePerson<Record<string, unknown>>(writesOn, {
-      kind: 'startAndSend',
-      sessionId,
-      text: WORDS,
-    })
-    expect(answer).toHaveProperty('sent')
-    expect(codex.sent.join('\n')).toContain(WORDS)
-  })
+  it.each([
+    ['the idle stop', byTheIdleStop, 20],
+    ["the person's Close", byThePersonsClose, 600_000],
+    ['a window reload', byAReload, 600_000],
+    ['a quit', byAQuit, 600_000],
+  ] as const)(
+    'takes the next message on Codex after %s, though its thread holds no rollout',
+    async (_door, stop, idleStopAfterMs) => {
+      const { sessionId, writesOn } = await stoppedBeforeATurn('codex', stop, idleStopAfterMs)
+      const answer = await asThePerson<Record<string, unknown>>(writesOn, {
+        kind: 'startAndSend',
+        sessionId,
+        text: WORDS,
+      })
+      expect(answer).toHaveProperty('sent')
+      expect(codex.sent.join('\n')).toContain(WORDS)
+    },
+  )
+
+  it.each([
+    ['a turn the provider began by itself', 'assistant_message'],
+    ['a forked thread that came with history', 'conversation_reset'],
+  ] as const)(
+    'does not start afresh over the thread of %s when its provider has lost it',
+    async (_door, type) => {
+      host = aHost(600_000)
+      const cwd = scratch.folder('brobot2-before-a-turn-cwd-')
+      const { sessionId } = await host.createSession({ provider: 'codex', cwd }, window)
+      const thread = theRowOf(sessionId).ref!
+      scratch.db
+        .prepare(
+          'INSERT INTO events (id, session_id, ordinal, type, payload, created_at) VALUES (?,?,?,?,?,?)',
+        )
+        .run('fern-history', sessionId, 900, type, '{}', Date.now())
+      await asThePerson(host, { kind: 'close', sessionId })
+      const answer = await asThePerson<Record<string, unknown>>(host, {
+        kind: 'startAndSend',
+        sessionId,
+        text: WORDS,
+      })
+      // The history is its provider's to give back: the refusal stands and the ref is kept.
+      expect(answer).not.toHaveProperty('sent')
+      expect(theRowOf(sessionId).ref).toBe(thread)
+    },
+  )
 
   it.each([
     ['the idle stop', byTheIdleStop, 20],

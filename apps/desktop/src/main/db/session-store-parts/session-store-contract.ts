@@ -173,6 +173,12 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
    * the conversation's next start is a first start.
    */
   forgetALaunchThatWroteNothing(sessionId: string, launchedAs: string): void
+  /**
+   * Lets go of the thread ref of a conversation no turn ever went into, once its provider has said
+   * it no longer has it, so the next start is a first start. Returns whether it did; an adopted or
+   * restored row, and any conversation with history, keep their ref.
+   */
+  forgetAThreadNoTurnWentInto(sessionId: string): boolean
   adopt(record: AdoptedSessionRecord): void
   identityOf(sessionId: string): {
     profileSlug: string

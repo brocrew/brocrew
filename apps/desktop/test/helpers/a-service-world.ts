@@ -491,6 +491,13 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         { type: 'session', state: 'started', ref: handle.ref },
         world.clock++,
       )
+      // The worker took a turn before it was recorded, so its provider holds a thread to resume.
+      world.store.append(
+        id,
+        2,
+        { type: 'user_turn', text: 'an earlier brief' } as never,
+        world.clock++,
+      )
       await handle.close()
       const pools = entry.workerPools ?? []
       const pool = pools.find((one) => one.giver === giver)

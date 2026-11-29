@@ -14418,6 +14418,30 @@ export class RuntimeHost implements LiveHost {
     return this.deliveryAndWindow.startTheRecordedConversation(conversation, window, reopen)
   }
 
+  /** A recorded conversation with no thread to resume, started as a first message starts it. */
+  private async startItAfresh(
+    sessionId: string,
+    sink: RuntimeEventSink | null,
+    launchKey: string | null,
+    page: 'handed-on' | 'not-read',
+  ): Promise<ResumedSession> {
+    const started = await this.startTheRecordedConversation(sessionId, sink, { launchKey })
+    const attached =
+      page === 'handed-on' && sink !== null
+        ? this.attachHeldSession(sessionId, sink, 'attach')
+        : null
+    return (
+      attached ?? {
+        ...started,
+        handover: 'attached',
+        history:
+          page === 'not-read'
+            ? noPageBefore(this.deps.store.nextOrdinal(sessionId))
+            : this.historyWindow(sessionId, {}),
+      }
+    )
+  }
+
   private canFirstStartAsANormalConversation(row: RecordedSession): boolean {
     return this.deliveryAndWindow.canFirstStartAsANormalConversation(row)
   }
@@ -19074,21 +19098,7 @@ export class RuntimeHost implements LiveHost {
       }
       const recorded = this.deps.store.recordedOne(sessionId)
       if (recorded !== null && this.canFirstStartAsANormalConversation(recorded)) {
-        const started = await this.startTheRecordedConversation(sessionId, sink, { launchKey })
-        const attached =
-          page === 'handed-on' && sink !== null
-            ? this.attachHeldSession(sessionId, sink, 'attach')
-            : null
-        return (
-          attached ?? {
-            ...started,
-            handover: 'attached',
-            history:
-              page === 'not-read'
-                ? noPageBefore(this.deps.store.nextOrdinal(sessionId))
-                : this.historyWindow(sessionId, {}),
-          }
-        )
+        return await this.startItAfresh(sessionId, sink, launchKey, page)
       }
       // 🔴 **The commanding relationship, RE-DERIVED — and this is 340 §0's deferred question
       // answered** (373, HO-015 §4). 340 measured that a restart ends it and declined to rule on it:
@@ -19175,12 +19185,17 @@ export class RuntimeHost implements LiveHost {
         return await this.reopenSession(slot, sink ?? NO_SURFACE, because, page)
       } catch (error) {
         await this.cleanUpAFailedStart(slot)
-        // 🔴 **710 · R52, at a person's Reopen too** (review of `710`) — see
-        // {@link aRefusalAPersonReads}, which since `716` also says every refusal here of a REOPEN.
-        throw this.refusalTranslated(this.aRefusalAPersonReads(error, sessionId, true))
+        // Its provider no longer has the thread, and no turn ever went into it: there is nothing to
+        // resume, so the conversation starts afresh, as a first message's does.
+        if (!(theProviderLostIt(error) && this.deps.store.forgetAThreadNoTurnWentInto(sessionId))) {
+          // 🔴 **710 · R52, at a person's Reopen too** (review of `710`) — see
+          // {@link aRefusalAPersonReads}, which since `716` also says every refusal here of a REOPEN.
+          throw this.refusalTranslated(this.aRefusalAPersonReads(error, sessionId, true))
+        }
       } finally {
         slot.settle()
       }
+      return await this.startItAfresh(sessionId, sink, launchKey, page)
     } finally {
       if (waiting !== null) this.ownedWaits.delete(waiting)
       if (broughtBack !== null) this.putBackWhatAFailedStartBroughtBack(sessionId, broughtBack)

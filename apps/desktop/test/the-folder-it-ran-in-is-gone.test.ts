@@ -163,6 +163,8 @@ describe('724 · `717` F-2 — the folder it ran in is gone', () => {
       { provider, profileId: 'writer', approvalMode: 'auto', cwd: folder },
       window,
     )
+    // A turn goes in first: a conversation no turn went into starts afresh when its thread is gone.
+    await host.send(sessionId, 'said before the close', window)
     await host.close(sessionId, window)
     // ⚑ The premise: the row remembers the folder it ran in.
     expect(store.find(sessionId)?.ref.cwd).toBe(folder)
