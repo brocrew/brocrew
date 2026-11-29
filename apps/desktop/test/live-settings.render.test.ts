@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { SessionSettingsDisclosure } from '../src/shared/model-choice-contracts'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -28,34 +29,14 @@ const noSettings: SessionSettingsDisclosure = {
 }
 
 const meta = (over: Partial<CreatedSession> = {}): CreatedSession => ({
-  sessionId: 'sess_1',
-  provider: 'codex',
-  cwd: '/work',
-  providerHome: '/homes/codex',
-  profileId: 'default',
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'm', authNote: null, files: [] },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: noSettings,
-  liveness,
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
+  ...createdSession({
+    provider: 'codex',
+    providerHome: '/homes/codex',
+    ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
+    config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'm' },
+    settings: noSettings,
+    liveness,
+  }),
   ...over,
 })
 

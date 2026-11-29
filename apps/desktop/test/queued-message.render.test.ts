@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -154,51 +155,7 @@ describe('the liveness fold carries the queue, EMPTY included', () => {
 
   const record = () => {
     const r = createSessionRecord('sess_1')
-    r.meta = {
-      sessionId: 'sess_1',
-      provider: 'claude',
-      cwd: '/work',
-      providerHome: '/homes/claude',
-      profileId: 'default',
-      // 158: told nothing extra — the shape every fixture that is not about instructions wants.
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: '',
-        recallsReported: false,
-        writesReported: false,
-        composed: null,
-      },
-      ref: null,
-      config: {
-        home: '/homes/claude',
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      },
-      approvalMode: 'ask',
-      pendingApprovalMode: null,
-      approvalNote: 'approvals: ask',
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      settings: {
-        model: null,
-        pendingModel: null,
-        reasoningEffort: null,
-        pendingReasoningEffort: null,
-        planMode: false,
-        pendingPlanMode: null,
-      },
-      queued: [],
-      liveness,
-      hasACommander: false,
-      // 523 · a conversation a window started: it is not handed back, it is ended.
-      startedWithoutAWindow: false,
-      mayHandItBack: false,
-    }
+    r.meta = createdSession({ ref: null, config: { model: 'm' }, liveness })
     return r
   }
 

@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
@@ -49,51 +50,10 @@ const permission = (id: string): TranscriptEvent => ({
   scope: SCOPE,
 })
 
-const META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+const META: CreatedSession = createdSession({
   cwd: '/work/checkout',
-  providerHome: '/homes/claude',
-  profileId: 'default',
-  // 158: told nothing extra — the shape every fixture that is not about instructions wants.
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-opus-5',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  liveness: { state: 'live', since: 1_700_000_000_000 },
-  hasACommander: false,
-  // 523 · a conversation a window started: it is not handed back, it is ended.
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+  config: { model: 'claude-opus-5' },
+})
 
 /**
  * A record with the given events in BOTH folds — which is the ordinary case, where the reader is at

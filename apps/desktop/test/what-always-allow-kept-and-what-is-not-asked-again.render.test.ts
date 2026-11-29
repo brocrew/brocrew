@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { decode, render, shown } from './helpers/rendered-markup'
@@ -52,49 +53,13 @@ const ANOTHER_PROJECT_FILE = '/work/other/.claude/settings.local.json'
 const MAKE_BUILD = 'make build *'
 const CLAUDE_MCP_TOOL = 'mcp__srv__note'
 
-const CLAUDE_META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+const CLAUDE_META: CreatedSession = createdSession({
   cwd: '/work/checkout',
-  providerHome: '/homes/claude',
   profileId: DEFAULT_PROFILE_ID,
   ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work/checkout', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-opus-5',
-    authNote: null,
-    files: [],
-  },
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  queued: [],
+  config: { model: 'claude-opus-5' },
   liveness: { state: 'live', since: AT },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 const CODEX_META: CreatedSession = {
   ...CLAUDE_META,

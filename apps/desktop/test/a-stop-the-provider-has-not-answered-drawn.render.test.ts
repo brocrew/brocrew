@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
@@ -462,43 +463,16 @@ describe('§5 · 730 review — the reading pane and the full view hand their tr
     const history = page(rows)
     openWindow(record, history)
     for (const one of history.entries) acceptEvent(record, one)
-    record.meta = {
+    record.meta = createdSession({
       sessionId: SESSION,
       provider,
       cwd: '/work/checkout',
       providerHome: '/homes/one',
       profileId: DEFAULT_PROFILE_ID,
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: '',
-        recallsReported: false,
-        writesReported: false,
-        composed: null,
-      },
       ref: { provider, sessionId: 'thread-r83', cwd: '/work/checkout', rotation: 0 },
-      config: { home: '/homes/one', homeEnv: 'HOME', model: 'files', authNote: null, files: [] },
-      approvalMode: 'ask',
-      pendingApprovalMode: null,
-      approvalNote: 'approvals: ask',
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      queued: [],
-      settings: {
-        model: null,
-        pendingModel: null,
-        reasoningEffort: null,
-        pendingReasoningEffort: null,
-        planMode: false,
-        pendingPlanMode: null,
-      },
+      config: { home: '/homes/one', homeEnv: 'HOME', model: 'files' },
       liveness: { state: 'live', since: AT },
-      hasACommander: false,
-      startedWithoutAWindow: false,
-      mayHandItBack: false,
-    } as unknown as CreatedSession
+    }) as unknown as CreatedSession
     record.phase = 'recorded'
     return record
   }

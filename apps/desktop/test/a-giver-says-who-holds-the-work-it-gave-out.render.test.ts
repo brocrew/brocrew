@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import {
   aGiverWaitingOnItsHelper,
   addressedGive,
@@ -288,49 +289,12 @@ describe('§4 · the host’s verdict decides the wait the window draws', () => 
 
 const liveness: SessionLiveness = { state: 'live', since: 1_700_000_000_000 }
 
-const META: CreatedSession = {
+const META: CreatedSession = createdSession({
   sessionId: 'sess_brobot',
-  provider: 'claude',
   cwd: '/work/brobot',
-  providerHome: '/homes/claude',
-  profileId: 'default',
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
   ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work/brobot', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-sonnet-5',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
   liveness,
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 /** An open conversation this window is fed, idle, whose events are the ones given. */
 function openRecord(...events: TranscriptEvent[]) {

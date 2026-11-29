@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -97,53 +98,16 @@ describe('the card stops at what it holds (bb5ab496)', () => {
   })
 
   describe('the running-work bar, since it moved onto the card (ac9c71fd)', () => {
-    const META: CreatedSession = {
-      sessionId: 'sess_1',
-      provider: 'claude',
+    const META: CreatedSession = createdSession({
       cwd: '/work/checkout',
-      providerHome: '/homes/claude',
       profileId: DEFAULT_PROFILE_ID,
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: '',
-        recallsReported: false,
-        writesReported: false,
-        composed: null,
-      },
-      ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-      config: {
-        home: '/homes/claude',
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'claude-opus-5',
-        authNote: null,
-        files: [],
-      },
-      approvalMode: 'ask',
-      pendingApprovalMode: null,
-      approvalNote: 'approvals: ask',
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      queued: [],
-      settings: {
-        model: null,
-        pendingModel: null,
-        reasoningEffort: null,
-        pendingReasoningEffort: null,
-        planMode: false,
-        pendingPlanMode: null,
-      },
+      config: { model: 'claude-opus-5' },
       liveness: {
         state: 'live',
         since: 1_700_000_000_000,
         canStopBackgroundWork: true,
       },
-      hasACommander: false,
-      startedWithoutAWindow: false,
-      mayHandItBack: false,
-    }
+    })
 
     /** The measured `local_bash` row used by `idle-truth.render.test.ts`. */
     const LEVEL = {

@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -55,50 +56,11 @@ import {
  * identifier could still reach it.
  */
 
-const SESSION: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
-  cwd: '/work',
-  providerHome: '/homes/claude',
-  profileId: 'default',
+const SESSION: CreatedSession = createdSession({
   ref: null,
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-opus-5',
-    authNote: null,
-    files: [],
-  },
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
+  config: { model: 'claude-opus-5' },
   approvalNote: 'Asks before consequential actions',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  queued: [],
-  liveness: { state: 'live', since: 1_700_000_000_000 },
-  hasACommander: false,
-  // 523 · a conversation a window started: it is not handed back, it is ended.
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 const header = (session: CreatedSession): Promise<string> =>
   renderToString(

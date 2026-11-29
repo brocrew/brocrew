@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -96,52 +97,7 @@ function buttonTag(html: string, cy: string): string {
   return html.match(new RegExp(`<button[^>]*data-cy="${cy}"[^>]*>`))?.[0] ?? ''
 }
 
-const META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
-  cwd: '/work',
-  providerHome: '/homes/claude',
-  profileId: 'default',
-  // 158: told nothing extra — the shape every fixture that is not about instructions wants.
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'm',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  // Nothing waiting to be sent (077) — these fixtures describe sessions at rest.
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  liveness: { state: 'live', since: 1_700_000_000_000 },
-  hasACommander: false,
-  // 523 · a conversation a window started: it is not handed back, it is ended.
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+const META: CreatedSession = createdSession({ config: { model: 'm' } })
 
 const paneProps = (record: SessionRecord): Record<string, unknown> => ({
   record,

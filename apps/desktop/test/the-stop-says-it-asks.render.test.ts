@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -139,49 +140,14 @@ const INTERRUPT_KEY = interruptKeyLabel(PLATFORM)
 const R83_WORDS = stopJoinsThatAsk({ by: 'a-person', waitedMs: 2_000 }, 'codex')
 
 /** ⚑ A conversation's meta as the host echoes it — `test/dom/harness.ts`' `META`, in node. */
-const SESSION: CreatedSession = {
-  sessionId: 'sess_1',
+const SESSION: CreatedSession = createdSession({
   provider: 'codex',
-  cwd: '/work',
   providerHome: '/homes/codex',
   profileId: DEFAULT_PROFILE_ID,
   ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/codex',
-    homeEnv: 'CODEX_HOME',
-    model: 'gpt-5-codex',
-    authNote: null,
-    files: [],
-  },
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
+  config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'gpt-5-codex' },
   approvalNote: 'Asks before consequential actions',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  queued: [],
-  liveness: { state: 'live', since: 1_700_000_000_000 },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 // ⚑ **D-017b** — `fixed`: nothing set here would reach the conversation.
 // ⚑ The approval mode's panel draws only on a press, so its words are read off the fold that

@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { shown as visible } from './helpers/rendered-markup'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -85,49 +86,15 @@ const roster = (displayName: string | null): AgentIdentities => ({
   externalMcpServers: [],
 })
 
-const META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+const META: CreatedSession = createdSession({
   cwd: '/work/freeze-clock',
-  providerHome: '/homes/claude',
   profileId: MINTED_SLUG,
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-sonnet-5',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  liveness: { state: 'live', since: 1_700_000_000_000, process: 'pid 48213' },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-} as unknown as CreatedSession
+  liveness: {
+    state: 'live',
+    since: 1_700_000_000_000,
+    process: 'pid 48213',
+  } as CreatedSession['liveness'],
+}) as unknown as CreatedSession
 
 /**
  * ⚑ **667 · the spelling the conversation was LAUNCHED under** — `provider_session.profile_id`, which

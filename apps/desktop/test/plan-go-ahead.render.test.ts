@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -38,50 +39,14 @@ import type { CreatedSession, SessionLiveness } from '../src/shared/runtime-ipc'
 const liveness: SessionLiveness = { state: 'live', since: 1_700_000_000_000 }
 
 const meta = (over: Partial<CreatedSession> = {}): CreatedSession => ({
-  sessionId: 'sess_1',
-  provider: 'codex',
-  cwd: '/work',
-  providerHome: '/homes/codex',
-  profileId: 'default',
-  // 158: told nothing extra — the shape every fixture that is not about instructions wants.
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/codex',
-    homeEnv: 'CODEX_HOME',
-    model: 'files',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: true,
-  // Nothing waiting to be sent (077) — these fixtures describe sessions at rest.
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  liveness,
-  hasACommander: false,
-  // 523 · a conversation a window started: it is not handed back, it is ended.
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
+  ...createdSession({
+    provider: 'codex',
+    providerHome: '/homes/codex',
+    ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work', rotation: 0 },
+    config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'files' },
+    planNeedsGoAhead: true,
+    liveness,
+  }),
   ...over,
 })
 

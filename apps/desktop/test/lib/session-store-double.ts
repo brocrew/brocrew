@@ -1,3 +1,4 @@
+import { createdSession } from './created-session'
 import { emptyForestBridge } from './forest-fixture'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { launchFacts, resolveProviderLaunch } from './provider-launch-fixture'
@@ -138,46 +139,15 @@ function fakeBridge() {
   }
 
   function session(sessionId: string, provider: 'claude' | 'codex' = 'claude'): CreatedSession {
-    return {
-      hasACommander: false,
-      // 523 · this fixture is a session a window asked for.
-      startedWithoutAWindow: false,
-      mayHandItBack: false,
+    return createdSession({
       sessionId,
       provider,
       cwd: `/work/${sessionId}`,
       providerHome: `/homes/${provider}`,
-      profileId: 'default',
-      // 158: told nothing extra — the shape every fixture that is not about instructions wants.
-      instructions: {
-        injected: [],
-        agentMemory: [],
-        provider: [],
-        refused: [],
-        note: '',
-        recallsReported: false,
-        writesReported: false,
-        composed: null,
-      },
       ref: { provider, sessionId: `${sessionId}-ref`, cwd: `/work/${sessionId}`, rotation: 0 },
-      config: { home: `/homes/${provider}`, homeEnv: 'X', model: 'm', authNote: null, files: [] },
-      approvalMode: 'ask',
-      pendingApprovalMode: null,
-      approvalNote: 'approvals: ask',
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      settings: {
-        model: null,
-        pendingModel: null,
-        reasoningEffort: null,
-        pendingReasoningEffort: null,
-        planMode: false,
-        pendingPlanMode: null,
-      },
-      // Nothing waiting: a session cannot have a queued message before it has run a turn (077).
-      queued: [],
+      config: { home: `/homes/${provider}`, homeEnv: 'X', model: 'm' },
       liveness,
-    }
+    })
   }
 
   /** A launch that never answers, until something cancels it. Never resolves; only rejects. */

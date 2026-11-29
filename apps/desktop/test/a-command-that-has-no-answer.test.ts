@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
@@ -92,47 +93,24 @@ const AT = 1_700_000_000_000
 
 /** ⚑ A planning Codex conversation, as the host hands one back to a window. */
 const HANDED: ResumedSession = {
-  sessionId: 'sess_1',
-  provider: 'codex',
-  cwd: '/work/checkout',
-  providerHome: '/homes/codex',
-  profileId: DEFAULT_PROFILE_ID,
-  ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work/checkout', rotation: 0 },
-  config: {
-    home: '/homes/codex',
-    homeEnv: 'CODEX_HOME',
-    model: 'gpt-5-codex',
-    authNote: null,
-    files: [],
-  },
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: true,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: true,
-    pendingPlanMode: null,
-  },
-  liveness: { state: 'live', since: AT },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
+  ...createdSession({
+    provider: 'codex',
+    cwd: '/work/checkout',
+    providerHome: '/homes/codex',
+    profileId: DEFAULT_PROFILE_ID,
+    ref: { provider: 'codex', sessionId: 'th_1', cwd: '/work/checkout', rotation: 0 },
+    config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'gpt-5-codex' },
+    planNeedsGoAhead: true,
+    settings: {
+      model: null,
+      pendingModel: null,
+      reasoningEffort: null,
+      pendingReasoningEffort: null,
+      planMode: true,
+      pendingPlanMode: null,
+    },
+    liveness: { state: 'live', since: AT },
+  }),
   history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
   handover: 'attached',
 }

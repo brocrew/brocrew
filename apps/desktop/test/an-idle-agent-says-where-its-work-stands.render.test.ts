@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type {
   ConversationWait,
   HeldWork,
@@ -34,48 +35,11 @@ beforeAll(answerTheCatalogue)
 const NOW = 1_800_000_000_000
 
 const meta = (sessionId: string): CreatedSession =>
-  ({
+  createdSession({
     sessionId,
-    provider: 'claude',
     cwd: '/work/brobot',
-    providerHome: '/homes/claude',
-    profileId: 'default',
-    instructions: {
-      injected: [],
-      agentMemory: [],
-      provider: [],
-      refused: [],
-      note: '',
-      recallsReported: false,
-      writesReported: false,
-      composed: null,
-    },
     ref: { provider: 'claude', sessionId: `th_${sessionId}`, cwd: '/work/brobot', rotation: 0 },
-    config: {
-      home: '/homes/claude',
-      homeEnv: 'CLAUDE_CONFIG_DIR',
-      model: 'claude-sonnet-5',
-      authNote: null,
-      files: [],
-    },
-    approvalMode: 'ask',
-    pendingApprovalMode: null,
-    approvalNote: 'approvals: ask',
-    blanketGrants: [],
-    planNeedsGoAhead: false,
-    queued: [],
-    settings: {
-      model: null,
-      pendingModel: null,
-      reasoningEffort: null,
-      pendingReasoningEffort: null,
-      planMode: false,
-      pendingPlanMode: null,
-    },
     liveness: { state: 'live', since: NOW },
-    hasACommander: false,
-    startedWithoutAWindow: false,
-    mayHandItBack: false,
   }) as CreatedSession
 
 /** A live conversation whose turn is over. */

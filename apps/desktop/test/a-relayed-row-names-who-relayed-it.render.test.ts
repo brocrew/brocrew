@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { shown as visible } from './helpers/rendered-markup'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
@@ -113,49 +114,11 @@ function fold(events: TranscriptEvent[]): TranscriptState {
 
 // ── the surface ─────────────────────────────────────────────────────────────────────────────────
 
-const META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+const META: CreatedSession = createdSession({
   cwd: '/work/freeze-clock',
-  providerHome: '/homes/claude',
   profileId: 'worker',
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-sonnet-5',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
   liveness: { state: 'live', since: AT },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 function record(events: TranscriptEvent[]): SessionRecord {
   const r = createSessionRecord('sess_1')

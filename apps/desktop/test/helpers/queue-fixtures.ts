@@ -1,3 +1,4 @@
+import { createdSession } from '../lib/created-session'
 import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue, type PersonsQueueWorld } from '../../src/renderer/src/lib/persons-queue'
 import type { PersistedEventInfo } from '../../src/shared/conversation-events'
@@ -178,39 +179,13 @@ export const PENDING: PersistedEventInfo[] = [
 
 export function handover(entries: PersistedEventInfo[] = PENDING): ResumedSession {
   return {
-    hasACommander: false,
-    sessionId: SESSION,
-    provider: 'claude',
-    cwd: '/work/worker',
-    providerHome: '/homes/claude',
-    profileId: 'default',
-    instructions: {
-      injected: [],
-      agentMemory: [],
-      provider: [],
-      refused: [],
-      note: '',
-      recallsReported: false,
-      writesReported: false,
-      composed: null,
-    },
-    ref: { provider: 'claude', sessionId: `${SESSION}-ref`, cwd: '/work/worker', rotation: 0 },
-    config: { home: '/homes/claude', homeEnv: 'X', model: 'm', authNote: null, files: [] },
-    approvalMode: 'ask',
-    pendingApprovalMode: null,
-    approvalNote: 'approvals: ask',
-    blanketGrants: [],
-    planNeedsGoAhead: false,
-    settings: {
-      model: null,
-      pendingModel: null,
-      reasoningEffort: null,
-      pendingReasoningEffort: null,
-      planMode: false,
-      pendingPlanMode: null,
-    },
-    queued: [],
-    liveness: { state: 'live', since: NOW },
+    ...createdSession({
+      sessionId: SESSION,
+      cwd: '/work/worker',
+      ref: { provider: 'claude', sessionId: `${SESSION}-ref`, cwd: '/work/worker', rotation: 0 },
+      config: { homeEnv: 'X', model: 'm' },
+      liveness: { state: 'live', since: NOW },
+    }),
     history: { entries, from: 0, hasOlder: false, turnAligned: true },
     handover: 'attached',
   } as unknown as ResumedSession

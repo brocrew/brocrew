@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { decode, escapeRegExp, permissionAnswers, render, shown } from './helpers/rendered-markup'
 import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -222,7 +223,7 @@ afterAll(() => {
 })
 
 function metaOf(provider: 'claude' | 'codex', sessionId: string): CreatedSession {
-  return {
+  return createdSession({
     sessionId,
     provider,
     cwd: '/tmp/x',
@@ -233,38 +234,10 @@ function metaOf(provider: 'claude' | 'codex', sessionId: string): CreatedSession
       home: `/homes/${provider}`,
       homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
       model: provider === 'codex' ? 'gpt-5-codex' : 'claude-opus-5',
-      authNote: null,
-      files: [],
     },
-    instructions: {
-      injected: [],
-      agentMemory: [],
-      provider: [],
-      refused: [],
-      note: '',
-      recallsReported: false,
-      writesReported: false,
-      composed: null,
-    },
-    approvalMode: 'ask',
-    pendingApprovalMode: null,
     approvalNote: 'Asks before consequential actions',
-    blanketGrants: [],
-    planNeedsGoAhead: false,
-    settings: {
-      model: null,
-      pendingModel: null,
-      reasoningEffort: null,
-      pendingReasoningEffort: null,
-      planMode: false,
-      pendingPlanMode: null,
-    },
-    queued: [],
     liveness: { state: 'live', since: AT },
-    hasACommander: false,
-    startedWithoutAWindow: false,
-    mayHandItBack: false,
-  }
+  })
 }
 
 function frozenOn(

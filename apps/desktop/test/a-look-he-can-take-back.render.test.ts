@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -32,49 +33,15 @@ const liveness = {
 }
 
 /** A conversation an agent started, that this window has taken over — the population Q3 admits. */
-const CLAIMED: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+const CLAIMED: CreatedSession = createdSession({
   cwd: '/work/checkout',
-  providerHome: '/homes/claude',
-  profileId: 'default',
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
   ref: null,
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'm',
-    authNote: null,
-    files: [],
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  queued: [],
+  config: { model: 'm' },
   liveness,
   hasACommander: true,
   startedWithoutAWindow: true,
   mayHandItBack: true,
-}
+})
 
 /**
  * ⛔ **The control one fact over** — the same conversation, started by this window.

@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -617,46 +618,18 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
     /** The page a look draws a recorded conversation from: ordinals 0, 1 and 2, so it stops at 3. */
     const recordedPage = (sessionId: string): ResumedSession =>
       ({
-        hasACommander: false,
-        startedWithoutAWindow: false,
-        mayHandItBack: false,
-        sessionId,
-        provider: 'claude',
-        cwd: `/work/${sessionId}`,
-        providerHome: '/homes/claude',
-        profileId: 'default',
-        instructions: {
-          injected: [],
-          agentMemory: [],
-          provider: [],
-          refused: [],
-          note: '',
-          recallsReported: false,
-          writesReported: false,
-          composed: null,
-        },
-        ref: {
-          provider: 'claude',
-          sessionId: `${sessionId}-ref`,
+        ...createdSession({
+          sessionId,
           cwd: `/work/${sessionId}`,
-          rotation: 0,
-        },
-        config: { home: '/homes/claude', homeEnv: 'X', model: 'm', authNote: null, files: [] },
-        approvalMode: 'ask',
-        pendingApprovalMode: null,
-        approvalNote: 'approvals: ask',
-        blanketGrants: [],
-        planNeedsGoAhead: false,
-        settings: {
-          model: null,
-          pendingModel: null,
-          reasoningEffort: null,
-          pendingReasoningEffort: null,
-          planMode: false,
-          pendingPlanMode: null,
-        },
-        queued: [],
-        liveness: { state: 'ended', since: 0 },
+          ref: {
+            provider: 'claude',
+            sessionId: `${sessionId}-ref`,
+            cwd: `/work/${sessionId}`,
+            rotation: 0,
+          },
+          config: { homeEnv: 'X', model: 'm' },
+          liveness: { state: 'ended', since: 0 },
+        }),
         history: {
           entries: [0, 1, 2].map((ordinal) => ({
             ordinal,

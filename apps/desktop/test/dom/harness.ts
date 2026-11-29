@@ -1,3 +1,4 @@
+import { createdSession } from '../lib/created-session'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { PermissionRequestEvent } from '../../src/renderer/src/lib/transcript-tool-contracts'
 import { attentionToACardNobodyHolds } from '../../src/renderer/src/lib/attention'
@@ -444,53 +445,11 @@ export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
 }
 
-export const META: CreatedSession = {
-  sessionId: 'sess_1',
-  provider: 'claude',
+export const META: CreatedSession = createdSession({
   cwd: '/work/checkout',
-  providerHome: '/homes/claude',
   profileId: DEFAULT_PROFILE_ID,
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/work', rotation: 0 },
-  config: {
-    home: '/homes/claude',
-    homeEnv: 'CLAUDE_CONFIG_DIR',
-    model: 'claude-opus-5',
-    authNote: null,
-    files: [],
-  },
-  // ⚠️ **Empty on the shared fixture, and that is the assertion every OTHER test here makes**
-  // (158): a session that was told nothing renders no instructions block at all, so every mount in
-  // this directory that does not opt in is also a negative test for the empty case.
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
-  liveness: { state: 'live', since: 1_700_000_000_000 },
-  hasACommander: false,
-  // 523 · a conversation a window started: there is nobody to hand it back to.
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+  config: { model: 'claude-opus-5' },
+})
 
 /**
  * ⚑ **The id is a parameter since `527`**, because `SessionRecord.sessionId` is readonly and a
