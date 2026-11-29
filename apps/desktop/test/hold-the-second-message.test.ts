@@ -733,7 +733,10 @@ describe('657 · hold the second message instead of refusing it', () => {
     const sent = String(turns[0]?.sent)
     expect(text).toContain('added files to')
     // ⚑ What the model reads: the notice, then this app's block, and nothing else.
-    expect(sent.startsWith(`${text}\n\n—\nThis app adds what follows;`)).toBe(true)
+    expect(sent.startsWith(text)).toBe(true)
+    expect(sent.slice(text.length)).toMatch(
+      /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nWaiting on you:\n- conversation W\d+ · [^\n]+ gave you the current task and is waiting for it\.\nNothing of yours is waiting on the person\.\nYour current work: task W\d+\.\d+ · Open, in conversation W\d+\.\d+ · [^\n]+\.\nUpdate outdated work with update_work\.$/,
+    )
     expect(sent).not.toContain('messages were held')
     const echo = eventsOf(child)
       .slice(reopened)
