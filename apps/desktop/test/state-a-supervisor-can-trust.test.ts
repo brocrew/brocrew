@@ -8,17 +8,9 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
-import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  AgentToolset,
-  ResumeOptions,
-  RuntimeEvent,
-  SessionRef,
-  StartOptions,
-} from '@brobot2/runtime'
+import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
-import type { Provider } from '@brobot2/shared'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { WHERE_AN_ASK_LANDED, WHO_STOPPED_IT, type AskToStop } from '../src/shared/how-work-stopped'
@@ -29,6 +21,7 @@ import { pieceLine, theConversationCalled } from '../src/shared/piece-called'
 import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { ProviderDouble } from './lib/provider-double'
 
 /**
  * 🔴 **484 · state a supervisor can trust** — HO-031 §2.1 and §2.2, and three of §3's defects.
@@ -63,27 +56,6 @@ import { aToolWatchingWorld } from './lib/tool-watching-world'
  * with the brief as its first turn, where `spawn_agent` started one that was then sent its work.
  * Every row below is read by the piece.
  */
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly decorate: (handle: FakeSessionHandle) => FakeSessionHandle,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = this.decorate(await super.start(options))
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /**
  * A provider-faithful turn that stays `working` until its interrupt reaches a terminal.
