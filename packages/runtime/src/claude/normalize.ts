@@ -502,13 +502,14 @@ function endingOf(
   const toolCallId = background.toolFor(taskId)
   const summary = truncate(readString(message, 'summary'))
   const outputFile = readString(message, 'output_file')
-  const run = background.endingRun(taskId, summary, backgroundOutcome(status))
+  const outcome = backgroundOutcome(status)
+  const run = background.endingRun(taskId, summary, outcome)
   background.releaseTask(taskId)
   return {
     id: taskId,
     ...(run ? { run } : {}),
     ...(toolCallId ? { toolCallId } : {}),
-    outcome: backgroundOutcome(status),
+    outcome,
     ...(summary ? { summary } : {}),
     ...(outputFile ? { outputFile } : {}),
   }
@@ -580,11 +581,8 @@ function subAgentEvent(
     }
   }
 
-  const status =
-    subtype === 'task_updated'
-      ? readString(readField(message, 'patch'), 'status')
-      : readString(message, 'status')
-  const outcome = taskOutcome(status)
+  const terminal = taskOutcome(message)
+  const outcome = terminal === 'stopped' ? 'interrupted' : terminal
   if (subtype === 'task_updated' && !outcome) return null
   const summary = readString(message, 'summary')
   background.releaseTask(agentId)
@@ -667,11 +665,8 @@ function workflowRunEvent(
       }),
     }
 
-  const status =
-    subtype === 'task_updated'
-      ? readString(readField(message, 'patch'), 'status')
-      : readString(message, 'status')
-  const outcome = taskOutcome(status)
+  const terminal = taskOutcome(message)
+  const outcome = terminal === 'stopped' ? undefined : terminal
   if (subtype === 'task_updated' && !outcome) return null
   const outputFile = readString(message, 'output_file')
   background.releaseTask(taskId)
@@ -775,10 +770,13 @@ function admitsSubAgent(
   return subtype === 'task_progress' && tasks.join(agentId, kind)
 }
 
-function taskOutcome(status: string): 'completed' | 'failed' | undefined {
-  if (status === 'completed') return 'completed'
-  if (status === 'failed' || status === 'error') return 'failed'
-  return undefined
+function taskOutcome(message: Extract<SDKMessage, { type: 'system' }>) {
+  const status =
+    message.subtype === 'task_updated'
+      ? readString(readField(message, 'patch'), 'status')
+      : readString(message, 'status')
+  const outcome = backgroundOutcome(status === 'error' ? 'failed' : status)
+  return outcome === 'unknown' ? undefined : outcome
 }
 
 function subAgentUsage(

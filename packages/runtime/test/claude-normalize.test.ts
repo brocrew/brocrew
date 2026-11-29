@@ -1577,6 +1577,40 @@ describe('sub-agents — Claude system events → sub_agent (029)', () => {
       ).toMatchObject({ type: 'unknown', category: 'activity' })
     })
 
+    it.each([
+      {
+        subtype: 'task_notification',
+        status: 'stopped',
+        output_file: '/tmp/x',
+        summary: 'stopped',
+      },
+      { subtype: 'task_updated', patch: { status: 'killed' } },
+    ])('a sub-agent stopped from outside ends as interrupted on $subtype', (ending) => {
+      const tasks = new SubAgentTasks()
+      normalizeMessage(
+        sdk({
+          type: 'system',
+          subtype: 'task_started',
+          task_id: 'stopped-one',
+          description: 'Investigate',
+          subagent_type: 'general-purpose',
+          session_id: 's',
+        }),
+        tasks,
+      )
+      expect(
+        normalizeMessage(
+          sdk({
+            type: 'system',
+            task_id: 'stopped-one',
+            session_id: 's',
+            ...ending,
+          }),
+          tasks,
+        )[0],
+      ).toMatchObject({ type: 'sub_agent', phase: 'ended', outcome: 'interrupted' })
+    })
+
     it('a shown card can always be CLOSED, whatever the notification carries (035 review)', () => {
       // `skip_transcript` decides whether to SHOW a task. Honouring it on an ending would suppress
       // the close of a card already on screen and leave it spinning — hiding a thing and orphaning
@@ -1634,6 +1668,24 @@ describe('sub-agents — Claude system events → sub_agent (029)', () => {
         )[0],
         'the ending of a task that was never shown',
       ).toMatchObject({ type: 'unknown' })
+    })
+
+    it('a hidden ambient task stays hidden when its progress names its sub-agent type', () => {
+      const tasks = new SubAgentTasks()
+      normalizeMessage(started({ subagent_type: 'general-purpose', skip_transcript: true }), tasks)
+      expect(
+        normalizeMessage(
+          sdk({
+            type: 'system',
+            subtype: 'task_progress',
+            task_id: TASK,
+            description: 'Running housekeeping',
+            subagent_type: 'general-purpose',
+            session_id: 's',
+          }),
+          tasks,
+        )[0],
+      ).not.toMatchObject({ type: 'sub_agent' })
     })
   })
 
