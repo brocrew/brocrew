@@ -32,6 +32,7 @@ export type {
   FilesKeptScope,
   KeptFile,
   FilesKept,
+  FilesKeptForWindow,
   InstructionSourceResult,
   SessionPathTarget,
   RevealResult,

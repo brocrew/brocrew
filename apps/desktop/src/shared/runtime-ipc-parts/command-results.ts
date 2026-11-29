@@ -88,7 +88,7 @@ import type {
   ChildStateResult,
   ChildWorkResult,
   ConfigFileResult,
-  FilesKept,
+  FilesKeptForWindow,
   InstructionSourceResult,
   MessagePath,
   OpenMessagePathResult,
@@ -349,7 +349,7 @@ export interface RuntimeCommandResults {
   /** 🔴 **D-032 · a kept file shown in Finder by its id**, or why not. */
   revealResource: ResourceReveal
   /** 🔴 **D-026 · the files kept in one scope**, or the word for a scope that names nothing. */
-  filesKept: FilesKept
+  filesKept: FilesKeptForWindow
   filesLibrary: import('../files-library').FilesLibraryResult
   teamProfileGraph: import('../team-profile-graph').TeamProfileGraphResult
   searchWork: import('../work-search').WorkSearchResult

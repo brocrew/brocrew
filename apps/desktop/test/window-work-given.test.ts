@@ -12,6 +12,7 @@ import {
   type WindowStoreReader,
 } from '../src/main/db/window-read-protocol'
 import { windowWriterSampler } from '../src/main/db/window-writer-stamp'
+import { filesLibraryRevision } from '../src/main/db/files-library-windows'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { bundleAWorker } from './helpers/bundle-a-worker'
@@ -183,6 +184,53 @@ it('reads Files cold when the writer cannot be sampled during a main-store trans
   } finally {
     f.db.exec('ROLLBACK')
   }
+})
+
+it('answers an unchanged files read without its rows, and a read after a file was kept with them', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  const reads = vi.spyOn(engine, 'read')
+  const host = aLibraryHost(f.directory, {
+    store: f.store,
+    windowReader: { read: async (input) => engine.read(input), close: async () => engine.close() },
+    windowWriterStamp: windowWriterSampler(f.db, () => true),
+    filesLibraryRevision: filesLibraryRevision(f.db, () => true),
+  })
+  cleanup.push(() => host.closeAll())
+  const ask = (since?: string) =>
+    executeRuntimeCommand(host, new RecordingSink('files-window'), {
+      kind: 'filesKept',
+      scope: 'tree',
+      conversation: 'giver',
+      withAdded: true,
+      ...(since === undefined ? {} : { since }),
+    })
+
+  const first = (await ask()) as { ok: true; files: unknown[]; revision?: string }
+  expect(first).toMatchObject({ ok: true, files: [] })
+  const revision = first.revision
+  expect(revision).toEqual(expect.any(String))
+  reads.mockClear()
+  expect(await ask(revision)).toEqual({ ok: true, unchanged: true, revision })
+  expect(reads, 'an unchanged read reads nothing').not.toHaveBeenCalled()
+
+  f.store.addResource(
+    {
+      piece: 'given',
+      role: 'made',
+      name: 'report.md',
+      title: 'Fictional report',
+      summary: null,
+      sha256: 'a'.repeat(64),
+      bytes: 10,
+      addedBy: 'holder',
+    },
+    5,
+  )
+  const after = (await ask(revision)) as { ok: true; files: { name: string }[]; revision?: string }
+  expect(after.files.map((file) => file.name)).toEqual(['report.md'])
+  expect(after.revision).not.toBe(revision)
+  expect(await ask(after.revision)).toEqual({ ok: true, unchanged: true, revision: after.revision })
 })
 
 it('reads Work cold after a rewrite overtakes its reused read', async () => {

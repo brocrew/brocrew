@@ -533,40 +533,38 @@ export function useRuntimeScreenReadings({
   }
 
   /**
-   * 🔴 **UI-002 · the files kept, for the Files tab and the agent card** — D-026's one door, asked in
-   * two scopes in one worker snapshot: the tree of the conversation on screen, and what it added itself —
-   * the selected agent's, whose card the right panel shows (UI-006).
-   *
-   * ⚑ **Asked when the conversation or the surface moves, the moment the states channel
-   * says a file was kept (D-026 R3), and when the work moves** — a retitle changes the title each row
-   * stands under and keeps no file. ⚑ Once on mount too, for a screen that remounts on a
-   * conversation (HMR with a surviving store), whose watches then have nothing to fire on. ⛔ No
-   * poll: every kept file is told — ⚑ and a re-read is the whole union the channel's note asks for,
-   * with no guess about which scope a new row belongs to.
-   *
-   * ⚑ **One read in flight per window** ({@link oneReadAtATime}): a push while one is out is answered
-   * by one more read when it settles, so pushes never queue reads.
+   * The files kept, for the Files tab and the agent card: the tree of the conversation on screen and
+   * what it added itself, in one worker snapshot. Asked when the conversation or surface moves, when
+   * a file is kept, when the work moves (a retitle keeps no file) and once on mount; never on a timer,
+   * and one read at a time. Main names a revision with each answer; sent back, an unchanged read
+   * answers that and sends no rows, so the lists drawn from it stay as they are.
    */
   let filesClosed = false
+  let filesRevision: { readonly conversation: string; readonly revision: string } | null = null
   async function readTheFilesOnce(): Promise<void> {
     const asked = surface.value === 'conversation' ? activeId.value : null
     if (asked === null || filesClosed) return
+    const held = cast.treeFiles.value
+    const kept = held?.answered === true && held.conversation === asked ? filesRevision : null
+    const since = kept?.conversation === asked ? kept.revision : undefined
     let tree: readonly KeptFile[] | null = null
     let added: readonly KeptFile[] | null = null
+    let revision: string | undefined
     try {
       const answer = await runtime().filesKept({
         scope: 'tree',
         conversation: asked,
         withAdded: true,
+        since,
       })
-      if (answer.ok) {
-        tree = answer.files
-        added = answer.added ?? null
-      }
+      if (answer.ok && 'unchanged' in answer) return
+      if (answer.ok) ({ files: tree, added = null, revision } = answer)
     } catch {
       // A failed read keeps the previous lists and allows the next refresh to retry.
     }
     if (filesClosed || surface.value !== 'conversation' || asked !== activeId.value) return
+    if (tree !== null)
+      filesRevision = revision === undefined ? null : { conversation: asked, revision }
     castFacts.update({
       treeFiles: filesReadFor(asked, tree, cast.treeFiles.value),
       cardFiles: filesReadFor(asked, added, cast.cardFiles.value),

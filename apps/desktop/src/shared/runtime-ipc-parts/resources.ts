@@ -197,7 +197,16 @@ export type FilesKeptScope =
    * conversations it took the place of gave — and on every piece under those, at any depth: for the
    * holder of a root, the whole tree.
    */
-  | { scope: 'tree'; conversation: string; withAdded?: true }
+  | {
+      scope: 'tree'
+      conversation: string
+      withAdded?: true
+      /**
+       * With `withAdded`, the revision of the window's last answer for this conversation: when
+       * nothing those files are read from has changed since, the answer says so and sends none.
+       */
+      since?: string
+    }
   /** The files this conversation added: what it made and the inputs it handed over. */
   | { scope: 'conversation'; conversation: string }
   /** The files kept on one piece. */
@@ -257,13 +266,23 @@ export interface KeptFile {
  * answer that with. ⚠️ A scope that names something real and holds no files answers an empty list.
  */
 export type FilesKept =
-  | { ok: true; files: readonly KeptFile[]; added?: readonly KeptFile[] }
+  | {
+      ok: true
+      files: readonly KeptFile[]
+      added?: readonly KeptFile[]
+      /** A window's read only: what to send back as `since` on its next read. */
+      revision?: string
+    }
   | {
       ok: false
       reason:
         | Extract<LedgerWalkKind, 'no-such-conversation'>
         | Extract<RetitleRail, 'no-piece-by-that-name'>
     }
+
+/** A window's opening read: also `unchanged` when nothing it reads changed since its `since`. */
+export type FilesKeptForWindow =
+  FilesKept | { readonly ok: true; readonly unchanged: true; readonly revision: string }
 
 /**
  * One instruction file the provider reported, read ON REQUEST (356 §2) — or a WORD saying why not.

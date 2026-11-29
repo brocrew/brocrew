@@ -114,7 +114,7 @@ import type {
   ChildWorkInput,
   ChildWorkResult,
   ConfigFileResult,
-  FilesKept,
+  FilesKeptForWindow,
   FilesKeptScope,
   InstructionSourceResult,
   MessagePath,
@@ -537,14 +537,14 @@ export interface RuntimeBridge {
   /** Shows the path in the file manager; never opens it. */
   revealMessagePath(input: MessagePathTarget): Promise<RevealResult>
   /**
-   * 🔴 **D-026 · the files kept in one scope** — see {@link FilesKept}.
+   * 🔴 **D-026 · the files kept in one scope** — see {@link FilesKeptForWindow}.
    *
    * ⛔ **Declared HERE and not only on the command union**, for the reason {@link workGivenBy}
    * states: `401` measured what forgetting this line costs, and there is still no census over this
    * interface's members. ⚠️ **No renderer calls it yet** — {@link whoCalledWhom}'s note: the door
    * and the surfaces that draw it are two dispatches, and the surfaces are UI-002's.
    */
-  filesKept(input: FilesKeptScope): Promise<FilesKept>
+  filesKept(input: FilesKeptScope): Promise<FilesKeptForWindow>
   filesLibrary(
     request: import('../files-library').FilesLibraryRequest,
   ): Promise<import('../files-library').FilesLibraryResult>

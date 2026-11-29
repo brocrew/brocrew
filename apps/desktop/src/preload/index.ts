@@ -125,7 +125,7 @@ import {
   type ResourceReading,
   type ResourceDrawing,
   type ResourceReveal,
-  type FilesKept,
+  type FilesKeptForWindow,
   type FilesKeptScope,
   type WorkflowOutputResult,
   type InstructionSourceResult,
@@ -493,7 +493,7 @@ const runtime: RuntimeBridge = Object.freeze({
       text: input.text,
     }),
   // D-026. The files kept in one scope, for a person — a tree, one conversation or one piece.
-  filesKept: (input: FilesKeptScope): Promise<FilesKept> =>
+  filesKept: (input: FilesKeptScope): Promise<FilesKeptForWindow> =>
     command({ kind: 'filesKept', ...input }),
   filesLibrary: (request: import('../shared/files-library').FilesLibraryRequest) =>
     command({ kind: 'filesLibrary', request }),

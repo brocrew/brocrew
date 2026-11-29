@@ -523,6 +523,7 @@ export const conversationCommands = [
       scope: z.literal('tree'),
       conversation: sessionId,
       withAdded: z.literal(true).optional(),
+      since: z.string().min(1).max(200).optional(),
     }),
     z.strictObject({
       kind: z.literal('filesKept'),

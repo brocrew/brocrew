@@ -549,6 +549,7 @@ import {
   type ResourceDrawing,
   type ResourceReveal,
   type FilesKept,
+  type FilesKeptForWindow,
   type FilesKeptScope,
   type KeptFile,
   type WorkflowOutputResult,
@@ -12276,8 +12277,9 @@ export class RuntimeHost implements LiveHost {
     return this.keptFiles.filesKept(asked)
   }
 
-  filesKeptForWindow(conversation: string): Promise<FilesKept> {
-    return this.keptFiles.filesKeptForWindow(conversation, async (query) => {
+  filesKeptForWindow(conversation: string, since?: string): Promise<FilesKeptForWindow> {
+    const asOf = { since, revision: () => this.deps.filesLibraryRevision?.() ?? null }
+    return this.keptFiles.filesKeptForWindow(conversation, asOf, async (query) => {
       let result: WindowReadResult
       try {
         result = await this.freshWindowQuery(query, (read) => read)

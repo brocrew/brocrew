@@ -651,11 +651,11 @@ export async function executeRuntimeCommand(
       return (await host.revealMessagePath(command)) satisfies Answer<'revealMessagePath'>
     case 'filesKept':
       if (command.scope === 'tree' && command.withAdded === true)
-        return (await host.filesKeptForWindow(command.conversation)) satisfies Answer<'filesKept'>
-      // ⛔ **D-026 · a read, and it takes no sink and no owner** — `whoCalledWhom`'s note. ⚠️ **No
-      // `requireAPerson`**, `readResource`'s reading: a window is not an agent (HO-005), it offers no
-      // act, and no agent reaches this door — it is on no toolset. ⚑ Synchronous, like every read
-      // on this wire.
+        return (await host.filesKeptForWindow(
+          command.conversation,
+          command.since,
+        )) satisfies Answer<'filesKept'>
+      // A read with no sink, owner or person check: no agent reaches this door. Synchronous.
       return host.filesKept(command) satisfies Answer<'filesKept'>
     case 'filesLibrary':
       return (await host.filesLibraryForWindow(

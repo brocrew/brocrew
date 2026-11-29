@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   FILES_FOUND_LISTED,
   MOST_FILES_SEARCHED,
@@ -11,6 +12,7 @@ import {
 import type {
   AgentIdentity,
   FilesKept,
+  FilesKeptForWindow,
   FilesKeptScope,
   KeptFile,
   ResourceDrawing,
@@ -527,27 +529,38 @@ export class KeptFiles {
   /**
    * The two opening lists share a worker snapshot; no ledger read falls back to main. `read` is the
    * host's window read, which lets the worker reuse the piece folds it keeps for the other reads.
+   *
+   * Each answer names its revision: the Files revision (which moves with every commit that changes
+   * a file, a piece, a title or a name) and the conversations it stands for. A window that sends
+   * back the revision it holds, unchanged, is told so and sent no rows. The revision is taken
+   * before the read, so a commit landing during it moves the next one and that read is answered
+   * whole.
    */
   async filesKeptForWindow(
     conversation: string,
+    asOf: { readonly since: string | undefined; readonly revision: () => string | null },
     read: (
       query: Extract<WindowReadQuery, { kind: 'files' }>,
     ) => Promise<Extract<WindowReadResult, { kind: 'files' }>>,
-  ): Promise<FilesKept> {
+  ): Promise<FilesKeptForWindow> {
     if (this.deps.store.conversationBinding(conversation) === null)
       return { ok: false, reason: 'no-such-conversation' }
     if (this.deps.windowReader === undefined || this.operations.isClosed())
       throw new WindowReadUnavailable()
-    const result = await read({
-      kind: 'files',
-      sessionId: conversation,
-      givers: [...this.operations.theIdsItStandsFor(conversation)],
-    })
+    const givers = [...this.operations.theIdsItStandsFor(conversation)]
+    const files = asOf.revision()
+    const revision =
+      files === null
+        ? null
+        : `${files}:${createHash('sha256').update(givers.join('\n')).digest('base64url')}`
+    if (revision !== null && revision === asOf.since) return { ok: true, unchanged: true, revision }
+    const result = await read({ kind: 'files', sessionId: conversation, givers })
     if (this.operations.isClosed()) throw new WindowReadUnavailable()
     return {
       ok: true,
       files: result.tree.map((row) => this.operations.keptFileOf(row, result.roster)),
       added: result.added.map((row) => this.operations.keptFileOf(row, result.roster)),
+      ...(revision === null ? {} : { revision }),
     }
   }
 
