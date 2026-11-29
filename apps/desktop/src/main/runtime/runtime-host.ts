@@ -23,9 +23,11 @@ import type {
   McpServerAsked,
 } from './host-split/host-command-contracts'
 import { SignInReopens } from './host-split/signin-reopens'
+import { ProviderLimitReads } from './host-split/provider-limits-and-person-reads'
 import { TurnHandover } from './host-split/turn-handover'
 import { WindowLooksAndClaims } from './host-split/window-looks-and-claims'
 import { TurnWords } from './host-split/turn-words'
+import { SendNotices } from './host-split/send-notices'
 import { ProviderAnswers } from './host-split/provider-answers'
 import { SessionSettings } from './host-split/session-settings'
 import { TurnGate } from './host-split/turn-gate'
@@ -92,9 +94,11 @@ import {
 } from '../connections/runtime'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
+import { HomeLaunchesAndSignIns } from './host-split/home-launches-and-sign-ins'
 import { SessionBundles } from './host-split/session-bundles'
 import { ProviderUsage } from './host-split/provider-usage'
 import { ProviderCredentials } from './host-split/provider-credentials'
+import { ActionsAndTakeBacks } from './host-split/actions-and-take-backs'
 import {
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
@@ -133,6 +137,7 @@ export type {
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
 import { startRecordedMessage } from './start-recorded-message'
+import { AskRecording } from './host-split/ask-recording'
 import { WorkReads } from './work-reads'
 import {
   listConversationTasks,
@@ -228,7 +233,6 @@ import {
   describeApprovalMode,
   type WhatAFailedTurnWasFor,
   type HeldGrant,
-  type ProviderLimitDisclosure,
   type SessionEnding,
 } from './session-disclosures'
 export type { WhatAFailedTurnWasFor } from './session-disclosures'
@@ -346,9 +350,8 @@ import type { MoveOffer, MoveRequestAck, DecideMoveRequestInput } from '../../sh
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
-import type { ConversationProviderBlock } from '../../shared/runtime-ipc'
 import type { AnsweredQuestion } from '../../shared/human-answer-contracts'
-import { CurrentProviderLimitFacts, type CurrentFact } from './current-provider-limit-facts'
+import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type { SkillLaunchSelection } from '../skills/launch-selection'
 import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type { TextPackRead } from '../skills/text-pack'
@@ -378,8 +381,6 @@ import {
   TurnInProgress,
   // ⚑ **708 · each provider's command prefix, known before any list is** (`R42`).
   PROVIDER_COMMAND_PREFIX,
-  // ⚑ **710 · R52 — a machine that ran short**, by the errno's code, at a person's own launch.
-  transientSetupFailureOf,
   // A wait that ran out, told apart from work that failed.
   didNotAnswerInTime,
   withDeadline,
@@ -394,7 +395,7 @@ import {
   type Provider,
   type ProviderConnection,
 } from '@brobot2/shared'
-import { signInKey, signInHeldBy } from '../providers/sign-in-reservation-facts'
+import { signInKey } from '../providers/sign-in-reservation-facts'
 import { archivedInMemory, type ArchivedConversations } from '../archived-file'
 import {
   type FileLeft,
@@ -449,7 +450,6 @@ import type {
   InstructionChangedEvent,
   InstructionSettledEvent,
   McpServerRequestedEvent,
-  McpServerRequestForAPerson,
   TranscriptEvent,
   PendingCompactionEvent,
 } from '../../shared/conversation-events'
@@ -530,7 +530,7 @@ import {
 import type { SessionBundle } from '../archive/export-session'
 import type { TurnAsSent } from '../../shared/turn-as-sent'
 import { createLaunchRegistry, type Launch } from './launch-registry'
-import { claimResource, type ResourceClaim } from './held-resources'
+import { type ResourceClaim } from './held-resources'
 import { joinLiveHosts, workRunningElsewhere, type LiveHost } from './live-hosts'
 import {
   HISTORY_WINDOW_MAX_EVENTS,
@@ -569,7 +569,6 @@ import {
   type FirstMessageRefusal,
   type LaunchRefusal,
   type RuntimeEventMessage,
-  type SessionLiveness,
   type QueuedMessageDisclosure,
   type QueueOutcome,
   type WordsKeptForItsStart,
@@ -729,7 +728,6 @@ import {
   // ⚑ **557 · the one predicate both recipients of a stall notice are admitted by** — see its own
   // docblock for why it is shared rather than written at each reader. ⚑ **D-016 · commit 6** — and
   // it admits only a piece a CONVERSATION gave: a person's piece has nobody to tell.
-  aStallItsGiverCanBeToldOf,
   // ⚑ **D-016 · commit 6 — a piece a conversation gave**, for every reader that tells, delivers to
   // or retracts from its giver.
   givenByAConversation,
@@ -782,26 +780,15 @@ import type {
   RequestState,
   RoutedRequest,
   ActionAsked,
-  ActionFile,
   VisibleQuestion,
   WorkInHand,
 } from '../../shared/question-contracts'
 import { countedTogether } from '../../shared/workspace-reading'
 import type { WhatNeedsAPerson, WorkspaceReading } from '../../shared/workspace-reading'
 import { didIt } from '../../shared/who-did-it'
-import type { LimitsDisplayAnswer } from '../../shared/limits-display'
 import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search'
 import { WorkSearch } from './work-search'
-import {
-  completeCanonicalLimits,
-  freshLimitsSnapshot,
-  type LimitsWriterStamp,
-} from '../db/fresh-limits-snapshot'
-import {
-  LIMITS_READ_BOUNDS,
-  type LimitsReadInput,
-  type LimitsReadResult,
-} from '../db/limits-read-protocol'
+import { LIMITS_READ_BOUNDS } from '../db/limits-read-protocol'
 import { PersonsQuestions } from './persons-questions'
 import { sameWindowWriter, WindowRoutingReads } from '../db/window-routing-reads'
 import { WindowIncidentReads } from '../db/window-incident-reads'
@@ -888,8 +875,6 @@ import {
   type ProviderLimitAccountLife,
   type ProviderLimitSeen,
 } from '../../shared/provider-limit'
-import type { StalledWork } from '../../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../../shared/stopped-work'
 import type { WorkIncident } from '../../shared/work-incidents'
 import type { WaitingOnWhoWrote } from '../../shared/waiting-on-who-wrote'
 import type { Coverage, PublicationEpoch } from '../../shared/data-version'
@@ -909,12 +894,7 @@ import {
   type PersonsQueueAnswer,
   type PersonsQueueRefused,
 } from '../../shared/persons-published'
-import { limitsForDisplay } from '../providers/limit-meaning'
-import {
-  limitIdentity,
-  limitsOfTheAccountInUse,
-  type ReadingInUse,
-} from '../providers/limits-in-use'
+import { limitIdentity, type ReadingInUse } from '../providers/limits-in-use'
 import type { KnownAccount } from '../provider-accounts-file'
 import { LEADS_OPEN_WITH, whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
@@ -933,8 +913,6 @@ import {
   NO_SUCH_QUESTION_TO_ANSWER,
   answerText,
   aToDoAnsweredText,
-  A_TO_DO_DONE,
-  A_TO_DO_NOT_DONE,
   noPieceToAskAbout,
   questionKey,
   questionText,
@@ -955,7 +933,7 @@ import {
 } from './compact-conversation'
 import { distilSkipping } from './digest'
 import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../shared/digest'
-import { newQueuedMessageId, queuedDisclosure } from './queued-message'
+import { newQueuedMessageId } from './queued-message'
 import { newAskedQuestionId, newWorkId } from '../db/ids'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
@@ -1016,14 +994,11 @@ import {
   SIGN_IN_TIMEOUT_MS,
   SIGN_IN_CANCEL_TIMEOUT_MS,
   pendingSignIn,
-  oauthPortKey,
-  credentialHomeKey,
   profileSignInKey,
   ItsSignInMovedOn,
 } from './host-split/sign-ins'
 import {
   externalMcpContext,
-  AN_ENDING_WAITS_OUT_STARTS,
   type PassedUpCopies,
   TOLD_ABOUT_A_SERVER_REQUEST,
   ASKS_SAID_CHARS,
@@ -1070,7 +1045,6 @@ import {
   ItStoppedUnderTheDelivery,
   AStartAfterItsWordsWereKept,
   ItEndedBeforeItsNewBrief,
-  type WhatAGiverHolds,
   type AnswerDelivery,
   type WhereAReplyWent,
   type WhereHeldWordsWait,
@@ -1186,24 +1160,11 @@ import {
 import { type SessionSlot, type TheWordsOfAQuestion, onItsWayOut } from './host-split/session-slot'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
 import { LibraryImport } from './host-split/library-import'
-
-interface RecordedAskAttempt {
-  reference: AskLedgerReference
-  generation: number
-  ordinal: number
-}
+import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
 
 /** Card 613 — one caught send's hold on the queue of the start it waits for, once that start came. */
 interface CaughtSendHold {
   session: HostedSession | null
-}
-
-interface AcceptedAskReceipt {
-  attempt: RecordedAskAttempt
-  endings?: readonly UnqueuedMessageEvent[]
-  afterCommit?: (endings: readonly RuntimeEventMessage[] | null) => void
-  releaseUnrecorded?: () => void
-  noteInputRecorded: () => void
 }
 
 /**
@@ -1700,16 +1661,9 @@ export class RuntimeHost implements LiveHost {
     string,
     { readonly provider: Provider; readonly life: object }
   >()
-  private providerLimitsPrepared = false
-  private providerLimitsPublicationAsked = false
-  private providerLimitsAllMoved = false
-  private readonly providerLimitsMoved = new Set<string>()
   private readonly providerBlockSaid = new Map<string, string>()
   private providerLimitEpoch = 0
-  private providerLimitsPreparationPending = false
-  private providerLimitsOperation = 0
   private providerLimitExpiry: ReturnType<typeof setTimeout> | null = null
-  private readonly providerLimitHistoryDeadlines = new WeakMap<object, number>()
 
   /** ⚑ **F074** — the walls as last read for the hold, and when ({@link theResetItWaitsFor}). */
   private wallsForTheHold: {
@@ -10597,13 +10551,37 @@ export class RuntimeHost implements LiveHost {
     return received.length === 1 ? (received[0] ?? null) : null
   }
 
-  /**
-   * A to-do the caller asks the person to do (`request_action`), about a piece it holds: kept as a
-   * question routed to a person, so it is in their queue and its piece waits on it, with `files`
-   * kept for that piece first. The person answers it Done or Can't do it ({@link answerAction}),
-   * and the caller is told once. ⚑ A file kept before a refusal is harmless.
-   */
-  async requestAnAction(
+  private readonly actionsAndTakeBacks = new ActionsAndTakeBacks(() => this.deps, {
+    slots: () => this.slots,
+    heldAtAStop: () => this.heldAtAStop,
+    ledgerWrites: () => this.ledgerWrites,
+    startupRepairs: () => this.startupRepairs,
+    now: () => this.now(),
+    aPersonAnswersAQuestionThisAppAsked: (askedBy, requestId, asked, response, by) =>
+      this.aPersonAnswersAQuestionThisAppAsked(askedBy, requestId, asked, response, by),
+    keepFilesForSend: (conversation, spelled) => this.keepFilesForSend(conversation, spelled),
+    oneQuestionReadPerAnswer: (unread) => this.oneQuestionReadPerAnswer(unread),
+    pieceForPersonOrParentAsk: (conversation, named, who) =>
+      this.pieceForPersonOrParentAsk(conversation, named, who),
+    pieceNamed: (spelled) => this.pieceNamed(spelled),
+    prepareTextForSend: (sender, field, text, piece) =>
+      this.prepareTextForSend(sender, field, text, piece),
+    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+    raiseAQuestion: (input, by) => this.raiseAQuestion(input, by),
+    recordMadeFiles: (piece, files, addedBy, at) => this.recordMadeFiles(piece, files, addedBy, at),
+    settleBeforeUse: (owner) => this.settleBeforeUse(owner),
+    takeQueuedBack: (session, queued, why) => this.takeQueuedBack(session, queued, why),
+    theIdsItStandsFor: (sessionId) => this.theIdsItStandsFor(sessionId),
+    theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
+    theWordsOf: (askedBy, requestId) => this.theWordsOf(askedBy, requestId),
+    theWorldMoved: (what) => this.theWorldMoved(what),
+    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+    whatWaitsForItsStart: (sessionId, messageId) => this.whatWaitsForItsStart(sessionId, messageId),
+    writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
+    writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
+  })
+
+  requestAnAction(
     input: {
       readonly piece: string | null
       readonly action: string
@@ -10611,171 +10589,40 @@ export class RuntimeHost implements LiveHost {
     },
     by: Caller,
   ): Promise<AskOutcome> {
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null || this.slots.get(speaking)?.session == null) {
-      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
-    }
-    const piece = this.pieceForPersonOrParentAsk(speaking, input.piece, 'a-person')
-    if (piece === null) {
-      return { ok: false, refusal: noPieceToAskAbout(input.piece ?? '', []) }
-    }
-    const kept = this.keepFilesForSend(speaking, input.files)
-    if (!kept.ok) return { ok: false, refusal: kept.refusal, resourceFailure: true }
-    const at = this.now()
-    const rows = this.writeRecord(speaking, 'work_resource', () =>
-      this.recordMadeFiles(piece.piece, kept.files, speaking, at),
-    )
-    const files: readonly ActionFile[] = rows.map((one) => ({
-      resource: one.resource,
-      name: one.name,
-    }))
-    const prepared = this.prepareTextForSend(speaking, 'action', input.action, piece.piece)
-    if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }
-    const overflow = prepared.overflow
-    const actionFiles =
-      overflow !== undefined && 'file' in overflow
-        ? [...files, { resource: overflow.file.resource, name: overflow.file.name }]
-        : files
-    return this.raiseAQuestion(
-      {
-        piece: piece.piece,
-        question: prepared.preview ?? prepared.text,
-        ...(overflow === undefined ? {} : { actionOverflowSaid: outboundOverflowSaid(overflow) }),
-        options: [A_TO_DO_DONE, A_TO_DO_NOT_DONE],
-        who: 'a-person',
-        agent: null,
-        action: { files: actionFiles },
-      },
-      by,
-    )
+    return this.actionsAndTakeBacks.requestAnAction(input, by)
   }
 
-  /**
-   * A person's answer to a to-do this app asked them on an agent's behalf: done or not, with a
-   * note. ⚑ Answered as a question is, so the agent that asked is told once. ⛔ A request that is
-   * no to-do is answered as no such question.
-   */
-  async answerAction(
+  answerAction(
     sessionId: string,
     requestId: string,
     done: boolean,
     note: string | null,
     by: Caller,
   ): Promise<AnswerAck> {
-    if (this.startupRepairs.has(sessionId)) await this.settleBeforeUse(sessionId)
-    const asked = this.theWordsOf(sessionId, requestId)
-    if (asked?.action === undefined) {
-      return { outcome: 'refused', reason: NO_SUCH_QUESTION_TO_ANSWER, stillOpen: false }
-    }
-    const said = note?.trim() ?? ''
-    return this.aPersonAnswersAQuestionThisAppAsked(
-      sessionId,
-      requestId,
-      asked,
-      {
-        kind: 'answer',
-        answers: {
-          answer: done ? A_TO_DO_DONE : A_TO_DO_NOT_DONE,
-          ...(said === '' ? {} : { note: said }),
-        },
-      },
-      by,
-    )
+    return this.actionsAndTakeBacks.answerAction(sessionId, requestId, done, note, by)
   }
 
-  /**
-   * A piece's ending row, written into its owner's ledger in ONE transaction with a row ending each
-   * of `copies` ({@link theCopiesToEnd}), so neither is down without the other. ⚑ A write that fails
-   * writes neither, and is the owner's as any row of its is: a running owner is no longer recorded
-   * and is still shown the row ({@link publishOurs}); one nothing runs is warned. ⚑ A holder still
-   * starting is refused before this, but for a service whose queued piece ends: that start holds its
-   * next ordinal, so its row is written once it lands, and it has no copies to end.
-   */
   private endThePiece(
     owner: string,
     row: WorkTakenBackEvent | WorkClosedEvent,
     ending: QuestionEndedWithItsPieceEvent['ending'],
     copies: PassedUpCopies,
   ): void {
-    const show = this.writeRecord(owner, 'events', () => {
-      const itsRow = this.appendInTheTransaction(owner, row)
-      const theirs = this.endTheCopies(copies, ending)
-      return () => {
-        itsRow()
-        theirs()
-      }
-    })
-    show()
+    return this.actionsAndTakeBacks.endThePiece(owner, row, ending, copies)
   }
 
   private appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void {
-    return this.ledgerWrites.appendInTheTransaction(conversation, event)
+    return this.actionsAndTakeBacks.appendInTheTransaction(conversation, event)
   }
 
   private theNamedChildPiece(piece: string): WorkRow | null {
-    const row = this.pieceNamed(piece)
-    return row !== null && row.parent !== null ? row : null
+    return this.actionsAndTakeBacks.theNamedChildPiece(piece)
   }
 
-  /**
-   * Before `row`'s piece ends, for a caller that may end it: the starts under way of the
-   * conversations holding an open copy passed up of its owner's questions about it, waited out —
-   * each until it has arrived, and at most {@link AN_ENDING_WAITS_OUT_STARTS} in a row. ⚑ No
-   * clock of its own (card 197): a start ends on its launch's progress window, its exit, a cancel
-   * or the quit, and a slow PC's start that is still moving is not a reason to refuse the ending. A start holds its conversation's next ordinal, so a copy's row cannot go in the piece's
-   * transaction until then ({@link theCopiesToEnd}). ⛔ `null` when no such start is under way, and
-   * the caller then goes on in the same tick: an ending with nothing to wait for is not deferred,
-   * so it reaches its giver in the order it always has.
-   */
   private untilTheCopiesCanBeEnded(row: WorkRow | null): Promise<void> | null {
-    const starting = this.theStartsAnEndingWaitsFor(row)
-    if (row === null || starting.length === 0) return null
-    return this.waitOutTheStarts(row, starting)
+    return this.actionsAndTakeBacks.untilTheCopiesCanBeEnded(row)
   }
 
-  /** {@link untilTheCopiesCanBeEnded}'s rounds, once a start is under way. */
-  private async waitOutTheStarts(row: WorkRow, startingNow: readonly SessionSlot[]): Promise<void> {
-    let starting = startingNow
-    for (let round = 0; round < AN_ENDING_WAITS_OUT_STARTS && starting.length > 0; round++) {
-      await Promise.all(starting.map((slot) => slot.arrived))
-      starting = this.theStartsAnEndingWaitsFor(row)
-    }
-  }
-
-  /**
-   * The starts {@link untilTheCopiesCanBeEnded} waits out for `row`. ⚑ None for a piece that has
-   * ended, whose refusal is said at once; ⚑ none where a ledger cannot be read, which the ending
-   * says once it is admitted.
-   */
-  private theStartsAnEndingWaitsFor(row: WorkRow | null): readonly SessionSlot[] {
-    if (row === null) return []
-    const folded = this.deps.store.piecesOwnedBy(row.owner).find((one) => one.piece === row.piece)
-    if (folded === undefined || !TASK_IS_OPEN[folded.state]) return []
-    const copies = this.whatWasPassedUpAbout(row.owner, row.piece)
-    return copies.ok ? this.theStartsUnderWay(copies.copies) : []
-  }
-
-  /**
-   * The slots whose start is under way of the conversations holding `copies` — and of `owner`, when
-   * there are copies to end with its piece.
-   */
-  private theStartsUnderWay(copies: PassedUpCopies, owner?: string): readonly SessionSlot[] {
-    const conversations = new Set(copies.map((one) => one.passer))
-    if (owner !== undefined && copies.length > 0) conversations.add(owner)
-    return [...conversations].flatMap((conversation) => {
-      const slot = this.slots.get(conversation)
-      return slot !== undefined && slot.session === null ? [slot] : []
-    })
-  }
-
-  /**
-   * The open copies passed up of `owner`'s questions about `piece` ({@link whatWasPassedUpAbout}),
-   * read in the synchronous stretch that ends the piece, before anything of it is written — or the
-   * rail that refuses the ending, so nothing is written: a conversation whose row the ending must
-   * write is starting, and that row could not go in the piece's transaction; or the questions could
-   * not all be read, and a copy might stay open. The caller has waited such starts out first
-   * ({@link untilTheCopiesCanBeEnded}).
-   */
   private theCopiesToEnd(
     owner: string,
     piece: string,
@@ -10786,123 +10633,14 @@ export class RuntimeHost implements LiveHost {
         readonly because: TheCopiesRefusal
         readonly detail?: { readonly unreadQuestion: UnreadQuestion }
       } {
-    const read = this.whatWasPassedUpAbout(owner, piece)
-    if (!read.ok)
-      return {
-        ok: false,
-        because: 'its-questions-could-not-all-be-read',
-        detail: { unreadQuestion: read.unreadQuestion },
-      }
-    if (this.theStartsUnderWay(read.copies, owner).length > 0) {
-      return { ok: false, because: 'a-conversation-with-its-questions-is-starting' }
-    }
-    return read
+    return this.actionsAndTakeBacks.theCopiesToEnd(owner, piece)
   }
 
-  /**
-   * The copies still open of the questions `owner` asked about `piece` that were passed up, and of
-   * those copies passed up in turn, each with the conversation that passed it up. ⚑ A question
-   * passed up names no piece, so its own ledger's fold cannot end it. ⚑ Read before the transaction
-   * that ends them, in the same synchronous stretch, where the store answers from what it keeps;
-   * a ledger's routings are read only where it passed one up. An unread result names the ledger or row that
-   * could not be read: a copy might stay open, so the piece does not end.
-   */
-  private whatWasPassedUpAbout(
-    owner: string,
-    piece: string,
-  ):
-    | { readonly ok: true; readonly copies: PassedUpCopies }
-    | { readonly ok: false; readonly unreadQuestion: UnreadQuestion } {
-    let reading: { ledger: string; question?: string } = { ledger: owner }
-    let failure: UnreadQuestion | undefined
-    const counted = rowsUnreadOnce()
-    const unread: RowsUnread = {
-      in: (ledger) => (row, cause) => {
-        counted.in(ledger)(row, cause)
-        failure ??= {
-          ledger,
-          ...(typeof row === 'number' ? { row } : {}),
-          cause: cause ?? 'the question record could not be decoded',
-        }
-      },
-      get count() {
-        return counted.count
-      },
-      get ledgersSkipped() {
-        return counted.ledgersSkipped
-      },
-    }
-    const questions = this.oneQuestionReadPerAnswer(unread)
-    const raisedIn = (ledger: string): ReadonlyMap<string, RaisedQuestion> => {
-      reading = { ledger }
-      return questions(ledger)
-    }
-    const routings = new Map<string, readonly RoutedRequest[]>()
-    const routedIn = (conversation: string): readonly RoutedRequest[] => {
-      const kept = routings.get(conversation)
-      if (kept !== undefined) return kept
-      if (reading.ledger !== conversation) reading = { ledger: conversation }
-      const read = this.deps.store.routedRequestsOf(conversation, unread)
-      routings.set(conversation, read)
-      return read
-    }
-    const copies: { readonly passer: string; readonly requestId: string }[] = []
-    try {
-      const toFollow = [...raisedIn(owner)]
-        .filter(([, words]) => words.piece === piece)
-        .map(([requestId]) => ({ askedBy: owner, requestId }))
-      const followed = new Set<string>()
-      for (let asked = toFollow.shift(); asked !== undefined; asked = toFollow.shift()) {
-        const key = aQuestionKey(asked.askedBy, asked.requestId)
-        if (followed.has(key)) continue
-        followed.add(key)
-        reading = { ledger: asked.askedBy, question: asked.requestId }
-        const parent =
-          routedIn(asked.askedBy)
-            .filter((one) => one.requestId === asked.requestId)
-            .at(-1)?.parent ?? null
-        // ⚑ The one it went to, or the one that took its place, passed it up — and so did each
-        // conversation whose questions hold a copy of it, whatever its routing names.
-        const passers = new Set([
-          ...(parent === null ? [] : this.theIdsItStandsFor(this.theOneInItsPlace(parent))),
-          ...this.deps.store.conversationsHoldingACopyOf(asked.requestId),
-        ])
-        for (const passer of passers) {
-          for (const [passedUp, words] of raisedIn(passer)) {
-            if (words.passedUpFrom !== asked.requestId) continue
-            reading = { ledger: passer, question: passedUp }
-            const open = routedIn(passer).some(
-              (one) => one.requestId === passedUp && REQUEST_IS_OPEN[one.state],
-            )
-            if (open) copies.push({ passer, requestId: passedUp })
-            toFollow.push({ askedBy: passer, requestId: passedUp })
-          }
-        }
-      }
-    } catch (error) {
-      failure ??= { ...reading, cause: errorMessage(error) }
-    }
-    return failure === undefined ? { ok: true, copies } : { ok: false, unreadQuestion: failure }
-  }
-
-  /**
-   * Inside the transaction that writes a piece's ending, a row ending each copy
-   * {@link whatWasPassedUpAbout} found, as the piece ended. Answers what to do once it commits.
-   */
   private endTheCopies(
     copies: PassedUpCopies,
     ending: QuestionEndedWithItsPieceEvent['ending'],
   ): () => void {
-    const written = copies.map(({ passer, requestId }) =>
-      this.appendInTheTransaction(passer, {
-        type: 'question_ended_with_its_piece',
-        requestId,
-        ending,
-      }),
-    )
-    return () => {
-      for (const show of written) show()
-    }
+    return this.actionsAndTakeBacks.endTheCopies(copies, ending)
   }
 
   private readonly stallNotices = new StallNotices(() => this.deps, {
@@ -10969,141 +10707,18 @@ export class RuntimeHost implements LiveHost {
     return this.stallNotices.tellAboutWorkItGaveOut(session)
   }
 
-  /**
-   * 🔴 **703 · the notices a LATER FACT made false — taken back before the giver holding them reads
-   * them** (`698` F-A, under `690`'s R32: *the app may withdraw its own UNREAD notice when a later fact
-   * makes it false*) — the facts are {@link WhatMadeItFalse}, and each reaches every notice about the
-   * work the giver will still read ({@link theNoticesItWillStillRead}).
-   *
-   * ⚑ **The cases, measured** (`703` §1): a busy giver asked the holder about its work, and read
-   * *"…is not being worked on"* while the holder was running on its question; it withdrew the work,
-   * and read *"…It has not been answered"* about it; the holder answered, and the giver read that line
-   * and then the answer. ⚑ **D-016 · and its new brief**, which drives the holder as its question
-   * does.
-   *
-   * ⛔ **No receipt beside them: the push's own stands** — {@link SessionStore.workReportedTo} skips
-   * only an abandoned message's. 🔴 **719 · PM ruling R69 — the giver's own QUESTION is a telling**
-   * (`711` F-1): *"A notice taken back because the GIVER'S OWN act made it false (its question about
-   * the work) is recorded as a telling"* — ⚑ and since D-016 so is its own new brief, by the same
-   * rule. ⚑ A closed piece is owed nothing, so the closings need nothing more. ⚠️ The slot's
-   * {@link HostedSession.toldAboutStall} already holds the piece, so the slot and the ledger agree.
-   *
-   * ⚠️ **Asked INSIDE the giver's chain**, so a notice composed before the fact and queued after it
-   * is found too. It never throws: {@link HostedSession.telling}'s promise that the chain cannot
-   * break — and the name is read before anything is taken back.
-   */
   private takeBackWhatALaterFactMadeFalse(
     piece: PieceAConversationGave,
     fact: WhatMadeItFalse,
   ): void {
-    const slot = this.slots.get(piece.giver)
-    const parent = slot?.phase === 'live' ? slot.session : null
-    if (parent === null) {
-      this.takeBackWhatWaitsForTheGiversStart(piece, fact, slot?.session ?? null)
-      return
-    }
-    parent.telling = parent.telling.then(() => {
-      try {
-        const unread = this.theNoticesItWillStillRead(parent, piece.piece)
-        if (unread.length === 0) return
-        const detail = aNoticeALaterFactRetracted(fact, this.whatToCallTheConversation(piece.owner))
-        for (const one of unread) this.takeQueuedBack(parent, one, { reason: 'retracted', detail })
-        this.publishStateIfChanged(parent)
-      } catch (error) {
-        console.warn(
-          `runtime host could not take back what ${parent.id} was told about ${piece.piece}: ${errorMessage(
-            error,
-          )}`,
-        )
-      }
-    })
+    return this.actionsAndTakeBacks.takeBackWhatALaterFactMadeFalse(piece, fact)
   }
 
-  /**
-   * ⚑ **D-017 · R3 — {@link takeBackWhatALaterFactMadeFalse} for a giver that is not live**: on its way
-   * out, or stopped. ⚑ Its notices wait for its next start — still in the mailbox of a stop that has
-   * not handed them on, or handed on ({@link heldAtAStop}) — and the same ones are taken back, by the
-   * same rule: that start never sends them. ⚠️ Synchronous — nothing is being told to a conversation
-   * that is not running.
-   */
-  private takeBackWhatWaitsForTheGiversStart(
-    piece: PieceAConversationGave,
-    fact: WhatMadeItFalse,
-    stopping: HostedSession | null,
-  ): void {
-    const giver = piece.giver
-    try {
-      const handedOn = this.heldAtAStop.get(giver) ?? []
-      const unread = this.theNoticesItWillStillRead(
-        {
-          mailbox: [...(stopping?.mailbox ?? []), ...handedOn],
-          handingOver: stopping?.handingOver ?? [],
-        },
-        piece.piece,
-      )
-      if (unread.length === 0) return
-      const detail = aNoticeALaterFactRetracted(fact, this.whatToCallTheConversation(piece.owner))
-      for (const one of unread) {
-        if (stopping !== null && stopping.mailbox.includes(one)) {
-          this.takeQueuedBack(stopping, one, { reason: 'retracted', detail })
-          continue
-        }
-        if (this.whatWaitsForItsStart(giver, one.id) === undefined) continue
-        this.writeIntoItsLedger(giver, {
-          type: 'message_unqueued',
-          messageId: one.id,
-          reason: 'retracted',
-          detail,
-          text: one.text,
-          ...(one.attachments.length > 0 ? { attachments: [...one.attachments] } : {}),
-          ...one.authorship,
-        })
-      }
-      this.theWorldMoved('work')
-    } catch (error) {
-      console.warn(
-        `runtime host could not take back what ${giver} was told about ${piece.piece}: ${errorMessage(
-          error,
-        )}`,
-      )
-    }
-  }
-
-  /**
-   * ⚑ **703 · every notice about this work still held for this conversation, but those a flush is
-   * handing over** (`703`'s review). ⛔ What is on the wire cannot be taken back, so it is left
-   * ({@link HostedSession.handingOver}: since D-027 a turn's worth), and a notice that would be read
-   * after the fact made it false is reached — ⚑ one a flush took for its turn and has not handed
-   * over yet included: the flush then sends the rest without it ({@link holdsQueued}).
-   */
-  private theNoticesItWillStillRead(parent: WhatAGiverHolds, piece: string): QueuedMessage[] {
-    return parent.mailbox.filter(
-      (one) =>
-        !parent.handingOver.includes(one) &&
-        one.kind === 'notice' &&
-        (one.authorship.work?.piece === piece ||
-          (one.authorship.appNotice === 'a-work-wait-needs-attention' && one.about === piece)),
-    )
-  }
-
-  /**
-   * 🔴 **703 · F-A — the giver ASKED the holder about its work** (`698` F-A; PM: *"R32's rule
-   * applies"*). ⚑ `message_agent` calls it once a message naming a piece this caller gave has been
-   * SENT — ⛔ never when it is only held (`703`'s review: the holder has not seen it, and the push is
-   * still true). ⚠️ The piece is re-read here, by the caller that gave it, rather than trusted from
-   * the tool.
-   */
   takeBackWhatItsQuestionMadeFalse(
     input: { readonly agent: string; readonly piece: string },
     by: Caller,
   ): void {
-    const asking = sessionSpeakingAs(by)
-    if (asking === null) return
-    const piece = this.deps.store
-      .piecesOwnedBy(input.agent)
-      .find((one) => one.piece === input.piece && one.giver === asking)
-    if (piece === undefined || !givenByAConversation(piece) || !TASK_IS_OPEN[piece.state]) return
-    this.takeBackWhatALaterFactMadeFalse(piece, 'asked-about-it')
+    return this.actionsAndTakeBacks.takeBackWhatItsQuestionMadeFalse(input, by)
   }
 
   /**
@@ -11594,556 +11209,128 @@ export class RuntimeHost implements LiveHost {
     return this.forAPerson('decisionsForAPerson', () => this.personsQuestions.decisionsForAPerson())
   }
 
-  private prepareInitialProviderLimitFacts(): void {
-    if (
-      this.providerLimitsPrepared ||
-      this.providerLimitsPreparationPending ||
-      this.launches.closed
-    )
-      return
-    if (this.deps.limitsReader === undefined) return
-    this.providerLimitsPreparationPending = true
-    void this.readLimitsDisplay().finally(() => {
-      this.providerLimitsPreparationPending = false
-    })
+  private readonly providerLimitReads = new ProviderLimitReads(
+    () => this.deps,
+    ((host: RuntimeHost) => ({
+      arrivals: () => this.arrivals,
+      launches: () => this.launches,
+      providerBlockSaid: () => this.providerBlockSaid,
+      providerLimitFacts: () => this.providerLimitFacts,
+      providerLimitLives: () => this.providerLimitLives,
+      signInChangedAt: () => this.signInChangedAt,
+      slots: () => this.slots,
+      startsInFlight: () => this.startsInFlight,
+      windowRoutingReads: () => this.windowRoutingReads,
+      now: () => this.now(),
+      forAPerson: (name, compose, complete) => this.forAPerson(name, compose, complete),
+      instructionAsksNow: () => this.instructionAsksNow(),
+      isCurrentLife: (session) => this.isCurrentLife(session),
+      itsHolderIsStopped: (holder, answer) => this.itsHolderIsStopped(holder, answer),
+      limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
+      limitAccountSnapshot: () => this.limitAccountSnapshot(),
+      mcpServerRequestsNow: () => this.mcpServerRequestsNow(),
+      moveTheListing: () => this.moveTheListing(),
+      nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
+      oneCallingPerAnswer: () => this.oneCallingPerAnswer(),
+      prepareProviderLimitFacts: (walk, at, epoch, confirmedThrough) =>
+        this.prepareProviderLimitFacts(walk, at, epoch, confirmedThrough),
+      publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+      shown: (walk, conversationOf) => this.shown(walk, conversationOf),
+      stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
+      theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
+      usageInUse: () => this.usageInUse(),
+      whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+      get providerLimitEpoch() {
+        return host.providerLimitEpoch
+      },
+      set providerLimitEpoch(value: typeof host.providerLimitEpoch) {
+        host.providerLimitEpoch = value
+      },
+      get providerLimitExpiry() {
+        return host.providerLimitExpiry
+      },
+      set providerLimitExpiry(value: typeof host.providerLimitExpiry) {
+        host.providerLimitExpiry = value
+      },
+    }))(this),
+  )
+
+  private prepareInitialProviderLimitFacts() {
+    return this.providerLimitReads.prepareInitialProviderLimitFacts()
   }
 
   private acceptWorkerProviderLimits(
-    input: LimitsReadInput,
-    result: LimitsReadResult,
-    token: unknown,
-  ): void {
-    const scope = this.deps.limitsReader?.scope
-    if (
-      this.launches.closed ||
-      scope === undefined ||
-      input.operation !== result.operation ||
-      input.databaseEpoch !== scope.databaseEpoch ||
-      input.signInEpoch !== scope.signInEpoch ||
-      result.databaseEpoch !== scope.databaseEpoch ||
-      result.signInEpoch !== scope.signInEpoch ||
-      result.operation <= this.providerLimitsOperation
-    )
-      return
-    this.providerLimitsOperation = result.operation
-    if (!completeCanonicalLimits(result)) return
-    const now = this.now()
-    if (
-      !Number.isFinite(now) ||
-      result.snapshotPinStartedAt > result.evaluatedAt ||
-      result.evaluatedAt > result.readFinishedAt ||
-      result.readFinishedAt > now
-    )
-      return
-    const retired = this.providerLimitFacts.retireUnsupportedHistory(
-      result.canonical,
-      result.snapshotPinStartedAt,
-      result.evaluatedAt,
-    )
-    if (retired) {
-      this.armProviderLimitExpiry()
-      this.publishProviderLimitFactsSoon()
-    }
-    const proof = token as
-      { readonly epoch: number; readonly stamp: LimitsWriterStamp | null } | undefined
-    if (proof === undefined || proof.epoch !== this.providerLimitEpoch) return
-    const after = this.deps.limitsWriterStamp?.() ?? null
-    if (!freshLimitsSnapshot(input, result, proof.stamp, after)) return
-    this.prepareProviderLimitFacts(result.canonical, result.evaluatedAt, proof.epoch)
+    ...args: Parameters<ProviderLimitReads['acceptWorkerProviderLimits']>
+  ) {
+    return this.providerLimitReads.acceptWorkerProviderLimits(...args)
   }
 
   private prepareProviderLimitFacts(
-    walk: LedgerWalk<ProviderLimitSeen>,
-    at: number,
-    epoch: number,
-    confirmedThrough?: number,
-  ): void {
-    if (epoch !== this.providerLimitEpoch || this.launches.closed) return
-    this.providerLimitsPrepared = true
-    const changed = this.providerLimitFacts.prepare(
-      walk,
-      at,
-      confirmedThrough ?? (() => this.now()),
-    )
-    this.armProviderLimitExpiry()
-    if (changed) this.publishProviderLimitFactsSoon()
+    ...args: Parameters<ProviderLimitReads['prepareProviderLimitFacts']>
+  ) {
+    return this.providerLimitReads.prepareProviderLimitFacts(...args)
   }
 
-  private invalidateProviderLimitFacts(): void {
-    this.providerLimitEpoch++
-    this.providerLimitFacts.invalidate()
-    this.armProviderLimitExpiry()
-    this.publishProviderLimitFactsSoon()
+  private invalidateProviderLimitFacts() {
+    return this.providerLimitReads.invalidateProviderLimitFacts()
   }
 
-  private armProviderLimitExpiry(): void {
-    if (this.providerLimitExpiry !== null) clearTimeout(this.providerLimitExpiry)
-    this.providerLimitExpiry = null
-    if (this.launches.closed) return
-    const now = this.now()
-    const elapsed = performance.now()
-    if (!Number.isFinite(now) || !Number.isFinite(elapsed)) {
-      this.providerLimitFacts.retireHistory()
-      return
-    }
-    const histories = this.providerLimitFacts.historyExpirations().map((history) => {
-      let due = this.providerLimitHistoryDeadlines.get(history.value)
-      if (due === undefined) {
-        due = elapsed + Math.max(0, history.at - now)
-        this.providerLimitHistoryDeadlines.set(history.value, due)
-      }
-      return { ...history, due }
-    })
-    const at = this.providerLimitFacts.nextChange(now)
-    const delay = Math.min(
-      at === null ? Infinity : at - now,
-      ...histories.map((history) => Math.max(0, history.due - elapsed)),
-      2_147_483_647,
-    )
-    if (at === null && histories.length === 0) return
-    const timer = setTimeout(() => {
-      if (this.providerLimitExpiry !== timer) return
-      this.providerLimitExpiry = null
-      const finished = performance.now()
-      for (const history of histories) {
-        if (!Number.isFinite(finished) || finished >= history.due) history.retire()
-      }
-      this.providerLimitFacts.expire(this.now())
-      this.publishProviderLimitFactsSoon()
-      this.armProviderLimitExpiry()
-    }, delay)
-    this.providerLimitExpiry = timer
-    this.providerLimitExpiry.unref?.()
+  private armProviderLimitExpiry() {
+    return this.providerLimitReads.armProviderLimitExpiry()
   }
 
   private providerBlockDisclosure(
-    conversation: string,
-    provider = this.providerLimitLives.get(conversation)?.provider,
-  ): Pick<SessionLiveness, 'providerBlock' | 'providerBlockStatus' | 'providerBlockLastKnown'> {
-    const slot = this.slots.get(conversation)
-    const session = slot?.session ?? null
-    const life =
-      session === null || !this.isCurrentLife(session) || onItsWayOut(slot!)
-        ? null
-        : (this.providerLimitLives.get(conversation)?.life ?? null)
-    const active =
-      this.startsInFlight.has(conversation) ||
-      this.arrivals.has(conversation) ||
-      (slot !== undefined &&
-        !onItsWayOut(slot) &&
-        (session === null ||
-          session.handle.status() === 'working' ||
-          session.handle.status() === 'waiting_permission'))
-    const fact: CurrentFact<ConversationProviderBlock> =
-      provider === undefined
-        ? { status: 'current', value: null }
-        : this.providerLimitFacts.block(
-            conversation,
-            life,
-            provider,
-            active,
-            life !== null && session!.mailbox.some((one) => !aPersonsOwn(one)),
-            this.now(),
-          )
-    const history =
-      provider === undefined ||
-      session === null ||
-      !this.isCurrentLife(session) ||
-      onItsWayOut(slot!)
-        ? null
-        : this.providerLimitFacts.lastKnown(conversation, life, provider, active, this.now())
-    return fact.status === 'unavailable'
-      ? { providerBlockStatus: 'unavailable', providerBlockLastKnown: history }
-      : {
-          providerBlockStatus: 'current',
-          providerBlock: fact.value,
-          providerBlockLastKnown: history,
-        }
+    ...args: Parameters<ProviderLimitReads['providerBlockDisclosure']>
+  ) {
+    return this.providerLimitReads.providerBlockDisclosure(...args)
   }
 
   private providerLimitDisclosures(
-    session: HostedSession,
-    queued = queuedDisclosure(session.mailbox),
-  ): ProviderLimitDisclosure {
-    const now = this.now()
-    const origins = new Map(session.mailbox.map((message) => [message.id, aPersonsOwn(message)]))
-    const current = this.isCurrentLife(session) && !onItsWayOut(this.slots.get(session.id)!)
-    return {
-      ...(current
-        ? this.providerBlockDisclosure(session.id, session.provider)
-        : {
-            providerBlockStatus: 'current' as const,
-            providerBlock: null,
-            providerBlockLastKnown: null,
-          }),
-      queued: queued.map((row) => {
-        const person = origins.get(row.id)
-        const fact =
-          !current || person === undefined
-            ? ({ status: 'unavailable' } as const)
-            : this.providerLimitFacts.hold(
-                session.provider,
-                person,
-                now,
-                this.limitAccountOf(session.id, now),
-              )
-        return fact.status === 'unavailable'
-          ? { ...row, holdReasonStatus: 'unavailable' as const }
-          : { ...row, holdReasonStatus: 'current' as const, holdReason: fact.value }
-      }),
-    }
+    ...args: Parameters<ProviderLimitReads['providerLimitDisclosures']>
+  ) {
+    return this.providerLimitReads.providerLimitDisclosures(...args)
   }
 
-  private publishProviderLimitFactsSoon(conversation?: string): void {
-    this.moveTheListing()
-    if (conversation === undefined) this.providerLimitsAllMoved = true
-    else this.providerLimitsMoved.add(conversation)
-    if (this.providerLimitsPublicationAsked || this.launches.closed) return
-    this.providerLimitsPublicationAsked = true
-    setImmediate(() => {
-      this.providerLimitsPublicationAsked = false
-      const changed = this.providerLimitsAllMoved
-        ? [...this.providerLimitLives.keys()]
-        : [...this.providerLimitsMoved]
-      this.providerLimitsAllMoved = false
-      this.providerLimitsMoved.clear()
-      if (this.launches.closed) return
-      for (const conversation of changed) {
-        if (
-          this.providerBlockSaid.get(conversation) !==
-          JSON.stringify(this.providerBlockDisclosure(conversation))
-        )
-          this.stateMayHaveMoved(conversation)
-        const session = this.slots.get(conversation)?.session ?? null
-        if (session === null) continue
-        try {
-          this.publishStateIfChanged(session)
-        } catch (error) {
-          console.warn(
-            `runtime host could not publish the providers' limits: ${errorMessage(error)}`,
-          )
-        }
-      }
-    })
+  private publishProviderLimitFactsSoon(
+    ...args: Parameters<ProviderLimitReads['publishProviderLimitFactsSoon']>
+  ) {
+    return this.providerLimitReads.publishProviderLimitFactsSoon(...args)
   }
 
-  /**
-   * 🔴 **The FOURTH thing the one look reads — and the first that is not waiting on anybody** (533,
-   * HO-052 §4).
-   *
-   * ## ⛔ Why it is in this poll at all
-   *
-   * Put provider limits that prevent agents from working in the person's queue. A non-fatal transcript error alone can remain unseen while the agents are blocked.
-   *
-   * ⛔ **So the CADENCE and the SURFACE are the queue's, and the SHAPE is not.** A wall is not
-   * answerable: it ends when the PROVIDER says so — its clock, or its next answer (`586`) — and a
-   * person can do nothing about either, so it is carried beside the rows rather than as one — see `persons-queue.ts`' `providerLimitsView` for the whole
-   * argument, and `everything-a-person-must-answer-is-in-the-queue.test.ts` §4 for what that leaves
-   * the completeness rail asserting.
-   *
-   * ## ⚑ Its name ends `ForAPerson` deliberately
-   *
-   * ⛔ **That suffix CONSCRIPTS a verb into `RuntimeScreen.lookForWhatIsYours`'s poll** — a naming
-   * rail `510` F10 found documented only inside that test — and being conscripted is the point: a
-   * wall this app reads and never asks for is `441`'s defect with the subject changed. ⚠️ The
-   * suffix says *for* a person, which is true of a wall, and not *owed by* one, which the three
-   * readers beside it are and this is not.
-   *
-   * ## ⚠️ It reads and it rules nothing
-   *
-   * ⛔ **{@link questionsForAPerson}'s note, a fourth time.** No sink, no owner, no session: it asks
-   * what the PROVIDERS have said about this app's account, which is a question about the app rather
-   * than about a conversation. ⚑ Nothing of another conversation's content crosses — the payload is
-   * the provider's own sentence about its own limits, and no request text, prompt or assignment.
-   */
-  limitsForAPerson(): LedgerWalk<ProviderLimitSeen> {
-    // ⛔ **The host's clock and not the window's** (`403`'s rule on who owns an instant). A wall
-    // whose window has already reset is dropped by the fold, and a window supplying its own `now`
-    // could keep one standing by being wrong about the time.
-    // ⚑ …and a limit the sign-in before reached is not said ({@link aSignInChanged}).
-    const now = this.now()
-    const epoch = this.providerLimitEpoch
-    let walk: LedgerWalk<ProviderLimitSeen>
-    try {
-      walk = this.deps.store.providerLimitsSeen(
-        now,
-        this.signInChangedAt,
-        this.limitAccountSnapshot(),
-      )
-    } catch (error) {
-      this.invalidateProviderLimitFacts()
-      throw error
-    }
-    this.prepareProviderLimitFacts(walk, now, epoch)
-    // 🔴 **F096 — and a window the provider's own figure puts near its limit** (80%), folded in
-    // beside the walls it reported, so the band and the Providers card say it; all of it about the
-    // account in use ({@link limitsOfTheAccountInUse}).
-    return limitsForDisplay(limitsOfTheAccountInUse(walk, this.usageInUse(), now))
+  limitsForAPerson() {
+    return this.providerLimitReads.limitsForAPerson()
   }
 
-  /** The legacy window contract also reads through the canonical limits worker. */
-  async readLimitsForWindow(): Promise<LedgerWalk<ProviderLimitSeen>> {
-    if (this.deps.limitsReader === undefined) return this.limitsForAPerson()
-    const result = await this.readWorkerLimits()
-    if (this.launches.closed) throw new WindowReadUnavailable()
-    return limitsForDisplay(result.display)
+  readLimitsForWindow() {
+    return this.providerLimitReads.readLimitsForWindow()
   }
 
-  private async readWorkerLimits(): Promise<LimitsReadResult> {
-    const reader = this.deps.limitsReader
-    if (reader === undefined || this.launches.closed) throw new WindowReadUnavailable()
-    return reader.read({
-      capturedAt: this.now(),
-      signInChangedAt: Object.fromEntries(this.signInChangedAt),
-      accountLives: this.limitAccountSnapshot(),
-      usage: this.usageInUse(),
-    })
+  readLimitsDisplay() {
+    return this.providerLimitReads.readLimitsDisplay()
   }
 
-  /** Reads dated display evidence; only validated canonical snapshots prepare conversation facts. */
-  async readLimitsDisplay(): Promise<LimitsDisplayAnswer> {
-    const reader = this.deps.limitsReader
-    const unavailable = (): LimitsDisplayAnswer => ({
-      is: 'unavailable',
-      ...(reader?.scope ?? { databaseEpoch: 0, signInEpoch: 0 }),
-    })
-    if (reader === undefined || this.launches.closed) return unavailable()
-    try {
-      const result = await this.readWorkerLimits()
-      if (this.launches.closed) return unavailable()
-      return {
-        is: 'read',
-        reading: {
-          operation: result.operation,
-          databaseEpoch: result.databaseEpoch,
-          signInEpoch: result.signInEpoch,
-          pinStartedAt: result.snapshotPinStartedAt,
-          pinFinishedAt: result.snapshotPinnedAt,
-          evaluatedAt: result.evaluatedAt,
-          usageAt: result.inputCapturedAt,
-          finishedAt: result.readFinishedAt,
-          walked: limitsForDisplay(result.display),
-        },
-      }
-    } catch {
-      return unavailable()
-    }
+  instructionAsksForAPerson() {
+    return this.providerLimitReads.instructionAsksForAPerson()
   }
 
-  /**
-   * ⚑ **D-017 · R19 — every instruction ask nobody has answered, across every conversation**, oldest
-   * first — the population *Waiting on you* read only one identity at a time
-   * ({@link agentInstructions}). ⚠️ A row that cannot be read is skipped, and warned about, by the
-   * store's read.
-   */
-  instructionAsksForAPerson(): readonly InstructionAskWaiting[] {
-    return this.forAPerson('instructionAsksForAPerson', () =>
-      this.instructionAsksForAPersonComposed(),
-    )
+  mcpServerRequestsForAPerson() {
+    return this.providerLimitReads.mcpServerRequestsForAPerson()
   }
 
-  private instructionAsksForAPersonComposed(): readonly InstructionAskWaiting[] {
-    return this.instructionAsksNow()
+  stalledWorkForAPerson() {
+    return this.providerLimitReads.stalledWorkForAPerson()
   }
 
-  /**
-   * Every agent's request to register an MCP server that waits on a person, oldest first, each
-   * with what its asking conversation is called. A read, on no toolset.
-   */
-  mcpServerRequestsForAPerson(): readonly McpServerRequestForAPerson[] {
-    return this.forAPerson('mcpServerRequestsForAPerson', () =>
-      this.mcpServerRequestsForAPersonComposed(),
-    )
+  private stalledWorkForAPersonComposed() {
+    return this.providerLimitReads.stalledWorkForAPersonComposed()
   }
 
-  private mcpServerRequestsForAPersonComposed(): readonly McpServerRequestForAPerson[] {
-    return this.mcpServerRequestsNow().map((one) => ({
-      ...one,
-      askerCalled: this.whatToCallTheConversation(this.theOneInItsPlace(one.conversation)),
-    }))
+  stoppedWorkForAPerson() {
+    return this.providerLimitReads.stoppedWorkForAPerson()
   }
 
-  /**
-   * 🔴 **The FIFTH thing the one look reads — work that has stopped with nobody left to tell**
-   * (557, HO-018 §2.1 · criterion 4, found by `555` §3.1).
-   *
-   * ## ⛔ The hole this closes, quoted rather than restated
-   *
-   * ⚠️ **HO-062 §2's table promises that a dropped instruction fails loudly: *the task stalls and
-   * the parent is told*.** ⛔ `555` verified each row and could not defeat the stall half — it is a
-   * pure fold over a `turn` row this app already writes, permanent and named. 🔴 **The TELLING half
-   * is conditional**: {@link tellIfNobodyHasYet} returns unless the giver is LIVE in this host at
-   * that moment, **HO-018 §2.2 removed the timeout so there is no sweep and no deadline**, and
-   * `persons-queue.ts` had no lane for it. ⚑ **A giver never relaunched was told by nothing, ever.**
-   *
-   * ## 🔴 The admission has ONE clause, and the brief's §3.4 is what picks it
-   *
-   * ⚠️ **The question was *does the person hear about work an agent was successfully told
-   * about?*** ⛔ **No — and *successfully told* is a row this app already writes.**
-   * `SessionStore.stalledWorkNobodyWasToldAbout` keeps a stalled row only while its giver holds no
-   * standing receipt for it — {@link SessionStore.workReportedTo} over its {@link WorkStallTold}
-   * rows, which is `404`'s own de-duplicator read from the other end. ⚑ So the two recipients are
-   * complements by construction — one set, read at both — rather than by two filters that happen
-   * to agree, and `452` §5.1's queue of things already handled is refused by the shape.
-   *
-   * ## ⛔ Liveness is deliberately NOT the second clause, and the failure case is why
-   *
-   * ⚠️ **The obvious alternative is *admit a row only when this host is not running the giver*** —
-   * §2's *when no agent can be told*, read as a fact about right now. 🔴 **It is worse where it
-   * matters.** {@link tellOneParent} writes no receipt when a delivery throws, and its own docblock
-   * says what that costs: *"the rest of this app run"*. ⛔ A liveness clause would go SILENT on
-   * exactly that path — a live giver, a push that failed, and nobody told — which is this
-   * dispatch's own defect one layer in.
-   *
-   * ⚑ **What the receipt clause costs instead is a FLICKER**, and it is bounded and honest: between
-   * the fold and the receipt a row is true, because nobody has been told yet. ⚠️ The push is
-   * milliseconds and the window that reads this polls at `LOOK_EVERY_MS`, so a person will
-   * essentially never see one — and if they do, it was not a lie. ⚠️ **Longer for work an
-   * interrupt cut that the turn it made room for may still go back to** (F075): the push waits for
-   * that turn, and the row stands meanwhile, as true as the fold that stalls it.
-   *
-   * ⚠️ **So a row disappears the moment the agent path carries it.** Opening the giver registers
-   * it, {@link tellAboutWorkItGaveOut} pushes, the receipt lands and this stops returning the row
-   * — **the gesture that clears a row is the one that un-stalls the agent path**, which is the
-   * whole of why this is a disclosure and not a second inbox.
-   *
-   * ⚑ **And with no slot in the predicate, this answer is derivable from a ledger alone** — the
-   * same property `SessionStore`'s own readers have, and what keeps a `.brobot` bundle able to say
-   * what was never delivered.
-   *
-   * ## ⚠️ It is NOT a timer, and HO-018 §2.2 is the reason that has to be said
-   *
-   * ⛔ **The PO withdrew criterion 5 because *an idle timeout on a working child is the guess* —**
-   * `398` measured a known-successful compaction silent for ~90,829 ms against a maximum of 7,058,
-   * *"so any threshold we could name today is a guess dressed as a fact"*. ⚑ **Nothing here names a
-   * threshold.** The stall was OBSERVED — a turn ended with the piece still open — and this method
-   * changes no state, arms no clock and closes nothing: it is a READ, answered when a window asks.
-   * 🔴 **A deadline decides that work has failed; a read decides who gets to hear what already
-   * happened**, and only the first is what §2.2 struck out.
-   *
-   * ## ⛔ It reports and rules nothing, exactly as its four siblings do
-   *
-   * ⚠️ **HO-018's principle is that the PARENT decides — wait, interrupt, re-assign or end.** This
-   * adds no verb and takes none away; a person reads what was observed and goes to the conversation
-   * holding the work. ⚑ **And it is carried BESIDE a person's queue rather than as a row in it** —
-   * see `persons-queue.ts`' `stalledWorkView` for the table that decides it, and `533`'s wall band
-   * for the precedent.
-   */
-  stalledWorkForAPerson(): LedgerWalk<StalledWork> {
-    return this.forAPerson('stalledWorkForAPerson', () => this.stalledWorkForAPersonComposed())
-  }
-
-  private stalledWorkForAPersonComposed(): LedgerWalk<StalledWork> {
-    // ⚑ **732 · the holder's and the giver's IDENTITY names, once per conversation per answer**
-    // (`729` F-1, R41): {@link oneNamingPerAnswer} named a conversation by its FOLDER until `734`,
-    // and in the default one that is `brobot-workspace` for every agent a person has. ⚑ The row's
-    // piece names both, so the agent's name alone is enough (D-016 · commit 7 · R3).
-    const whatToCall = this.oneCallingPerAnswer()
-    // ⚑ **D-016 · commit 7 · R3 — the asker by the piece it owns**, memoised the same way: the row's
-    // piece names its holder and its giver, and nothing on it names the asker. ⚑ **F033 · its piece
-    // on the chain of the one whose turn it stopped**, once per asker and piece.
-    const byItsWork = new Map<string, string>()
-    const nameByItsWork = (conversation: string, piece: string): string => {
-      const key = `${conversation}\u0000${piece}`
-      const held = byItsWork.get(key)
-      if (held !== undefined) return held
-      const word = this.nameByItsWorkUnder(conversation, piece)
-      byItsWork.set(key, word)
-      return word
-    }
-    // 🔴 **D-017 · R8** — one set for the walk, so a record it skipped is counted once.
-    const unread = rowsUnreadOnce()
-    const walked = this.shown(
-      this.windowRoutingReads.queue('stalls', unread) ??
-        this.deps.store.stalledWorkNobodyWasToldAbout(unread),
-      (row) => row.owner,
-    )
-    return {
-      walk: walked.walk,
-      ledgers: walked.ledgers,
-      rowsUnread: walked.rowsUnread,
-      // ⛔ **`flatMap` and not `filter().map()`**, because {@link aStallItsGiverCanBeToldOf} is a
-      // type guard and this is what lets the cause and the giver be handed on without a non-null
-      // assertion. ⚑ The guard cannot fire over these rows — the store filtered on it — and it is
-      // asked here anyway, because a `!` is how an invariant becomes a claim nothing checks.
-      // ⛔ **D-016 · commit 6** — so a piece a person gave is never a row here, whatever stalled it.
-      rows: walked.rows.flatMap((piece) => {
-        if (!aStallItsGiverCanBeToldOf(piece)) return []
-        // Quiet turns become visible only when their reminder ladder reaches the person.
-        if (piece.stalledBecause === 'turn_ended') return []
-        return [
-          {
-            piece: piece.piece,
-            label: piece.label,
-            title: piece.title,
-            owner: piece.owner,
-            // ⚑ **One naming, memoised across the whole answer** — a project manager with six
-            // stalled pieces of work on one worker names that worker once. ⛔ **The identity's name
-            // since `732`** (R41), never the folder.
-            ownerName: whatToCall(piece.owner),
-            giver: piece.giver,
-            giverName: whatToCall(piece.giver),
-            because: piece.stalledBecause,
-            // 🔴 **729 · `725` draw 9 — and who ASKED the turn to stop**, which this copied nothing
-            // of until now — see {@link StalledWork.askedToStop}. ⚑ The asker is an AGENT, so it is
-            // named as an identity (R41) and never by its folder ({@link folderOf}) — ⚑ and, since
-            // D-016 · commit 7, beside the piece it owns ({@link nameByItsWork}).
-            askedToStop:
-              piece.stalledBy === null
-                ? null
-                : {
-                    by: piece.stalledBy.by,
-                    asker: piece.stalledBy.asker,
-                    askerName:
-                      piece.stalledBy.asker === null
-                        ? null
-                        : nameByItsWork(piece.stalledBy.asker, piece.piece),
-                  },
-            stalledAt: piece.stalledAt,
-          },
-        ]
-      }),
-      ...ledgersSkippedOf(unread.ledgersSkipped),
-    }
-  }
-
-  /**
-   * Work a conversation gave whose holder has stopped with it, its giver told: what *Waiting on
-   * you* draws for a person to look at or hand back (`takeBackWork`). ⚑ Work nobody was told about
-   * is {@link stalledWorkForAPerson}'s, so each piece is in one of the two. ⚑ Only where nothing is
-   * on its way to the holder ({@link nothingIsOnItsWayTo}), as the giver's own line reads it
-   * ({@link theWorkThatStopped}). ⛔ A read: it changes nothing, and it is not counted as owed by a
-   * person, since a row leaves when anything drives the piece again.
-   */
-  stoppedWorkForAPerson(): LedgerWalk<StoppedWorkForAPerson> {
-    return this.forAPerson('stoppedWorkForAPerson', () => this.stoppedWorkForAPersonComposed())
-  }
-
-  private stoppedWorkForAPersonComposed(): LedgerWalk<StoppedWorkForAPerson> {
-    // ⚑ Each conversation named once per answer.
-    const nameOf = this.oneCallingPerAnswer()
-    const unread = rowsUnreadOnce()
-    const found = this.shown(
-      this.windowRoutingReads.queue('stops', unread) ??
-        this.deps.store.stalledWorkItsGiverWasToldAbout(unread),
-      (row) => row.owner,
-    )
-    const rows = found.rows.flatMap((row) => {
-      if (!aStallItsGiverCanBeToldOf(row) || row.stalledAt === null) return []
-      if (!this.itsHolderIsStopped(row.owner, unread)) return []
-      const { piece, label, title, owner, giver, stalledAt } = row
-      const holderName = nameOf(owner)
-      const giverName = nameOf(giver)
-      return [{ piece, label, title, holder: owner, holderName, giver, giverName, at: stalledAt }]
-    })
-    // ⚑ Counted after the rows, since whether a holder stopped reads what is held for it.
-    return {
-      walk: found.walk,
-      ledgers: found.ledgers,
-      rowsUnread: unread.count,
-      rows,
-      ...ledgersSkippedOf(unread.ledgersSkipped),
-    }
+  private stoppedWorkForAPersonComposed() {
+    return this.providerLimitReads.stoppedWorkForAPersonComposed()
   }
 
   /**
@@ -17207,22 +16394,23 @@ export class RuntimeHost implements LiveHost {
     { retry: () => void; release: () => void }
   >()
 
+  private readonly askRecording = new AskRecording(() => this.deps, {
+    slots: () => this.slots,
+    now: () => this.now,
+    pendingAskRecording: () => this.pendingAskRecording,
+    emitOurs: (session, message) => this.emitOurs(session, message),
+    rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
+    writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
+    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    takeLedgerOrdinal: (session) => this.takeLedgerOrdinal(session),
+    record: (session, write, table) => this.record(session, write, table),
+    aScheduleRowWasKept: (conversation, ordinal, event, at) =>
+      this.aScheduleRowWasKept(conversation, ordinal, event, at),
+    noteItsLaunchedRow: (session, ordinal) => this.noteItsLaunchedRow(session, ordinal),
+  })
+
   private retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean {
-    const pending = this.pendingAskRecording.get(session)
-    if (pending === undefined) return true
-    try {
-      pending.retry()
-      return true
-    } catch (error) {
-      if (!(error instanceof RecordWriteFailed)) throw error
-      if (beforeAnotherRow) {
-        // The stream can continue, but this opening can no longer be appended in order.
-        // Reconcile the live mailbox without a receipt or provider ACK. The attempt is unresolved.
-        this.pendingAskRecording.delete(session)
-        pending.release()
-      }
-      return false
-    }
+    return this.askRecording.retryAskRecording(session, beforeAnotherRow)
   }
 
   private publishRecordedOurs(
@@ -17286,54 +16474,15 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /**
-   * 🔴 **D-005a · F019 — a held message ended unsent: is the work it would have driven owed a
-   * notice?**
-   *
-   * ⛔ The fold holds a turn's stall while a message waits in the holder's own queue, and writes it
-   * the moment the last one leaves unsent (`shared/tasks.ts`, `waitingToDriveIt`). No provider
-   * `turn` or `status` follows that moment, so the pump never asks — and a giver would never be told.
-   *
-   * ⚠️ **One microtask later, for two reasons.** A teardown ends its held messages in
-   * `runFinalize`'s synchronous prefix, before `session.finalizing` is assigned — asked then, it is
-   * the ending's own settle that tells the giver ({@link settleTheNoticesFor}). And the notice
-   * machinery itself retracts stale notices from a giver's queue; asking inside it would re-enter it
-   * mid-walk.
-   */
   private askOnceTheQueueLeftItUndriven(session: HostedSession): void {
-    const slot = this.slots.get(session.id)
-    if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
-    this.tellWhoeverGaveTheWork(session.id)
+    return this.askRecording.askOnceTheQueueLeftItUndriven(session)
   }
 
   private recordAskRows(
     session: HostedSession,
     events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
   ): RuntimeEventMessage[] {
-    const rows = this.writeRecord(session.id, 'events', () => this.appendAskRows(session, events))
-    const last = rows.at(-1)
-    if (last !== undefined) {
-      session.ordinal = Math.max(session.ordinal, last.ordinal + 1)
-      this.rememberLedgerOrdinal(session, last.ordinal)
-    }
-    return rows
-  }
-
-  // Invoked only within the writer's outer transaction.
-  private appendAskRows(
-    session: HostedSession,
-    events: (generation: number, ordinal: number) => readonly TranscriptEvent[],
-  ): RuntimeEventMessage[] {
-    const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
-    const generation = this.deps.store.theActiveGeneration(session.id)
-    const at = this.now()
-    const entries = events(generation, ordinal).map((event, index) => ({
-      ordinal: ordinal + index,
-      event,
-      at,
-    }))
-    this.deps.store.appendMany(session.id, entries)
-    return entries.map((entry) => ({ sessionId: session.id, ...entry }))
+    return this.askRecording.recordAskRows(session, events)
   }
 
   private recordAcceptedAsk(
@@ -17341,45 +16490,22 @@ export class RuntimeHost implements LiveHost {
     event: TranscriptEvent,
     receipt: AcceptedAskReceipt,
   ): { turn: RuntimeEventMessage; endings: readonly RuntimeEventMessage[] } | null {
-    const { attempt, endings = [] } = receipt
-    const rows = this.writeRecord(session.id, 'events', () => {
-      const generation = this.deps.store.theActiveGeneration(session.id)
-      const prior = this.deps.store.acceptedAskHandoff(
-        session.id,
-        generation,
-        generation === attempt.generation ? attempt.ordinal : -1,
-        attempt.reference,
-      )
-      if (prior !== null) return null
-      return this.appendAskRows(session, () => [...endings, event])
-    })
-    if (rows === null) return null
-    const written = rows.pop()
-    if (written === undefined) throw new Error('Ask turn was not recorded')
-    session.ordinal = Math.max(session.ordinal, written.ordinal + 1)
-    this.rememberLedgerOrdinal(session, written.ordinal)
-    return { turn: written, endings: rows }
+    return this.askRecording.recordAcceptedAsk(session, event, receipt)
   }
 
   private originalAskPart({
     asks,
   }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'> {
-    return asks?.originalOpening === undefined ? {} : { originalOpening: asks.originalOpening }
+    return this.askRecording.originalAskPart({
+      asks,
+    })
   }
 
   private beginAskHandoff(
     session: HostedSession,
     originals: readonly AskHandoffInput[],
   ): RecordedAskAttempt {
-    let attempt: RecordedAskAttempt | undefined
-    const [row] = this.recordAskRows(session, (generation, ordinal) => {
-      const reference = askLedgerReference(session.id, generation, ordinal)
-      attempt = { reference, generation, ordinal }
-      return [{ type: 'ask_handoff_attempted', attempt: reference, originals }]
-    })
-    if (row === undefined || attempt === undefined) throw new Error('Ask attempt was not recorded')
-    this.emitOurs(session, row)
-    return attempt
+    return this.askRecording.beginAskHandoff(session, originals)
   }
 
   private settleUnacceptedAsk(
@@ -17387,39 +16513,9 @@ export class RuntimeHost implements LiveHost {
     attempt: RecordedAskAttempt | undefined,
     error: unknown,
   ): void {
-    if (attempt === undefined || !(error instanceof StoppedBeforeSend)) return
-    try {
-      const [row] = this.recordAskRows(session, () => [
-        { type: 'ask_handoff_not_accepted', attempt: attempt.reference },
-      ])
-      if (row !== undefined) this.emitOurs(session, row)
-    } catch (failure) {
-      // A failed record leaves the attempt unresolved and the original send outcome in charge.
-      if (!(failure instanceof RecordWriteFailed)) throw failure
-    }
+    return this.askRecording.settleUnacceptedAsk(session, attempt, error)
   }
 
-  /**
-   * 🔴 **Take the ordinal and write the row; hand the message BACK rather than sending it** (320).
-   *
-   * ⚠️ **This split is the whole of 320's fix, and the thing it separates is not obvious**: taking an
-   * ordinal and delivering it look like one act, and they were one line apart for the life of this
-   * class. They are two. The ordinal and the ledger row belong to *recording*, which happens whether
-   * or not a window is listening; the `sink.send` belongs to *publishing*, which is ordered.
-   *
-   * Do not send a nested event inside another event's publish window. {@link deliver} once sent a higher-ordinal `memory_note` before the status that caused it, making `session-record.ts` correctly report an event stream gap.
-   *
-   * ⚠️ **623 reworded that sentence and the reorder it reports is unchanged** (`HO-095` §2): the
-   * renderer now says *"1 event of this conversation has not reached this window"*, and says so
-   * again when the late arrival closes the hole. ⛔ **What this class owes is still the ordering**,
-   * and the instrument getting better at describing a disorder is not a reason to publish one.
-   *
-   * ⚑ **The obvious fix is the wrong one.** Moving the observation below `deliver`'s `sink.alive`
-   * gate would order the wire and reintroduce 318's own finding: the note's row would then only be
-   * written while a window was open, and this row's hole is PERMANENT — the next turn retakes the
-   * snapshot, so a note missed while a window was closed can never be reported again. So the
-   * observation and the append stay exactly where 318 put them, and only the delivery moves.
-   */
   private recordOurs(
     session: HostedSession,
     event:
@@ -17509,17 +16605,7 @@ export class RuntimeHost implements LiveHost {
     /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
     stamped?: number,
   ): RuntimeEventMessage {
-    const ordinal = this.takeLedgerOrdinal(session)
-    // One reading of the clock for both the row and the wire, so they cannot disagree. ⚑ **398 may
-    // hand one in**, and only for a row whose moment is a deadline rather than this instant.
-    const at = stamped ?? this.now()
-    this.record(session, () => this.deps.store.append(session.id, ordinal, event, at))
-    this.rememberLedgerOrdinal(session, ordinal)
-    this.aScheduleRowWasKept(session.id, ordinal, event, at)
-    if (event.type === 'launched') {
-      this.noteItsLaunchedRow(session, ordinal)
-    }
-    return { sessionId: session.id, ordinal, at, event }
+    return this.askRecording.recordOurs(session, event, stamped)
   }
 
   /**
@@ -20630,33 +19716,39 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /** Capture the sender's attribution now and publish once the delivery is known. */
+  private readonly sendNotices = this.makeSendNotices()
+
+  private makeSendNotices(): SendNotices {
+    const readHost = (): RuntimeHost => this
+    return new SendNotices({
+      get slots() {
+        return readHost().slots
+      },
+      writeIntoItsLedger: (...args) => this.writeIntoItsLedger(...args),
+      headOf,
+      get deps() {
+        return readHost().deps
+      },
+      sessionFor: (...args) => this.sessionFor(...args),
+      get heldAtAStop() {
+        return readHost().heldAtAStop
+      },
+      whatWaitsForItsStart: (...args) => this.whatWaitsForItsStart(...args),
+      takeQueuedBack: (...args) => this.takeQueuedBack(...args),
+      publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
+      whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
+      nameByItsWork: (...args) => this.nameByItsWork(...args),
+      holdANoticeForItsNextInput: (...args) => this.holdANoticeForItsNextInput(...args),
+    })
+  }
+
   private noteTheSending(
-    // ⚠️ **`origin` and not `from`** — `messageWithHandedPaths` one method up takes `from:
-    // TurnOrigin | null,` and `414 M21` anchors on that line ALONE, so a second identically spelled
-    // parameter in this file would make its row unappliable. ⛔ A mutation table's anchor is a fact
-    // about the source, and a new method that collides with one is the new method's to avoid.
     origin: TurnOrigin | null,
     target: Pick<HostedSession, 'id'>,
     kind: AgentMessageKind,
-    /**
-     * ⚑ **D-016 · the piece the message named, with its label** — see
-     * {@link MessageSentEvent.piece}. ⛔ `null` when it named none.
-     */
     about: { readonly piece: string; readonly label: string } | null,
     messageId: string | null,
-    /**
-     * 🔴 **657 · read by the caller, BEFORE the handover** — `queueMessage` reads it above its
-     * branch so no identity read runs after the words have left (`650` F5). ⛔ `null` for any
-     * origin this method returns early for, which is the only case the caller does not read it.
-     */
     toProfile: string | null,
-    /**
-     * 🔴 **671 · the words the caller gave, as it gave them** — the receipt carries their head, see
-     * {@link MessageSentEvent.text}. ⛔ Not the provider's copy: {@link handToProvider} composes a
-     * string that names the sender, and that is `216`'s *one string for the model and another in the
-     * ledger*.
-     */
     words: string,
     receiver: {
       readonly messageAct?: string
@@ -20664,271 +19756,27 @@ export class RuntimeHost implements LiveHost {
       readonly toLabel?: string
     },
   ): ((delivery: 'sent' | 'queued') => void) | undefined {
-    if (origin?.who !== 'a-caller-with-an-id') return
-    const slot = this.slots.get(origin.caller)
-    if (slot?.phase !== 'live') return
-    const onBehalfOfAPerson = slot.ownerIsAPerson
-    return (delivery) =>
-      this.writeIntoItsLedger(origin.caller, {
-        type: 'message_sent',
-        ...receiver,
-        to: target.id,
-        toProfile,
-        kind,
-        delivery,
-        ...(messageId === null ? {} : { messageId }),
-        ...(about === null ? {} : { piece: about.piece, label: about.label }),
-        onBehalfOfAPerson,
-        text: words.slice(0, headOf(words, REPLY_SUMMARY_LIMIT)),
-        ...(words.length > REPLY_SUMMARY_LIMIT ? { clipped: true as const } : {}),
-      })
+    return this.sendNotices.noteTheSending(
+      origin,
+      target,
+      kind,
+      about,
+      messageId,
+      toProfile,
+      words,
+      receiver,
+    )
   }
 
-  /**
-   * 🔴 **Who is asking, as the two facts the ledger holds about them** (414) — see
-   * {@link TurnOrigin}.
-   *
-   * ## ⛔ One derivation, two destinations, and that is the point
-   *
-   * ⚠️ **`379` computed this pair inline** for the `task_assigned` row (until D-016); `414` needed
-   * the same pair for the string the PROVIDER receives. ⛔ Two spellings of *who
-   * is asking* are free to disagree the day either changes — 149's shape — and the disagreement
-   * would put one conversation on a board row and a different one in the words a model reads.
-   * ⚑ So the row and the turn now come out of one call.
-   *
-   * ## 🔴 Every `null` is a POSITIVE test, and the open set falls the other way
-   *
-   * ⛔ **The tempting spelling is *"an origin when {@link sessionSpeakingAs} names one, otherwise
-   * none"*, and it is `413`'s defect one layer down.** That reads *not an agent, therefore a
-   * person*, and {@link THE_APP_ITSELF}'s own docblock names the caller it would be wrong about:
-   * *"tomorrow the MCP tool a PM would spawn agents through … gets its own prefix from whatever
-   * registers it."* ⚠️ **Such a caller is not a window and not an `agent:` id, so it would reach
-   * a model's provider with no frame at all — read as the person's, which is the whole of
-   * `410` F2.**
-   *
-   * ⚑ So there are THREE answers and each is asked ON ITS OWN TERMS — 🔴 **607 split the second
-   * one out; it used to share the first one's `null`:**
-   *
-   *  - ⛔ **{@link THE_APP_ITSELF} · `null`** — BroBot's own composed sentences already name the
-   *    conversation they are about ({@link replyText}, {@link questionText},
-   *    {@link undrivenWorkText}); a frame would be BroBot introducing itself.
-   *  - ⛔ **A WINDOW · {@link THE_PERSON_AT_A_WINDOW}** — a person typed it, and since 607 the
-   *    turn SAYS so (`HO-088` §4) instead of leaving a receiver to infer it from the absence of
-   *    the other two — ⚠️ except a person's published command, which since `708` (`R42`) goes as
-   *    typed; the decision is {@link handToProvider}'s, from this same answer. ⚑ Asked as {@link aPersonTypedIt}, the same call `whoDidIt` makes for the
-   *    ledger's `a-person`, so the row and the line cannot drift.
-   *  - ⛔ **Anything else · an id** — framed with `ownerId` when it is not a conversation. An
-   *    opaque id is worth more than silence.
-   *
-   * ⚠️ **What `414`'s version of this bullet said** — *"a person typed it, and `414`'s §1 pins
-   * that their words reach the provider exactly as typed"* — ⛔ **is false from this commit** (607;
-   * ⚑ `708`'s `R42` made it true again for a person's published COMMAND, and only that), and
-   * it is written out here rather than deleted because the TEST that pinned it is still in the
-   * tree under a corrected name. ⚑ Its second half survives and is now literal: the person's arm
-   * and the ledger's word come out of one function.
-   *
-   * ⚑ **One query, and only for a conversation.** ⛔ **607 kept that**: a window's turn is still
-   * decided before the store is asked, and {@link THE_PERSON_AT_A_WINDOW} is a constant rather
-   * than anything derived — so the only thing that changed is that the answer has a word in it.
-   */
-  /**
-   * 🔴 **One conversation, one identity** (545) — `agent_identity.slug`, folded, or `null` when
-   * this app holds no identity for that conversation.
-   *
-   * ⛔ **It is the expression {@link originOf} already runs**, given a name so that
-   * {@link whoseWordsTheseAre} can be handed the question instead of the store. ⚑ **Not a second
-   * reading**: both go through {@link SessionStore.identityOf}, so the string a model reads in
-   * *"Sent by Sam (`x`)"* (D-011) and the string a person reads above a relayed bubble cannot come to
-   * disagree — which is `169` §1's rule, and the reason this is a method rather than a lambda
-   * spelled at four call sites.
-   *
-   * ⚠️ **`null` is three facts sharing one value** — no identity, no such conversation, and a
-   * caller that is not a conversation at all — exactly as {@link ACallerWithAnId.profile} says. ⛔ None
-   * of them is worth refusing a turn over, and the surface says *another agent* for all three.
-   */
   private readonly profileOf = (conversation: string): string | null =>
-    this.deps.store.identityOf(conversation)?.profileSlug ?? null
+    this.sendNotices.profileOf(conversation)
 
   private originOf(by: Caller): TurnOrigin | null {
-    if (by === THE_APP_ITSELF) return null
-    // 🔴 **607 · a VALUE where there used to be a second `null`** — see
-    // {@link THE_PERSON_AT_A_WINDOW}. ⛔ **Asked as {@link aPersonTypedIt} and no longer as
-    // {@link aWindowIsAsking} directly**: the two were equivalent here, because the app symbol is
-    // already gone one line up — ⚑ but `414`'s docblock claimed *"the same positive test the
-    // ledger uses, so the two answers cannot drift"* about two different functions sharing a
-    // decoder. ⚠️ **They are one function now**, so the claim is enforced rather than asserted,
-    // and `whoDidIt`'s `a-person` and this arm cannot come to disagree.
-    if (aPersonTypedIt(by)) return THE_PERSON_AT_A_WINDOW
-    const conversation = sessionSpeakingAs(by)
-    // ⛔ **A caller that is not a conversation has no slot to read, so no person is claimed**
-    // (439). ⚠️ `false` here is *this app did not see one*, which is the only safe reading: the
-    // caller {@link THE_APP_ITSELF}'s note predicts — an MCP tool with its own prefix — would
-    // otherwise inherit a person by default, which is `413` §3's *"the dangerous default"* exactly.
-    // 🔴 **607 · and the reading it would inherit has CHANGED**: since the person has a word of
-    // their own, an unframed fall-through would now read as the APP's sentence rather than as the
-    // person's. ⚑ A different wrong answer, not a smaller one, and this branch still refuses it.
-    if (conversation === null)
-      return {
-        who: 'a-caller-with-an-id',
-        caller: by.ownerId,
-        profile: null,
-        aPersonIsBehindIt: false,
-      }
-    return {
-      who: 'a-caller-with-an-id',
-      caller: conversation,
-      knownAtSend: true,
-      profile: this.deps.store.identityOf(conversation)?.profileSlug ?? null,
-      // 🔴 **439 · off the SLOT** — see {@link ACallerWithAnId.aPersonIsBehindIt}. ⛔ A sending
-      // conversation this process is not running has no slot, and `false` is right there too: the
-      // surface a person would be at is gone.
-      aPersonIsBehindIt: this.slots.get(conversation)?.ownerIsAPerson ?? false,
-    }
+    return this.sendNotices.originOf(by)
   }
 
-  /**
-   * Take a queued message back before it goes (077) — **by name** (354).
-   *
-   * ## 🔴 Why the id and not the session
-   *
-   * ⛔ **A cancel that named only the session took back whatever was held when it arrived, which is
-   * not necessarily what the person was looking at.** The window between a queued banner rendering
-   * and its Cancel being pressed is a window in which the held message can go — the running turn
-   * ends, `flushQueued` sends it — and another can be queued behind the turn that message just
-   * started. Nothing in the old shape could tell those two apart, so the press took back a message
-   * nobody had been offered a cancel for. ⚑ Naming it makes that a refusal instead.
-   *
-   * ⚠️ **The answers are asked in this order, and the order is what keeps each of them true:**
-   *
-   * ⚑ **624 · this said *three* and there are four** — the count is gone rather than corrected
-   * (`a-number-can-survive-the-death-of-its-derivation`), and the fourth is placed LAST for the
-   * same reason the first is placed first: it reads a property of the held message, so it can
-   * only be asked once this method knows which message it has.
-   *
-   *  1. **not one of the held ones** — asked FIRST, while the mailbox still says what this session
-   *     is holding. Asked after the flush check it would have answered *"too late: that message is
-   *     already being sent"* about a message that was never held at all, which is `340`'s finding (a
-   *     reason answering with another reason's sentence) in a new place.
-   *  2. **too late** — a flush already in flight cannot be cancelled, and saying otherwise would be
-   *     a lie in the ledger (077, review). Taking the message out here does NOT stop {@link
-   *     runFlush}: it captured the text into a local before it suspended on `handle.send`, and when
-   *     that resolves it publishes `sent` regardless. Unguarded, the outcome was a transcript
-   *     holding BOTH `cancelled` and `sent` for one message, and a turn row opened for a message the
-   *     user had just taken back, with the provider already answering it.
-   *  3. **nothing to cancel** — reached only when this session holds nothing, which is unchanged.
-   *  4. **this app put it there** (624, `HO-095` §6.2) — a `'notice'` is the app's delivery of a
-   *     fact and a person may not take one back. ⛔ Asked LAST because it is the only one of the
-   *     four that is about the MESSAGE rather than about whether there is one.
-   *
-   * ⚠️ **One window is still answered *"too late"* for any id**: between `runFlush` taking what it
-   * sent out and its `finally` clearing `flushing`, a cancel for that id has nothing left to compare
-   * against. That is the same answer the verb gave before this dispatch, it is true of the message
-   * that was held, and it is the one instant in which the session genuinely is mid-send.
-   *
-   * ## ⚑ What `394` changed, and what it deliberately did not
-   *
-   * ⛔ **The refusal names the whole mailbox now rather than the one held message**, because there
-   * can be several and telling a caller about only one would send it to cancel something it was
-   * not asking about. ⚠️ **`flushing` still refuses EVERY id, including ones the flush did not take**
-   * — a coarser answer than the mailbox could give, kept because the alternative is a second rule
-   * about which message a flush owns, and {@link holdsQueued} is already that rule. It is stated
-   * rather than discovered: a person cancelling a message held behind a command (D-027: the flush
-   * takes everything up to one) during the one instant a turn is on the wire is told *too late*
-   * about a message that is not going anywhere, and the press costs them the typing nothing because
-   * the composer keeps the text.
-   */
-  async cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    const session = this.sessionFor(sessionId, () => {})
-    // ⚑ **D-017 · R3 — a conversation on its way out has handed what it held on** to its next start
-    // ({@link heldAtAStop}); a message is taken back from there too, so that start never sends it.
-    const slot = this.slots.get(sessionId)
-    const handedOn =
-      slot !== undefined && onItsWayOut(slot) ? (this.heldAtAStop.get(sessionId) ?? []) : []
-    const holding = [...session.mailbox, ...handedOn]
-    const queued = holding.find((one) => one.id === messageId)
-    if (queued === undefined && holding.length > 0) {
-      throw new Error(
-        `that is not a message this conversation is holding — it is holding ${holding
-          .map((one) => one.id)
-          .join(', ')}`,
-      )
-    }
-    // ⚠️ Only a message in the mailbox can be in a flush; one handed on is in none.
-    const inTheMailbox = queued !== undefined && session.mailbox.includes(queued)
-    if (session.flushing && (queued === undefined || inTheMailbox)) {
-      throw new Error('too late to cancel: that message is already being sent')
-    }
-    if (!queued) throw new Error('there is no queued message to cancel')
-    // 🔴 **624 · a person may not cancel the app's delivery of a FACT** (`HO-095` §6.2).
-    //
-    // ## ⛔ What the press would have done, measured on the run rather than imagined
-    //
-    // An app notice reports a durable fact, such as an approved project already created. Refusing cancellation keeps the only queued explanation of that fact available to the model.
-    //
-    // ## 🔴 The rail is HERE and not in the template, and `HO-095` §6.2 asked for exactly that
-    //
-    // ⛔ **A hidden button is not a removed capability**
-    // (`a-conditional-override-is-not-a-bound`). ⚠️ `QueuedMessage.vue` has hidden these controls
-    // on a report and on a relay since `406`/`413` and the host never refused one: until `688` the
-    // renderer's Cancel named the HEAD of the mailbox whatever kind it was, so a person with a
-    // notice at the head could take it back from a row that was not even drawn for it. ⚑ Since
-    // `688` a press names its own row (700 swept this sentence) — and the rail still stands here,
-    // because any caller of the wire can name a notice's id.
-    //
-    // ## ⚠️ `'notice'` is the population and it is WIDER than {@link TurnFacts.appNotice}
-    //
-    // ⛔ **All three producers are the app delivering something it observed** — a decision
-    // (`615`), an answer (`591`), and work nothing is driving (`400`) — and the third one's
-    // cancel was already known to be harmful: `SessionStore.workReportedTo` withdraws `404`'s
-    // receipt on `abandoned` and never on `cancelled`, so a cancelled stall notice leaves the
-    // next launch inheriting a claim that this conversation was told something it never heard.
-    // ⚑ **The subject vocabulary answers a different question** — which ENTRY draws the row —
-    // and two of the three notices have no subject at all, so keying this on it would have left
-    // the stall notice cancellable.
-    //
-    // ⛔ **A take-back and a close do not meet this and do not need to**: they find a held message
-    // by {@link QueuedMessage.piece}, which only a brief or a new brief carries, so a notice is
-    // unreachable from those doors by construction rather than by a second copy of this rule.
-    if (queued.kind === 'notice') {
-      throw new Error(
-        'that is not a message to cancel: this app put it there to report something that ' +
-          'happened, and taking it back would leave this conversation never told',
-      )
-    }
-    // ⚑ **429 · the body moved to {@link takeQueuedBack}, and the three answers above did not.**
-    // A second caller needed the same writer and none of its rails, which is the split this file
-    // already makes between a gate and the thing it gates.
-    if (!inTheMailbox) this.whatWaitsForItsStart(sessionId, queued.id)
-    this.takeQueuedBack(session, queued)
-    this.publishStateIfChanged(session)
-    const sender = queued.origin
-    if (sender?.who === 'a-caller-with-an-id' && sender.knownAtSend === true) {
-      void this.tellSenderTheirMessageWasCancelled(sender.caller, sessionId, by)
-    }
-  }
-
-  private async tellSenderTheirMessageWasCancelled(
-    sender: string,
-    recipient: string,
-    by: Caller,
-  ): Promise<void> {
-    try {
-      const actor = whoDidIt(by)
-      const who =
-        actor.who === 'an-agent'
-          ? `${this.whatToCallTheConversation(actor.agent)}, ${this.nameByItsWork(actor.agent)},`
-          : actor.who === 'a-person'
-            ? 'A person'
-            : didIt(actor)
-      const text = `${who} cancelled your queued message to ${this.whatToCallTheConversation(recipient)}. ${reasonSaid(undefined)}`
-      await this.holdANoticeForItsNextInput(sender, text, {
-        appNotice: 'a-queued-message-was-cancelled',
-      })
-    } catch (error) {
-      console.warn(
-        `runtime host could not tell ${sender} about its cancelled message: ${errorMessage(error)}`,
-      )
-    }
+  cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
+    return this.sendNotices.cancelQueuedMessage(sessionId, messageId, by)
   }
 
   /**
@@ -23912,554 +22760,108 @@ export class RuntimeHost implements LiveHost {
   >()
   private readonly homeCopyWaitingLaunches = new Set<Launch>()
 
-  /** A launch keeps its home owned after its session slot goes, until process teardown settles. */
+  private readonly homeLaunchesAndSignIns = new HomeLaunchesAndSignIns(() => this.deps, {
+    homeLaunches: () => this.homeLaunches,
+    homeCopyWaitingLaunches: () => this.homeCopyWaitingLaunches,
+    homeCopyBarriers: () => this.homeCopyBarriers,
+    homeCopies: () => this.homeCopies,
+    homeCopyRestarts: () => this.homeCopyRestarts,
+    homeCopyJobs: () => this.homeCopyJobs,
+    slots: () => this.slots,
+    signInStops: () => this.signInStops,
+    launches: () => this.launches,
+    aKeyIsSaved: (provider) => this.aKeyIsSaved(provider),
+    profiles: (provider) => this.profiles(provider),
+    aTurnRunsIn: (session) => this.aTurnRunsIn(session),
+    whatAReopenWaitsFor: (session) => this.whatAReopenWaitsFor(session),
+    close: (sessionId, by) => this.close(sessionId, by),
+    keptStopped: (sessionId) => this.keptStopped(sessionId),
+    resumeSession: (sessionId, sink, launchKey, because, page) =>
+      this.resumeSession(sessionId, sink, launchKey, because, page),
+    providerLoginChanged: (provider, profileId) => this.providerLoginChanged(provider, profileId),
+    forgetModels: (provider) => this.forgetModels(provider),
+    runSignIn: (ops, provider, profileId, key, port, credential) =>
+      this.runSignIn(ops, provider, profileId, key, port, credential),
+  })
+
   private rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void {
-    this.homeLaunches.set(launch, { provider, profileId })
-    void launch.settled.then(() => {
-      if (this.homeLaunches.get(launch)?.uncertain !== true) this.homeLaunches.delete(launch)
-      this.homeCopyWaitingLaunches.delete(launch)
-      void this.copyHomeWhenIdle(provider, profileId)
-    })
+    return this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch)
   }
 
-  private releaseHomeCopyBarrier(provider: Provider, profileId: string, replaced = false): void {
-    const key = profileSignInKey(provider, profileId)
-    this.homeCopyBarriers.get(key)?.release(replaced)
-    this.homeCopyBarriers.delete(key)
-  }
-
-  /** Use the existing home-copy gate so every server using this copy stops before its replacement. */
   private queueANewerHomeCopy(
     provider: Provider,
     profileId: string,
     /** A real-401 requester may replace a refused copy once siblings are idle. */
     stillWanted?: () => boolean,
   ): boolean {
-    if (this.aKeyIsSaved(provider)) return false
-    const rows = this.homeCopies.get(provider)
-    const pending = rows?.get(profileId)
-    if (pending?.state === 'pending') {
-      if (
-        pending.newerOnly === true &&
-        stillWanted !== undefined &&
-        pending.stillWanted === undefined &&
-        !this.deps.providerAuth?.hasNewerCopy?.(provider, profileId)
-      ) {
-        rows!.set(profileId, { profileId, state: 'skipped', reason: 'unchanged' })
-        this.releaseHomeCopyBarrier(provider, profileId)
-        return false
-      }
-      if (stillWanted !== undefined) {
-        const previous = pending.stillWanted
-        pending.stillWanted = () => previous?.() === true || stillWanted()
-      }
-      if (this.homeCopyBarriers.has(profileSignInKey(provider, profileId))) return true
-    }
-    if (!this.deps.providerAuth?.hasNewerCopy?.(provider, profileId)) return false
-    const copies = rows ?? new Map()
-    this.homeCopies.set(provider, copies)
-    copies.set(profileId, {
-      profileId,
-      state: 'pending',
-      newerOnly: true,
-      ...(stillWanted === undefined ? {} : { stillWanted }),
-    })
-    let release!: (replaced: boolean) => void
-    const ready = new Promise<boolean>((resolve) => {
-      release = resolve
-    })
-    this.homeCopyBarriers.set(profileSignInKey(provider, profileId), { ready, release })
-    return true
+    return this.homeLaunchesAndSignIns.queueANewerHomeCopy(provider, profileId, stillWanted)
   }
 
-  /** A person's batch request; pending homes are retried at an idle or termination boundary. */
-  async reprovisionProviderHomes(
+  reprovisionProviderHomes(
     provider: Provider,
     statusOnly = false,
   ): Promise<ProviderHomesReprovision> {
-    if (providerDescriptor(provider).credential !== 'profile-or-key')
-      throw new Error('This provider does not keep a separate sign-in for each agent.')
-    let rows = this.homeCopies.get(provider)
-    const restartActive = [...this.homeCopyRestarts.keys()].some((key) =>
-      key.startsWith(`${provider}:`),
-    )
-    if (
-      !statusOnly &&
-      !restartActive &&
-      ![...(rows?.values() ?? [])].some((one) => one.state === 'pending')
-    ) {
-      rows = new Map(
-        this.profiles(provider).map((profileId) => [
-          profileId,
-          { profileId, state: 'pending' as const },
-        ]),
-      )
-      this.homeCopies.set(provider, rows)
-      for (const profileId of rows.keys()) {
-        let release!: (replaced: boolean) => void
-        const ready = new Promise<boolean>((resolve) => {
-          release = resolve
-        })
-        this.homeCopyBarriers.set(profileSignInKey(provider, profileId), { ready, release })
-      }
-      for (const profileId of rows.keys()) await this.copyHomeWhenIdle(provider, profileId)
-    }
-    const profiles = [...(rows?.values() ?? [])].map((one) =>
-      one.state === 'pending' ? { profileId: one.profileId, state: one.state } : one,
-    )
-    return {
-      replaced: profiles.filter((one) => one.state === 'replaced').length,
-      pending: profiles.filter((one) => one.state === 'pending').length,
-      skipped: profiles.filter((one) => one.state === 'skipped').length,
-      failed: profiles.filter((one) => one.state === 'failed').length,
-      profiles,
-    }
+    return this.homeLaunchesAndSignIns.reprovisionProviderHomes(provider, statusOnly)
   }
 
-  /** Stop idle app-servers before replacing their copy so a late refresh cannot overwrite it. */
   private copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void> {
-    const rows = this.homeCopies.get(provider)
-    const key = profileSignInKey(provider, profileId)
-    const current = this.homeCopyRestarts.get(key)
-    if (current) return current
-    if (rows?.get(profileId)?.state !== 'pending') return Promise.resolve()
-    const copying = this.homeCopyJobs.get(key)
-    if (copying) return copying
-    const request = rows.get(profileId)
-    if (request?.newerOnly === true && request.stillWanted?.() === false) {
-      delete request.stillWanted
-      this.releaseHomeCopyBarrier(provider, profileId)
-    }
-    try {
-      if (this.deps.apiKeys?.status(provider).set === true) {
-        rows.set(profileId, { profileId, state: 'skipped', reason: 'api-key' })
-        this.releaseHomeCopyBarrier(provider, profileId)
-        return Promise.resolve()
-      }
-    } catch {
-      rows.set(profileId, { profileId, state: 'skipped', reason: 'key-status-unavailable' })
-      this.releaseHomeCopyBarrier(provider, profileId)
-      return Promise.resolve()
-    }
-    const stopFailed = () =>
-      [...this.homeLaunches.values()].some(
-        (home) =>
-          home.provider === provider && home.profileId === profileId && home.uncertain === true,
-      )
-    if (stopFailed()) {
-      rows.set(profileId, { profileId, state: 'failed', reason: 'stop-failed' })
-      this.releaseHomeCopyBarrier(provider, profileId)
-      return Promise.resolve()
-    }
-    const slots = [...this.slots.values()].filter(
-      (slot) =>
-        slot.provider === provider &&
-        slot.profileId === profileId &&
-        !this.homeCopyWaitingLaunches.has(slot.launch),
-    )
-    // Former slots can still own a process after a bounded teardown has returned.
-    if (
-      [...this.homeLaunches].some(
-        ([launch, home]) =>
-          home.provider === provider &&
-          home.profileId === profileId &&
-          !this.homeCopyWaitingLaunches.has(launch) &&
-          !slots.some((slot) => slot.launch === launch),
-      )
-    )
-      return Promise.resolve()
-    if (
-      slots.some(
-        (slot) =>
-          slot.session === null ||
-          onItsWayOut(slot) ||
-          this.aTurnRunsIn(slot.session) ||
-          this.whatAReopenWaitsFor(slot.session) !== null,
-      )
-    )
-      return Promise.resolve()
-    const sessions = slots.flatMap((slot) => (slot.session === null ? [] : [slot.session]))
-    // Only refused-copy recovery supplies stillWanted; ordinary freshness leaves usable lives alone.
-    if (
-      request?.newerOnly === true &&
-      request.stillWanted?.() !== true &&
-      sessions.some((session) => session.itsSignInMovedOn !== true)
-    )
-      return Promise.resolve()
-    for (const session of sessions) this.signInStops.add(session)
-    // Install the gate before closing a provider can admit another probe or launch.
-    let copied: ProviderHomesReprovision['profiles'][number] | undefined
-    let confirmedStopped = false
-    const job = Promise.resolve().then(async () => {
-      try {
-        await Promise.all(sessions.map((session) => this.close(session.id, THE_APP_ITSELF)))
-        await Promise.all(sessions.map((session) => session.terminated))
-        if (stopFailed()) throw new Error('Provider cleanup could not be confirmed')
-        confirmedStopped = true
-        const keyStatus = (): boolean => this.deps.apiKeys?.status(provider).set === true
-        // A key saved while the providers stopped outranks this request too.
-        if (keyStatus()) {
-          copied = { profileId, state: 'skipped', reason: 'api-key' }
-          return
-        }
-        const request = rows.get(profileId)
-        const outcome = await this.reprovisionProviderAuth(
-          provider,
-          profileId,
-          request?.newerOnly,
-          () => !this.launches.closed && request?.stillWanted?.() !== false,
-        )
-        copied =
-          outcome === 'replaced'
-            ? { profileId, state: 'replaced' }
-            : { profileId, state: 'skipped', reason: 'unchanged' }
-      } catch {
-        copied = {
-          profileId,
-          state: 'failed',
-          reason: confirmedStopped ? 'copy-failed' : 'stop-failed',
-        }
-      } finally {
-        this.homeCopyJobs.delete(key)
-        this.releaseHomeCopyBarrier(provider, profileId, copied?.state === 'replaced')
-      }
-    })
-    this.homeCopyJobs.set(key, job)
-    const restarting = job
-      .then(async () => {
-        for (const session of sessions) {
-          this.signInStops.delete(session)
-          if (!confirmedStopped || this.launches.closed || this.keptStopped(session.id)) continue
-          const alreadyStarting = this.slots.get(session.id)
-          if (alreadyStarting !== undefined) {
-            await alreadyStarting.arrived
-            if (this.slots.get(session.id)?.session == null)
-              copied = { profileId, state: 'failed', reason: 'restart-failed' }
-            continue
-          }
-          const watching =
-            session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
-          try {
-            await this.resumeSession(session.id, watching, null, undefined, 'not-read')
-          } catch {
-            const raced = this.slots.get(session.id)
-            if (raced !== undefined) await raced.arrived
-            if (this.slots.get(session.id)?.session == null)
-              copied = { profileId, state: 'failed', reason: 'restart-failed' }
-          }
-        }
-        if (rows.get(profileId)?.state === 'pending' && copied !== undefined)
-          rows.set(profileId, copied)
-      })
-      .finally(() => this.homeCopyRestarts.delete(key))
-    this.homeCopyRestarts.set(key, restarting)
-    return restarting
+    return this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, profileId)
   }
 
-  /**
-   * Re-copy the machine sign-in. Automatic callers stop its servers first and request newerOnly;
-   * an explicit individual request retains its existing replacement behavior.
-   *
-   * 🔴 **716 · `710` F-4 — a machine that ran short is said as one** (R52's class, at this door).
-   * ⛔ Until `716` a person pressing *Copy my machine sign-in* read either the false *"personal Codex
-   * auth.json not found … sign in with the codex CLI first"* (the source read's catch-all, now a
-   * rethrow in `reprovisionCodexAuth`) or Node's errno whole, with a path — *"EMFILE: too many open
-   * files, open '…/codex.lock'"* — from the lock and the temp file, which never had a catch. ⚑ So the
-   * words are made HERE, once, by the CODE on the chain (`transientSetupFailureOf`), for every place
-   * the copy can meet it. ⛔ Anything else goes on as it came (`provider-auth.test.ts` pins a plain
-   * `Error` reaching the window with its own text).
-   */
-  async reprovisionProviderAuth(
+  reprovisionProviderAuth(
     provider: Provider,
     profileId: string,
     newerOnly?: true,
     stillWanted?: () => boolean,
   ): Promise<ReprovisionOutcome> {
-    try {
-      return await this.recopy(provider, profileId, newerOnly, stillWanted)
-    } catch (error) {
-      const shortage = transientSetupFailureOf(error)
-      if (shortage === null) throw error
-      console.warn(`runtime host did not re-copy a sign-in: ${errorMessage(error)}`)
-      throw new Error(
-        shortage === 'EMFILE'
-          ? 'Your machine sign-in was not copied: BroCrew had too many files open. Quit and reopen BroCrew, then copy it again.'
-          : 'Your machine sign-in was not copied: this machine ran short of open files, processes or memory. Close an app you are not using, or quit and reopen BroCrew, then copy it again.',
-        { cause: error },
-      )
-    } finally {
-      // ⚑ The login in this home may have moved, as the copy's own menu drop says ({@link recopy}).
-      this.providerLoginChanged(provider, profileId)
-    }
+    return this.homeLaunchesAndSignIns.reprovisionProviderAuth(
+      provider,
+      profileId,
+      newerOnly,
+      stillWanted,
+    )
   }
 
-  /** The re-copy itself — {@link reprovisionProviderAuth}'s, whose door says a shortage in words. */
-  /**
-   * A start or reopen whose copy of a Codex sign-in Codex itself refused, started once more after
-   * that copy was replaced ({@link replaceARefusedCopy}). With no fresher copy to take, the refusal
-   * stands; a second refusal is thrown as it came. ⛔ Only on Codex's own answer: a sign-in refused
-   * before Codex was asked, and any other failure, is thrown as it came and nothing is replaced.
-   * ⚑ And only while this launch is still the one wanted, asked before the copy is touched and
-   * again before the second start.
-   */
-  private async startedAfterARefusedCopy(
+  private startedAfterARefusedCopy(
     provider: Provider,
     profileId: string | null,
     launch: () => Promise<SessionHandle>,
     stillWanted: () => boolean,
   ): Promise<SessionHandle> {
-    try {
-      return await launch()
-    } catch (refused) {
-      const copy = this.theCopyRefused(provider, refused)
-      if (profileId === null || copy === null || !stillWanted()) throw refused
-      if (!(await this.replaceARefusedCopy(provider, profileId, 'at a start', copy, stillWanted))) {
-        throw refused
-      }
-      if (!stillWanted()) throw refused
-      return await launch()
-    }
+    return this.homeLaunchesAndSignIns.startedAfterARefusedCopy(
+      provider,
+      profileId,
+      launch,
+      stillWanted,
+    )
   }
 
-  /**
-   * A Codex sign-in's refusal, said with what this app does about one: it replaces the refused copy
-   * ({@link replaceARefusedCopy}) and reopens the conversation. ⚑ Said as the error is written,
-   * before any fresher copy is looked for, so a surface can say what follows either way. Under the
-   * conditions the replacement itself has: on a sign-in, with no API key saved, and the home still
-   * holding the copy this conversation's program was started on, which only a provider that keeps
-   * a copy for each profile has. ⛔ Where the home holds another by now, nothing is replaced from
-   * inside this conversation, and it is not said.
-   */
   private sayingARefusedCopyIsReplaced(session: HostedSession, event: RuntimeEvent): RuntimeEvent {
-    return event.type === 'error' &&
-      event.cause === 'auth' &&
-      event.onAKey !== true &&
-      this.deps.providerAuth !== undefined &&
-      !this.aKeyIsSaved(session.provider) &&
-      providerAuthPolicies[session.provider].copy.same(
-        session.handle.signInCopyAtLaunch?.(),
-        this.theCopyHeldNow(session),
-      )
-      ? { ...event, replacesRefusedSignIn: true }
-      : event
+    return this.homeLaunchesAndSignIns.sayingARefusedCopyIsReplaced(session, event)
   }
 
-  /**
-   * The copy of a Codex sign-in a start was refused for, when Codex itself refused it and this app
-   * replaces such a copy; null for every other failure, and while an API key is saved.
-   */
-  private theCopyRefused(provider: Provider, error: unknown): unknown | null {
-    const copy = providerAuthPolicies[provider].copy.refused(error)
-    return copy !== null && this.deps.providerAuth !== undefined && !this.aKeyIsSaved(provider)
-      ? copy
-      : null
-  }
-
-  /** A Codex conversation's copy of its sign-in as it stands now, by what tells it from another. */
   private theCopyHeldNow(session: HostedSession): unknown | null {
-    const ops = this.deps.providerAuth
-    const copy = providerAuthPolicies[session.provider].copy
-    if (copy.read === undefined || !ops) return null
-    try {
-      return copy.read(ops.credentialHome(session.provider, session.profileId))
-    } catch {
-      return null
-    }
+    return this.homeLaunchesAndSignIns.theCopyHeldNow(session)
   }
 
-  /**
-   * {@link ProviderAuthOps.replaceARefusedCopy}, under the admission a person's sign-in or re-copy
-   * takes: a gesture already changing that home leaves it alone. `copy` is the one Codex refused;
-   * a home that holds another by now is left alone. `stillWanted` is asked again by the writer once
-   * it holds the home's lock, which it may have waited for. Says whether a fresh copy is in place. The record names the profile and where the copy came from, and nothing of a sign-in.
-   */
-  private async replaceARefusedCopy(
+  private replaceARefusedCopy(
     provider: Provider,
     profileId: string,
     refused: 'at a start' | 'in a turn',
     copy: unknown,
     stillWanted: () => boolean,
   ): Promise<boolean> {
-    const ops = this.deps.providerAuth
-    if (!ops || this.aKeyIsSaved(provider)) return false
-    let credential: ResourceClaim
-    try {
-      credential = this.claimCredentialHome(
-        ops,
-        provider,
-        profileId,
-        'a refused copy’s replacement',
-      )
-    } catch {
-      return false
-    }
-    try {
-      const from = await ops.replaceARefusedCopy(provider, profileId, copy, stillWanted)
-      if (from === 'not-tried') return false
-      console.warn(
-        `runtime host replaced profile ${profileId}'s ${providerDescriptor(provider).displayName} sign-in, which ${providerDescriptor(provider).displayName} refused ${refused}, with ${from === 'the-computers' ? "this computer's" : "BroBot's own"}, refreshed later`,
-      )
-      return true
-    } catch (error) {
-      console.warn(
-        `runtime host did not replace profile ${profileId}'s refused ${providerDescriptor(provider).displayName} sign-in: ${errorMessage(error)}`,
-      )
-      return false
-    } finally {
-      credential.release()
-      this.forgetModels(provider)
-    }
+    return this.homeLaunchesAndSignIns.replaceARefusedCopy(
+      provider,
+      profileId,
+      refused,
+      copy,
+      stillWanted,
+    )
   }
 
-  private async recopy(
-    provider: Provider,
-    profileId: string,
-    newerOnly?: true,
-    stillWanted?: () => boolean,
-  ): Promise<ReprovisionOutcome> {
-    const ops = this.deps.providerAuth
-    if (!ops) throw new Error('this app build cannot re-copy provider sign-ins')
-    // 🔴 **The second writer, admitted through the same door as the first since 265 §2.** This method
-    // used to delegate immediately, consulting nothing — see {@link claimCredentialHome}.
-    const credential = this.claimCredentialHome(ops, provider, profileId, 'a re-copy')
-    // ⛔ **A credential landing in this home is an auth change, so the menu for it is dropped**
-    // (257 §2) — the same reason as {@link signInProvider}'s, and this is the other door that moves
-    // one. ⚠️ AFTER the copy settles rather than before it: a probe that starts mid-copy would
-    // otherwise memoize the old account's answer behind the new credential, and dropping the entry
-    // last catches that one too. A refusal drops it as well, which costs one re-probe on the next
-    // ask and is the cheaper direction to be wrong in.
-    //
-    // ⚠️ **The release below takes no `after`, and the asymmetry with the sign-in is the point**
-    // (293 §2). A re-copy owns no process: when `ops.reprovision` resolves the bytes are on disk and
-    // nothing is left that could still write to this home. A sign-in leaves an app-server behind,
-    // which is why that path holds its claim against the teardown instead.
-    try {
-      return await (newerOnly === undefined
-        ? ops.reprovision(provider, profileId)
-        : ops.reprovision(provider, profileId, newerOnly, stillWanted))
-    } finally {
-      credential.release()
-      this.forgetModels(provider)
-    }
-  }
-
-  /**
-   * 🔴 **One admission for every gesture that can change what is signed in to a home** (265 §2, from
-   * 259 lens B finding 2).
-   *
-   * ## ⛔ What was unguarded
-   *
-   * {@link signIns} guarded `signInProvider` and nothing else, and
-   * {@link reprovisionProviderAuth} delegated straight through. Both resolve the same profile home:
-   * a re-copy takes the provider-home lock and atomically replaces `auth.json`, while the Codex
-   * app-server finishing an OAuth flow writes that same file and holds no filesystem lock at all. So
-   * both could be in flight at once and **either one's success result can be false** — a re-copy that
-   * reports `replaced` and is overwritten by the OAuth that lands after it, or a sign-in that probes
-   * account A as usable while a late re-copy leaves account B's machine credential on disk.
-   *
-   * ## ⚠️ Two wrong fixes the reviewer named, and why this is neither
-   *
-   * ⛔ **Not the component's `busy` flag.** That prevents two clicks in one living component; it is
-   * not a host invariant, and 191's window-lifetime gap hands a replacement renderer fresh local
-   * `idle` state while the old flow is still host-owned.
-   *
-   * ⛔ **Not 257's OAuth-port reservation.** That is provider-wide because the redirect port is, and
-   * a provider-wide OAuth reservation still does not serialize a writer that runs no OAuth. The key
-   * here is the CREDENTIAL HOME, which is the thing both writers actually write.
-   *
-   * ## ⚑ Refused rather than queued, in both directions
-   *
-   * 257's rule for the sign-in half is *"refused, never queued"* — a queued OAuth holds a browser tab
-   * open against a listener somebody else owns — and the re-copy half inherits it rather than
-   * carrying a second policy. A re-copy is short, so the sentence a person reads is one they can act
-   * on immediately; a sign-in is long, and the alternative to refusing it is a credential write
-   * landing behind their back. The message names the gesture that holds the home, never the path.
-   */
-  private claimCredentialHome(
-    ops: ProviderAuthOps,
-    provider: Provider,
-    profileId: string,
-    gesture: string,
-  ): ResourceClaim {
-    // ⚠️ **Resolved through the ops seam and not from a copy of the layout here.** The key has to be
-    // the same string for both writers, and the only way to guarantee that is for one thing to
-    // compute it. Synchronous, so nothing runs between deciding and claiming.
-    const home = ops.credentialHome(provider, profileId)
-    // 🔴 **Process-wide since 293 §2**, so a second `RuntimeHost` over the same home sees this claim
-    // instead of an empty private map of its own. See `held-resources.ts` for the three things the
-    // map this replaces could not do.
-    const claimed = claimResource(credentialHomeKey(home), gesture)
-    if (!claimed.ok) {
-      // ⚠️ **Both gestures are named and the HOME is not.** Which one is holding it decides what a
-      // person does next, and the path is an internal fact — 085's rule, which this refusal is as
-      // subject to as the session ones.
-      throw new Error(
-        `this profile's ${provider} sign-in is already being changed — ${claimed.holder} is in ` +
-          `progress — so ${gesture} was not started. Wait for that to finish and try again.`,
-      )
-    }
-    return claimed.claim
-  }
-
-  /**
-   * Sign this profile into its own account, and **resolve only when the browser flow has settled**.
-   *
-   * One call rather than two (start → URL → later, completed) because the provider's own flow is one
-   * gesture: the app-server holds a loopback listener for the redirect, so the process must stay up
-   * until it settles anyway, and a surface that had to poll for the answer would be polling a thing
-   * this host is already holding. The renderer awaits it with a Cancel beside it, which is
-   * {@link cancelProviderSignIn}.
-   *
-   * ⚠️ **Every wait here is bounded and the teardown is unconditional.** A person who closes the
-   * browser tab and forgets would otherwise leave an app-server holding a loopback port for the rest
-   * of the app's life — and the review found three ways the "bounded" claim was not true: an
-   * unbounded `openExternal`, an unbounded cancel, and a `finally` that could hang after the
-   * deadline had already fired. All three are raced now.
-   */
-  async signInProvider(provider: Provider, profileId: string): Promise<ProviderSignInResult> {
-    const ops = this.deps.providerAuth
-    if (!ops) throw new Error('this app build cannot start provider sign-ins')
-    const key = signInKey(provider, profileId)
-    // ⚠️ **Reserved BEFORE the await, not after** (review finding 5). `has()` → `await` → `set()` is
-    // a check-then-act: two clicks in the same tick both passed the check, both spawned an
-    // app-server, and the second overwrote the first in the map — leaking a process that held the
-    // redirect port. The placeholder claims the key synchronously, so the second call loses.
-    //
-    // ⛔ **And it refuses HERE, which is before anything opens a browser** (257 §1). Everything the
-    // losing call would have done — the home, the app-server, `openExternal` — is below this line, so
-    // a refused attempt costs a sentence rather than a browser tab pointed at a redirect that has
-    // already moved on. ⚠️ **Refused, never queued**: a queued OAuth flow holds a tab open against a
-    // listener somebody else owns, which is the worst of both.
-    // 🔴 **Process-wide since 293 §2.** The private map this replaces could not see a second
-    // `RuntimeHost`, and — worse — it was deleted before the app-server holding the port had gone.
-    // See `held-resources.ts`.
-    const port = claimResource(oauthPortKey(provider, profileId), profileId)
-    if (!port.ok) throw signInHeldBy(provider, port.holder, profileId)
-    // ⛔ **The second reservation, and the ORDER of the two is deliberate** (265 §2). Above is 257's
-    // provider-wide OAuth-port claim, whose refusal names the profile holding the browser flow;
-    // below is the per-home credential claim, which is what a re-copy also takes. Sign-in versus
-    // sign-in therefore keeps the sentence 257 wrote for it, and this one is left to say the thing
-    // only it knows: a non-OAuth writer is in the same home.
-    let credential: ResourceClaim
-    try {
-      credential = this.claimCredentialHome(ops, provider, profileId, 'a sign-in')
-    } catch (error) {
-      port.claim.release() // nothing was started, so nothing has to be waited for
-      throw error
-    }
-    try {
-      return await this.runSignIn(ops, provider, profileId, key, port.claim, credential)
-    } finally {
-      // ⚠️ **A backstop, and it can only ever fire on a path that started nothing.** `runSignIn`
-      // releases both claims itself, against the un-deadlined teardown, and a claim's FIRST release
-      // is the one that decides — so this cannot shorten the hold that matters.
-      port.claim.release()
-      credential.release()
-      // ⚑ The provider's login may have moved, as the sign-in's own menu drop says
-      // ({@link runSignIn}) — told once its app-server is gone, so a window that asks again reads
-      // what it left.
-      this.providerLoginChanged(provider, profileId)
-    }
+  signInProvider(provider: Provider, profileId: string): Promise<ProviderSignInResult> {
+    return this.homeLaunchesAndSignIns.signInProvider(provider, profileId)
   }
 
   /**
