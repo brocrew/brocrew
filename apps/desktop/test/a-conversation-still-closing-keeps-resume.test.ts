@@ -1,26 +1,20 @@
 import { waitFor } from './lib/f093-host'
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  RecordingSink as WindowSink,
-  migrationsFolder,
-} from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { fixtureProviderConfig, RecordingSink as WindowSink } from './lib/host-fixture'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import {
   RuntimeHost,
   THE_APP_ITSELF,
   type RuntimeEventSink,
 } from '../src/main/runtime/runtime-host'
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../src/shared/runtime-ipc'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 716 · R62 — a conversation still closing says so, beside `running`
@@ -71,6 +65,7 @@ function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHan
 }
 
 describe('716 · R62, D-017b — a conversation still closing says no process word, and still carries on', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-716-r62-')
   let userData: string
   let db: AppDatabase
   let host: RuntimeHost
@@ -79,16 +74,12 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
   let counter: number
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-716-r62-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    ledger = createSessionStore(db)
+    ;({ dir: userData, db, store: ledger } = scratch)
     const sessions = new FakeProviderSessions()
     counter = 0
     closeGate = null
-    host = new RuntimeHost({
+    host = scratch.host({
       store: ledger,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
         const runtime = new FakeRuntime(provider, { sessions })
         const start = runtime.start.bind(runtime)
@@ -113,11 +104,8 @@ describe('716 · R62, D-017b — a conversation still closing says no process wo
     })
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     closeGate?.release()
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   const open = async (sink: RuntimeEventSink | null): Promise<string> => {
