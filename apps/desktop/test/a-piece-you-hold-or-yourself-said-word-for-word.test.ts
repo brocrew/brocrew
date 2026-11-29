@@ -276,19 +276,21 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
 
   describe('§2 · F090 · update_work on an ended piece its caller holds', () => {
     it('🔴 taken back while its give still waited: the close and brief report the ending and the holder may retitle', async () => {
-      const { worker, pmTools, workerTools, label } = await aPmAndItsWorker('the first piece')
+      const { pm, worker, pmTools, workerTools, label } = await aPmAndItsWorker('the first piece')
+      const thePm = host.whatToCallTheConversation(pm)
       const waited = await aGive(pmTools, 'worker', 'the piece that never reached it', worker)
       expect(waited.agent).toBe(worker)
       expect((await callOn(pmTools, 'withdraw_task', { piece: waited.label })).outcome).toBe('ok')
       const row = store.piecesOwnedBy(worker).find((one) => one.label === waited.label)
       expect(row?.state).toBe('withdrawn')
-      expect(row?.endedBy).toBeNull()
+      // ⚑ The row that ended it names the giver, as any take-back does, so the sentence does too.
+      expect(row?.endedBy).toBe(pm)
       const at = endedAt(worker, waited.label)
       const words = heldEndedWords(
         waited.label,
         'the piece that never reached it',
         'withdrawn',
-        `${waited.label} was taken back at ${clockTime(at)}`,
+        `${waited.label} was taken back by ${thePm} at ${clockTime(at)}`,
       )
       const withOtherTask = `${words} Only its title can still change. To note something, set the status of a task you hold: ${label} · the first piece.`
       for (const args of [
@@ -304,7 +306,7 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
           at,
           yoursToRetitle: true,
         })
-        expect(refused.structured.detail, JSON.stringify(args)).not.toHaveProperty('called')
+        expect(refused.structured.detail, JSON.stringify(args)).toHaveProperty('called', thePm)
       }
       expect(
         await callOn(workerTools, 'update_work', { piece: waited.label, title: 'mine now' }),
@@ -312,7 +314,7 @@ describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for 
       expect(store.piecesOwnedBy(worker).find((one) => one.label === waited.label)).toMatchObject({
         state: 'withdrawn',
         endedAt: at,
-        endedBy: null,
+        endedBy: pm,
         title: 'mine now',
       })
     })
