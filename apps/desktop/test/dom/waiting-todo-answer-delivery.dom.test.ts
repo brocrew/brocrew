@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import RuntimeScreen from '../../src/renderer/src/components/RuntimeScreen.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import { mount } from './harness'
@@ -9,9 +10,6 @@ import {
   runtime,
   walk,
 } from './runtime-screen-fixture'
-
-const { default: RuntimeScreen } =
-  await import('../../src/renderer/src/components/RuntimeScreen.vue')
 
 const request = routedProviderQuestion(
   askedOfAPerson({ requestId: 'req_sample', askedBy: 'sess_sample' }),
