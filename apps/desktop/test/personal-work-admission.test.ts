@@ -217,7 +217,7 @@ describe('personal work requires its own recorded request', () => {
     })
     // ⚑ What the model reads: the notice, then this app's block, and nothing else.
     expect(turn.sent?.slice(notice.length)).toMatch(
-      /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\n/,
+      /^\n\n—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nWork you gave, still open:\n- conversation [^\n]+\n {2}- [^\n]+\nUpdate outdated work with update_work\.\nYour current work: task (W\d+) · untitled, in conversation \1 · [^\n]+\.$/,
     )
     expect(turn.sent?.startsWith(notice)).toBe(true)
     expect(turn.sent).not.toContain('messages were held')
