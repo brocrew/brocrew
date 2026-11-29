@@ -96,7 +96,7 @@
   "apps/desktop/test/fixtures/plugin-disclosure-mixed/authors-controller.ts": 1260,
   "apps/desktop/test/how-each-profile-runs-its-work.test.ts": 1003,
   "apps/desktop/test/persons-queue.test.ts": 1405,
-  "apps/desktop/test/plugin-production.test.ts": 1807,
+  "apps/desktop/test/plugin-production.test.ts": 1395,
   "apps/desktop/test/process-ownership.test.ts": 1160,
   "apps/desktop/test/provider-auth.test.ts": 1008,
   "apps/desktop/test/request-mcp-server.test.ts": 1374,
