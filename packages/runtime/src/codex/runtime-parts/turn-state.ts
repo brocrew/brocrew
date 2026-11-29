@@ -38,7 +38,7 @@ export interface CodexTurn {
   readonly unadopt?: () => void
 }
 
-import { isRecord, readString, readOptionalString } from './wire-values'
+import { isRecord, readString, readOptionalString } from '../../wire-values'
 import { SUB_AGENT_USES, TOOL_USES } from './notification-scope'
 import { type ProviderTurnFailure } from '../../events'
 

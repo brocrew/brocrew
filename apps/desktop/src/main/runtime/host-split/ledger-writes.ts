@@ -11,7 +11,7 @@ import {
 } from '../../../shared/human-answer-contracts'
 import { type IntoItsLedger, type WhereHeldWordsWait, isANoticeForItsNextInput } from './deliveries'
 import { RecordWriteFailed } from '../record-write'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { FactsAQueueCarries, TurnFacts } from '../message-records'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { type QueuedMessage, newQueuedMessageId } from '../queued-message'

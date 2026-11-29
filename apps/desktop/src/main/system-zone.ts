@@ -1,6 +1,7 @@
 import { readFileSync, realpathSync, watch } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { LocalZone, RuleDay, ZoneChange, ZoneRule } from '../shared/local-time'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /**
  * # 🔴 D-031 · R1 — the Mac's time zone, read off the file its own clock reads
@@ -270,8 +271,4 @@ function ruleOf(text: string): ZoneRule {
   const ends = day()
   if (at !== text.length) throw refused()
   return { standard, daylight: { offset, starts, ends } }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

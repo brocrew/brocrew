@@ -10,6 +10,7 @@ import {
   THE_CLIS_OWN_MODEL,
 } from '@brobot2/runtime/claude'
 import { wrapUnknown, type RuntimeEvent } from '@brobot2/runtime'
+import { isRecord } from '@brobot2/runtime/wire-values'
 
 type Record_ = Record<string, unknown>
 
@@ -187,8 +188,4 @@ function chatter(
 function messageContent(record: Record_): unknown {
   const message = record['message']
   return isRecord(message) ? message['content'] : undefined
-}
-
-function isRecord(value: unknown): value is Record_ {
-  return typeof value === 'object' && value !== null
 }

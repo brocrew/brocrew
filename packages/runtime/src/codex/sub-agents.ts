@@ -1,6 +1,7 @@
 import { nativeRun, agentInput, runLine } from '../native-run'
 import type { RuntimeEvent } from '../events'
 import { codexTurnOutcome, isCodexToolItem, subAgentBirth } from './normalize'
+import { isRecord, readField, readString } from '../wire-values'
 
 /**
  * The life of a Codex sub-agent after its birth, folded onto the `sub_agent` card the birth opened.
@@ -280,19 +281,6 @@ export class CodexSubAgents {
       },
     ]
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readField(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined
-}
-
-function readString(value: unknown, key: string): string {
-  const field = readField(value, key)
-  return typeof field === 'string' ? field : ''
 }
 
 /** A count off the wire: finite and not negative, since a negative would render as a negative duration. */

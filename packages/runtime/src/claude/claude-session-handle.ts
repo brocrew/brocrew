@@ -121,6 +121,7 @@ import {
   wholeToolsOf,
   type ToolPermissionOptions,
 } from './permission-offers'
+import { errorMessage } from '../wire-values'
 
 export const USER_INPUT_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'])
 
@@ -268,10 +269,6 @@ function providerReasonOf(
   if (cleaned === null) return {}
   if (OUR_OWN_ASK_REASONS.some((ours) => cleaned.includes(ours))) return {}
   return { providerReason: cleaned }
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function claudeOriginOf(origin: TurnProvenance | undefined): SDKMessageOrigin | undefined {

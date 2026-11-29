@@ -13,7 +13,7 @@ import {
   userInputPayloadFor,
   type RequestState,
 } from './server-requests'
-import { requestKey } from './wire-values'
+import { requestKey } from '../../wire-values'
 
 // Validate questions before reserving, and install their writer before emitting the actionable card.
 export function prepareUserInputRequest(

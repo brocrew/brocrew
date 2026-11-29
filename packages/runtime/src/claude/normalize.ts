@@ -47,6 +47,7 @@ import {
   type WorkflowAgent,
   type WorkflowPhase,
 } from '../workflow-run'
+import { isRecord, readField, readNumber, readString } from '../wire-values'
 
 export { TOOL_SUMMARY_MAX } from './tool-summary'
 
@@ -793,10 +794,6 @@ function subAgentUsage(
   }
 }
 
-function readField(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined
-}
-
 function informationalLevel(message: Extract<SDKMessage, { type: 'system' }>): string {
   const level = (message as unknown as { level?: unknown }).level
   return typeof level === 'string' ? level : ''
@@ -1187,18 +1184,4 @@ export function claudeResultOutcome(
   ].filter((detail) => detail.trim() !== '')
   const detail = details.join('\n') || message.subtype
   return { outcome: 'failed', message: `turn failed: ${detail}` }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readString(value: unknown, key: string): string {
-  if (isRecord(value) && typeof value[key] === 'string') return value[key]
-  return ''
-}
-
-function readNumber(value: unknown, key: string): number | undefined {
-  const found = isRecord(value) ? value[key] : undefined
-  return typeof found === 'number' && Number.isFinite(found) ? found : undefined
 }

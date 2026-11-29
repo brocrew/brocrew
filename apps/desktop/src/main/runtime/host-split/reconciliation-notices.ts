@@ -9,7 +9,7 @@ import type {
   ReconciliationReceipt,
   HolderReconciliationReceipt,
 } from '../../../shared/reconciliation-contracts'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type ReconciliationPiece, currentIncident } from '../work-reconciliation'
 import type { WorkIncident } from '../../../shared/work-incidents'
 import { theStallAndItsAsk, theAskNamed, AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
