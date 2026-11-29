@@ -1084,6 +1084,8 @@ import {
 import { type SessionSlot, type TheWordsOfAQuestion, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
+import type { SessionSettingRows } from '../database/session-settings'
+import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
 import { Teardown } from './host-split/teardown'
@@ -13595,6 +13597,9 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /** What a conversation's settings write, as awaited commands; the store is read when used. */
+  private readonly settingRows: SessionSettingRows = asyncSessionSettingRows(() => this.deps.store)
+
   private readonly sessionSettings = new SessionSettings(() => this.deps, {
     slots: () => this.slots,
     modelCatalogues: () => this.modelCatalogues,
@@ -13603,8 +13608,9 @@ export class RuntimeHost implements LiveHost {
     itsProvider: (profileSlug) => this.itsProvider(profileSlug),
     now: () => this.now(),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
-    record: (session, write, table) => this.record(session, write, table),
+    recordCommand: (session, command, table) => this.recordCommand(session, command, table),
     require: (sessionId, by) => this.require(sessionId, by),
+    settingRows: () => this.settingRows,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     thePairItRunsOn: (conversation) => this.thePairItRunsOn(conversation),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -13708,9 +13714,9 @@ export class RuntimeHost implements LiveHost {
     // are the same state transition and gave them one name. What makes THIS still a distinct
     // command is the composition below — release, then say so — not a distinct transition.
     await session.handle.setPlanMode(false)
-    this.record(
+    await this.recordCommand(
       session,
-      () => this.deps.store.endPlanMode(sessionId, this.now()),
+      () => this.settingRows.endPlanMode(sessionId, this.now()),
       'provider_session',
     )
     // ⚑ 740 · what the ledger now holds — {@link recordPlanPhase} compares against it.
@@ -22128,8 +22134,10 @@ export class RuntimeHost implements LiveHost {
    * host never resolves it — see {@link startSessionInProfile}, which still reads only what the
    * caller sent. That is what keeps it out of reach of a spawn.
    */
-  setDefaultApprovalMode(mode: 'ask' | 'auto'): { defaultApprovalMode: 'ask' | 'auto' } {
-    this.deps.store.setDefaultApprovalMode(mode)
+  async setDefaultApprovalMode(
+    mode: 'ask' | 'auto',
+  ): Promise<{ defaultApprovalMode: 'ask' | 'auto' }> {
+    await this.settingRows.setDefaultApprovalMode(mode)
     return { defaultApprovalMode: this.deps.store.defaultApprovalMode() }
   }
 
@@ -23429,6 +23437,19 @@ export class RuntimeHost implements LiveHost {
   /** A failed write ends this operation; the next operation still gets its own attempt. */
   private record(session: HostedSession, write: () => void, table = 'events'): void {
     this.registration.record(session, write, table)
+  }
+
+  /** {@link record} for an awaited command, which keeps its own transaction. */
+  private async recordCommand(
+    session: HostedSession,
+    command: () => Promise<void>,
+    table = 'events',
+  ): Promise<void> {
+    try {
+      await command()
+    } catch (error) {
+      throw this.registration.failedWrite(session.id, table, error)
+    }
   }
 
   private writeRecord<T>(sessionId: string, table: string, write: () => T): T {

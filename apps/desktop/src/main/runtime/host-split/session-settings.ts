@@ -35,6 +35,7 @@ import type { SessionSlot } from './session-slot'
 import type { ItsProvider } from '../../../shared/agent-roster'
 import type { ModelCatalogues } from '../../connections/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { SessionSettingRows } from '../../database/session-settings'
 
 /** What SessionSettings reaches in RuntimeHost, each read only when called. */
 interface SessionSettingsHost {
@@ -45,7 +46,9 @@ interface SessionSettingsHost {
   itsProvider(profileSlug: string): ItsProvider
   now(): number
   publishStateIfChanged(session: HostedSession): void
-  record(session: HostedSession, write: () => void, table?: string): void
+  /** A setting's awaited write, failing as a record write fails. */
+  recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
+  settingRows(): SessionSettingRows
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
@@ -55,16 +58,7 @@ interface SessionSettingsHost {
 type SessionSettingsDeps = {
   readonly store: Pick<
     SessionStore,
-    | 'aPersonPicked'
-    | 'aPersonSetItsModelOrEffort'
-    | 'findLive'
-    | 'recordedOne'
-    | 'setApprovalMode'
-    | 'setModel'
-    | 'setModelChoice'
-    | 'setReasoningEffort'
-    | 'startPlanMode'
-    | 'whatItRunsOn'
+    'aPersonPicked' | 'findLive' | 'recordedOne' | 'setModelChoice' | 'whatItRunsOn'
   >
 } & Pick<RuntimeHostDeps, 'readProviderConfig'>
 
@@ -100,7 +94,7 @@ export class SessionSettings {
     // ⚑ **D-017b · a conversation nothing runs takes the change on its row**, for its next start.
     const recorded = this.aSettingForItsNextStart(sessionId, by)
     if (recorded !== null) {
-      this.deps.store.setApprovalMode(sessionId, mode)
+      await this.host.settingRows().setApprovalMode(sessionId, mode)
       return {
         approvalMode: mode,
         pendingApprovalMode: null,
@@ -110,9 +104,9 @@ export class SessionSettings {
     }
     const session = this.host.require(sessionId, by)
     await session.handle.setApprovalMode(mode)
-    this.host.record(
+    await this.host.recordCommand(
       session,
-      () => this.deps.store.setApprovalMode(sessionId, mode),
+      () => this.host.settingRows().setApprovalMode(sessionId, mode),
       'provider_session',
     )
     // Published as well as returned: a second window watching the same session has no command
@@ -169,13 +163,15 @@ export class SessionSettings {
       if (named.kind === 'planMode') {
         throw new Error('planning is chosen once this conversation has taken its next message')
       }
-      if (named.kind === 'model') this.deps.store.setModel(sessionId, named.model)
-      // ⚑ A new model's effort, when the one it ran at is not one the model offers.
-      if (named.kind === 'reasoningEffort' || named.effort !== undefined) {
-        this.deps.store.setReasoningEffort(sessionId, named.effort ?? null)
-      }
-      // 🔴 **682 · `R31c` — a PERSON set this conversation's model or effort**, as the live arms do.
-      this.deps.store.aPersonSetItsModelOrEffort(sessionId, this.host.now())
+      // ⚑ A new model's effort, when the one it ran at is not one the model offers. 🔴 **682 ·
+      // `R31c` — a PERSON set this conversation's model or effort**, as the live arms do.
+      await this.host.settingRows().keepAPersonsChoice(sessionId, {
+        ...(named.kind === 'model' ? { model: named.model } : {}),
+        ...(named.kind === 'reasoningEffort' || named.effort !== undefined
+          ? { effort: named.effort ?? null }
+          : {}),
+        at: this.host.now(),
+      })
       const row = this.deps.store.findLive(sessionId)
       const pair = row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
       return {
@@ -202,28 +198,28 @@ export class SessionSettings {
         if (named.effort !== undefined) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
         }
-        this.host.record(
+        await this.host.recordCommand(
           session,
           () => {
             const { model, reasoningEffort } = session.handle.settings
-            this.deps.store.setReasoningEffort(sessionId, reasoningEffort.requested ?? null)
-            this.deps.store.setModel(sessionId, model.requested ?? null)
-            this.deps.store.aPersonSetItsModelOrEffort(sessionId, this.host.now())
+            return this.host.settingRows().keepAPersonsChoice(sessionId, {
+              effort: reasoningEffort.requested ?? null,
+              model: model.requested ?? null,
+              at: this.host.now(),
+            })
           },
           'provider_session',
         )
         break
       case 'reasoningEffort':
         await session.handle.setReasoningEffort(named.effort ?? undefined)
-        this.host.record(
-          session,
-          () => this.deps.store.setReasoningEffort(sessionId, named.effort),
-          'provider_session',
-        )
         // 🔴 **682 · `R31c`**, as the model arm above.
-        this.host.record(
+        await this.host.recordCommand(
           session,
-          () => this.deps.store.aPersonSetItsModelOrEffort(sessionId, this.host.now()),
+          () =>
+            this.host
+              .settingRows()
+              .keepAPersonsChoice(sessionId, { effort: named.effort, at: this.host.now() }),
           'provider_session',
         )
         break
@@ -240,9 +236,9 @@ export class SessionSettings {
           )
         }
         await session.handle.setPlanMode(true)
-        this.host.record(
+        await this.host.recordCommand(
           session,
-          () => this.deps.store.startPlanMode(sessionId, this.host.now()),
+          () => this.host.settingRows().startPlanMode(sessionId, this.host.now()),
           'provider_session',
         )
         // ⚑ 740 · what the ledger now holds — {@link recordPlanPhase} compares against it.

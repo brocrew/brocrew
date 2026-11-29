@@ -416,22 +416,27 @@ export class RegistrationAndLedger {
     try {
       return this.deps.store.atomically(write)
     } catch (error) {
-      if (error instanceof RecordWriteFailed) throw error
-      const failed = new RecordWriteFailed(error)
-      const code = (error as { code?: string } | null)?.code ?? 'unknown'
-      const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
-      console.warn(
-        `runtime write failed: session=${sessionId} table=${table} code=${code} error=${said}`,
-      )
-      const session = this.host.slots().get(sessionId)?.session
-      if (session != null) {
-        this.host.livesWithUnrecordedWrites().add(session)
-        if (this.host.deliveryFailures()?.session === session)
-          this.host.deliveryFailures()!.errors.push(failed)
-        else this.host.showWriteFailure(session, failed)
-      }
-      throw failed
+      throw this.failedWrite(sessionId, table, error)
     }
+  }
+
+  /** Says a failed write where it happened, once, and gives what the caller throws. */
+  failedWrite(sessionId: string, table: string, error: unknown): RecordWriteFailed {
+    if (error instanceof RecordWriteFailed) return error
+    const failed = new RecordWriteFailed(error)
+    const code = (error as { code?: string } | null)?.code ?? 'unknown'
+    const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
+    console.warn(
+      `runtime write failed: session=${sessionId} table=${table} code=${code} error=${said}`,
+    )
+    const session = this.host.slots().get(sessionId)?.session
+    if (session != null) {
+      this.host.livesWithUnrecordedWrites().add(session)
+      if (this.host.deliveryFailures()?.session === session)
+        this.host.deliveryFailures()!.errors.push(failed)
+      else this.host.showWriteFailure(session, failed)
+    }
+    return failed
   }
 
   showWriteFailure(session: HostedSession, error: RecordWriteFailed): void {

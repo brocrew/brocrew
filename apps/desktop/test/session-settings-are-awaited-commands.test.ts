@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { SessionSettingRows } from '../src/main/database/session-settings'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * Card 327 W5a: what a conversation's settings write is on its row by the time the door answers.
- * Every expectation reads the row the moment the caller answers.
+ * Every expectation reads the row the moment the caller answers. The
+ * second run makes each command start a turn later, as it will once the writer runs on its own
+ * worker, so a caller that does not await one answers before its write.
  */
 const scratch = hostsOverAScratchDatabase('fictional-session-settings-')
 
@@ -26,6 +29,21 @@ function rowOf(sessionId: string): SettingsRow {
          FROM provider_session WHERE id = ?`,
     )
     .get(sessionId) as SettingsRow
+}
+
+const later = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function aTurnLater(rows: SessionSettingRows): SessionSettingRows {
+  return {
+    keepAPersonsChoice: async (...said) => (await later(), rows.keepAPersonsChoice(...said)),
+    setApprovalMode: async (...said) => (await later(), rows.setApprovalMode(...said)),
+    startPlanMode: async (...said) => (await later(), rows.startPlanMode(...said)),
+    endPlanMode: async (...said) => (await later(), rows.endPlanMode(...said)),
+    setDefaultApprovalMode: async (...said) => (
+      await later(),
+      rows.setDefaultApprovalMode(...said)
+    ),
+  }
 }
 
 const A = { model: 'fake-claude-a', reasoningEffort: 'high' }
@@ -140,4 +158,12 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('a conversation setting is on its row when its door answers', () => {
   theCases((host) => host)
+})
+
+describe('…when each setting’s write starts a turn later', () => {
+  theCases((host) => {
+    const at = host as unknown as { settingRows: SessionSettingRows }
+    at.settingRows = aTurnLater(at.settingRows)
+    return host
+  })
 })
