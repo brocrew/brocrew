@@ -22,7 +22,6 @@ import {
   type TranscriptState,
   type UserInputItem,
 } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   WHO_DID_IT,
   WHO_DID_IT_SAYS,
@@ -291,20 +290,11 @@ describe('who answered it', () => {
       )
     })
 
-    it('the conversation’s id stays on the Events tab and off the card', () => {
+    it('the conversation’s id stays off the card', () => {
       const actor: ActedBy = { who: 'an-agent', agent: 'sess_the_parent' }
       expect(whoAnsweredIt(actor)).toBe('by an agent')
       expect(whoAnsweredIt(actor)).not.toContain('sess_the_parent')
       expect(didIt(actor)).toBe('sess_the_parent')
-
-      expect(
-        describeEvent({
-          type: 'user_decision',
-          requestId: 'req_1',
-          outcome: 'allow',
-          by: actor,
-        } as never),
-      ).toContain('sess_the_parent')
     })
 
     it('the missing-actor sentence is shared by the card and digest', async () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { normalizeMessage } from '../../../packages/runtime/src/claude/normalize'
 
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   applyEvent,
   createTranscript,
@@ -533,15 +532,6 @@ describe('transcript fold — an agent the agent dispatched (029)', () => {
       expect(child).not.toHaveProperty('origin')
       // …and the grandchild's own ending found the grandchild's own card.
       expect(tops(state)[1]).toMatchObject({ agentId: GRAND, running: false })
-    })
-
-    it('the raw event stream says nothing announced it, rather than showing a bare id', () => {
-      // The Events log is where a reader goes to check what the provider really said. For this card
-      // the answer is "nothing" — without the clause, the line is an id and reads as an agent whose
-      // name the app merely failed to render.
-      expect(describeEvent(observedGrandchild())).toBe(`started · ${GRAND} · nothing announced it`)
-      // …and an announced child's line is unchanged, or the clause is decoration rather than a fact.
-      expect(describeEvent(announcedChild())).toBe('started · ui_test')
     })
 
     it('the turn ending stops it like any other card', () => {

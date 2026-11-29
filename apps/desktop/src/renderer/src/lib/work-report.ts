@@ -17,8 +17,8 @@ import {
  * > *finished and needs nothing from me* and *finished and needs a decision*.**
  *
  * ⚠️ **The fact was plumbed and unrendered.** `393` shipped `needs_user_action` and `400` widened
- * what it can sit beside; its only path into the renderer was one raw-stream line in
- * `describe-event.ts` with `(ours)` appended. ⛔ And the reply it qualifies arrived in the parent's
+ * what it can sit beside; its only path into the renderer was one raw-stream line with
+ * `(ours)` appended. ⛔ And the reply it qualifies arrived in the parent's
  * transcript as the person's OWN bubble — `214` removed 12,646 messages that rendered injected
  * material as *"You"*, and this was one more, written after the dispatch that removed them.
  *

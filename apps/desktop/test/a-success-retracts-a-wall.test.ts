@@ -23,7 +23,6 @@ import {
 import { providerLimitsView } from '../src/renderer/src/lib/persons-queue'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 
 /**
  * 🔴 **586 · a success retracts a wall** (`HO-080` §1, §1.2, §1.3, §2).
@@ -465,15 +464,6 @@ describe('§5 · `HO-080` §1.3 — a wall-ending record that is not chatter and
     // does produce an item.
     applyEvent(state, { type: 'assistant_message', text: 'hello' })
     expect(state.items).toHaveLength(1)
-  })
-
-  it('⚑ the RAW stream still shows it, and the line leads with the window', () => {
-    // ⛔ **The raw stream is where a reader checks why a wall did or did not clear**, and the
-    // window is the whole of what the record disproves.
-    expect(describeEvent(clear)).toBe('five_hour is not limiting work · rate_limit_event')
-    expect(
-      describeEvent({ type: 'provider_limit_clear', window: '', source: 'rate_limit_event' }),
-    ).toBe('no window named is not limiting work · rate_limit_event')
   })
 
   it('⛔ it is NOT the provider working — the two questions are different', () => {

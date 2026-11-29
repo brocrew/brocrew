@@ -16,7 +16,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { distil } from '../src/main/runtime/digest'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { pieceNumbersOf } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -42,14 +41,13 @@ import {
  * | `list_tasks`' lines (`agent-tools.ts` `taskText`) | the tool row; the digest's `tool-answered` line | `  #1 task_… · …` | `  Task #1 task_… · …` |
  * | `reply_to_parent`'s receipt | the tool row; the digest; the outgoing card when no reply row landed | `#1 answered · sent` | `Task #1 answered · sent` |
  * | `withdraw_task`'s receipt | the tool row; the digest | `task 2 is yours again — …` | `Task #2 is yours again — …` |
- * | the raw stream's `task_assigned` (`describe-event.ts`) | the drawer's Events tab | `#3 world-clock · task_1 ← …` | `Task #3 in world-clock · task_1 ← …` |
  *
  * ⚑ And four notices `reply-rails.ts` pushes to a parent, which already SAID *Task #N* but wrote it
  * by hand — asked of `taskCalled` now, so the census below has one spelling to find.
  *
  * ⚑ **D-016 · no project is said beside the number any more**: `707`'s *Task #N in <project>*
  * (`taskCalledFrom`, `taskCalledIn`) went with projects, so every site above asks `taskCalled`
- * alone and the Events tab reads *Task #3 · task_1 ← …*.
+ * alone.
  *
  * ⚑ **D-016 · the tree — there is no *Task #N* any more**: work is a tree of pieces, and a piece
  * reads by its LABEL (`W1.2`), which `pieceCalled` makes once and the `work` row keeps. R38's rule
@@ -388,44 +386,5 @@ describe('§3 · no text main or a package composes writes a task number of its 
     expect(new Set(found.map((one) => one.split(' · ')[0]))).toEqual(new Set(['a.ts', 'b.ts']))
     expect(spellingsIn("lines.push('# ' + title)")).toEqual([])
     expect(spellingsIn("heading: '## How you work',")).toEqual([])
-  })
-})
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// §4 · the raw stream — the drawer's Events tab, a person's too
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-describe('§4 · the Events tab', () => {
-  // ⚑ **D-016 · the tree** — `task_assigned` is `work_given` now, and the row carries the piece's
-  // label where it carried *Task #N*.
-  const given = (messageId?: string): TranscriptEvent => ({
-    type: 'work_given',
-    piece: 'work_1',
-    label: 'W1.3',
-    parent: 'work_0',
-    givenBy: 'sess_ada',
-    title: 'The world clock page',
-    brief: 'Build the world clock page.',
-    ...(messageId === undefined ? {} : { messageId }),
-  })
-
-  it('🔴 a give is its label, with the id still beside it — sent or held', () => {
-    expect(describeEvent(given())).toBe(
-      'W1.3 · work_1 · The world clock page · given by sess_ada · sent (ours)',
-    )
-    expect(describeEvent(given('msg_1'))).toBe(
-      'W1.3 · work_1 · The world clock page · given by sess_ada · held (ours)',
-    )
-  })
-
-  it('⚑ control: the reply’s row, which names the piece by its id and no label, is unchanged', () => {
-    const replied: TranscriptEvent = {
-      type: 'work_replied',
-      piece: 'work_1',
-      outcome: 'done',
-      summary: 'the page is built',
-      resources: [],
-    }
-    expect(describeEvent(replied)).toBe('work_1 · done · 17 chars (ours)')
   })
 })

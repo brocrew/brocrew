@@ -1,10 +1,6 @@
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { toWireEvent } from '../src/main/runtime/event-wire'
-// The renderer's own one-line summary, imported rather than restated: the claim below is that a
-// degraded frame is legible on the surface a live step reads, and only the real function can say so.
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 
 /**
  * Everything crossing to the renderer goes through here, so the two failure modes
@@ -306,27 +302,6 @@ describe('235 · an erased tool call is countable, at the wire', () => {
     expect(
       honest.filter((event) => event.type === 'unknown' && event.degradedFrom !== undefined),
     ).toHaveLength(0)
-  })
-
-  it('⛔ the signal reaches the renderer row a live step reads — with no renderer change', () => {
-    // `ui-live-smoke.mjs`'s `ledgerRows()` reads one string per row: the `.rdetail` span, which is
-    // `describeEvent(event)`. The `unknown` arm has printed `provider · label` since 072, so the
-    // marker arrives on the surface a live step already has — this test is what says so, and what
-    // would go red if the label stopped being derived from the erasure.
-    const [row] = wire([erased])
-    expect(describeEvent(row as TranscriptEvent)).toBe('claude · degraded:tool_call')
-
-    // …and honest chatter still reads as itself on the same surface.
-    const chatter: RuntimeEvent = {
-      type: 'unknown',
-      provider: 'claude',
-      category: 'lifecycle',
-      label: 'thread/compacted',
-      raw: {},
-    }
-    expect(describeEvent(toWireEvent('claude', chatter) as TranscriptEvent)).toBe(
-      'claude · thread/compacted',
-    )
   })
 
   it('⛔ and it SAYS so on the log, once per frame — 085', () => {

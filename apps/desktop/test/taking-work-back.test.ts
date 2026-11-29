@@ -19,7 +19,6 @@ import { stillHeld } from '../src/shared/mailbox'
 import { pieceLine } from '../src/shared/piece-called'
 import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   fixtureProviderConfig,
   RecordingSink,
@@ -721,7 +720,7 @@ describe('429 · taking work back', () => {
 
   describe('§5 · what the ledger, the person and the raw stream are told', () => {
     it('🔴 the take-back names who took the work back, and its holder is TOLD', async () => {
-      const { worker, pm, pmTools, piece, label } = await aPmAndItsWorker('the piece')
+      const { worker, pm, pmTools, label } = await aPmAndItsWorker('the piece')
       await callOn(pmTools, 'withdraw_task', { piece: label })
 
       const row = ledger(worker).find((one) => one.type === 'work_taken_back')
@@ -749,9 +748,6 @@ describe('429 · taking work back', () => {
           one.appNotice === 'a-piece-taken-back',
       ) as { text: string } | undefined
       expect(told?.text).toContain(`took back ${pieceLine(label, 'the piece')}`)
-      // ⚠️ **And the raw stream says the same two facts in its own register.**
-      expect(describeEvent(row)).toContain(piece)
-      expect(describeEvent(row)).toContain(pm)
     })
 
     it('⛔ the four rails answer BOTH of `425`’s questions, and the biconditional still holds', () => {

@@ -8,7 +8,6 @@ import {
   type SessionFacetInput,
 } from '../src/renderer/src/lib/agent-state'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 
 /**
  * **`compacting` becomes a state you can actually see** (097 §1, from 087 §3).
@@ -68,10 +67,6 @@ describe('the compacting phase reaches the avatar (097)', () => {
         thinking,
       )
     expect(other![1] ?? other![2]).not.toBe(src![1] ?? src![2])
-  })
-
-  it('the raw stream names the phase, so a compaction in flight is readable there too', () => {
-    expect(describeEvent({ type: 'activity', phase: 'compacting' })).toBe('compacting')
   })
 })
 

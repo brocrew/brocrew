@@ -23,7 +23,6 @@ import {
   whoDidItSays,
   type ActedBy,
 } from '../src/shared/who-did-it'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   RecordingSink,
   neutralHostDeps,
@@ -374,16 +373,6 @@ describe('477 · who did it', () => {
     expect(whoDidIt({ ownerId: 'agent:' })).toEqual({ who: 'a-caller-this-app-cannot-name' })
     // ⚑ **The app arm is ONE value in the tree**, so a mutation on it is visible to every writer.
     expect(whoDidIt(THE_APP_ITSELF)).toBe(THE_APP_DID_IT)
-  })
-
-  it('the Events tab names the person who answered a decision', () => {
-    const decision: Extract<TranscriptEvent, { type: 'user_decision' }> = {
-      type: 'user_decision',
-      requestId: 'r',
-      outcome: 'allow',
-      by: { who: 'a-person' },
-    }
-    expect(describeEvent(decision)).toContain('a person')
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────

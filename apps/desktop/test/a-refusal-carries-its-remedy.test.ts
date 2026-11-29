@@ -73,7 +73,6 @@ import {
   type RefusalRemedy,
 } from '../src/shared/refusals'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -1115,11 +1114,6 @@ describe('425 · a refusal carries its remedy', () => {
       // ⚑ **627 · looked up, not spelled** — see `PERMANENCE_SAID`'s own note (`HO-096` §2.4).
       expect(said).toContain(PERMANENCE_SAID['while-this-holds'])
       expect(said).toContain('retrying may work')
-
-      // **The raw stream**, which names the WORD rather than the clause.
-      const line = describeEvent(row)
-      expect(line).toContain('shorten-the-summary-and-attach-the-long-form')
-      expect(line).not.toContain('it can shorten the summary')
     })
 
     it('⚑ the same call with nothing held is admitted, writes no row, and carries no remedy', async () => {
@@ -1208,13 +1202,6 @@ describe('425 · a refusal carries its remedy', () => {
       const present = theNoticeFor(rowSaying('make-the-same-call-when-this-settles')).text
       expect(present.startsWith(before)).toBe(true)
       expect(present.length).toBeGreaterThan(before.length)
-
-      // ⚠️ **And the raw stream answers each variant the same way.**
-      expect(describeEvent(bare)).toBe(describeEvent(rowSaying(null)))
-      expect(describeEvent(rowSaying('a-word-from-a-later-build'))).toBe(describeEvent(bare))
-      expect(describeEvent(rowSaying('make-the-same-call-when-this-settles'))).toContain(
-        'make-the-same-call-when-this-settles',
-      )
       expect(isRefusalRemedy('a-word-from-a-later-build')).toBe(false)
     })
 

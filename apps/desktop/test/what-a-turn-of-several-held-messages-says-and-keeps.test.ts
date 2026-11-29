@@ -27,7 +27,6 @@ import {
   THE_PERSON_AT_A_WINDOW,
 } from '../src/main/runtime/turn-origin'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { exchangePreviewLines, whatATurnDelivered } from '../src/shared/last-exchange'
 import { MAX_TURN_PARTS, theMessagesOf } from '../src/shared/runtime-ipc'
@@ -357,30 +356,6 @@ describe('D-027 · the turn of several, read with no host', () => {
     const person = createTranscript()
     applyEvent(person, aTurnOpens('x\n\ny'))
     expect(person.items.map((item) => item.kind)).toEqual(['user'])
-
-    // ⚑ The raw line says how many, and reads each under its own sender.
-    expect(
-      describeEvent({
-        type: 'user_turn',
-        text: 'one\n\ntwo',
-        parts: [
-          { text: 'one' },
-          {
-            text: 'two',
-            attribution: 'app_authored',
-            relayedFrom: 'sess_ada',
-            relayedFromProfile: 'ada',
-            says: 'note',
-          },
-        ],
-      } as TranscriptEvent),
-    ).toBe('8 chars · 2 messages together: 3 chars (ours); 3 chars (relayed from sess_ada as ada)')
-    // ⛔ With parts and none that read, it says none and never claims the words were ours.
-    const none = describeEvent({ type: 'user_turn', text: 'x\n\ny', parts: [] } as TranscriptEvent)
-    expect(none).toBe('4 chars · 0 messages together: ')
-    expect(none).not.toContain('(ours)')
-    // ⚑ And a turn of one message reads as it always did.
-    expect(describeEvent(aTurnOpens('hello'))).toBe('5 chars (ours)')
   })
 })
 

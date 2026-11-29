@@ -8,7 +8,6 @@ import {
 } from './helpers/service-unreadable-question-cases'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { pieceLine } from '../src/shared/piece-called'
 import { type AServiceWorld } from './helpers/a-service-world'
 import { aServicePieceSuite, type Given } from './helpers/a-service-piece-suite'
@@ -63,7 +62,6 @@ describe('a service is reached through the piece it is on', () => {
       expect(result).toMatchObject({ ok: true })
       const [row] = rows(service, action === 'close' ? 'work_closed' : 'work_taken_back')
       expect(row).toMatchObject({ by: null, actor })
-      expect(describeEvent(row!)).toContain(`by ${didIt(actor)}`)
       expect(piecesOf(service).find((piece) => piece.piece === one.piece)).toMatchObject({
         endedByActor: actor,
       })
@@ -113,9 +111,6 @@ describe('a service is reached through the piece it is on', () => {
       expect(stateOf(service, one.piece)).toBe('withdrawn')
       const [row] = rows(service, 'work_taken_back')
       expect(row).toEqual({ type: 'work_taken_back', piece: one.piece, by: null })
-      // The Events tab says a person did it.
-      if (row === undefined) throw new Error('no take-back row')
-      expect(describeEvent(row)).toBe(`${one.piece} · taken back by a person (ours)`)
       // Its turn on it is asked to stop, every command it started with it.
       expect(world.stopsAsked).toEqual(['browser-driver'])
       expect(world.explicitStops).toEqual(['browser-driver'])

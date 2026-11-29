@@ -100,6 +100,22 @@ describe('477 M9 · who decided an agent’s ask', () => {
   const anAskIsWaiting = async (): Promise<{ asking: string; askId: string }> => {
     const worker = await personOpens('worker')
     await host.close(worker, window)
+    return anAskAboutTheWorker()
+  }
+
+  /**
+   * ⚠️ **A `worker` that never ran** — an identity that has ever run is one `removeAgent` refuses,
+   * and the app-settled case below needs the one it does not.
+   */
+  const anAskAboutANeverRunWorkerIsWaiting = async (): Promise<{
+    asking: string
+    askId: string
+  }> => {
+    await host.createAgent({ slug: 'worker', displayName: null, provider: null })
+    return anAskAboutTheWorker()
+  }
+
+  const anAskAboutTheWorker = async (): Promise<{ asking: string; askId: string }> => {
     const asker = await personOpens('asker')
     await host.close(asker, window)
     const asking = await personOpens('asker')
@@ -191,6 +207,17 @@ describe('477 M9 · who decided an agent’s ask', () => {
     ])
     expect(settledRowsOf(asking).map((one) => [one.ending, one.by])).toEqual([
       ['approved', { who: 'a-person' }],
+    ])
+  })
+
+  it('⛔ the app settling an ask whose identity went is recorded as the app, NOT as a person — same ending word, other actor', async () => {
+    const { asking, askId } = await anAskAboutANeverRunWorkerIsWaiting()
+    // ⚑ **The identity goes while the ask waits** — the one path on which this app, not a person,
+    // ends a card a person pressed: the approval cannot be written, so the ask is taken down.
+    expect(host.removeAgent('worker')).toEqual({ ok: true, slug: 'worker' })
+    expect(host.decideInstruction(askId, true, window)).toMatchObject({ outcome: 'refused' })
+    expect(settledRowsOf(asking).map((one) => [one.askId, one.ending, one.by])).toEqual([
+      [askId, 'refused', { who: 'the-app-itself' }],
     ])
   })
 })

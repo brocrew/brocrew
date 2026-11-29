@@ -15,7 +15,6 @@ import {
   type TranscriptState,
   type UserInputItem,
 } from './lib/core-transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { renderChatMarkdown, renderMarkdown } from '../src/renderer/src/lib/markdown'
 import type { RuntimeEvent } from '../src/shared/runtime-ipc'
 
@@ -364,17 +363,5 @@ describe('§1.8 · a link discloses where it really goes', () => {
     )
     expect(html).toContain('link-target')
     expect(html).toContain('https://attacker.example/x')
-  })
-})
-
-describe('§2.4 · the debug drawer does not claim an imported turn as ours', () => {
-  it('says "(per the transcript)" for an attributed turn and "(ours)" for one we sent', () => {
-    // Found in review. `(ours)` is this panel's shorthand for "we recorded it, nothing reported it"
-    // — the exact claim the bubble stopped making. Fixing the bubble and not this would have left
-    // the debug drawer, of all surfaces, as the one still asserting it.
-    expect(
-      describeEvent({ type: 'user_turn', text: 'approved', attribution: 'provider_transcript' }),
-    ).toContain('per the transcript')
-    expect(describeEvent({ type: 'user_turn', text: 'approved' })).toContain('(ours)')
   })
 })

@@ -334,7 +334,7 @@ export function foldEvent(
      * owner with a notice turn (`a-piece-taken-back`, `a-piece-closed`), which draws as this app's
      * own report. A new brief reaches it as its giver's words — see the arm above. A title set on a
      * piece is the Work tab's and `list_tasks`' to show; a status line lands on a take-on's card
-     * (the arm above). ⚑ The raw Events tab prints every one of them (`describe-event.ts`).
+     * (the arm above).
      */
     // A conversation's title, like a piece's, is the header's and the lists' to show.
     case 'work_retitled':
@@ -354,7 +354,7 @@ export function foldEvent(
      * page it is on, as the call is.
      *
      * ⚑ **A new brief lands on its `update_work` call** the same way, so its card draws the new
-     * brief whole. ⚑ The raw Events tab prints both (`describe-event.ts`).
+     * brief whole.
      */
     case 'work_sent': {
       if (!isALabel(event.label) || !isAnId(event.to)) return

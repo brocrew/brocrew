@@ -11,7 +11,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { ASKED_TO_STOP, stoppedBy } from '../src/shared/how-work-stopped'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import {
   THE_APPS_OWN_WORD,
@@ -37,7 +36,6 @@ import {
  * | § | what is drawn | 🔴 the subject | ⚑ the control, one fact over |
  * |---|---|---|---|
  * | 1 | the transcript's `turn …` notice | marked `interrupted` / `failed` gain {@link THE_APPS_OWN_WORD} | the same row unmarked stays exactly *turn interrupted* / *turn failed*; a cast foreign value draws nothing new |
- * | 2 | the Events tab's detail (`describeEvent`) | marked → *interrupted (ours)* | unmarked, and a foreign value → the state alone |
  * | 3 | the readable export | the marked notice's own line carries the clause | the unmarked line is the bare receipt |
  * | 4 | **the host path**, over the Fake runtime | a Close mid-turn: the ledger's own row is marked, and the fold of the ledger says so | a Stop of a live Fake turn — the double's own UNMARKED word — draws the bare receipt under its ask |
  *
@@ -132,41 +130,6 @@ describe('§1 · R71 — the `turn …` notice says whose word an ending is, whe
     expect(THE_APPS_OWN_WORD).not.toMatch(/\bby\b|stopped|asked|interrupted/)
     // ⚑ This app's curly apostrophe, never the straight byte.
     expect(THE_APPS_OWN_WORD).not.toContain("'")
-  })
-})
-
-/* ================================================================ §2 · the Events tab */
-
-describe('§2 · R71 — the Events tab’s detail: the panel’s own `(ours)`', () => {
-  it('🔴 a marked ending is `(ours)` — we recorded it, nothing reported it', () => {
-    expect(describeEvent(ev({ type: 'turn', state: 'interrupted', wordOf: 'this-app' }))).toBe(
-      'interrupted (ours)',
-    )
-    expect(describeEvent(ev({ type: 'turn', state: 'failed', wordOf: 'this-app' }))).toBe(
-      'failed (ours)',
-    )
-  })
-
-  it('🔴 F080 · a turn its provider started says so, beside `(ours)` when this app wrote its ending', () => {
-    expect(describeEvent(ev({ type: 'turn', state: 'completed', startedBy: 'the-provider' }))).toBe(
-      'completed, a turn its provider started',
-    )
-    expect(
-      describeEvent(
-        ev({ type: 'turn', state: 'interrupted', wordOf: 'this-app', startedBy: 'the-provider' }),
-      ),
-    ).toBe('interrupted (ours), a turn its provider started')
-    expect(describeEvent(ev({ type: 'provider_turn' }))).toBe('started by the provider')
-  })
-
-  it('⚑ THE CONTROL — unmarked, and a foreign value, are the state alone', () => {
-    expect(describeEvent(ev({ type: 'turn', state: 'interrupted' }))).toBe('interrupted')
-    expect(describeEvent(ev({ type: 'turn', state: 'completed' }))).toBe('completed')
-    for (const wordOf of ['the-provider', true, '']) {
-      expect(describeEvent(ev({ type: 'turn', state: 'failed', wordOf })), String(wordOf)).toBe(
-        'failed',
-      )
-    }
   })
 })
 
@@ -291,8 +254,7 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
     expect(eventsOf(sessionId).some((e) => e.type === 'work_interrupted')).toBe(false)
 
     expect(receiptsOf(sessionId)).toEqual([`turn interrupted — ${THE_APPS_OWN_WORD}`])
-    // ⚑ The same row, in the Events tab and in the export.
-    expect(describeEvent(ending)).toBe('interrupted (ours)')
+    // ⚑ The same row in the export.
     const exported = composeReadable('x', replayed(sessionId).items, { toolActivity: false })
     expect(exported).toContain(`\nturn interrupted — ${THE_APPS_OWN_WORD}\n`)
   })
@@ -311,6 +273,5 @@ describe('§4 · R71 over the real host — the mark the machine wrote is the on
     // ⚑ The ask is drawn as an ask (`709`), and the ending under it is the bare receipt.
     expect(said).toContain(`${ASKED_TO_STOP} by ${stoppedBy('a-person', null)}`)
     expect(receiptsOf(sessionId)).toEqual(['turn interrupted'])
-    expect(describeEvent(ending)).toBe('interrupted')
   })
 })

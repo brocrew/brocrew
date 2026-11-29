@@ -324,7 +324,7 @@ export function foldEvent(
     /**
      * ⚑ **D-017 · R10 — a line at each end of a replacement**, `warn` and not `info` because the
      * reading view drops `info`, and a person reading either conversation needs to know the other one
-     * holds what comes next. ⚑ Which conversation is the raw Events tab's (`describeEvent`).
+     * holds what comes next.
      */
     case 'replaced_by':
       notice(state, 'warn', REPLACED_BY_A_NEW_CONVERSATION)

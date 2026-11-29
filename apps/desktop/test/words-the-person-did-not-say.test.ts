@@ -21,7 +21,6 @@ import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { GO_AHEAD_SENDER } from '../src/renderer/src/lib/plan-mode'
 import { AN_UNNAMED_RELAYER, RELAYED_MARK } from '../src/renderer/src/lib/relayed-turn'
 import { WORK_REPORT_MARK } from '../src/renderer/src/lib/work-report'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import type { TranscriptItem } from '../src/renderer/src/lib/transcript'
 
 import { TURN_AUTHORSHIP_KEYS, agentName } from '../src/shared/runtime-ipc'
@@ -277,36 +276,6 @@ describe('413 · words the person did not say', () => {
       expect(given?.type === 'work_given' ? given.givenBy : null).toBe(pm)
       const arrived = turnsIn(worker).at(-1)
       expect(arrived?.relayedFrom).toBe(pm)
-    })
-
-    it('⚠️ the raw stream says so too, and it is the ONE place the id is printed', () => {
-      // ⛔ **`(BroBot wrote it)` stopped being true of every marked turn** — a relayed turn's
-      // words are a model's. ⚑ And `413` §4 is honoured by WHERE the id goes: the Events tab is
-      // the ledger, and the bubble a person reads names nobody — see §6.
-      const line = describeEvent({
-        type: 'user_turn',
-        text: 'do the thing',
-        attribution: 'app_authored',
-        relayedFrom: 'sess_pm',
-      })
-      expect(line).toContain('relayed from sess_pm')
-      expect(line).not.toContain('This app wrote it')
-      expect(
-        describeEvent({ type: 'user_turn', text: 'x', attribution: 'app_authored' }),
-      ).toContain('This app wrote it')
-      // ⚑ **And the HELD row's line too**, which is the one a reader meets first whenever the
-      // target conversation is busy — the ordinary case for work.
-      expect(
-        describeEvent({
-          type: 'message_queued',
-          messageId: 'm1',
-          text: 'do the thing',
-          relayedFrom: 'sess_pm',
-        }),
-      ).toContain('relayed from sess_pm')
-      expect(
-        describeEvent({ type: 'message_queued', messageId: 'm2', text: 'mine' }),
-      ).not.toContain('relayed')
     })
   })
 

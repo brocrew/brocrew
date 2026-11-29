@@ -1,7 +1,6 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { RUNTIME_EVENT_TYPES, type RuntimeEvent } from '@brobot2/runtime'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { aLaunchRecordIn } from '../src/main/runtime/what-this-agent-was-given'
 import {
   NOTHING_WAITS_FOR_THIS_ANSWER,
@@ -457,7 +456,6 @@ describe('transcript fold', () => {
       const state = createTranscript()
       expect(() => applyEvent(state, samples[type])).not.toThrow()
       expect(state.items.length, type).toBe(annotatesRatherThanAdds.has(type) ? 0 : 1)
-      expect(describeEvent(samples[type])).not.toBe('')
       for (const item of state.items) kinds.add(item.kind)
     }
     // The kinds a provider event can draw, each one the reading view decides on.
@@ -487,10 +485,9 @@ describe('transcript fold', () => {
    *
    * ⚠️ The test before this one is called *"every event variant in the taxonomy"* and its taxonomy is
    * `RUNTIME_EVENT_TYPES` — the PROVIDER's vocabulary. `TranscriptEvent` is that plus five events
-   * this app authors itself, and none of them has ever been in that loop. So a `describeEvent`
-   * returning `''` for `user_turn`, `user_decision`, 077's queued pair or 097's `user_command` was
-   * caught by the compiler (`const exhaustive: never`) and by nothing else — and the compiler cannot
-   * see an arm that returns the empty string on purpose.
+   * this app authors itself, and none of them has ever been in that loop. So a fold arm that threw
+   * or drew the wrong number of items for `user_turn`, `user_decision`, 077's queued pair or 097's
+   * `user_command` was caught by nothing.
    *
    * Enumerated by hand rather than derived, because there is no runtime list of the app-authored
    * half to derive from — which is exactly why it was possible to forget it existed.
@@ -554,8 +551,7 @@ describe('transcript fold', () => {
         },
         adds: 1,
       },
-      // 332 · the launch row. One item, and `describeEvent` names the store — the assertions at the
-      // foot of this test are what hold both.
+      // 332 · the launch row. One item.
       {
         event: { type: 'memory_loaded', index: '/p/memory/MEMORY.md', beside: 2 },
         adds: 1,
@@ -563,9 +559,7 @@ describe('transcript fold', () => {
       // 379 · the give, and it adds NOTHING — `user_command`'s standing, for `user_command`'s
       // reason: the conversation already shows the work this row names (the brief is this
       // conversation's own turn), and drawing the piece beside its own message would say the same
-      // thing twice in the one surface meant to read like a conversation. ⚠️ It still has to have a
-      // `describeEvent` line, which the loop below asserts: the Events tab filters nothing, and a
-      // row that renders as an empty string there is a row a debugger cannot see.
+      // thing twice in the one surface meant to read like a conversation.
       { event: WORK_GIVEN, adds: 0 },
       // 393 · the reply, and it adds nothing for its give's reason with one word changed: the
       // conversation already shows the reply as the `reply_to_parent` call that produced it (the
@@ -960,9 +954,6 @@ describe('transcript fold', () => {
       const state = createTranscript()
       expect(() => applyEvent(state, event)).not.toThrow()
       expect(state.items.length, event.type).toBe(adds)
-      if (event.type === 'pending_compaction' || event.type === 'service_registered')
-        expect(describeEvent(event), event.type).toBe('')
-      else expect(describeEvent(event), event.type).not.toBe('')
     }
   })
 })

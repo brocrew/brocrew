@@ -346,10 +346,9 @@ export function parseRuntimeEvent(
 /**
  * The marker that says an `unknown` is an ERASURE, prefixed onto the type it used to be.
  *
- * ⚑ **Prefix rather than a bare type**, because this string is the one that reaches a human: the
- * event log renders `provider · label` (`describe-event.ts`), so a degraded frame reads
- * `claude · degraded:tool_call` — legible without a renderer change, and greppable by the live
- * smoke, which reads that row's text and nothing else.
+ * ⚑ **Prefix rather than a bare type**, because this string is the one that reaches a human: a
+ * degraded frame reads `claude · degraded:tool_call` — legible in the ledger, and greppable by the
+ * live smoke.
  */
 export const DEGRADED_LABEL_PREFIX = 'degraded:'
 
@@ -474,8 +473,7 @@ export function wrapUnknown(
  * adversarial pass over this dispatch's own diff).
  *
  * The erasure marker has two carriers: `degradedFrom`, which only {@link degradeEvent} writes, and
- * the `label`, which is the string a person and the live smoke actually read — `describeEvent`
- * renders `provider · label` and `ui-live-smoke.mjs` reads that row's text and nothing else. But
+ * the `label`, which is the string a person and the live smoke actually read. But
  * `label` is copied verbatim from the provider's own kind string, so a Codex item of
  * `type: 'degraded:tool_call'` would have rendered byte-identically to a real erasure and made a
  * live step report a tool call that was never lost.

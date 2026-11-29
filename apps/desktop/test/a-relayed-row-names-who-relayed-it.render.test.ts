@@ -30,7 +30,6 @@ import {
 } from '../src/renderer/src/lib/transcript'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { AN_UNNAMED_RELAYER, relayedSender } from '../src/renderer/src/lib/relayed-turn'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
 import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
@@ -476,23 +475,6 @@ describe('the fold carries the profile identity and a separate navigation id', (
   })
 
   /**
-   * ⚑ **The raw Events tab is the one surface where the ids belong** — `413` §4's *the ledger holds
-   * the name*, and `HO-054` §3 put the identity on the same row. ⛔ A debugger joining a relayed
-   * turn to the agent that sent it should not have to resolve a handle by hand.
-   */
-  it('⚠️ the debug stream names both halves, and says nothing where there is no identity', () => {
-    const named = describeEvent(relayedTurn('task 001', NAMED.profile))
-    expect(named).toContain(NAMED.conversation)
-    expect(named).toContain(NAMED.profile)
-    // ⚑ The control: a pre-`545` row really holds no identity, and silence is the honest line —
-    // `AN_UNNAMED_RELAYER`'s words are for a person reading a bubble, not for a stream showing what
-    // the event contains.
-    const older = describeEvent(relayedTurn('task 002'))
-    expect(older).toContain(UNNAMED.conversation)
-    expect(older).not.toContain(AN_UNNAMED_RELAYER)
-  })
-
-  /**
    * ⛔ **An identity with no relay beside it names nobody.** ⚠️ The flag decides the ENTRY, so a
    * row carrying only an identity is a person's own bubble — and heading it with another agent's
    * name would be `413`'s defect arriving from the opposite direction.
@@ -712,8 +694,8 @@ describe('545 §7 · a stored identity that is not one', () => {
   /**
    * 🔴 **`518`'s class, entered at birth rather than later.** ⛔ `runtime-ipc.ts` classifies
    * `relayedFrom` as *an id printed unbounded in the DEBUG STREAM* and closes with the rule this
-   * tests: *"The day either of these gains a reader outside `describe-event.ts`, it leaves the
-   * class too."* ⚑ This field's reader is a transcript HEADING, so the bound landed in the same
+   * tests: *"The day either of these gains a reader outside the debug stream, it leaves the class
+   * too."* ⚑ This field's reader is a transcript HEADING, so the bound landed in the same
    * commit as the field.
    */
   it('⛔ drops a slug too long to be one and keeps the legitimate one, in ONE sample', () => {

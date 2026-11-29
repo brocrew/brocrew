@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { howWorkStopped } from '../src/shared/how-work-stopped'
 import type { ActedBy } from '../src/shared/who-did-it'
 import { derivePieces } from '../src/shared/tasks'
@@ -138,10 +137,6 @@ describe('723 · a press that stops nothing says so, and R80’s card reaches th
     ])
     // ⚑ …and the store's own read of the last ask does not find one.
     expect(store.lastAskToStop(id)).toBeNull()
-    // ⚑ …and the raw Events index says so, rather than print it as the ask it is not (review).
-    expect(describeEvent(decisions(id)[0] as TranscriptEvent)).toBe(
-      'number:50 · cancel · asked nothing · a person (ours)',
-    )
     // ⚑ The press asked Codex nothing — the marker and the press agree.
     expect(server.sent('turn/interrupt')).toEqual([])
   })

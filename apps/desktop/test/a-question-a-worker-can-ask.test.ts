@@ -21,7 +21,6 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { QUESTION_RAILS } from '../src/main/runtime/question-rails'
 import { TASK_IS_OPEN, derivePieces } from '../src/shared/tasks'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { stillHeld } from '../src/shared/mailbox'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
@@ -1091,14 +1090,6 @@ describe('437 · a question a worker can ask its parent', () => {
       // ⚑ **And the piece it is about is on the row** — the first thing in this app that records it.
       const row = ledger(worker).find((event) => event.type === 'question_asked')
       expect(row).toMatchObject({ requestId, piece })
-      // ⛔ **The debugger's line states the prompt's LENGTH and never its text**, which is a ruling
-      // the docblock made and nothing asserted until this line (found by this dispatch's own
-      // review). ⚠️ A stream that pasted a model's words into its own index becomes unreadable
-      // exactly when a conversation is busy.
-      const described = describeEvent(row as TranscriptEvent)
-      expect(described).not.toContain('postgres or sqlite?')
-      expect(described).toContain(`${'postgres or sqlite?'.length} chars`)
-      expect(described).toContain(piece)
       expect((await asking).outcome).toBe('ok')
     })
   })

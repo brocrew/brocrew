@@ -3,9 +3,8 @@ import { personOpener } from './helpers/person-opens-session'
 import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
 import { addressedGive, givePagesToNewWorker } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { didIt, type ActedBy } from '../src/shared/who-did-it'
+import type { ActedBy } from '../src/shared/who-did-it'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
@@ -354,28 +353,8 @@ describe('a label names the conversation that owns the piece, and no more', () =
         ok: true,
       })
       const row = retitlesIn(owner).at(-1)!
-      const readback = JSON.parse(JSON.stringify(row)) as TranscriptEvent
-      expect(describeEvent(readback)).toContain(`by ${didIt(actor)}`)
       if (kind === 'app' || kind === 'unknown') expect(row).toMatchObject({ actor })
       expect(world.host.retitleForAPerson('W999', 'Missing', caller).ok).toBe(false)
-    },
-  )
-
-  it.each(['work_retitled', 'work_closed', 'work_taken_back'] as const)(
-    'keeps legacy %s attribution and honors new metadata',
-    (kind) => {
-      const legacy = { type: kind, piece: 'work', title: 'Title', by: null } as TranscriptEvent
-      expect(describeEvent(legacy)).toContain('by a person')
-      expect(describeEvent({ ...legacy, by: 'peer' } as TranscriptEvent)).toContain('by peer')
-      for (const actor of [
-        { who: 'a-person' },
-        { who: 'an-agent', agent: 'peer' },
-        { who: 'the-app-itself' },
-        { who: 'a-caller-this-app-cannot-name' },
-      ] as const) {
-        const roundtrip = JSON.parse(JSON.stringify({ ...legacy, actor })) as TranscriptEvent
-        expect(describeEvent(roundtrip)).toContain(`by ${didIt(actor)}`)
-      }
     },
   )
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   NOTHING_WAITS_FOR_THIS_ANSWER,
   applyEvent,
@@ -228,23 +227,6 @@ describe('transcript fold — the neutral unknown label (072)', () => {
     })
     const item = state.items[0]
     expect(item?.kind === 'unknown' && item.label).toBeUndefined()
-  })
-})
-
-describe('describeEvent — the neutral unknown label (072)', () => {
-  it('shows `provider · label`, and the provider alone when there is no label', () => {
-    expect(
-      describeEvent({
-        type: 'unknown',
-        provider: 'codex',
-        category: 'lifecycle',
-        label: 'thread/compacted',
-        raw: {},
-      }),
-    ).toBe('codex · thread/compacted')
-    expect(
-      describeEvent({ type: 'unknown', provider: 'claude', category: 'activity', raw: {} }),
-    ).toBe('claude')
   })
 })
 

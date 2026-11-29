@@ -1,7 +1,5 @@
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   applyEvent,
   createTranscript,
@@ -84,14 +82,5 @@ describe('330 · where the label lands', () => {
     // …and a top-level write in the same transcript still carries it.
     const state2 = feed(write('t1', 'user_name.md', 'user_name.md'))
     expect(tools(state2)[0]?.memoryPath).toBe('user_name.md')
-  })
-
-  it('⚑ the raw stream names the memory target, in the same words the row uses', () => {
-    // `provider_commands`' rule: a line here and a row there are the same string, so a person
-    // checking the raw tab against the conversation is comparing one fact rather than two spellings.
-    expect(describeEvent(write('t1', 'user_name.md', 'user_name.md') as TranscriptEvent)).toBe(
-      'Write · t1 · memory: user_name.md',
-    )
-    expect(describeEvent(write('t2', 'plain.md') as TranscriptEvent)).toBe('Write · t2')
   })
 })

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import { fromOutside, inACard } from '../src/renderer/src/lib/from-outside'
 
@@ -44,26 +43,6 @@ describe('common summary transcript facts', () => {
       expect(fromOutside(item)).toBeNull()
       expect(inACard(item)).toBe(false)
     }
-  })
-
-  it('describes the neutral facts without native or provider names', () => {
-    expect(describeEvent(turn)).toBe(
-      'completed · Checked the fictional change · Review the fictional change',
-    )
-    expect(describeEvent(command)).toBe('Checking the fictional change')
-  })
-
-  it('shows only detail when no status was supplied and omits blank action text', () => {
-    expect(
-      describeEvent({
-        type: 'turn_summary',
-        detail: 'The supplied detail',
-        needsAction: 'Review this',
-      }),
-    ).toBe('The supplied detail')
-    expect(describeEvent({ ...turn, needsAction: '  ' })).toBe(
-      'completed · Checked the fictional change',
-    )
   })
 
   it('retains the same summary facts in readable exports without tool activity', () => {

@@ -2,7 +2,6 @@ import { giveParkedWorker } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { giverWorld, letItSettle } from './helpers/giver-world'
@@ -381,24 +380,6 @@ describe('719 · a giver that asked was told', () => {
 
         expect(retractions(pm)).toBe(1)
         expect(receiptsAbout(pm, piece)).toEqual(['pushed'])
-      })
-
-      /**
-       * ⚑ **The raw stream says what a stored row is** — `describe-event.ts`, the one renderer file
-       * R69 owed: the app told it nothing, its own question did. ⚑ **D-016c** — nothing writes
-       * `its-own-question` or `set-right` now, and a ledger written before it still holds them, so
-       * the Events tab still draws both. ⚑ Control: `set-right`'s line is unchanged, so the member
-       * did not fall through to *"started again"*, which it is not.
-       */
-      it('§1.8 the Events tab reads its-own-question as the giver’s own act, not as a correction', () => {
-        expect(
-          describeEvent({ type: 'work_stall_told', piece: 'work_1', how: 'its-own-question' }),
-        ).toBe(
-          'work_1 · told nothing: it asked that conversation about the work itself · its-own-question (ours)',
-        )
-        expect(describeEvent({ type: 'work_stall_told', piece: 'work_1', how: 'set-right' })).toBe(
-          'work_1 · told: that conversation was started again · set-right (ours)',
-        )
       })
     })
 

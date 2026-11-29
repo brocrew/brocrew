@@ -18,7 +18,6 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -508,12 +507,6 @@ describe('a to-do for a person', () => {
         ).toBe(true)
         expect(stateOf(ada, asked)).toBe(ending)
         expect(stateOf(brobot, passedUp)).toBe(ending)
-        const itsRow = store
-          .events(brobot)
-          .find((entry) => entry.event.type === 'question_ended_with_its_piece')?.event
-        expect(itsRow === undefined ? null : describeEvent(itsRow)).toBe(
-          `${passedUp} · ended: its work was ${how}`,
-        )
         expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).not.toContain(
           passedUp,
         )

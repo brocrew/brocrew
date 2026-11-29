@@ -10,7 +10,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
@@ -331,14 +330,7 @@ describe('the user_command breadcrumb (097)', () => {
     for (const event of breadcrumbs()) expect(JSON.stringify(event)).not.toContain('go ahead then')
   })
 
-  it('reads as a gesture in the raw stream, and makes no item in the conversation', () => {
-    expect(
-      describeEvent({ type: 'user_command', command: 'changed_model', target: 'claude-opus-5' }),
-    ).toBe('changed model → claude-opus-5 (ours)')
-    expect(describeEvent({ type: 'user_command', command: 'left_plan_mode' })).toBe(
-      'left plan mode (ours)',
-    )
-
+  it('makes no item in the conversation', () => {
     // Ledger-only: the fold takes it and the conversation is unchanged by it.
     const state = createTranscript()
     applyEvent(state, { type: 'user_turn', text: 'hello' })

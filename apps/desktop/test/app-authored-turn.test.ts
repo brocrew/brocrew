@@ -10,7 +10,6 @@ import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
@@ -294,15 +293,5 @@ describe('the fold: an app-authored turn is a turn, and is not a bubble (278 §1
       at: 1,
     } as const
     expect(isVisibleIn(item)).toBe(true)
-  })
-
-  it('and the raw stream stops printing one word for three different provenances', () => {
-    expect(describeEvent(authored())).toContain('This app wrote it')
-    // Paired, because a single assertion here would pass for a build that printed that phrase on
-    // every turn.
-    expect(describeEvent({ type: 'user_turn', text: 'hi' })).toContain('(ours)')
-    expect(
-      describeEvent({ type: 'user_turn', text: 'hi', attribution: 'provider_transcript' }),
-    ).toContain('per the transcript')
   })
 })

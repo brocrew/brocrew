@@ -25,7 +25,6 @@ import {
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { personsMark, personsPart, workReading } from '../src/renderer/src/lib/work-report'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   waitFor,
   fixtureFolder,
@@ -874,31 +873,6 @@ describe('406 · finished, and finished with a question', () => {
         false,
       )
       expect(sentence).toContain('That agent said a person has to act before this can go further.')
-      // ⚑ **And the raw event stream**, which used to say `needs a person` — a third spelling of
-      // one claim, and the surface a debugger joins to the row.
-      const raw = describeEvent({
-        type: 'work_replied',
-        piece: 'work_1',
-        outcome: 'done',
-        summary: 's',
-        resources: [],
-        needsUserAction: true,
-      })
-      expect(raw).toContain(A_PERSON_MUST_ACT)
-      expect(raw).not.toContain('needs a person')
-      // ⚑ **And the turn's own line names the piece it is about** (from the review — the clause had
-      // no assertion). ⛔ Nothing else off the report is printed: the outcome and the mark are on
-      // the row a person reads, and `work_replied` already carries them in the child's stream.
-      const turn = describeEvent({
-        type: 'user_turn',
-        text: 'W1.3 …',
-        attribution: 'app_authored',
-        work: report(),
-      })
-      expect(turn).toContain('work_1')
-      expect(turn).toContain('(This app wrote it)')
-      expect(turn).not.toContain('done')
-      expect(describeEvent({ type: 'user_turn', text: 'a person typed this' })).not.toContain('·')
     })
   })
 })

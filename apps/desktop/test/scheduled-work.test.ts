@@ -1,69 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
-
-/**
- * **253's COMPILE FLOOR in `apps/desktop`** — and, since `258`, the fold beneath the surface too.
- *
- * ⚑ The block at the head of this file is `253`'s and is unchanged; `258`'s own describes are at the
- * bottom, where the arm it was handed is exercised.
- *
- * ⛔ 253's dispatch §3 says *"no renderer: where it appears on screen is a separate dispatch"*. Two
- * files here enumerate `RuntimeEvent` exhaustively, so a new variant has to be given an arm or the
- * tree does not build — `247` left the identical pair for `248`. These are the assertions that keep
- * those two arms honest until the seat that draws the surface arrives.
- *
- * ⚑ The fold's arm is covered where it belongs, by `transcript.test.ts`'s `annotatesRatherThanAdds`
- * census: a `scheduled_work` event must add no transcript item. What is left is the debug line, and
- * the one thing it can get wrong is the distinction the whole dispatch is about.
- */
-describe('253 · the raw stream may not conflate "no level" with "none scheduled"', () => {
-  const at = (event: Extract<RuntimeEvent, { type: 'scheduled_work' }>): string =>
-    describeEvent(event)
-
-  it('says `no level` when the frame stated none, and `0 scheduled` when it stated an empty one', () => {
-    // ⛔ These are different facts and only one of them clears a list. `workflow_run` draws the same
-    // line with `no roster`, for the same reason.
-    expect(at({ type: 'scheduled_work', source: 'hook/Stop' })).toContain('no level')
-    expect(at({ type: 'scheduled_work', jobs: [], source: 'hook/Stop' })).toContain('0 scheduled')
-  })
-
-  it('names the schedule, because that is the promise a person is owed', () => {
-    const line = at({
-      type: 'scheduled_work',
-      jobs: [
-        { id: 'a7504434', schedule: '*/1 * * * *', recurring: true, prompt: 'SCHED_253 tick' },
-      ],
-      source: 'hook/Stop',
-    })
-    expect(line).toContain('1 scheduled')
-    expect(line, 'the id, which is the only thing two payloads can be compared on').toContain(
-      'a7504434',
-    )
-    expect(line).toContain('*/1 * * * *')
-    expect(line).toContain('hook/Stop')
-    // ⚠️ **The prompt is deliberately NOT in the debug line.** The provider's copy is clipped at
-    // 1000 characters with an `… [+N chars]` marker appended, so a line that showed it beside a
-    // fired prompt would invite exactly the text correlation `scheduled-work.ts` refuses to make.
-    expect(line).not.toContain('SCHED_253 tick')
-  })
-
-  /**
-   * ⚠️ **The words changed in `263` §1 and the reason is worth keeping here.** This assertion used
-   * to read `'3 beyond the cap'`, and it was independently true and jointly false: `dropped` counts
-   * rows past the ceiling AND rows the provider sent with no id, so the line asserted a cause the
-   * wire does not carry. ⛔ **Nothing here could have caught it** — this test composes the event
-   * itself, so it can only ever confirm the author's own idea of why the field is set. The killing
-   * test lives in `dropped-cause.test.ts` and drives the real `SessionCrons`.
-   */
-  it('says out loud when the level carried rows this app cannot list', () => {
-    const line = at({ type: 'scheduled_work', jobs: [], dropped: 3, source: 'hook/Stop' })
-    expect(line).toContain('3 this level could not name')
-  })
-})
 
 /**
  * # 258 · **The fold, the release, and the card that is deliberately not there**

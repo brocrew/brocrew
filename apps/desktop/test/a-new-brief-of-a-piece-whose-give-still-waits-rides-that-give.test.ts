@@ -21,7 +21,6 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import {
   applyEvent,
   createTranscript,
@@ -735,27 +734,6 @@ describe('D-022 · a giver’s correction reaches the owner, and the verbs say w
           messageId: 'm1',
         })
       })
-    })
-
-    it('R1 · the raw event line says which held give a new brief rides, and says nothing when it rides none', () => {
-      const riding = describeEvent({
-        type: 'work_rebriefed',
-        piece: 'work_1',
-        brief: NEW_WORDS,
-        by: 'sess_parent',
-        messageId: 'm1',
-      })
-      const alone = describeEvent({
-        type: 'work_rebriefed',
-        piece: 'work_1',
-        brief: NEW_WORDS,
-        by: 'sess_parent',
-      })
-      // ⚑ Both are the same row: the piece and the words are on each, so the difference is the ride.
-      expect(riding).toContain('work_1')
-      expect(alone).toContain('work_1')
-      expect(riding).toContain(' · rides m1')
-      expect(alone).not.toContain('rides')
     })
   })
 })

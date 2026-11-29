@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { SessionRef } from '@brobot2/runtime'
 import { quotedLiteral } from '../src/shared/runtime-ipc'
 import { clockTime, clockTimeFrom } from '../src/shared/clock'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import { SCHEDULE_PROMPT_CHARS } from '../src/renderer/src/lib/scheduled-work'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
@@ -198,19 +197,5 @@ describe('F035 · the named line is content: shown in both modes and exported; t
     const exported = composeReadable('t', only.items, { toolActivity: false })
     expect(exported).not.toContain('turn started by Claude itself')
     expect(exported).not.toContain('Woken by its scheduled job')
-  })
-})
-
-describe('F035 · the Events tab names the job', () => {
-  it('🔴 a named turn reads "started by the provider · job-a (HH:MM)", at the job’s minute', () => {
-    expect(describeEvent(named('check the deploy'))).toBe(
-      `started by the provider · job-a (${clockTime(DUE)})`,
-    )
-    // ⚑ The prompt is not on the debug line, as on `scheduled_work`'s.
-    expect(describeEvent(named('check the deploy'))).not.toContain('check the deploy')
-  })
-
-  it('⛔ paired: an unnamed turn reads "started by the provider" alone', () => {
-    expect(describeEvent(UNNAMED)).toBe('started by the provider')
   })
 })

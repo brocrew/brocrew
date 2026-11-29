@@ -32,7 +32,6 @@ import {
   storedRefusalTold,
 } from '../src/shared/refusals'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { permanenceInWords } from '../src/main/runtime/agent-tool-answer-words'
 import {
@@ -1106,16 +1105,6 @@ describe('405 · a refusal you can see', () => {
       })
       expect(later.text).toContain('a-word-from-a-later-build')
       expect(isRailPermanence('a-word-from-a-later-build')).toBe(false)
-    })
-
-    it('⚑ the raw event log gives it a line of its own', async () => {
-      const pm = await personOpens('pm')
-      const { call } = toolsOf(pm)
-      await call('give_work', newConversationGive('nobody', 'x', 'x'))
-      const line = describeEvent(theRefusalIn(pm))
-      expect(line).toContain('give_work')
-      expect(line).toContain('no-such-profile')
-      expect(line).toContain('(ours)')
     })
   })
 

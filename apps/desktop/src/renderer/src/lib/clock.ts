@@ -20,7 +20,7 @@ import { localFormat } from '../../../shared/local-time'
  *
  * ⚠️ **Measured, in Chromium, on the corpus the Events tab holds at its cap.** `clockTime` over 5,000 events cost **140-146 ms** and the same 5,000
  * through a REUSED `Intl.DateTimeFormat` cost **3.8-4.0 ms** — 36× — while `new Date(…)` alone cost
- * 13.2 ms and `describeEvent`, the function beside it on the same row, cost under a millisecond.
+ * 13.2 ms and the event's own one-line summary, beside it on the same row, cost under a millisecond.
  * ⛔ So `212`'s *"opening Events at the cap mounts every row
  * — 148-171 ms"* was not the row count paying for five elements; it was one `Intl.DateTimeFormat`
  * constructed five thousand times. `Date.prototype.toLocaleTimeString` builds a fresh one on every

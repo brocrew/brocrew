@@ -188,11 +188,11 @@ export interface UserTurnEvent {
    * Events tab DOES print it**, and that is stated rather than glossed: `boundStoredEvent` has no
    * arm for this key, exactly as it has none for `work_given.givenBy` or
    * `request_routed.requestId`. ⚑ An id printed unbounded in the debug stream is a
-   * pre-existing class in `describe-event.ts` and not a new one — and it is named here so that
+   * pre-existing class and not a new one — and it is named here so that
    * whoever bounds one of them bounds all of them. 🔴 **{@link relayedFromProfile} is NOT in that
    * class and never was**: it has a transcript reader from the day it was added, so `545` bounded
    * it in the same commit — which is this paragraph's own *the day either of these gains a reader
-   * outside `describe-event.ts`, it leaves the class too*, applied at birth.
+   * outside the debug stream, it leaves the class too*, applied at birth.
    *
    * ## 🔴 `work`'s ids WERE the fourth member and are not one any more (518)
    *
@@ -204,8 +204,8 @@ export interface UserTurnEvent {
    *
    * ⚑ **So `518` bounded that one and left these two here deliberately**, which is the sentence
    * above being kept rather than broken: *bounds all of them* ranges over a CLASS, and the class
-   * is what a key can reach. ⚠️ **The day either of these gains a reader outside
-   * `describe-event.ts`, it leaves the class too** — and `session-store.ts`'s `boundWorkReport` is
+   * is what a key can reach. ⚠️ **The day either of these gains a reader outside the debug
+   * stream, it leaves the class too** — and `session-store.ts`'s `boundWorkReport` is
    * the shape that takes it. ⛔ A member with no non-debug reader still belongs here.
    *
    * ⚠️ **Absent on every turn a person typed and on every turn BroBot wrote itself.**

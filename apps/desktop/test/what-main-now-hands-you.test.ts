@@ -7,7 +7,6 @@ import {
   type ToolItem,
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
-import { describeEvent } from '../src/renderer/src/lib/describe-event'
 import { pieceSays } from '../src/renderer/src/lib/relayed-turn'
 import { ROWS_UNREAD_LEAD, rowsUnreadSays } from '../src/renderer/src/lib/rows-unread'
 import { createAgentStore } from '../src/renderer/src/lib/agent-store'
@@ -70,27 +69,6 @@ describe('§1 · F-G1 · `message_sent.text` through the fold', () => {
     expect(landed({ text: 7, clipped: true })).toMatchObject({ text: null, clipped: false })
     expect(landed({ clipped: true })).toMatchObject({ text: null, clipped: false })
     expect(landed({ text: 'x', clipped: 'yes' })).toMatchObject({ text: 'x', clipped: false })
-  })
-
-  it('⚑ the Events tab counts the words and says when they were cut — never prints them', () => {
-    const line = (extra: Record<string, unknown>): string =>
-      describeEvent(
-        ev({
-          type: 'message_sent',
-          to: 'sess_ada',
-          toProfile: 'ada',
-          kind: 'note',
-          delivery: 'sent',
-          onBehalfOfAPerson: false,
-          ...extra,
-        }) as never,
-      )
-    expect(line({ text: 'x'.repeat(1_280), clipped: true })).toContain(' · 1280 chars, cut')
-    expect(line({ text: 'the words' })).toContain(' · 9 chars')
-    expect(line({ text: 'the words' })).not.toContain('cut')
-    expect(line({ text: 'the words' })).not.toContain('the words')
-    // ⚑ the control — a row written before 671 prints no count at all
-    expect(line({})).not.toMatch(/chars/)
   })
 })
 
@@ -162,16 +140,6 @@ describe('§2 · F-G2 · a turn is joined to the piece it gave', () => {
     expect(pieceSays({ label: 'W1.12' })).toBe('W1.12')
     expect(pieceSays({})).toBe('Piece')
     expect(pieceSays(undefined)).toBeNull()
-  })
-
-  it('⚑ the Events tab says which piece a turn gave, as `message_sent` does at the other end', () => {
-    // ⚑ **D-016, commit 5 · *briefs*** — true of the brief that gives a piece and of its new brief,
-    // which names the piece the same way.
-    const line = describeEvent(brief('abc', 'work_9', 'W1.9') as never)
-    expect(line).toContain(' · briefs work_9')
-    expect(
-      describeEvent(ev({ type: 'user_turn', text: 'abc', ...FROM_ADA }) as never),
-    ).not.toContain('briefs')
   })
 })
 

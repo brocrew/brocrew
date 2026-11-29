@@ -282,7 +282,7 @@ export function nothingRecordsWho(verb: string, count: number): string {
  * for every surface that draws a request's own answer.
  *
  * ⛔ **The words are {@link WHO_DID_IT_SAYS}' and never the conversation's id.** {@link didIt}
- * draws the id, deliberately, because `describe-event.ts` is the ledger made readable and `413` §4
+ * draws the id, deliberately, for the ledger made readable, and `413` §4
  * put the id *"HERE and nowhere a person reads"*. ⚠️ A request card is somewhere a person reads,
  * so it gets the KIND — which is also the whole of what the PO asked this to distinguish: *I
  * decided this* from *the project manager handled it*.

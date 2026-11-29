@@ -494,7 +494,7 @@ const WHAT_THE_WAIT_READS_SELECT: ReadonlySet<TranscriptEvent['type']> = new Set
 ])
 
 /** How a piece ended, as the question passed up about it ended with it, in a reader's words. */
-export const HOW_ITS_PIECE_ENDED = {
+const HOW_ITS_PIECE_ENDED = {
   'work-replied': 'handed back',
   'work-withdrawn': 'taken back',
   'work-closed': 'closed',

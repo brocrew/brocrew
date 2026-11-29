@@ -2331,7 +2331,7 @@ async function refuseIfLedgerWindowed(cdp, what) {
   )
 }
 
-/** Every tool the ledger says the model called, by name — `describeEvent` puts it first. */
+/** Every tool the ledger says the model called, by name. */
 async function toolCallsRecorded(cdp) {
   return (await recordedEventsOf(cdp, 'tool_call'))
     .map((entry) => entry.event.name)
@@ -16997,9 +16997,8 @@ async function main() {
       )
 
       // 6 · And the diagnostic is still on screen, in the place diagnostics go. Without this the step
-      // could be satisfied by an app that stopped showing the diagnostic; the debug view renders it
-      // from the normalized stream via `describe-event.ts`, which prints `event.message` verbatim,
-      // and the transcript is where it must not be.
+      // could be satisfied by an app that stopped keeping the diagnostic; the ledger holds
+      // `event.message` verbatim, and the transcript is where it must not be.
       const debugRows = await recordedEventsOf(cdp, 'error')
       const reach = await ledgerReach(cdp)
       said.push(
@@ -17956,9 +17955,7 @@ async function main() {
       }
 
       // The schedule is the provider's string, and this proves the bar did not compose it:
-      // `describeEvent` prints `id@schedule` on the raw stream from the same event through a different
-      // function. Read through `ledgerRows`, which reads `.rdetail` and refuses an unmounted log; a
-      // raw read not stuck to the tail would report "no scheduled_work event" about one that is there.
+      // the ledger holds `id@schedule` from the same event.
       const levels = await recordedEventsOf(cdp, 'scheduled_work')
       const level = levels.at(-1)?.event
       if (!level)
