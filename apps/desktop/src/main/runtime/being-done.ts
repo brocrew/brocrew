@@ -95,7 +95,8 @@ export class BeingDoneTracker {
    * | `tool_call` WITH a `parentToolCallId` | nothing | *"A call made BY a sub-agent belongs to that sub-agent's card, not to the conversation"* (029) |
    * | `tool_result` for an open call of its own | if the phase is `tool`, the newest call still open, or nothing | a settled call is not running; `transcript.ts` retires the pill on the same result |
    * | `assistant_delta` | starts streaming | it is the only event that opens a streaming block |
-   * | `assistant_message` | stops streaming | *"Deltas are progressive rendering; the authoritative message is the truth"* (068) |
+   * | `assistant_message` with no `parentToolCallId` | stops streaming | *"Deltas are progressive rendering; the authoritative message is the truth"* (068) |
+   * | `assistant_message` WITH a `parentToolCallId` | nothing | a sub-agent's words go to its card, and the conversation's own answer is still being written |
    * | `turn` | clears the phase, stops streaming | the turn it described is over |
    * | `compaction` | clears the phase if it is `compacting` | *"A compaction row ENDS a `compacting` pill"* (717) — Codex raises the phase when its item OPENS and says nothing more before the row |
    * | a `status` that moves between `working` and `waiting_permission` | keeps the phase; back to `working`, restarts the stamp | a card opened, or settled — see below |
@@ -177,7 +178,8 @@ export class BeingDoneTracker {
         streaming = true
         break
       case 'assistant_message':
-        streaming = false
+        // ⛔ **A sub-agent's message is that card's words** — see the table.
+        if (!event.parentToolCallId) streaming = false
         break
       case 'turn':
         told = NOTHING_RIGHT_NOW
