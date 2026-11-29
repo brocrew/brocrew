@@ -1,10 +1,6 @@
 import { callNewConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -12,20 +8,14 @@ import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import * as answers from '../src/shared/human-answer-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 729 · the words that were lost, and who asked
@@ -56,8 +46,6 @@ import {
  * ⚑ **One provider shape** for §1: nothing here resumes a conversation except §1.9, whose subject is
  * the ORDINAL a reopen takes before its provider answers — the same on both shapes.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⚑ `ProviderDouble`, with one start's handle decorated — §1.2's giver has a turn that WORKS. */
 class DecoratingDouble extends ProviderDouble {
@@ -124,12 +112,12 @@ function aTurnThatWorks(handle: FakeSessionHandle): FakeSessionHandle {
 }
 
 describe('729 · the words that were lost, and who asked', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-729-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
   let counter: number
@@ -140,35 +128,25 @@ describe('729 · the words that were lost, and who asked', () => {
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
+    return scratch.host({
       store: over,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
         new DecoratingDouble(provider, handles, issued, gate, () => {
           const decorate = decorateNext
           decorateNext = null
           return decorate
         }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-729-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-729-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-729-root-')
     clock = 7_290_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
@@ -177,11 +155,8 @@ describe('729 · the words that were lost, and who asked', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     gate.held = null
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const events = (sessionId: string): TranscriptEvent[] =>
