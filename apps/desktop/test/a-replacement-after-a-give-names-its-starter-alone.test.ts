@@ -1,4 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
+import { waitFor } from './helpers/test-timing'
 import { personOpener } from './helpers/person-opens-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
@@ -103,14 +104,6 @@ describe('3d1eb064 · a replacement after a give names its starter alone', () =>
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
 

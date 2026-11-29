@@ -22,6 +22,7 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
 } from './lib/host-fixture'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * 🔴 **648 · a task row that lies about its holder.**
@@ -160,14 +161,6 @@ describe('648 · a task row that lies about its holder', () => {
     db.close()
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
   const theToolsetJustHandedOut = (): AgentToolset => {

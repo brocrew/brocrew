@@ -11,6 +11,7 @@ import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # 🔴 D-016 · a root is titled, and a piece says where it stands
@@ -65,14 +66,6 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
   })
 
   const events = world.ledger
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   /** ⚑ A real macrotask pause, so a negative is measured after whatever was queued has run. */
   const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))

@@ -32,6 +32,7 @@ import { openPanel, panelRead } from './conversation-panel-screen'
 import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
 import { mount, META } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 // Register the fixture's mocks before loading the root's composable imports.
 const { default: RuntimeScreen } =
@@ -545,14 +546,6 @@ it('preserves an unsent draft when the new-conversation shortcut returns from Te
   )
   expect(m.all('team-workspace')).toHaveLength(0)
 })
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((yes) => {
-    resolve = yes
-  })
-  return { promise, resolve }
-}
 
 it.each(['launch', 'sign-in'] as const)(
   'draws the exact launcher refusal and offers sign-in help only for the matching %s word',

@@ -11,6 +11,7 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, visible } from './harness'
 import { recordingPage } from './library-recording-fixture'
+import { deferred } from '../helpers/test-timing'
 
 function session(sessionId = 'fictional-one'): ResumableSessionInfo {
   return {
@@ -55,14 +56,6 @@ const scanReport: AdoptionReport = {
       reason: 'No conversation id was recorded.',
     },
   ],
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 
 function host(rows = [session()]) {

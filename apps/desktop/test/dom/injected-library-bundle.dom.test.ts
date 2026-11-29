@@ -6,14 +6,7 @@ import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue
 import { sessionClientView } from '../lib/session-client-view'
 import { mount, unmountAll, type Mounted } from './harness'
 import { page, stub, stubbed } from './library-filter-fixture'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((yes) => {
-    resolve = yes
-  })
-  return { promise, resolve }
-}
+import { deferred } from '../helpers/test-timing'
 
 const restored: ImportedBundle = {
   ok: true,

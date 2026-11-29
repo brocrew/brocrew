@@ -26,6 +26,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { settle } from './helpers/test-timing'
 
 /**
  * # A scheduled job is listed, and leaves the listing, as it happens
@@ -90,12 +91,6 @@ async function waitFor(predicate: () => boolean, what: string): Promise<void> {
 }
 
 /** A stretch of the event loop long enough for everything a provider row starts to have run. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 /** The provider double: every handle it issues, a start and a resume alike. */
 class ProviderDouble extends FakeRuntime {

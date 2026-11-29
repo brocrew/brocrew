@@ -12,6 +12,7 @@ import type {
 } from '../../src/shared/saved-method-library'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 type Bridge = Pick<
   RuntimeBridge,
@@ -67,15 +68,6 @@ const methodBody = (key = 'method:review.md', text = '# Review\nRead the diff.')
   text,
   bytes: text.length,
 })
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: Error) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
 function fixture() {
   let listed: MethodLibrary | null = inventory()
   let changes: readonly MethodChangeSummary[] = []

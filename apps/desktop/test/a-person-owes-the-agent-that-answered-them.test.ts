@@ -10,19 +10,12 @@ import { giverStallNotices, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { RecordingSink, settleFixtureTurns, fixtureTurnCounts } from './lib/host-fixture'
+import { waitFor } from './helpers/test-timing'
 
 /** BroBot's child, as every door names her by the piece she owns. */
 const ADA = 'Ada (the owner of W1.1 · Build the pages)'
 /** A delay no other timer in the host uses, and no test waits out: nothing is stopped for idling. */
 const IDLE = 7_654_321
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 const settle = () => settleFixtureTurns(2, 30)
 

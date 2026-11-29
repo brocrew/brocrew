@@ -23,6 +23,7 @@ import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/
 import { everythingOverTheWire } from './lib/the-wire'
 import { claudeOnAResume, type ResumeControl } from './lib/provider-double'
 import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { waitFor } from './helpers/test-timing'
 // ⚑ **673 · Claude's resume shape lives in the shared double now** — moved from here, with the two
 // changes named in its header (`send` passes every argument; a question's ids are renamed too).
 
@@ -250,14 +251,6 @@ describe('653 · a woken conversation drawn as ended', () => {
     db.close()
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   /** ⚑ Hold the next woken turn right after its first `working` — see {@link ResumeControl}. */
   const holdTheWokenTurn = (): void => {

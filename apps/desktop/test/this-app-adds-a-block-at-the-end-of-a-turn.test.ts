@@ -49,6 +49,7 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const shipped = readBuiltInSkills(
@@ -224,14 +225,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   /**
    * ⚑ **The chain `HO-088` §1 watched**: a PM in a window, a worker it gave one piece of work.

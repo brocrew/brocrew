@@ -29,6 +29,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 
 import type { RuntimeStatesMessage } from '../src/shared/runtime-ipc'
+import { settle } from './helpers/test-timing'
 
 /**
  * Drive idle countdowns through the real SQLite host with a provider double.
@@ -55,12 +56,6 @@ const FIVE_MINUTES = 300_000
  * A stretch of the event loop long enough for everything a provider row starts to have run: five
  * turns of `setImmediate` (each pump, and the flush a mark arms, run there) and a short timer.
  */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 /** The provider double: collects every handle it issues and the toolset each launch was handed. */
 class ProviderDouble extends FakeRuntime {
