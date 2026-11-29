@@ -897,9 +897,6 @@ import type {
   MemoryCheckAsked,
   MemoryChecked,
 } from '../../shared/agent-memory'
-// ⛔ **625 · the ONE module in this feature that touches the filesystem**, which is why the host
-// imports its two functions rather than learning to walk a store — `no-byte-authority.test.ts`
-// pins this file at zero `node:fs` imports.
 import { type AgentMemoryInputs } from './agent-memory'
 import type {
   WhatALaunchGave,
