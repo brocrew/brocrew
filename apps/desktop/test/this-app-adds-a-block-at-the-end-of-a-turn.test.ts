@@ -333,11 +333,11 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     type CurrentLife = { id: string }
     const reader = host as unknown as {
       slots: Map<string, { session: CurrentLife | null }>
-      whatThisAppAddsAtItsEnd(session: CurrentLife, currentPiece: null): string
+      turnWords: { whatThisAppAddsAtItsEnd(session: CurrentLife, currentPiece: null): string }
     }
     const session = reader.slots.get(id)?.session
     if (session === undefined || session === null) throw new Error('no current life')
-    return reader.whatThisAppAddsAtItsEnd(session, null)
+    return reader.turnWords.whatThisAppAddsAtItsEnd(session, null)
   }
   /** A row every fold reads, put into a ledger by SQL: the store is not told. Nothing is written after it. */
   const aRowWrittenPastTheStore = (id: string): void => {
