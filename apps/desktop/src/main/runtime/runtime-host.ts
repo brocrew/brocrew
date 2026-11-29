@@ -68,6 +68,7 @@ import { QuestionAnswers } from './host-split/question-answers'
 import { LedgerWrites } from './host-split/ledger-writes'
 import { Launching } from './host-split/launching'
 import { StallNotices } from './host-split/stall-notices'
+import { RegistrationAndLedger } from './host-split/registration-and-ledger'
 import { WorkCardReads } from './host-split/work-card-reads'
 import { EventDelivery } from './host-split/event-delivery'
 import { SendBlock, type CaughtSendHold } from './host-split/send-block'
@@ -81,7 +82,6 @@ import {
   NAMES_WHAT_A_PERSON_IS_ASKED,
   theSameLevel,
 } from './state-publication-inputs'
-import { WorkAncestryRead } from './work-ancestry'
 import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
@@ -415,7 +415,7 @@ import { recheckHandedPaths } from './handed-path'
 import { modelSetupRequired, whyALaunchWasRefused } from './launch-refusal'
 import { ReopenQueue } from './reopen-queue'
 import { type InstructionContext, type TheBuildRunning } from './factory-text'
-import { memoryNoteDir, noteNamesIn, notesThatAppeared } from './memory-notes'
+import { notesThatAppeared } from './memory-notes'
 import { readWorkflowOutput } from '../workflow-output'
 import { readInstructionSource } from '../instruction-source'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
@@ -621,8 +621,8 @@ import type {
   ReplacesEvent,
   MailboxKind,
 } from '../../shared/conversation-events'
-import type { KeptPromptStart, SessionInstructions } from '../../shared/instruction-contracts'
-import { hasCompactionAfter, promptStartFor, promptUpdatesFor } from './kept-prompt-start'
+import type { KeptPromptStart } from '../../shared/instruction-contracts'
+import { hasCompactionAfter, promptStartFor } from './kept-prompt-start'
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
 import type {
   RequestEscalatedEvent,
@@ -693,7 +693,6 @@ import {
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
 } from './what-this-app-adds-to-a-turn'
-import { EMPTY_TURN_BLOCK } from './turn-block-changes'
 
 import {
   ACommandTakesNoAttachments,
@@ -936,10 +935,8 @@ import { newAskedQuestionId, newWorkId } from '../db/ids'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../connections/homes'
-import { LivenessTracker } from './liveness'
 // ⚑ **575 · the sibling of the line above** — see {@link BeingDoneTracker}, which is fed from the
 // same line of {@link RuntimeHost.deliver} and for the same reason.
-import { BeingDoneTracker } from './being-done'
 import type { ConversationAtWork, WhatIsBeingDone } from '../../shared/what-is-being-done'
 import {
   agentStateWords,
@@ -1071,7 +1068,6 @@ import {
   type HostedSession,
   TOOL_CALLS_REMEMBERED,
   livenessFor,
-  NO_INSTRUCTIONS,
 } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
@@ -25855,357 +25851,67 @@ export class RuntimeHost implements LiveHost {
     this.windowLooksAndClaims.release(slot)
   }
 
-  /**
-   * Build, register and start pumping one session. Shared by start and resume so the
-   * two paths cannot drift: the only differences between them are where the handle
-   * came from and which ordinal the ledger continues at.
-   */
+  private readonly registration = new RegistrationAndLedger(() => this.deps, {
+    deliveryFailures: () => this.deliveryFailures,
+    launches: () => this.launches,
+    livesWithUnrecordedWrites: () => this.livesWithUnrecordedWrites,
+    lookingAtItsRecord: () => this.lookingAtItsRecord,
+    observedLedgerWrites: () => this.observedLedgerWrites,
+    ownedWaits: () => this.ownedWaits,
+    providerFailedWith: () => this.providerFailedWith,
+    providerLimitFacts: () => this.providerLimitFacts,
+    providerLimitLives: () => this.providerLimitLives,
+    slots: () => this.slots,
+    wakeUps: () => this.wakeUps,
+    now: () => this.now(),
+    close: (sessionId, by) => this.close(sessionId, by),
+    emit: (session, message) => this.emit(session, message),
+    explicitNoticeFromItsLastTurn: (id) => this.explicitNoticeFromItsLastTurn(id),
+    finalize: (session, ending) => this.finalize(session, ending),
+    forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
+    identityOf: (session) => this.identityOf(session),
+    itsStartWasMade: (conversation, wakeUp) => this.itsStartWasMade(conversation, wakeUp),
+    letGoOfJobsItNeverRestored: (session, until) => this.letGoOfJobsItNeverRestored(session, until),
+    limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
+    moveTheListing: () => this.moveTheListing(),
+    providerLimitDisclosures: (session) => this.providerLimitDisclosures(session),
+    pumpEvents: (session) => this.pumpEvents(session),
+    recordLimitAccount: (session) => this.recordLimitAccount(session),
+    release: (slot) => this.release(slot),
+    stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
+    stopLooking: (sessionId, ownerId) => this.stopLooking(sessionId, ownerId),
+    takeWhatItHolds: (holder) => this.takeWhatItHolds(holder),
+    tellAboutWorkItGaveOut: (session) => this.tellAboutWorkItGaveOut(session),
+    theQuestionsTheStopOfItsLastTurnEnded: (sessionId) =>
+      this.theQuestionsTheStopOfItsLastTurnEnded(sessionId),
+    theWorldMoved: (what) => this.theWorldMoved(what),
+    whatWasReported: (sessionId) => this.whatWasReported(sessionId),
+    whenAPersonLastWroteIn: (sessionId) => this.whenAPersonLastWroteIn(sessionId),
+    record: (session, write, table) => this.record(session, write, table),
+    rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
+    showWriteFailure: (session, error) => this.showWriteFailure(session, error),
+    takeLedgerOrdinal: (session) => this.takeLedgerOrdinal(session),
+    writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
+  })
+
   private register(
     slot: SessionSlot,
-    options: {
-      id: string
-      provider: Provider
-      cwd: string
-      providerHome: string
-      profileId: string
-      createdApprovalMode: 'ask' | 'auto'
-      handle: SessionHandle
-      sink: RuntimeEventSink
-      startingOrdinal: number
-      /**
-       * 🔴 **Whether this registration CONTINUES a recorded conversation** (653) — a reopen, as
-       * opposed to a conversation's first launch.
-       *
-       * ⛔ **A flag and not a second ordinal**, so the life's start is {@link startingOrdinal} and
-       * nothing else: one number, read once. ⚠️ **Required, and it is the REOPEN it protects**: left
-       * optional, a forgotten flag would read as a first life — right for a create by accident, and
-       * exactly wrong for a reopen, which would hand every window a conversation whose previous life
-       * nobody corrects.
-       */
-      continuesARecording: boolean
-      /** What this launch appended, when anything did (158). Absent ⇒ nothing was appended. */
-      instructions?: SessionInstructions
-      builtInSkills?: PreparedBuiltInSkills
-      /**
-       * ⚑ **D-024 · R1 — what this life's first turn carries in front of it**
-       * ({@link HostedSession.firstTurnLead}). Absent ⇒ nothing is owed.
-       */
-      firstTurnLead?: string
-      /**
-       * ⚑ **W4.179 — what a reopened Codex thread still owes, when it already holds some of it**
-       * (`codex-lead.ts`): `null` — nothing; the sections that changed; or absent — the whole
-       * {@link firstTurnLead}. ⚑ {@link firstTurnLead} stays the life's whole text, owed again after
-       * a compaction ({@link HostedSession.lifeLead}).
-       */
-      leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null
-
-      launchGave?: WhatALaunchGave | null
-      promptStart?: KeptPromptStart
-      restorePromptUpdates?: boolean
-      retainedPromptBaseline?: HostedSession['promptStartBaseline']
-      onRegistered?: (session: HostedSession) => void
-    },
+    options: Parameters<RegistrationAndLedger['register']>[1],
   ): HostedSession {
-    const { id, provider, handle, sink } = options
-    const promptStartBaseline = options.retainedPromptBaseline ?? {
-      ordinal: options.startingOrdinal - 1,
-      updates:
-        options.promptStart && 'updates' in options.promptStart
-          ? options.promptStart.updates
-          : undefined,
-    }
-    const noteDir = memoryNoteDir(provider, options.providerHome)
-    // 🔴 **What this conversation has already been TOLD, off its own ledger** (404) — see
-    // {@link HostedSession.toldAboutStall} and {@link WorkStallTold}.
-    //
-    // ⛔ **`400` read `tasksOf(id)` here and that is the wrong ledger.** It seeded the set with every
-    // task this conversation was CARRYING in `stalled`, on the reading that *"the parent was told
-    // then or it was not"* — and for {@link TaskStallCause.app_restarted} it provably was not: that
-    // row is written by `SessionStore.settleRestartedWork` at construction, when nothing is running.
-    // ⚑ So the seed marked as told the one cause nobody can have been told about, and `402` measured
-    // it live (F6, row 15).
-    //
-    // ⚠️ A store that cannot be read answers an empty set, which seeds nothing and costs at most one
-    // duplicate notice; it never costs a fact.
-    const alreadyTold = this.deps.store.workReportedTo(id)
-    // ⚑ **D-017** — a new life: what an earlier one failed with is not this one's.
-    this.providerFailedWith.delete(id)
-    // ⚑ **D-029 · R4 — a stopped conversation's wake-up is what its next life begins from**, whoever
-    // starts it.
-    const wakeUp = this.wakeUps.get(id)
-    const woken = wakeUp?.level ?? null
-    const session: HostedSession = {
-      currentProviderLimits: () => this.providerLimitDisclosures(session),
-      id,
-      provider,
-      cwd: options.cwd,
-      providerHome: options.providerHome,
-      profileId: options.profileId,
-      // ⚠️ **`NO_INSTRUCTIONS`, never a fabricated one.** A host with no reader appended nothing,
-      // and the empty value says exactly that — the UI renders nothing at all for it, which is the
-      // difference between "we injected nothing" and "we did not say".
-      instructions: options.instructions ?? NO_INSTRUCTIONS,
-      ...(options.builtInSkills ? { builtInSkills: options.builtInSkills } : {}),
-      createdApprovalMode: options.createdApprovalMode,
-      lastAgentInfo: '',
-      lastReported: '',
-      reportedBefore: this.whatWasReported(id).reported ?? null,
-      lastDisclosures: '',
-      planAsRecorded: handle.settings.planMode.effective,
-      handle,
-      // Carried from the reservation rather than opened here (070): this is the SAME launch, and
-      // opening a second one would be the very thing the module refuses — ownership recorded after
-      // the spawn instead of before it.
-      launch: slot.launch,
-      sink,
-      ordinal: options.startingOrdinal,
-      liveFrom: options.continuesARecording ? options.startingOrdinal : null,
-      lifeSince: slot.since,
-      pump: Promise.resolve(),
-      closing: null,
-      stopping: null,
-      terminated: null,
-      finalizing: null,
-      staleEventReported: false,
-      // ⚑ **708 · nobody has told this life anything yet** — see {@link HostedSession.commands}.
-      commands: null,
-      askingForCommands: null,
-      // ⚑ **D-024 · R1** — see {@link HostedSession.firstTurnLead}. ⚑ **W4.179** — a reopened
-      // Codex thread owes only what it does not hold ({@link HostedSession.firstTurnLeadIs}).
-      firstTurnLead:
-        options.leadOwed === undefined
-          ? (options.firstTurnLead ?? null)
-          : (options.leadOwed?.text ?? null),
-      firstTurnLeadIs: options.leadOwed?.is ?? 'whole',
-      leadJustHandedOver: null,
-
-      lifeLead: options.firstTurnLead ?? null,
-
-      launchGave: options.launchGave ?? null,
-      promptStart: options.promptStart,
-      promptStartBaseline,
-      wordsJustHandedOver: null,
-      wordsItWasHandedFor: [],
-      latestContext: null,
-      // ⛔ **Seeded here, before the pump starts.** A store that already holds fifty notes must not
-      // report fifty of them the first time this session ends a turn — every one of those was
-      // written before this conversation existed. The empty set is what a fresh profile has, and it
-      // is also what an unreadable store reads as (`noteNamesIn`).
-      memoryNoteDir: noteDir,
-      // A store that cannot be listed at registration seeds EMPTY and publishes nothing, because
-      // `turnOpened` is false until this session sends a turn — see `recordMemoryNotes`.
-      memoryNotes: noteNamesIn(noteDir) ?? new Set<string>(),
-      turnOpened: false,
-      itsTurnDrives: null,
-      itsTurnIs: { aPersons: false, names: [] },
-      personalHandover: 0,
-      personalWorkTurn: null,
-      aPersonsWordsOpenedIt: false,
-      turnsEnded: 0,
-      moveRequestTurn: null,
-      moveRequestRowPending: false,
-      moveRequestHandoff: null,
-      aPersonLastWroteAt: options.continuesARecording ? this.whenAPersonLastWroteIn(id) : null,
-      turnBlockSnapshot: {
-        ...EMPTY_TURN_BLOCK,
-        promptUpdates: options.restorePromptUpdates
-          ? promptUpdatesFor(this.deps.store, id, promptStartBaseline)
-          : promptStartBaseline.updates,
-      },
-      pendingTurnBlock: null,
-      finishedSinceItsLastTurn: [],
-      lastStopEnded: [],
-      stopEndedUntold: [],
-      stopEndedSaid: 0,
-      explicitStopNotice: options.continuesARecording
-        ? this.explicitNoticeFromItsLastTurn(id)
-        : null,
-      explicitStopSaid: null,
-      noticesForItsNextInput: [],
-      questionsAStopEndedUntold: options.continuesARecording
-        ? this.theQuestionsTheStopOfItsLastTurnEnded(id)
-        : [],
-      questionsAStopEndedSaid: 0,
-      whenATurnEnds: [],
-      itsWorkWasReadBeforeItsWords: false,
-      // Nothing has been sent, which is not the same as "ordinal 0 has been sent" — a resumed
-      // session starts its counter part-way through a ledger it has published none of (320).
-      workAncestry: new WorkAncestryRead(),
-      workAncestryAfter: -1,
-      sentOrdinal: null,
-      // A session opens with nothing waiting: queueing needs a running turn and a user, and a
-      // freshly registered session has had neither (077).
-      mailbox: [],
-      // 🔴 **Seeded from the LEDGER, not empty** (400, corrected by 404). ⛔ Telling a parent again
-      // on every resume would make the notice a function of how often somebody reopened the app —
-      // `400`'s reason, unchanged. ⚑ What moved is WHICH ledger answers it: this conversation's own
-      // rows saying it was told, rather than another conversation's rows saying its work stalled.
-      // ⚠️ This is a de-duplicator and never the mechanism — the durable fact is the derived row,
-      // and `list_tasks` is the door that never depends on anybody having been listening.
-      toldAboutStall: new Set(alreadyTold),
-      // ⚑ **Nothing is owed to a conversation that has just come up** — see
-      // {@link HostedSession.telling}.
-      telling: Promise.resolve(),
-      flushing: null,
-      holdingQueue: 0,
-      // ⚑ **723** — see {@link HostedSession.cancelsThatStopNothing} and {@link HostedSession.stopStillAsked}.
-      cancelsThatStopNothing: new Set(),
-      stopStillAsked: null,
-      handingOver: [],
-      liveness: new LivenessTracker(() => {
-        // ⚠️ **This publishes and decides nothing durable** (400). `398` hung a ledger write off this
-        // callback — a silence window becoming a task state — and HO-018 §2.2 withdrew the criterion
-        // behind it: *"record last activity and show it. No automatic state change."* ⛔ Showing it
-        // is exactly what this line does, and it is now all it does.
-        //
-        // The PID is attached at PUBLISH time, not captured once: a Codex child that dies clears
-        // its own `pid`, so the line stops claiming a process that is gone (076).
-        //
-        // ⚠️ **`session.sink`, not the captured `sink`** (100). Read off the closure, this was the
-        // one publisher that would not follow a re-attach — the events would move to the surface
-        // that asked for them and the liveness line would keep going to the one that had let go.
-        // Safe to name `session` here: `LivenessTracker`'s constructor never calls its callback, so
-        // nothing reads this binding before it is assigned.
-        if (session.sink.alive) {
-          // ⚠️ **`livenessFor(session)`, not a literal built from `liveness` and a partial session**
-          // (149). The tracker has already stored this value — `current` IS `liveness` here — and the
-          // one projection is what stops this publication from being a shorter one. See
-          // {@link livenessFor} for what the short version cost.
-          session.sink.sendLiveness({ sessionId: id, liveness: livenessFor(session) })
-        }
-      }, this.deps.liveness),
-      // ⚑ **575 · the moment this session was registered is the moment it has been SILENT since**
-      // — see {@link ConversationAtWork.since}, and {@link BeingDoneTracker} for what it starts at.
-      // ⛔ `this.now()`, the host's own clock, so a test drives it without sleeping exactly as it
-      // drives every other stamp in this class.
-      beingDone: new BeingDoneTracker(this.now()),
-      // ⚑ **D-017 · R11 — nothing stated yet**, so nothing running; ⚑ D-029 · and scheduled, what
-      // its wake-up's plan lists, which the provider's first `Stop` restates. ⛔ Without it a start
-      // with no message reads idle, and D-018 would stop it before its job fires.
-      background: NOTHING_IN_THE_BACKGROUND,
-      scheduled: woken ?? NOTHING_SCHEDULED,
-      levelWritten: null,
-      providerSpokeOfItsJobs: false,
-      toolCallsNamed: new Map(),
-    }
-    // **Completing a reservation, not writing a map entry** (062). It used to be a blind
-    // `sessions.set(id, …)`, which is how two concurrent resumes could each overwrite the other's
-    // handle and leave whichever finalizer ran first unregistering the survivor.
-    if (this.slots.get(id) !== slot) {
-      // Typed like every other refusal in this class (100, review finding 14): it is thrown from
-      // inside `reopenSession`, so it reaches the caller through `resumeSession`'s catch — which
-      // passes anything it does not recognise straight through, id and all. One untranslated throw
-      // on the path is the whole leak back.
-      throw new SessionUnavailable(
-        'lost-its-place',
-        `session ${id} lost its reservation while its provider was starting`,
-      )
-    }
-    this.rememberLedgerOrdinal(session, session.ordinal - 1)
-    slot.session = session
-    slot.phase = 'live'
-    // ⚑ The account this life runs on, asked once now, for a cut of it to be continued on it only.
-    if (this.deps.turnsTheAppCut !== undefined) void this.identityOf(session)
-    const life = {}
-    this.providerLimitLives.set(id, { provider, life })
-    this.moveTheListing()
-    this.providerLimitFacts.begin(
-      id,
-      life,
-      provider,
-      !options.continuesARecording,
-      this.limitAccountOf(id, session.lifeSince),
-    )
-    this.recordLimitAccount(session)
-    // ⚑ **D-029 · its wake-up is this life's now**: its stop arms the next — ⚑ the start its plan
-    // asked for is made, whoever made it, and noted so it is not made again — ⚑ and what it began
-    // from is let go once it is past its time with no word from its provider.
-    this.forgetItsWakeUp(id)
-    this.itsStartWasMade(id, wakeUp)
-    if (wakeUp !== undefined && wakeUp.holdFor !== null) {
-      this.letGoOfJobsItNeverRestored(session, wakeUp.holdFor)
-    }
-    // ⚑ **D-019 · its provider is up**: from here its status and its levels speak.
-    this.stateMayHaveMoved(id)
-    try {
-      options.onRegistered?.(session)
-    } catch (error) {
-      void this.finalize(session, 'stream-failed')
-      throw error
-    }
-    // 🔴 **534 · a conversation now EXISTS as far as every list is concerned, so say so.**
-    //
-    // ⛔ **Here and not at the reservation, and that is the whole placement.** `onRegistered` above
-    // is where `store.create` writes the session row — and, through `ensureIdentityRow`'s
-    // `INSERT OR IGNORE`, where a launch under a profile name nobody has used before writes the
-    // IDENTITY row too. Before this line neither exists: a slot is reserved and no list can see it
-    // (`509` measured a launch held at the provider's door as absent from all three).
-    //
-    // ⚑ **Both subjects, because one write did both** — which is exactly why `RuntimeScreen` has
-    // called `refreshAgents()` beside its resumable refresh since `355`. ⛔ The pair is no longer
-    // two things a renderer has to remember to do together; it is two announcements from the one
-    // place that knows.
-    //
-    // ⚠️ **This is the line a spawned conversation arrives on.** It is reached whether or not a
-    // sink was supplied, and an agent's spawn supplies none — see {@link NO_SURFACE}.
-    this.theWorldMoved('conversations')
-    this.theWorldMoved('agents')
-    // 🔴 **D-033 · what it holds, as windows have drawn it, before its first row can move it** — see
-    // {@link takeWhatItHolds}.
-    this.takeWhatItHolds(id)
-    // Start pumping only once the session is registered, so an event that arrives
-    // synchronously can still be addressed to a session the host knows about.
-    session.pump = this.pumpEvents(session)
-    // 🔴 **And now that there is somewhere to tell it, tell it** (404, criterion 4) — see
-    // {@link tellAboutWorkItGaveOut}.
-    //
-    // ⛔ **BELOW `slot.phase = 'live'`, because it delivers through `queueMessage`**, which asks
-    // {@link requireToCommand} for this very session; above that line it would be refused for a
-    // conversation that is right here. ⚑ **And below the pump for the ordinary reason**: a notice
-    // that goes straight out is a turn, and a turn wants its stream being read.
-    //
-    // ⚠️ **Every registration, not only a resume.** A conversation that has never given work out
-    // reads no rows at all — `piecesGivenBy` reads its candidates off `work` by giver — so the
-    // ordinary case costs one index probe, and making it a resume-only line would be a rule about how the
-    // conversation happened to come up rather than about what it is owed.
-    this.tellAboutWorkItGaveOut(session)
-    return session
+    return this.registration.register(slot, options)
   }
 
   /** A failed write ends this operation; the next operation still gets its own attempt. */
   private record(session: HostedSession, write: () => void, table = 'events'): void {
-    this.writeRecord(session.id, table, write)
+    this.registration.record(session, write, table)
   }
 
   private writeRecord<T>(sessionId: string, table: string, write: () => T): T {
-    try {
-      return this.deps.store.atomically(write)
-    } catch (error) {
-      if (error instanceof RecordWriteFailed) throw error
-      const failed = new RecordWriteFailed(error)
-      const code = (error as { code?: string } | null)?.code ?? 'unknown'
-      const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
-      console.warn(
-        `runtime write failed: session=${sessionId} table=${table} code=${code} error=${said}`,
-      )
-      const session = this.slots.get(sessionId)?.session
-      if (session != null) {
-        this.livesWithUnrecordedWrites.add(session)
-        if (this.deliveryFailures?.session === session) this.deliveryFailures.errors.push(failed)
-        else this.showWriteFailure(session, failed)
-      }
-      throw failed
-    }
+    return this.registration.writeRecord(sessionId, table, write)
   }
 
   private showWriteFailure(session: HostedSession, error: RecordWriteFailed): void {
-    if (!session.sink.alive) return
-    this.emit(session, {
-      sessionId: session.id,
-      ordinal: session.ordinal++,
-      at: this.now(),
-      event: { type: 'error', message: error.message, fatal: false },
-    })
+    this.registration.showWriteFailure(session, error)
   }
 
   private readonly livesWithUnrecordedWrites = new WeakSet<HostedSession>()
@@ -26214,109 +25920,20 @@ export class RuntimeHost implements LiveHost {
 
   private readonly observedLedgerWrites = new WeakMap<HostedSession, object>()
 
-  /** Refresh only after a write the live allocator has not already accounted for. */
   private takeLedgerOrdinal(session: HostedSession): number {
-    let ordinal = session.ordinal
-    const stamp = this.deps.store.lastOrdinalWrite(session.id)
-    if (this.observedLedgerWrites.get(session) !== stamp) {
-      this.record(session, () => {
-        ordinal = Math.max(ordinal, this.deps.store.nextOrdinal(session.id))
-      })
-      if (stamp !== undefined) this.observedLedgerWrites.set(session, stamp)
-    }
-    session.ordinal = ordinal + 1
-    return ordinal
+    return this.registration.takeLedgerOrdinal(session)
   }
 
-  /** A successful own append already advanced this counter; another writer still invalidates it. */
   private rememberLedgerOrdinal(session: HostedSession, ordinal: number): void {
-    const stamp = this.deps.store.lastOrdinalWrite(session.id)
-    if (stamp?.ordinal === ordinal) this.observedLedgerWrites.set(session, stamp)
+    this.registration.rememberLedgerOrdinal(session, ordinal)
   }
 
-  /**
-   * Close every session bound to one surface (its window went away or reloaded).
-   *
-   * Over the SLOTS, so a session whose provider is still starting for that window goes too (062).
-   * It used to read `session.sink.ownerId` off the registered session, which is a field that does
-   * not exist yet during the interval a window is most likely to disappear in — the user opening a
-   * conversation and immediately closing the window.
-   */
   async closeSessionsForOwner(ownerId: string): Promise<void> {
-    // ⛔ **The mark goes on BEFORE the snapshot, and synchronously** (265 §1, from 259 lens B finding
-    // 1). This method reads `slots` ONCE and closes what it saw — which is right for the sessions it
-    // can see and blind to a reopen that has not reserved one yet. Nothing here re-scans, and adding
-    // a re-scan would only move the window rather than close it: the fact that has to exist is
-    // *"this owner is gone"*, and it has to be true from this line onwards for every waiter, the ones
-    // in flight and the ones a command queued behind this call. See {@link ownedWaits}.
-    //
-    // ⚠️ **A `for` and not a `filter`**: the mark must be set on the live objects, not on copies of
-    // them. It is also why `released` is mutable state rather than a set membership — an entry the
-    // waiter deletes on its own way out must not be resurrectable by a second release.
-    for (const waiting of this.ownedWaits) {
-      if (waiting.ownerId === ownerId) waiting.released = true
-    }
-    // ⚑ A window that went or reloaded has no conversation open: none of what it looked at is
-    // shown to it again until it looks again.
-    for (const sessionId of [...this.lookingAtItsRecord.keys()]) {
-      this.stopLooking(sessionId, ownerId)
-    }
-    // 🔴 **Two answers, decided by how the session came to exist** (336 §2.3). ⛔ A session this
-    // surface STARTED goes away with it — 062's whole point, and the reason this method walks slots
-    // rather than sessions. ⚠️ A session it merely CLAIMED does not: it was running before this
-    // window existed and it is still running, so the window's departure takes back the claim and
-    // nothing else. See {@link SessionSlot.bornWithoutASurface}.
-    //
-    // ⚑ **Released synchronously, inside the same pass that set the marks above**, so a session is
-    // never briefly still owned by a surface this method has already declared gone.
-    //
-    // ⛔ **`ownerId`, and a commander is deliberately not looked for** (340). *"Whose departure ends
-    // it"* is the third of the three questions `ownerId` answers, and a caller with no surface
-    // answers NO to it: an agent that spawned a session and then went away must not take the
-    // conversation with it, or *"give this agent a task"* would mean *"and kill it when you stop
-    // asking"*. There is nothing to add here — a commanded, unowned slot has `ownerId === null` and
-    // this loop already walks past it — and the test that presses it is the point of saying so.
-    const owned: SessionSlot[] = []
-    for (const slot of this.slots.values()) {
-      if (slot.ownerId !== ownerId) continue
-      // ⛔ **661 · a slot still STARTING is closed, whatever it was born as** (found by this
-      // dispatch's review). Before `661` a window only ever owned a surface-less slot after a
-      // CLAIM, which needs a live session; a window's REOPEN of an agent's child is now one too, and
-      // releasing it mid-launch would register the session with the departed window's sink — the
-      // owner/sink split {@link release} exists to prevent. ⚑ Closing it cancels the reopen, which
-      // is what that race did before `661`, and the conversation stays exactly as it was.
-      if (slot.session === null) {
-        owned.push(slot)
-        continue
-      }
-      if (slot.bornWithoutASurface) this.release(slot)
-      else owned.push(slot)
-    }
-    await Promise.all(owned.map((slot) => this.close(slot.id, THE_APP_ITSELF)))
+    await this.registration.closeSessionsForOwner(ownerId)
   }
 
-  /**
-   * 🔴 **Has a quit begun?** (273 §1, from `272` finding 1.)
-   *
-   * ⚑ **Not a new fact, and deliberately not a new flag.** *"The app is shutting down"* already
-   * lives in one bit — the launch registry's `closed` — and everything that refuses during a quit
-   * reads it: {@link reserve}'s `shutting-down`, {@link providerModels}' *"the providers were not asked"*,
-   * {@link checkProviderAuth}'s `unknown`, and the registry's own `refuse`. This getter publishes
-   * that bit so the renderer→main boundary can consult it too, which is the one place that never
-   * did — see `DURING_A_QUIT` in `runtime/ipc.ts`. A second flag would be a second answer to one
-   * question, and the two would eventually disagree about when a quit started.
-   *
-   * ⛔ **Its ORDER against the database close is the whole of `273`.** `272` measured two clean
-   * quits in which the renderer's session-list refreshes reached SQLite AFTER `close its database`
-   * and threw better-sqlite3's `The database connection is not open`. `app-lifetime.ts` runs its
-   * steps in order — `close its sessions` is the SECOND and `close its database` is the LAST (the
-   * fourth, or the fifth since `744`'s `keep its unsent drafts` sits between them) —
-   * and {@link closeAll}'s first statement is the line that sets this, before anything is awaited.
-   * So this is `true` two whole steps before the connection goes. ⚠️ A door that shut *alongside*
-   * the close, or inside it, would leave exactly the race `272` reported.
-   */
   get closing(): boolean {
-    return this.launches.closed
+    return this.registration.closing
   }
 
   heldRootCounts(): string {
