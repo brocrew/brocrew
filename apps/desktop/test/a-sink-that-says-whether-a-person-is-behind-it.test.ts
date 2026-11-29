@@ -1,16 +1,12 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { type StartOptions } from '@brobot2/runtime'
 import { FakeLaunchGate, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import {
   RuntimeHost,
   THE_APP_ITSELF,
@@ -18,10 +14,8 @@ import {
   type CallerIdentity,
 } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
-import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **349 · a sink that says whether a person is behind it.**
@@ -95,8 +89,8 @@ const A_PERSON = describeUnavailable('a-person-must-answer')
 const ELSEWHERE = describeUnavailable('already-open-elsewhere')
 
 describe('349 · a sink that says whether a person is behind it', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-person-')
   let userData: string
-  let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
   let runtimes: Map<Provider, CapturingRuntime>
@@ -113,9 +107,7 @@ describe('349 · a sink that says whether a person is behind it', () => {
   let counter: number
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    scratch.host({
       createRuntime: (provider: Provider) => {
         const held = runtimes.get(provider) ?? new CapturingRuntime(provider)
         runtimes.set(provider, held)
@@ -139,22 +131,13 @@ describe('349 · a sink that says whether a person is behind it', () => {
     })
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-person-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
     runtimes = new Map()
-    store = createSessionStore(db)
     counter = 0
     host = buildHost()
     aWindow = new Surface('webContents:1', true)
     anotherWindow = new Surface('webContents:2', true)
     anAgentsSink = new Surface('mcp:planner', false)
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   const ledger = (sessionId: string): TranscriptEvent[] =>

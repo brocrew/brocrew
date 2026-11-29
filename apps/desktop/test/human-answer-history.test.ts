@@ -1,17 +1,11 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { HUMAN_FINAL_TERM, HUMAN_CONTEXT_TERM } from '../src/main/db/human-answer-index'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-
 import {
   acceptEvent,
   createSessionRecord,
@@ -20,19 +14,17 @@ import {
 import { panelWords } from '../src/renderer/src/lib/latest-words'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 describe('indexed human answer history', () => {
+  const scratch = hostsOverAScratchDatabase('fictional-human-answer-')
   let directory: string
   let db: AppDatabase
   let store: SessionStore
   let ordinal: number
   let host: RuntimeHost
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'fictional-human-answer-'))
-    db = openDatabase(join(directory, 'fictional.sqlite'))
-    applyMigrations(db, migrations)
-    store = createSessionStore(db)
+    ;({ dir: directory, db, store } = scratch)
     store.create({
       id: 's',
       provider: 'codex',
@@ -41,8 +33,7 @@ describe('indexed human answer history', () => {
       profileId: 'fictional',
     })
     ordinal = 0
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       createRuntime: () => new FakeRuntime('codex'),
       discoverSessions: NO_DISCOVERY,
       resolveCwd: () => directory,
@@ -60,11 +51,7 @@ describe('indexed human answer history', () => {
       }),
     })
   })
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(directory, { recursive: true, force: true })
-  })
+
   function feed(...events: TranscriptEvent[]) {
     for (const event of events) {
       store.append('s', ordinal, event, 1000 + ordinal)
