@@ -559,7 +559,8 @@ describe('§4 · where the read is made, asked for and drawn', () => {
     )
     // It really does the read and draws from it …
     expect(reading).toContain('await store.processMemory()')
-    expect(reading).toContain('processMemory: new Map(')
+    // (an unchanged read keeps the last map, which holds the same figures)
+    expect(reading).toMatch(/processMemory: keptIfSame\(\s*cast\.processMemory\.value,\s*new Map\(/)
     expect(reading).toContain('held?.conversations ?? []')
     // … and a refusal draws nothing: an early return on the answer would keep the last figures,
     // and a kept figure could belong to a process that has since stopped. The one guard compares

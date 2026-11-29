@@ -1,4 +1,13 @@
-import { computed, onMounted, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  ref,
+  toRaw,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue'
 import type { AppInfo } from '@brobot2/shared'
 import type { KeptFile, Provider } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, HELD_ELSEWHERE } from '../../../shared/runtime-ipc'
@@ -22,6 +31,7 @@ import type {
   ConversationRenameInput,
 } from '../../../shared/conversation-title'
 import { filesReadFor } from '../lib/files-kept'
+import { keptIfSame } from '../lib/kept-if-same'
 import { screenFacts, useWhoCalledWhom } from './useWhoCalledWhom'
 import { MAX_DIGEST_SPAN_MS } from '../../../shared/digest'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
@@ -293,6 +303,8 @@ export function useRuntimeScreenReadings({
    */
   const work = ref<WorkGivenOutReading | null>(null)
   let workRead = 0
+  /** When the newest answered read was asked: a kept answer keeps its first `at`, an age needs this. */
+  let workAnsweredAt = 0
   let workReading = false
   let workClosed = false
 
@@ -310,11 +322,18 @@ export function useRuntimeScreenReadings({
         // Wait for the actual call to settle before asking again for the latest demand.
         if (mine !== workRead) continue
         if (workClosed || surface.value !== 'conversation' || asked !== activeId.value) return
+        // A re-read with the same rows keeps the last answer. The age a failed read draws counts
+        // from the newest answered read, so that read's `at` goes in only then.
+        if (answer !== null) workAnsweredAt = at
         work.value =
           answer !== null
-            ? { conversation: asked, walk: answer, answered: true, at }
+            ? keptIfSame(
+                work.value,
+                { conversation: asked, walk: answer, answered: true, at },
+                'at',
+              )
             : work.value?.conversation === asked
-              ? { ...work.value, answered: false }
+              ? { ...work.value, answered: false, at: workAnsweredAt }
               : null
         return
       }
@@ -349,6 +368,8 @@ export function useRuntimeScreenReadings({
   const castFacts = screenFacts()
   /** ⛔ **Which read is the newest, because the conversation id alone cannot say** — `workRead`'s. */
   let castRead = 0
+  /** The newest answered read's own `readAt`, which a kept answer may not carry (see `workAnsweredAt`). */
+  let castAnsweredAt = 0
 
   /**
    * ⚠️ **Gated on a conversation being on screen**, exactly as {@link readTheWork} is: this read opens
@@ -360,26 +381,44 @@ export function useRuntimeScreenReadings({
     if (asked === null) return
     castRead += 1
     const mine = castRead
-    castFacts.update({ loadingFor: asked })
+    const last = cast.reading.value
+    // Only a conversation with no cards drawn yet shows that it is loading; flipping this on every
+    // re-read would redraw every card that reads it.
+    if (last?.conversation !== asked || !last.answered) castFacts.update({ loadingFor: asked })
     const answerPending = store.whoCalledWhom(asked)
     const doingPending = store.whatIsBeingDone()
     const answer = await answerPending
     if (mine !== castRead || asked !== activeId.value) return
     castFacts.update({ loadingFor: null })
+    const kept = cast.reading.value
     if (answer !== null) {
       // ⛔ **No `at` of this window's own.** `543` stamps `readAt` LAST over one synchronous aggregate
       // — the completion point `540` MI-19 said a single timestamp depended on — so a second instant
-      // taken here would be a clock the band would have to choose between. ⚑ It also means a kept
-      // last-good answer keeps its OWN timestamp, which is `547` §3.3's requirement for free.
+      // taken here would be a clock the band would have to choose between. A re-read that moved only
+      // the stamps keeps the last answer; its own `readAt` is kept for the age a failed read draws.
+      // Until this read's activity lands, the cards keep the activity words of this conversation's
+      // last read.
+      castAnsweredAt = answer.readAt
       castFacts.update({
-        reading: { conversation: asked, read: answer, answered: true, atWork: null },
+        reading: keptIfSame(kept, {
+          conversation: asked,
+          read: keptIfSame(kept?.read, answer, 'readAt'),
+          answered: true,
+          atWork: kept?.conversation === asked ? toRaw(kept).atWork : null,
+        }),
       })
     } else {
-      // A failed refresh keeps this conversation's last cards, without old activity words.
+      // A failed refresh keeps this conversation's last cards, without old activity words, aged from
+      // the newest read that answered (the kept one's, on a screen that has answered nothing yet).
       castFacts.update({
         reading:
-          cast.reading.value?.conversation === asked
-            ? { ...cast.reading.value, answered: false, atWork: null }
+          kept?.conversation === asked
+            ? {
+                ...kept,
+                read: { ...kept.read, readAt: Math.max(castAnsweredAt, kept.read.readAt) },
+                answered: false,
+                atWork: null,
+              }
             : null,
       })
     }
@@ -387,7 +426,12 @@ export function useRuntimeScreenReadings({
     if (mine !== castRead || asked !== activeId.value) return
     const reading = cast.reading.value
     if (reading?.conversation === asked && reading.answered) {
-      castFacts.update({ reading: { ...reading, atWork: doing } })
+      castFacts.update({
+        reading: keptIfSame(reading, {
+          ...toRaw(reading),
+          atWork: keptIfSame(reading.atWork, doing, 'readAt'),
+        }),
+      })
     }
   }
   /**
@@ -419,8 +463,9 @@ export function useRuntimeScreenReadings({
     // A read that lands after this screen has gone belongs to no screen.
     if (mine !== memoryRead) return
     castFacts.update({
-      processMemory: new Map(
-        (held?.conversations ?? []).map((one) => [one.conversation, one.bytes]),
+      processMemory: keptIfSame(
+        cast.processMemory.value,
+        new Map((held?.conversations ?? []).map((one) => [one.conversation, one.bytes])),
       ),
       memoryUnmeasured: held?.unmeasured ?? null,
     })
@@ -465,7 +510,12 @@ export function useRuntimeScreenReadings({
     const reading = cast.reading.value
     if (mine !== glanceRead || asked !== activeId.value) return
     if (reading === null || reading.conversation !== asked) return
-    castFacts.update({ reading: { ...reading, atWork: reading.answered ? doing : null } })
+    castFacts.update({
+      reading: keptIfSame(reading, {
+        ...toRaw(reading),
+        atWork: reading.answered ? keptIfSame(reading.atWork, doing, 'readAt') : null,
+      }),
+    })
   }
 
   /** ⚑ This window coming back to the front glances at once, rather than at the next tick. */

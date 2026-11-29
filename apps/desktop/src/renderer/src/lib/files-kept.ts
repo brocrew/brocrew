@@ -2,6 +2,7 @@ import { toRaw } from 'vue'
 import type { DocumentForm, ResourceRole } from '../../../shared/documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { WORK_FILE_GROUPS, type WorkFileGroup } from '../../../shared/work-file-groups'
+import { sameData } from './kept-if-same'
 
 /**
  * # ⚑ UI-002 · where files show — the files kept on the work, as the window draws them
@@ -72,33 +73,9 @@ export function filesReadFor(
   const last = kept === null ? null : toRaw(kept)
   if (files === null)
     return last?.conversation === conversation ? { ...last, answered: false } : null
-  if (last?.answered === true && last.conversation === conversation && sameRows(last.files, files))
+  if (last?.answered === true && last.conversation === conversation && sameData(last.files, files))
     return last
   return { conversation, files, answered: true }
-}
-
-/** Two lists of rows with the same fields in the same order, nested objects compared one level down. */
-function sameRows(was: readonly object[], now: readonly object[]): boolean {
-  if (was.length !== now.length) return false
-  for (let at = 0; at < was.length; at += 1) {
-    if (!sameFields(was[at], now[at], true)) return false
-  }
-  return true
-}
-
-/** A loop rather than `Object.keys(...).every`, which allocated per row and cost more than it saved. */
-function sameFields(was: unknown, now: unknown, deeper: boolean): boolean {
-  if (was === now) return true
-  if (typeof was !== 'object' || typeof now !== 'object' || was === null || now === null)
-    return false
-  const a = was as Record<string, unknown>
-  const b = now as Record<string, unknown>
-  let fields = 0
-  for (const key in a) {
-    fields += 1
-    if (a[key] !== b[key] && !(deeper && sameFields(a[key], b[key], false))) return false
-  }
-  return fields === Object.keys(b).length
 }
 
 /** Another piece that kept the same bytes, and the conversation that holds that piece. */

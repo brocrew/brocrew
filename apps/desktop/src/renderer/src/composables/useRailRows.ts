@@ -33,8 +33,9 @@ import {
 } from '../lib/conversation-waits'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import type { ProviderBlockStore } from '../lib/provider-limit-facts'
-import { railFacts, useWhoCalledWhom } from './useWhoCalledWhom'
+import { railFacts, useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 import { workByConversation } from '../lib/working-together'
+import { keptIfSame } from '../lib/kept-if-same'
 import type { AppInfo } from '@brobot2/shared'
 import { whereItWorks } from '../lib/session-record'
 import { agentName } from '../../../shared/runtime-ipc'
@@ -116,6 +117,9 @@ export function useRailRows(
   const cast = useWhoCalledWhom()
   // Index the forest once per reading, rather than walking it for every row on every render.
   const workByHolder = computed(() => workByConversation(cast.forest.value))
+  // The last running list written, read here rather than from the cast so this effect never
+  // tracks what it writes.
+  let running: readonly RunningConversation[] = []
   watchEffect(() => {
     lists.update({ listedConversations: looked.value ? listed.value : null })
     if (!looked.value) {
@@ -127,12 +131,15 @@ export function useRailRows(
         .filter((row) => row.running !== 'not-running')
         .map((row) => [row.sessionId, row.provider]),
     )
-    lists.update({
-      runningConversations: listed.value.flatMap(({ sessionId, state }) => {
+    // The list changes far more often than what is running, so an unchanged set keeps its array.
+    running = keptIfSame(
+      running,
+      listed.value.flatMap(({ sessionId, state }) => {
         const provider = live.get(sessionId)
         return provider === undefined ? [] : [{ sessionId, provider, state }]
       }),
-    })
+    )
+    lists.update({ runningConversations: running })
   })
 
   onMounted(refreshListed)

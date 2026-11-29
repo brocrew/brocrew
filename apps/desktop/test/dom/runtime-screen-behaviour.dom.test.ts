@@ -28,7 +28,7 @@ import type {
   RefusedLaunch,
 } from '../../src/shared/runtime-ipc'
 import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-links'
-import { idlePanel } from './sub-agents-idle-fixture'
+import { openPanel, panelRead } from './conversation-panel-screen'
 import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
 import { mount, META } from './harness'
@@ -790,36 +790,7 @@ it('closes the launching sheet before the parent continues into the opened conve
   }
 })
 
-async function panelScreen(withSecond = false) {
-  runtime.attachOpen.mockResolvedValueOnce([
-    ...(withSecond
-      ? [
-          {
-            ...META,
-            sessionId: 'fictional-target',
-            handover: 'attached' as const,
-            history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
-          },
-        ]
-      : []),
-    {
-      ...META,
-      sessionId: 'fictional-source',
-      handover: 'attached',
-      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
-    },
-  ])
-  await sessions.attachOpen()
-  const screen = mount(RuntimeScreen, {})
-  screen.q('new-conversation').click()
-  await nextTick()
-  screen.q('nav-back').click()
-  return screen
-}
-function panelRead(count = 1) {
-  const read = idlePanel(count).reading.read
-  return { ...read, conversation: 'fictional-source' }
-}
+const panelScreen = (withSecond = false) => openPanel(RuntimeScreen, withSecond)
 
 it.each(['activity', 'forest'] as const)(
   'shows the first relationship answer before slow %s finishes',

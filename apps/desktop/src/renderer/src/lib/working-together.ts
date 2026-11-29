@@ -183,8 +183,9 @@ export interface CastReading {
   /** Whether the MOST RECENT read for this conversation answered (`434`'s distinction). */
   readonly answered: boolean
   /**
-   * Current activity, requested with the relationship read and applied when it arrives. Null
-   * until then, or when a read fails; kept cards never retain an old activity claim.
+   * Current activity, requested with the relationship read and applied when it arrives. Until
+   * then the last read's activity for this conversation stays (null on a first read); a failed
+   * read clears it, so kept cards never retain an old activity claim.
    */
   readonly atWork: WhatIsBeingDone | null
 }

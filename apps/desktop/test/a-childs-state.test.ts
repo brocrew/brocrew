@@ -449,7 +449,7 @@ describe('§3 · what RuntimeScreen asks, and what it keeps', () => {
     expect(kept).toContain('answered: false')
     expect(kept).toContain('atWork: null')
     // A successful relationship read still accepts fresh activity when its refinement arrives.
-    expect(readTheCast).toContain('castFacts.update({ reading: { ...reading, atWork: doing } })')
+    expect(readTheCast).toContain("atWork: keptIfSame(reading.atWork, doing, 'readAt')")
     expect(readTheCast).toContain('reading?.conversation === asked && reading.answered')
   })
 })
