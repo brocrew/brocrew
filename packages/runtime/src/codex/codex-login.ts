@@ -1,15 +1,16 @@
 import { signInNotCheckedInTime, type AuthState } from '../auth-state'
-import {
-  assertNotCancelled,
-  cancelWith,
-  didNotAnswerInTime,
-  withDeadline,
-  type LaunchCancel,
-} from '../internal/bounded'
+import { assertNotCancelled, didNotAnswerInTime, withDeadline } from '../internal/bounded'
 import { probeCodexAuth } from './auth-probe'
 import type { CodexTransport } from './codex-transport'
 import type { TransportFactory } from './codex-runtime'
 import { beginCodexHomeBoot } from './home-boot'
+import {
+  closeShortLivedServer,
+  deadlineBudget,
+  initializeShortLivedServer,
+  spawnShortLivedServer,
+  type ShortLivedServer,
+} from './short-lived-server'
 import { transientSetupFailureOf } from '../runtime'
 
 /**
@@ -78,11 +79,6 @@ function readString(value: unknown, key: string): string {
   return isRecord(value) && typeof value[key] === 'string' ? value[key] : ''
 }
 
-const INITIALIZE_PARAMS = {
-  clientInfo: { name: 'brobot2', title: null, version: '0.0.0' },
-  capabilities: { experimentalApi: true, requestAttestation: false },
-}
-
 /**
  * ⛔ **How long a credential gesture gives the app-server to answer its handshake and its one
  * question** (185, from 182 H2).
@@ -129,13 +125,6 @@ export const CREDENTIAL_HANDSHAKE_TIMEOUT_MS = 30_000
  */
 const LOGIN_CANCEL_ACK_TIMEOUT_MS = 2_000
 
-/** A budget shared by every request of one credential gesture. See {@link CREDENTIAL_HANDSHAKE_TIMEOUT_MS}. */
-function handshakeBudget(): <T>(p: Promise<T>, what: string) => Promise<T> {
-  const deadline = Date.now() + CREDENTIAL_HANDSHAKE_TIMEOUT_MS
-  return <T>(p: Promise<T>, what: string): Promise<T> =>
-    withDeadline(p, Math.max(1, deadline - Date.now()), `codex ${what}`)
-}
-
 /**
  * A sign-in in progress, owning the app-server that is listening for the redirect.
  *
@@ -181,23 +170,12 @@ export class CodexLogin {
     // launcher is still starting up is the ordinary way to reach that — the panel sits on the
     // launcher. Held only to `initialize`; the browser round trip below is unbounded by design.
     const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
-    let transport: CodexTransport
-    try {
-      transport = transports({ cwd, providerHome })
-    } catch (error) {
-      bootSettled()
-      throw error
-    }
-    // ⚠️ **On the line after the spawn, exactly as `CodexRuntime.start` does it** (070). The child is
-    // detached and exists from here; `cancelWith` is the app's one mechanism for reaching one, and
-    // 180 already fixed it to tear down on a signal that had ALREADY aborted — which is what makes
-    // it safe to wire after an await.
-    const spawned = transport
-    const cancel = cancelWith(signal, () => spawned.close())
+    const server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
+    const { transport, cancel } = server
     const login = new CodexLogin(transport)
-    const bounded = handshakeBudget()
+    const bounded = deadlineBudget(CREDENTIAL_HANDSHAKE_TIMEOUT_MS)
     try {
-      await bounded(transport.request('initialize', INITIALIZE_PARAMS), 'initialize')
+      await initializeShortLivedServer(server, bounded)
       bootSettled()
       const result = await bounded(
         transport.request('account/login/start', { type: 'chatgpt' }),
@@ -359,23 +337,18 @@ export async function probeCodexAuthInHome(
   cwd: string,
   signal?: AbortSignal,
 ): Promise<AuthState> {
-  let bootSettled: (() => void) | undefined
-  let transport: CodexTransport | undefined
-  let cancel: LaunchCancel | undefined
+  let server: ShortLivedServer | undefined
   try {
     assertNotCancelled(signal, 'codex sign-in check')
     // The same gate the launch paths take (180) — this is a real app-server boot in a real home, and
     // "check this profile's sign-in" is a button on the launcher, so it can land beside a launch.
-    bootSettled = await beginCodexHomeBoot(providerHome, { signal })
-    const spawned = transports({ cwd, providerHome })
-    transport = spawned
-    // Ownership from the spawn, not from the handshake (070/185) — see {@link CodexLogin.start}.
-    cancel = cancelWith(signal, () => spawned.close())
-    const bounded = handshakeBudget()
-    await bounded(spawned.request('initialize', INITIALIZE_PARAMS), 'initialize')
+    const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
+    server = spawnShortLivedServer(bootSettled, transports, providerHome, cwd, signal)
+    const bounded = deadlineBudget(CREDENTIAL_HANDSHAKE_TIMEOUT_MS)
+    await initializeShortLivedServer(server, bounded)
     bootSettled()
-    const state = await bounded(probeCodexAuth(spawned), 'auth status')
-    if (cancel.cancelled) throw new Error('codex sign-in check was cancelled')
+    const state = await bounded(probeCodexAuth(server.transport), 'auth status')
+    if (server.cancel.cancelled) throw new Error('codex sign-in check was cancelled')
     return state
   } catch (error) {
     // 🔴 **710 · review — a machine that ran short is said, never its errno.** ⛔ The launcher runs
@@ -406,13 +379,7 @@ export async function probeCodexAuthInHome(
       }`,
     }
   } finally {
-    bootSettled?.()
-    cancel?.release()
-    // ⚠️ Reached on the deadline and cancel paths too, and that is the point: `withDeadline` releases
-    // the AWAITER, never the child. THIS releases the child — `close()` is itself a bounded teardown
-    // (end stdin → SIGTERM → SIGKILL), so a check cannot leak an app-server even when the reason it
-    // failed is that the app-server stopped talking.
-    await transport?.close()
+    await closeShortLivedServer(server)
   }
 }
 
@@ -445,18 +412,15 @@ export async function changeCodexKeyInHome(
   change: CodexKeyChange,
   signal?: AbortSignal,
 ): Promise<CodexKeyOutcome> {
-  let bootSettled: (() => void) | undefined
-  let transport: CodexTransport | undefined
-  let cancel: LaunchCancel | undefined
+  let server: ShortLivedServer | undefined
   const what = change.to === 'the-key' ? 'log this profile in with the key' : 'log this profile out'
   try {
     assertNotCancelled(signal, 'codex api key')
-    bootSettled = await beginCodexHomeBoot(providerHome, { signal })
-    const spawned = transports({ cwd: providerHome, providerHome })
-    transport = spawned
-    cancel = cancelWith(signal, () => spawned.close())
-    const bounded = handshakeBudget()
-    await bounded(spawned.request('initialize', INITIALIZE_PARAMS), 'initialize')
+    const bootSettled = await beginCodexHomeBoot(providerHome, { signal })
+    server = spawnShortLivedServer(bootSettled, transports, providerHome, providerHome, signal)
+    const { transport: spawned, cancel } = server
+    const bounded = deadlineBudget(CREDENTIAL_HANDSHAKE_TIMEOUT_MS)
+    await initializeShortLivedServer(server, bounded)
     bootSettled()
     try {
       if (change.to === 'the-key') {
@@ -488,8 +452,6 @@ export async function changeCodexKeyInHome(
   } catch {
     return { ok: false, reason: `Codex could not be started to ${what}.` }
   } finally {
-    bootSettled?.()
-    cancel?.release()
-    await transport?.close()
+    await closeShortLivedServer(server)
   }
 }

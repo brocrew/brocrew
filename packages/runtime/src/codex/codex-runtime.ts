@@ -114,9 +114,15 @@ import {
   CodexRefusedItsSignInError,
   isTheSameCodexCopy,
 } from './auth'
-import { assertNotCancelled, cancelWith, withDeadline, withTimeout } from '../internal/bounded'
+import { assertNotCancelled, cancelWith, withTimeout } from '../internal/bounded'
 import { codexNoLongerHasTheThread } from './lost-thread'
 import { beginCodexHomeBoot } from './home-boot'
+import {
+  closeShortLivedServer,
+  deadlineBudget,
+  initializeShortLivedServer,
+  spawnShortLivedServer,
+} from './short-lived-server'
 import { catchUpCodexSignIn } from './shared-sign-in'
 import { ensureCodexMemoryConfig, type CodexMemoryConfigResult } from './memory-config'
 import { removeStaleCodexPermissionConfig } from './stale-permission-config'
@@ -1875,23 +1881,17 @@ export class CodexRuntime implements AgentRuntime {
     assertNotCancelled(context.signal, 'codex model list')
     this.assertAuthHealthy(context.providerHome)
     const bootSettled = await beginCodexHomeBoot(context.providerHome, { signal: context.signal })
-    let transport: CodexTransport
+    const server = spawnShortLivedServer(
+      bootSettled,
+      (launch) => this.transportFactory(launch),
+      context.providerHome,
+      context.providerHome,
+      context.signal,
+    )
+    const { transport, cancel } = server
     try {
-      transport = this.transportFactory({
-        cwd: context.providerHome,
-        providerHome: context.providerHome,
-      })
-    } catch (error) {
-      bootSettled()
-      throw error
-    }
-    const cancel = cancelWith(context.signal, () => transport.close())
-    try {
-      const deadline = Date.now() + MODEL_PROBE_TIMEOUT_MS
-      const bounded = <T>(p: Promise<T>, what: string): Promise<T> =>
-        withDeadline(p, Math.max(1, deadline - Date.now()), `codex ${what}`)
-
-      await bounded(transport.request('initialize', initializeParams()), 'initialize')
+      const bounded = deadlineBudget(MODEL_PROBE_TIMEOUT_MS)
+      await initializeShortLivedServer(server, bounded)
       bootSettled() // the state runtime exists; `model/list` below is a network wait (180)
       transport.notify('initialized', {})
       const choices: ModelChoice[] = []
@@ -1916,9 +1916,7 @@ export class CodexRuntime implements AgentRuntime {
       if (cancel.cancelled) throw new Error('codex model list was cancelled')
       return choices
     } finally {
-      bootSettled() // the backstop for a probe whose `initialize` never answered (180)
-      cancel.release()
-      await transport.close()
+      await closeShortLivedServer(server)
     }
   }
 

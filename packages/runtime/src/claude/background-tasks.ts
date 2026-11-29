@@ -34,13 +34,14 @@ export class BackgroundTasks extends ClaudeToolRuns {
   endingRun(taskId: string, summary: string, outcome: string): Partial<NativeRun> | undefined {
     const call = this.runFor(this.toolOf.get(taskId) ?? '')
     const kind = call?.kind ?? this.kinds.get(taskId)
+    const line = runLine(summary)
     return kind
       ? nativeRun(kind, {
           input: call?.input,
-          result: runLine(summary) ?? (outcome === 'unknown' ? undefined : outcome),
+          result: line ?? (outcome === 'unknown' ? undefined : outcome),
         })
-      : runLine(summary)
-        ? { result: runLine(summary) }
+      : line
+        ? { result: line }
         : undefined
   }
 

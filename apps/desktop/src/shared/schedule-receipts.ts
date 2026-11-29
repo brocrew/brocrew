@@ -434,83 +434,6 @@ export function confirmSchedulePersistence(
       }
     : ledger
 }
-export function validateScheduleEvidenceLedger(
-  value: unknown,
-): { kind: 'valid'; ledger: ScheduleEvidenceLedger } | { kind: 'invalid'; reason: string } {
-  try {
-    if (
-      !object(value) ||
-      value.schemaVersion !== 1 ||
-      !integer(value.revision) ||
-      !integer(value.persistedRevision) ||
-      value.persistedRevision > value.revision ||
-      !Array.isArray(value.observations) ||
-      !Array.isArray(value.conflicts) ||
-      !value.conflicts.every(text) ||
-      !Array.isArray(value.placements) ||
-      (value.persistedRevision > 0 && !text(value.storageReference))
-    )
-      return { kind: 'invalid', reason: 'invalid evidence snapshot' }
-    const observations: ScheduleObservation[] = []
-    for (const row of value.observations) {
-      const validated = validateScheduleObservation(row)
-      if (validated.kind !== 'valid') return { kind: 'invalid', reason: validated.reason }
-      observations.push(validated.observation)
-    }
-    const placements: ReceiptPlacement[] = []
-    for (const row of value.placements) {
-      if (
-        !object(row) ||
-        !text(row.generation) ||
-        !text(row.evidenceRevision) ||
-        !stamp(row.calendar) ||
-        !Array.isArray(row.candidates) ||
-        row.candidates.length > 64 ||
-        !row.candidates.every(minute) ||
-        !['explicit-provider', 'derived-window', 'unknown'].includes(String(row.provenance)) ||
-        (row.gapAt !== undefined && !minute(row.gapAt)) ||
-        !optionalText(row.reason) ||
-        (row.localMinutes !== undefined &&
-          (!Array.isArray(row.localMinutes) ||
-            row.localMinutes.length !== row.candidates.length ||
-            !row.localMinutes.every((n) => n === null || (integer(n) && n < 60))))
-      )
-        return { kind: 'invalid', reason: 'invalid retained placement' }
-      const candidates = row.candidates
-      if (candidates.some((at, index) => index > 0 && at <= candidates[index - 1]!))
-        return { kind: 'invalid', reason: 'unordered retained placement' }
-      const source = row.calendar as CalendarStamp
-      placements.push({
-        generation: row.generation,
-        evidenceRevision: row.evidenceRevision,
-        calendar: { identity: source.identity, version: source.version },
-        candidates: row.candidates,
-        provenance: row.provenance,
-        ...(row.localMinutes === undefined ? {} : { localMinutes: row.localMinutes }),
-        ...(row.gapAt === undefined ? {} : { gapAt: row.gapAt }),
-        ...(row.reason === undefined ? {} : { reason: row.reason }),
-      } as ReceiptPlacement)
-    }
-    if (value.revision === 0 && (observations.length > 0 || placements.length > 0))
-      return { kind: 'invalid', reason: 'unversioned evidence' }
-    return {
-      kind: 'valid',
-      ledger: JSON.parse(
-        JSON.stringify({
-          schemaVersion: 1,
-          revision: value.revision,
-          persistedRevision: value.persistedRevision,
-          storageReference: value.storageReference,
-          observations,
-          conflicts: value.conflicts,
-          placements,
-        }),
-      ) as ScheduleEvidenceLedger,
-    }
-  } catch {
-    return { kind: 'invalid', reason: 'unreadable evidence snapshot' }
-  }
-}
 function windowOf(call: Call, result: Result): CreationWindow | undefined {
   if (result.timing?.createdAt !== undefined)
     return {
@@ -907,21 +830,6 @@ export type ScheduleNotice = {
 export type NoticeDeliveryState = {
   acceptedIds: readonly string[]
   mailbox: readonly ScheduleNotice[]
-}
-export function acceptScheduleNotices(
-  state: NoticeDeliveryState,
-  notices: readonly ScheduleNotice[],
-  accepted: boolean,
-): NoticeDeliveryState {
-  if (!accepted) return state
-  const acceptedIds = new Set(state.acceptedIds),
-    mailbox = [...state.mailbox]
-  for (const notice of notices) {
-    if (!acceptedIds.has(notice.id) && !mailbox.some((message) => message.id === notice.id))
-      mailbox.push(notice)
-    acceptedIds.add(notice.id)
-  }
-  return { acceptedIds: [...acceptedIds], mailbox }
 }
 type NominalDisplay = {
   label: 'scheduled' | 'due-unconfirmed' | 'time-unknown' | 'not-present'

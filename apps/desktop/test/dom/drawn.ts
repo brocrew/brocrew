@@ -65,8 +65,7 @@ import { visible as shown } from './harness'
  *    `opacity: 0`, ink the colour of its ground and `content-visibility` all leave the geometry
  *    exactly as it was — that is `harness.ts`'s `visible` and `paintedInk`, and a surface that
  *    matters needs both sensors, not this one.
- * 3. ⚠️ **A clipper BELOW the element is not walked.** Point it at the element inside the scroller;
- *    {@link containsItsOwnClipper} answers whether that is the case, so the limit is loud.
+ * 3. ⚠️ **A clipper BELOW the element is not walked.** Point it at the element inside the scroller.
  * 4. ⚠️ **Scrollbar width differs between this runner and the product** —
  *    `the-dom-runner-draws-overlay-scrollbars`: 11 px in the Electron window, 0 px here. ⛔ That
  *    moves the content box of an `auto`/`scroll` clipper by up to 11 px, so a `by-scrolling`
@@ -259,19 +258,6 @@ export function wordRects(node: Text): DOMRect[] {
  */
 export function lineCount(el: HTMLElement): number {
   return new Set(inkRects(el).map((r) => Math.round(r.top))).size
-}
-
-/** Does this element hold a scroller of its own — which this helper does NOT walk into (limit 3). */
-export function containsItsOwnClipper(el: HTMLElement): HTMLElement | null {
-  for (const node of el.querySelectorAll<HTMLElement>('*')) {
-    // ⚠️ **Only a clipper with text in it.** Every icon in this app is an `<svg>` with
-    // `overflow: hidden`, so a version that answered on geometry alone said *yes* for every row
-    // in the rail and limit 3 was permanently on. Found in review.
-    if (!(node.textContent ?? '').trim()) continue
-    const style = getComputedStyle(node)
-    if (REACH_OF[style.overflowX] || REACH_OF[style.overflowY]) return node
-  }
-  return null
 }
 
 /**

@@ -2,20 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   cronMatches,
   createIntlCalendar,
-  formatCalendarTime,
   eligibilityBounds,
-  eligibilityWithOffset,
   nextCronOccurrence,
-  oneShotsThatCameDue,
   parseCron,
-  planJobWake,
-  reconcileScheduleReport,
   readCalendarMinute,
-  whatAStartBringsBack,
   type LocalMinute,
   type CalendarSource,
-  type ScheduleLevel,
-  type WakeJob,
 } from '../src/shared/schedule-wake'
 
 const MINUTE = 60_000
@@ -64,21 +56,6 @@ function expectAt(result: ReturnType<typeof next>, expected: string) {
   return result
 }
 const now = epoch('2026-10-07T10:00:00Z')
-const planOptions = { now, wakeLeadMs: 30_000, zone: 'UTC' }
-const levelOf = (jobs: readonly WakeJob[], dropped = 0): ScheduleLevel => ({ jobs, dropped })
-const oneShot = (minute: number = 0): WakeJob => ({
-  id: 'synthetic',
-  recurring: false,
-  schedule: `${minute} 11 * * *`,
-  evidence: { originalNominalAt: epoch(`2026-10-07T11:${String(minute).padStart(2, '0')}:00Z`) },
-})
-const recurring = (schedule: string, createdAt = now - DAY): WakeJob => ({
-  id: 'repeat',
-  recurring: true,
-  schedule,
-  evidence: { createdAt },
-})
-
 describe('documented numeric cron grammar (D6/V)', () => {
   it.each([
     ['* * * * *', '2026-01-01T00:00:00Z', true],
@@ -265,12 +242,6 @@ describe('calendar days and bounded occurrence search (V/B)', () => {
           reason: 'calendar range',
           work: 0,
         })
-        expect(
-          planJobWake(
-            { ...oneShot(), evidence: { originalNominalAt: after } },
-            { ...planOptions, zone },
-          ),
-        ).toMatchObject({ kind: 'unknown', startAt: now })
       }
     },
   )
@@ -349,32 +320,6 @@ describe('explicit timezone and DST calendar semantics (B, not provider fire pol
       '2026-10-08T18:30:00.000Z',
     )
   })
-  it('recomputes after a zone or wall-clock change', () => {
-    const job = recurring('0 9 * * *', now)
-    const utc = planJobWake(job, planOptions)
-    const newYork = planJobWake(job, { ...planOptions, zone: 'America/New_York' })
-    expect(utc).toMatchObject({ kind: 'known', nominalAt: epoch('2026-10-08T09:00:00Z') })
-    expect(newYork).toMatchObject({ kind: 'known', nominalAt: epoch('2026-10-07T13:00:00Z') })
-    expect(planJobWake(job, { ...planOptions, now: epoch('2026-10-08T09:20:00Z') })).toMatchObject({
-      startAt: epoch('2026-10-08T09:20:00Z'),
-    })
-  })
-  it('retains the calendar match and requests early reconciliation at a skipped target', () => {
-    const beforeGap = epoch('2026-03-08T05:00:00Z')
-    expect(
-      planJobWake(recurring('30 2 * * *', beforeGap), {
-        now: beforeGap,
-        wakeLeadMs: 30_000,
-        zone: 'America/New_York',
-      }),
-    ).toMatchObject({
-      kind: 'known',
-      nominalAt: epoch('2026-03-09T06:30:00Z'),
-      reconciliationAt: epoch('2026-03-08T07:00:00Z'),
-      executionUncertainty: 'skipped-local-time',
-      startAt: epoch('2026-03-08T06:59:30Z'),
-    })
-  })
 })
 
 describe('host calendar normalization and transition fixtures (A13/A15)', () => {
@@ -411,10 +356,7 @@ describe('host calendar normalization and transition fixtures (A13/A15)', () => 
       '2026-10-07T11:00:00.000Z',
     )
     expect(readCalendarMinute(after, calendar)).toEqual(local('2026-10-07T12:00:00Z'))
-    expect(formatCalendarTime(calendar, after)).toBe('2026-10-07 12:00')
     expect(readCalendarMinute(after, createIntlCalendar('UTC'))?.hour).toBe(10)
-    const hostFormatter = { ...calendar, format: () => 'host · 12:00' }
-    expect(formatCalendarTime(hostFormatter, after)).toBe('host · 12:00')
   })
   it('does fresh conversion after a calendar-version update', () => {
     let offset = 0
@@ -443,7 +385,6 @@ describe('host calendar normalization and transition fixtures (A13/A15)', () => 
       read: () => ({ ...local('2026-10-07T10:00:00Z'), ...replacement }),
     }
     expect(readCalendarMinute(now, calendar)).toBeNull()
-    expect(formatCalendarTime(calendar, now)).toBeNull()
     expect(next('* * * * *', '2026-10-07T10:00:00Z', { calendar }).kind).toBe('unknown')
   })
   it('rejects normalized nonexistent dates, excessive offsets and unavailable conversions', () => {
@@ -469,17 +410,6 @@ describe('host calendar normalization and transition fixtures (A13/A15)', () => 
       expect(readCalendarMinute(now, calendar)).toBeNull()
       expect(next('* * * * *', '2026-10-07T10:00:00Z', { calendar }).kind).toBe('unknown')
     }
-    expect(
-      formatCalendarTime(
-        {
-          ...shiftedCalendar(() => 0),
-          format: () => {
-            throw new Error('unavailable')
-          },
-        },
-        now,
-      ),
-    ).toBeNull()
   })
   it('checks invalid epochs before calling the injected reader', () => {
     let reads = 0
@@ -584,338 +514,18 @@ describe('documented eligibility envelopes (D4/D5)', () => {
         earliestEligibleAt: now,
         latestEligibleAt: now + max,
       })
-      expect(eligibilityWithOffset(bounds, 0)).toBe(now)
-      expect(eligibilityWithOffset(bounds, max)).toBe(now + max)
-      expect(eligibilityWithOffset(bounds, -1)).toBeNull()
-      expect(eligibilityWithOffset(bounds, max + 1)).toBeNull()
     },
   )
-  it.each([0, 30, 3, 59])('bounds one-shot offsets at minute %s', (minute) => {
+  it.each([0, 30, 3, 59])('bounds one-shot eligibility at minute %s', (minute) => {
     const nominal = now + minute * MINUTE
     const bounds = eligibilityBounds(nominal, false, minute)!
     const early = minute === 0 || minute === 30 ? 90_000 : 0
     expect(bounds).toMatchObject({ earliestEligibleAt: nominal - early, latestEligibleAt: nominal })
-    expect(eligibilityWithOffset(bounds, -early)).toBe(nominal - early)
-    expect(eligibilityWithOffset(bounds, 0)).toBe(nominal)
-    expect(eligibilityWithOffset(bounds, -early - 1)).toBeNull()
-    expect(eligibilityWithOffset(bounds, 1)).toBeNull()
   })
-  it('rejects invalid envelope inputs and offsets', () => {
+  it('rejects invalid envelope inputs', () => {
     expect(eligibilityBounds(now + 1, true, 0)).toBeNull()
     expect(eligibilityBounds(now, true, 60)).toBeNull()
     expect(eligibilityBounds(now, true, 0, 0)).toBeNull()
     expect(eligibilityBounds(now, true, 0, Infinity)).toBeNull()
-    expect(eligibilityWithOffset(eligibilityBounds(now, true, 0)!, NaN)).toBeNull()
-  })
-  it('narrows only uniform UTC cadence; irregular schedules use the outer cap', () => {
-    const uniform = planJobWake(recurring('*/5 * * * *', now - MINUTE), planOptions)
-    expect(uniform).toMatchObject({ kind: 'known', latestEligibleAt: now + 150_000 })
-    for (const expression of ['1,2,59 * * * *', '0 9 7,8 * *', '0 9 * * 1-5']) {
-      const result = planJobWake(recurring(expression), planOptions)
-      expect(result.kind).toBe('known')
-      if (result.kind === 'known')
-        expect(result.latestEligibleAt - result.nominalAt).toBe(30 * MINUTE)
-    }
-    const monthEndNow = epoch('2026-10-30T10:00:00Z')
-    const monthEnd = planJobWake(recurring('0 9 31 * *', monthEndNow - DAY), {
-      ...planOptions,
-      now: monthEndNow,
-    })
-    expect(monthEnd.kind).toBe('known')
-    if (monthEnd.kind === 'known')
-      expect(monthEnd.latestEligibleAt - monthEnd.nominalAt).toBe(30 * MINUTE)
-  })
-  it('does not invent a provider offset from an ID', () => {
-    const first = planJobWake(oneShot(), planOptions)
-    expect(planJobWake(oneShot(), planOptions)).toEqual(first)
-    expect(planJobWake({ ...oneShot(), id: 'different-id' }, planOptions)).toEqual(first)
-  })
-})
-
-describe('conservative restoration and reconciliation (B/D2/D3)', () => {
-  it.each([
-    ['known', levelOf([oneShot()])],
-    ['unknown', levelOf([{ id: 'unreadable' }])],
-    ['shortfall', levelOf([], 2)],
-    [
-      'mixed',
-      levelOf(
-        [
-          oneShot(),
-          { id: 'gone', evidence: { dropped: { why: 'its-time-passed', dueAt: now - DAY } } },
-        ],
-        2,
-      ),
-    ],
-  ] as const)('round-trips the full retained %s level without mutation', (_label, input) => {
-    const before = structuredClone(input)
-    const first = whatAStartBringsBack(input, null, now, 30_000, null, { zone: 'UTC' })
-    const retainedBefore = structuredClone(first.kept)
-    const second = whatAStartBringsBack(first.kept, now, now, 30_000, null, { zone: 'UTC' })
-    expect(second.kept).toEqual(first.kept)
-    expect(first.kept.dropped).toBe(input.dropped)
-    expect(second.plans).toHaveLength(first.kept.jobs.length)
-    expect(second.startAt).toBe(first.startAt)
-    expect(second.missed).toEqual([])
-    expect(input).toEqual(before)
-    expect(first.kept).toEqual(retainedBefore)
-  })
-  it('preserves malformed runtime rows and counts as shortfall instead of proving absence', () => {
-    for (const dropped of [undefined, NaN, -1, 0.5, '2']) {
-      const input = { jobs: [], dropped } as unknown as ScheduleLevel
-      expect(whatAStartBringsBack(input, null, now, 30_000)).toMatchObject({
-        kept: levelOf([], 1),
-        startAt: now,
-        expectBy: null,
-      })
-    }
-    const malformed = {
-      jobs: [null, { id: 42 }, { id: 'wrong', recurring: 'false' }, oneShot()],
-      dropped: 0,
-    } as unknown as ScheduleLevel
-    expect(whatAStartBringsBack(malformed, null, now, 30_000)).toMatchObject({
-      kept: levelOf([oneShot()], 3),
-      startAt: now,
-    })
-  })
-  it('wakes before the earliest one-shot eligibility with the supplied lead', () => {
-    expect(planJobWake(oneShot(), planOptions)).toMatchObject({
-      kind: 'known',
-      startAt: epoch('2026-10-07T10:58:00Z'),
-    })
-    expect(planJobWake(oneShot(3), planOptions)).toMatchObject({
-      kind: 'known',
-      startAt: epoch('2026-10-07T11:02:30Z'),
-    })
-    expect(planJobWake(oneShot(), { ...planOptions, wakeLeadMs: 2 * 60 * MINUTE })).toMatchObject({
-      startAt: now,
-    })
-  })
-  it.each([
-    '2026-10-07T10:58:30Z',
-    '2026-10-07T10:59:00Z',
-    '2026-10-07T11:00:00Z',
-    '2027-10-07T12:00:00Z',
-  ])('keeps a one-shot at the unmeasured cutoff %s without rolling it forward', (text) => {
-    const at = epoch(text)
-    const result = whatAStartBringsBack(levelOf([oneShot()]), now, at, 30_000, null, {
-      zone: 'UTC',
-    })
-    expect(result).toMatchObject({
-      kept: levelOf([oneShot()]),
-      missed: [],
-      startAt: at,
-      expectBy: null,
-    })
-    expect(result.plans[0]!.result).toMatchObject({
-      kind: 'unknown',
-      reason: 'one-shot restore cutoff',
-    })
-  })
-  it('does not use listedSince or lastBegan as a creation or original-occurrence receipt', () => {
-    const job = { ...oneShot(), evidence: undefined, listedSince: now - DAY }
-    const first = whatAStartBringsBack(levelOf([job]), now - DAY, now, 30_000, null, {
-      zone: 'UTC',
-    })
-    expect(first.plans[0]!.result).toMatchObject({
-      kind: 'unknown',
-      reason: 'missing original occurrence',
-    })
-    expect(first.kept.jobs[0]!.listedSince).toBe(now - DAY)
-    expect(
-      planJobWake(
-        { ...recurring('0 11 * * *'), evidence: undefined, listedSince: now - DAY },
-        planOptions,
-      ),
-    ).toMatchObject({ kind: 'unknown', reason: 'missing trusted creation time' })
-    const unreadable = { ...job, listedSince: 'unreadable' }
-    expect(
-      whatAStartBringsBack(levelOf([unreadable]), 'unreadable', now, 30_000, 'unreadable', {
-        zone: 'UTC',
-      }),
-    ).toMatchObject({ kept: levelOf([unreadable]), missed: [], startAt: now })
-  })
-  it('keeps missing recurrence, missing schedule and partial lists visibly uncertain', () => {
-    for (const job of [
-      { id: 'missing' },
-      { id: 'missing', schedule: '0 11 * * *' },
-      { id: 'missing', recurring: false },
-    ]) {
-      expect(
-        whatAStartBringsBack(levelOf([job]), null, now, 30_000, null, { zone: 'UTC' }),
-      ).toMatchObject({ kept: levelOf([job]), startAt: now, missed: [], expectBy: null })
-    }
-    expect(whatAStartBringsBack({ jobs: [], dropped: 2 }, null, now, 30_000)).toMatchObject({
-      kept: levelOf([], 2),
-      startAt: now,
-    })
-    expect(whatAStartBringsBack({}, null, now, 30_000)).toMatchObject({ startAt: now })
-    expect(whatAStartBringsBack(levelOf([]), null, now, 30_000)).toMatchObject({ startAt: null })
-    expect(whatAStartBringsBack({ jobs: [] }, null, now, 30_000)).toMatchObject({
-      kept: levelOf([], 1),
-      startAt: now,
-    })
-  })
-  it('treats dynamic loops, expiry ordering, unsupported inputs and exhausted budgets conservatively', () => {
-    expect(
-      planJobWake({ ...recurring('* * * * *'), evidence: { selfPaced: true } }, planOptions),
-    ).toMatchObject({ kind: 'unknown', reason: 'self-paced restoration' })
-    expect(planJobWake(recurring('0 11 * * *', now - 7 * DAY), planOptions)).toMatchObject({
-      kind: 'unknown',
-      reason: 'expiry ordering',
-    })
-    expect(planJobWake(recurring('0 11 14 10 *', now - 7 * DAY + 1), planOptions)).toMatchObject({
-      kind: 'unknown',
-      reason: 'expiry ordering',
-    })
-    expect(planJobWake(recurring('0 11 * * *'), { ...planOptions, budget: 1 })).toMatchObject({
-      kind: 'unknown',
-      startAt: now,
-    })
-    expect(planJobWake(recurring('0 0 L * *'), planOptions).kind).toBe('unknown')
-    expect(planJobWake(recurring('* * 31 2 *'), planOptions).kind).toBe('impossible')
-  })
-  it('does not turn compaction timestamps into a drop notice', () => {
-    for (const compactedAt of [now - 1, now + 1]) {
-      const result = whatAStartBringsBack(
-        levelOf([oneShot()]),
-        now - DAY,
-        now,
-        30_000,
-        compactedAt,
-        { zone: 'UTC' },
-      )
-      expect(result.kept).toEqual(levelOf([oneShot()]))
-      expect(result.missed).toEqual([])
-    }
-    const dropped = {
-      ...oneShot(),
-      evidence: { dropped: { why: 'made-before-a-compaction' as const, dueAt: null } },
-    }
-    expect(whatAStartBringsBack(levelOf([dropped]), null, now, 30_000, now)).toMatchObject({
-      kept: levelOf([]),
-      missed: [{ job: dropped, why: 'made-before-a-compaction', dueAt: null }],
-      startAt: now,
-    })
-  })
-  it('never infers absence or unique attribution from an unrelated busy provider turn', () => {
-    const level = levelOf([oneShot()])
-    const delayedRecurring = planJobWake(recurring('0 * * * *', now - 2 * 60 * MINUTE), planOptions)
-    expect(delayedRecurring).toMatchObject({ kind: 'known', startAt: now })
-    if (delayedRecurring.kind === 'known')
-      expect(delayedRecurring.latestEligibleAt).toBeLessThan(now)
-    for (const at of [now, epoch('2026-10-07T10:59:00Z'), epoch('2026-10-07T15:00:00Z')]) {
-      expect(oneShotsThatCameDue(level, at)).toEqual([])
-      expect(
-        whatAStartBringsBack(level, null, at, 30_000, null, { zone: 'UTC' }).expectBy,
-      ).toBeNull()
-    }
-    expect(
-      oneShotsThatCameDue(
-        { jobs: [oneShot(), { ...oneShot(), id: 'other' }, { id: 'unknown' }], dropped: 1 },
-        now,
-      ),
-    ).toEqual([])
-  })
-  it('takes the earliest wake over multiple jobs, including uncertainty', () => {
-    const a = oneShot(),
-      b = oneShot(3)
-    expect(
-      whatAStartBringsBack(levelOf([b, a]), null, now, 30_000, null, { zone: 'UTC' }).startAt,
-    ).toBe(epoch('2026-10-07T10:58:00Z'))
-    expect(
-      whatAStartBringsBack(levelOf([a, b, { id: 'unknown' }]), null, now, 30_000, null, {
-        zone: 'UTC',
-      }).startAt,
-    ).toBe(now)
-  })
-  it('preserves observation and original-occurrence receipts across restatements', () => {
-    const job = { ...oneShot(), listedSince: now - DAY }
-    const restated = reconcileScheduleReport(levelOf([job]), {
-      jobs: [{ ...job, listedSince: now, evidence: undefined }],
-    })
-    expect(restated.jobs).toEqual([job])
-    const unknown = { ...job, listedSince: undefined, evidence: undefined }
-    expect(
-      reconcileScheduleReport(levelOf([unknown]), { jobs: [{ ...unknown, listedSince: now }] })
-        .jobs,
-    ).toEqual([unknown])
-  })
-  it('a positive listing clears a stale drop receipt while keeping timing provenance', () => {
-    const original = oneShot()
-    const stale = {
-      ...original,
-      evidence: { ...original.evidence, dropped: { why: 'its-time-passed' as const, dueAt: now } },
-    }
-    const positive = { ...original, evidence: undefined }
-    const level = reconcileScheduleReport(levelOf([stale]), { jobs: [positive] })
-    expect(level.jobs[0]!.evidence?.dropped).toBeUndefined()
-    expect(level.jobs[0]!.evidence?.originalNominalAt).toBe(original.evidence?.originalNominalAt)
-    expect(whatAStartBringsBack(level, null, now, 30_000, null, { zone: 'UTC' })).toMatchObject({
-      missed: [],
-      kept: levelOf([original]),
-      startAt: epoch('2026-10-07T10:58:00Z'),
-    })
-  })
-  it.each(['createdAt', 'originalNominalAt'] as const)(
-    'conflicting %s receipts stay uncertain through restatements',
-    (key) => {
-      const first = key === 'createdAt' ? recurring('0 11 * * *', now) : oneShot()
-      const conflicting = {
-        ...first,
-        evidence: { ...first.evidence, [key]: first.evidence![key]! + MINUTE },
-      }
-      const level = reconcileScheduleReport(levelOf([first]), { jobs: [conflicting] })
-      expect(planJobWake(level.jobs[0]!, planOptions)).toMatchObject({
-        kind: 'unknown',
-        reason: 'conflicting timing receipts',
-        startAt: now,
-      })
-      const restated = reconcileScheduleReport(level, { jobs: [first] })
-      expect(restated.jobs[0]!.evidence?.conflictingReceipts).toBe(true)
-      const changed = reconcileScheduleReport(restated, {
-        jobs: [{ id: first.id, schedule: '0 12 * * *', recurring: first.recurring }],
-      })
-      expect(changed.jobs[0]!.evidence).toBeUndefined()
-      const removed = reconcileScheduleReport(restated, { jobs: [] })
-      const recreated = reconcileScheduleReport(removed, { jobs: [first] })
-      expect(recreated.jobs[0]!.evidence?.conflictingReceipts).toBeUndefined()
-    },
-  )
-  it('only a complete replacement removes omitted jobs, and changed schedules lose old evidence', () => {
-    const a = oneShot(),
-      b = { ...oneShot(3), id: 'second' }
-    expect(reconcileScheduleReport(levelOf([a, b]), { jobs: [b], dropped: 1 }).jobs).toEqual([b, a])
-    const replaced = reconcileScheduleReport(levelOf([a, b]), levelOf([b]))
-    expect(replaced.jobs).toEqual([b])
-    expect(whatAStartBringsBack(replaced, null, now, 30_000).missed).toEqual([])
-    expect(
-      reconcileScheduleReport(levelOf([a]), {
-        jobs: [{ id: a.id, schedule: '0 12 * * *', recurring: false }],
-      }).jobs?.[0]?.evidence,
-    ).toBeUndefined()
-  })
-})
-
-describe('a report that says less than a whole level', () => {
-  it('a report that names no jobs keeps the jobs already known and takes its shortfall', () => {
-    const job = oneShot()
-    expect(reconcileScheduleReport(levelOf([job]), { dropped: 2 })).toEqual(levelOf([job], 2))
-    expect(reconcileScheduleReport(levelOf([job], 3), {})).toEqual(levelOf([job], 3))
-  })
-
-  it('a shortfall that is not a whole count is counted as one job missed', () => {
-    for (const dropped of [-1, 1.5, Number.NaN])
-      expect(reconcileScheduleReport(levelOf([]), { dropped }).dropped).toBe(1)
-  })
-
-  it('a level that is not an object wakes a start at once, since a job may be missing', () => {
-    const level = null as unknown as ScheduleLevel
-    expect(whatAStartBringsBack(level, null, now, 30_000, null, { zone: 'UTC' }).startAt).toBe(now)
-  })
-
-  it('a host formatter that answers with no text says no time', () => {
-    const calendar = { ...createIntlCalendar('UTC'), format: () => '' }
-    expect(formatCalendarTime(calendar, now)).toBeNull()
   })
 })

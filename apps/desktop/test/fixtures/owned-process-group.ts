@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { refuse } from '../../src/main/plugins/supervisor/protocol'
 import type { OwnedPluginChild } from '../../src/main/plugins/supervisor/owner'
 
+// The owner child that plugin-supervisor.test.ts bundles from this file requires it from here.
 export { PluginSupervisor } from '../../src/main/plugins/supervisor/owner'
 
 /**

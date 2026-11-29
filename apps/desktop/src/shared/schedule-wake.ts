@@ -162,21 +162,6 @@ export function readCalendarMinute(at: number, calendar: CalendarSource): LocalM
   }
 }
 
-export function formatCalendarTime(calendar: CalendarSource, at: number): string | null {
-  const fields = readCalendarMinute(at, calendar)
-  if (!fields) return null
-  try {
-    if (calendar.format) {
-      const text = calendar.format(at)
-      return typeof text === 'string' && text.length > 0 ? text : null
-    }
-    const pad = (value: number) => String(value).padStart(2, '0')
-    return `${String(fields.year).padStart(4, '0')}-${pad(fields.month)}-${pad(fields.day)} ${pad(fields.hour)}:${pad(fields.minute)}`
-  } catch {
-    return null
-  }
-}
-
 function utcParts(at: number): LocalMinute {
   const date = new Date(at)
   return {
@@ -403,33 +388,6 @@ export function eligibilityBounds(
   return { nominalAt, earliestEligibleAt: nominalAt - early, latestEligibleAt: nominalAt + late }
 }
 
-export function eligibilityWithOffset(bounds: Eligibility, offsetMs: number): number | null {
-  const at = bounds.nominalAt + offsetMs
-  return Number.isFinite(offsetMs) &&
-    at >= bounds.earliestEligibleAt &&
-    at <= bounds.latestEligibleAt
-    ? at
-    : null
-}
-
-function uniformInterval(cron: ParsedCron, zone: string): number | undefined {
-  if (
-    zone !== 'UTC' ||
-    !cron.day.unrestricted ||
-    !cron.weekday.unrestricted ||
-    cron.month.values.length !== 12
-  )
-    return undefined
-  const minutes = cron.hour.values.flatMap((hour) =>
-    cron.minute.values.map((minute) => hour * 60 + minute),
-  )
-  const gaps = minutes.map(
-    (value, index) =>
-      minutes[(index + 1) % minutes.length]! + (index === minutes.length - 1 ? 1440 : 0) - value,
-  )
-  return gaps.every((gap) => gap === gaps[0]) ? gaps[0]! * MINUTE : undefined
-}
-
 export type WakeJob = {
   id: string
   schedule?: string
@@ -457,92 +415,7 @@ export type JobWakeResult =
     } & Eligibility)
   | { kind: 'unknown' | 'impossible'; reason: string; startAt: number }
 
-export function planJobWake(
-  job: WakeJob,
-  options: {
-    now: number
-    wakeLeadMs: number
-    zone: string
-    budget?: number
-    calendar?: CalendarSource
-  },
-): JobWakeResult {
-  const unknown = (reason: string): JobWakeResult => ({
-    kind: 'unknown',
-    reason,
-    startAt: options.now,
-  })
-  if (
-    !Number.isSafeInteger(options.now) ||
-    !Number.isFinite(options.wakeLeadMs) ||
-    options.wakeLeadMs < 0
-  )
-    return unknown('invalid planning input')
-  if (job.evidence?.conflictingReceipts) return unknown('conflicting timing receipts')
-  if (job.evidence?.selfPaced) return unknown('self-paced restoration')
-  if (job.recurring === undefined || job.schedule === undefined)
-    return unknown('missing schedule or recurrence')
-  const parsed = parseCron(job.schedule)
-  if (parsed.kind !== 'valid') return unknown(parsed.kind + ':' + parsed.reason)
-  if (impossible(parsed.cron))
-    return { kind: 'impossible', reason: 'empty calendar constraint', startAt: options.now }
-  let bounds: Eligibility | null
-  let gapAt: number | undefined
-  if (!job.recurring) {
-    const original = job.evidence?.originalNominalAt
-    if (original === undefined) return unknown('missing original occurrence')
-    const match = nextCronOccurrence(job.schedule, {
-      after: original,
-      inclusive: true,
-      zone: options.zone,
-      budget: options.budget,
-      horizonAt: original,
-      calendar: options.calendar,
-    })
-    if (match.kind !== 'known' || match.nominalAt !== original)
-      return unknown('original occurrence does not match current calendar')
-    bounds = eligibilityBounds(original, false, match.localMinute)
-    if (!bounds || options.now >= bounds.earliestEligibleAt)
-      return unknown('one-shot restore cutoff')
-  } else {
-    const created = job.evidence?.createdAt
-    if (created === undefined || !Number.isSafeInteger(created) || created > options.now)
-      return unknown('missing trusted creation time')
-    const expiry = created + 7 * DAY
-    if (options.now >= expiry) return unknown('expiry ordering')
-    const match = nextCronOccurrence(job.schedule, {
-      after: created,
-      inclusive: true,
-      zone: options.zone,
-      budget: options.budget,
-      calendar: options.calendar,
-    })
-    if (match.kind !== 'known') return { ...match, startAt: options.now }
-    gapAt = match.gapAt
-    if (match.nominalAt >= expiry) return unknown('expiry ordering')
-    bounds = eligibilityBounds(
-      match.nominalAt,
-      true,
-      match.localMinute,
-      uniformInterval(parsed.cron, options.calendar ? '' : options.zone),
-    )
-  }
-  if (!bounds) return unknown('invalid eligibility input')
-  return {
-    kind: 'known',
-    ...bounds,
-    startAt: Math.max(
-      options.now,
-      Math.min(bounds.earliestEligibleAt, gapAt ?? Infinity) - options.wakeLeadMs,
-    ),
-    ...(gapAt === undefined
-      ? {}
-      : { reconciliationAt: gapAt, executionUncertainty: 'skipped-local-time' as const }),
-  }
-}
-
 export type ScheduleLevel = { readonly jobs: readonly WakeJob[]; readonly dropped: number }
-export type ScheduleReportInput = { readonly jobs?: readonly WakeJob[]; readonly dropped?: number }
 export type ScheduleWakeResult = {
   kept: ScheduleLevel
   missed: {
@@ -555,118 +428,4 @@ export type ScheduleWakeResult = {
   plans: { job: WakeJob; result: JobWakeResult }[]
   noticeRequests?: readonly { id: string; revision: string; startAt: number }[]
   reconciliationRequests?: readonly { id: string; revision: string; startAt: number }[]
-}
-
-function shortfall(value: unknown): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 1
-}
-
-function normalizedLevel(input: ScheduleLevel | ScheduleReportInput): ScheduleLevel {
-  const jobs: WakeJob[] = []
-  if (!input || typeof input !== 'object') return { jobs, dropped: 1 }
-  let dropped = shortfall(input.dropped)
-  if (!Array.isArray(input.jobs)) return { jobs, dropped: Math.max(1, dropped) }
-  for (const job of input.jobs) {
-    if (
-      !job ||
-      typeof job.id !== 'string' ||
-      (job.schedule !== undefined && typeof job.schedule !== 'string') ||
-      (job.recurring !== undefined && typeof job.recurring !== 'boolean')
-    ) {
-      dropped = Math.min(Number.MAX_SAFE_INTEGER, dropped + 1)
-      continue
-    }
-    jobs.push(job)
-  }
-  return { jobs, dropped }
-}
-
-export function whatAStartBringsBack(
-  input: ScheduleLevel | ScheduleReportInput,
-  _lastBegan: number | string | null,
-  now: number,
-  wakeLeadMs: number,
-  _compactedAt: number | string | null = null,
-  options: { zone?: string; budget?: number; calendar?: CalendarSource } = {},
-): ScheduleWakeResult {
-  void _compactedAt
-  const level = normalizedLevel(input)
-  const keptJobs: WakeJob[] = []
-  const missed: ScheduleWakeResult['missed'] = []
-  const plans: { job: WakeJob; result: JobWakeResult }[] = []
-  let startAt: number | null = level.dropped > 0 ? now : null
-  const zone = options.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const budget = Math.floor(
-    Math.min(MAX_WORK, options.budget ?? MAX_WORK) / Math.max(1, level.jobs.length),
-  )
-  for (const job of level.jobs) {
-    if (job.evidence?.dropped) {
-      missed.push({ job, ...job.evidence.dropped })
-      startAt = now
-      continue
-    }
-    keptJobs.push(job)
-    const result = planJobWake(job, { now, wakeLeadMs, zone, budget, calendar: options.calendar })
-    plans.push({ job, result })
-    startAt = startAt === null ? result.startAt : Math.min(startAt, result.startAt)
-  }
-  // Eligibility says nothing about how long a busy provider takes to report restored work.
-  return {
-    kept: { jobs: keptJobs, dropped: level.dropped },
-    missed,
-    startAt,
-    expectBy: null,
-    plans,
-  }
-}
-
-export function oneShotsThatCameDue(
-  _level: ScheduleLevel | ScheduleReportInput,
-  _at: number,
-): { job: WakeJob; dueAt: number }[] {
-  // A turn's timestamp alone cannot identify the job that caused it.
-  void _level
-  void _at
-  return []
-}
-
-export function reconcileScheduleReport(
-  previous: ScheduleLevel,
-  report: ScheduleReportInput,
-): ScheduleLevel {
-  if (report.jobs === undefined)
-    return { ...previous, dropped: shortfall(report.dropped ?? previous.dropped) }
-  const next = normalizedLevel({ ...report, dropped: report.dropped ?? 0 })
-  const old = new Map(previous.jobs.map((job) => [job.id, job]))
-  const jobs = next.jobs.map((job) => {
-    const before = old.get(job.id)
-    if (!before) return job
-    if (before.schedule !== job.schedule || before.recurring !== job.recurring)
-      return { ...job, listedSince: before.listedSince }
-    if (!before.evidence && !job.evidence) return { ...job, listedSince: before.listedSince }
-    const conflictingReceipts =
-      before.evidence?.conflictingReceipts ||
-      job.evidence?.conflictingReceipts ||
-      (['createdAt', 'originalNominalAt'] as const).some(
-        (key) =>
-          before.evidence?.[key] !== undefined &&
-          job.evidence?.[key] !== undefined &&
-          before.evidence[key] !== job.evidence[key],
-      )
-    return {
-      ...job,
-      listedSince: before.listedSince,
-      evidence: {
-        ...job.evidence,
-        ...before.evidence,
-        dropped: job.evidence?.dropped,
-        ...(conflictingReceipts ? { conflictingReceipts: true } : {}),
-      },
-    }
-  })
-  if (next.dropped > 0) {
-    const listed = new Set(jobs.map((job) => job.id))
-    jobs.push(...previous.jobs.filter((job) => !listed.has(job.id)))
-  }
-  return { jobs, dropped: next.dropped }
 }

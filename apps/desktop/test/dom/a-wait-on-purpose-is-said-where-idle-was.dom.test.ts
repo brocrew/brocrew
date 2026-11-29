@@ -52,7 +52,11 @@ const settle = async (): Promise<void> => {
 const read = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 /** Mira's one worker, idle and not running unless at work, its piece marked waiting on purpose or not. */
-function holder(marked: boolean, atWork = false): ResumableSessionInfo {
+function holder(
+  marked: boolean,
+  atWork = false,
+  listed: Pick<ResumableSessionInfo, 'startedHereCount' | 'namingTaskStatus'> = {},
+): ResumableSessionInfo {
   const [row] = workerRows(1)
   return {
     ...row!,
@@ -61,6 +65,7 @@ function holder(marked: boolean, atWork = false): ResumableSessionInfo {
     status: atWork ? 'working' : 'idle',
     named: { label: 'W90.1', title: 'Coach the person through a week of openings' },
     ...(marked ? { waitingOnPurpose: { label: 'W90.1', status: STATUS } } : {}),
+    ...listed,
   }
 }
 
@@ -114,11 +119,11 @@ const give = (state: TaskState): WorkEdge => ({
   endedAt: null,
 })
 
-function castFor(state: TaskState, marked: boolean): void {
+function castFor(state: TaskState, marked: boolean, listed?: Parameters<typeof holder>[2]): void {
   castTheWork({ gave: [give(state)], at: NOW })
   railFacts().update({
     listedConversations: conversationList({
-      resumable: [holder(marked)],
+      resumable: [holder(marked, false, listed)],
       unresumable: [],
       identities: identities(1).identities,
     }),
@@ -126,11 +131,11 @@ function castFor(state: TaskState, marked: boolean): void {
 }
 
 describe('the Sub agents card', () => {
-  const card = async (marked: boolean) => {
+  const card = async (marked: boolean, listed?: Parameters<typeof holder>[2]) => {
     // The card says what the rail says of the agent: the rail is read first, as on the screen.
     const r = await rail(marked)
     screenFacts().update({ railSays: r.vm.says as ReadonlyMap<string, RailSays> })
-    castFor(marked ? 'waiting-on-purpose' : 'working', marked)
+    castFor(marked ? 'waiting-on-purpose' : 'working', marked, listed)
     const m = mount(
       WorkingTogether,
       {
@@ -166,6 +171,39 @@ describe('the Sub agents card', () => {
     const m = await card(false)
     expect(read(m.q(`cast-tile-word-${HOLDER}`))).toBe('idle')
     expect(m.all(`cast-tile-on-purpose-${HOLDER}`)).toEqual([])
+  })
+
+  it('counts the conversations the helper started, named "Started here: N"', async () => {
+    const m = await card(false, { startedHereCount: 3 })
+    const count = m.q(`cast-tile-started-${HOLDER}`)
+    expect(read(count)).toBe('3')
+    expect(count.title).toBe('Started here: 3')
+    expect(count.getAttribute('role')).toBe('img')
+    expect(count.getAttribute('aria-label')).toBe('Started here: 3')
+    assertDrawn(count, 'the started-here count on the card', m.host)
+  })
+
+  it('the control: no count is drawn at 0, or when the listing has none', async () => {
+    const none = await card(false, { startedHereCount: 0 })
+    expect(none.all(`cast-tile-started-${HOLDER}`)).toEqual([])
+    unmountAll()
+    const absent = await card(false)
+    expect(absent.all(`cast-tile-started-${HOLDER}`)).toEqual([])
+  })
+
+  it('a helper not waiting on purpose shows its task’s latest status under the task', async () => {
+    const said = 'Day two drafted; checking the openings with the person next.'
+    const m = await card(false, { namingTaskStatus: said })
+    const line = m.q(`cast-tile-status-${HOLDER}`)
+    expect(read(line)).toBe(said)
+    expect(line.title).toBe(said)
+    expect(m.all(`cast-tile-on-purpose-${HOLDER}`)).toEqual([])
+  })
+
+  it('a wait keeps that slot: the status is not shown beside it', async () => {
+    const m = await card(true, { namingTaskStatus: 'This status is not shown while it waits.' })
+    expect(read(m.q(`cast-tile-on-purpose-${HOLDER}`))).toBe(STATUS)
+    expect(m.all(`cast-tile-status-${HOLDER}`)).toEqual([])
   })
 })
 

@@ -5,7 +5,6 @@ import {
   recordScheduleAdmission,
 } from '../src/shared/schedule-wake-admission'
 import {
-  acceptScheduleNotices,
   confirmSchedulePersistence,
   dynamicScheduleReceipts,
   emptyScheduleEvidence,
@@ -13,7 +12,6 @@ import {
   receiptGenerations,
   recordReceiptPlacements,
   recordScheduleObservation,
-  validateScheduleEvidenceLedger,
   validateScheduleObservation,
   type ScheduleEvidenceLedger,
   type ScheduleObservation,
@@ -36,6 +34,11 @@ const calendar: CalendarSource = {
   version: 'fixture-v1',
 }
 const emptyDelivery = { acceptedIds: [] as string[], mailbox: [] }
+/** Notices this app has told, as the host hands them to the planner: by id, with no mailbox. */
+const told = (...notices: (readonly { id: string }[])[]) => ({
+  acceptedIds: notices.flat().map((notice) => notice.id),
+  mailbox: [],
+})
 let sequence = 0
 function base(eventId: string, observedAt = now, ownScope = scope) {
   return {
@@ -273,10 +276,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(legacy.states[0]!.display.time).toBeNull()
     expect(legacy.states[0]!.result.kind).toBe('unknown')
     const ledger = created()
-    const restored = validateScheduleEvidenceLedger(JSON.parse(JSON.stringify(ledger)))
-    expect(restored.kind).toBe('valid')
-    if (restored.kind !== 'valid') throw new Error(restored.reason)
-    expect(plan(restored.ledger, { now: nominal + DAY }).states[0]!.pendingNominalAt).toBe(nominal)
+    expect(plan(ledger, { now: nominal + DAY }).states[0]!.pendingNominalAt).toBe(nominal)
     const notSaved = recordReceiptPlacements(
       record(emptyScheduleEvidence(), ...pair('not-saved')),
       calendar,
@@ -353,7 +353,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     const result = plan(ledger, { now: now + 1_001 })
     expect(result.notices[0]!.reason).toBe('expired-on-resume')
     expect(result.wake.kept.jobs).toEqual([])
-    const accepted = acceptScheduleNotices(emptyDelivery, result.notices, true)
+    const accepted = told(result.notices)
     expect(plan(ledger, { now: now + DAY, noticeDelivery: accepted }).notices).toEqual([])
     expect(plan(ledger, { now: now + DAY, clockContinuous: false }).states[0]!.age).toBe(
       'uncertain',
@@ -555,7 +555,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(result.notices[0]).toMatchObject({ reason: 'offline-time-passed', dueAt: nominal })
     expect(result.notices[0]!.message).toContain('check whether')
     expect(result.states[0]!.pendingNominalAt).toBe(nominal)
-    const accepted = acceptScheduleNotices(emptyDelivery, result.notices, true)
+    const accepted = told(result.notices)
     expect(plan(ledger, { now: nominal + DAY, noticeDelivery: accepted }).notices).toEqual([])
     expect(plan(ledger, { now: nominal }).notices).toEqual([])
   })
@@ -578,7 +578,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     expect(first.notices).toHaveLength(1)
     expect(first.notices[0]).toMatchObject({ reason: 'recurring-offline-interval', dueAt: nominal })
     expect(first.notices[0]!.message).toContain('One or more')
-    const delivered = acceptScheduleNotices(emptyDelivery, first.notices, true)
+    const delivered = told(first.notices)
     ledger = durable(
       record(
         ledger,
@@ -593,7 +593,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     const second = plan(ledger, { now: nominal + 6 * 60 * 60_000 + 1, noticeDelivery: delivered })
     expect(second.notices).toHaveLength(1)
     expect(second.notices[0]!.dueAt).toBe(nominal + 5 * 60 * 60_000)
-    const allDelivered = acceptScheduleNotices(delivered, second.notices, true)
+    const allDelivered = told(first.notices, second.notices)
     ledger = durable(
       record(
         ledger,
@@ -690,7 +690,7 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
     )
     expect(plan(ledger).notices[0]!.reason).toBe('compaction-confirmed')
   })
-  it('notice admission is durable/idempotent and stable IDs close the acceptance/ack crash window (A10)', () => {
+  it('a notice keeps a stable id, is not told again once told, and a new generation is told anew (A10)', () => {
     let ledger = created()
     ledger = durable(
       record(ledger, {
@@ -703,13 +703,9 @@ describe('normalized persisted scheduling evidence (spec8–14)', () => {
       }),
     )
     const notices = plan(ledger).notices
-    expect(acceptScheduleNotices(emptyDelivery, notices, false)).toBe(emptyDelivery)
+    expect(notices).toHaveLength(1)
     expect(plan(ledger).notices).toEqual(notices)
-    const accepted = acceptScheduleNotices(emptyDelivery, notices, true)
-    expect(acceptScheduleNotices(accepted, notices, true).mailbox).toHaveLength(1)
-    const crash = { acceptedIds: [] as string[], mailbox: accepted.mailbox }
-    expect(acceptScheduleNotices(crash, notices, true).mailbox).toHaveLength(1)
-    const replay = JSON.parse(JSON.stringify(accepted))
+    const replay = JSON.parse(JSON.stringify(told(notices)))
     ledger = durable(
       record(ledger, {
         ...base('identical-absence-later', now + 1000),
@@ -1044,12 +1040,9 @@ describe('confirmed cancellation projection (spec16/A16)', () => {
         jobs: [{ jobId: 'job', schedule: '0 11 * * *', recurring: false }],
       }),
     )
-    const snapshot = validateScheduleEvidenceLedger(JSON.parse(JSON.stringify(ledger)))
-    expect(snapshot.kind).toBe('valid')
-    if (snapshot.kind !== 'valid') throw new Error(snapshot.reason)
-    expect(plan(snapshot.ledger).currentListing.count).toBe(0)
-    expect(plan(snapshot.ledger).notices).toEqual([])
-    expect(plan(snapshot.ledger).wake.startAt).toBeNull()
+    expect(plan(ledger).currentListing.count).toBe(0)
+    expect(plan(ledger).notices).toEqual([])
+    expect(plan(ledger).wake.startAt).toBeNull()
   })
   it('fresh queued admission excludes the cancelled job and preserves unrelated requests and actual-fire history', () => {
     let ledger = created([...pair('queued'), ...pair('unrelated', { schedule: '3 11 * * *' })])

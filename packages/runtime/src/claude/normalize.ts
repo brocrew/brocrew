@@ -324,12 +324,14 @@ export function normalizeMessage(
       return []
 
     case 'rate_limit_event': {
-      const usage = rateLimitUsage(message)
+      const record = (message as unknown as { rate_limit_info?: unknown }).rate_limit_info
+      const info = isRecord(record) ? record : {}
+      const usage = rateLimitUsage(info)
       const withTheReading = (said: RuntimeEvent[]): RuntimeEvent[] =>
         usage === null ? said : [...said, usage]
-      const throttle = rateLimitThrottle(message)
+      const throttle = rateLimitThrottle(info)
       if (throttle) return withTheReading([{ type: 'error', message: throttle, fatal: false }])
-      const cleared = rateLimitCleared(message)
+      const cleared = rateLimitCleared(info)
       if (cleared) return withTheReading([cleared])
       return withTheReading([
         wrapUnknown('claude', message, messageTypeCategory(message.type), message.type),
@@ -411,14 +413,7 @@ function backgroundWorkEvents(
     const named = all.filter((task) => task.id !== '')
     const dropped = raw.length - Math.min(named.length, MAX_BACKGROUND_WORK)
     background.replace(named, dropped)
-    return [
-      {
-        type: 'background_work',
-        running: background.snapshot(),
-        ...(dropped > 0 ? { dropped } : {}),
-        source: subtype,
-      },
-    ]
+    return [levelEvent(background, subtype)]
   }
   const taskId = readString(message, 'task_id')
   if (!taskId) return []
@@ -444,14 +439,7 @@ function backgroundWorkEvents(
 
   if (subtype === 'task_started') {
     if (!background.has(taskId)) return []
-    return [
-      {
-        type: 'background_work',
-        running: background.snapshot(),
-        ...(background.dropped() > 0 ? { dropped: background.dropped() } : {}),
-        source: subtype,
-      },
-    ]
+    return [levelEvent(background, subtype)]
   }
 
   if (subtype === 'task_updated') {
@@ -463,28 +451,40 @@ function backgroundWorkEvents(
       ...(typeof flag === 'boolean' ? { isBackgrounded: flag } : {}),
     })
     if (!ended || !background.wasBackground(taskId)) return []
-    return [
-      {
-        type: 'background_work',
-        ended: endingOf(message, taskId, status, background),
-        source: subtype,
-      },
-    ]
+    return [endedEvent(message, taskId, status, background)]
   }
 
   if (subtype === 'task_notification') {
     const status = readString(message, 'status')
     if (!background.wasBackground(taskId)) return []
     background.finish(taskId)
-    return [
-      {
-        type: 'background_work',
-        ended: endingOf(message, taskId, status, background),
-        source: subtype,
-      },
-    ]
+    return [endedEvent(message, taskId, status, background)]
   }
   return []
+}
+
+/** The level: every task the provider says is running, and how many rows it said past the cap. */
+function levelEvent(background: BackgroundTasks, source: string): RuntimeEvent {
+  const dropped = background.dropped()
+  return {
+    type: 'background_work',
+    running: background.snapshot(),
+    ...(dropped > 0 ? { dropped } : {}),
+    source,
+  }
+}
+
+function endedEvent(
+  message: Extract<SDKMessage, { type: 'system' }>,
+  taskId: string,
+  status: string,
+  background: BackgroundTasks,
+): RuntimeEvent {
+  return {
+    type: 'background_work',
+    ended: endingOf(message, taskId, status, background),
+    source: message.subtype,
+  }
 }
 
 function endingOf(
@@ -852,9 +852,7 @@ function refusalNotice(message: Extract<SDKMessage, { type: 'system' }>): string
   return detail ? `${head}: ${truncate(detail)}` : `${head}.`
 }
 
-function rateLimitThrottle(message: SDKMessage): string | null {
-  const info = (message as unknown as { rate_limit_info?: Record<string, unknown> }).rate_limit_info
-  if (!isRecord(info)) return null
+function rateLimitThrottle(info: Record<string, unknown>): string | null {
   const status = info['status']
   if (status !== 'rejected' && status !== 'allowed_warning') return null
   const kind = typeof info['rateLimitType'] === 'string' ? ` (${info['rateLimitType']})` : ''
@@ -870,9 +868,7 @@ function rateLimitThrottle(message: SDKMessage): string | null {
     : `claude is approaching its rate limit${kind}${used}${resets}`
 }
 
-function rateLimitCleared(message: SDKMessage): RuntimeEvent | null {
-  const info = (message as unknown as { rate_limit_info?: Record<string, unknown> }).rate_limit_info
-  if (!isRecord(info)) return null
+function rateLimitCleared(info: Record<string, unknown>): RuntimeEvent | null {
   if (info['status'] !== 'allowed') return null
   return {
     type: 'provider_limit_clear',
@@ -881,9 +877,7 @@ function rateLimitCleared(message: SDKMessage): RuntimeEvent | null {
   }
 }
 
-function rateLimitUsage(message: SDKMessage): RuntimeEvent | null {
-  const info = (message as unknown as { rate_limit_info?: Record<string, unknown> }).rate_limit_info
-  if (!isRecord(info)) return null
+function rateLimitUsage(info: Record<string, unknown>): RuntimeEvent | null {
   const unified = info['unifiedWindows']
   const windows = Object.entries({
     ...(typeof info['rateLimitType'] === 'string' ? { [info['rateLimitType']]: info } : {}),

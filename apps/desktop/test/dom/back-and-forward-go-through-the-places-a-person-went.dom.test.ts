@@ -278,18 +278,25 @@ it('what main hears moves it too, and a side button arriving both ways counts on
   await press('rail-waiting')
   await press('rail-team')
   await press('rail-settings')
-  navigateListener?.('back')
-  await settle()
-  expect(on('team-workspace')).toBe(true)
-  // A later press, its own: the side button moves it, and the same press heard by main just after
-  // does not move it again.
-  await new Promise((done) => setTimeout(done, 350))
-  window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true }))
-  await settle()
-  expect(on('waiting-on-you')).toBe(true)
-  navigateListener?.('back')
-  await settle()
-  expect(on('waiting-on-you')).toBe(true)
+  let clock = Date.now()
+  const time = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  try {
+    navigateListener?.('back')
+    await settle()
+    expect(on('team-workspace')).toBe(true)
+
+    // A separate press arrives after the pairing window, then reaches main too.
+    clock += 350
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true }))
+    await settle()
+    expect(on('waiting-on-you')).toBe(true)
+    clock += 30
+    navigateListener?.('back')
+    await settle()
+    expect(on('waiting-on-you')).toBe(true)
+  } finally {
+    time.mockRestore()
+  }
 })
 
 it('while a popup is open the keys and buttons stay with it, and nothing moves', async () => {

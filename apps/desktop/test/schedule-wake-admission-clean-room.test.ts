@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { ScheduleLevel, ScheduleWakeResult } from '../src/shared/schedule-wake'
 import {
-  reconcileScheduleReport,
-  whatAStartBringsBack,
-  type ScheduleLevel,
-} from '../src/shared/schedule-wake'
-import {
-  enqueueScheduleStart,
-  finishScheduleStart,
   planScheduleAdmission,
   recordScheduleAdmission,
-  takeScheduleStart,
   type WakeAttemptState,
-  type WakeStartQueue,
 } from '../src/shared/schedule-wake-admission'
 
 const now = Date.parse('2026-10-07T10:00:00Z')
@@ -31,36 +23,56 @@ const future: ScheduleLevel = {
   ],
   dropped: 0,
 }
-function admission(level: ScheduleLevel, state: WakeAttemptState = [], at = now, timing = context) {
-  const result = whatAStartBringsBack(level, null, at, timing.wakeLeadMs, null, {
-    zone: timing.zone,
-  })
+const nextRun = now + 58 * 60_000
+/** A planner's answer as admission reads it: each job of the level due at `at`, unless timed. */
+function wakeOf(
+  level: ScheduleLevel,
+  at: number,
+  timed: Record<string, number>,
+): ScheduleWakeResult {
+  const plans = level.jobs.map((job) => ({
+    job,
+    result: { kind: 'unknown' as const, reason: 'no receipt', startAt: timed[job.id] ?? at },
+  }))
+  const starts = plans.map((plan) => plan.result.startAt)
+  return {
+    kept: level,
+    missed: [],
+    startAt: level.dropped > 0 ? at : starts.length === 0 ? null : Math.min(...starts),
+    expectBy: null,
+    plans,
+  }
+}
+function admission(
+  level: ScheduleLevel,
+  state: WakeAttemptState = [],
+  at = now,
+  timing = context,
+  timed: Record<string, number> = { future: nextRun },
+) {
+  const result = wakeOf(level, at, timed)
   return { result, plan: planScheduleAdmission(result, state, timing) }
 }
 
 describe('caller-owned reconciliation attempts', () => {
   it.each([
-    ['missing original occurrence', unknown],
-    ['missing schedule or recurrence', { jobs: [{ id: 'missing' }], dropped: 0 }],
+    ['a one-shot with no original occurrence', unknown],
+    ['a job with no schedule or recurrence', { jobs: [{ id: 'missing' }], dropped: 0 }],
     [
-      'unsupported:numeric cron subset only',
+      'an unsupported schedule',
       { jobs: [{ id: 'unsupported', recurring: false, schedule: '0 0 L * *' }], dropped: 0 },
     ],
     [
-      'empty calendar constraint',
+      'an impossible schedule',
       { jobs: [{ id: 'impossible', recurring: false, schedule: '0 0 31 2 *' }], dropped: 0 },
     ],
-  ] as const)('permits one attempt for unchanged %s across stop and re-arm', (reason, level) => {
+  ] as const)('permits one attempt for %s, unchanged across stop and re-arm', (_what, level) => {
     const first = admission(level)
     expect(first.plan.startAt).toBe(now)
-    expect(first.result.plans[0]!.result).toMatchObject({ reason })
     const attempted = recordScheduleAdmission(first.plan, now)
     for (const at of [now + 1, now + 60_000, now + 10 * 60_000]) {
-      const restated = reconcileScheduleReport(first.result.kept, { jobs: [...level.jobs] })
-      const rearmed = admission(restated, attempted, at)
+      const rearmed = admission({ jobs: [...level.jobs], dropped: 0 }, attempted, at)
       expect(rearmed.plan.startAt).toBeNull()
-      expect(rearmed.result.kept).toEqual(level)
-      expect(rearmed.result.plans[0]!.result).toMatchObject({ reason })
     }
   })
   it('retains a shortfall while allowing one attempt per changed count', () => {
@@ -123,7 +135,7 @@ describe('caller-owned reconciliation attempts', () => {
       attempted.find((record) => record.key === JSON.stringify(['job', 'future']))?.attempted,
     ).toBe(false)
     const next = admission(first.result.kept, attempted, now + 1)
-    expect(next.plan.startAt).toBe(now + 58 * 60_000)
+    expect(next.plan.startAt).toBe(nextRun)
   })
   it('does not repeat an already-due retained occurrence after a successful admission', () => {
     const level = {
@@ -138,7 +150,6 @@ describe('caller-owned reconciliation attempts', () => {
       dropped: 0,
     }
     const first = admission(level)
-    expect(first.result.plans[0]!.result.kind).toBe('known')
     expect(first.plan.startAt).toBe(now)
     expect(
       admission(first.result.kept, recordScheduleAdmission(first.plan, now), now + 60_000).plan
@@ -148,8 +159,8 @@ describe('caller-owned reconciliation attempts', () => {
   it('clock passage across a one-shot cutoff cannot reset an admitted record', () => {
     const first = admission(future)
     const attempted = recordScheduleAdmission(first.plan, first.plan.startAt!)
-    const rearmed = admission(future, attempted, now + 61 * 60_000)
-    expect(rearmed.result.plans[0]!.result.kind).toBe('unknown')
+    // Past the one-shot's cutoff the planner has no time for it and asks for a start at once.
+    const rearmed = admission(future, attempted, now + 61 * 60_000, context, {})
     expect(rearmed.plan.startAt).toBeNull()
   })
   it('a zone or supplied lead change can permit one recalculated attempt', () => {
@@ -174,46 +185,22 @@ describe('caller-owned reconciliation attempts', () => {
     expect(removed.plan.state).toEqual([])
     expect(admission(unknown, removed.plan.state).plan.startAt).toBe(now)
   })
-})
-
-describe('caller-paced serial start queue', () => {
-  it('many unknown conversations at app start admit one start at a time', () => {
-    const conversations = Array.from({ length: 100 }, (_, index) => `synthetic-${index}`)
-    let queue: WakeStartQueue = { pending: [], active: null, notBefore: now }
-    for (const conversation of conversations) {
-      expect(admission(unknown).plan.startAt).toBe(now)
-      queue = enqueueScheduleStart(queue, conversation)
-    }
-    const first = takeScheduleStart(queue, now)
-    expect(first.conversation).toBe(conversations[0])
-    for (let index = 0; index < 100; index++)
-      expect(takeScheduleStart(first.queue, now).conversation).toBeNull()
-    const released = finishScheduleStart(first.queue, first.conversation!, now + 500)
-    expect(takeScheduleStart(released, now).conversation).toBeNull()
-    const second = takeScheduleStart(released, now + 500)
-    expect(second.conversation).toBe(conversations[1])
-    expect(second.queue.pending).toHaveLength(98)
-    expect(queue.pending).toHaveLength(100)
-  })
-  it('deduplicates pending and active conversations and honors matching completion', () => {
-    const empty: WakeStartQueue = { pending: [], active: null, notBefore: now }
-    const queued = enqueueScheduleStart(empty, 'a')
-    expect(enqueueScheduleStart(queued, 'a')).toBe(queued)
-    const active = takeScheduleStart(queued, now).queue
-    expect(enqueueScheduleStart(active, 'a')).toBe(active)
-    expect(finishScheduleStart(active, 'other', now)).toBe(active)
-    expect(finishScheduleStart(active, 'a', NaN)).toBe(active)
-    expect(takeScheduleStart(queued, now - 1).conversation).toBeNull()
-    expect(takeScheduleStart(queued, NaN).conversation).toBeNull()
-    expect(takeScheduleStart(empty, now).conversation).toBeNull()
-  })
-  it('a queued conversation retains its attempt until the host actually admits it', () => {
+  it('a start not yet admitted retains its attempt until the host actually admits it', () => {
     const first = admission(unknown)
-    const queue: WakeStartQueue = { pending: ['unknown'], active: 'other', notBefore: now }
-    expect(takeScheduleStart(queue, now).conversation).toBeNull()
     const rechecked = admission(first.result.kept, first.plan.state, now + 1)
     expect(rechecked.plan.startAt).toBe(now + 1)
     const accepted = recordScheduleAdmission(rechecked.plan, now + 1)
     expect(admission(first.result.kept, accepted, now + 2).plan.startAt).toBeNull()
+  })
+  it('a missed-job notice is started for once per revision, and once more when it changes', () => {
+    const notice = (revision: string): ScheduleWakeResult => ({
+      ...wakeOf({ jobs: [], dropped: 0 }, now, {}),
+      noticeRequests: [{ id: 'gone', revision, startAt: now }],
+    })
+    const first = planScheduleAdmission(notice('1'), [], context)
+    expect(first.startAt).toBe(now)
+    const told = recordScheduleAdmission(first, now)
+    expect(planScheduleAdmission(notice('1'), told, context).startAt).toBeNull()
+    expect(planScheduleAdmission(notice('2'), told, context).startAt).toBe(now)
   })
 })
