@@ -36,6 +36,7 @@ const page = (over = {}): Extract<FilesLibraryResult, { type: 'files' }> => ({
   totalFiles: 1,
   totalKeeps: 1,
   scopeKeeps: 1,
+  scopeTask: null,
   facets: { kinds: { all: 1, documents: 1, images: 0 }, roles: { all: 1, input: 0, made: 1 } },
   next: null,
   ...over,

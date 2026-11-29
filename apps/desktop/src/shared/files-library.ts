@@ -69,6 +69,10 @@ const task = z.strictObject({
   children: z.number().int().nonnegative(),
 })
 export type LibraryTask = z.infer<typeof task>
+// The task a reply is about, as it stands when the worker builds it: the browsed parent on a task
+// list, the scope task on a Files page. `null` where there is none to name.
+const taskRef = z.strictObject({ id, label: display, title: display.nullable() }).nullable()
+export type LibraryTaskRef = z.infer<typeof taskRef>
 const libraryKeep = z.strictObject({
   resourceId: id,
   title: display,
@@ -116,6 +120,7 @@ export const filesLibraryResult = z.discriminatedUnion('type', [
     totalFiles: count,
     totalKeeps: count,
     scopeKeeps: count,
+    scopeTask: taskRef,
     facets,
     next: cursor.nullable(),
   }),
@@ -131,6 +136,7 @@ export const filesLibraryResult = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('tasks'),
     ...stamp,
+    parentTask: taskRef,
     tasks: z.array(task).max(100),
     total: count,
     next: cursor.nullable(),
