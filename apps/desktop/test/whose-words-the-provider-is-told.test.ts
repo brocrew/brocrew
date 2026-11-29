@@ -26,7 +26,6 @@ import {
   provenanceOf,
   THE_PERSON_AT_A_WINDOW,
   theStampOfSeveral,
-  theStopBehindIt,
 } from '../src/main/runtime/turn-origin'
 import { messageWithHandedPaths } from '../src/main/runtime/handed-path'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
@@ -536,6 +535,16 @@ describe('662 · whose words the provider is told — the real Claude adapter, e
       expect((await sent).outcome).toBe('ok')
       await waitFor(() => heardSaying('worker-a', 'read this now') !== undefined, 'the interrupt')
     }
+    /** ⚑ The stop line `who` asked for: the app's own stop line, with `who` named in its place. */
+    const theStopBehindIt = (who: string): string =>
+      messageNamingItsSender(
+        '',
+        null,
+        () => {
+          throw new Error('the app’s own stop names no agent')
+        },
+        { askedBy: null },
+      ).replace(/^This app /, `${who} `)
     /** ⚑ One message's block: the PM's sender line, then the stop the PM asked for, once, then the words. */
     const expectTheStopBetween = (block: string, words: string): void => {
       const stop = theStopBehindIt(displayNameOf('pm'))
