@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { waitFor } from './lib/runtime-host-sink-fixture'
 

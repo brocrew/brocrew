@@ -6,7 +6,7 @@ import { type ModelChoice, type StartOptions } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { ProviderVersion } from '../src/shared/runtime-ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 
 it('a provider version refresh reaches the drawer, agent picker and launched aliases', async () => {

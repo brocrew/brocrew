@@ -11,7 +11,7 @@ import {
   refusedDuringAQuit,
   runtimeCommandSchema,
 } from '../src/main/runtime/ipc'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import type { RuntimeCommand, RuntimeCommandKind } from '../src/shared/runtime-ipc'
 

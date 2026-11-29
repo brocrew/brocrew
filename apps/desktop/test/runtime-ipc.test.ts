@@ -14,7 +14,7 @@ import {
   webContentsSink,
 } from '../src/main/runtime/ipc'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import {
   DEFAULT_PROFILE_ID,

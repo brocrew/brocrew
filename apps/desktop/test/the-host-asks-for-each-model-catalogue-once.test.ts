@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AgentRuntime, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 

@@ -13,7 +13,8 @@ import {
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { createSessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import {
   ancestrySeekSql,
   ancestryResetBeforeSql,

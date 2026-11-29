@@ -51,7 +51,6 @@ export type {
   RecordedTurn,
 } from './session-store-parts/session-store-rows'
 export type { SessionStore } from './session-store-parts/session-store-contract'
-export { NULL_SESSION_STORE } from './session-store-parts/null-session-store'
 
 import type { AppDatabase } from './connection'
 

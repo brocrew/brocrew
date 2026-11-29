@@ -7,12 +7,8 @@ import type { Provider } from '@brobot2/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  NULL_SESSION_STORE,
-  createSessionStore,
-  underWhat,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, underWhat, type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'

@@ -361,7 +361,7 @@ export interface RuntimeHostDeps {
    * process that ran it. Required rather than optional: a host that quietly stopped
    * recording would look exactly like one that never could, and the first sign would
    * be a session that will not come back. Tests that are not about persistence pass
-   * {@link NULL_SESSION_STORE}.
+   * `NULL_SESSION_STORE` from test/lib.
    */
   store: SessionStore
   /** The window's display reads use their own read-only connection. */

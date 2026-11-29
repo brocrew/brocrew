@@ -16,7 +16,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { signInNotChecked } from '../src/main/runtime/host-split/sign-ins'
 import type { CodexSignIn } from '../src/main/providers/codex/types'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 
 /**
  * Drive credential commands through {@link executeRuntimeCommand} to cover input validation and

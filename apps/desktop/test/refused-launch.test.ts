@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { provisionCodexAuth } from '@brobot2/runtime/codex'
 import type { Provider } from '@brobot2/shared'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import {
   HOME_FOLDER,

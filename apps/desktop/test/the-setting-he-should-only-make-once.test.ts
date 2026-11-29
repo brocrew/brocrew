@@ -15,11 +15,8 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  createSessionStore,
-  NULL_SESSION_STORE,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, noPersonBehindIt } from '../src/main/runtime/ipc'

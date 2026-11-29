@@ -22,18 +22,3 @@ export interface ForestStore {
     hidden: readonly string[],
   ): { readonly nodes: LedgerWalk<ForestedNode>; readonly gone: readonly string[] }
 }
-
-export const EMPTY_FOREST_STORE: ForestStore = {
-  forestListing: () => ({
-    counts: null,
-    root: null,
-    total: 0,
-    admitted: [],
-    context: [],
-    behind: [],
-  }),
-  forestNodesOf: (conversations) => ({
-    nodes: { rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 },
-    gone: [...conversations],
-  }),
-}

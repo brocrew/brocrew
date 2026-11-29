@@ -12,11 +12,8 @@ import {
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { SessionRef } from '@brobot2/runtime'
 import type { Provider, SessionStatus } from '@brobot2/shared'
-import {
-  NULL_SESSION_STORE,
-  type ResumableSession,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { type ResumableSession, type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { NOTHING_TO_SEND } from '../src/shared/runtime-ipc'
 import type { CreateSessionInput } from '../src/shared/runtime-ipc'

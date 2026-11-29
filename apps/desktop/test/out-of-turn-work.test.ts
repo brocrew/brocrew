@@ -8,7 +8,8 @@ import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { NULL_SESSION_STORE, type SessionStore } from '../src/main/db/session-store'
+import { type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import {
   NEEDING_TOKEN,

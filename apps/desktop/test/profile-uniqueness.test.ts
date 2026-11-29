@@ -20,7 +20,7 @@ import {
   prepareProviderHome,
 } from '../src/main/connections/homes'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID, profileAlreadyNamed } from '../src/shared/runtime-ipc'
 
 /**

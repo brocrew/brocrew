@@ -5,11 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { SessionRef } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import {
-  NULL_SESSION_STORE,
-  type ResumableSession,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { type ResumableSession, type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { childWorkRoot } from '../src/main/providers/claude/child-work'

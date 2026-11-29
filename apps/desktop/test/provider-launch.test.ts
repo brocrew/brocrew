@@ -7,7 +7,7 @@ import type { ModelList } from '../src/shared/model-choice-contracts'
 import { providerLaunchChoices, resolveProviderLaunch } from '../src/main/connections/launch'
 import { RuntimeHost, type RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
-import { NULL_SESSION_STORE } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 
 const usable: AuthState = {

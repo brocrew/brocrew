@@ -1,9 +1,24 @@
-import type { HumanFinalContext } from '../../../shared/human-answer-contracts'
-import { NONE_STARTED } from '../../../shared/agent-roster'
-import { PRE_CONTRACT_NORMALIZER_VERSION } from '../../archive/normalizer'
-import { EMPTY_FOREST_STORE } from '../forest-store'
-import { foldProfileName } from '../identity'
-import type { SessionStore } from './session-store-contract'
+import type { HumanFinalContext } from '../../src/shared/human-answer-contracts'
+import { NONE_STARTED } from '../../src/shared/agent-roster'
+import { PRE_CONTRACT_NORMALIZER_VERSION } from '../../src/main/archive/normalizer'
+import type { ForestStore } from '../../src/main/db/forest-store'
+import { foldProfileName } from '../../src/main/db/identity'
+import type { SessionStore } from '../../src/main/db/session-store-parts/session-store-contract'
+
+const EMPTY_FOREST_STORE: ForestStore = {
+  forestListing: () => ({
+    counts: null,
+    root: null,
+    total: 0,
+    admitted: [],
+    context: [],
+    behind: [],
+  }),
+  forestNodesOf: (conversations) => ({
+    nodes: { rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 },
+    gone: [...conversations],
+  }),
+}
 
 export const NULL_SESSION_STORE: SessionStore = {
   starredLibraryIds: () => new Set(),

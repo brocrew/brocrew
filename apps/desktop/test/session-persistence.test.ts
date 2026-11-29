@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { parseSessionRef, type AgentRuntime, type RuntimeEvent } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { NULL_SESSION_STORE, type SessionStore } from '../src/main/db/session-store'
+import { type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import type {
   RuntimeEventSink,
   RuntimeHost,

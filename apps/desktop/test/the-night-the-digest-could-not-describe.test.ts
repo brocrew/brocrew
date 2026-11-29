@@ -7,11 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CHANNEL_REFUSALS, CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  NULL_SESSION_STORE,
-  createSessionStore,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { distil } from '../src/main/runtime/digest'
 import {
   DIGEST_EVENT_TYPES,
