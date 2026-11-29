@@ -1,97 +1,34 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import type { AgentState } from '../src/shared/agent-state-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { openDatabase } from '../src/main/db/connection'
+import { createSessionStore } from '../src/main/db/session-store'
+import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('an answer to an asker the quit left open really starts it', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-quit-asker-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-quit-asker-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: 'quit-asker',
+    clockStart: 9_000_000,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const { personOpens } = world
 
   const callOn = async (
     sessionId: string,
     name: ToolName,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
-    const set = agentToolsFor(host, sessionId)
+    const set = agentToolsFor(world.host, sessionId)
     const tool = set.tools.find((one) => one.name === name)
     if (tool === undefined) throw new Error(`no such tool: ${name}`)
     return (await tool.call(args)).structured as Record<string, unknown>
   }
 
   const stateOf = (sessionId: string): AgentState | undefined =>
-    host.agentCard(sessionId, THE_APP_ITSELF, sessionId)?.state
+    world.host.agentCard(sessionId, THE_APP_ITSELF, sessionId)?.state
 
   async function waitFor(predicate: () => boolean, what: string): Promise<void> {
     for (let attempt = 0; attempt < 400; attempt++) {
@@ -113,19 +50,19 @@ describe('an answer to an asker the quit left open really starts it', () => {
     const id = asked.question as string
 
     // The quit, then the next launch with its own store object.
-    await host.closeAll()
-    store = createSessionStore(db, tick)
-    host = buildHost()
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
 
-    expect(host.sessionIds).not.toContain(ada)
-    expect(host.sessionIds).not.toContain(bo)
+    expect(world.host.sessionIds).not.toContain(ada)
+    expect(world.host.sessionIds).not.toContain(bo)
     expect(stateOf(ada)).toMatchObject({ is: 'waiting-on-an-answer' })
     expect(stateOf(bo)).toMatchObject({
       is: 'owes-an-answer',
       to: [expect.stringContaining('Ada')],
     })
 
-    await host.resumeSession(bo, window)
+    await world.host.resumeSession(bo, world.window)
     const answered = await callOn(bo, 'answer_question', {
       question: id,
       asked_by: ada,
@@ -135,7 +72,7 @@ describe('an answer to an asker the quit left open really starts it', () => {
 
     // A delivery that skipped the start would still leave words in the ledger, so read what only a
     // running asker shows: the host registered it and its turn is parked on the provider's card.
-    await waitFor(() => host.sessionIds.includes(ada), 'the answer to start the asker')
+    await waitFor(() => world.host.sessionIds.includes(ada), 'the answer to start the asker')
     await waitFor(() => stateOf(ada)?.is === 'needs-you', 'the answer’s turn to reach the asker')
     expect(stateOf(ada)).toEqual({ is: 'needs-you' })
   })
@@ -155,26 +92,32 @@ describe('an answer to an asker the quit left open really starts it', () => {
       })
       expect(asked).toMatchObject({ outcome: 'ok', question: expect.any(String) })
       const question = asked.question as string
-      await host.closeAll()
-      store = createSessionStore(db, tick)
-      host = buildHost()
-      await host.resumeSession(answerer, window)
-      expect(host.sessionIds).not.toContain(asker)
+      await world.host.closeAll()
+      world.store = createSessionStore(world.db, world.tick)
+      world.host = world.buildHost()
+      await world.host.resumeSession(answerer, world.window)
+      expect(world.host.sessionIds).not.toContain(asker)
       expect(stateOf(asker)).toMatchObject({ is: 'waiting-on-an-answer' })
-      expect(host.tookItsPlace(asker)).toBeNull()
+      expect(world.host.tookItsPlace(asker)).toBeNull()
 
       const words = 'Use the schema in the archive'
-      const append = store.append.bind(store)
+      const append = world.store.append.bind(world.store)
       const holdError = new Error('fictional answer queue write failed')
       const resumeError = new Error('fictional ordinary resume failure')
       let heldWrites = 0
-      const hold = vi.spyOn(store, 'append').mockImplementation((sessionId, ordinal, event, at) => {
-        if (sessionId === asker && event.type === 'message_queued' && event.text.includes(words)) {
-          heldWrites += 1
-          if (failHold) throw holdError
-        }
-        append(sessionId, ordinal, event, at)
-      })
+      const hold = vi
+        .spyOn(world.store, 'append')
+        .mockImplementation((sessionId, ordinal, event, at) => {
+          if (
+            sessionId === asker &&
+            event.type === 'message_queued' &&
+            event.text.includes(words)
+          ) {
+            heldWrites += 1
+            if (failHold) throw holdError
+          }
+          append(sessionId, ordinal, event, at)
+        })
       const resume = vi.spyOn(FakeRuntime.prototype, 'resume').mockRejectedValueOnce(resumeError)
       let result: Record<string, unknown> | undefined
       let error: unknown
@@ -194,9 +137,9 @@ describe('an answer to an asker the quit left open really starts it', () => {
       expect(heldWrites).toBe(1)
 
       // Use a new SQLite connection, without a Host that could supply the in-memory queue.
-      const reopened = openDatabase(join(userData, 'brobot2.sqlite'))
+      const reopened = openDatabase(join(world.userData, 'brobot2.sqlite'))
       try {
-        const fresh = createSessionStore(reopened, tick)
+        const fresh = createSessionStore(reopened, world.tick)
         const state = fresh.routedRequestsOf(asker).find((row) => row.requestId === question)?.state
         const decisions = fresh
           .events(asker)

@@ -1,22 +1,7 @@
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fileURLToPath } from 'node:url'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { describe, expect, it } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { EVERY_AGENT_THIS_APP_HOLDS } from '../src/shared/capabilities'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
@@ -34,9 +19,6 @@ import { HUMAN_NAMES } from '../src/shared/human-names'
  * slug is a name somebody CREATES, which is what this file drives it as.
  */
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * 🔴 **488 · who exists, and what they were told** (HO-020 §"It carries", HO-031 §2.3's second half).
@@ -63,107 +45,22 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  */
 
 describe('488 · who exists, and what they were told', () => {
-  let userData: string
-  let work: string
-  let db: AppDatabase
-  let host: RuntimeHost
-  let store: SessionStore
-  let sessions: FakeProviderSessions
-  let counter: number
-  let window: RecordingSink
-  let clock: number
-  const tick = (): number => clock++
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-488-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-488-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = Date.UTC(2031, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
+  const world = aToolWatchingWorld({
+    prefix: '488',
+    clockStart: Date.UTC(2031, 0, 1),
+    aPersonIsBehindIt: false,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
+    extraDeps: () => ({
       readInstructions: (provider, cwd, providerHome, ctx) => {
         const bundle = publishProfileBundle(provider, providerHome, composeProfileBundle(ctx))
         const read = readSessionInstructions({ provider, cwd, providerHome, bundle })
         return { instructions: read.instructions, systemHint: undefined, memoryLoaded: null }
       },
-    })
-    window = new RecordingSink('webContents:1', false)
+    }),
   })
+  const { personOpens, bringIdentityIntoBeing, toolsOf } = world
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, work]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: work, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
-
-  /** An identity exists once a conversation has run as it — 341 criterion 12. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const toolsOf = (sessionId: string) => {
-    const set = agentToolsFor(host, sessionId)
-    const call = async (
-      name: ToolName,
-      args: Record<string, unknown> = {},
-    ): Promise<Record<string, unknown>> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      const answered = await tool.call(args)
-      return (answered.structured ?? {}) as Record<string, unknown>
-    }
-    /** The TEXT half, which is the only part a person ever sees. */
-    const say = async (name: ToolName, args: Record<string, unknown> = {}): Promise<string> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      const answered = await tool.call(args)
-      return answered.text
-    }
-    return { set, call, say }
-  }
-
-  /**
-   * ⛔ **An agent's own conversation, started by a parent's give**, so `sessionSpeakingAs` decodes
-   * an `agent:<id>` caller. ⚠️ A person's session is HO-005's *the human is unrestricted*, so the
-   * caller below is always an agent — which is what every tool call here is asked as. ⚑ **D-016** —
-   * `give_work` starts the conversation the parent does not have yet; its brief is its first turn.
-   */
-  const anAgentRunning = async (profileId: string): Promise<string> => {
-    await bringIdentityIntoBeing(profileId)
-    const parent = await personOpens('pm')
-    const given = await toolsOf(parent).call('give_work', {
-      to: 'new',
-      conversation_title: 'Work',
-      definition_of_done: 'The requested result and its checks are recorded.',
-      profile: profileId,
-      title: 'Work',
-      brief: 'work',
-    })
-    const child = given['agent']
-    if (typeof child !== 'string') throw new Error(`give refused: ${String(given['rail'])}`)
-    return child
-  }
+  const anAgentRunning = (profileId: string) => world.anAgentRunning(profileId, 'Work')
 
   const namesIn = (said: Record<string, unknown>): string[] =>
     (said['profiles'] as { profile: string }[]).map((one) => one.profile)
@@ -177,7 +74,7 @@ describe('488 · who exists, and what they were told', () => {
       // ⛔ **PLANTED THROUGH THE PRODUCT'S OWN DOORS**, never by hand-writing rows: the identity is
       // brought into being by the person's door, which is what makes the answer a reading of this
       // app rather than of the fixture.
-      await host.createAgent({
+      await world.host.createAgent({
         slug: 'builder',
         displayName: 'The Builder',
         provider: 'codex',
@@ -212,7 +109,7 @@ describe('488 · who exists, and what they were told', () => {
       const said = await toolsOf(me).call('list_profiles')
       // ⚠️ **Read against the person's own door in the same tick from the same store**, so the
       // listing is compared to the rows rather than to a list this test wrote.
-      const everything = store.agentIdentities().map((one) => one.slug)
+      const everything = world.store.agentIdentities().map((one) => one.slug)
       expect(namesIn(said)).toEqual(everything)
       for (const held of ['builder', 'auditor', 'treasurer', 'lead']) {
         expect(everything, `${held} was never minted`).toContain(held)
@@ -284,7 +181,7 @@ describe('488 · who exists, and what they were told', () => {
       expect(EVERY_AGENT_THIS_APP_HOLDS).toContain('every agent this app holds')
       // ⚠️ **And the tool's own description carries the pointer half**, so a model is told to read
       // the sentence before it summarises the number.
-      const one = agentToolsFor(host, 'sess_nobody').tools.find(
+      const one = agentToolsFor(world.host, 'sess_nobody').tools.find(
         (tool) => tool.name === 'list_profiles',
       )
       expect(one?.description).toContain('what the count covers')
@@ -302,7 +199,7 @@ describe('488 · who exists, and what they were told', () => {
       // census must read call sites, not types*: the object is built field by field at the door, so
       // this is the only place that can see what actually crossed.
       await bringIdentityIntoBeing('builder')
-      expect(store.setAgentProvider('builder', 'codex')).toBe(true)
+      expect(world.store.setAgentProvider('builder', 'codex')).toBe(true)
       const me = await anAgentRunning('lead')
 
       const said = await toolsOf(me).call('list_profiles')
@@ -337,7 +234,7 @@ describe('488 · who exists, and what they were told', () => {
       await anAgentRunning('lead')
 
       // ⚑ **D-014 · the reading takes no caller** — every agent sees every identity.
-      const reading = host.profilesVisibleTo()
+      const reading = world.host.profilesVisibleTo()
       // ⚑ **682 · the agent's model is a field by ruling** (`677`'s inbox 8: *a spawner knows before
       // it calls*) — the choice in force, which the caller meets at the rail anyway. ⛔ Still no
       // ⚠️ D-014 took `role` off the report.
@@ -380,7 +277,7 @@ describe('488 · who exists, and what they were told', () => {
 
   describe('§5 · the door itself', () => {
     it('⛔ it advertises a profile for one record and a cursor for the next roster page', () => {
-      const one = agentToolsFor(host, 'sess_nobody').tools.find(
+      const one = agentToolsFor(world.host, 'sess_nobody').tools.find(
         (tool) => tool.name === 'list_profiles',
       )
       expect(Object.keys(one?.input ?? {})).toEqual(['profile', 'cursor'])
@@ -390,9 +287,9 @@ describe('488 · who exists, and what they were told', () => {
       const me = await anAgentRunning('lead')
       for (let index = 51; index >= 0; index -= 1) {
         const slug = `roster-${String(index).padStart(2, '0')}`
-        store.createAgentIdentity({ slug, displayName: slug, provider: 'codex' }, null)
+        world.store.createAgentIdentity({ slug, displayName: slug, provider: 'codex' }, null)
       }
-      const expected = store.agentIdentities().map((identity) => identity.slug)
+      const expected = world.store.agentIdentities().map((identity) => identity.slug)
       const tools = toolsOf(me)
       const first = await tools.call('list_profiles')
       expect(namesIn(first)).toEqual(expected.slice(0, 50))
@@ -467,12 +364,12 @@ describe('488 · who exists, and what they were told', () => {
       // ⛔ **Planted through the product's own doors**, never by hand-writing rows: BroBot exists
       // because a conversation ran as it, and the two others are created at the person's door.
       await bringIdentityIntoBeing(DEFAULT_PROFILE_ID)
-      await host.createAgent({
+      await world.host.createAgent({
         slug: 'freeze-clock-worker',
         displayName: 'Freeze Clock Worker',
         provider: 'codex',
       })
-      await host.createAgent({
+      await world.host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
         displayName: null,
         provider: null,

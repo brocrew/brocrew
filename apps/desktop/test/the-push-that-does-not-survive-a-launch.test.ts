@@ -5,30 +5,17 @@ import type { PieceRow, TaskState, WorkStallTold } from '../src/shared/task-cont
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import { MAILBOX_KINDS } from '../src/shared/conversation-events'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { describe, expect, it, vi } from 'vitest'
+import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN, undrivenSentence } from '../src/shared/tasks'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * 🔴 **648 · `message_never_sent`'s sentence, RENDERED rather than restated.**
@@ -83,9 +70,6 @@ const THE_MESSAGE_NEVER_WENT = undrivenSentence('message_never_sent')
  * provider.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** `394`'s double, with the handles kept — a test has to BE the provider to ask like one. */
 class ProviderDouble extends FakeRuntime {
   constructor(
@@ -108,81 +92,17 @@ class ProviderDouble extends FakeRuntime {
 }
 
 describe('404 · the push that does not survive a launch', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-pushed-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-pushed-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    claimed = new Set()
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'pushed',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
   })
+  const { tick, personOpens, bringIdentityIntoBeing, buildHost } = world
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const ledger = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
+  const ledger = (sessionId: string): readonly PersistedEventInfo[] => world.store.events(sessionId)
   const events = (sessionId: string): TranscriptEvent[] =>
     ledger(sessionId).map((entry) => entry.event)
-
-  const personOpens = async (
-    profileId: string,
-    on: RuntimeHost = host,
-    provider: Provider = 'claude',
-  ): Promise<string> => {
-    const { sessionId } = await on.createSession(
-      { provider, profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
 
   /**
    * `393`'s helper: a PM in a window with one child of its own, started through the real door.
@@ -204,12 +124,12 @@ describe('404 · the push that does not survive a launch', () => {
     /** ⚑ **415 · the second identity this helper always made**, named so a test can use it. */
     otherProfile: string
   }> => {
-    const nth = ++pairs
+    const nth = ++world.pairs
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     for (const one of [workerProfile, `${workerProfile}-b`]) await bringIdentityIntoBeing(one)
     const pm = await personOpens(pmProfile)
-    const pmTools = agentToolsFor(host, pm)
+    const pmTools = agentToolsFor(world.host, pm)
     const given = await callOn(
       pmTools,
       'give_work',
@@ -255,16 +175,16 @@ describe('404 · the push that does not survive a launch', () => {
   // These two held-notice controls use cancellation; quiet turns enter the holder ladder.
   const letTheTurnFinish = async (
     sessionId: string,
-    on: RuntimeHost = host,
+    on: RuntimeHost = world.host,
     after = 0,
   ): Promise<void> => {
     const turnsBefore = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId, after)
-    if (!claimed.has(sessionId)) {
-      on.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      on.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await on.respondPermission(sessionId, id, { outcome: 'cancel' }, window)
+    await on.respondPermission(sessionId, id, { outcome: 'cancel' }, world.window)
     await waitFor(
       () => events(sessionId).filter((event) => event.type === 'turn').length > turnsBefore,
       'the turn to reach its own terminal',
@@ -272,13 +192,14 @@ describe('404 · the push that does not survive a launch', () => {
   }
 
   const taskOf = (sessionId: string, piece: string): PieceRow | undefined =>
-    store.piecesOwnedBy(sessionId).find((one) => one.piece === piece)
+    world.store.piecesOwnedBy(sessionId).find((one) => one.piece === piece)
 
   const stateOf = (sessionId: string, piece: string): TaskState | undefined =>
     taskOf(sessionId, piece)?.state
 
   /** ⚑ **D-016 · a notice names its piece by its LABEL**, which is read off the piece's own row. */
-  const labelOf = (piece: string): string => store.workById(piece)?.label ?? `(no piece ${piece})`
+  const labelOf = (piece: string): string =>
+    world.store.workById(piece)?.label ?? `(no piece ${piece})`
 
   /**
    * ⛔ **What the PARENT was actually told**, off its own ledger — never off a sink, and never off
@@ -347,7 +268,7 @@ describe('404 · the push that does not survive a launch', () => {
 
   /** ⛔ **Nobody is watching**, which is the state this app spends most of its life in. */
   const unplugTheWindow = (): void => {
-    window.alive = false
+    world.window.alive = false
   }
 
   /**
@@ -358,7 +279,7 @@ describe('404 · the push that does not survive a launch', () => {
    * unchanged): `live-hosts.ts` identifies a ledger by object, so a host built on the same store
    * would find the session held elsewhere and leave it exactly as it is.
    */
-  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(db, tick))
+  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(world.db, tick))
 
   /**
    * 🔴 **The shape every test in §1 to §3 is about**: a PM that gave work out, a worker that was
@@ -389,8 +310,8 @@ describe('404 · the push that does not survive a launch', () => {
     const { pm, worker, task } = await aPmAndItsWorker()
     await cardOn(worker)
     expect(stateOf(worker, task)).toBe('working')
-    await host.close(pm, window)
-    const sawBefore = window.messages.length
+    await world.host.close(pm, world.window)
+    const sawBefore = world.window.messages.length
     unplugTheWindow()
     return { pm, worker, task, next: relaunchAfterACrash(), sawBefore }
   }
@@ -414,8 +335,8 @@ describe('404 · the push that does not survive a launch', () => {
 
       // 🔴 **The parent comes back, and THAT is the trigger.** Nothing is running: the worker is not
       // resumed, no provider event has been delivered for it, and the sink is dead.
-      const startedBefore = handles.length
-      await next.resumeSession(pm, window)
+      const startedBefore = world.handles.length
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the parent to be told')
 
       const told = noticesTo(pm, task)[0] ?? ''
@@ -424,7 +345,7 @@ describe('404 · the push that does not survive a launch', () => {
       expect(told).toContain('list_tasks')
       // ⛔ **One conversation was started by this launch and it is the PARENT.** The child that
       // stopped being driven is still not running, so nothing here is a poll on a live provider.
-      expect(handles.length - startedBefore).toBe(1)
+      expect(world.handles.length - startedBefore).toBe(1)
       // ⚠️ **D-017 · R2 — read off what RUNS, not off the list**: `list_agents` now names every
       // conversation within reach, stopped ones included, so the child is listed and not running.
       expect(next.sessionIds).toEqual([pm])
@@ -435,7 +356,7 @@ describe('404 · the push that does not survive a launch', () => {
       // evidence of a push rather than of a window that happened to be open.
       // ⚑ D-016 · by its id or by its label, the one a notice names it by.
       expect(
-        window.messages.slice(sawBefore).filter((one) => {
+        world.window.messages.slice(sawBefore).filter((one) => {
           const said = JSON.stringify(one)
           return said.includes(task) || said.includes(`naming ${labelOf(task)}.`)
         }),
@@ -458,7 +379,7 @@ describe('404 · the push that does not survive a launch', () => {
         workerProfile,
       } = await aPmAndItsWorker('the finished one')
       await cardOn(worker)
-      const answered = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const answered = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: finished,
         outcome: 'done',
         summary: 'it is done',
@@ -467,11 +388,11 @@ describe('404 · the push that does not survive a launch', () => {
       const second = await aSecondGive(pmTools, workerProfile, 'the unfinished one', worker)
       expect(second.agent).toBe(worker)
       const unfinished = second.piece as string
-      await host.close(pm, window)
+      await world.host.close(pm, world.window)
       unplugTheWindow()
 
       const next = relaunchAfterACrash()
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, unfinished).length === 1, 'the control notice')
 
       expect(stateOf(worker, finished)).toBe('answered')
@@ -488,12 +409,12 @@ describe('404 · the push that does not survive a launch', () => {
       const theirs = second.task
       await cardOn(first.worker)
       await cardOn(second.worker)
-      await host.close(first.pm, window)
-      await host.close(second.pm, window)
+      await world.host.close(first.pm, world.window)
+      await world.host.close(second.pm, world.window)
       unplugTheWindow()
 
       const next = relaunchAfterACrash()
-      await next.resumeSession(first.pm, window)
+      await next.resumeSession(first.pm, world.window)
       await waitFor(() => noticesTo(first.pm, mine).length === 1, 'the first PM to be told')
 
       expect(stateOf(second.worker, theirs)).toBe('stalled')
@@ -507,7 +428,7 @@ describe('404 · the push that does not survive a launch', () => {
     it('⛔ a conversation that never gave work out reads nothing and says nothing', async () => {
       // ⚑ **The ordinary case, and it is the one this line runs on every registration.**
       const alone = await personOpens('nobody-delegates')
-      expect(store.piecesGivenBy(alone)).toEqual([])
+      expect(world.store.piecesGivenBy(alone)).toEqual([])
       expect(receiptsTo(alone)).toEqual([])
       expect(wordsSentTo(alone)).toEqual([])
     })
@@ -521,34 +442,34 @@ describe('404 · the push that does not survive a launch', () => {
     it('ordinary ending pairs with the interrupted receipt: the giver step is durable across a restart', async () => {
       const { pm, worker, task } = await aPmAndItsWorker()
       const card = await cardOn(worker)
-      await host.send(pm, 'Watch the fictional work.', window)
+      await world.host.send(pm, 'Watch the fictional work.', world.window)
       await cardOn(pm)
-      const admission = host as unknown as { reconciliationMayWake(target: string): boolean }
-      const original = admission.reconciliationMayWake.bind(host)
+      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
+      const original = admission.reconciliationMayWake.bind(world.host)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )
-      host.claimSession(worker, window)
-      await host.respondPermission(worker, card, { outcome: 'allow' }, window)
+      world.host.claimSession(worker, world.window)
+      await world.host.respondPermission(worker, card, { outcome: 'allow' }, world.window)
       await waitFor(
         () =>
-          store
+          world.store
             .reconciliationReceipts(worker, task)
             .some((row) => row.step === 'giver' && row.outcome === 'delivered'),
         'the held ladder receipt',
       )
-      const receipt = store
+      const receipt = world.store
         .reconciliationReceipts(worker, task)
         .find((row) => row.step === 'giver' && row.outcome === 'delivered')!
-      expect(store.reconciliationDelivery(pm, receipt.messageId!)).toBe('pending')
+      expect(world.store.reconciliationDelivery(pm, receipt.messageId!)).toBe('pending')
       expect(receiptsTo(pm)).toEqual([])
-      expect(host.stalledWorkForAPerson().rows.map((row) => row.piece)).not.toContain(task)
+      expect(world.host.stalledWorkForAPerson().rows.map((row) => row.piece)).not.toContain(task)
       expect(taskOf(worker, task)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
-      await host.closeAll()
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
+      await world.host.closeAll()
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
       await waitFor(
-        () => store.reconciliationReceipts(worker, task).at(-1)?.step === 'person',
+        () => world.store.reconciliationReceipts(worker, task).at(-1)?.step === 'person',
         'the failed held handover to reach the person',
       )
       expect(next.workIncidentsForAPerson().rows).toEqual(
@@ -562,7 +483,7 @@ describe('404 · the push that does not survive a launch', () => {
         ),
       ).toHaveLength(1)
       expect(
-        store
+        world.store
           .reconciliationReceipts(worker, task)
           .filter((row) => row.step === 'giver' && row.outcome === 'delivered'),
       ).toHaveLength(1)
@@ -571,7 +492,7 @@ describe('404 · the push that does not survive a launch', () => {
 
     it('🔴 two launches, one notice — and the receipt in the parent’s own ledger is why', async () => {
       const { pm, task, next } = await theAppDiesHoldingTheWork()
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the first notice')
 
       // ⛔ **The receipt says what was said**, so the row is a record rather than a flag.
@@ -581,8 +502,8 @@ describe('404 · the push that does not survive a launch', () => {
 
       // ⚠️ **A second launch over the same database**, with a slot that has never heard of this task.
       await next.closeAll()
-      const third = buildHost(createSessionStore(db, tick))
-      await third.resumeSession(pm, window)
+      const third = buildHost(createSessionStore(world.db, tick))
+      await third.resumeSession(pm, world.window)
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(noticesTo(pm, task)).toHaveLength(1)
       expect(receiptsTo(pm)).toHaveLength(1)
@@ -596,7 +517,7 @@ describe('404 · the push that does not survive a launch', () => {
       await cardOn(worker)
 
       // ⚠️ **The parent is made BUSY**, which is the whole of what decides send-or-hold.
-      await host.send(pm, 'think about something', window)
+      await world.host.send(pm, 'think about something', world.window)
       await cardOn(pm)
       unplugTheWindow()
       await letTheTurnFinish(worker)
@@ -606,7 +527,7 @@ describe('404 · the push that does not survive a launch', () => {
       const receipt = receiptsTo(pm)[0]
       expect(receipt?.messageId, JSON.stringify(receipt)).toBeTypeOf('string')
       expect(noticesTo(pm, task)).toEqual([])
-      expect(store.workReportedTo(pm).has(task)).toBe(true)
+      expect(world.store.workReportedTo(pm).has(task)).toBe(true)
 
       // ⚠️ **And then the app goes away holding it**, which ends that message `abandoned`.
       // ⚑ **D-017 · R3 — by a CRASH**: a quit ends nothing now (the held notice waits for the
@@ -623,9 +544,9 @@ describe('404 · the push that does not survive a launch', () => {
         ),
       ).toBe(true)
       // ⛔ **The receipt is WITHDRAWN by that ending**, read through the store's own answer.
-      expect(store.workReportedTo(pm).has(task)).toBe(false)
+      expect(world.store.workReportedTo(pm).has(task)).toBe(false)
 
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the notice, said again')
       expect(receiptsTo(pm)).toHaveLength(2)
     })
@@ -634,14 +555,14 @@ describe('404 · the push that does not survive a launch', () => {
       // ⚑ **The same relaunch and the same abandonment sweep, one fact over** — the notice was sent
       // rather than held, so there is nothing for a quit to abandon and the parent is not told twice.
       const { pm, task, next } = await theAppDiesHoldingTheWork()
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the notice')
       expect(receiptsTo(pm)[0]?.messageId).toBeUndefined()
 
       await next.closeAll()
-      expect(store.workReportedTo(pm).has(task)).toBe(true)
-      const third = buildHost(createSessionStore(db, tick))
-      await third.resumeSession(pm, window)
+      expect(world.store.workReportedTo(pm).has(task)).toBe(true)
+      const third = buildHost(createSessionStore(world.db, tick))
+      await third.resumeSession(pm, world.window)
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(noticesTo(pm, task)).toHaveLength(1)
     })
@@ -665,7 +586,7 @@ describe('404 · the push that does not survive a launch', () => {
       expect(held.delivery, JSON.stringify(held)).toBe('held')
       const waiting = held.piece as string
       expect(stateOf(worker, waiting)).toBe('waiting')
-      await host.close(pm, window)
+      await world.host.close(pm, world.window)
       unplugTheWindow()
 
       const next = relaunchAfterACrash()
@@ -673,7 +594,7 @@ describe('404 · the push that does not survive a launch', () => {
         state: 'stalled',
         stalledBecause: 'message_never_sent',
       })
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       // ⚠️ **`anythingSaidTo` reads the held row as well as the sent one**, which is what a notice
       // arriving behind another one needs — ⚑ D-016: the first piece's notice is the other one, and
       // this reads the held piece's alone.
@@ -689,7 +610,7 @@ describe('404 · the push that does not survive a launch', () => {
       await cardOn(worker)
       unplugTheWindow()
 
-      await host.closeAll()
+      await world.host.closeAll()
       // ⚑ **D-016c · the TURN's cause, never the quit's**: the quit interrupted the turn the work
       // was parked in, and a stop moves no piece by being a stop.
       expect(taskOf(worker, task)?.stalledBecause).toBe('turn_interrupted')
@@ -697,8 +618,8 @@ describe('404 · the push that does not survive a launch', () => {
       // closing, and a message queued into one is a message the same teardown abandons.
       expect(noticesTo(pm, task)).toEqual([])
 
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the parent to be told')
       // 🔴 **Told — and told the turn's cause, the one sentence a stalled piece has for it.** ⚑ The
       // subject of this pin is unchanged — a clean quit is not an answer, and the parent is told at
@@ -733,8 +654,8 @@ describe('404 · the push that does not survive a launch', () => {
       // ⚑ A person's Close is the stop a person's press reaches. The person takes the conversation
       // over first, which is the app's own rule for a spawned child: it is nobody's until somebody
       // claims it.
-      host.claimSession(worker, window)
-      await host.close(worker, window)
+      world.host.claimSession(worker, world.window)
+      await world.host.close(worker, world.window)
       // ⚑ **D-017 · R3 — the Close is a stop that starts the child again for the brief it held**,
       // and that start sends it. ⚑ **D-016c — a stop moves no piece**, and **D-016 · commit 6 · R4
       // — a brief drives the piece it names and no other**: the held brief's turn drives its own
@@ -774,10 +695,10 @@ describe('404 · the push that does not survive a launch', () => {
       const running = second.piece as string
       await cardOn(driven)
       expect(stateOf(driven, running)).toBe('working')
-      host.claimSession(driven, window)
+      world.host.claimSession(driven, world.window)
       // ⛔ **496 · `host.close`**, the verb a person's press actually reaches. ⚑ (`host.endAgent`,
       // which a window could reach only from a test, went with `end_agent` in D-017.)
-      await host.close(driven, window)
+      await world.host.close(driven, world.window)
       await waitFor(() => stateOf(driven, running) === 'stalled', 'the driven work to stall')
       // 🔴 **The parent is told, and told the TURN's cause.** ⛔ At the moment `close()` writes the
       // `turn` row, the child is still parked on its permission card — an OPEN routing only a
@@ -799,9 +720,9 @@ describe('404 · the push that does not survive a launch', () => {
       ).toContain('turn_interrupted')
       const beforeTheLaunch = toldAboutTheDriven()
       expect(beforeTheLaunch).toBeGreaterThan(0)
-      await host.closeAll()
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
+      await world.host.closeAll()
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
       // ⚑ **And the launch says nothing MORE**, which is the receipt doing its job from the other
       // direction: the parent has been told once and a second launch does not tell it again.
       // ⚠️ **Read about the DRIVEN child, and by its receipts.** The quit interrupts the first
@@ -828,7 +749,7 @@ describe('404 · the push that does not survive a launch', () => {
 
       // ⚠️ **The parent is BUSY**, which is the only state in which the kind of a notice can be
       // observed at all: a notice into an idle parent goes straight out as a turn and takes no slot.
-      await host.send(pm, 'think about something', window)
+      await world.host.send(pm, 'think about something', world.window)
       await cardOn(pm)
       unplugTheWindow()
       await letTheTurnFinish(worker)
@@ -842,16 +763,16 @@ describe('404 · the push that does not survive a launch', () => {
       expect([...MAILBOX_KINDS]).toEqual(['work', 'question', 'notice'])
       // ⛔ **So a person's words are held beside it** — and, since D-010, so is a second message:
       // nothing is refused a slot, and each goes in order.
-      const held = await host.queueMessage(pm, 'a person’s words, held', window)
+      const held = await world.host.queueMessage(pm, 'a person’s words, held', world.window)
       expect(held.outcome).toBe('queued')
-      const second = await host.queueMessage(pm, 'a second message', window)
+      const second = await world.host.queueMessage(pm, 'a second message', world.window)
       expect(second.outcome).toBe('queued')
       expect(stateOf(worker, task)).toBe('stalled')
     })
 
     it('⛔ `stalled` is still a CONDITION on an open task, and nothing terminal came back', async () => {
       const { pm, worker, task, next } = await theAppDiesHoldingTheWork()
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, task).length === 1, 'the notice')
 
       // ⚑ **Being told changes nothing about the work**, which is HO-018's principle: the engine

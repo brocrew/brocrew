@@ -2,28 +2,14 @@ import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { newConversationGive } from './lib/give-fixture'
 import { askParentWhichSchema } from './helpers/ask-parent-which-schema'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { describe, expect, it } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-  RecordingSink,
-} from './lib/host-fixture'
+import { RuntimeHost } from './helpers/giver-notice-host'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -69,75 +55,17 @@ import { callOn } from './helpers/call-tool'
  * `waiting-on-an-answer-is-not-stalled.test.ts`; §3 here asserts only the half `608` made
  * ordinary — that the turn really does end, and that the surfaces say so anyway.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 describe('608 · the turn that no longer waits', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-608-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-608-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 8_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: '608',
+    clockStart: 8_000_000,
+    runtime: ToolWatchingRuntime,
+    hostClass: RuntimeHost,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const { tick, personOpens, theToolsetJustHandedOut } = world
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+    world.store.events(sessionId).map((entry) => entry.event)
 
   const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
     for (let attempt = 0; attempt < 400; attempt++) {
@@ -159,7 +87,7 @@ describe('608 · the turn that no longer waits', () => {
     )
 
   const openRequestOf = (sessionId: string): { requestId: string; state: string } => {
-    const row = store
+    const row = world.store
       .routedRequestsOf(sessionId)
       .filter((one) => one.went.is === 'the-parent')
       .at(-1)
@@ -182,7 +110,7 @@ describe('608 · the turn that no longer waits', () => {
     piece: string
   }> => {
     const seeded = await personOpens('worker')
-    await host.close(seeded, window)
+    await world.host.close(seeded, world.window)
     const pm = await personOpens('pm')
     const pmTools = theToolsetJustHandedOut()
     const given = await callOn(
@@ -193,7 +121,7 @@ describe('608 · the turn that no longer waits', () => {
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
     const workerTools = theToolsetJustHandedOut()
-    const open = store.openPiecesOf(worker).find((one) => one.piece === given.piece)
+    const open = world.store.openPiecesOf(worker).find((one) => one.piece === given.piece)
     if (open === undefined) throw new Error('the give never wrote its piece')
     await waitFor(
       () => ledger(worker).some((event) => event.type === 'permission_request'),
@@ -221,8 +149,8 @@ describe('608 · the turn that no longer waits', () => {
     // `claimSession` with a different window is refused *this conversation is already open in
     // another window*, which is `418`'s rail and not something to work around.
     const surface = new RecordingSink('webContents:7')
-    host.claimSession(worker, surface)
-    await host.respondPermission(worker, card.id, { outcome: 'allow' }, surface)
+    world.host.claimSession(worker, surface)
+    await world.host.respondPermission(worker, card.id, { outcome: 'allow' }, surface)
     return surface
   }
 
@@ -275,7 +203,9 @@ describe('608 · the turn that no longer waits', () => {
       // is why removing the wait costs the durability nothing.
       const events = ledger(worker)
       expect(events.some((one) => one.type === 'question_asked')).toBe(true)
-      const routed = store.routedRequestsOf(worker).filter((one) => one.went.is === 'the-parent')
+      const routed = world.store
+        .routedRequestsOf(worker)
+        .filter((one) => one.went.is === 'the-parent')
       expect(routed).toHaveLength(1)
       expect(REQUEST_IS_OPEN[routed[0]?.state ?? 'answered']).toBe(true)
       expect(routed[0]?.requestId).toBe(said.question)
@@ -331,7 +261,7 @@ describe('608 · the turn that no longer waits', () => {
      */
     it('a recorded forward reaches the person without an escalation', async () => {
       const { pm, worker, workerTools, piece } = await aWorkerHoldingWork()
-      expect(host.questionsForAPerson().rows).toEqual([])
+      expect(world.host.questionsForAPerson().rows).toEqual([])
       const said = await callOn(workerTools, 'ask_question', {
         who_answers: 'the-parent',
         piece,
@@ -343,21 +273,21 @@ describe('608 · the turn that no longer waits', () => {
       // and nothing happens on its own. ⚠️ Bounded (rule 13) and derived (rule 22): 120 ms is
       // three times the 40 ms window this suite used to arm, so a surviving timer would have
       // fired three times over.
-      clock += 30_000_000
+      world.clock += 30_000_000
       await new Promise((resolve) => setTimeout(resolve, 120))
-      expect(host.questionsForAPerson().rows).toEqual([])
+      expect(world.host.questionsForAPerson().rows).toEqual([])
       expect(ledger(worker).some((event) => event.type === 'request_escalated')).toBe(false)
 
       if (typeof said.question !== 'string')
         throw new Error('the original question was not recorded')
-      const forwarded = recordForwardedQuestion(store, tick, {
+      const forwarded = recordForwardedQuestion(world.store, tick, {
         asker: worker,
         original: said.question,
         forwarder: pm,
         to: 'a-person',
       })
       expect(forwarded).not.toBe(said.question)
-      expect(host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
+      expect(world.host.questionsForAPerson().rows.map((one) => one.request.requestId)).toEqual([
         forwarded,
       ])
       // ⛔ **Still no escalation row anywhere**, which is the whole of `HO-088` §3.1.
@@ -426,7 +356,7 @@ describe('608 · the turn that no longer waits', () => {
       // ⚠️ **And it opened NO work.** ⚑ D-016: only a give writes a piece, so the answer never
       // becomes a second piece the worker owes a reply to.
       expect(
-        store
+        world.store
           .piecesOwnedBy(worker)
           .filter((one) => TASK_IS_OPEN[one.state])
           .map((one) => one.piece),
@@ -449,7 +379,7 @@ describe('608 · the turn that no longer waits', () => {
       const surface = await letTheTurnEnd(worker)
       const before = ledger(worker).length
       const asked = openRequestOf(worker)
-      const ack = await host.respondUserInput(
+      const ack = await world.host.respondUserInput(
         worker,
         asked.requestId,
         { kind: 'answer', answers: { answer: ['the person decided'] } },
@@ -527,21 +457,22 @@ describe('608 · the turn that no longer waits', () => {
       })
       await letTheTurnEnd(worker)
       await waitFor(
-        () => store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state === 'stalled',
+        () =>
+          world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state === 'stalled',
         'the fold stalling the piece when the turn ended',
       )
       // 🔴 **`437`'s sentence, made true by this dispatch** — and it is the raw fold's, not a
       // surface's.
-      const raw = store.piecesOwnedBy(worker).find((one) => one.piece === piece)
+      const raw = world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)
       expect(raw?.state).toBe('stalled')
       expect(raw?.stalledBecause).toBe('turn_ended')
 
       // ⛔ **And nobody is ever shown that.** ⚑ The worker's own board and the parent's board both
       // resolve through `composeWhatEachPieceIsWaitingOn` (`609`'s name for it, re-keyed by D-016).
-      expect(host.pieceBoard(worker).hold.find((one) => one.piece === piece)?.state).toBe(
+      expect(world.host.pieceBoard(worker).hold.find((one) => one.piece === piece)?.state).toBe(
         'waiting-on-an-answer',
       )
-      const assigned = host.pieceBoard(pm).gave.find((one) => one.piece === piece)
+      const assigned = world.host.pieceBoard(pm).gave.find((one) => one.piece === piece)
       expect(assigned?.state).toBe('waiting-on-an-answer')
       // ⚑ **The invariant holds through the composition**: `stalledBecause` is non-null if and
       // only if the state is `stalled`, which is what keeps a stall NOTICE from being owed.
@@ -561,7 +492,8 @@ describe('608 · the turn that no longer waits', () => {
       })
       await letTheTurnEnd(worker)
       await waitFor(
-        () => store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state === 'stalled',
+        () =>
+          world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state === 'stalled',
         'the fold stalling the piece when the turn ended',
       )
       expect(
@@ -587,9 +519,10 @@ describe('608 · the turn that no longer waits', () => {
       const asked = openRequestOf(worker)
       // ⚠️ **The clock is MOVED, never slept on** — standing rule 22, and with the bound gone this
       // is the assertion that says nothing watches it.
-      clock += 300_000 * 10
+      world.clock += 300_000 * 10
       expect(
-        store.routedRequestsOf(worker).find((one) => one.requestId === asked.requestId)?.state,
+        world.store.routedRequestsOf(worker).find((one) => one.requestId === asked.requestId)
+          ?.state,
       ).toBe('open')
 
       // ⚑ **D-016 · a piece is taken back by naming it** — the piece says whose it is.
@@ -597,7 +530,8 @@ describe('608 · the turn that no longer waits', () => {
       expect(took.outcome, JSON.stringify(took)).toBe('ok')
       expect(took.endedQuestions).toBe(1)
       expect(
-        store.routedRequestsOf(worker).find((one) => one.requestId === asked.requestId)?.state,
+        world.store.routedRequestsOf(worker).find((one) => one.requestId === asked.requestId)
+          ?.state,
       ).toBe('work-withdrawn')
     })
 
@@ -611,8 +545,8 @@ describe('608 · the turn that no longer waits', () => {
       const { requestId } = openRequestOf(worker)
       const inputBefore = wordsIn(worker)
       const surface = new RecordingSink('webContents:8')
-      host.claimSession(worker, surface)
-      await host.interrupt(worker, surface)
+      world.host.claimSession(worker, surface)
+      await world.host.interrupt(worker, surface)
       expect(openRequestOf(worker)).toMatchObject({ requestId, state: 'open' })
       expect(wordsIn(worker)).toEqual(inputBefore)
     })

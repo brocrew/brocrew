@@ -1,30 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { personOpenerOverIpc } from './helpers/person-opens-session'
+import { describe, expect, it } from 'vitest'
 import { parametersOf } from '@brobot2/runtime'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * # 🔴 553 · anyone may ask; work needs a relationship
@@ -76,69 +57,13 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⚑ **A `FakeRuntime` that keeps the toolset it was launched with** — `431`'s device. */
 describe('553 · anyone may ask; work needs a relationship', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-553-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-553-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    handed = []
-    issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: '553',
+    clockStart: Date.UTC(2030, 0, 1),
+    runtime: ToolWatchingRuntime,
   })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  /** ⛔ Through the real boundary, so nothing here reaches a host method a window cannot. */
-  const ask = (command: Parameters<typeof executeRuntimeCommand>[2]): Promise<unknown> =>
-    executeRuntimeCommand(host, window, command)
-
-  /** `423`'s *New conversation as …* — a person opens a conversation. */
-  const personOpens = async (profileId: string): Promise<string> => {
-    const opened = (await ask({
-      kind: 'createSession',
-      provider: 'claude',
-      profileId,
-      approvalMode: 'ask',
-      cwd: root,
-    })) as { sessionId: string }
-    return opened.sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const personOpens = personOpenerOverIpc(() => world)
+  const { theToolsetJustHandedOut } = world
 
   /**
    * 🔴 **The fixture — one caller, and TWO receivers it stands in two different relations to.**
@@ -180,9 +105,9 @@ describe('553 · anyone may ask; work needs a relationship', () => {
     const child = given.agent as string
 
     // ⚠️ **The premises.** ⛔ One parent edge, no parent edge.
-    expect(store.parentOf(child)).toBe(boss)
-    expect(store.parentOf(stranger)).toBeNull()
-    expect(store.parentOf(peer)).toBeNull()
+    expect(world.store.parentOf(child)).toBe(boss)
+    expect(world.store.parentOf(stranger)).toBeNull()
+    expect(world.store.parentOf(peer)).toBeNull()
     return { boss, bossTools, child, label: given.label as string, peer, stranger }
   }
 
@@ -230,8 +155,8 @@ describe('553 · anyone may ask; work needs a relationship', () => {
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       expect(given.agent).not.toBe(stranger)
-      expect(store.parentOf(given.agent as string)).toBe(boss)
-      expect(store.piecesOwnedBy(stranger)).toHaveLength(0)
+      expect(world.store.parentOf(given.agent as string)).toBe(boss)
+      expect(world.store.piecesOwnedBy(stranger)).toHaveLength(0)
 
       // ⛔ **NOT THE PEER · a second conversation that it did not start.** ⚠️ This is the half `431`
       // reported and declined to ship — *every conversation in your project, whoever started it* —
@@ -247,7 +172,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
       })
       expect(nearby.outcome, JSON.stringify(nearby)).toBe('ok')
       expect(nearby.agent).not.toBe(peer)
-      expect(store.piecesOwnedBy(peer)).toHaveLength(0)
+      expect(world.store.piecesOwnedBy(peer)).toHaveLength(0)
       // ⚑ **…and a note reaches it**, so what did not reach it is the work and not the words.
       expect(
         (
@@ -270,7 +195,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
       })
       expect(handed.outcome, JSON.stringify(handed)).toBe('ok')
       expect(handed.agent).toBe(child)
-      const mine = store.piecesGivenBy(boss).filter((one) => one.owner === child)
+      const mine = world.store.piecesGivenBy(boss).filter((one) => one.owner === child)
       expect(mine).toHaveLength(2)
       expect(TASK_IS_OPEN[mine.at(-1)!.state]).toBe(true)
     })
@@ -314,7 +239,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
         brief: 'here is the piece',
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
-      expect(store.piecesGivenBy(pm)).toHaveLength(1)
+      expect(world.store.piecesGivenBy(pm)).toHaveLength(1)
     })
   })
 
@@ -325,7 +250,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
   describe('§3 · a model that simply sends a message assigns nothing', () => {
     it('a Message never opens a piece, and only a Give opens one', async () => {
       const { boss, bossTools, child } = await aBossItsChildAndAStranger()
-      const before = store.piecesGivenBy(boss).length
+      const before = world.store.piecesGivenBy(boss).length
       expect(before).toBe(1)
 
       for (const kind of [undefined, 'note', 'work']) {
@@ -335,7 +260,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
           ...(kind === undefined ? {} : { kind }),
         })
         expect(sent, JSON.stringify(sent)).toMatchObject({ outcome: 'ok', kind: 'note' })
-        expect(store.piecesGivenBy(boss)).toHaveLength(before)
+        expect(world.store.piecesGivenBy(boss)).toHaveLength(before)
       }
 
       const given = await callOn(bossTools, 'give_work', {
@@ -347,7 +272,7 @@ describe('553 · anyone may ask; work needs a relationship', () => {
         brief: 'a thought about the thing',
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
-      expect(store.piecesGivenBy(boss)).toHaveLength(before + 1)
+      expect(world.store.piecesGivenBy(boss)).toHaveLength(before + 1)
     })
 
     it('publishes Message without a kind parameter', async () => {
@@ -395,14 +320,16 @@ describe('553 · anyone may ask; work needs a relationship', () => {
       ).toBe('ok')
 
       await expect
-        .poll(() => store.routedRequestsOf(stranger).some((request) => request.state === 'open'))
+        .poll(() =>
+          world.store.routedRequestsOf(stranger).some((request) => request.state === 'open'),
+        )
         .toBe(true)
-      const waiting = store.routedRequestsOf(stranger)
+      const waiting = world.store.routedRequestsOf(stranger)
       expect(waiting.some((request) => request.state === 'open')).toBe(true)
       const refused = await callOn(bossTools, 'interrupt_agent', { agent: stranger, reason: 'no' })
       expect(refused).toMatchObject({ outcome: 'refused', rail: 'a-person-is-being-asked' })
-      expect(store.routedRequestsOf(stranger)).toEqual(waiting)
-      expect(host.sessionIds).toContain(stranger)
+      expect(world.store.routedRequestsOf(stranger)).toEqual(waiting)
+      expect(world.host.sessionIds).toContain(stranger)
     })
   })
 })

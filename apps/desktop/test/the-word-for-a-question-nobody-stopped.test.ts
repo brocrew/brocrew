@@ -1,118 +1,35 @@
 import { newConversationGive } from './lib/give-fixture'
 import { agentToolSourcePaths } from './helpers/agent-tool-source'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { waitFor } from './lib/f093-host'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { RequestState } from '../src/shared/question-contracts'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentToolset, UserInputResponse } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { createSessionStore } from '../src/main/db/session-store'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { REQUEST_IS_OPEN, deriveRoutedRequests } from '../src/shared/questions'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  migrationsFolder,
-  testDirectory as here,
-} from './lib/host-fixture'
+import { testDirectory as here } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 const mainRoot = join(here, '../src/main')
 
 describe('397 · the word for a question nobody stopped', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  const tick = (): number => clock++
-
-  /** `396`'s builder — `over` is what makes a CRASH and an exclusion two different tests (§5). */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-word-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-word-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'word',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
+    claimOpened: true,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (
-    profileId: string,
-    on: RuntimeHost = host,
-    provider: Provider = 'claude',
-    approvalMode: 'ask' | 'auto' = 'ask',
-  ): Promise<string> => {
-    const { sessionId } = await on.createSession(
-      { provider, profileId, approvalMode, cwd: root },
-      window,
-    )
-    claimed.add(sessionId)
-    return sessionId
-  }
+  const { tick, personOpens, aPmAndItsWorkerProfile, buildHost, ledger, latestHandle } = world
 
   // ⚑ On the provider its conversations will run on: an agent keeps the one it first ran on.
-  const bringIdentityIntoBeing = async (
-    profileId: string,
-    provider: Provider = 'claude',
-  ): Promise<void> => {
-    const id = await personOpens(profileId, host, provider)
-    await host.close(id, window)
-  }
-
   const textOf = async (
     toolset: AgentToolset,
     name: ToolName,
@@ -121,15 +38,6 @@ describe('397 · the word for a question nobody stopped', () => {
     const tool = toolset.tools.find((one) => one.name === name)
     if (tool === undefined) throw new Error(`no such tool: ${name}`)
     return (await tool.call(args)).text
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
   }
 
   /**
@@ -147,13 +55,7 @@ describe('397 · the word for a question nobody stopped', () => {
     pmTools: AgentToolset
     workerHandle: FakeSessionHandle
   }> => {
-    const nth = ++pairs
-    const pmProfile = `pm-${String(nth)}`
-    const workerProfile = `worker-${String(nth)}`
-    const siblings = [workerProfile, `${workerProfile}-b`]
-    for (const one of siblings) await bringIdentityIntoBeing(one, provider)
-    const pm = await personOpens(pmProfile, host, provider, 'auto')
-    const pmTools = agentToolsFor(host, pm)
+    const { pm, pmProfile, workerProfile, pmTools } = await aPmAndItsWorkerProfile(provider, 'auto')
     const given = await callOn(
       pmTools,
       'give_work',
@@ -188,7 +90,7 @@ describe('397 · the word for a question nobody stopped', () => {
 
   /** The one derived row for a request, by id, off the store's own narrow read. */
   const rowFor = (child: string, id: string): { state: RequestState; endedAt: number | null } => {
-    const found = store.routedRequestsOf(child).find((one) => one.requestId === id)
+    const found = world.store.routedRequestsOf(child).find((one) => one.requestId === id)
     if (found === undefined) throw new Error(`no routed request ${id} on ${child}`)
     return { state: found.state, endedAt: found.endedAt }
   }
@@ -196,11 +98,11 @@ describe('397 · the word for a question nobody stopped', () => {
   const busy = async (
     sessionId: string,
     handle: FakeSessionHandle,
-    by: { ownerId: string } = window,
+    by: { ownerId: string } = world.window,
   ): Promise<void> => {
     // ⚑ **D-016** — a given worker runs in its giver's `auto`; only `ask` parks a turn on a card.
-    await host.setApprovalMode(sessionId, 'ask', window)
-    await host.send(sessionId, 'a long piece of work', by)
+    await world.host.setApprovalMode(sessionId, 'ask', world.window)
+    await world.host.send(sessionId, 'a long piece of work', by)
     await waitFor(
       () => handle.status() === 'waiting_permission',
       'the turn to park on its permission card',
@@ -238,9 +140,9 @@ describe('397 · the word for a question nobody stopped', () => {
       expect(rowFor(worker, asked.id).state).toBe('open')
       expect(REQUEST_IS_OPEN[rowFor(worker, asked.id).state]).toBe(true)
 
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
 
       const after = rowFor(worker, asked.id)
       expect(after.state).toBe('interrupted')
@@ -254,13 +156,13 @@ describe('397 · the word for a question nobody stopped', () => {
 
     it('an interrupted native question ends on its own ledger and never enters the agent list', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
-      const pmTools = agentToolsFor(host, pm)
+      const pmTools = agentToolsFor(world.host, pm)
       const asked = await childAsks(worker, workerHandle)
       expect(rowFor(worker, asked.id).state).toBe('open')
       expect((await callOn(pmTools, 'list_questions')).questions).toEqual([])
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
       expect(rowFor(worker, asked.id).state).toBe('interrupted')
       expect((await callOn(pmTools, 'list_questions', { state: 'all' })).questions).toEqual([])
     })
@@ -273,9 +175,9 @@ describe('397 · the word for a question nobody stopped', () => {
       const first = await childAsks(worker, workerHandle, 'which branch?')
       const second = await childAsks(worker, workerHandle, 'which remote?', ['origin', 'upstream'])
       expect(first.id).not.toBe(second.id)
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
       expect(rowFor(worker, first.id).state).toBe('interrupted')
       expect(rowFor(worker, second.id).state).toBe('interrupted')
       // ⚑ Two rows, not one summary: the ledger can enumerate what the act destroyed.
@@ -292,11 +194,11 @@ describe('397 · the word for a question nobody stopped', () => {
       // nothing open writes nothing and a stop that races one cannot reopen it.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
       const first = rowFor(worker, asked.id)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       expect(rowFor(worker, asked.id)).toEqual(first)
       expect(ledger(worker).filter((event) => event.type === 'request_interrupted')).toHaveLength(1)
       expect(pm).toBeTruthy()
@@ -318,13 +220,13 @@ describe('397 · the word for a question nobody stopped', () => {
       {
         const { pm, worker, workerHandle } = await aPmAndItsWorker()
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
-        claimed.add(worker)
-        const said = await host.respondUserInput(
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
+        const said = await world.host.respondUserInput(
           worker,
           asked.id,
           { kind: 'answer', answers: { q0: ['main'] } },
-          window,
+          world.window,
         )
         expect(said.outcome, JSON.stringify(said)).toBe('taken')
         seen.set('answered', rowFor(worker, asked.id).state)
@@ -334,19 +236,19 @@ describe('397 · the word for a question nobody stopped', () => {
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
-        claimed.add(worker)
-        await host.respondUserInput(worker, asked.id, { kind: 'reject' }, window)
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
+        await world.host.respondUserInput(worker, asked.id, { kind: 'reject' }, world.window)
         seen.set('rejected', rowFor(worker, asked.id).state)
       }
       // — decided, a PERMISSION a person allowed
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
-        host.claimSession(worker, window)
-        claimed.add(worker)
-        await busy(worker, workerHandle, window)
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
+        await busy(worker, workerHandle, world.window)
         const id = cardOn(worker)
-        await host.respondPermission(worker, id, { outcome: 'allow' }, window)
+        await world.host.respondPermission(worker, id, { outcome: 'allow' }, world.window)
         seen.set('decided', rowFor(worker, id).state)
       }
       // — withdrawn, by the PROVIDER clearing it (051)
@@ -364,9 +266,9 @@ describe('397 · the word for a question nobody stopped', () => {
       {
         const { worker, workerHandle } = await aPmAndItsWorker()
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
-        claimed.add(worker)
-        await host.close(worker, window)
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
+        await world.host.close(worker, world.window)
         seen.set('abandoned', rowFor(worker, asked.id).state)
       }
 
@@ -398,10 +300,10 @@ describe('397 · the word for a question nobody stopped', () => {
       // `who: null` for a gesture this app knew the author of.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await busy(worker, workerHandle, window)
-      await host.sendInterrupting(worker, 'no, do this instead', window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await busy(worker, workerHandle, world.window)
+      await world.host.sendInterrupting(worker, 'no, do this instead', world.window)
       expect(rowFor(worker, asked.id).state).toBe('interrupted')
       // ⚑ **And the ask itself**, which is the half `395` believed it already had.
       expect(ledger(worker).some((event) => event.type === 'work_interrupted')).toBe(true)
@@ -410,7 +312,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // terminal — and it is what the Sessions row and the transcript both read. ⚑ Before `397`
       // this answered `who: null` for this gesture: *it was stopped, and this ledger does not say by
       // whom*, about a stop the app itself performed.
-      const stop = store.lastEndedTurn(worker)
+      const stop = world.store.lastEndedTurn(worker)
       expect(stop?.how).toBe('it-was-stopped')
       expect(stop?.who).toBe('a-person')
       expect(pm).toBeTruthy()
@@ -421,7 +323,7 @@ describe('397 · the word for a question nobody stopped', () => {
       // the provider when the session is not idle, and the ask is written INSIDE that branch — so
       // the condition the row inherits is the one condition that genuinely belongs to it.
       const worker = await personOpens('lonely')
-      await host.sendInterrupting(worker, 'just a message', window)
+      await world.host.sendInterrupting(worker, 'just a message', world.window)
       expect(ledger(worker).some((event) => event.type === 'work_interrupted')).toBe(false)
       expect(ledger(worker).some((event) => event.type === 'request_interrupted')).toBe(false)
     })
@@ -433,15 +335,15 @@ describe('397 · the word for a question nobody stopped', () => {
       // ⛔ So the row exists for the person's doors, and an agent cannot destroy somebody's card
       // through this verb.
       const { pm, worker, pmTools, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await busy(worker, workerHandle, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await busy(worker, workerHandle, world.window)
       const said = await callOn(pmTools, 'interrupt_agent', { agent: worker, reason: 'stop' })
       expect(said.rail).toBe('a-person-is-being-asked')
       expect(ledger(worker).some((event) => event.type === 'request_interrupted')).toBe(false)
       // ⚑ **The control one fact over** (standing rule 3): the identical call on the identical child
       // with nothing open SUCCEEDS, so the refusal above is the card's doing and not the verb's.
-      await host.respondPermission(worker, cardOn(worker), { outcome: 'allow' }, window)
+      await world.host.respondPermission(worker, cardOn(worker), { outcome: 'allow' }, world.window)
       await waitFor(() => workerHandle.status() === 'idle', 'the child to come back to idle')
       const again = await callOn(pmTools, 'interrupt_agent', { agent: worker, reason: 'stop' })
       expect(again.outcome, JSON.stringify(again)).toBe('ok')
@@ -465,11 +367,11 @@ describe('397 · the word for a question nobody stopped', () => {
         // ⚑ **Non-vacuity**: a child an agent with no provider of its own is given work in runs on
         // its giver's (`spawn-rails.ts`, `… ?? itsProvider ?? giving.provider`), so this loop really
         // does run twice over two adapters rather than twice over one.
-        expect(store.recordedOne(worker)?.provider).toBe(provider)
+        expect(world.store.recordedOne(worker)?.provider).toBe(provider)
         const asked = await childAsks(worker, workerHandle)
-        host.claimSession(worker, window)
-        claimed.add(worker)
-        await host.interrupt(worker, window)
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
+        await world.host.interrupt(worker, world.window)
         expect(rowFor(worker, asked.id).state).toBe('interrupted')
         expect(pm).toBeTruthy()
       })
@@ -483,8 +385,8 @@ describe('397 · the word for a question nobody stopped', () => {
       // exactly the session somebody is trying to explain.
       const { pm, worker, workerHandle } = await aPmAndItsWorker('codex')
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
       let reached = false
       workerHandle.interrupt = async (): Promise<void> => {
         reached = true
@@ -494,7 +396,7 @@ describe('397 · the word for a question nobody stopped', () => {
       }
       // ⚠️ **Deliberately not awaited** — the door waits on the provider (up to its bound since
       // `720`), and the provider never answers. The claim is about what is in the ledger by then.
-      void host.interrupt(worker, window)
+      void world.host.interrupt(worker, world.window)
       await waitFor(() => reached, 'the provider to be asked')
       expect(rowFor(worker, asked.id).state).toBe('interrupted')
       expect(pm).toBeTruthy()
@@ -503,12 +405,14 @@ describe('397 · the word for a question nobody stopped', () => {
     it('⚠️ a provider that THROWS on interrupt has still had its questions ended', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
       workerHandle.interrupt = async (): Promise<void> => {
         throw new Error('the provider refused the interrupt')
       }
-      await expect(host.interrupt(worker, window)).rejects.toThrow('refused the interrupt')
+      await expect(world.host.interrupt(worker, world.window)).rejects.toThrow(
+        'refused the interrupt',
+      )
       expect(rowFor(worker, asked.id).state).toBe('interrupted')
       expect(pm).toBeTruthy()
     })
@@ -526,10 +430,10 @@ describe('397 · the word for a question nobody stopped', () => {
       // ending written where the act happened, the sweep finds nothing open and says nothing.
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
-      await host.closeAll()
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
+      await world.host.closeAll()
 
       const afterQuit = rowFor(worker, asked.id)
       const next = buildHost()
@@ -539,7 +443,7 @@ describe('397 · the word for a question nobody stopped', () => {
       expect(ledger(worker).some((event) => event.type === 'request_stranded')).toBe(false)
       // ⚑ **And the reader a parent uses reads the same word after the restart**, which is the only
       // place the word has consequences.
-      const resumed = await next.resumeSession(pm, window)
+      const resumed = await next.resumeSession(pm, world.window)
       expect(resumed.sessionId).toBe(pm)
       const listed = await textOf(agentToolsFor(next, pm), 'list_questions')
       expect(listed).not.toContain(asked.id)
@@ -554,7 +458,7 @@ describe('397 · the word for a question nobody stopped', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
       expect(rowFor(worker, asked.id).state).toBe('open')
-      const fresh = createSessionStore(db, tick)
+      const fresh = createSessionStore(world.db, tick)
       buildHost(fresh)
       expect(fresh.routedRequestsOf(worker).find((one) => one.requestId === asked.id)?.state).toBe(
         'stranded',
@@ -576,9 +480,9 @@ describe('397 · the word for a question nobody stopped', () => {
       // `task-already-ended` established the shape for.
       const { pm, worker, pmTools, workerHandle } = await aPmAndItsWorker()
       const asked = await childAsks(worker, workerHandle)
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
       const said = await callOn(pmTools, 'answer_question', {
         question: asked.id,
         answers: [{ part: 'q0', answer: ['main'] }],
@@ -602,10 +506,10 @@ describe('397 · the word for a question nobody stopped', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const first = await childAsks(worker, workerHandle, 'which branch?')
       const second = await childAsks(worker, workerHandle, 'which remote?', ['origin', 'upstream'])
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
-      const entries = store.events(worker)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
+      const entries = world.store.events(worker)
       const ask = entries.find((entry) => entry.event.type === 'work_interrupted')
       const endings = entries.filter((entry) => entry.event.type === 'request_interrupted')
       expect(ask).toBeDefined()

@@ -3,30 +3,14 @@ import { callOn as callTool } from './helpers/call-tool'
 import { personOpener } from './helpers/person-opens-session'
 import type { TaskState, WorkRetitledEvent, WorkStatusSetEvent } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import * as rails from '../src/main/runtime/reply-rails'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
 
 /**
  * # 🔴 D-016 · a root is titled, and a piece says where it stands
@@ -58,9 +42,6 @@ import {
  * ⚑ **One provider shape**: nothing here resumes a conversation, so the Claude shape's
  * silent-until-its-first-turn resume would run the same run twice.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 type Row = Record<string, unknown>
 
 /** The status line as a payload carries it. */
@@ -71,60 +52,19 @@ interface Line {
 }
 
 describe('D-016 · a root is titled, and a piece says where it stands', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-root-titled-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-root-titled-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 8_160_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  })
+  const world = aToolWatchingWorld({
+    prefix: 'root-titled',
+    clockStart: 8_160_000,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, gate),
+    hostClass: RuntimeHost,
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const events = world.ledger
 
   const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
     for (let attempt = 0; attempt < 400; attempt++) {
@@ -137,10 +77,10 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
   /** ⚑ A real macrotask pause, so a negative is measured after whatever was queued has run. */
   const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
+  const personOpens = personOpener(() => world, 'ask')
 
   const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
-    callTool(agentToolsFor(host, caller), name, args)
+    callTool(agentToolsFor(world.host, caller), name, args)
 
   const cardsOn = (id: string): number =>
     events(id).filter((event) => event.type === 'permission_request').length
@@ -150,10 +90,10 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
    * window on it — `724`'s rig. The give starts the worker's conversation, and its brief is that
    * conversation's first turn, which parks on its card, so the piece is open while the tests run.
    */
-  const aPmAndItsWorker = () => giveParkedWorker({ host, store, window, personOpens }, 'the work')
+  const aPmAndItsWorker = () => giveParkedWorker({ ...world, personOpens }, 'the work')
 
   const theRootOf = (conversation: string): { piece: string; label: string } => {
-    const found = store.rootOf(conversation)
+    const found = world.store.rootOf(conversation)
     if (found === null) throw new Error(`${conversation} owns no root`)
     return found
   }
@@ -201,7 +141,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
   /** ⚑ Every title and status line ever written, in EVERY ledger. */
   const linesWrittenAnywhere = (): number =>
     (
-      db
+      world.db
         .prepare(
           `SELECT count(*) AS n FROM events WHERE type IN ('work_retitled', 'work_status_set')`,
         )
@@ -272,7 +212,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
       })
       expect(lineOf(record)).toMatchObject({ text: 'two of three done', by: pm })
       expect(record).not.toHaveProperty('state')
-      expect(host.pieceRecord(pm, mine.label).is).toBe('a-root')
+      expect(world.host.pieceRecord(pm, mine.label).is).toBe('a-root')
 
       // ⚑ Both rows are in the PM's OWN ledger — a root's owner is the PM, and nobody else has one.
       expect(linesIn(pm, 'work_retitled')).toMatchObject([
@@ -329,7 +269,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
   describe('a piece — who may name it and who may say where it stands', () => {
     it('the giver and holder may title a task and record its status', async () => {
       const { pm, worker, piece, label } = await aPmAndItsWorker()
-      const handlesBefore = handles.length
+      const handlesBefore = world.handles.length
       const messagesBefore = { pm: messagesIn(pm), worker: messagesIn(worker) }
 
       const heldTitle = await callOn(worker, 'update_work', { piece: label, title: 'mine' })
@@ -366,7 +306,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
       // the worker's provider handle.
       await letItSettle()
       expect({ pm: messagesIn(pm), worker: messagesIn(worker) }).toEqual(messagesBefore)
-      expect(handles).toHaveLength(handlesBefore)
+      expect(world.handles).toHaveLength(handlesBefore)
     })
 
     it('a piece that has answered cannot be given a status, may still be titled, and its reply’s words are its status', async () => {
@@ -530,12 +470,14 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
       // ⛔ Two rows that are not JSON at all, NEWER than the good ones (a high ordinal, well above
       // the live conversation's own counter, so nothing it writes next can collide with them).
       for (const [index, type] of ['work_retitled', 'work_status_set'].entries()) {
-        db.prepare(
-          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+        world.db
+          .prepare(
+            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
            VALUES (?, ?, 0, ?, ?, '{not json', ?)`,
-        ).run(`evt_torn_${type}`, pm, 900_000 + index, type, tick())
+          )
+          .run(`evt_torn_${type}`, pm, 900_000 + index, type, world.tick())
       }
-      const torn = db
+      const torn = world.db
         .prepare(
           `SELECT count(*) AS n FROM events
             WHERE session_id = ? AND type IN ('work_retitled', 'work_status_set')
@@ -631,7 +573,7 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
       // ⚑ Its turn is answered, so the held brief goes out as the next one: both have reached it.
       const firstCard = events(worker).find((event) => event.type === 'permission_request')
       if (firstCard === undefined) throw new Error('the worker raised no card')
-      await host.respondPermission(worker, firstCard.id, { outcome: 'allow' }, window)
+      await world.host.respondPermission(worker, firstCard.id, { outcome: 'allow' }, world.window)
       await waitFor(() => cardsOn(worker) > 1, 'the second brief to reach the worker and park')
       const written = linesIn(worker, 'work_status_set').length
 
@@ -726,8 +668,8 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
 
       // ⚑ BroBot → Ada → Ali, through the real give door: each hop's brief is the child's first
       // turn, and in `auto` it ENDS rather than parking on a card.
-      await host.close(await personOpens('middle'), window)
-      await host.close(await personOpens('leaf'), window)
+      await world.host.close(await personOpens('middle'), world.window)
+      await world.host.close(await personOpens('leaf'), world.window)
       const brobot = await personOpens('brobot', 'auto')
       const givenAda = await callOn(brobot, 'give_work', {
         to: 'new',
@@ -756,8 +698,8 @@ describe('D-016 · a root is titled, and a piece says where it stands', () => {
 
       // ⚑ The labels: the root, the child under it, the grandchild under the child.
       const brobotsRoot = theRootOf(brobot)
-      const adasPiece = store.piecesOwnedBy(ada)[0]
-      const alisPiece = store.piecesOwnedBy(ali)[0]
+      const adasPiece = world.store.piecesOwnedBy(ada)[0]
+      const alisPiece = world.store.piecesOwnedBy(ali)[0]
       if (adasPiece === undefined || alisPiece === undefined) throw new Error('no piece was given')
       expect(adasPiece.label).toBe(`${brobotsRoot.label}.1`)
       expect(alisPiece.label).toBe(`${adasPiece.label}.1`)

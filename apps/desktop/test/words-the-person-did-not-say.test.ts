@@ -1,21 +1,13 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { addressedGive, newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF, aPersonTypedIt } from '../src/main/runtime/runtime-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import { THE_APP_ITSELF, aPersonTypedIt } from '../src/main/runtime/runtime-host'
 import { whoseWordsTheseAre } from '../src/main/runtime/host-split/whose-words'
 import type { Caller } from '../src/main/runtime/runtime-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -24,7 +16,6 @@ import {
   aWindowIsAsking,
   sinkOwnerId,
 } from '../src/main/runtime/window-caller'
-import { resourcesRoot } from '../src/main/resources/resources'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import { GO_AHEAD_SENDER } from '../src/renderer/src/lib/plan-mode'
@@ -37,80 +28,17 @@ import { TURN_AUTHORSHIP_KEYS, agentName } from '../src/shared/runtime-ipc'
 import { pieceLine, theOwnerOf } from '../src/shared/piece-called'
 import { theDirectionLine } from '../src/main/runtime/turn-origin'
 import { replyText } from '../src/main/runtime/reply-rails'
-import { homesUnder } from './helpers/scratch-host'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('413 · words the person did not say', () => {
-  let handles: FakeSessionHandle[]
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let pairs: number
-  const tick = (): number => clock++
-
-  const buildHost = (withStore: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: withStore,
-      ...neutralHostDeps(() => userData),
-      ...homesUnder(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, anOpenGate()),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-words-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-words-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink(sinkOwnerId({ id: 1 }))
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'words',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, anOpenGate()),
   })
+  const { ledger, unblockUntil, buildHost, personOpens, bringIdentityIntoBeing, tick } = world
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const entries = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    entries(sessionId).map((entry) => entry.event)
   const turnsIn = (sessionId: string): Extract<TranscriptEvent, { type: 'user_turn' }>[] =>
     ledger(sessionId).filter(
       (event): event is Extract<TranscriptEvent, { type: 'user_turn' }> =>
@@ -150,13 +78,11 @@ describe('413 · words the person did not say', () => {
     label: string
     profile: string
   }> => {
-    const nth = ++pairs
-    const pmProfile = `pm-${String(nth)}`
-    const siblings = [`worker-${String(nth)}-a`, `worker-${String(nth)}-b`]
-    for (const one of siblings) await bringIdentityIntoBeing(one)
-    const pm = await personOpens(pmProfile)
-    const pmTools = agentToolsFor(host, pm)
-    const profile = siblings[0] as string
+    const {
+      pm,
+      pmTools,
+      workerProfile: profile,
+    } = await world.aPmAndItsWorkerProfile('claude', 'ask', '-a')
     const given = await callOn(pmTools, 'give_work', newConversationGive(profile, 'The work', text))
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     return {
@@ -167,52 +93,6 @@ describe('413 · words the person did not say', () => {
       label: given.label as string,
       profile,
     }
-  }
-
-  /**
-   * ⚑ **The card a conversation is parked on, if it still is.** The double raises one per turn and
-   * waits, which is what makes a target BUSY — and being busy is the ordinary case this dispatch
-   * is about, so most of these tests have to drive a session through more than one turn.
-   */
-  const pendingCardOn = (sessionId: string): string | null => {
-    const answered = new Set(
-      ledger(sessionId)
-        .filter((event) => event.type === 'user_decision')
-        .map((event) => (event.type === 'user_decision' ? event.requestId : '')),
-    )
-    const open = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .map((event) => (event.type === 'permission_request' ? event.id : ''))
-      .filter((id) => !answered.has(id))
-    return open.at(-1) ?? null
-  }
-
-  /**
-   * ⛔ **Answer whatever this conversation is parked on until `until` holds.**
-   *
-   * ⚠️ **A spawned conversation is held for NOBODY**, so a person has to take it over first
-   * (336's door) — that is what `claimSession` is, and it changes who OWNS the conversation and
-   * nothing about who wrote what.
-   */
-  const unblockUntil = async (
-    sessionId: string,
-    until: () => boolean,
-    what: string,
-  ): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (until()) return
-      const card = pendingCardOn(sessionId)
-      if (card !== null) {
-        try {
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        } catch {
-          host.claimSession(sessionId, window)
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
   }
 
   const foldOf = (events: TranscriptEvent[]) => {
@@ -432,7 +312,7 @@ describe('413 · words the person did not say', () => {
 
   /** The worker asks its parent with ask_question, and the question is routed. */
   const theWorkerAsksItsParent = async (worker: string, options: string[]) => {
-    const asked = await callOn(agentToolsFor(host, worker), 'ask_question', {
+    const asked = await callOn(agentToolsFor(world.host, worker), 'ask_question', {
       who_answers: 'the-parent',
       question: 'which branch?',
       options,
@@ -481,13 +361,13 @@ describe('413 · words the person did not say', () => {
       // project manager with no attribution and reports how many *"would draw as the PERSON's own
       // bubble"*. ⚑ Everything below is the shape of that run: a PM that was GIVEN its project by
       // an agent above it, a worker it gave work to, and a question that came back.
-      const nth = ++pairs
+      const nth = ++world.pairs
       const bossProfile = `boss-${String(nth)}`
       const pmProfile = `pm-${String(nth)}`
       const workerProfile = `worker-${String(nth)}`
       for (const one of [pmProfile, workerProfile]) await bringIdentityIntoBeing(one)
       const boss = await personOpens(bossProfile)
-      const bossTools = agentToolsFor(host, boss)
+      const bossTools = agentToolsFor(world.host, boss)
       // ⛔ **Step 3 of the lifecycle** — *"BroBot gives the project manager the project, as a
       // numbered task."* This is the turn that was unattributed on BOTH providers. ⚑ **D-016** —
       // the give starts the PM, and the project is its first turn.
@@ -499,7 +379,7 @@ describe('413 · words the person did not say', () => {
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       const pm = given.agent as string
 
-      const pmTools = agentToolsFor(host, pm)
+      const pmTools = agentToolsFor(world.host, pm)
       const task = await callOn(
         pmTools,
         'give_work',
@@ -520,9 +400,9 @@ describe('413 · words the person did not say', () => {
       )
 
       // ⛔ **Step 9** — the worker replies, and the reply reaches the PM as words.
-      const row = store.piecesOwnedBy(worker).at(-1)
+      const row = world.store.piecesOwnedBy(worker).at(-1)
       if (row === undefined) throw new Error('no piece was recorded on the worker')
-      const replied = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const replied = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: row.piece,
         outcome: 'done',
         summary: 'it is done',
@@ -548,7 +428,7 @@ describe('413 · words the person did not say', () => {
       // 🔴 **The paired negative the brief asks for by name.** A run that drove the count to zero
       // by marking EVERYTHING would pass the test above and destroy the thing it protects.
       const { pm } = await workWasGiven('work given by an agent')
-      await host.send(pm, 'and this one the person actually typed', window)
+      await world.host.send(pm, 'and this one the person actually typed', world.window)
       const typed = turnsIn(pm).find((turn) => turn.text.includes('the person actually typed'))
       expect(typed?.attribution).toBeUndefined()
       expect(typed?.relayedFrom).toBeUndefined()
@@ -564,13 +444,13 @@ describe('413 · words the person did not say', () => {
       // ⚠️ The ledger is the only thing a second launch has, so this is where an authorship that
       // was re-derived rather than recorded would show up.
       const pm = await personOpens('restart-1')
-      await host.send(pm, 'the person typed this before the app died', window)
+      await world.host.send(pm, 'the person typed this before the app died', world.window)
       await waitFor(() => turnsIn(pm).length > 0, 'the turn to be recorded')
-      await host.closeAll()
+      await world.host.closeAll()
       // ⛔ **A second launch over the same ledger, with its own store** — `404`'s relaunch shape.
       // ⚑ The ledger is all a restart has, so an authorship that was re-derived at construction
       // rather than recorded at the door would show up here and nowhere else.
-      const next = createSessionStore(db, tick)
+      const next = createSessionStore(world.db, tick)
       buildHost(next)
       const replayed = next
         .events(pm)
@@ -785,7 +665,7 @@ describe('413 · words the person did not say', () => {
         .at(-1)
       const heldId = held?.type === 'message_queued' ? held.messageId : undefined
       expect(heldId).toBeDefined()
-      await host.closeAll()
+      await world.host.closeAll()
       // 🔴 **D-017 · R3 — a quit ends nothing.** ⛔ This read an `abandoned` ending carrying the
       // relay; the held message now waits for the conversation's next start, which sends it first.
       // Re-aimed at what replaced it: no ending was written, and the row that start rebuilds the
@@ -796,7 +676,7 @@ describe('413 · words the person did not say', () => {
         ),
         'a quit wrote an ending for a held message',
       ).toBe(false)
-      const waiting = store.messagesWaitingIn(worker).find((one) => one.messageId === heldId)
+      const waiting = world.store.messagesWaitingIn(worker).find((one) => one.messageId === heldId)
       expect(waiting?.text).toBe('task two')
       expect(waiting?.authorship.attribution).toBe('app_authored')
       expect(waiting?.authorship.relayedFrom).toBeDefined()
@@ -807,8 +687,8 @@ describe('413 · words the person did not say', () => {
 
     it('⛔ a message a PERSON queued carries NEITHER key, on both rows', async () => {
       const { pm } = await workWasGiven('work given by an agent')
-      await host.send(pm, 'keep the parent busy', window)
-      const outcome = await host.queueMessage(pm, 'the person typed this', window)
+      await world.host.send(pm, 'keep the parent busy', world.window)
+      const outcome = await world.host.queueMessage(pm, 'the person typed this', world.window)
       expect(outcome.outcome).toBe('queued')
       const held = ledger(pm)
         .filter((event) => event.type === 'message_queued')
@@ -916,14 +796,14 @@ describe('413 · words the person did not say', () => {
      * typed.
      */
     const answering = (pm: string): string => {
-      const named = store.workThatNames(pm)
-      const profile = store.identityOf(pm)?.profileSlug
+      const named = world.store.workThatNames(pm)
+      const profile = world.store.identityOf(pm)?.profileSlug
       if (named === null || profile === undefined) {
         throw new Error(`${pm} holds no piece or has no identity, so nothing addresses it`)
       }
       // ⚑ W4.178 · every turn this answers hands over a piece: a brief says nothing of a note.
       return theDirectionLine(
-        `${agentName(profile, store.agentIdentities())}, ${theOwnerOf(named)}`,
+        `${agentName(profile, world.store.agentIdentities())}, ${theOwnerOf(named)}`,
         'caller',
         true,
       )
@@ -987,7 +867,7 @@ describe('413 · words the person did not say', () => {
       // is the one that delivers all the work. ⛔ A dispatch that reported *"the provider-bound
       // framing loses the attribution"* would be saying something false about three paths.
       const { pm, worker, label } = await workWasGiven('work to answer')
-      const asked = await callOn(agentToolsFor(host, worker), 'ask_question', {
+      const asked = await callOn(agentToolsFor(world.host, worker), 'ask_question', {
         who_answers: 'the-parent',
         question: 'which branch?',
         options: ['main'],
@@ -1005,7 +885,7 @@ describe('413 · words the person did not say', () => {
       expect(question).toContain(`Ada (conversation ${label} · The work) asks you ${raised.id}`)
       expect(question).toContain(`Use asked_by ${label} with this question id.`)
 
-      const replied = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const replied = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: label,
         outcome: 'done',
         summary: 'finished it',
@@ -1027,7 +907,7 @@ describe('413 · words the person did not say', () => {
       expect(answer).toContain(
         replyText(
           { label, title: 'The work' },
-          host.whatToCallTheConversation(worker),
+          world.host.whatToCallTheConversation(worker),
           { outcome: 'done', summary: 'finished it', needsUserAction: false },
           [],
           // ⚑ The PM gave no new brief of the piece, so none was held for the worker as it answered.

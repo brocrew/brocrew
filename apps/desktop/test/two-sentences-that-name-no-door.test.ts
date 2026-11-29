@@ -1,32 +1,13 @@
-import {
-  neutralHostDeps,
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { TOOL_NAMES, type ToolName } from '../src/main/runtime/agent-tools'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolAnswer, AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 async function waitFor(predicate: () => Promise<boolean>, what: string): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt++) {
@@ -37,69 +18,13 @@ async function waitFor(predicate: () => Promise<boolean>, what: string): Promise
 }
 
 describe('two sentences that name a door', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-644-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-644-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: '644',
+    clockStart: Date.UTC(2030, 0, 1),
+    runtime: ToolWatchingRuntime,
+    approvalMode: 'auto',
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'auto', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const { personOpens, theToolsetJustHandedOut } = world
 
   const askFor = async (
     toolset: AgentToolset,
@@ -129,7 +54,7 @@ describe('two sentences that name a door', () => {
     parentTools: AgentToolset
   }> => {
     const seeded = await personOpens('worker')
-    await host.close(seeded, window)
+    await world.host.close(seeded, world.window)
     const parent = await personOpens(DEFAULT_PROFILE_ID)
     const parentTools = theToolsetJustHandedOut()
     const given = await callOn(parentTools, 'give_work', {
@@ -151,10 +76,10 @@ describe('two sentences that name a door', () => {
 
       expect(await idsListedBy(tools)).toEqual([brobot])
 
-      await host.close(brobot, window)
+      await world.host.close(brobot, world.window)
       expect(await idsListedBy(tools)).toEqual([brobot])
 
-      host.agentsVisibleTo = () => ({ agents: [], notListed: 0 })
+      world.host.agentsVisibleTo = () => ({ agents: [], notListed: 0 })
       const alone = await askFor(tools, 'list_agents', {})
       expect((alone.structured as { count: number }).count).toBe(0)
       expect(alone.text).toContain('list_profiles names every agent this app holds')
@@ -166,8 +91,11 @@ describe('two sentences that name a door', () => {
       const { parent, child, parentTools } = await aParentAndTheChildItSpawned()
       expect(await idsListedBy(parentTools)).toContain(child)
 
-      await host.close(child, THE_APP_ITSELF)
-      await waitFor(async () => !host.sessionIds.includes(child), 'the child’s teardown to finish')
+      await world.host.close(child, THE_APP_ITSELF)
+      await waitFor(
+        async () => !world.host.sessionIds.includes(child),
+        'the child’s teardown to finish',
+      )
       expect(await idsListedBy(parentTools)).toContain(child)
 
       const sent = await askFor(parentTools, 'message_agent', {

@@ -1,117 +1,22 @@
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { aToolWatchingWorld, questionChainWorldOptions } from './lib/tool-watching-world'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentToolset, UserInputResponse } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('D-017 · R19 · a question a grandchild asked is not yours to cut into', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let chains: number
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      now: tick,
-      // ⚑ Bounded, same as `a-stop-reaches-down-the-whole-chain.test.ts`: `interruptAgent` races
-      // the provider against it, and a short deadline keeps a wedged one from holding the suite.
-      interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-grandchild-ask-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-grandchild-ask-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
     chains = 0
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
+  const world = aToolWatchingWorld({ prefix: 'grandchild-ask', ...questionChainWorldOptions })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
-
-  /**
-   * 🔴 **Put a conversation into a WORKING turn** — `a-stop-reaches-down-the-whole-chain
-   * .test.ts`'s `makeItWork`, unchanged: a thinking burst makes the handle `working` and nothing
-   * else, which is the state the paired positive below needs (no card open at all).
-   */
-  const makeItWork = async (handle: FakeSessionHandle): Promise<void> => {
-    handle.simulateThinking({ text: 'driving the browser', redacted: false })
-    await waitFor(() => handle.status() === 'working', 'the conversation to be working')
-  }
+  const personOpens = personOpener(() => world, 'ask')
+  const { bringIdentityIntoBeing, ledger, latestHandle, makeItWork } = world
 
   /**
    * 🔴 **BroBot → Ada → Ali, through the real give door** — `a-stop-reaches-down-the-whole-chain
@@ -137,7 +42,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
     await bringIdentityIntoBeing(pmProfile)
     await bringIdentityIntoBeing(workerProfile)
     const brobot = await personOpens(DEFAULT_PROFILE_ID, 'auto')
-    const brobotTools = agentToolsFor(host, brobot)
+    const brobotTools = agentToolsFor(world.host, brobot)
     const givenAda = await callOn(brobotTools, 'give_work', {
       to: 'new',
       conversation_title: 'run the front-end work',
@@ -148,7 +53,7 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
     })
     expect(givenAda.outcome, JSON.stringify(givenAda)).toBe('ok')
     const ada = givenAda.agent as string
-    const adaTools = agentToolsFor(host, ada)
+    const adaTools = agentToolsFor(world.host, ada)
     const givenAli = await callOn(adaTools, 'give_work', {
       to: 'new',
       conversation_title: 'build the world-clock page',
@@ -262,18 +167,18 @@ describe('D-017 · R19 · a question a grandchild asked is not yours to cut into
       answers: [{ part: 'q0', answer: ['main'] }],
     })
     expect(answered).toMatchObject({ outcome: 'refused' })
-    host.claimSession(ali, window)
-    await host.respondUserInput(
+    world.host.claimSession(ali, world.window)
+    await world.host.respondUserInput(
       ali,
       raised.id,
       { kind: 'answer', answers: { q0: ['main'] } },
-      window,
+      world.window,
     )
 
     await waitFor(() => aliHandle.status() === 'idle', 'Ali to settle once the answer lands')
-    expect(store.routedRequestsOf(ali).find((one) => one.requestId === raised.id)?.state).toBe(
-      'answered',
-    )
+    expect(
+      world.store.routedRequestsOf(ali).find((one) => one.requestId === raised.id)?.state,
+    ).toBe('answered')
     await makeItWork(aliHandle)
     const again = await callOn(adaTools, 'interrupt_agent', {
       agent: ali,

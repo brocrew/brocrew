@@ -1,26 +1,10 @@
 import { giveParkedWorker } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { type RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
 import { giverWorld, letItSettle } from './helpers/giver-world'
 
 /**
@@ -66,64 +50,20 @@ import { giverWorld, letItSettle } from './helpers/giver-world'
  * ⚠️ The shapes differ only where a conversation is RESUMED (§1.7); elsewhere the two runs are the
  * same run, which is stated rather than counted as coverage.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('719 · a giver that asked was told', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-719-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-719-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_190_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  const world = aToolWatchingWorld({
+    prefix: '719',
+    clockStart: 7_190_000,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, gate),
   })
 
   const { events, personOpens, callOn, cardsOn, letTheTurnEnd, held } = giverWorld(
-    () => ({ host, root, store, window }),
+    () => world,
     'cancel',
   )
 
@@ -151,7 +91,7 @@ describe('719 · a giver that asked was told', () => {
       (text) => text.includes('is not being worked on') && text.includes(`naming ${label}`),
     )
   /** ⚑ The person's band — the work nobody was told about, by piece. */
-  const theBand = (): string[] => host.stalledWorkForAPerson().rows.map((row) => row.piece)
+  const theBand = (): string[] => world.host.stalledWorkForAPerson().rows.map((row) => row.piece)
   const aQuestionAbout = (worker: string, piece: string): Record<string, unknown> => ({
     agent: worker,
     text: 'and the indexes?',
@@ -168,8 +108,7 @@ describe('719 · a giver that asked was told', () => {
    * window on it — `711`'s rig. ⚑ D-016 · the give starts the worker, and its brief is the turn
    * that parks.
    */
-  const aPmAndItsParkedWorker = () =>
-    giveParkedWorker({ host, store, window, personOpens }, 'the migration')
+  const aPmAndItsParkedWorker = () => giveParkedWorker({ ...world, personOpens }, 'the migration')
 
   describe.each([
     ['the Fake', false],
@@ -188,7 +127,7 @@ describe('719 · a giver that asked was told', () => {
     }> => {
       const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
       gate.silentUntilItsFirstTurn = silent
-      await host.send(pm, 'keep an eye on the migration', window)
+      await world.host.send(pm, 'keep an eye on the migration', world.window)
       await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
       await letTheTurnEnd(worker)
       await waitFor(
@@ -213,10 +152,12 @@ describe('719 · a giver that asked was told', () => {
     describe('§1 · R69 — the giver’s own question told it', () => {
       it('ordinary ending pairs with the interrupted receipt: a failed reminder is held for its giver', async () => {
         const { pm, worker, piece } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'Watch the fictional work.', window)
+        await world.host.send(pm, 'Watch the fictional work.', world.window)
         await waitFor(() => cardsOn(pm) > 0, 'the busy giver')
-        const admission = host as unknown as { reconciliationMayWake(target: string): boolean }
-        const original = admission.reconciliationMayWake.bind(host)
+        const admission = world.host as unknown as {
+          reconciliationMayWake(target: string): boolean
+        }
+        const original = admission.reconciliationMayWake.bind(world.host)
         vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
           (target) => target !== worker && original(target),
         )
@@ -224,22 +165,22 @@ describe('719 · a giver that asked was told', () => {
           .filter((row) => row.type === 'permission_request')
           .at(-1)!
         if (card.type !== 'permission_request') throw new Error('no worker card')
-        await host.respondPermission(worker, card.id, { outcome: 'allow' }, window)
+        await world.host.respondPermission(worker, card.id, { outcome: 'allow' }, world.window)
         await waitFor(
           () =>
-            store
+            world.store
               .reconciliationReceipts(worker, piece)
               .some((row) => row.step === 'giver' && row.outcome === 'delivered'),
           'the held giver receipt',
         )
-        const receipt = store
+        const receipt = world.store
           .reconciliationReceipts(worker, piece)
           .find((row) => row.step === 'giver' && row.outcome === 'delivered')!
-        expect(store.reconciliationDelivery(pm, receipt.messageId!)).toBe('pending')
+        expect(world.store.reconciliationDelivery(pm, receipt.messageId!)).toBe('pending')
         expect(theBand()).not.toContain(piece)
         expect(receiptsAbout(pm, piece)).toEqual([])
         expect(
-          store
+          world.store
             .reconciliationReceipts(worker, piece)
             .filter((row) => row.step === 'holder' && row.outcome === 'failed'),
         ).toHaveLength(1)
@@ -249,11 +190,13 @@ describe('719 · a giver that asked was told', () => {
               row.type === 'message_queued' && row.appNotice === 'a-work-wait-needs-attention',
           ),
         ).toHaveLength(1)
-        expect(store.piecesOwnedBy(worker)[0]).toMatchObject({
+        expect(world.store.piecesOwnedBy(worker)[0]).toMatchObject({
           state: 'stalled',
           stalledBecause: 'turn_ended',
         })
-        expect(host.pieceBoard(pm).gave.find((row) => row.piece === piece)?.state).toBe('stalled')
+        expect(world.host.pieceBoard(pm).gave.find((row) => row.piece === piece)?.state).toBe(
+          'stalled',
+        )
       })
 
       /**
@@ -268,14 +211,14 @@ describe('719 · a giver that asked was told', () => {
         // ⚑ The holder's question turn ends, with the work still open …
         await letTheTurnEnd(worker)
         await letItSettle()
-        expect(store.piecesOwnedBy(worker)[0]?.state).toBe('stalled')
+        expect(world.store.piecesOwnedBy(worker)[0]?.state).toBe('stalled')
 
         // ⚑ … and neither the band nor the push is owed for it: one push was ever held …
         expect(theBand()).not.toContain(piece)
         expect(held(pm).filter((text) => text.includes('is not being worked on'))).toHaveLength(1)
         // ⚑ … because the ledger says it was told: the push's own receipt, which its question
         // took back, stands.
-        expect(store.workReportedTo(pm).has(piece)).toBe(true)
+        expect(world.store.workReportedTo(pm).has(piece)).toBe(true)
         expect(receiptsAbout(pm, piece)).toEqual(['pushed'])
       })
 
@@ -292,9 +235,9 @@ describe('719 · a giver that asked was told', () => {
         const before = noticesAbout(pm, label)
         expect(before).toHaveLength(1)
 
-        await host.close(worker, window)
+        await world.host.close(worker, world.window)
         await waitFor(
-          () => store.piecesOwnedBy(worker)[0]?.stalledBecause === 'turn_interrupted',
+          () => world.store.piecesOwnedBy(worker)[0]?.stalledBecause === 'turn_interrupted',
           'the holder’s stop to stall the work on the turn it cut',
         )
         // ⚠️ Settled, never waited on: a second push would be queued after the stall.
@@ -342,7 +285,7 @@ describe('719 · a giver that asked was told', () => {
 
         expect(retractions(pm)).toBe(0)
         expect(receiptsAbout(pm, piece)).toEqual(['pushed'])
-        expect(store.workReportedTo(pm).has(piece)).toBe(true)
+        expect(world.store.workReportedTo(pm).has(piece)).toBe(true)
       })
 
       /**
@@ -353,7 +296,7 @@ describe('719 · a giver that asked was told', () => {
        */
       it('§1.6 an answer that takes the push back writes nothing, and the push’s receipt stands', async () => {
         const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'keep an eye on the migration', window)
+        await world.host.send(pm, 'keep an eye on the migration', world.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         await letTheTurnEnd(worker)
         await waitFor(
@@ -361,7 +304,7 @@ describe('719 · a giver that asked was told', () => {
           'the push to be held for the busy parent',
         )
         const turns = cardsOn(worker)
-        await host.send(worker, 'please finish it', window)
+        await world.host.send(worker, 'please finish it', world.window)
         await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
         expect(
           await callOn(worker, 'reply_to_parent', {
@@ -374,7 +317,7 @@ describe('719 · a giver that asked was told', () => {
 
         expect(retractions(pm)).toBe(1)
         expect(receiptsAbout(pm, piece)).toEqual(['pushed'])
-        expect(store.workReportedTo(pm).has(piece)).toBe(true)
+        expect(world.store.workReportedTo(pm).has(piece)).toBe(true)
       })
 
       /**
@@ -387,8 +330,8 @@ describe('719 · a giver that asked was told', () => {
       it('§1.7 a stall while the giver is stopped: the notice starts the giver and tells it, and the count sees it', async () => {
         const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
         gate.silentUntilItsFirstTurn = silent
-        await host.close(pm, window)
-        await host.close(worker, window)
+        await world.host.close(pm, world.window)
+        await world.host.close(worker, world.window)
         await waitFor(() => receiptsAbout(pm, piece).length > 0, 'the giver to be told')
         expect(receiptsAbout(pm, piece)).toEqual(['pushed'])
         await waitFor(
@@ -398,7 +341,7 @@ describe('719 · a giver that asked was told', () => {
             ).length === 1,
           'the giver, started by the notice, to read it',
         )
-        expect(store.piecesOwnedBy(worker)[0]?.stalledBecause).toBe('turn_interrupted')
+        expect(world.store.piecesOwnedBy(worker)[0]?.stalledBecause).toBe('turn_interrupted')
         expect(theBand()).not.toContain(piece)
       })
 
@@ -425,7 +368,7 @@ describe('719 · a giver that asked was told', () => {
        */
       it('§1.12 a withdrawal that takes the push back writes no its-own-question', async () => {
         const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'keep an eye on the migration', window)
+        await world.host.send(pm, 'keep an eye on the migration', world.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         await letTheTurnEnd(worker)
         await waitFor(
@@ -475,23 +418,25 @@ describe('719 · a giver that asked was told', () => {
        */
       it('§2.1 an answer whose delivery threw is held for the parent: its words go to it, not onto the row', async () => {
         const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'keep an eye on the migration', window)
+        await world.host.send(pm, 'keep an eye on the migration', world.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         await letTheTurnEnd(worker)
         await waitFor(
           () => held(pm).some((text) => text.includes('is not being worked on')),
           'the push to be held for the busy parent',
         )
-        expect((await host.queueMessage(pm, 'and the backups', window)).outcome).toBe('queued')
+        expect((await world.host.queueMessage(pm, 'and the backups', world.window)).outcome).toBe(
+          'queued',
+        )
         const turns = cardsOn(worker)
-        await host.send(worker, 'please finish it', window)
+        await world.host.send(worker, 'please finish it', world.window)
         await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
         // ⚑ **D-010** — a busy parent HOLDS an answer now, so R48's shape is an answer whose delivery
         // THREW on the way in: its own delivery fails, once — ⚑ and since D-030 it is held all the same.
-        const deliver = host.queueMessage.bind(host)
-        host.queueMessage = (async (...args: Parameters<RuntimeHost['queueMessage']>) => {
+        const deliver = world.host.queueMessage.bind(world.host)
+        world.host.queueMessage = (async (...args: Parameters<RuntimeHost['queueMessage']>) => {
           if (args[2] === THE_APP_ITSELF && args[1].includes('the migration is finished')) {
-            host.queueMessage = deliver
+            world.host.queueMessage = deliver
             throw new Error('the way in failed')
           }
           return deliver(...args)

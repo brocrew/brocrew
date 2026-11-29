@@ -1,21 +1,9 @@
-import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { TOOL_NAMES, TOOL_REFUSALS, refuseTool } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle, thisConversationSpans } from '../src/main/runtime/factory-text'
 import { messageNamingThePiece } from '../src/main/runtime/reply-rails'
 import { SPAWN_RAILS, refuse } from '../src/main/runtime/spawn-rails'
@@ -33,9 +21,6 @@ import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** The prefix of the line `messageNamingThePiece` composes; the label after it varies. */
 const FINISHING_LINE = 'Finish it by calling reply_to_parent with piece '
 
@@ -43,83 +28,12 @@ const FINISHING_LINE = 'Finish it by calling reply_to_parent with piece '
 const A_LABEL = /W[1-9][0-9]*(?:\.[1-9][0-9]*)+/
 
 describe('what an agent is told about its work', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-told-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-told-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
+  const world = aToolWatchingWorld({
+    prefix: 'told',
+    clockStart: 7_000_000,
+    runtime: ToolWatchingRuntime,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const { personOpens, bringIdentityIntoBeing, theToolsetJustHandedOut, ledger } = world
 
   /** What the provider was handed: the double republishes each send as `echo: <text>`. */
   const saidToProvider = (sessionId: string): string[] =>
@@ -183,11 +97,11 @@ describe('what an agent is told about its work', () => {
 
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const id = await cardOn(sessionId)
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
     await waitFor(
       () => ledger(sessionId).some((event) => event.type === 'turn'),
       'the turn to reach its own terminal',
@@ -199,7 +113,7 @@ describe('what an agent is told about its work', () => {
       const { worker, given } = await aPmAndItsWorker('read the brief and report')
       expect(given.delivery, 'the child was new, so this is the straight-out branch').toBe('sent')
 
-      const [piece] = store.piecesOwnedBy(worker)
+      const [piece] = world.store.piecesOwnedBy(worker)
       expect(piece, 'no piece was recorded for that give').toBeDefined()
       expect(piece?.label).toBe(given.label)
 
@@ -225,7 +139,7 @@ describe('what an agent is told about its work', () => {
       })
       expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
       expect(replied.label).toBe(copied)
-      expect(store.piecesOwnedBy(worker)[0]?.state).toBe('answered')
+      expect(world.store.piecesOwnedBy(worker)[0]?.state).toBe('answered')
     })
 
     it('a child that was busy is told at the flush, which is where its turn is composed', async () => {
@@ -241,7 +155,7 @@ describe('what an agent is told about its work', () => {
       expect(held.agent).toBe(worker)
       expect(held.delivery, JSON.stringify(held)).toBe('held')
 
-      const pieces = store.piecesOwnedBy(worker)
+      const pieces = world.store.piecesOwnedBy(worker)
       expect(pieces.map((one) => one.state)).toEqual(['working', 'waiting'])
 
       await letTheTurnFinish(worker)
@@ -267,11 +181,11 @@ describe('what an agent is told about its work', () => {
       const intoTheParent = saidToProvider(pm).at(-1) ?? ''
       expect(intoTheParent).toContain(String(given.label))
       expect(intoTheParent).not.toContain(FINISHING_LINE)
-      expect(store.piecesOwnedBy(pm)).toEqual([])
+      expect(world.store.piecesOwnedBy(pm)).toEqual([])
 
       // A person typing into the child once the brief's turn is over.
       await letTheTurnFinish(worker)
-      await host.send(worker, 'what are you doing?', window)
+      await world.host.send(worker, 'what are you doing?', world.window)
       await waitFor(
         () => saidToProvider(worker).length === 2,
         'the person’s message to be handed over',
@@ -279,7 +193,7 @@ describe('what an agent is told about its work', () => {
       expect(saidToProvider(worker)[1]).toBe(
         messageNamingItsSender('what are you doing?', THE_PERSON_AT_A_WINDOW),
       )
-      expect(store.piecesOwnedBy(worker)).toHaveLength(1)
+      expect(world.store.piecesOwnedBy(worker)).toHaveLength(1)
     })
 
     it('the composer: no piece, no line — and an empty message is still a line', () => {

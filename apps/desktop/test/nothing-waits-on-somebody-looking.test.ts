@@ -1,131 +1,32 @@
 import { newConversationGive } from './lib/give-fixture'
 import { permissionCardOn } from './helpers/permission-card-on'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { waitFor } from './lib/f093-host'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { mailboxOf } from '../src/shared/mailbox'
 import { REQUEST_IS_OPEN, deriveRoutedRequests } from '../src/shared/questions'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { nativeQuestionOn } from './helpers/native-question'
 import { callOn } from './helpers/call-tool'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 describe('396 · nothing waits on somebody looking', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  const tick = (): number => clock++
-
-  /**
-   * ⛔ **`over` exists for the crash tests and nothing else** (`354`'s paragraph, `394`'s reuse).
-   * `live-hosts.ts` identifies a ledger by OBJECT, so a second host sharing this one's store finds
-   * every session in `workRunningElsewhere` and excludes it from the startup repair — which is an
-   * exclusion, not a crash. ⚑ §2 uses BOTH, because the difference between them is the thing the
-   * `running` half of the sweep is for.
-   */
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-looking-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-looking-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'looking',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
+    claimOpened: true,
+    hostClass: RuntimeHost,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (
-    profileId: string,
-    on: RuntimeHost = host,
-    approvalMode: 'ask' | 'auto' = 'ask',
-  ): Promise<string> => {
-    const { sessionId } = await on.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    claimed.add(sessionId)
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
-
-  /** ⚑ The caller a PM's own tools present — `agent-tools.ts`'s `agentCallerId`, spelled once. */
-  const asPm = (pm: string): { ownerId: string } => ({ ownerId: `agent:${pm}` })
+  const { tick, personOpens, bringIdentityIntoBeing, buildHost, ledger, latestHandle, asPm } = world
 
   /** The latest provider status stays idle when later app receipts are written. */
   const quiet = (sessionId: string): boolean => {
@@ -145,12 +46,12 @@ describe('396 · nothing waits on somebody looking', () => {
     workerHandle: FakeSessionHandle
     aboutPiece: { piece: string; label: string }
   }> => {
-    const nth = ++pairs
+    const nth = ++world.pairs
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     await bringIdentityIntoBeing(workerProfile)
-    const pm = await personOpens(pmProfile, host, 'auto')
-    const pmTools = agentToolsFor(host, pm)
+    const pm = await personOpens(pmProfile, world.host, 'claude', 'auto')
+    const pmTools = agentToolsFor(world.host, pm)
     const given = await callOn(
       pmTools,
       'give_work',
@@ -164,9 +65,9 @@ describe('396 · nothing waits on somebody looking', () => {
     const worker = given.agent as string
     const workerHandle = latestHandle()
     await waitFor(() => quiet(worker), 'the brief’s turn to end')
-    const { piece, label } = store.workByLabel(given.label as string)!
+    const { piece, label } = world.store.workByLabel(given.label as string)!
     if (!keepPieceOpen) {
-      const replied = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const replied = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: label,
         outcome: 'done',
         summary: 'the work is done',
@@ -179,12 +80,12 @@ describe('396 · nothing waits on somebody looking', () => {
           ) && quiet(pm),
         'the answer to reach the pm, and its turn to end',
       )
-      expect(store.openPiecesOf(worker)).toEqual([])
+      expect(world.store.openPiecesOf(worker)).toEqual([])
     }
-    await host.setApprovalMode(pm, 'ask', window)
-    await host.setApprovalMode(worker, 'ask', THE_APP_ITSELF)
-    expect(store.routedRequestsOf(worker)).toEqual([])
-    expect(claimed.has(worker)).toBe(false)
+    await world.host.setApprovalMode(pm, 'ask', world.window)
+    await world.host.setApprovalMode(worker, 'ask', THE_APP_ITSELF)
+    expect(world.store.routedRequestsOf(worker)).toEqual([])
+    expect(world.claimed.has(worker)).toBe(false)
     return { pm, pmProfile, worker, pmTools, workerHandle, aboutPiece: { piece, label } }
   }
 
@@ -194,11 +95,11 @@ describe('396 · nothing waits on somebody looking', () => {
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     const before = ledger(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
     await waitFor(
       () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
       'the turn to reach its own terminal',
@@ -254,9 +155,9 @@ describe('396 · nothing waits on somebody looking', () => {
   }
 
   const childAsks = async (child: string): Promise<{ id: string }> => {
-    const asked = await callOn(agentToolsFor(host, child), 'ask_question', {
+    const asked = await callOn(agentToolsFor(world.host, child), 'ask_question', {
       who_answers: 'an-agent',
-      agent: store.parentOf(child),
+      agent: world.store.parentOf(child),
       question: 'which branch?',
       options: ['main', 'dev'],
     })
@@ -272,37 +173,37 @@ describe('396 · nothing waits on somebody looking', () => {
       await aNoteHeldBehindAnother({ worker, pmTools, workerHandle, ordinary: true })
 
       // Nobody has ever looked at this conversation.
-      expect(claimed.has(worker)).toBe(false)
-      expect(window.messages.some((one) => one.sessionId === worker)).toBe(false)
+      expect(world.claimed.has(worker)).toBe(false)
+      expect(world.window.messages.some((one) => one.sessionId === worker)).toBe(false)
 
       // The parent Stops ordinary work. The provider’s idle event triggers the flush.
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       await waitFor(
-        () => mailboxOf(store.events(worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(worker)).some((one) => one.ending === 'sent'),
         'the held message to go out to a child nobody is watching',
       )
-      expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toContain('sent')
+      expect(mailboxOf(world.store.events(worker)).map((one) => one.ending)).toContain('sent')
       // …and still nobody looked.
-      expect(window.messages.some((one) => one.sessionId === worker)).toBe(false)
+      expect(world.window.messages.some((one) => one.sessionId === worker)).toBe(false)
     })
 
     it('…and when the window that WAS watching has gone — the other half of the same gate', async () => {
       const { worker, pmTools, workerHandle } = await aPmAndItsWorker()
       const ghost = new RecordingSink('webContents:9')
-      host.claimSession(worker, ghost)
-      claimed.add(worker)
+      world.host.claimSession(worker, ghost)
+      world.claimed.add(worker)
       await aNoteHeldBehindAnother({ worker, pmTools, workerHandle })
       const card = await cardOn(worker)
       // The window goes before the turn ends, so every `deliver` after this takes the dead-sink
       // branch.
       ghost.alive = false
-      await host.respondPermission(worker, card, { outcome: 'allow' }, ghost)
+      await world.host.respondPermission(worker, card, { outcome: 'allow' }, ghost)
       await waitFor(
-        () => mailboxOf(store.events(worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(worker)).some((one) => one.ending === 'sent'),
         'the held message to go out after the window went',
       )
       const seen = ghost.messages.length
-      expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toContain('sent')
+      expect(mailboxOf(world.store.events(worker)).map((one) => one.ending)).toContain('sent')
       // Nothing reached the departed window, which is what the gate is still for.
       expect(ghost.messages.length).toBe(seen)
     })
@@ -310,15 +211,15 @@ describe('396 · nothing waits on somebody looking', () => {
     it('the flush does not overtake the status that triggered it', async () => {
       // Measured on the wire, because the ledger takes ordinals in order whatever the send order.
       const { worker, pmTools, workerHandle } = await aPmAndItsWorker()
-      host.claimSession(worker, window)
-      claimed.add(worker)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
       await aNoteHeldBehindAnother({ worker, pmTools, workerHandle })
       await letTheTurnFinish(worker)
       await waitFor(
-        () => mailboxOf(store.events(worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(worker)).some((one) => one.ending === 'sent'),
         'the held message to go out',
       )
-      const sent = window.messages
+      const sent = world.window.messages
         .filter((one) => one.sessionId === worker)
         .map((one) => one.ordinal)
       // The flush really did publish onto this wire.
@@ -333,14 +234,14 @@ describe('396 · nothing waits on somebody looking', () => {
       const asked = await nativeQuestion(worker, workerHandle)
       // ⚑ **The premise**: nothing has ended it, so the ledger reads `open` — which is exactly what
       // a live wait reads, and is why no fold can be the repair.
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open'])
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open'])
 
       // ⛔ **A SECOND store object is what makes this a crash**: `live-hosts.ts` compares ledgers by
       // object identity, so this host believes nothing is running — which is what a fresh process
       // believes, and the reason the sweep is safe there.
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['stranded'])
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['stranded'])
 
       await anAgentCannotAnswer(next, pm, asked.id)
       // ⛔ **Nothing was sent.** The repair records a fact; it does not answer on anybody's behalf.
@@ -356,7 +257,7 @@ describe('396 · nothing waits on somebody looking', () => {
       // construction is the whole of what this test needs.
       const beside = buildHost()
       // ⛔ **Still `open`** — the first host is running it, so this launch left it exactly as it was.
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open'])
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open'])
       expect(ledger(worker).some((event) => event.type === 'request_stranded')).toBe(false)
 
       await anAgentCannotAnswer(beside, pm, asked.id)
@@ -365,12 +266,12 @@ describe('396 · nothing waits on somebody looking', () => {
     it('a second launch writes nothing more — the sweep is idempotent', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await nativeQuestion(worker, workerHandle)
-      const first = buildHost(createSessionStore(db, tick))
-      await first.resumeSession(pm, window)
+      const first = buildHost(createSessionStore(world.db, tick))
+      await first.resumeSession(pm, world.window)
       const afterOne = ledger(worker).filter((event) => event.type === 'request_stranded').length
       expect(afterOne).toBe(1)
       // The second launch folds the row the first wrote and finds the request closed.
-      buildHost(createSessionStore(db, tick))
+      buildHost(createSessionStore(world.db, tick))
       expect(ledger(worker).filter((event) => event.type === 'request_stranded').length).toBe(1)
     })
 
@@ -381,21 +282,21 @@ describe('396 · nothing waits on somebody looking', () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       const first = await nativeQuestion(worker, workerHandle, 'which branch?', ['main', 'dev'])
       const second = await nativeQuestion(worker, workerHandle, 'which region?', ['eu', 'us'])
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open', 'open'])
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['open', 'open'])
 
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
-      expect(store.routedRequestsOf(worker).map((one) => one.requestId)).toEqual([
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
+      expect(world.store.routedRequestsOf(worker).map((one) => one.requestId)).toEqual([
         first.id,
         second.id,
       ])
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual([
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual([
         'stranded',
         'stranded',
       ])
       // ⚑ **Two rows at two ordinals**, said as the fact the collision would have broken rather
       // than left to the state assertion above.
-      const written = store
+      const written = world.store
         .events(worker)
         .filter((entry) => entry.event.type === 'request_stranded')
         .map((entry) => entry.ordinal)
@@ -412,10 +313,10 @@ describe('396 · nothing waits on somebody looking', () => {
       const { worker, workerHandle } = await aPmAndItsWorker()
       await nativeQuestion(worker, workerHandle)
 
-      buildHost(createSessionStore(db, tick))
+      buildHost(createSessionStore(world.db, tick))
       expect(ledger(alone).some((event) => event.type === 'request_stranded')).toBe(false)
       expect(ledger(worker).filter((event) => event.type === 'request_stranded').length).toBe(1)
-      expect(store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['stranded'])
+      expect(world.store.routedRequestsOf(worker).map((one) => one.state)).toEqual(['stranded'])
     })
   })
 
@@ -434,13 +335,13 @@ describe('396 · nothing waits on somebody looking', () => {
       asked: { id: string }
     }> => {
       const { pm, worker } = await aPmAndItsWorker()
-      await host.close(pm, window)
-      claimed.delete(pm)
-      expect(host.sessionIds).not.toContain(pm)
+      await world.host.close(pm, world.window)
+      world.claimed.delete(pm)
+      expect(world.host.sessionIds).not.toContain(pm)
       const asked = await childAsks(worker)
       // ⚑ **The premise, asserted**: the question travelled, and the parent that had stopped was
       // started for it and TOLD it.
-      expect(store.routedRequestsOf(worker)[0]).toMatchObject({
+      expect(world.store.routedRequestsOf(worker)[0]).toMatchObject({
         parent: pm,
         went: { is: 'the-agent-the-asker-named', to: 'an-agent' },
       })
@@ -456,9 +357,9 @@ describe('396 · nothing waits on somebody looking', () => {
 
     it('🔴 a parent that was not running when its child asked can find the question AND answer it', async () => {
       const { pm, worker, asked } = await askedWithNobodyHome()
-      await host.resumeSession(pm, window)
-      claimed.add(pm)
-      const tools = agentToolsFor(host, pm)
+      await world.host.resumeSession(pm, world.window)
+      world.claimed.add(pm)
+      const tools = agentToolsFor(world.host, pm)
 
       const listed = await callOn(tools, 'list_questions')
       expect(listed.outcome).toBe('ok')
@@ -477,7 +378,7 @@ describe('396 · nothing waits on somebody looking', () => {
           answers: [{ part: 'answer', answer: ['dev'] }],
         }),
       ).toMatchObject({ outcome: 'ok' })
-      expect(store.theDecisionOn(worker, asked.id)?.outcome).toBe('answered')
+      expect(world.store.theDecisionOn(worker, asked.id)?.outcome).toBe('answered')
     })
 
     it('the live question and listing retain the same content and answering address', async () => {
@@ -494,7 +395,7 @@ describe('396 · nothing waits on somebody looking', () => {
       )
       const delivered = ledger(live.pm).find(theQuestion)
       if (delivered === undefined || delivered.type !== 'user_turn') throw new Error('no turn')
-      const rows = (await callOn(agentToolsFor(host, live.pm), 'list_questions'))
+      const rows = (await callOn(agentToolsFor(world.host, live.pm), 'list_questions'))
         .questions as Record<string, unknown>[]
       const listed = rows.find((one) => one.question === liveAsked.id)
       expect(listed).toMatchObject({
@@ -510,7 +411,7 @@ describe('396 · nothing waits on somebody looking', () => {
         ])
         expect(lines.filter((line) => /^\s+- /.test(line))).toEqual(['    - main', '    - dev'])
       }
-      const address = host.addressOf(live.worker)
+      const address = world.host.addressOf(live.worker)
       expect(delivered.text).toContain(`asks you ${liveAsked.id} in your conversation`)
       expect(delivered.text).toContain(`Use asked_by ${address} with this question id.`)
       expect(listed?.words).toContain(`quoting ${liveAsked.id} with asked_by ${address}.`)
@@ -518,13 +419,11 @@ describe('396 · nothing waits on somebody looking', () => {
 
     it('lists a secret request for the task giver without its words and refuses an answer', async () => {
       const { pm, worker, workerHandle, aboutPiece } = await aPmAndItsWorker(true)
-      await host.send(worker, 'continue this piece', asPm(pm), [], { aboutPiece })
+      await world.host.send(worker, 'continue this piece', asPm(pm), [], { aboutPiece })
       await cardOn(worker)
       const secret = await nativeQuestion(worker, workerHandle, 'the token?', [], { secret: true })
-      const rows = (await callOn(agentToolsFor(host, pm), 'list_questions')).questions as Record<
-        string,
-        unknown
-      >[]
+      const rows = (await callOn(agentToolsFor(world.host, pm), 'list_questions'))
+        .questions as Record<string, unknown>[]
       const row = rows.find((one) => one.question === secret.id)
       expect(row).toMatchObject({
         state: 'open',
@@ -533,9 +432,9 @@ describe('396 · nothing waits on somebody looking', () => {
         words: null,
       })
       // The ledger has the words, so the null in the listing exercises the person-only route.
-      expect(store.questionsRaisedIn(worker).get(secret.id)?.prompt).toBe('the token?')
+      expect(world.store.questionsRaisedIn(worker).get(secret.id)?.prompt).toBe('the token?')
       expect(
-        await callOn(agentToolsFor(host, pm), 'answer_question', {
+        await callOn(agentToolsFor(world.host, pm), 'answer_question', {
           question: secret.id,
           answers: [{ part: 'answer', answer: ['hunter2'] }],
         }),
@@ -546,13 +445,13 @@ describe('396 · nothing waits on somebody looking', () => {
       'keeps the permission card with the person and lists it for the giver only on a named task (%s)',
       async (namedTask) => {
         const { pm, worker, aboutPiece } = await aPmAndItsWorker(namedTask)
-        await host.send(worker, 'continue', asPm(pm), [], namedTask ? { aboutPiece } : {})
+        await world.host.send(worker, 'continue', asPm(pm), [], namedTask ? { aboutPiece } : {})
         const card = await cardOn(worker)
         await waitFor(
-          () => host.decisionsForAPerson().rows.some((row) => row.request.requestId === card),
+          () => world.host.decisionsForAPerson().rows.some((row) => row.request.requestId === card),
           'the permission card to reach the person',
         )
-        const rows = (await callOn(agentToolsFor(host, pm), 'list_questions')).questions
+        const rows = (await callOn(agentToolsFor(world.host, pm), 'list_questions')).questions
         expect(rows).toEqual(
           namedTask
             ? [
@@ -564,7 +463,7 @@ describe('396 · nothing waits on somebody looking', () => {
               ]
             : [],
         )
-        expect(store.questionsRaisedIn(worker).size).toBe(0)
+        expect(world.store.questionsRaisedIn(worker).size).toBe(0)
       },
     )
 
@@ -575,15 +474,15 @@ describe('396 · nothing waits on somebody looking', () => {
       const mine = await aPmAndItsWorker()
       const theirs = await aPmAndItsWorker()
       const asked = await childAsks(theirs.worker)
-      const rows = (await callOn(agentToolsFor(host, mine.pm), 'list_questions'))
+      const rows = (await callOn(agentToolsFor(world.host, mine.pm), 'list_questions'))
         .questions as Record<string, unknown>[]
       expect(rows).toEqual([])
       // ⚑ **The paired positive**: the row exists and the OTHER parent can see it, so the empty
       // answer above is an entitlement rather than a reader that finds nothing.
-      const theirRows = (await callOn(agentToolsFor(host, theirs.pm), 'list_questions'))
+      const theirRows = (await callOn(agentToolsFor(world.host, theirs.pm), 'list_questions'))
         .questions as Record<string, unknown>[]
       expect(theirRows.map((one) => one.question)).toEqual([asked.id])
-      const definition = agentToolsFor(host, mine.pm).tools.find(
+      const definition = agentToolsFor(world.host, mine.pm).tools.find(
         (one) => one.name === 'list_questions',
       )
       // ⚑ What it takes chooses how much of its own family's questions is listed, never whose.
@@ -592,7 +491,7 @@ describe('396 · nothing waits on somebody looking', () => {
 
     it('⚑ a conversation nobody has asked anything gets a sentence, not an empty list to interpret', async () => {
       const { pm } = await aPmAndItsWorker()
-      const tool = agentToolsFor(host, pm).tools.find((one) => one.name === 'list_questions')
+      const tool = agentToolsFor(world.host, pm).tools.find((one) => one.name === 'list_questions')
       const answered = await tool!.call({})
       expect(answered.structured).toMatchObject({ outcome: 'ok', questions: [] })
       expect(answered.text).toBe('no conversation you started has asked you anything')
@@ -603,49 +502,49 @@ describe('396 · nothing waits on somebody looking', () => {
     it('the stranding survives a relaunch, because it is a ROW rather than a decision', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker()
       await nativeQuestion(worker, workerHandle)
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
-      const atTheStranding = store.routedRequestsOf(worker)
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
+      const atTheStranding = world.store.routedRequestsOf(worker)
       expect(atTheStranding.map((one) => one.state)).toEqual(['stranded'])
 
       // Derived again from the ledger alone, by a third host.
-      const third = buildHost(createSessionStore(db, tick))
-      await third.resumeSession(pm, window)
-      expect(store.routedRequestsOf(worker)).toEqual(atTheStranding)
+      const third = buildHost(createSessionStore(world.db, tick))
+      await third.resumeSession(pm, world.window)
+      expect(world.store.routedRequestsOf(worker)).toEqual(atTheStranding)
       // …and the fold agrees when it is handed the raw ledger, which is the replayed path.
-      expect(deriveRoutedRequests(worker, store.events(worker)).map((one) => one.state)).toEqual([
-        'stranded',
-      ])
+      expect(
+        deriveRoutedRequests(worker, world.store.events(worker)).map((one) => one.state),
+      ).toEqual(['stranded'])
     })
 
     it('a message flushed to an unwatched child is in the ledger the next launch reads', async () => {
       const { pm, worker, pmTools, workerHandle } = await aPmAndItsWorker()
       await aNoteHeldBehindAnother({ worker, pmTools, workerHandle, ordinary: true })
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       await waitFor(
         () =>
-          mailboxOf(store.events(worker)).some(
+          mailboxOf(world.store.events(worker)).some(
             (one) => one.text === 'second' && one.ending === 'sent',
           ),
         'the held message to go out',
       )
-      await host.closeAll()
+      await world.host.closeAll()
 
       // The constructor's sweep finds nothing to repair: the message already ended as `sent`,
       // not the `abandoned` a crash writes.
-      buildHost(createSessionStore(db, tick))
-      expect(mailboxOf(store.events(worker)).map(({ text, ending }) => ({ text, ending }))).toEqual(
-        [
-          { text: 'the work this dispatch is about', ending: 'sent' },
-          { text: 'second', ending: 'sent' },
-        ],
-      )
+      buildHost(createSessionStore(world.db, tick))
+      expect(
+        mailboxOf(world.store.events(worker)).map(({ text, ending }) => ({ text, ending })),
+      ).toEqual([
+        { text: 'the work this dispatch is about', ending: 'sent' },
+        { text: 'second', ending: 'sent' },
+      ])
     })
 
     it('a question answered through `list_questions` reads `answered` to the next launch', async () => {
       const { pm, worker } = await askedThenAnswered()
-      const next = buildHost(createSessionStore(db, tick))
-      await next.resumeSession(pm, window)
+      const next = buildHost(createSessionStore(world.db, tick))
+      await next.resumeSession(pm, world.window)
       expect(next.questionsVisibleTo(pm).map((one) => one.state)).toEqual(['answered'])
       // …and the launch did not strand it: an answered request is not open.
       expect(ledger(worker).some((event) => event.type === 'request_stranded')).toBe(false)
@@ -657,13 +556,13 @@ describe('396 · nothing waits on somebody looking', () => {
       asked: { id: string }
     }> => {
       const { pm, worker } = await aPmAndItsWorker()
-      await host.setApprovalMode(worker, 'auto', THE_APP_ITSELF)
-      await host.close(pm, window)
-      claimed.delete(pm)
+      await world.host.setApprovalMode(worker, 'auto', THE_APP_ITSELF)
+      await world.host.close(pm, world.window)
+      world.claimed.delete(pm)
       const asked = await childAsks(worker)
-      await host.resumeSession(pm, window)
-      claimed.add(pm)
-      const tools = agentToolsFor(host, pm)
+      await world.host.resumeSession(pm, world.window)
+      world.claimed.add(pm)
+      const tools = agentToolsFor(world.host, pm)
       const rows = (await callOn(tools, 'list_questions')).questions as Record<string, unknown>[]
       expect(rows[0]?.question).toBe(asked.id)
       expect(

@@ -1,32 +1,15 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { personOpener } from './helpers/person-opens-session'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { anOpenGate, ProviderDouble, type ResumeGate } from './lib/provider-double'
-import {
-  fixtureFolder,
-  fixtureDatabase,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
 /**
  * 🔴 **D-017 · a start that costs one launch or none** — the recipe every delivery to a stopped
- * conversation shares now ({@link RuntimeHost}'s `ensureRunning`/`afterWhatArrivedFirst`).
+ * conversation shares now (`RuntimeHost`'s `ensureRunning`/`afterWhatArrivedFirst`).
  *
  * ⚑ **Two agents' messages arriving while nothing is running share ONE start, in the order they
  * arrived** — `afterWhatArrivedFirst` chains every delivery to one conversation behind whatever
@@ -37,65 +20,20 @@ import { callOn } from './helpers/call-tool'
  */
 
 describe('D-017 · a start that costs one launch or none', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (
-    over: SessionStore = store,
-    runtime: (provider: Provider) => FakeRuntime = (provider) =>
-      new ProviderDouble(provider, handles, issued, gate),
-  ): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      createRuntime: runtime,
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = fixtureFolder('brobot2-d017-launch-')
-    root = fixtureFolder('brobot2-d017-launch-root-')
-    db = fixtureDatabase(userData)
-    clock = 17_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  })
+  const world = aToolWatchingWorld({
+    prefix: 'd017-launch',
+    clockStart: 17_000_000,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, gate),
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  const personOpens = personOpener(() => world, 'auto')
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'auto')
-
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const events = world.ledger
 
   const deliveredWordsIn = (sessionId: string): string[] =>
     events(sessionId).flatMap((event) =>
@@ -108,17 +46,17 @@ describe('D-017 · a start that costs one launch or none', () => {
   it('two agents’ messages that arrive while nothing is running: one start, and delivery in the order they arrived', async () => {
     const ada = await personOpens('ada')
     const bo = await personOpens('bo')
-    await host.close(bo, window)
+    await world.host.close(bo, world.window)
 
     let release: () => void = () => {}
     gate.held = new Promise<void>((resolve) => {
       release = resolve
     })
-    const handlesBefore = handles.length
+    const handlesBefore = world.handles.length
 
     // ⚑ Fired without awaiting — Ada's first message finds Bo stopped and starts it. ⚠️ **D-016 ·
     // a note**: a follow-up names a piece its sender gave, and Ada gave Bo none.
-    const first = callOn(agentToolsFor(host, ada), 'message_agent', {
+    const first = callOn(agentToolsFor(world.host, ada), 'message_agent', {
       agent: bo,
       text: 'first',
       kind: 'note',
@@ -126,10 +64,10 @@ describe('D-017 · a start that costs one launch or none', () => {
     await waitFor(() => gate.entered > 0, 'the first delivery to reach the provider')
     // ⚑ **The resume is blocked before `super.resume` returns**, so no handle exists for it yet.
     expect(gate.entered).toBe(1)
-    expect(handles.length).toBe(handlesBefore)
+    expect(world.handles.length).toBe(handlesBefore)
 
     // ⚑ Fired without awaiting too — it must NOT launch a second resume of its own.
-    const second = callOn(agentToolsFor(host, ada), 'message_agent', {
+    const second = callOn(agentToolsFor(world.host, ada), 'message_agent', {
       agent: bo,
       text: 'second',
       kind: 'note',

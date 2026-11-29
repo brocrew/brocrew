@@ -1,26 +1,13 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { personOpenerOverIpc } from './helpers/person-opens-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -62,88 +49,22 @@ const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  * the piece BroBot gave — a message, with a receipt — and the answer is `reply_to_parent`.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** Keeps the toolsets the HOST handed out, so an agent's calls go through the real one. */
 describe('439 · BroBot asks a PM, and both conversations hold both halves', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-projects-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-projects-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    // ⛔ **A person is behind this window, and it is load-bearing in §4** — `439`'s behalf clause is
-    // read off the slot this sink claimed, so a rig declaring `false` would measure the absence of the
-    // thing it is about. ⚑ **A window IS a person**, in the app and here.
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: 'projects',
+    clockStart: Date.UTC(2030, 0, 1),
+    runtime: ToolWatchingRuntime,
+    hostClass: RuntimeHost,
+    // The behalf clause depends on the person behind this window.
+    aPersonIsBehindIt: true,
   })
+  const personOpens = personOpenerOverIpc(() => world)
+  const { theToolsetJustHandedOut, ledger } = world
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  /** ⛔ Through the real boundary, so nothing here reaches a host method a window cannot. */
   const ask = (command: Parameters<typeof executeRuntimeCommand>[2]): Promise<unknown> =>
-    executeRuntimeCommand(host, window, command)
+    executeRuntimeCommand(world.host, world.window, command)
 
-  /** `423`'s *New conversation as …* — a person opens a conversation as an agent. */
-  const personOpens = async (profileId: string): Promise<string> => {
-    const opened = (await ask({
-      kind: 'createSession',
-      provider: 'claude',
-      profileId,
-      approvalMode: 'ask',
-      cwd: root,
-    })) as { sessionId: string }
-    return opened.sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((one) => one.event)
   const eventKinds = (sessionId: string): string[] => ledger(sessionId).map((one) => one.type)
   const rowsOfType = <K extends TranscriptEvent['type']>(
     sessionId: string,
@@ -176,11 +97,11 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
       () => rowsOfType(sessionId, 'permission_request').length > 0,
       'the brief’s turn to park on its card',
     )
-    host.claimSession(sessionId, window)
+    world.host.claimSession(sessionId, world.window)
     const card = rowsOfType(sessionId, 'permission_request')[0]?.id ?? ''
-    await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, card, { outcome: 'allow' }, world.window)
     await waitFor(() => rowsOfType(sessionId, 'turn').length > 0, 'the brief’s turn to end')
-    host.releaseSession(sessionId, window)
+    world.host.releaseSession(sessionId, world.window)
   }
 
   /**
@@ -194,7 +115,7 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
    */
   const aProjectManagerAPersonCreated = (): void => {
     expect(
-      store.createAgentIdentity(
+      world.store.createAgentIdentity(
         {
           slug: PROJECT_MANAGER_PROFILE_ID,
           displayName: null,
@@ -227,8 +148,8 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
     const brobot = await personOpens(DEFAULT_PROFILE_ID)
     const brobotTools = theToolsetJustHandedOut()
     // ⚠️ **The premise, asserted rather than assumed.**
-    expect(store.agentIdentityOf(DEFAULT_PROFILE_ID)).not.toBeNull()
-    expect(store.parentOf(manager)).toBeNull()
+    expect(world.store.agentIdentityOf(DEFAULT_PROFILE_ID)).not.toBeNull()
+    expect(world.store.parentOf(manager)).toBeNull()
     return { brobot, brobotTools, manager, managerTools }
   }
 
@@ -469,10 +390,10 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
       // ⚑ **D-016 · its brief ran first** — see {@link theBriefsTurnEnds}.
       await theBriefsTurnEnds(child)
       const notAWindow = new RecordingSink('mcp:some-future-tool', false)
-      host.claimSession(child, notAWindow)
+      world.host.claimSession(child, notAWindow)
 
       const heard = providerHeard(child).length
-      await host.queueMessage(child, 'from something new', { ownerId: notAWindow.ownerId })
+      await world.host.queueMessage(child, 'from something new', { ownerId: notAWindow.ownerId })
       await waitFor(() => providerHeard(child).length > heard, 'the provider to be handed the turn')
       const frame = (providerHeard(child)[heard] ?? '').split('\n')[0] ?? ''
 

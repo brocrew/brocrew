@@ -2,109 +2,33 @@ import { waitFor } from './lib/f093-host'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import type { PieceRow, WorkStallTold } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
 import { WALK_COVERS } from '../src/shared/questions'
 import { UNDRIVEN_SENTENCES, stalledWithACause } from '../src/shared/tasks'
 import { stalledWorkKey, stalledWorkSaid } from '../src/shared/stalled-work'
 import type { StalledWork } from '../src/shared/stalled-work'
 import { KIND_WORDS, stalledWorkLead, stalledWorkView } from '../src/renderer/src/lib/persons-queue'
 import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'
-import { RecordingSink, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
-import { homesUnder } from './helpers/scratch-host'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 describe('557 · work that stalls with nobody left to tell', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      ...homesUnder(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-557-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-557-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    claimed = new Set()
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: '557',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  const { tick, personOpens, bringIdentityIntoBeing, buildHost } = world
 
   const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const personOpens = async (
-    profileId: string,
-    on: RuntimeHost = host,
-    provider: Provider = 'claude',
-  ): Promise<string> => {
-    const { sessionId } = await on.createSession(
-      { provider, profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+    world.store.events(sessionId).map((entry) => entry.event)
 
   const A_SECOND_PARAGRAPH = 'and a second paragraph nobody should read on the band'
 
@@ -116,12 +40,12 @@ describe('557 · work that stalls with nobody left to tell', () => {
     pmTools: AgentToolset
     workerProfile: string
   }> => {
-    const nth = ++pairs
+    const nth = ++world.pairs
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     await bringIdentityIntoBeing(workerProfile)
     const pm = await personOpens(pmProfile)
-    const pmTools = agentToolsFor(host, pm)
+    const pmTools = agentToolsFor(world.host, pm)
     const given = await callOn(pmTools, 'give_work', {
       to: 'new',
       conversation_title: title,
@@ -151,11 +75,11 @@ describe('557 · work that stalls with nobody left to tell', () => {
   const interruptTheTurn = async (sessionId: string): Promise<void> => {
     const before = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId)
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, id, { outcome: 'cancel' }, window)
+    await world.host.respondPermission(sessionId, id, { outcome: 'cancel' }, world.window)
     await waitFor(
       () => events(sessionId).filter((event) => event.type === 'turn').length > before,
       'the provider interruption to reach the record',
@@ -167,7 +91,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
   }
 
   const pieceOf = (sessionId: string): PieceRow => {
-    const row = store.piecesOwnedBy(sessionId)[0]
+    const row = world.store.piecesOwnedBy(sessionId)[0]
     if (row === undefined) throw new Error(`no piece in ${sessionId}`)
     return row
   }
@@ -177,10 +101,10 @@ describe('557 · work that stalls with nobody left to tell', () => {
       .filter((event): event is WorkStallTold => event.type === 'work_stall_told')
       .map((event) => event.piece)
 
-  const namedToAPerson = (on: RuntimeHost = host): readonly StalledWork[] =>
+  const namedToAPerson = (on: RuntimeHost = world.host): readonly StalledWork[] =>
     on.stalledWorkForAPerson().rows
 
-  const idsNamedToAPerson = (on: RuntimeHost = host): string[] =>
+  const idsNamedToAPerson = (on: RuntimeHost = world.host): string[] =>
     namedToAPerson(on).map((work) => work.piece)
 
   const aStallEachWay = async (): Promise<{
@@ -193,8 +117,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
     await cardOn(gone.worker)
     const toldTask = pieceOf(live.worker).piece
     const nobodyTask = pieceOf(gone.worker).piece
-    await host.close(gone.pm, window)
-    issued.forgetAll()
+    await world.host.close(gone.pm, world.window)
+    world.issued.forgetAll()
     await interruptTheTurn(gone.worker)
     await interruptTheTurn(live.worker)
     await waitFor(() => receiptsTo(live.pm).includes(toldTask), 'the live giver to be told')
@@ -209,25 +133,25 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('Fictional ordinary ending')
       const id = await cardOn(worker)
       const task = pieceOf(worker).piece
-      const admission = host as unknown as { reconciliationMayWake(target: string): boolean }
-      const original = admission.reconciliationMayWake.bind(host)
+      const admission = world.host as unknown as { reconciliationMayWake(target: string): boolean }
+      const original = admission.reconciliationMayWake.bind(world.host)
       vi.spyOn(admission, 'reconciliationMayWake').mockImplementation(
         (target) => target !== worker && original(target),
       )
-      host.claimSession(worker, window)
-      await host.respondPermission(worker, id, { outcome: 'allow' }, window)
+      world.host.claimSession(worker, world.window)
+      await world.host.respondPermission(worker, id, { outcome: 'allow' }, world.window)
       await waitFor(
         () =>
-          store
+          world.store
             .reconciliationReceipts(worker, task)
             .some((row) => row.step === 'giver' && row.outcome === 'delivered'),
         'the ladder giver notice',
       )
       expect(pieceOf(worker)).toMatchObject({ state: 'stalled', stalledBecause: 'turn_ended' })
       expect(idsNamedToAPerson()).not.toContain(task)
-      expect(host.workIncidentsForAPerson().rows.map((row) => row.piece)).not.toContain(task)
+      expect(world.host.workIncidentsForAPerson().rows.map((row) => row.piece)).not.toContain(task)
       expect(receiptsTo(pm)).toEqual([])
-      const steps = store.reconciliationReceipts(worker, task)
+      const steps = world.store.reconciliationReceipts(worker, task)
       expect(steps.filter((row) => row.step === 'holder' && row.outcome === 'failed')).toHaveLength(
         1,
       )
@@ -248,7 +172,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
         [told.worker, told.task],
         [nobody.worker, nobody.task],
       ] as const) {
-        const row = store.piecesOwnedBy(holder).find((one) => one.piece === task)
+        const row = world.store.piecesOwnedBy(holder).find((one) => one.piece === task)
         expect(row, `${task} is missing from ${holder}`).toBeDefined()
         expect(row).toMatchObject({ state: 'stalled', stalledBecause: 'turn_interrupted' })
         expect(stalledWithACause(row as PieceRow)).toBe(true)
@@ -287,10 +211,10 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('the work a person stops')
       await cardOn(worker)
       const task = pieceOf(worker).piece
-      await host.close(pm, window)
-      issued.forgetAll()
-      host.claimSession(worker, window)
-      await host.interrupt(worker, window)
+      await world.host.close(pm, world.window)
+      world.issued.forgetAll()
+      world.host.claimSession(worker, world.window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(() => pieceOf(worker).state === 'stalled', 'the stopped work to stall')
       const work = namedToAPerson().find((one) => one.piece === task)
       expect(work?.askedToStop).toEqual({ by: 'a-person', asker: null, askerName: null })
@@ -320,19 +244,19 @@ describe('557 · work that stalls with nobody left to tell', () => {
     it.each([false, true])('a stall is visible with a compaction notice: %s', async (notice) => {
       const giver = await personOpens('a-live-giver')
       const holder = 'sess_never_run'
-      store.create({
+      world.store.create({
         id: holder,
         provider: 'codex',
-        cwd: root,
+        cwd: world.root,
         approvalMode: 'ask',
         profileId: 'd',
         parentSessionId: giver,
       })
-      const giversRoot = store.rootOf(giver)
+      const giversRoot = world.store.rootOf(giver)
       if (giversRoot === null) throw new Error('the giver owns no root')
-      const number = store.numberUnder(giversRoot.piece)
+      const number = world.store.numberUnder(giversRoot.piece)
       const words = 'work nobody was told stopped'
-      store.recordGive(
+      world.store.recordGive(
         {
           piece: 'work_planted',
           parent: giversRoot.piece,
@@ -354,11 +278,11 @@ describe('557 · work that stalls with nobody left to tell', () => {
           title: words,
           brief: words,
         },
-        clock++,
+        world.clock++,
       )
-      store.append(holder, 1, { type: 'turn', state: 'interrupted' }, clock++)
+      world.store.append(holder, 1, { type: 'turn', state: 'interrupted' }, world.clock++)
       if (notice) {
-        store.append(
+        world.store.append(
           holder,
           2,
           {
@@ -368,18 +292,20 @@ describe('557 · work that stalls with nobody left to tell', () => {
             text: 'The conversation was compacted.',
             appNotice: 'a-conversation-was-compacted',
           },
-          clock++,
+          world.clock++,
         )
-        expect(store.messagesWaitingIn(holder)).toHaveLength(1)
+        expect(world.store.messagesWaitingIn(holder)).toHaveLength(1)
       }
 
       expect(
-        host.agentsVisibleTo({ ownerId: `agent:${giver}` }, giver).agents.map((one) => one.agent),
+        world.host
+          .agentsVisibleTo({ ownerId: `agent:${giver}` }, giver)
+          .agents.map((one) => one.agent),
       ).toContain(giver)
-      expect(store.workReportedTo(giver).size).toBe(0)
+      expect(world.store.workReportedTo(giver).size).toBe(0)
       expect(idsNamedToAPerson()).toEqual(['work_planted'])
       expect(
-        host
+        world.host
           .whatEachConversationIsWaitingOn()
           .conversations.find((entry) => entry.conversation === giver),
       ).toMatchObject({
@@ -387,22 +313,22 @@ describe('557 · work that stalls with nobody left to tell', () => {
           expect.objectContaining({ piece: 'work_planted', holderConversation: holder }),
         ],
       })
-      expect(await host.closeForAPerson('work_planted', window)).toMatchObject({
+      expect(await world.host.closeForAPerson('work_planted', world.window)).toMatchObject({
         ok: true,
         piece: 'work_planted',
       })
-      expect(store.piecesOwnedBy(holder).find((one) => one.piece === 'work_planted')?.state).toBe(
-        'closed',
-      )
+      expect(
+        world.store.piecesOwnedBy(holder).find((one) => one.piece === 'work_planted')?.state,
+      ).toBe('closed')
       expect(idsNamedToAPerson()).toEqual([])
     })
 
     it('⛔ work a person gave out mints no piece row, so no row of this walk can be one', async () => {
       const alone = await personOpens('lonely')
-      await host.send(alone, 'do something', window)
+      await world.host.send(alone, 'do something', world.window)
       await cardOn(alone)
-      expect(store.rootOf(alone)).not.toBeNull()
-      expect(store.piecesOwnedBy(alone)).toEqual([])
+      expect(world.store.rootOf(alone)).not.toBeNull()
+      expect(world.store.piecesOwnedBy(alone)).toEqual([])
       expect(idsNamedToAPerson()).toEqual([])
     })
   })
@@ -412,17 +338,17 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { pm, worker } = await aGiverAndItsWorker('the work he stopped watching')
       await cardOn(worker)
       const task = pieceOf(worker).piece
-      await host.close(pm, window)
-      window.alive = false
+      await world.host.close(pm, world.window)
+      world.window.alive = false
 
-      const next = buildHost(createSessionStore(db, tick))
-      const restarted = store.piecesOwnedBy(worker)[0]
+      const next = buildHost(createSessionStore(world.db, tick))
+      const restarted = world.store.piecesOwnedBy(worker)[0]
       expect(restarted).toMatchObject({ state: 'stalled', stalledBecause: 'app_restarted' })
 
       expect(receiptsTo(pm)).toEqual([])
       expect(idsNamedToAPerson(next)).toEqual([task])
 
-      await next.resumeSession(pm, window)
+      await next.resumeSession(pm, world.window)
       await waitFor(() => receiptsTo(pm).includes(task), 'the giver to be told at its next launch')
       expect(idsNamedToAPerson(next)).toEqual([])
     })
@@ -430,8 +356,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
     it('⛔ a piece that was ANSWERED is named to nobody — the paired negative, in one gesture', async () => {
       const { pm, worker, pmTools, workerProfile } = await aGiverAndItsWorker('the finished one')
       await cardOn(worker)
-      const finished = store.piecesOwnedBy(worker)[0]?.piece ?? ''
-      const answered = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const finished = world.store.piecesOwnedBy(worker)[0]?.piece ?? ''
+      const answered = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: finished,
         outcome: 'done',
         summary: 'it is done',
@@ -446,10 +372,10 @@ describe('557 · work that stalls with nobody left to tell', () => {
       })
       expect(second.outcome, JSON.stringify(second)).toBe('ok')
       expect(second.agent).toBe(worker)
-      const unfinished = store.piecesOwnedBy(worker)[1]?.piece ?? ''
-      await host.close(pm, window)
-      window.alive = false
-      const next = buildHost(createSessionStore(db, tick))
+      const unfinished = world.store.piecesOwnedBy(worker)[1]?.piece ?? ''
+      await world.host.close(pm, world.window)
+      world.window.alive = false
+      const next = buildHost(createSessionStore(world.db, tick))
 
       expect(idsNamedToAPerson(next)).toEqual([unfinished])
     })
@@ -488,17 +414,17 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const kinds = readersForAPerson()
       expect(kinds.length).toBeGreaterThanOrEqual(4)
       const { told, nobody } = await aStallEachWay()
-      const answers = everythingAPersonCanRead(host, kinds)
+      const answers = everythingAPersonCanRead(world.host, kinds)
 
       expect(answers, 'no reader a window polls names the stalled work').toContain(nobody.task)
       const theOthers = everythingAPersonCanRead(
-        host,
+        world.host,
         kinds.filter((kind) => kind !== 'stoppedWorkForAPerson'),
       )
       expect(theOthers, 'a person is told about work an agent already heard about').not.toContain(
         told.task,
       )
-      const stopped = JSON.stringify(host.stoppedWorkForAPerson())
+      const stopped = JSON.stringify(world.host.stoppedWorkForAPerson())
       expect(stopped).toContain(told.task)
       expect(stopped).not.toContain(nobody.task)
     })
@@ -507,7 +433,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { nobody } = await aStallEachWay()
       const kinds = readersForAPerson()
       const naming = kinds.filter((kind) =>
-        everythingAPersonCanRead(host, [kind]).includes(nobody.task),
+        everythingAPersonCanRead(world.host, [kind]).includes(nobody.task),
       )
       expect(naming).toEqual(['stalledWorkForAPerson'])
     })
@@ -516,7 +442,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
   describe('§4 · the read discloses its own scope', () => {
     it('⛔ the walk names its candidate set, counts the ledgers it opened and has a sentence', async () => {
       await aStallEachWay()
-      const walked = host.stalledWorkForAPerson()
+      const walked = world.host.stalledWorkForAPerson()
       expect(walked.walk).toBe('every-conversation-that-was-given-work')
       expect(walked.ledgers).toBe(2)
       expect(walked.rows).toHaveLength(1)
@@ -527,8 +453,8 @@ describe('557 · work that stalls with nobody left to tell', () => {
 
     it('⚑ a workspace where nothing was ever given work answers the same word with zero ledgers', async () => {
       const quiet = await personOpens('quiet')
-      await host.send(quiet, 'hello', window)
-      const walked = host.stalledWorkForAPerson()
+      await world.host.send(quiet, 'hello', world.window)
+      const walked = world.host.stalledWorkForAPerson()
       expect(walked.rows).toEqual([])
       expect(walked.ledgers).toBe(0)
       expect(walked.walk).toBe('every-conversation-that-was-given-work')
@@ -540,9 +466,9 @@ describe('557 · work that stalls with nobody left to tell', () => {
       const { nobody } = await aStallEachWay()
       const first = idsNamedToAPerson()
       expect(first).toEqual([nobody.task])
-      clock += 7 * 24 * 60 * 60 * 1000
+      world.clock += 7 * 24 * 60 * 60 * 1000
       expect(idsNamedToAPerson()).toEqual(first)
-      const row = store.piecesOwnedBy(nobody.worker).find((one) => one.piece === nobody.task)
+      const row = world.store.piecesOwnedBy(nobody.worker).find((one) => one.piece === nobody.task)
       expect(row?.state).toBe('stalled')
       expect(row?.endedAt).toBeNull()
     })
@@ -552,7 +478,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     it('⛔ the queue’s vocabulary is unchanged, and the band draws from its own read', async () => {
       const { nobody } = await aStallEachWay()
       expect([...Object.keys(KIND_WORDS)].sort()).toEqual(['a-decision', 'a-question'])
-      const band = stalledWorkView(host.stalledWorkForAPerson(), true, clock, new Set())
+      const band = stalledWorkView(world.host.stalledWorkForAPerson(), true, world.clock, new Set())
       expect(band?.rows).toHaveLength(1)
       const row = band?.rows[0]
       expect(row?.key).toBe(nobody.task)
@@ -565,24 +491,27 @@ describe('557 · work that stalls with nobody left to tell', () => {
     })
 
     it('🔴 `null` is *nobody has looked*, and a refused look is DRAWN rather than dropped', () => {
-      expect(stalledWorkView(null, true, clock, new Set())).toBeNull()
-      expect(stalledWorkView(null, false, clock, new Set())).toEqual({ rows: [], unread: true })
+      expect(stalledWorkView(null, true, world.clock, new Set())).toBeNull()
+      expect(stalledWorkView(null, false, world.clock, new Set())).toEqual({
+        rows: [],
+        unread: true,
+      })
     })
 
     it('⚠️ a band with ROWS still discloses that the last look stopped answering', async () => {
       await aStallEachWay()
-      const walked = host.stalledWorkForAPerson()
-      expect(stalledWorkView(walked, true, clock, new Set())?.unread).toBe(false)
-      const stale = stalledWorkView(walked, false, clock, new Set())
+      const walked = world.host.stalledWorkForAPerson()
+      expect(stalledWorkView(walked, true, world.clock, new Set())?.unread).toBe(false)
+      const stale = stalledWorkView(walked, false, world.clock, new Set())
       expect(stale?.unread).toBe(true)
       expect(stale?.rows).toHaveLength(1)
     })
 
     it('⚠️ the button says the one press it performs, before it is pressed, whoever holds it', async () => {
       const { nobody } = await aStallEachWay()
-      const walked = host.stalledWorkForAPerson()
-      const notHeld = stalledWorkView(walked, true, clock, new Set())?.rows[0]
-      const held = stalledWorkView(walked, true, clock, new Set([nobody.worker]))?.rows[0]
+      const walked = world.host.stalledWorkForAPerson()
+      const notHeld = stalledWorkView(walked, true, world.clock, new Set())?.rows[0]
+      const held = stalledWorkView(walked, true, world.clock, new Set([nobody.worker]))?.rows[0]
       expect(notHeld?.held).toBe(false)
       expect(held?.held).toBe(true)
       expect(notHeld?.action).toBe(OPEN_THE_CONVERSATION)
@@ -594,11 +523,11 @@ describe('557 · work that stalls with nobody left to tell', () => {
     it('⛔ two stalls come back oldest-first, by the moment the engine observed each one', async () => {
       const first = await aGiverAndItsWorker('the older work')
       await cardOn(first.worker)
-      await host.close(first.pm, window)
+      await world.host.close(first.pm, world.window)
       const second = await aGiverAndItsWorker('the newer work')
       await cardOn(second.worker)
-      await host.close(second.pm, window)
-      issued.forgetAll()
+      await world.host.close(second.pm, world.window)
+      world.issued.forgetAll()
       const older = pieceOf(first.worker).piece
       const newer = pieceOf(second.worker).piece
       await interruptTheTurn(first.worker)

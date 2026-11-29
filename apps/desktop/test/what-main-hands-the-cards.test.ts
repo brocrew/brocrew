@@ -1,25 +1,18 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { giveWorkerThroughRawTool } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import type { MessageSentEvent, TranscriptEvent } from '../src/shared/conversation-events'
+import type { MessageSentEvent } from '../src/shared/conversation-events'
 import { forestOf } from './lib/forest-of-host'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { openDatabase } from '../src/main/db/connection'
+import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import type { RuntimeHostDeps } from '../src/main/runtime/host-dependencies'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { REPLY_SUMMARY_LIMIT } from '../src/main/runtime/reply-rails'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILE_LABEL,
@@ -29,7 +22,6 @@ import {
   type LibraryQuery,
 } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
 /**
  * # 671 — what main hands the cards
@@ -50,83 +42,15 @@ import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/hos
  * frontend's (`671` §7); this is what main hands them.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** `373`'s double; its registry is shared so every launch's toolset can be reached. */
 describe('671 · what main hands the cards', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  const tick = (): number => clock++
-
-  const buildHost = (userHomeSessions?: RuntimeHostDeps['userHomeSessions']): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      userHomeSessions,
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: (_provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-671-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-671-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
+  const world = aToolWatchingWorld({
+    prefix: '671',
+    clockStart: 7_000_000,
+    runtime: ToolWatchingRuntime,
+    hostClass: RuntimeHost,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const { tick, buildHost, personOpens, theToolsetJustHandedOut, ledger, rowsOf } = world
 
   const call = async (
     toolset: AgentToolset,
@@ -141,22 +65,6 @@ describe('671 · what main hands the cards', () => {
       text: answered.text,
     }
   }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  /** Every row of one type, with the ordinal it was written at — the ORDER is a claim in §2. */
-  const rowsOf = <Type extends TranscriptEvent['type']>(
-    sessionId: string,
-    type: Type,
-  ): { ordinal: number; event: Extract<TranscriptEvent, { type: Type }> }[] =>
-    store
-      .events(sessionId)
-      .filter((entry) => entry.event.type === type)
-      .map((entry) => ({
-        ordinal: entry.ordinal,
-        event: entry.event as Extract<TranscriptEvent, { type: Type }>,
-      }))
 
   const receipts = (sessionId: string): MessageSentEvent[] =>
     rowsOf(sessionId, 'message_sent').map((row) => row.event)
@@ -176,7 +84,7 @@ describe('671 · what main hands the cards', () => {
     label: string
   }> => {
     const seeded = await personOpens('worker')
-    await host.close(seeded, window)
+    await world.host.close(seeded, world.window)
     const pm = await personOpens('pm')
     const pmTools = theToolsetJustHandedOut()
     const given = await giveWorkerThroughRawTool(
@@ -198,11 +106,11 @@ describe('671 · what main hands the cards', () => {
     )
     const asked = rowsOf(sessionId, 'permission_request').at(-1)?.event
     if (asked === undefined) throw new Error('no permission request on the ledger')
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, world.window)
     await waitFor(() => rowsOf(sessionId, 'turn').length > before, 'the turn to end')
   }
 
@@ -243,7 +151,7 @@ describe('671 · what main hands the cards', () => {
 
     it('keeps the original work-label address separate from the receiver and the message piece', async () => {
       const { pm, worker, pmTools, label } = await aPmAndItsIdleWorker()
-      const named = host.nameByItsWork(worker)
+      const named = world.host.nameByItsWork(worker)
       const sent = await call(pmTools, 'message_agent', {
         agent: label,
         text: 'an informational note',
@@ -264,7 +172,7 @@ describe('671 · what main hands the cards', () => {
 
     it('keeps exact id addressing on a held message and on an interrupting message', async () => {
       const { pm, worker, pmTools } = await aPmAndItsWorker()
-      const named = host.nameByItsWork(worker)
+      const named = world.host.nameByItsWork(worker)
       await waitFor(() => rowsOf(worker, 'permission_request').length > 0, 'the busy receiver')
       await call(pmTools, 'message_agent', { agent: worker, text: 'a held note', kind: 'note' })
       expect(receipts(pm)[0]).toMatchObject({
@@ -452,7 +360,7 @@ describe('671 · what main hands the cards', () => {
       // ⚠️ **Typed into a conversation of its own**: the PM is busy now, told that its piece stalled
       // when the brief's turn ended, so a person's words to it would be held.
       const typedInto = await personOpens('reviewer')
-      await host.send(typedInto, 'a person typing', window)
+      await world.host.send(typedInto, 'a person typing', world.window)
       const typed = rowsOf(typedInto, 'user_turn').at(-1)?.event
       expect(typed?.text).toBe('a person typing')
       expect(typed).not.toHaveProperty('piece')
@@ -461,22 +369,24 @@ describe('671 · what main hands the cards', () => {
     it('⛔ replay keeps a piece id this app could have minted and drops one it could not — and the relay survives', async () => {
       const worker = await personOpens('worker')
       const plant = (ordinal: number, piece: unknown): void => {
-        db.prepare(
-          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+        world.db
+          .prepare(
+            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
            VALUES (?, ?, 0, ?, 'user_turn', ?, ?)`,
-        ).run(
-          `evt_${String(ordinal)}`,
-          worker,
-          ordinal,
-          JSON.stringify({
-            type: 'user_turn',
-            text: 'relayed',
-            attribution: 'app_authored',
-            relayedFrom: 'sess_giver',
-            piece,
-          }),
-          tick(),
-        )
+          )
+          .run(
+            `evt_${String(ordinal)}`,
+            worker,
+            ordinal,
+            JSON.stringify({
+              type: 'user_turn',
+              text: 'relayed',
+              attribution: 'app_authored',
+              relayedFrom: 'sess_giver',
+              piece,
+            }),
+            tick(),
+          )
       }
       // ⛔ **Literals, at the edge** — `MAX_STORED_ID_CHARS` is 200 and a test that wrote it as
       // the constant plus one would move with it.
@@ -484,7 +394,7 @@ describe('671 · what main hands the cards', () => {
       plant(80_002, 't'.repeat(201))
       plant(80_003, 42)
       const replayed = (ordinal: number): UserTurnEvent | undefined =>
-        store.events(worker).find((entry) => entry.ordinal === ordinal)?.event as
+        world.store.events(worker).find((entry) => entry.ordinal === ordinal)?.event as
           UserTurnEvent | undefined
       expect(replayed(80_001)?.piece).toBe('t'.repeat(200))
       for (const ordinal of [80_002, 80_003]) {
@@ -501,16 +411,16 @@ describe('671 · what main hands the cards', () => {
       const titles = new Map<string, string>()
       for (let i = 0; i < 47; i++) {
         const id = `sess_library_${i}`
-        store.create({
+        world.store.create({
           id,
           provider: 'claude',
-          cwd: join(root, 'brobot'),
+          cwd: join(world.root, 'brobot'),
           approvalMode: 'ask',
           profileId: DEFAULT_PROFILE_ID,
         })
-        store.append(id, 0, { type: 'status', state: 'idle' }, tick())
+        world.store.append(id, 0, { type: 'status', state: 'idle' }, tick())
         const title = `Release notes ${String(i).padStart(2, '0')}`
-        store.titleConversation(
+        world.store.titleConversation(
           id,
           1,
           { type: 'titled', title, author: { kind: 'person' } },
@@ -518,53 +428,55 @@ describe('671 · what main hands the cards', () => {
         )
         titles.set(id, title)
       }
-      const { entries } = await host.listLibrary()
+      const { entries } = await world.host.listLibrary()
       expect(entries).toHaveLength(47)
       for (const entry of entries) {
         const expected = titles.get(entry.recordId!)
         expect(expected).toBeDefined()
         expect(entry.title).toBe(expected)
-        expect(entry.title).toBe(host.readConversationIdentity(entry.recordId!)?.title)
+        expect(entry.title).toBe(world.host.readConversationIdentity(entry.recordId!)?.title)
         expect(entry.profileId).toBe(DEFAULT_PROFILE_ID)
       }
-      const found = await host.listLibrary({ query: 'release notes 41' })
+      const found = await world.host.listLibrary({ query: 'release notes 41' })
       expect(found.entries.map((entry) => entry.recordId)).toEqual(['sess_library_41'])
     })
 
     it('finds an imported recording by its displayed title and its provider caption', async () => {
       const recordId = 'sess_imported'
-      store.adopt({
+      world.store.adopt({
         id: recordId,
         provider: 'claude',
         sessionId: 'thread-imported',
-        cwd: root,
+        cwd: world.root,
         profileId: null,
         updatedAt: tick(),
         createdAt: 1,
       })
       const title = 'Current conversation title'
-      store.titleConversation(
+      world.store.titleConversation(
         recordId,
         1,
         { type: 'titled', title, author: { kind: 'person' } },
         tick(),
       )
-      const recordingHost = buildHost(() => ({
-        skipped: [],
-        found: [
-          {
-            provider: 'claude',
-            sessionId: 'thread-imported',
-            cwd: root,
-            path: join(root, 'thread-imported.jsonl'),
-            bytes: 128,
-            updatedAt: tick(),
-            createdAt: 1,
-            profileId: null,
-            description: { title: 'Provider caption', preview: '' },
-          },
-        ],
-      }))
+      const recordingHost = buildHost(undefined, {
+        userHomeSessions: () => ({
+          skipped: [],
+          found: [
+            {
+              provider: 'claude',
+              sessionId: 'thread-imported',
+              cwd: world.root,
+              path: join(world.root, 'thread-imported.jsonl'),
+              bytes: 128,
+              updatedAt: tick(),
+              createdAt: 1,
+              profileId: null,
+              description: { title: 'Provider caption', preview: '' },
+            },
+          ],
+        }),
+      })
       for (const query of ['provider caption', 'current conversation title']) {
         const { entries } = await recordingHost.listLibrary({ query })
         expect(entries.map(({ recordId, title }) => ({ recordId, title }))).toEqual([
@@ -579,17 +491,19 @@ describe('671 · what main hands the cards', () => {
       const preProfile = await personOpens('worker')
       const fromHome = await personOpens('pm')
       const restored = await personOpens('reviewer')
-      for (const id of [ran, ranAgain, preProfile, fromHome, restored]) await host.close(id, window)
+      for (const id of [ran, ranAgain, preProfile, fromHome, restored])
+        await world.host.close(id, world.window)
       // ⚑ **Each provenance planted on the row the library reads** — the three predicates
       // `session-store.ts` owns: `adopted_at` + no `profile_id` is the person's own home, a
       // `restored_at` is a bundle, and no `profile_id` without `adopted_at` is a pre-profile row.
-      db.prepare(`UPDATE provider_session SET profile_id = NULL WHERE id = ?`).run(preProfile)
-      db.prepare(`UPDATE provider_session SET profile_id = NULL, adopted_at = ? WHERE id = ?`).run(
-        tick(),
-        fromHome,
-      )
-      db.prepare(`UPDATE provider_session SET restored_at = ? WHERE id = ?`).run(tick(), restored)
-      const page = await host.listLibrary()
+      world.db.prepare(`UPDATE provider_session SET profile_id = NULL WHERE id = ?`).run(preProfile)
+      world.db
+        .prepare(`UPDATE provider_session SET profile_id = NULL, adopted_at = ? WHERE id = ?`)
+        .run(tick(), fromHome)
+      world.db
+        .prepare(`UPDATE provider_session SET restored_at = ? WHERE id = ?`)
+        .run(tick(), restored)
+      const page = await world.host.listLibrary()
       const entry = (id: string): LibraryEntry | undefined =>
         page.entries.find((one) => one.recordId === id)
       expect(entry(ran)).toMatchObject({ origin: 'ours', profileId: 'Dev' })
@@ -600,8 +514,8 @@ describe('671 · what main hands the cards', () => {
       expect(entry(restored)).not.toHaveProperty('profileId')
 
       const list = (input: LibraryQuery) =>
-        executeRuntimeCommand(host, window, { kind: 'listLibrary', ...input })
-      const dev = host.agentIdentities().identities.find(({ slug }) => slug === 'dev')
+        executeRuntimeCommand(world.host, world.window, { kind: 'listLibrary', ...input })
+      const dev = world.host.agentIdentities().identities.find(({ slug }) => slug === 'dev')
       if (dev === undefined) throw new Error('Dev is missing from the roster')
       const filters = { profileId: dev.slug }
       expect(page.entries[0]?.recordId).toBe(restored)
@@ -622,8 +536,8 @@ describe('671 · what main hands the cards', () => {
       expect(await list({ filters, query: 'never-a-library-match' })).toMatchObject({ matched: 0 })
       expect(await list({ filters: { profileId: 'unbound' } })).toMatchObject({ matched: 0 })
 
-      expect(await host.archiveConversation(ran)).toMatchObject({ done: true })
-      expect(await host.archiveConversation(preProfile)).toMatchObject({ done: true })
+      expect(await world.host.archiveConversation(ran)).toMatchObject({ done: true })
+      expect(await world.host.archiveConversation(preProfile)).toMatchObject({ done: true })
       expect(await list({ filters: { ...filters, archived: 'only' } })).toMatchObject({
         entries: [{ recordId: ran }],
         matched: 1,
@@ -636,9 +550,9 @@ describe('671 · what main hands the cards', () => {
   describe('§4 · G5a — one spelling, whoever asks', () => {
     it('🔴 a recording and a live pane hand `agentName` the same value, and an unnamed identity reads its folded slug', async () => {
       const ran = await personOpens('Dev')
-      await host.close(ran, window)
-      const entry = (await host.listLibrary()).entries.find((one) => one.recordId === ran)
-      const live = host.resumableSessions().find((one) => one.sessionId === ran)
+      await world.host.close(ran, world.window)
+      const entry = (await world.host.listLibrary()).entries.find((one) => one.recordId === ran)
+      const live = world.host.resumableSessions().find((one) => one.sessionId === ran)
       expect(live, 'the live pane reads this conversation off the resumable list').toBeDefined()
       // ⚑ **One value on both surfaces** — the DIRECTORY spelling, which is what G4a promised.
       expect(entry?.profileId).toBe(live?.profileId)
@@ -647,7 +561,7 @@ describe('671 · what main hands the cards', () => {
       // ⚑ **THE CONTROLS**: a name a person chose is returned as typed, and the default identity
       // is still named by its label.
       const named: AgentIdentity = {
-        ...host.agentIdentities().identities[0]!,
+        ...world.host.agentIdentities().identities[0]!,
         slug: 'dev',
         displayName: 'Ada',
       }
@@ -668,20 +582,22 @@ describe('671 · what main hands the cards', () => {
     ): Promise<Record<string, number>> => {
       const listed = await call(pmTools, 'list_tasks', {})
       return {
-        forest: (await forestOf(host)).nodes.rowsUnread,
-        line: host.whoCalledWhom(worker).workTakenIn.rowsUnread,
-        drawer: host.whoCalledWhom(pm).workGivenOut.rowsUnread,
+        forest: (await forestOf(world.host)).nodes.rowsUnread,
+        line: world.host.whoCalledWhom(worker).workTakenIn.rowsUnread,
+        drawer: world.host.whoCalledWhom(pm).workGivenOut.rowsUnread,
         listTasks: listed.structured.rows_unread as number,
-        stalled: host.stalledWorkForAPerson().rowsUnread,
+        stalled: world.host.stalledWorkForAPerson().rowsUnread,
       }
     }
 
     it('one torn given row in the holder’s ledger: all five ANSWER, and each carries 1', async () => {
       const { pm, worker, pmTools } = await aPmAndItsWorker()
-      db.prepare(
-        `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+      world.db
+        .prepare(
+          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
          VALUES ('evt_torn', ?, 0, 90000, 'work_given', '{not json', ?)`,
-      ).run(worker, tick())
+        )
+        .run(worker, tick())
       expect(await fiveCounts(pm, worker, pmTools)).toEqual({
         forest: 1,
         line: 1,
@@ -690,9 +606,9 @@ describe('671 · what main hands the cards', () => {
         stalled: 1,
       })
       // ⚑ **…and a person's surface is not blank**: the forest still draws the work.
-      const forest = await forestOf(host)
+      const forest = await forestOf(world.host)
       expect(forest.nodes.rows.filter((node) => node.node === 'a-task')).toHaveLength(1)
-      expect(host.whoCalledWhom(pm).workGivenOut.rows).toHaveLength(1)
+      expect(world.host.whoCalledWhom(pm).workGivenOut.rows).toHaveLength(1)
       // 🔴 **list_tasks SAYS it, to the model, in its words** — not only in a log.
       const listed = await call(pmTools, 'list_tasks', {})
       expect(listed.text).toContain("1 row of this app's record could not be read")
@@ -710,7 +626,7 @@ describe('671 · what main hands the cards', () => {
       })
       // Written by another connection, as a torn row arrives from outside this app's own doors,
       // so the host hears it before reusing an answer it composed.
-      const outside = openDatabase(join(userData, 'brobot2.sqlite'))
+      const outside = openDatabase(join(world.userData, 'brobot2.sqlite'))
       try {
         outside
           .prepare(
@@ -746,10 +662,12 @@ describe('671 · what main hands the cards', () => {
       // a statement that RAISED on a torn `user_decision` and handed a torn `work_interrupted` to an
       // unguarded `JSON.parse`. Both are planted; neither may fail the tool.
       const plant = (ordinal: number, type: string): void => {
-        db.prepare(
-          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+        world.db
+          .prepare(
+            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
            VALUES (?, ?, 0, ?, ?, '{not json', ?)`,
-        ).run(`evt_card_${String(ordinal)}`, worker, ordinal, type, tick())
+          )
+          .run(`evt_card_${String(ordinal)}`, worker, ordinal, type, tick())
       }
       plant(90_001, 'user_decision')
       plant(90_002, 'work_interrupted')
@@ -763,41 +681,45 @@ describe('671 · what main hands the cards', () => {
     it('⛔ a torn NEWEST ask to stop does not hide the readable one before it', async () => {
       const worker = await personOpens('worker')
       const plant = (ordinal: number, payload: string): void => {
-        db.prepare(
-          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+        world.db
+          .prepare(
+            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
            VALUES (?, ?, 0, ?, 'work_interrupted', ?, ?)`,
-        ).run(`evt_ask_${String(ordinal)}`, worker, ordinal, payload, tick())
+          )
+          .run(`evt_ask_${String(ordinal)}`, worker, ordinal, payload, tick())
       }
       plant(90_001, JSON.stringify({ type: 'work_interrupted', by: 'a-person' }))
-      expect(store.lastAskToStop(worker)?.by).toBe('a-person')
+      expect(world.store.lastAskToStop(worker)?.by).toBe('a-person')
       plant(90_002, '{not json')
       // ⚑ **The newest READABLE ask answers** — a torn row is not a candidate, so it can neither
       // raise nor stand in front of an ask the ledger can still read.
-      expect(store.lastAskToStop(worker)?.by).toBe('a-person')
+      expect(world.store.lastAskToStop(worker)?.by).toBe('a-person')
     })
 
     it('🔴 the stalled-work queue COUNTS a torn receipt in the giver’s ledger (`671` review)', async () => {
       const { pm, worker } = await aPmAndItsWorker()
       // An interrupted turn retains the existing giver receipt read by this band.
-      host.claimSession(worker, window)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(
         () => rowsOf(pm, 'work_stall_told').length > 0,
         'the giver to be told its work is not being driven',
       )
-      const told = host.stalledWorkForAPerson()
+      const told = world.host.stalledWorkForAPerson()
       expect(told.rows).toHaveLength(0)
       expect(told.rowsUnread).toBe(0)
       // ⛔ **The receipt torn**: nothing else this walk reads selects `work_stall_told` (D-016's name
       // for `work_reported`), so before this fix the queue listed the work as never told AND claimed
       // to have read every row.
-      db.prepare(
-        `UPDATE events SET payload = '{not json' WHERE session_id = ? AND type = 'work_stall_told'`,
-      ).run(pm)
+      world.db
+        .prepare(
+          `UPDATE events SET payload = '{not json' WHERE session_id = ? AND type = 'work_stall_told'`,
+        )
+        .run(pm)
       // Read by a host started on that record, as a launch reads it: a row rewritten in place is
       // not a ledger growing, so a running store keeps the fold it read before.
-      store = createSessionStore(db, tick)
-      const torn = buildHost().stalledWorkForAPerson()
+      const reopened = createSessionStore(world.db, tick)
+      const torn = buildHost(reopened).stalledWorkForAPerson()
       expect(torn.rows).toHaveLength(1)
       expect(torn.rowsUnread).toBe(1)
     })

@@ -1,33 +1,15 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { personOpener } from './helpers/person-opens-session'
+import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
 import { newConversationGive } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { AgentToolset, ApprovalMode } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import {
-  fixtureFolder,
-  fixtureDatabase,
-  ProviderDouble,
-  type ResumeGate,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
 /**
  * 🔴 **F033 · a conversation is named by the work it holds NOW, and a sentence about one piece by
  * that piece** — measured on a real host with the fake runtime, one case per rule.
@@ -56,80 +38,21 @@ interface Answer {
 }
 
 describe('F033 · a conversation is named by the work it holds now', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
   let resumeGate: ResumeGate
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  /** Every change the host announced, in order. */
-  let announced: string[]
-  /** ⚑ Told at the moment of each announcement, so a case can look at the world THEN. */
-  let atAnnouncement: ((what: string) => void) | null
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, resumeGate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      interruptWaitMs: 40,
-      announce: (change: RuntimeChangeMessage) => {
-        announced.push(change.what)
-        atAnnouncement?.(change.what)
-      },
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = fixtureFolder('brobot2-label-')
-    root = fixtureFolder('brobot2-label-root-')
-    db = fixtureDatabase(userData)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    announced = []
-    atAnnouncement = null
     resumeGate = { hold: null, entered: 0 }
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  const world = aToolWatchingWorld({
+    prefix: 'label',
+    clockStart: 9_000_000,
+    hostClass: RuntimeHost,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, resumeGate),
+    extraDeps: () => ({ interruptWaitMs: 40, announce: () => undefined }),
   })
-
-  const personOpens = async (
-    profileId: string,
-    approvalMode: ApprovalMode = 'auto',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => world, 'auto')
+  const { ledger } = world
 
   const fullCall = async (
     toolset: AgentToolset,
@@ -147,9 +70,6 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => (await fullCall(toolset, name, args)).structured
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
   /** A parent (auto) and a child given one piece, idle after its first turn. */
   const aChildWithOnePiece = async (): Promise<{
     parent: string
@@ -158,7 +78,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     childTools: AgentToolset
   }> => {
     const parent = await personOpens(DEFAULT_PROFILE_ID)
-    const tools = agentToolsFor(host, parent)
+    const tools = agentToolsFor(world.host, parent)
     await callOn(tools, 'create_agent', { profile_slug: 'worker' })
     const given = await callOn(tools, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -171,7 +91,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.1' })
     const child = given.agent as string
     await waitFor(() => ledger(child).some((event) => event.type === 'turn'), 'its first turn')
-    return { parent, child, tools, childTools: agentToolsFor(host, child) }
+    return { parent, child, tools, childTools: agentToolsFor(world.host, child) }
   }
 
   /**
@@ -182,7 +102,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     count: number,
   ): Promise<{ parent: string; child: string; tools: AgentToolset }> => {
     const parent = await personOpens(DEFAULT_PROFILE_ID, 'ask')
-    const tools = agentToolsFor(host, parent)
+    const tools = agentToolsFor(world.host, parent)
     await callOn(tools, 'create_agent', { profile_slug: 'worker' })
     const first = await callOn(tools, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -224,8 +144,8 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     adaTools: AgentToolset
   }> => {
     const { parent, child: ada, tools } = await aChildHolding(2)
-    expect(host.nameByItsWork(ada)).toBe('conversation W1.1 · Build the world clock page')
-    return { parent, ada, tools, adaTools: agentToolsFor(host, ada) }
+    expect(world.host.nameByItsWork(ada)).toBe('conversation W1.1 · Build the world clock page')
+    return { parent, ada, tools, adaTools: agentToolsFor(world.host, ada) }
   }
 
   /** The cards a conversation's turns raised, oldest first. */
@@ -241,8 +161,8 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     await waitFor(() => cardsOf(conversation).length >= turn, `card ${String(turn)}`)
     const card = cardsOf(conversation)[turn - 1]
     if (card === undefined) throw new Error(`no card ${String(turn)}`)
-    if (turn === 1) host.claimSession(conversation, window)
-    await host.respondPermission(conversation, card.id, { outcome: 'allow' }, window)
+    if (turn === 1) world.host.claimSession(conversation, world.window)
+    await world.host.respondPermission(conversation, card.id, { outcome: 'allow' }, world.window)
     await waitFor(() => turnsOf(conversation) >= turn, `turn ${String(turn)} to end`)
   }
 
@@ -253,8 +173,8 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   /** The row the window draws a conversation from: what it carries as `named`. */
   const windowNamed = (conversation: string): unknown =>
     (
-      host.resumableSessions().find((one) => one.sessionId === conversation) ??
-      host.unresumableSessions().find((one) => one.sessionId === conversation)
+      world.host.resumableSessions().find((one) => one.sessionId === conversation) ??
+      world.host.unresumableSessions().find((one) => one.sessionId === conversation)
     )?.named
 
   /** The words the fake provider was handed, as it echoes them. */
@@ -266,12 +186,12 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   describe('1 · stable conversation identity and the open-task summary', () => {
     it('⚑ one open piece: its label and title, and nothing beside them', async () => {
       const { child, tools } = await aChildWithOnePiece()
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.1',
         title: 'Receipt check: a long step',
       })
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
-      expect(host.addressOf(child)).toBe('W1.1')
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
+      expect(world.host.addressOf(child)).toBe('W1.1')
       expect(windowNamed(child)).toEqual({ label: 'W1.1', title: 'Receipt check: a long step' })
       const status = await fullCall(tools, 'get_agent_status', { agent: 'W1.1' })
       expect(status.text).toContain('conversation W1.1 · Receipt check: a long step · Ada (worker)')
@@ -279,14 +199,18 @@ describe('F033 · a conversation is named by the work it holds now', () => {
 
     it('a later task label reaches the same conversation while the window retains its newest-task summary', async () => {
       const { child, tools } = await aChildHolding(3)
-      expect(store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1', 'W1.2', 'W1.3'])
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.openPiecesOf(child).map((one) => one.label)).toEqual([
+        'W1.1',
+        'W1.2',
+        'W1.3',
+      ])
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.3',
         title: 'Ship the clock page',
         more: 2,
       })
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Build the world clock page')
-      expect(host.addressOf(child)).toBe('W1.1')
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Build the world clock page')
+      expect(world.host.addressOf(child)).toBe('W1.1')
       expect(windowNamed(child)).toEqual({ label: 'W1.3', title: 'Ship the clock page', more: 2 })
       const status = await fullCall(tools, 'get_agent_status', { agent: 'W1.3' })
       expect(status.structured).toMatchObject({ outcome: 'ok', agent: { agent: child } })
@@ -303,20 +227,20 @@ describe('F033 · a conversation is named by the work it holds now', () => {
         summary: 'all done',
       })
       expect(replied.structured, replied.text).toMatchObject({ outcome: 'ok' })
-      expect(store.openPiecesOf(child)).toHaveLength(0)
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.openPiecesOf(child)).toHaveLength(0)
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.1',
         title: 'Receipt check: a long step',
         ended: 'answered',
       })
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
       expect(windowNamed(child)).toEqual({
         label: 'W1.1',
         title: 'Receipt check: a long step',
         ended: 'answered',
       })
       // ⚑ The address is still the label, and the label still reaches the conversation.
-      expect(host.addressOf(child)).toBe('W1.1')
+      expect(world.host.addressOf(child)).toBe('W1.1')
       const status = await fullCall(tools, 'get_agent_status', { agent: 'W1.1' })
       expect(status.structured, status.text).toMatchObject({ outcome: 'ok' })
       expect(status.text).toContain(
@@ -328,13 +252,13 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       const { child, tools } = await aChildWithOnePiece()
       const taken = await fullCall(tools, 'withdraw_task', { piece: 'W1.1' })
       expect(taken.structured, taken.text).toMatchObject({ outcome: 'ok' })
-      expect(store.openPiecesOf(child)).toHaveLength(0)
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.openPiecesOf(child)).toHaveLength(0)
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.1',
         title: 'Receipt check: a long step',
         ended: 'withdrawn',
       })
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
       const status = await fullCall(tools, 'get_agent_status', { agent: 'W1.1' })
       expect(status.text).toContain(
         'conversation W1.1 · Receipt check: a long step · Ada (worker) · Claude · idle',
@@ -383,7 +307,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
         summary: 'all done',
       })
       expect(replied.structured, replied.text).toMatchObject({ outcome: 'ok' })
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Receipt check: a long step')
       // ⛔ The question is still the first piece's: never "from Ada (the owner of W1.2 …)" — and
       // with no "(answered)" beside the piece: the line's own state word says what became of it.
       const listed = await fullCall(tools, 'list_questions', { state: 'all' })
@@ -395,8 +319,8 @@ describe('F033 · a conversation is named by the work it holds now', () => {
 
     it('🔴 the answer’s receipt names the asker by the piece it asked under, beside a newer open one', async () => {
       const { child, tools } = await aChildHolding(2)
-      expect(host.nameByItsWork(child)).toBe('conversation W1.1 · Build the world clock page')
-      const asked = await fullCall(agentToolsFor(host, child), 'ask_question', {
+      expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Build the world clock page')
+      const asked = await fullCall(agentToolsFor(world.host, child), 'ask_question', {
         who_answers: 'the-parent',
         piece: 'W1.1',
         question: 'Which clock face?',
@@ -430,7 +354,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
     it('🔴 a give names its giver by the piece it gives from, not by another it holds', async () => {
       const { child: ada } = await aChildHolding(2)
       // Ada gives under her OLDER piece, while her newer one names her now.
-      const adaTools = agentToolsFor(host, ada)
+      const adaTools = agentToolsFor(world.host, ada)
       await callOn(adaTools, 'create_agent', { profile_slug: 'tester' })
       const given = await callOn(adaTools, 'give_work', {
         ...newConversationGive('tester', 'Wire the routes', 'wire the routes'),
@@ -455,7 +379,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       expect(given, JSON.stringify(given)).toMatchObject({ outcome: 'ok', label: 'W1.1.1' })
       const ali = given.agent as string
       await allowItsCard(ali, 1)
-      const asked = await fullCall(agentToolsFor(host, ali), 'ask_question', {
+      const asked = await fullCall(agentToolsFor(world.host, ali), 'ask_question', {
         who_answers: 'the-parent',
         piece: 'W1.1.1',
         question: 'Which router?',
@@ -473,7 +397,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       const answer = theAnswer() ?? ''
       expect(answer).toContain('Ada (the owner of W1.1 · Build the world clock page)')
       expect(withoutWhatThisAppAdds(answer)).not.toContain('W1.2')
-      expect(host.nameByItsWork(ada)).toBe('conversation W1.1 · Build the world clock page')
+      expect(world.host.nameByItsWork(ada)).toBe('conversation W1.1 · Build the world clock page')
     })
 
     it('🔴 a note names its sender by the piece it is about, and so does its record read back', async () => {
@@ -492,7 +416,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       expect(first, JSON.stringify(first)).toMatchObject({ outcome: 'ok', label: 'W1.1.1' })
       const ali = first.agent as string
       await allowItsCard(ali, 1)
-      const replied = await fullCall(agentToolsFor(host, ali), 'reply_to_parent', {
+      const replied = await fullCall(agentToolsFor(world.host, ali), 'reply_to_parent', {
         piece: 'W1.1.1',
         outcome: 'done',
         summary: 'wired',
@@ -543,9 +467,9 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   describe('4 · a conversation a person started never reads as finished', () => {
     it('🔴 work it took on for the person, answered, leaves its work saying nothing — a helper’s still says answered', async () => {
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
-      const brobotTools = agentToolsFor(host, brobot)
-      await host.setApprovalMode(brobot, 'ask', window)
-      await host.send(brobot, 'Please take on the trip plan.', window)
+      const brobotTools = agentToolsFor(world.host, brobot)
+      await world.host.setApprovalMode(brobot, 'ask', world.window)
+      await world.host.send(brobot, 'Please take on the trip plan.', world.window)
       const taken = await fullCall(brobotTools, 'take_on_work', {
         definition_of_done: 'The requested result and its checks are recorded.',
         title: 'Plan the trip',
@@ -558,9 +482,9 @@ describe('F033 · a conversation is named by the work it holds now', () => {
         summary: 'planned',
       })
       expect(replied.structured, replied.text).toMatchObject({ outcome: 'ok' })
-      expect(host.nameByItsWork(brobot)).toBe('conversation W1 · Plan the trip')
+      expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Plan the trip')
       const rowOf = (conversation: string) =>
-        host
+        world.host
           .whatEachConversationIsWaitingOn()
           .conversations.find((one) => one.conversation === conversation)
       const row = rowOf(brobot)
@@ -581,7 +505,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       const helper = given.agent as string
       await allowItsCard(helper, 1)
       await waitFor(() => ledger(helper).some((event) => event.type === 'turn'), 'its first turn')
-      const helperReplied = await fullCall(agentToolsFor(host, helper), 'reply_to_parent', {
+      const helperReplied = await fullCall(agentToolsFor(world.host, helper), 'reply_to_parent', {
         piece: 'W1.2',
         outcome: 'done',
         summary: 'booked',
@@ -593,9 +517,9 @@ describe('F033 · a conversation is named by the work it holds now', () => {
 
     it('🔴 it goes by its root in a sentence about a piece it took on, too', async () => {
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
-      const brobotTools = agentToolsFor(host, brobot)
-      await host.setApprovalMode(brobot, 'ask', window)
-      await host.send(brobot, 'Please take on the trip plan.', window)
+      const brobotTools = agentToolsFor(world.host, brobot)
+      await world.host.setApprovalMode(brobot, 'ask', world.window)
+      await world.host.send(brobot, 'Please take on the trip plan.', world.window)
       const taken = await fullCall(brobotTools, 'take_on_work', {
         definition_of_done: 'The requested result and its checks are recorded.',
         title: 'Plan the trip',
@@ -619,7 +543,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       // ⚑ The address it hands back is its root, never the piece it gave from.
       expect(brief).toMatch(/, the owner of W1(?!\.?\d)/)
       expect(brief).not.toContain('the owner of W1.1')
-      expect(store.workThatNamesUnder(brobot, given.piece as string)).toEqual({
+      expect(world.store.workThatNamesUnder(brobot, given.piece as string)).toEqual({
         label: 'W1',
         title: null,
         definitionOfDone: null,

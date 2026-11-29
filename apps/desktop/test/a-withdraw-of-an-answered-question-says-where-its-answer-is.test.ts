@@ -1,41 +1,19 @@
 import { openFrontEndChain } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { aToolWatchingWorld, questionChainWorldOptions } from './lib/tool-watching-world'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { refuseQuestion } from '../src/main/runtime/question-rails'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  RecordingSink,
-} from './lib/host-fixture'
 
 /**
  * An agent's own ended question reports when it ended. Answered and declined questions also
  * explain where to read the reply. Unknown ids, other askers and provider questions stay private.
  * The chain uses fake providers and temporary data throughout.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 const HOUR = 3_600_000
 
 /** Unknown questions and questions the caller does not own keep the generic refusal. */
@@ -43,82 +21,14 @@ const NO_OPEN_QUESTION =
   'you have no open question by that id — you did not ask it, or it has ended — so nothing was withdrawn. Use the id ask_question returned; withdrawing this one again will never succeed.'
 
 describe('F020 · a withdraw of a question already answered says so, and where its answer is', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let chains: number
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      // ⚑ Bounded: the stop an answer asks is raced against it, and a gated one must not hold the suite.
-      interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f020-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-f020-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
     chains = 0
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
+  const world = aToolWatchingWorld({ prefix: 'f020', ...questionChainWorldOptions })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
-
-  /** ⚑ A thinking burst: the handle is `working`, no card is up, and no turn of ours is open. */
-  const makeItWork = async (handle: FakeSessionHandle): Promise<void> => {
-    handle.simulateThinking({ text: 'driving the browser', redacted: false })
-    await waitFor(() => handle.status() === 'working', 'the conversation to be working')
-  }
+  const personOpens = personOpener(() => world, 'ask')
+  const { bringIdentityIntoBeing, ledger, latestHandle, makeItWork } = world
 
   /** ⚑ BroBot → Ada → Ali, through the real door, in `auto`. */
   const aChainOfThree = async (): Promise<{
@@ -131,7 +41,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
     adaTools: AgentToolset
   }> => {
     return openFrontEndChain({
-      host,
+      host: world.host,
       nth: ++chains,
       includeSibling: false,
       bringIdentityIntoBeing,
@@ -142,7 +52,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
     })
   }
 
-  const asTools = (sessionId: string): AgentToolset => agentToolsFor(host, sessionId)
+  const asTools = (sessionId: string): AgentToolset => agentToolsFor(world.host, sessionId)
 
   /** ⚑ What a conversation has been handed as a turn or a held message, in order. */
   const wordsReaching = (sessionId: string): string[] =>
@@ -157,7 +67,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
     )
 
   const questionOf = (asker: string, requestId: string) =>
-    store
+    world.store
       .routedRequestsOf(asker)
       .filter((one) => one.requestId === requestId)
       .at(-1)
@@ -332,7 +242,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
 
       // ⛔ THE CONTROL: Codex is at its limit, and Ali runs on Claude — the turn's end still decides.
       aliHandle.simulateError(
-        `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${new Date(clock + HOUR).toISOString()}`,
+        `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${new Date(world.clock + HOUR).toISOString()}`,
         false,
       )
       await waitFor(
@@ -347,7 +257,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
       // 🔴 Claude's own wall, with a reset ahead: the answer waits for this turn's end, and for the
       // reset only if the limit outlives it (W4.172: a turn that completes ends the limit's hold).
       aliHandle.simulateError(
-        `claude is rate-limited (five_hour) — the turn may stall until it resets; resets ${new Date(clock + HOUR).toISOString()}`,
+        `claude is rate-limited (five_hour) — the turn may stall until it resets; resets ${new Date(world.clock + HOUR).toISOString()}`,
         false,
       )
       await waitFor(
@@ -526,7 +436,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
         () => questionOf(ali, raised.id) !== undefined,
         `the routing of ${raised.id} on ${ali}`,
       )
-      expect(store.questionsRaisedIn(ali).get(raised.id)?.raisedBy).not.toBe('this-app')
+      expect(world.store.questionsRaisedIn(ali).get(raised.id)?.raisedBy).not.toBe('this-app')
       // A provider's own question is the person's: the agent above it cannot answer it.
       const refusedToAda = await callOn(adaTools, 'answer_question', {
         question: raised.id,
@@ -534,12 +444,12 @@ describe('F020 · a withdraw of a question already answered says so, and where i
         answers: [{ part: 'q0', answer: ['main'] }],
       })
       expect(refusedToAda.outcome, JSON.stringify(refusedToAda)).toBe('refused')
-      host.claimSession(ali, window)
-      const answered = await host.respondUserInput(
+      world.host.claimSession(ali, world.window)
+      const answered = await world.host.respondUserInput(
         ali,
         raised.id,
         { kind: 'answer', answers: { q0: ['main'] } },
-        window,
+        world.window,
       )
       expect(answered.outcome, JSON.stringify(answered)).toBe('taken')
       await waitFor(

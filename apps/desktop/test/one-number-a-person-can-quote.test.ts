@@ -1,102 +1,24 @@
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  RecordingSink,
-  syntheticProviderHome,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
+import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { createSessionStore } from '../src/main/db/session-store'
 import { callOn } from './helpers/call-tool'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('one number a person can quote', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-one-number-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-one-number-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 8_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: 'one-number',
+    clockStart: 8_000_000,
+    runtime: ToolWatchingRuntime,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      {
-        provider: 'claude',
-        profileId,
-        approvalMode: 'ask',
-        cwd: root,
-      },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const { tick, personOpens, bringIdentityIntoBeing, theToolsetJustHandedOut } = world
 
   /** A PM in a window, and a `worker` it can give work to. */
   const aPm = async (): Promise<{ pm: string; pmTools: AgentToolset }> => {
@@ -128,12 +50,12 @@ describe('one number a person can quote', () => {
   describe('a bare number names one piece under its parent', () => {
     it('a number taken under a piece is never reissued', async () => {
       const { pm, pmTools } = await aPm()
-      const pmRoot = store.rootOf(pm)
+      const pmRoot = world.store.rootOf(pm)
       if (pmRoot === null) throw new Error('the PM holds no root')
-      expect(store.numberUnder(pmRoot.piece)).toBe(1)
+      expect(world.store.numberUnder(pmRoot.piece)).toBe(1)
       const given = await giveWork(pmTools, 'work')
       expect(given.label).toBe(`${pmRoot.label}.2`)
-      expect(store.piecesOwnedBy(given.worker).map((piece) => piece.label)).toEqual([
+      expect(world.store.piecesOwnedBy(given.worker).map((piece) => piece.label)).toEqual([
         `${pmRoot.label}.2`,
       ])
     })
@@ -146,10 +68,10 @@ describe('one number a person can quote', () => {
       // really kept is asserted empty in the copy.
       const { pmTools } = await aPm()
       const { worker } = await giveWork(pmTools, 'the work')
-      const expected = store.piecesOwnedBy(worker)
+      const expected = world.store.piecesOwnedBy(worker)
       expect(expected).toHaveLength(1)
 
-      const fresh = openDatabase(join(userData, 'ledger-only.sqlite'))
+      const fresh = openDatabase(join(world.userData, 'ledger-only.sqlite'))
       try {
         applyMigrations(fresh, migrationsFolder)
         fresh
@@ -162,7 +84,7 @@ describe('one number a person can quote', () => {
           `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, generation)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        const rows = db
+        const rows = world.db
           .prepare(
             'SELECT id, ordinal, type, payload, created_at, generation FROM events WHERE session_id = ? ORDER BY ordinal',
           )
@@ -196,7 +118,7 @@ describe('one number a person can quote', () => {
           ).toEqual({ n: 0 })
         }
         expect(
-          db.prepare('SELECT count(*) AS n FROM work WHERE owner_session_id = ?').get(worker),
+          world.db.prepare('SELECT count(*) AS n FROM work WHERE owner_session_id = ?').get(worker),
         ).toEqual({ n: 1 })
 
         const rebuilt = createSessionStore(fresh, tick)

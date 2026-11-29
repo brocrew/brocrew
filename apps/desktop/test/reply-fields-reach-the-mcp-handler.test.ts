@@ -8,16 +8,7 @@ import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-
 import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
-
-type Packet = {
-  id?: number
-  error?: { code: number }
-  result?: {
-    isError?: boolean
-    content?: { type: string; text?: string }[]
-    tools?: { name: string; description: string; inputSchema: Record<string, unknown> }[]
-  }
-}
+import { rawMcpWire, type Packet } from './helpers/call-tool'
 
 describe('reply field failures travel through the real MCP server', () => {
   let world: AServiceWorld
@@ -92,50 +83,7 @@ describe('reply field failures travel through the real MCP server', () => {
     }
     const set = { server: 'brobot', tools: [offered] }
     const configured = claudeMcpServersFor(set)!
-    const low = (
-      configured.brobot as unknown as {
-        instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-      }
-    ).instance.server
-    const out: Packet[] = []
-    const transport: Record<string, unknown> = {
-      start: async () => {},
-      send: async (packet: Packet) => {
-        out.push(packet)
-      },
-      close: async () => {},
-    }
-    await low.connect(transport)
-    closes.push(() => low.close())
-    let id = 0
-    async function request(method: string, params: Record<string, unknown>) {
-      const next = ++id
-      ;(transport.onmessage as (packet: unknown) => void)({
-        jsonrpc: '2.0',
-        id: next,
-        method,
-        params,
-      })
-      await vi.waitFor(() => expect(out.some((packet) => packet.id === next)).toBe(true), {
-        timeout: 5000,
-      })
-      return out.find((packet) => packet.id === next)!
-    }
-    await request('initialize', {
-      protocolVersion: '2025-06-18',
-      capabilities: {},
-      clientInfo: { name: 'fictional-test', version: '1' },
-    })
-    ;(transport.onmessage as (packet: unknown) => void)({
-      jsonrpc: '2.0',
-      method: 'notifications/initialized',
-    })
-    return {
-      set,
-      list: () => request('tools/list', {}),
-      call: (args: Record<string, unknown>) =>
-        request('tools/call', { name: selected.name, arguments: args }),
-    }
+    return { set, ...(await rawMcpWire(configured, selected.name, closes)) }
   }
 
   const words = (packet: Packet): string => {

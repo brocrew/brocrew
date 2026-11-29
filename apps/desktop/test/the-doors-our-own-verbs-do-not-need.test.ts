@@ -1,28 +1,10 @@
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { describe, expect, it } from 'vitest'
 import { BEYOND_ITS_RAILS } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { BeyondItsRails } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { SPAWN_RAILS, permanenceOf, retryableOf } from '../src/main/runtime/spawn-rails'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * 🔴 **486 · the doors our own verbs do not need** (HO-031 §2.4 and §2.5).
@@ -118,104 +100,22 @@ const THE_SPLIT: Readonly<Record<ToolName, BeyondItsRails>> = {
 }
 
 describe('486 · the doors our own verbs do not need', () => {
-  let userData: string
-  let work: string
-  let db: AppDatabase
-  let host: RuntimeHost
-  let store: SessionStore
-  let sessions: FakeProviderSessions
-  let counter: number
-  let window: RecordingSink
-  let clock: number
-  const tick = (): number => clock++
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-486-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-486-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = Date.UTC(2031, 0, 1)
-    store = createSessionStore(db, tick)
-    counter = 0
-    sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => join(userData, 'resources'),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    window = new RecordingSink('webContents:1', false)
+  const world = aToolWatchingWorld({
+    prefix: '486',
+    clockStart: Date.UTC(2031, 0, 1),
+    aPersonIsBehindIt: false,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
+    resources: true,
   })
+  const { bringIdentityIntoBeing, toolsOf } = world
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, work]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: work, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
-
-  /** An identity exists only once a person has run a conversation as it — 341 criterion 12. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  /** The toolset one session is offered, called the way a provider would call it. */
-  const toolsOf = (sessionId: string) => {
-    const set = agentToolsFor(host, sessionId)
-    const call = async (
-      name: ToolName,
-      args: Record<string, unknown> = {},
-    ): Promise<Record<string, unknown>> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      const answered = await tool.call(args)
-      return (answered.structured ?? {}) as Record<string, unknown>
-    }
-    return { set, call }
-  }
-
-  /**
-   * ⛔ **An agent's own conversation, started by a parent's give** — so `sessionSpeakingAs` decodes
-   * an `agent:<id>` caller and the agent's own door is the one measured. ⚠️ A person's session would be
-   * turned away from every question in this file by HO-007's *the human unrestricted*, which would
-   * make every assertion vacuous. ⚑ **D-016** — `give_work` starts it, and its brief is its first
-   * turn.
-   */
-  const anAgentRunning = async (profileId: string): Promise<string> => {
-    await bringIdentityIntoBeing(profileId)
-    const parent = await personOpens('pm')
-    const given = await toolsOf(parent).call('give_work', {
-      to: 'new',
-      conversation_title: 'work',
-      definition_of_done: 'The requested result and its checks are recorded.',
-      profile: profileId,
-      title: 'work',
-      brief: 'work',
-    })
-    const child = given['agent']
-    if (typeof child !== 'string') throw new Error(`give refused: ${String(given['rail'])}`)
-    return child
-  }
+  const anAgentRunning = (profileId: string) => world.anAgentRunning(profileId, 'work')
 
   describe('§1 · the split, read off the declarations', () => {
     it('🔴 every verb says what it does beyond its rails, and the verbs that keep a card are named', () => {
       // ⛔ **The real toolset, not a fixture.** `agentToolsFor` is what both adapters are handed, so
       // a verb added to the app arrives here; the explicit eligible role enumerates its full vocabulary.
-      const declared = agentToolsFor(host, 'sess_nobody', {}).tools
+      const declared = agentToolsFor(world.host, 'sess_nobody', {}).tools
       const said = Object.fromEntries(declared.map((one) => [one.name, one.beyondItsRails]))
       expect(said).toEqual(THE_SPLIT)
       // ⚑ **Named, so a verb cannot change rows in silence** — and the negative is the same list
@@ -238,7 +138,7 @@ describe('486 · the doors our own verbs do not need', () => {
       // ⛔ **A closed vocabulary guards what a member SAYS** — a word no verb uses is a word nothing
       // measures. All three are reached, which is what makes the split a partition rather than a
       // list with a dead entry.
-      const declared = agentToolsFor(host, 'sess_nobody', {}).tools
+      const declared = agentToolsFor(world.host, 'sess_nobody', {}).tools
       const reached = new Set(declared.map((one) => one.beyondItsRails))
       expect([...reached].sort()).toEqual([...BEYOND_ITS_RAILS].sort())
       // ⚠️ **And every word describes the VERB, never what an app should ask.** The policy lives in
@@ -279,7 +179,7 @@ describe('486 · the doors our own verbs do not need', () => {
       expect(
         (await tools.call('create_agent', { profile_slug: 'nobody-has-this-name' }))['outcome'],
       ).toBe('ok')
-      expect(store.agentIdentityOf('nobody-has-this-name')?.createdBy).toEqual({
+      expect(world.store.agentIdentityOf('nobody-has-this-name')?.createdBy).toEqual({
         by: 'an-agent',
         agent: 'worker',
       })
@@ -294,14 +194,14 @@ describe('486 · the doors our own verbs do not need', () => {
         displayName: null,
         provider: null,
       })
-      const before = store.agentIdentities().length
-      expect(await host.createAgentFor(worker, said('taken'), by, null, null)).toMatchObject({
+      const before = world.store.agentIdentities().length
+      expect(await world.host.createAgentFor(worker, said('taken'), by, null, null)).toMatchObject({
         ok: false,
         rail: 'agent-name-taken',
       })
-      expect(store.agentIdentities()).toHaveLength(before)
+      expect(world.store.agentIdentities()).toHaveLength(before)
       expect(
-        (await host.createAgentFor(worker, said('nobody-has-this-name'), by, null, null)).ok,
+        (await world.host.createAgentFor(worker, said('nobody-has-this-name'), by, null, null)).ok,
       ).toBe(true)
     })
   })

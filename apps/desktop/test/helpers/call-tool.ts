@@ -1,4 +1,6 @@
+import { expect, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
+import type { claudeMcpServersFor } from '../../../../packages/runtime/src/claude/agent-tools'
 import {
   agentToolsFor,
   type AgentToolHost,
@@ -55,4 +57,69 @@ export function lastToolset(toolsets: readonly AgentToolset[]): AgentToolset {
 export async function listedAgentIds(toolset: AgentToolset): Promise<string[]> {
   const listed = (await callOn(toolset, 'list_agents')) as { agents: { agent: string }[] }
   return listed.agents.map(({ agent }) => agent)
+}
+
+/** One answer a Claude MCP server sends over a wire the test writes by hand. */
+export type Packet = {
+  id?: number
+  error?: { code: number }
+  result?: {
+    isError?: boolean
+    content?: { type: string; text?: string }[]
+    tools?: { name: string; description: string; inputSchema: Record<string, unknown> }[]
+  }
+}
+
+/**
+ * Connects a hand-written client to the Claude MCP server a toolset was configured as, over a
+ * transport that keeps every answer, and returns its two requests. The server is closed with the
+ * test, through `closes`.
+ */
+export async function rawMcpWire(
+  configured: NonNullable<ReturnType<typeof claudeMcpServersFor>>,
+  name: string,
+  closes: (() => Promise<void>)[],
+) {
+  const low = (
+    configured.brobot as unknown as {
+      instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
+    }
+  ).instance.server
+  const out: Packet[] = []
+  const transport: Record<string, unknown> = {
+    start: async () => {},
+    send: async (packet: Packet) => {
+      out.push(packet)
+    },
+    close: async () => {},
+  }
+  await low.connect(transport)
+  closes.push(() => low.close())
+  let id = 0
+  async function request(method: string, params: Record<string, unknown>) {
+    const next = ++id
+    ;(transport.onmessage as (packet: unknown) => void)({
+      jsonrpc: '2.0',
+      id: next,
+      method,
+      params,
+    })
+    await vi.waitFor(() => expect(out.some((packet) => packet.id === next)).toBe(true), {
+      timeout: 5000,
+    })
+    return out.find((packet) => packet.id === next)!
+  }
+  await request('initialize', {
+    protocolVersion: '2025-06-18',
+    capabilities: {},
+    clientInfo: { name: 'fictional-test', version: '1' },
+  })
+  ;(transport.onmessage as (packet: unknown) => void)({
+    jsonrpc: '2.0',
+    method: 'notifications/initialized',
+  })
+  return {
+    call: (args: Record<string, unknown>) => request('tools/call', { name, arguments: args }),
+    list: () => request('tools/list', {}),
+  }
 }

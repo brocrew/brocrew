@@ -6,13 +6,9 @@ import { TASK_STALL_CAUSES } from '../src/shared/task-contracts'
 import type { TaskStallCause } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type {
   AgentToolset,
   ResumeOptions,
@@ -23,24 +19,15 @@ import type {
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { WHERE_AN_ASK_LANDED, WHO_STOPPED_IT, type AskToStop } from '../src/shared/how-work-stopped'
 import { AN_ASK_RIDES_ON, derivePieces } from '../src/shared/tasks'
 import { exchangePreviewLines } from '../src/shared/last-exchange'
 import { pieceLine, theConversationCalled } from '../src/shared/piece-called'
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  RecordingSink,
-  syntheticProviderHome,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * 🔴 **484 · state a supervisor can trust** — HO-031 §2.1 and §2.2, and three of §3's defects.
@@ -75,9 +62,6 @@ import { callOn } from './helpers/call-tool'
  * with the brief as its first turn, where `spawn_agent` started one that was then sent its work.
  * Every row below is read by the piece.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 class ProviderDouble extends FakeRuntime {
   constructor(
@@ -175,82 +159,28 @@ function holdingAWorkingTurn(
 }
 
 describe('484 · state a supervisor can trust', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  let decorateNextHandle: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, (handle) => {
-          const decorate = decorateNextHandle
-          decorateNextHandle = null
-          return decorate?.(handle) ?? handle
-        }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
+  const world = aToolWatchingWorld({
+    prefix: 'trust',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, (handle) => {
+        const decorate = decorateNextHandle
+        decorateNextHandle = null
+        return decorate?.(handle) ?? handle
+      }),
+    claimOpened: true,
+    extraDeps: () => ({
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
+    }),
+    hostClass: RuntimeHost,
+  })
+  const { personOpens, bringIdentityIntoBeing, ledger, latestHandle, asPm, busy } = world
+  let decorateNextHandle: ((handle: FakeSessionHandle) => FakeSessionHandle) | null
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-trust-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-trust-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
-    pairs = 0
     decorateNextHandle = null
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    claimed.add(sessionId)
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
 
   const textOf = async (
     toolset: AgentToolset,
@@ -261,17 +191,6 @@ describe('484 · state a supervisor can trust', () => {
     if (tool === undefined) throw new Error(`no such tool: ${name}`)
     return (await tool.call(args)).text
   }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
-
-  const asPm = (pm: string): { ownerId: string } => ({ ownerId: `agent:${pm}` })
 
   /**
    * ⚑ **D-016 · a give through the real door, answered `ok`** — the decoration, when there is one,
@@ -302,12 +221,12 @@ describe('484 · state a supervisor can trust', () => {
     workerProfile: string
     pmTools: AgentToolset
   }> => {
-    const nth = ++pairs
+    const nth = ++world.pairs
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     await bringIdentityIntoBeing(workerProfile)
     const pm = await personOpens(pmProfile)
-    return { pm, pmProfile, workerProfile, pmTools: agentToolsFor(host, pm) }
+    return { pm, pmProfile, workerProfile, pmTools: agentToolsFor(world.host, pm) }
   }
 
   /**
@@ -345,21 +264,9 @@ describe('484 · state a supervisor can trust', () => {
 
   /** ⚑ A piece the worker holds, raw off the fold. */
   const pieceOf = (worker: string, piece: string) =>
-    store.piecesOwnedBy(worker).find((row) => row.piece === piece)
+    world.store.piecesOwnedBy(worker).find((row) => row.piece === piece)
 
   /** Park a conversation on its permission card — where a stop and a fault both land. */
-  const busy = async (
-    sessionId: string,
-    handle: FakeSessionHandle,
-    by: { ownerId: string } = window,
-  ): Promise<void> => {
-    await host.send(sessionId, 'a long piece of work', by)
-    await waitFor(
-      () => handle.status() === 'waiting_permission',
-      'the turn to park on its permission card',
-    )
-  }
-
   const turnsEnded = async (sessionId: string, atLeast = 1): Promise<void> => {
     await waitFor(
       () => ledger(sessionId).filter((event) => event.type === 'turn').length >= atLeast,
@@ -369,9 +276,9 @@ describe('484 · state a supervisor can trust', () => {
 
   /** ⚑ A person taking a spawned child over, exactly as the UI does before it can press Stop. */
   const aPersonTakesOver = (sessionId: string): void => {
-    if (claimed.has(sessionId)) return
-    host.claimSession(sessionId, window)
-    claimed.add(sessionId)
+    if (world.claimed.has(sessionId)) return
+    world.host.claimSession(sessionId, world.window)
+    world.claimed.add(sessionId)
   }
 
   /** ⚑ Wait for the child's turn to park on its permission card — the double's representative turn. */
@@ -394,7 +301,7 @@ describe('484 · state a supervisor can trust', () => {
       .find((event) => event.type === 'permission_request')
     if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
     aPersonTakesOver(sessionId)
-    await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, card.id, { outcome: 'allow' }, world.window)
     await waitFor(
       () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
       'the turn to reach its own terminal',
@@ -413,7 +320,7 @@ describe('484 · state a supervisor can trust', () => {
    */
   const theAskIsReported = (sessionId: string): void => {
     const asks = ledger(sessionId).filter((event) => event.type === 'work_interrupted')
-    const answered = store.lastAskToStop(sessionId)
+    const answered = world.store.lastAskToStop(sessionId)
     if (asks.length === 0) {
       expect(answered, `${sessionId}: nothing asked, so nothing may be named`).toBeNull()
       return
@@ -459,11 +366,11 @@ describe('484 · state a supervisor can trust', () => {
       // the fixture. ⚑ D-016 — the turn is the give's brief.
       await cardOn(worker)
       await letTheTurnFinish(worker)
-      expect(store.lastEndedTurn(worker)).toMatchObject({ how: 'it-finished', who: null })
+      expect(world.store.lastEndedTurn(worker)).toMatchObject({ how: 'it-finished', who: null })
 
       // 🔴 **Now a person presses Stop with nothing running** — BroBot's §7.4 exactly: the child was
       // not mid-turn, and the gesture still records an author.
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       const asks = ledger(worker).filter((event) => event.type === 'work_interrupted')
       expect(asks, 'the app recorded the ask').toHaveLength(1)
       expect(asks[0]).toMatchObject({ by: 'a-person' })
@@ -471,11 +378,11 @@ describe('484 · state a supervisor can trust', () => {
       // ⛔ **The turn-shaped reading is UNCHANGED and still says nobody, truthfully.** ⚠️ That is
       // the half this dispatch must not "fix": no turn was running, so no turn was stopped, and a
       // `who` here would put a person's name on an ending they had nothing to do with.
-      expect(store.lastEndedTurn(worker)).toMatchObject({ how: 'it-finished', who: null })
+      expect(world.store.lastEndedTurn(worker)).toMatchObject({ how: 'it-finished', who: null })
 
       // 🔴 **And the conversation-shaped one names them.** This is the field whose absence made
       // BroBot's report say the agent recovered on its own.
-      expect(store.lastAskToStop(worker)).toMatchObject({
+      expect(world.store.lastAskToStop(worker)).toMatchObject({
         by: 'a-person',
         asker: null,
         turn: 'no-turn-was-running',
@@ -488,20 +395,23 @@ describe('484 · state a supervisor can trust', () => {
       const { worker, workerHandle } = await aPmAndItsWorker()
       await cardOn(worker)
       await letTheTurnFinish(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
 
       // 🔴 **And now the provider faults on a LATER turn**, which is what puts BroBot's two fields
       // side by side. ⛔ **Fatal, deliberately**: a fault that leaves the conversation `errored` is
       // the state a supervisor cannot rescue and is exactly the one whose history it would narrate.
-      await host.send(worker, 'one more thing', window)
+      await world.host.send(worker, 'one more thing', world.window)
       await cardOn(worker, 2)
       workerHandle.simulateError('the provider stream ended unexpectedly', true)
       await turnsEnded(worker, 2)
 
       // ⚠️ **The exact reading BroBot was handed** — `{"how":"the-provider-faulted","who":null}`.
-      expect(store.lastEndedTurn(worker)).toMatchObject({ how: 'the-provider-faulted', who: null })
+      expect(world.store.lastEndedTurn(worker)).toMatchObject({
+        how: 'the-provider-faulted',
+        who: null,
+      })
       // 🔴 **…and the fact it could not see.** Without this, the report says the agent recovered.
-      expect(store.lastAskToStop(worker)).toMatchObject({
+      expect(world.store.lastAskToStop(worker)).toMatchObject({
         by: 'a-person',
         turn: 'no-turn-was-running',
       })
@@ -512,7 +422,7 @@ describe('484 · state a supervisor can trust', () => {
       const { pmTools, worker } = await aPmAndItsWorker()
       await cardOn(worker)
       await letTheTurnFinish(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
 
       const said = await callOn(pmTools, 'get_agent_status', { agent: worker })
       expect(said.outcome, JSON.stringify(said)).toBe('ok')
@@ -525,15 +435,15 @@ describe('484 · state a supervisor can trust', () => {
     it('⛔ the LAST ask wins, and a person after an agent does not inherit the agent’s name', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker(holdingAWorkingTurn)
       await waitFor(() => workerHandle.status() === 'working', 'the child to be working')
-      await host.interruptAgent(worker, asPm(pm))
-      expect(store.lastAskToStop(worker)).toMatchObject({ by: 'an-agent', asker: pm })
+      await world.host.interruptAgent(worker, asPm(pm))
+      expect(world.store.lastAskToStop(worker)).toMatchObject({ by: 'an-agent', asker: pm })
       // ⚑ **A person takes it over first**, which is what the UI does before it can press anything.
       aPersonTakesOver(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       // 🔴 **`asker` is CLEARED on the second ask.** ⚠️ A `by` that moved while `asker` stayed would
       // report *a person stopped it* and name a conversation, which is the pair `397` wrote the
       // clearing line for.
-      expect(store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
+      expect(world.store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
       theAskIsReported(worker)
     })
 
@@ -543,7 +453,7 @@ describe('484 · state a supervisor can trust', () => {
       await busy(quiet, handle)
       await letTheTurnFinish(quiet)
       expect(ledger(quiet).some((event) => event.type === 'work_interrupted')).toBe(false)
-      expect(store.lastAskToStop(quiet)).toBeNull()
+      expect(world.store.lastAskToStop(quiet)).toBeNull()
       theAskIsReported(quiet)
       // ⛔ **And the absence is not a fourth actor**: every word this field can say is a member of
       // the vocabulary the row is typed with, and `null` is outside it on purpose.
@@ -565,14 +475,14 @@ describe('484 · state a supervisor can trust', () => {
       // ⚑ That predicate is a negative over *every* `work_interrupted` row in the ledger, so it
       // catches this without being told which word to look for.
       const unnameable = new RecordingSink('mcp:planner')
-      const { sessionId } = await host.createSession(
-        { provider: 'claude', profileId: 'planner', approvalMode: 'ask', cwd: root },
+      const { sessionId } = await world.host.createSession(
+        { provider: 'claude', profileId: 'planner', approvalMode: 'ask', cwd: world.root },
         unnameable,
       )
       const handle = latestHandle()
       handle.simulateThinking()
       await waitFor(() => handle.status() === 'working', 'ordinary provider work')
-      await host.interrupt(sessionId, unnameable)
+      await world.host.interrupt(sessionId, unnameable)
       expect(
         ledger(sessionId)
           .filter((one) => one.type === 'work_interrupted')
@@ -580,7 +490,7 @@ describe('484 · state a supervisor can trust', () => {
       ).toEqual(['a-caller-this-app-cannot-name'])
       // ⚑ **Through the DATABASE and not off the live ledger**, because the literal pair lived on
       // the read side: this is the same value after a `JSON.parse` and a cast.
-      expect(store.lastAskToStop(sessionId)).toMatchObject({
+      expect(world.store.lastAskToStop(sessionId)).toMatchObject({
         by: 'a-caller-this-app-cannot-name',
         asker: null,
       })
@@ -598,14 +508,14 @@ describe('484 · state a supervisor can trust', () => {
       const handle = latestHandle()
       await busy(quiet, handle)
       await letTheTurnFinish(quiet)
-      const settled = store.lastEndedTurn(quiet)
+      const settled = world.store.lastEndedTurn(quiet)
       expect(settled).toMatchObject({ how: 'it-finished', since: 'nothing-has-started-since' })
 
       // 🔴 **Now the conversation is working again** — BroBot's §7.3 oddity, built rather than
       // inferred: *"`lastTurn.how` still reads `the-provider-faulted` after the agent went on to
       // complete… either stale, or describing an older turn. Unclear which."*
       await busy(quiet, handle)
-      const during = store.lastEndedTurn(quiet)
+      const during = world.store.lastEndedTurn(quiet)
       // ⛔ **The reading is the SAME**, because the last ENDED turn has not changed — and that was
       // never the defect. ⚑ What changed is that the value now says so.
       expect(during?.how).toBe(settled?.how)
@@ -614,7 +524,7 @@ describe('484 · state a supervisor can trust', () => {
       // ⚠️ **And the card's live state is the other half of the pair**, so the two together answer
       // *what is it doing* and *what happened last* without either claiming the other's subject.
       // ⚑ **D-017 · R11** — the one derivation's state: parked on a person's card is *needs you*.
-      expect(host.agentCard(quiet, window, quiet)?.state).toEqual({ is: 'needs-you' })
+      expect(world.host.agentCard(quiet, world.window, quiet)?.state).toEqual({ is: 'needs-you' })
     })
 
     it('🔴 F080 · a turn its provider started by itself is a turn on the table, and the reading says so', async () => {
@@ -622,8 +532,8 @@ describe('484 · state a supervisor can trust', () => {
       await cardOn(worker)
       await letTheTurnFinish(worker)
       // ⚑ The control: a turn a message opened says nothing about who started it.
-      expect(store.lastEndedTurn(worker)).not.toHaveProperty('startedByItsProvider')
-      const turnsBefore = store.turns(worker).length
+      expect(world.store.lastEndedTurn(worker)).not.toHaveProperty('startedByItsProvider')
+      const turnsBefore = world.store.turns(worker).length
 
       // ⚑ **The provider starts work by itself** — a wake after its background work ended.
       workerHandle.simulateThinking()
@@ -631,17 +541,20 @@ describe('484 · state a supervisor can trust', () => {
         () => ledger(worker).some((event) => event.type === 'provider_turn'),
         'the provider’s own turn to open',
       )
-      expect(store.turns(worker)).toHaveLength(turnsBefore + 1)
-      expect(store.turns(worker).at(-1)).toMatchObject({ prompt: '', closedAt: null })
+      expect(world.store.turns(worker)).toHaveLength(turnsBefore + 1)
+      expect(world.store.turns(worker).at(-1)).toMatchObject({ prompt: '', closedAt: null })
 
       // ⚑ **…and a Stop ends it as a turn**, `interrupted`, like any other.
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(
-        () => store.turns(worker).at(-1)?.closedAt !== null,
+        () => world.store.turns(worker).at(-1)?.closedAt !== null,
         'the provider’s own turn to close',
       )
-      expect(store.turns(worker).at(-1)).toMatchObject({ prompt: '', endReason: 'interrupted' })
-      expect(store.lastEndedTurn(worker)).toMatchObject({
+      expect(world.store.turns(worker).at(-1)).toMatchObject({
+        prompt: '',
+        endReason: 'interrupted',
+      })
+      expect(world.store.lastEndedTurn(worker)).toMatchObject({
         startedByItsProvider: true,
         since: 'nothing-has-started-since',
       })
@@ -650,9 +563,11 @@ describe('484 · state a supervisor can trust', () => {
       )
       // ⚑ **…and the last exchange says its last turn answered no message** — the stall notice's
       // preview, and `read_transcript`'s, read it.
-      expect(store.lastExchange(worker)).toMatchObject({ sinceThenItsProviderStartedATurn: true })
+      expect(world.store.lastExchange(worker)).toMatchObject({
+        sinceThenItsProviderStartedATurn: true,
+      })
       expect(
-        exchangePreviewLines('the worker', store.lastExchange(worker), () => 'the PM')[0],
+        exchangePreviewLines('the worker', world.store.lastExchange(worker), () => 'the PM')[0],
       ).toMatch(
         /^Its last turn was one its provider started by itself\. The last message it received came from /,
       )
@@ -669,8 +584,8 @@ describe('484 · state a supervisor can trust', () => {
       const handle = latestHandle()
       await busy(quiet, handle)
       await letTheTurnFinish(quiet)
-      const reading = store.lastEndedTurn(quiet)
-      const closed = db
+      const reading = world.store.lastEndedTurn(quiet)
+      const closed = world.db
         .prepare(
           `SELECT closed_at AS at FROM turn WHERE session_id = ? AND closed_at IS NOT NULL
             ORDER BY ordinal DESC LIMIT 1`,
@@ -680,11 +595,11 @@ describe('484 · state a supervisor can trust', () => {
       // 🔴 **A running turn has no closing time**, which is what makes *"this is the turn happening
       // now"* unrepresentable rather than merely discouraged.
       await busy(quiet, handle)
-      const open = db
+      const open = world.db
         .prepare(`SELECT closed_at AS at FROM turn WHERE session_id = ? AND closed_at IS NULL`)
         .get(quiet) as { at: number | null } | undefined
       expect(open?.at ?? null).toBeNull()
-      expect(store.lastEndedTurn(quiet)?.endedAt).toBe(closed?.at)
+      expect(world.store.lastEndedTurn(quiet)?.endedAt).toBe(closed?.at)
     })
 
     it('⚑ `since` has two members and there is no third — a later ENDED turn would BE this turn', async () => {
@@ -692,13 +607,13 @@ describe('484 · state a supervisor can trust', () => {
       const handle = latestHandle()
       await busy(quiet, handle)
       await letTheTurnFinish(quiet)
-      const first = store.lastEndedTurn(quiet)
+      const first = world.store.lastEndedTurn(quiet)
       await busy(quiet, handle)
       // ⚠️ **Waited for the SECOND card**, because `letTheTurnFinish` answers the newest one and a
       // helper that took the previous turn's card would answer nothing and time out.
       await cardOn(quiet, 2)
       await letTheTurnFinish(quiet)
-      const second = store.lastEndedTurn(quiet)
+      const second = world.store.lastEndedTurn(quiet)
       // ⛔ **The reading MOVED**, so *"nothing has started since"* is a claim about the world rather
       // than a constant.
       expect(second?.endedAt).toBeGreaterThan(first?.endedAt ?? 0)
@@ -712,9 +627,9 @@ describe('484 · state a supervisor can trust', () => {
       const a = await personOpens('landed-a')
       const aHandle = latestHandle()
       await busy(a, aHandle)
-      await host.interrupt(a, window)
+      await world.host.interrupt(a, world.window)
       await turnsEnded(a)
-      reached.add(store.lastAskToStop(a)?.turn ?? 'no-turn-was-running')
+      reached.add(world.store.lastAskToStop(a)?.turn ?? 'no-turn-was-running')
 
       // ⚑ **`a-turn-that-is-running-now`** — asked, and the terminal has not landed. ⛔ **Read
       // SYNCHRONOUSLY, which is the whole construction**: `askTheWorkToStop` writes the row and only
@@ -724,8 +639,8 @@ describe('484 · state a supervisor can trust', () => {
       const b = await personOpens('landed-b')
       const bHandle = latestHandle()
       await busy(b, bHandle)
-      const inFlight = host.interrupt(b, window)
-      reached.add(store.lastAskToStop(b)?.turn ?? 'no-turn-was-running')
+      const inFlight = world.host.interrupt(b, world.window)
+      reached.add(world.store.lastAskToStop(b)?.turn ?? 'no-turn-was-running')
       await inFlight
       await turnsEnded(b)
 
@@ -734,15 +649,15 @@ describe('484 · state a supervisor can trust', () => {
       const cHandle = latestHandle()
       await busy(c, cHandle)
       await letTheTurnFinish(c)
-      await host.interrupt(c, window)
-      reached.add(store.lastAskToStop(c)?.turn ?? 'the-turn-that-ended-last')
+      await world.host.interrupt(c, world.window)
+      reached.add(world.store.lastAskToStop(c)?.turn ?? 'the-turn-that-ended-last')
 
       // ⚑ **`a-turn-that-ended-earlier`** — a Stop of a running turn, and then a turn after it: what
       // a message or an answer that asked for the stop does, going in as soon as the turn ends.
       const d = await personOpens('landed-d')
       const dHandle = latestHandle()
       await busy(d, dHandle)
-      await host.interrupt(d, window)
+      await world.host.interrupt(d, world.window)
       await turnsEnded(d)
       await busy(d, dHandle)
       await waitFor(
@@ -750,7 +665,7 @@ describe('484 · state a supervisor can trust', () => {
         'the second turn’s card to reach the ledger',
       )
       await letTheTurnFinish(d)
-      reached.add(store.lastAskToStop(d)?.turn ?? 'no-turn-was-running')
+      reached.add(world.store.lastAskToStop(d)?.turn ?? 'no-turn-was-running')
 
       expect([...reached].sort()).toEqual([...WHERE_AN_ASK_LANDED].sort())
     })
@@ -771,7 +686,7 @@ describe('484 · state a supervisor can trust', () => {
       // ⛔ **A PERSON's Stop, which is BroBot's own case** — and the only stop a child parked on
       // somebody's permission admits: `a-person-is-being-asked` refuses an agent by name.
       aPersonTakesOver(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(
         () => pieceOf(worker, piece)?.stalledBecause === 'turn_interrupted',
         'the task to stall on the interruption',
@@ -801,7 +716,7 @@ describe('484 · state a supervisor can trust', () => {
       const { pm, worker } = await aPmAndItsWorker()
       await cardOn(worker)
       aPersonTakesOver(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       const told = await theStallNoticeTo(pm)
       // 🔴 **The pushed line is the one a parent acts on**, and until this dispatch it reported the
       // act and named nobody. ⚑ Same composition as the row read back, so the two cannot disagree.
@@ -819,7 +734,7 @@ describe('484 · state a supervisor can trust', () => {
         () => pieceOf(worker, piece)?.stalledBecause === 'turn_ended',
         'the task to stall on the turn ending',
       )
-      const terminal = store
+      const terminal = world.store
         .events(worker)
         .find((entry) => entry.event.type === 'turn' && entry.event.state === 'completed')
       const listed = await callOn(pmTools, 'list_tasks', {})
@@ -1005,9 +920,9 @@ describe('484 · state a supervisor can trust', () => {
         'the turn ending to reach the task',
       )
       expect(pieceOf(worker, piece)?.stalledBy).toBeNull()
-      await host.interrupt(worker, window)
-      expect(store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
-      await host.close(worker, window)
+      await world.host.interrupt(worker, world.window)
+      expect(world.store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
+      await world.host.close(worker, world.window)
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'status' && event.state === 'ended'),
         'the ending to reach the ledger',
@@ -1021,7 +936,7 @@ describe('484 · state a supervisor can trust', () => {
       expect(row?.stalledBecause).toBe('turn_ended')
       expect(row?.stalledBy).toBeNull()
       // ⚠️ **And the ask is still readable where it belongs** — on the conversation.
-      expect(store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
+      expect(world.store.lastAskToStop(worker)).toMatchObject({ by: 'a-person', asker: null })
       theAskIsReported(worker)
     })
   })
@@ -1039,8 +954,8 @@ describe('484 · state a supervisor can trust', () => {
       // written by a build whose payloads have moved, or a row `toPersistedEvents` skipped. ⚑ It is
       // appended rather than simulated because the state is a property of the LEDGER: the routing
       // survived and the question's words did not.
-      const last = store.events(worker).at(-1)
-      store.append(
+      const last = world.store.events(worker).at(-1)
+      world.store.append(
         worker,
         (last?.ordinal ?? 0) + 1,
         { type: 'request_routed', requestId: 'ui_lost_1', to: 'the-parent', parent: pm },
@@ -1100,7 +1015,7 @@ describe('484 · state a supervisor can trust', () => {
       expect(send).toHaveBeenCalledTimes(1)
       expect(send.mock.calls[0]?.[0]).not.toContain(reason)
       const followUp = `${reason}-but-spoken`
-      await host.send(worker, followUp, asPm(pm))
+      await world.host.send(worker, followUp, asPm(pm))
       await waitFor(
         () => JSON.stringify(ledger(worker)).includes(followUp),
         'the spoken ledger row',
@@ -1116,13 +1031,13 @@ describe('484 · state a supervisor can trust', () => {
       const quiet = await personOpens('two-acts')
       const handle = latestHandle()
       await busy(quiet, handle)
-      await host.interrupt(quiet, window)
+      await world.host.interrupt(quiet, world.window)
       await turnsEnded(quiet)
       const asks = ledger(quiet).filter((event) => event.type === 'work_interrupted')
       expect(asks).toHaveLength(1)
       // A person's Stop records the actor kind without a reason or conversation id.
       expect(Object.keys(asks[0] ?? {}).sort()).toEqual(['by', 'type'])
-      await host.send(quiet, 'continue', window)
+      await world.host.send(quiet, 'continue', world.window)
       await waitFor(
         () => ledger(quiet).some((event) => event.type === 'user_turn'),
         'the separate act of speaking',
@@ -1144,12 +1059,12 @@ describe('484 · state a supervisor can trust', () => {
       // distinctive words additionally bind every event below to the act this case just performed.
       // ⚑ **D-016** — the give STARTS the worker, so its whole ledger is this run's.
       const eventFloor = 0
-      const timeFloor = clock
+      const timeFloor = world.clock
       const words = '491-own-run-permission-task'
       const worker = (await aGive(pmTools, workerProfile, words)).agent
       await cardOn(worker)
 
-      const newEntries = store.events(worker).slice(eventFloor)
+      const newEntries = world.store.events(worker).slice(eventFloor)
       const assigned = newEntries.find(
         (entry) => entry.event.type === 'work_given' && entry.event.brief === words,
       )
@@ -1180,9 +1095,9 @@ describe('484 · state a supervisor can trust', () => {
       // ⛔ **The product writes both inputs.** A real FakeRuntime permission is already pending;
       // the person presses the host's Stop door, which records the ask and interrupts that turn.
       aPersonTakesOver(worker)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(() => pieceOf(worker, taskId)?.state === 'stalled', "this run's task to stall")
-      const firstTerminal = store
+      const firstTerminal = world.store
         .events(worker)
         .slice(eventFloor)
         .find((entry) => entry.event.type === 'turn' && entry.event.state === 'interrupted')
@@ -1210,14 +1125,14 @@ describe('484 · state a supervisor can trust', () => {
       })
       await cardOn(worker, 2)
       await letTheTurnFinish(worker)
-      const terminals = store
+      const terminals = world.store
         .events(worker)
         .slice(eventFloor)
         .filter((entry) => entry.event.type === 'turn')
       expect(terminals).toHaveLength(2)
       const laterTerminal = terminals[1]
       expect(laterTerminal?.at).toBeGreaterThan(firstTerminal?.at ?? Number.MAX_SAFE_INTEGER)
-      expect(store.lastEndedTurn(worker)?.endedAt).toBe(laterTerminal?.at)
+      expect(world.store.lastEndedTurn(worker)?.endedAt).toBe(laterTerminal?.at)
 
       const afterSecond = await callOn(pmTools, 'list_tasks', {})
       const latched = (afterSecond.you_gave as Record<string, unknown>[]).find(
@@ -1227,7 +1142,7 @@ describe('484 · state a supervisor can trust', () => {
       expect(latched?.stalled_because).toBe('turn_ended')
       expect(latched?.asked_to_stop_by).toBeNull()
       expect(
-        store
+        world.store
           .events(worker)
           .slice(eventFloor)
           .every((entry) => entry.at >= timeFloor),
@@ -1346,7 +1261,7 @@ describe('484 · state a supervisor can trust', () => {
       })
       expect(idle.outcome, JSON.stringify(idle)).toBe('ok')
       expect(idle.asked).toBe(false)
-      expect(store.lastAskToStop(worker)).toBeNull()
+      expect(world.store.lastAskToStop(worker)).toBeNull()
       void pm
 
       const second = await aGive(
@@ -1358,12 +1273,12 @@ describe('484 · state a supervisor can trust', () => {
       )
       expect(second.agent).toBe(worker)
       await cardOn(worker, 2)
-      const card = [...store.events(worker)]
+      const card = [...world.store.events(worker)]
         .reverse()
         .find((entry) => entry.event.type === 'permission_request')?.event
       if (card?.type !== 'permission_request') throw new Error('second task raised no permission')
       const turnsBeforeCancel = ledger(worker).filter((event) => event.type === 'turn').length
-      await host.respondPermission(worker, card.id, { outcome: 'cancel' }, window)
+      await world.host.respondPermission(worker, card.id, { outcome: 'cancel' }, world.window)
       await waitFor(
         () => ledger(worker).filter((event) => event.type === 'turn').length > turnsBeforeCancel,
         'the cancelled permission to end its turn',
@@ -1385,7 +1300,7 @@ describe('484 · state a supervisor can trust', () => {
       // ⚑ **D-017** — no `work_interrupted` at all: the idle call recorded none (above).
       expect(ledger(worker).filter((event) => event.type === 'work_interrupted')).toHaveLength(0)
       // ⚠️ **And the conversation-level field names it** — the cancel is the LAST (and only) ask.
-      expect(store.lastAskToStop(worker)).toMatchObject({
+      expect(world.store.lastAskToStop(worker)).toMatchObject({
         by: 'a-person',
         asker: null,
         turn: 'the-turn-that-ended-last',
@@ -1412,9 +1327,9 @@ describe('484 · state a supervisor can trust', () => {
         (handle) => holdingAWorkingTurn(handle, itsWord),
         words,
       )
-      expect(await host.setAgentDisplayName(pmProfile, 'Ada')).not.toBeNull()
+      expect(await world.host.setAgentDisplayName(pmProfile, 'Ada')).not.toBeNull()
       await waitFor(
-        () => host.agentCard(worker, asPm(pm), pm)?.state.is === 'active',
+        () => world.host.agentCard(worker, asPm(pm), pm)?.state.is === 'active',
         'the deliberately held provider turn to be working',
       )
       const task = pieceOf(worker, piece)
@@ -1444,11 +1359,11 @@ describe('484 · state a supervisor can trust', () => {
       workerProfile: string,
       pm: string,
     ): void => {
-      const holder = host.whatToCallTheConversation(worker)
+      const holder = world.host.whatToCallTheConversation(worker)
       expect(holder).toBe(
-        store.agentIdentities().find((one) => one.slug === workerProfile)?.displayName,
+        world.store.agentIdentities().find((one) => one.slug === workerProfile)?.displayName,
       )
-      const task = store.workThatNames(worker)
+      const task = world.store.workThatNames(worker)
       if (task === null || task.title === null) throw new Error('the worker has no titled task')
       const heldBy = ` · held by conversation ${task.label} · ${task.title} · `
       expect(line.split(heldBy)).toHaveLength(2)
@@ -1468,17 +1383,17 @@ describe('484 · state a supervisor can trust', () => {
       worker: string
       piece: string
     }> => {
-      const boss = await nameGracesTeam(host, bringIdentityIntoBeing, personOpens)
-      const bossTools = agentToolsFor(host, boss)
+      const boss = await nameGracesTeam(world.host, bringIdentityIntoBeing, personOpens)
+      const bossTools = agentToolsFor(world.host, boss)
       // Each give starts the conversation below it, its brief the first turn.
       const pm = (await aGive(bossTools, 'pm-g', 'the plan')).agent
-      const pmTools = agentToolsFor(host, pm)
+      const pmTools = agentToolsFor(world.host, pm)
       const given = await aGive(pmTools, 'worker-g', words, (handle) =>
         holdingAWorkingTurn(handle, itsWord),
       )
       const worker = given.agent
       await waitFor(
-        () => host.agentCard(worker, asPm(pm), pm)?.state.is === 'active',
+        () => world.host.agentCard(worker, asPm(pm), pm)?.state.is === 'active',
         'the deliberately held provider turn to be working',
       )
       return { boss, bossTools, pm, pmTools, worker, piece: given.piece }
@@ -1551,8 +1466,8 @@ describe('484 · state a supervisor can trust', () => {
       )
       const told = await theStallNoticeTo(pm, true)
       // The push names the asker by the piece it owns: not the giver reading it, not the holder.
-      const grace = theConversationCalled('Grace', store.workThatNames(boss))
-      expect(store.workThatNames(boss)).not.toBeNull()
+      const grace = theConversationCalled('Grace', world.store.workThatNames(boss))
+      expect(world.store.workThatNames(boss)).not.toBeNull()
       expect(told).toContain(`the turn it was running in was stopped, by ${grace}.`)
       expect(told).not.toMatch(/stopped, by (Ada|Bob|sess_)/)
       // …and so does the line `list_tasks` hands the giver.
@@ -1601,8 +1516,8 @@ describe('484 · state a supervisor can trust', () => {
         'interrupted',
         '729-the-band-says-who-asked',
       )
-      host.claimSession(pm, window)
-      await host.close(pm, window)
+      world.host.claimSession(pm, world.window)
+      await world.host.close(pm, world.window)
       const stopped = await callOn(bossTools, 'interrupt_agent', {
         agent: worker,
         reason: 'the plan changed',
@@ -1612,12 +1527,12 @@ describe('484 · state a supervisor can trust', () => {
         () => pieceOf(worker, piece)?.state === 'stalled',
         'the work to stall on the turn Grace stopped',
       )
-      const row = host.stalledWorkForAPerson().rows.find((one) => one.piece === piece)
+      const row = world.host.stalledWorkForAPerson().rows.find((one) => one.piece === piece)
       // ⚑ **D-016** — the giver is `giver`, where it was `assignedBy`.
       expect(row).toMatchObject({ giver: pm, because: 'turn_interrupted' })
       // 🔴 The subject: who asked, and the NAME a person reads — never the handle. ⚑ **D-016 ·
       // commit 7 · R3 — beside the piece it owns**: nothing on the row names the asker.
-      const itsWork = store.workThatNames(boss)
+      const itsWork = world.store.workThatNames(boss)
       expect(itsWork).not.toBeNull()
       expect(row?.askedToStop).toEqual({
         by: 'an-agent',
@@ -1626,8 +1541,8 @@ describe('484 · state a supervisor can trust', () => {
       })
       // ⚑ **The name is read per answer** (`729`'s review): renamed, the next look says the new name —
       // a memo that outlived one answer would say *Grace* for the life of the app.
-      expect(await host.setAgentDisplayName('boss-g', 'Gina')).not.toBeNull()
-      const renamed = host.stalledWorkForAPerson().rows.find((one) => one.piece === piece)
+      expect(await world.host.setAgentDisplayName('boss-g', 'Gina')).not.toBeNull()
+      const renamed = world.host.stalledWorkForAPerson().rows.find((one) => one.piece === piece)
       expect(renamed?.askedToStop?.askerName).toBe(theConversationCalled('Gina', itsWork))
     })
   })

@@ -1,22 +1,18 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { addressedGive, callNewConversationGive } from './lib/give-fixture'
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { Caller } from './helpers/giver-notice-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
-import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { thisConversationSpans } from '../src/main/runtime/factory-text'
 import {
   A_PERSON_SENT_IT,
@@ -26,8 +22,6 @@ import {
   THE_PERSON_AT_A_WINDOW,
 } from '../src/main/runtime/turn-origin'
 import { messageNamingThePiece } from '../src/main/runtime/reply-rails'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { WhereTheSenderStands } from '../src/main/runtime/turn-origin'
 import { theOwnerOf } from '../src/shared/piece-called'
@@ -94,7 +88,6 @@ const PAM_GAVE_W1_3 = (): WhereTheSenderStands => ({
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const mainRoot = join(here, '../src/main')
 
 /** ⛔ **Comment-stripped**, so a census reads what the code does and not what a docblock says. */
@@ -121,79 +114,15 @@ class ProviderDouble extends FakeRuntime {
 }
 
 describe('414 · the origin a model is told', () => {
-  let handles: FakeSessionHandle[]
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let pairs: number
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-origin-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-origin-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink(sinkOwnerId({ id: 1 }))
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'origin',
+    clockStart: 9_000_000,
+    resources: true,
+    hostClass: RuntimeHost,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
   })
+  const { ledger, unblockUntil } = world
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const entries = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    entries(sessionId).map((entry) => entry.event)
   const turnsIn = (sessionId: string): Extract<TranscriptEvent, { type: 'user_turn' }>[] =>
     ledger(sessionId).filter(
       (event): event is Extract<TranscriptEvent, { type: 'user_turn' }> =>
@@ -213,41 +142,6 @@ describe('414 · the origin a model is told', () => {
       // The message, without the block this app adds at its end: these cases are about its frame.
       .map((event) => withoutWhatThisAppAdds(event.text.replace(/^echo: /, '')))
 
-  const pendingCardOn = (sessionId: string): string | null => {
-    const answered = new Set(
-      ledger(sessionId)
-        .filter((event) => event.type === 'user_decision')
-        .map((event) => (event.type === 'user_decision' ? event.requestId : '')),
-    )
-    const open = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .map((event) => (event.type === 'permission_request' ? event.id : ''))
-      .filter((id) => !answered.has(id))
-    return open.at(-1) ?? null
-  }
-
-  /** ⛔ Answer whatever this conversation is parked on until `until` holds — `413`'s helper. */
-  const unblockUntil = async (
-    sessionId: string,
-    until: () => boolean,
-    what: string,
-  ): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (until()) return
-      const card = pendingCardOn(sessionId)
-      if (card !== null) {
-        try {
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        } catch {
-          host.claimSession(sessionId, window)
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
-
   interface APair {
     readonly pm: string
     readonly pmProfile: string
@@ -263,15 +157,7 @@ describe('414 · the origin a model is told', () => {
   const aPm = async (
     approvalMode: 'ask' | 'auto' = 'ask',
   ): Promise<Omit<APair, 'worker' | 'piece' | 'label' | 'title'> & { workerProfile: string }> => {
-    const nth = ++pairs
-    const pmProfile = `pm-${String(nth)}`
-    const siblings = [`worker-${String(nth)}-a`, `worker-${String(nth)}-b`]
-    for (const one of siblings) await bringIdentityIntoBeing(one)
-    const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: pmProfile, approvalMode, cwd: root },
-      window,
-    )
-    return { pm, pmProfile, pmTools: agentToolsFor(host, pm), workerProfile: siblings[0] as string }
+    return world.aPmAndItsWorkerProfile('claude', approvalMode, '-a')
   }
 
   /**
@@ -340,12 +226,12 @@ describe('414 · the origin a model is told', () => {
       // 🔴 **F088 · `follows-it-up`** — words that name the piece it gave, which the line says
       // they are about.
       () => ({
-        name: agentName(pair.pmProfile, store.agentIdentities()),
+        name: agentName(pair.pmProfile, world.store.agentIdentities()),
         handsYou:
           stands === 'giving-it' ? { label: pair.label, title: pair.title, as: 'given' } : null,
         openWorkItGaveYou: stands === 'giving-it' ? [] : [pair.label],
         gaveYouWorkThatIsClosed: false,
-        named: store.workThatNames(pair.pm),
+        named: world.store.workThatNames(pair.pm),
         about: stands === 'follows-it-up' ? { label: pair.label, title: pair.title } : null,
       }),
     )
@@ -356,11 +242,11 @@ describe('414 · the origin a model is told', () => {
    * (the store's read, `theOwnerOf`, `theDirectionLine`), never typed.
    */
   const answering = (pm: string, pmProfile: string): string => {
-    const named = store.workThatNames(pm)
+    const named = world.store.workThatNames(pm)
     if (named === null) throw new Error(`${pm} holds no piece, so no piece addresses it`)
     // ⚑ W4.178 · every turn this answers hands over a piece: a brief says nothing of a note.
     return theDirectionLine(
-      `${agentName(pmProfile, store.agentIdentities())}, ${theOwnerOf(named)}`,
+      `${agentName(pmProfile, world.store.agentIdentities())}, ${theOwnerOf(named)}`,
       'caller',
       true,
     )
@@ -428,14 +314,14 @@ describe('414 · the origin a model is told', () => {
 
     it('⚑ the address in the frame is the piece the LAUNCH layer already named the parent by', async () => {
       const made = await workWasGiven('deploy the branch')
-      const status = await callOn(agentToolsFor(host, made.pm), 'get_agent_status', {
+      const status = await callOn(agentToolsFor(world.host, made.pm), 'get_agent_status', {
         agent: made.worker,
       })
       expect((status.agent as { parent: string }).parent).toBe(made.pm)
 
-      const parent = store.rootOf(made.pm)
+      const parent = world.store.rootOf(made.pm)
       if (parent === null) throw new Error('the parent has no root')
-      const launch = host as unknown as {
+      const launch = world.host as unknown as {
         instructionContext(
           profile: string | null,
           folder: string,
@@ -444,12 +330,12 @@ describe('414 · the origin a model is told', () => {
         ): Parameters<typeof thisConversationSpans>[0]
       }
       const context = launch.instructionContext(
-        store.recordedOne(made.worker)?.profileId ?? null,
-        root,
+        world.store.recordedOne(made.worker)?.profileId ?? null,
+        world.root,
         made.pm,
         made.worker,
       )
-      const starter = agentName(made.pmProfile, store.agentIdentities())
+      const starter = agentName(made.pmProfile, world.store.agentIdentities())
       expect(thisConversationSpans(context).text).toContain(
         `This conversation was started by ${starter}, conversation ${parent.label} ·`,
       )
@@ -474,8 +360,8 @@ describe('414 · the origin a model is told', () => {
       // ⚑ **D-016 · the worker's first turn is the give's brief**, so it is let end first (`auto`)
       // and the person's turn is the SECOND the provider hears — every assertion below is about it.
       const made = await aPmAndItsWorker('the work this dispatch is about', 'auto')
-      host.claimSession(made.worker, window)
-      await host.send(made.worker, 'what are you doing?', window)
+      world.host.claimSession(made.worker, world.window)
+      await world.host.send(made.worker, 'what are you doing?', world.window)
       await waitFor(() => providerHeard(made.worker).length > 1, 'the provider to answer')
       // ⚑ **Whole-string equality, deliberately.** *"Contains the line"* would pass with a second
       // sentence beside it, and half of what 607 owes is that there is exactly one.
@@ -502,7 +388,7 @@ describe('414 · the origin a model is told', () => {
 
     it('⚠️ and the same into the PM — the conversation `410` counted the defect on', async () => {
       const made = await aPmAndItsWorker()
-      await host.send(made.pm, 'look at the deploy', window)
+      await world.host.send(made.pm, 'look at the deploy', world.window)
       await waitFor(
         () => providerHeard(made.pm).some((said) => said.includes('look at the deploy')),
         'the PM’s provider to answer',
@@ -836,7 +722,7 @@ describe('414 · the origin a model is told', () => {
       // migration, so the word somebody would reach for to say what kind of thing sent it has no
       // column left to be read from.
       const pmOnly = await aPm()
-      db.prepare('UPDATE agent_identity SET display_name = ?').run('Alex Morgan')
+      world.db.prepare('UPDATE agent_identity SET display_name = ?').run('Alex Morgan')
       const made = await theGive(pmOnly, 'after the planting')
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       const handed = providerHeard(made.worker)[0] ?? ''
@@ -860,9 +746,9 @@ describe('414 · the origin a model is told', () => {
       // one in the words a model reads. ⚑ **D-016 · the row keeps the conversation only** (`giver`,
       // from `work_given.givenBy`); the profile in the frame is that conversation's identity.
       const made = await workWasGiven('one derivation')
-      const row = store.piecesOwnedBy(made.worker).at(-1)
+      const row = world.store.piecesOwnedBy(made.worker).at(-1)
       expect(row?.giver).toBe(made.pm)
-      expect(store.identityOf(String(row?.giver))?.profileSlug).toBe(made.pmProfile)
+      expect(world.store.identityOf(String(row?.giver))?.profileSlug).toBe(made.pmProfile)
       await waitFor(() => providerHeard(made.worker).length > 0, 'the provider to answer')
       // ⚑ **D-011** — the profile in brackets, and the address in the direction line: ⚑ D-016 ·
       // commit 7 · R3 — the piece the row's giver owns, where it was the giver's id.
@@ -909,17 +795,17 @@ describe('414 · the origin a model is told', () => {
 
   describe('§6 · every door asks who is asking', () => {
     it('⛔ the go-ahead reaches the provider as the app’s own sentence, with nothing in front', async () => {
-      const planning = await host.createSession(
+      const planning = await world.host.createSession(
         {
           provider: 'claude',
           profileId: 'planner',
           approvalMode: 'ask',
-          cwd: root,
+          cwd: world.root,
           planMode: true,
         },
-        window,
+        world.window,
       )
-      await host.endPlanMode(planning.sessionId, window, 'Go ahead with this plan.')
+      await world.host.endPlanMode(planning.sessionId, world.window, 'Go ahead with this plan.')
       await waitFor(
         () => providerHeard(planning.sessionId).some((said) => said.includes('Go ahead')),
         'the go-ahead to reach the provider',
@@ -944,7 +830,7 @@ describe('414 · the origin a model is told', () => {
       // ⚑ D-016 · the brief's turn is let end (`auto`), so the worker is idle as a spawn left it.
       const made = await aPmAndItsWorker('the work this dispatch is about', 'auto')
       const asThePm: Caller = { ownerId: agentCallerId(made.pm) }
-      await host.sendInterrupting(made.worker, 'stop and do this instead', asThePm)
+      await world.host.sendInterrupting(made.worker, 'stop and do this instead', asThePm)
       await waitFor(
         () => providerHeard(made.worker).some((said) => said.includes('stop and do this')),
         'the interrupting turn to reach the provider',
@@ -957,8 +843,8 @@ describe('414 · the origin a model is told', () => {
       // never the agent frame. ⛔ **607 corrected this half** — it asserted whole-string equality
       // with the bare words until `HO-088` §4 — and the assertion is still whole-string, still one
       // fact over, and now names which of the two sentences this door composed.
-      host.claimSession(made.worker, window)
-      await host.sendInterrupting(made.worker, 'and now from a person', window)
+      world.host.claimSession(made.worker, world.window)
+      await world.host.sendInterrupting(made.worker, 'and now from a person', world.window)
       await waitFor(
         () => providerHeard(made.worker).some((said) => said.includes('from a person')),
         'the person’s interrupt to reach the provider',
@@ -978,8 +864,8 @@ describe('414 · the origin a model is told', () => {
       // ⚑ D-016 · the brief's turn is let end (`auto`), so `ship it` is the SECOND turn heard.
       const made = await aPmAndItsWorker('the work this dispatch is about', 'auto')
       const tomorrow = new RecordingSink('mcp:tool-7')
-      host.claimSession(made.worker, tomorrow)
-      await host.send(made.worker, 'ship it', tomorrow)
+      world.host.claimSession(made.worker, tomorrow)
+      await world.host.send(made.worker, 'ship it', tomorrow)
       await waitFor(() => providerHeard(made.worker).length > 1, 'the provider to answer')
       const handed = providerHeard(made.worker)[1] ?? ''
       expect(handed.split('\n')[0]).toBe('Sent by `mcp:tool-7`.')
@@ -1016,13 +902,13 @@ describe('414 · the origin a model is told', () => {
       // ⚑ **The same id, from the reader the child already has — and the address the frame hands
       // over is read by the child's own door as that id.** If these ever differ, the frame is
       // telling a model something the product would not.
-      const own = await callOn(agentToolsFor(host, made.worker), 'get_agent_status', {
+      const own = await callOn(agentToolsFor(world.host, made.worker), 'get_agent_status', {
         agent: made.worker,
       })
       expect((own.agent as { parent: string }).parent).toBe(made.pm)
-      const address = store.workThatNames(made.pm)?.label ?? ''
+      const address = world.store.workThatNames(made.pm)?.label ?? ''
       expect(
-        host.theConversationAddressed(
+        world.host.theConversationAddressed(
           address,
           { ownerId: agentCallerId(made.worker) },
           made.worker,
@@ -1041,7 +927,7 @@ describe('414 · the origin a model is told', () => {
       // gets the reach rail `message_agent` meets. ⛔ **What the frame hands over is unchanged**: an
       // id the receiver's own card already named, which it cannot spend on anything its reach does
       // not already admit — and the refusal volunteers nothing about that conversation.
-      const workerTools = agentToolsFor(host, made.worker)
+      const workerTools = agentToolsFor(world.host, made.worker)
       // 🔴 **549 · the ruled default is `any` now** (HO-058 §1). ⛔ This section is about whether an
       // ID can be SPELLED into something its holder may not do, and the ruled default admits every
       // conversation in the app to a MESSAGE — a worker reaching UP is a real change `549` made,
@@ -1058,7 +944,7 @@ describe('414 · the origin a model is told', () => {
       )
       expect(upward.outcome, JSON.stringify(upward)).toBe('ok')
       expect(upward.agent).not.toBe(made.pm)
-      expect(store.parentOf(upward.agent as string)).toBe(made.worker)
+      expect(world.store.parentOf(upward.agent as string)).toBe(made.worker)
       // ⚑ **And an id that names nothing is still said to name nothing.**
       const invented = await callOn(workerTools, 'message_agent', {
         kind: 'note',
@@ -1075,7 +961,7 @@ describe('414 · the origin a model is told', () => {
         'give_work',
         addressedGive(
           made.worker,
-          store.identityOf(made.worker)?.profileSlug,
+          world.store.identityOf(made.worker)?.profileSlug,
           'Down the tree',
           'down the tree',
         ),
@@ -1095,7 +981,7 @@ describe('414 · the origin a model is told', () => {
       // its own field rather than a reading of `relayedFrom`. Framing this as *sent by the child*
       // would be false: the child did not write these words, BroBot did.
       const made = await workWasGiven('work with a question in it')
-      const asked = await callOn(agentToolsFor(host, made.worker), 'ask_question', {
+      const asked = await callOn(agentToolsFor(world.host, made.worker), 'ask_question', {
         who_answers: 'the-parent',
         question: 'which branch?',
         options: ['main'],
@@ -1110,9 +996,9 @@ describe('414 · the origin a model is told', () => {
       const question = providerHeard(made.pm).find((said) => said.includes(id)) ?? ''
       // ⚑ The words lead with the asking conversation by its name and its address, so the origin is
       // IN the words.
-      expect(question).toContain(`(conversation ${host.addressOf(made.worker)} ·`)
+      expect(question).toContain(`(conversation ${world.host.addressOf(made.worker)} ·`)
       expect(question).toContain(
-        `Use asked_by ${host.addressOf(made.worker)} with this question id.`,
+        `Use asked_by ${world.host.addressOf(made.worker)} with this question id.`,
       )
       expect(question).not.toContain('Sent by `')
     })

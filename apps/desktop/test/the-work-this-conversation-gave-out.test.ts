@@ -2,19 +2,11 @@ import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, TaskState, WorkGivenOut } from '../src/shared/task-contracts'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { describe, expect, it } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
 import { WALK_COVERS } from '../src/shared/questions'
 import { TASK_IS_OPEN, UNDRIVEN_SENTENCES, workGivenOut } from '../src/shared/tasks'
 import { DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
@@ -31,12 +23,7 @@ import type { RuntimeBridge } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { visibleCopy } from './lib/visible-copy'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -83,86 +70,18 @@ const bridgeThat = (over: Record<string, unknown>): RuntimeBridge =>
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const rendererLib = join(here, '../src/renderer/src/lib')
 
 const libSource = (name: string): string => readFileSync(join(rendererLib, name), 'utf8')
 
 describe('508 · the work this conversation gave out', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-      ...snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-508-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-508-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 8_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: '508',
+    clockStart: 8_000_000,
+    runtime: ToolWatchingRuntime,
+    extraDeps: ({ userData, db }) => snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      {
-        provider: 'claude',
-        profileId,
-        approvalMode: 'ask',
-        cwd: root,
-      },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const { tick, personOpens, bringIdentityIntoBeing, theToolsetJustHandedOut } = world
 
   /**
    * ⚑ **D-016 · a give, through the real door** — it starts the conversation the first time and its
@@ -204,7 +123,7 @@ describe('508 · the work this conversation gave out', () => {
 
   /** ⚑ The label the Nth piece a conversation gave out under its root takes. */
   const labelUnderTheRootOf = (giver: string, nth: number): string =>
-    `${store.rootOf(giver)?.label ?? 'no root'}.${String(nth)}`
+    `${world.store.rootOf(giver)?.label ?? 'no root'}.${String(nth)}`
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §1 · the store — a real ledger, and the two facts the older reader cannot state
@@ -214,7 +133,7 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 a parent reads back the work it gave, with the holder’s identity resolved', async () => {
       const { pm, worker } = await aPmAndItsWorker('read the brief and report')
 
-      const walked = store.workGivenOutBy(pm)
+      const walked = world.store.workGivenOutBy(pm)
       expect(walked.walk).toBe('every-conversation-this-one-gave-work-to')
       // ⛔ **One LEDGER was opened, and it is counted off the candidate query rather than off the
       // rows** — `ledgers: 1, rows: 0` and `ledgers: 0, rows: 0` are different facts.
@@ -229,7 +148,7 @@ describe('508 · the work this conversation gave out', () => {
       // is parked on the card the Fake raises for every turn, so a person owes a decision and the
       // row says so. ⛔ The raw fold beside it still says `working`.
       expect(row?.state).toBe('waiting-on-a-person')
-      expect(store.piecesOwnedBy(worker)[0]?.state).toBe('working')
+      expect(world.store.piecesOwnedBy(worker)[0]?.state).toBe('working')
       // 🔴 **The identity, resolved where the BINDING lives.** This is the field `agentName` joins
       // on, and resolving it in main is what stops a conversation created since the window mounted
       // from reading as nothing — `472` F3.
@@ -242,7 +161,7 @@ describe('508 · the work this conversation gave out', () => {
 
     it('⛔ …and a conversation that gave nobody work opens NO ledger, which is not the same as none', async () => {
       const quiet = await personOpens('pm')
-      const walked = store.workGivenOutBy(quiet)
+      const walked = world.store.workGivenOutBy(quiet)
       expect(walked.rows).toEqual([])
       // ⚑ **`ledgers: 0` under the giver's own word**, which is *this conversation handed nobody
       // work* — and is a different sentence from `no-ledger`, which is *this app has no database*.
@@ -259,16 +178,20 @@ describe('508 · the work this conversation gave out', () => {
       // by the fold rather than filtered out before it.
       const ordinal =
         (
-          db.prepare('SELECT max(ordinal) AS top FROM events WHERE session_id = ?').get(worker) as {
+          world.db
+            .prepare('SELECT max(ordinal) AS top FROM events WHERE session_id = ?')
+            .get(worker) as {
             top: number
           }
         ).top + 1
-      db.prepare(
-        `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+      world.db
+        .prepare(
+          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
          VALUES (?, ?, (SELECT coalesce(max(generation), 0) FROM events WHERE session_id = ?), ?, 'user_turn', ?, ?)`,
-      ).run('evt_unreadable', worker, worker, ordinal, '{not json at all', clock)
+        )
+        .run('evt_unreadable', worker, worker, ordinal, '{not json at all', world.clock)
 
-      const walked = store.workGivenOutBy(pm)
+      const walked = world.store.workGivenOutBy(pm)
       expect(walked.rowsUnread).toBe(1)
       // ⚑ **The rows are still there** — an unread ledger row usually folds into no row at all, so
       // this number and the rows do not add up to anything, which is exactly why it is its own field.
@@ -276,7 +199,7 @@ describe('508 · the work this conversation gave out', () => {
 
       // 🔴 **The defect this reader closes, measured on the reader that still has it.** The older
       // door answers the same rows and has nowhere to put the count.
-      const older: readonly PieceRow[] = store.piecesGivenBy(pm)
+      const older: readonly PieceRow[] = world.store.piecesGivenBy(pm)
       expect(older).toHaveLength(1)
       expect(older[0]?.piece).toBe(walked.rows[0]?.piece)
     })
@@ -287,7 +210,7 @@ describe('508 · the work this conversation gave out', () => {
       await bringIdentityIntoBeing('other')
       await givesWork(pmTools, 'other', 'second, to the second worker')
 
-      const walked = store.workGivenOutBy(pm)
+      const walked = world.store.workGivenOutBy(pm)
       // ⛔ **Two ledgers opened, counted off the candidate query** — the work lives in the CHILDREN's
       // ledgers, one each, and neither of them is this conversation's own.
       expect(walked.ledgers).toBe(2)
@@ -328,17 +251,17 @@ describe('508 · the work this conversation gave out', () => {
       // anything, and it leaves the row in the ledger, so the first parent's row reads an ending
       // the fold wrote rather than one it was handed.
       const takenBack = await callOn(pmTools, 'withdraw_task', {
-        piece: store.piecesGivenBy(pm)[0]!.label,
+        piece: world.store.piecesGivenBy(pm)[0]!.label,
       })
       expect(takenBack.outcome, JSON.stringify(takenBack)).toBe('ok')
       // ⚑ **No door writes that row** (D-016): a give reaches only a conversation its giver
       // started — the control is at the end — so a ledger holding it is PLANTED, in the shape the
       // give writes (its `work` row and its `work_given`, in one transaction), and the fold, not
       // the door, is what this test measures.
-      const theirRoot = store.rootOf(rival)!
-      const number = store.numberUnder(theirRoot.piece)
+      const theirRoot = world.store.rootOf(rival)!
+      const number = world.store.numberUnder(theirRoot.piece)
       const across = 'from the second parent, into the first parent’s worker'
-      store.recordGive(
+      world.store.recordGive(
         {
           piece: 'work_from_another_giver',
           parent: theirRoot.piece,
@@ -350,7 +273,7 @@ describe('508 · the work this conversation gave out', () => {
           folder: null,
           inputs: [],
         },
-        store.nextOrdinal(worker),
+        world.store.nextOrdinal(worker),
         {
           type: 'work_given',
           piece: 'work_from_another_giver',
@@ -363,8 +286,8 @@ describe('508 · the work this conversation gave out', () => {
         tick(),
       )
 
-      const mine = store.workGivenOutBy(pm)
-      const theirsWalked = store.workGivenOutBy(rival)
+      const mine = world.store.workGivenOutBy(pm)
+      const theirsWalked = world.store.workGivenOutBy(rival)
       // 🔴 **Each parent reads ONLY its own**, out of a ledger that holds both.
       expect(mine.rows.map((row) => row.title)).toEqual(['from the first parent'])
       expect(mine.rows.map((row) => row.state)).toEqual(['withdrawn'])
@@ -399,19 +322,21 @@ describe('508 · the work this conversation gave out', () => {
       // asserted `[1, 1]` and `[2, 2]`, and a mutation deriving `ledgers` from `rows.length`
       // survived it.
       const { pm, worker } = await aPmAndItsWorker('work that a rebuild left behind')
-      expect(store.workGivenOutBy(pm).rows).toHaveLength(1)
+      expect(world.store.workGivenOutBy(pm).rows).toHaveLength(1)
 
       // ⚠️ **INSERT, not UPDATE — the row is written lazily.** `activeGeneration` answers `0` for a
       // conversation with no `derived_generation` row at all, so an `UPDATE` matches nothing and the
       // test passes over an unbumped generation. ⛔ Found by this assertion failing at `[1, 1]`.
-      db.prepare(
-        `INSERT INTO derived_generation
+      world.db
+        .prepare(
+          `INSERT INTO derived_generation
            (session_id, active, normalizer_version, derived_through, highest, updated_at)
          VALUES (?, 1, 1, 0, 1, ?)
          ON CONFLICT(session_id) DO UPDATE SET active = active + 1`,
-      ).run(worker, clock)
+        )
+        .run(worker, world.clock)
 
-      const walked = store.workGivenOutBy(pm)
+      const walked = world.store.workGivenOutBy(pm)
       // ⛔ **One ledger opened, no rows read** — and `rows.length` is `0` for this, for a parent that
       // gave nobody work, and for a store with no database at all. ⚑ Only `ledgers` and the walk
       // word tell the three apart, which is `LEDGER_WALK_KINDS`' whole reason for existing.
@@ -428,16 +353,20 @@ describe('508 · the work this conversation gave out', () => {
       // with `agent_identity_id IS NULL` is `438`'s `never-placed` population — it was still given
       // work, and a list whose whole subject is *what did I hand out* may not drop it.
       const { pm, worker } = await aPmAndItsWorker('given to a conversation nothing placed')
-      db.prepare('UPDATE provider_session SET agent_identity_id = NULL WHERE id = ?').run(worker)
+      world.db
+        .prepare('UPDATE provider_session SET agent_identity_id = NULL WHERE id = ?')
+        .run(worker)
 
-      const walked = store.workGivenOutBy(pm)
+      const walked = world.store.workGivenOutBy(pm)
       expect(walked.rows).toHaveLength(1)
       expect(walked.rows[0]?.givenToProfile).toBeNull()
       // ⚠️ The paired positive, in the same shape: with the identity back, the slug is back.
-      db.prepare(
-        `UPDATE provider_session SET agent_identity_id = (SELECT id FROM agent_identity WHERE slug = 'worker') WHERE id = ?`,
-      ).run(worker)
-      expect(store.workGivenOutBy(pm).rows[0]?.givenToProfile).toBe('worker')
+      world.db
+        .prepare(
+          `UPDATE provider_session SET agent_identity_id = (SELECT id FROM agent_identity WHERE slug = 'worker') WHERE id = ?`,
+        )
+        .run(worker)
+      expect(world.store.workGivenOutBy(pm).rows[0]?.givenToProfile).toBe('worker')
     })
   })
 
@@ -449,8 +378,8 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 the host answers the store’s walk, field for field', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
 
-      const fromHost = await host.workGivenBy(pm)
-      const fromStore = store.workGivenOutBy(pm)
+      const fromHost = await world.host.workGivenBy(pm)
+      const fromStore = world.store.workGivenOutBy(pm)
       // ⛔ **Equality against the store, not a re-derivation** — `453`'s rule: the party that WALKED
       // is the only one that can say what it walked, and a second derivation one layer up could
       // answer a number the walk never used.
@@ -461,19 +390,23 @@ describe('508 · the work this conversation gave out', () => {
       const { pm, worker } = await aPmAndItsWorker('something to do')
       const ordinal =
         (
-          db.prepare('SELECT max(ordinal) AS top FROM events WHERE session_id = ?').get(worker) as {
+          world.db
+            .prepare('SELECT max(ordinal) AS top FROM events WHERE session_id = ?')
+            .get(worker) as {
             top: number
           }
         ).top + 1
-      db.prepare(
-        `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+      world.db
+        .prepare(
+          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
          VALUES (?, ?, (SELECT coalesce(max(generation), 0) FROM events WHERE session_id = ?), ?, 'user_turn', ?, ?)`,
-      ).run('evt_unreadable', worker, worker, ordinal, '{not json at all', clock)
+        )
+        .run('evt_unreadable', worker, worker, ordinal, '{not json at all', world.clock)
 
       // ⛔ **The host carries it.** A host that answered `rowsUnread: 0` would be telling a window
       // the list is whole over a walk that said it is short — `453`'s rule with the sign flipped.
-      expect((await host.workGivenBy(pm)).rowsUnread).toBe(1)
-      expect(await host.workGivenBy(pm)).toEqual(store.workGivenOutBy(pm))
+      expect((await world.host.workGivenBy(pm)).rowsUnread).toBe(1)
+      expect(await world.host.workGivenBy(pm)).toEqual(world.store.workGivenOutBy(pm))
     })
 
     it('⛔ …and it is the same data `list_tasks` reads, through a different door', async () => {
@@ -481,9 +414,9 @@ describe('508 · the work this conversation gave out', () => {
 
       // ⚑ **The honest census for this verb is *two doors, one derivation*** — a test asserting
       // that no toolset publishes `workGivenBy` would be false, and saying so is the point.
-      const gave = host.pieceBoard(pm).gave
+      const gave = world.host.pieceBoard(pm).gave
       expect(gave.map((piece) => piece.piece)).toEqual(
-        (await host.workGivenBy(pm)).rows.map((row) => row.piece),
+        (await world.host.workGivenBy(pm)).rows.map((row) => row.piece),
       )
     })
 
@@ -522,7 +455,7 @@ describe('508 · the work this conversation gave out', () => {
 
     it('⚠️ every field of the narrowed row is one a surface reads, and no field of `PieceRow` leaks', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
-      const [row] = (await host.workGivenBy(pm)).rows
+      const [row] = (await world.host.workGivenBy(pm)).rows
       expect(row).toBeDefined()
       // ⛔ **`WorkReport`'s rule, applied**: *"A dead field on a DURABLE wire contract is worse than
       // dead code."* Every key here is drawn or folded by `work-given-out.ts`; the `PieceRow`
@@ -840,7 +773,7 @@ describe('508 · the work this conversation gave out', () => {
 
     it('⚑ the store’s narrowing and the shared builder agree, field for field', async () => {
       const { pm } = await aPmAndItsWorker('a piece of work')
-      const [piece] = store.piecesGivenBy(pm)
+      const [piece] = world.store.piecesGivenBy(pm)
       expect(piece).toBeDefined()
       // ⛔ **One builder, two readers** — the store maps through `workGivenOut`, so a field added to
       // the narrowed shape cannot reach one of them and not the other.
@@ -850,7 +783,7 @@ describe('508 · the work this conversation gave out', () => {
       // comparison would have left this passing over a shape that had stopped agreeing —
       // `a-mutation-on-a-census-is-invisible-to-that-census`. ⚑ What it pins is unchanged: ONE
       // builder words both readers, field for field.
-      expect(store.workGivenOutBy(pm).rows[0]).toEqual(
+      expect(world.store.workGivenOutBy(pm).rows[0]).toEqual(
         workGivenOut({ ...piece!, state: 'waiting-on-a-person' }, 'worker'),
       )
     })

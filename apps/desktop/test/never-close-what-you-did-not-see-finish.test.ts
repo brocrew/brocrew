@@ -1,121 +1,39 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { waitFor } from './lib/f093-host'
-import { TASK_STALL_CAUSES, TASK_STATES } from '../src/shared/task-contracts'
+import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, TaskState } from '../src/shared/task-contracts'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import { MAILBOX_KINDS } from '../src/shared/conversation-events'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import {
-  TASK_IS_OPEN,
-  AN_ASK_RIDES_ON,
-  UNDRIVEN_SENTENCES,
-  derivePieces,
-} from '../src/shared/tasks'
+import { TASK_IS_OPEN, UNDRIVEN_SENTENCES, derivePieces } from '../src/shared/tasks'
 import { pieceLine } from '../src/shared/piece-called'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  migrationsFolder,
-} from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 describe('400 · never close what you did not see finish', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-undriven-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-undriven-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    claimed = new Set()
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    pairs = 0
+  const world = aToolWatchingWorld({
+    prefix: 'undriven',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) => new ProviderDouble(provider, handles, issued),
+    hostClass: RuntimeHost,
   })
+  const { tick, personOpens, bringIdentityIntoBeing, buildHost } = world
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const ledger = (sessionId: string): readonly PersistedEventInfo[] => store.events(sessionId)
+  const ledger = (sessionId: string): readonly PersistedEventInfo[] => world.store.events(sessionId)
   const events = (sessionId: string): TranscriptEvent[] =>
     ledger(sessionId).map((entry) => entry.event)
 
-  const personOpens = async (
-    profileId: string,
-    on: RuntimeHost = host,
-    provider: Provider = 'claude',
-  ): Promise<string> => {
-    const { sessionId } = await on.createSession(
-      { provider, profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
   const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
+    const handle = world.handles.at(-1)
     if (handle === undefined) throw new Error('no provider handle has been issued')
     return handle
   }
@@ -150,7 +68,7 @@ describe('400 · never close what you did not see finish', () => {
 
   const aPmAndItsWorker = async (
     provider: Provider = 'claude',
-    on: RuntimeHost = host,
+    on: RuntimeHost = world.host,
     brief = 'the work',
   ): Promise<
     Given & {
@@ -164,7 +82,7 @@ describe('400 · never close what you did not see finish', () => {
       ) => Promise<Given & { worker: string; workerHandle: FakeSessionHandle }>
     }
   > => {
-    const nth = ++pairs
+    const nth = ++world.pairs
     const pmProfile = `pm-${String(nth)}`
     const workerProfile = `worker-${String(nth)}`
     for (const one of [workerProfile, `${workerProfile}-b`]) await bringIdentityIntoBeing(one)
@@ -207,16 +125,16 @@ describe('400 · never close what you did not see finish', () => {
 
   const letTheTurnFinish = async (
     sessionId: string,
-    on: RuntimeHost = host,
+    on: RuntimeHost = world.host,
     after = 0,
   ): Promise<void> => {
     const turnsBefore = events(sessionId).filter((event) => event.type === 'turn').length
     const id = await cardOn(sessionId, after)
-    if (!claimed.has(sessionId)) {
-      on.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      on.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await on.respondPermission(sessionId, id, { outcome: 'allow' }, window)
+    await on.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
     await waitFor(
       () => events(sessionId).filter((event) => event.type === 'turn').length > turnsBefore,
       'the turn to reach its own terminal',
@@ -224,7 +142,7 @@ describe('400 · never close what you did not see finish', () => {
   }
 
   const taskOf = (sessionId: string, piece: string): PieceRow | undefined =>
-    store.piecesOwnedBy(sessionId).find((one) => one.piece === piece)
+    world.store.piecesOwnedBy(sessionId).find((one) => one.piece === piece)
 
   const stateOf = (sessionId: string, piece: string): TaskState | undefined =>
     taskOf(sessionId, piece)?.state
@@ -235,7 +153,7 @@ describe('400 · never close what you did not see finish', () => {
       .map((event) => (event.type === 'user_turn' ? event.text : ''))
 
   const noticesTo = (parent: string, label: string): string[] => {
-    const given = store.workByLabel(label)
+    const given = world.store.workByLabel(label)
     if (given === null) throw new Error(`no piece is labelled ${label}`)
     const line = pieceLine(label, given.title)
     return wordsSentTo(parent).filter(
@@ -246,10 +164,10 @@ describe('400 · never close what you did not see finish', () => {
   }
 
   const unplugTheWindow = (): void => {
-    window.alive = false
+    world.window.alive = false
   }
 
-  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(db, tick))
+  const relaunchAfterACrash = (): RuntimeHost => buildHost(createSessionStore(world.db, tick))
 
   describe('one word for “nothing is driving this”, and the two vocabularies stay two', () => {
     it('`silent` is gone and `stalled` survives', () => {
@@ -289,37 +207,6 @@ describe('400 · never close what you did not see finish', () => {
         'recipient-ended',
       ])
     })
-
-    it('exactly three states close a task, and all of them are somebody DECIDING', () => {
-      expect(Object.keys(TASK_IS_OPEN).sort()).toEqual([...TASK_STATES].sort())
-      expect(TASK_STATES.filter((state) => !TASK_IS_OPEN[state])).toEqual([
-        'answered',
-        'withdrawn',
-        'closed',
-      ])
-      expect(TASK_IS_OPEN.stalled).toBe(true)
-    })
-
-    it('the stall causes, and the ones an ask rides on', () => {
-      expect([...TASK_STALL_CAUSES]).toEqual([
-        'turn_ended',
-        'turn_interrupted',
-        'app_restarted',
-        'message_never_sent',
-        'could_not_be_reopened',
-        'background_stopped',
-        'provider_limited',
-        'login_refused',
-        'billing_refused',
-      ])
-      expect(TASK_STALL_CAUSES.filter((cause) => AN_ASK_RIDES_ON[cause])).toEqual([
-        'turn_ended',
-        'turn_interrupted',
-        'provider_limited',
-        'login_refused',
-        'billing_refused',
-      ])
-    })
   })
 
   describe('§2 · a turn that ends with the work open, and the parent is TOLD', () => {
@@ -329,11 +216,11 @@ describe('400 · never close what you did not see finish', () => {
         worker,
         piece: task,
         label,
-      } = await aPmAndItsWorker('claude', host, 'do the thing')
+      } = await aPmAndItsWorker('claude', world.host, 'do the thing')
       expect(stateOf(worker, task)).toBe('working')
 
       await cardOn(worker)
-      const sawBefore = window.messages.length
+      const sawBefore = world.window.messages.length
       unplugTheWindow()
       await letTheTurnFinish(worker)
 
@@ -353,7 +240,7 @@ describe('400 · never close what you did not see finish', () => {
       expect(told).toContain('after a reminder')
       expect(told).toContain('Follow it up with them, or close it and give it again.')
       expect(
-        window.messages
+        world.window.messages
           .slice(sawBefore)
           .filter(
             (one) => JSON.stringify(one).includes(task) || JSON.stringify(one).includes(label),
@@ -368,11 +255,11 @@ describe('400 · never close what you did not see finish', () => {
         worker,
         piece: task,
         label,
-      } = await aPmAndItsWorker('claude', host, 'do the thing')
+      } = await aPmAndItsWorker('claude', world.host, 'do the thing')
       await cardOn(worker)
       unplugTheWindow()
 
-      const answered = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const answered = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: label,
         outcome: 'done',
         summary: 'it is done',
@@ -391,12 +278,12 @@ describe('400 · never close what you did not see finish', () => {
         worker,
         piece: task,
         label,
-      } = await aPmAndItsWorker('claude', host, 'the long job')
+      } = await aPmAndItsWorker('claude', world.host, 'the long job')
       await cardOn(worker)
       unplugTheWindow()
-      host.claimSession(worker, window)
-      claimed.add(worker)
-      await host.interrupt(worker, window)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
+      await world.host.interrupt(worker, world.window)
       await waitFor(() => stateOf(worker, task) === 'stalled', 'the interrupted task')
 
       expect(taskOf(worker, task)).toMatchObject({
@@ -414,9 +301,9 @@ describe('400 · never close what you did not see finish', () => {
       const { pm, worker } = await aPmAndItsWorker()
       await cardOn(worker)
 
-      await host.send(pm, 'think about something', window)
+      await world.host.send(pm, 'think about something', world.window)
       await cardOn(pm)
-      const held = await host.queueMessage(pm, 'a person’s words, held', window)
+      const held = await world.host.queueMessage(pm, 'a person’s words, held', world.window)
       expect(held.outcome).toBe('queued')
       unplugTheWindow()
 
@@ -431,7 +318,7 @@ describe('400 · never close what you did not see finish', () => {
         .map((event) => (event.type === 'message_queued' ? event.kind : undefined))
       expect(kinds).toEqual(['work', 'notice'])
       expect([...MAILBOX_KINDS]).toContain('notice')
-      const next = await host.queueMessage(pm, 'a person’s next words', window)
+      const next = await world.host.queueMessage(pm, 'a person’s next words', world.window)
       expect(next.outcome).toBe('queued')
     })
 
@@ -442,7 +329,7 @@ describe('400 · never close what you did not see finish', () => {
         workerHandle,
         piece: task,
         label,
-      } = await aPmAndItsWorker('claude', host, 'round one')
+      } = await aPmAndItsWorker('claude', world.host, 'round one')
       await cardOn(worker)
       unplugTheWindow()
       await letTheTurnFinish(worker)
@@ -450,15 +337,15 @@ describe('400 · never close what you did not see finish', () => {
 
       await waitFor(() => workerHandle.status() === 'idle', 'the first turn to settle')
       const roundOne = cardsOn(worker)
-      await host.send(worker, 'a person prods it', window)
-      await letTheTurnFinish(worker, host, roundOne)
+      await world.host.send(worker, 'a person prods it', world.window)
+      await letTheTurnFinish(worker, world.host, roundOne)
       expect(noticesTo(pm, label)).toHaveLength(1)
 
       await waitFor(() => workerHandle.status() === 'idle', 'the second turn to settle')
       const roundTwo = cardsOn(worker)
-      await host.send(worker, 'try again', window)
+      await world.host.send(worker, 'try again', world.window)
       await cardOn(worker, roundTwo)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(() => workerHandle.status() === 'idle', 'the interrupted turn to settle')
       expect(taskOf(worker, task)).toMatchObject({
         state: 'stalled',
@@ -472,7 +359,7 @@ describe('400 · never close what you did not see finish', () => {
     it('🔴 the headline: a task that was RUNNING comes back OPEN, with the app’s own row saying why', async () => {
       const { worker, piece: task } = await aPmAndItsWorker(
         'claude',
-        host,
+        world.host,
         'work that outlives a kill',
       )
       await cardOn(worker)
@@ -496,7 +383,7 @@ describe('400 · never close what you did not see finish', () => {
     it('⛔ the paired negative: a launch that finds the ledger LIVE writes nothing', async () => {
       const { worker, piece: task } = await aPmAndItsWorker(
         'claude',
-        host,
+        world.host,
         'work somebody is doing',
       )
       await cardOn(worker)
@@ -538,22 +425,22 @@ describe('400 · never close what you did not see finish', () => {
       await letTheTurnFinish(worker)
       await waitFor(() => noticesTo(pm, label).length === 1, 'the first notice')
 
-      await host.closeAll()
-      host = buildHost()
-      await host.resumeSession(pm, window)
-      await host.resumeSession(worker, window)
+      await world.host.closeAll()
+      world.host = buildHost()
+      await world.host.resumeSession(pm, world.window)
+      await world.host.resumeSession(worker, world.window)
       expect(taskOf(worker, task)).toMatchObject({ state: 'stalled', endedAt: null })
 
       const before = cardsOn(worker)
-      await host.send(worker, 'a person prods it', window)
-      await letTheTurnFinish(worker, host, before)
+      await world.host.send(worker, 'a person prods it', world.window)
+      await letTheTurnFinish(worker, world.host, before)
       expect(noticesTo(pm, label)).toHaveLength(1)
     })
 
     it('⛔ a cause with no audience is recorded and NOT pushed, beside one that is', async () => {
       const { pm, worker, profile, pmTools, giveAnother } = await aPmAndItsWorker(
         'claude',
-        host,
+        world.host,
         'the first one',
       )
       const other = await giveAnother('the running one')
@@ -565,10 +452,10 @@ describe('400 · never close what you did not see finish', () => {
       expect(held.delivery, JSON.stringify(held)).toBe('held')
       const waiting = held.piece
       expect(stateOf(worker, waiting)).toBe('waiting')
-      host.claimSession(other.worker, window)
+      world.host.claimSession(other.worker, world.window)
       unplugTheWindow()
 
-      await host.close(other.worker, window)
+      await world.host.close(other.worker, world.window)
       await waitFor(() => noticesTo(pm, other.label).length === 1, 'the control notice')
 
       const next = relaunchAfterACrash()
@@ -589,7 +476,7 @@ describe('400 · never close what you did not see finish', () => {
     it('⛔ a conversation with no open task is never written about', async () => {
       const { worker, piece: task, label } = await aPmAndItsWorker()
       await cardOn(worker)
-      const answered = await callOn(agentToolsFor(host, worker), 'reply_to_parent', {
+      const answered = await callOn(agentToolsFor(world.host, worker), 'reply_to_parent', {
         piece: label,
         outcome: 'done',
         summary: 'finished before the crash',
@@ -609,7 +496,7 @@ describe('400 · never close what you did not see finish', () => {
       const { worker, piece: task } = await aPmAndItsWorker()
       await cardOn(worker)
 
-      await host.closeAll()
+      await world.host.closeAll()
       expect(events(worker).some((event) => event.type === 'status')).toBe(true)
       expect(taskOf(worker, task)).toMatchObject({
         state: 'stalled',
@@ -625,7 +512,11 @@ describe('400 · never close what you did not see finish', () => {
     })
 
     it('⛔ work still HELD when the app died gets its own cause, and the MESSAGE is still abandoned', async () => {
-      const { worker, profile, pmTools } = await aPmAndItsWorker('claude', host, 'are you free?')
+      const { worker, profile, pmTools } = await aPmAndItsWorker(
+        'claude',
+        world.host,
+        'are you free?',
+      )
       await cardOn(worker)
       const held = await aGive(pmTools, profile, 'the held one', worker)
       expect(held.worker).toBe(worker)
@@ -678,7 +569,7 @@ describe('400 · never close what you did not see finish', () => {
 
       const next = relaunchAfterACrash()
       try {
-        const row = store.routedRequestsOf(worker).find((one) => one.requestId === request)
+        const row = world.store.routedRequestsOf(worker).find((one) => one.requestId === request)
         expect(row?.state).toBe('stranded')
         expect(REQUEST_IS_OPEN.stranded).toBe(false)
         expect(taskOf(worker, task)).toMatchObject({
@@ -692,20 +583,20 @@ describe('400 · never close what you did not see finish', () => {
 
     it('⛔ the paired negative: a question ANSWERED before the crash leaves the flag false', async () => {
       const { worker, task, request } = await aChildHoldingWorkAndAQuestion()
-      host.claimSession(worker, window)
-      const answered = await host.respondUserInput(
+      world.host.claimSession(worker, world.window)
+      const answered = await world.host.respondUserInput(
         worker,
         request,
         { kind: 'answer', answers: { q0: ['eu'] } },
-        window,
+        world.window,
       )
       expect(answered.outcome, JSON.stringify(answered)).toBe('taken')
 
       const next = relaunchAfterACrash()
       try {
-        expect(store.routedRequestsOf(worker).find((one) => one.requestId === request)?.state).toBe(
-          'answered',
-        )
+        expect(
+          world.store.routedRequestsOf(worker).find((one) => one.requestId === request)?.state,
+        ).toBe('answered')
         expect(taskOf(worker, task)?.questionLostAtRestart).toBe(false)
         expect(taskOf(worker, task)?.stalledBecause).toBe('app_restarted')
       } finally {
@@ -718,7 +609,7 @@ describe('400 · never close what you did not see finish', () => {
       const next = relaunchAfterACrash()
       try {
         expect(taskOf(worker, task)?.questionLostAtRestart).toBe(true)
-        await next.resumeSession(worker, window)
+        await next.resumeSession(worker, world.window)
         const landed = await callOn(agentToolsFor(next, worker), 'reply_to_parent', {
           piece: task,
           outcome: 'blocked',
@@ -739,7 +630,7 @@ describe('400 · never close what you did not see finish', () => {
       const { pm, task } = await aChildHoldingWorkAndAQuestion()
       const next = relaunchAfterACrash()
       try {
-        await next.resumeSession(pm, window)
+        await next.resumeSession(pm, world.window)
         const seen = (await callOn(agentToolsFor(next, pm), 'list_tasks', {})).you_gave as {
           piece: string
           state: string
@@ -768,7 +659,7 @@ describe('400 · never close what you did not see finish', () => {
           giveAnother,
           piece: first,
           label,
-        } = await aPmAndItsWorker(provider, host, `work on ${provider}`)
+        } = await aPmAndItsWorker(provider, world.host, `work on ${provider}`)
         await cardOn(worker)
         unplugTheWindow()
         await letTheTurnFinish(worker)

@@ -1,27 +1,19 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { syntheticProviderHome } from './lib/host-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
 import type { QuestionAskedEvent, RequestRoutedEvent } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { recordHistoricallyMovedNote, seedHistoricalSuccessor } from './lib/historical-replacement'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { describeConversation } from '../src/main/runtime/conversation-address'
 import { agentToolsFor, refuseTool, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/tasks'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
 /**
  * # D-016 · a take-back tells its owner, and a note names what it is about
@@ -53,9 +45,6 @@ import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/hos
  * read beside the same call one fact over, admitted.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 const waitFor = async (ready: () => boolean, what: string, tries = 300): Promise<void> => {
   for (let attempt = 0; attempt < tries; attempt += 1) {
     if (ready()) return
@@ -68,70 +57,13 @@ const waitFor = async (ready: () => boolean, what: string, tries = 300): Promise
 type WordsInARow = TranscriptEvent & { type: 'user_turn' | 'message_queued'; text: string }
 
 describe('D-016 · a take-back tells its owner, and a note names what it is about', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: (_provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-takeback-notes-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-takeback-notes-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_200_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
+  const world = aToolWatchingWorld({
+    prefix: 'takeback-notes',
+    clockStart: 7_200_000,
+    runtime: ToolWatchingRuntime,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const personOpens = personOpener(() => world, 'ask')
+  const { bringIdentityIntoBeing, ledger, theToolsetJustHandedOut } = world
 
   /** The words a model reads, and the payload beside them. */
   const callWithWords = async (
@@ -144,15 +76,6 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     const result = await tool.call(args)
     return { structured: result.structured as Record<string, unknown>, text: result.text }
   }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
 
   const wordsIn = (sessionId: string): WordsInARow[] =>
     ledger(sessionId).filter(
@@ -208,11 +131,11 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     await waitFor(() => theOpenCard(sessionId) !== null, 'a permission card')
     const id = theOpenCard(sessionId)
     if (id === null) throw new Error('no open permission request on the ledger')
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
     await waitFor(() => turnsOn(sessionId) > before, 'the turn to reach its own terminal')
   }
 
@@ -289,10 +212,10 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
 
   /** The app's own Close: it stops the process and never ends the conversation (D-017). */
   const stop = async (sessionId: string): Promise<void> => {
-    await host.close(sessionId, THE_APP_ITSELF)
+    await world.host.close(sessionId, THE_APP_ITSELF)
     await waitFor(
       () =>
-        ![...host.resumableSessions()].some(
+        ![...world.host.resumableSessions()].some(
           (row) => row.sessionId === sessionId && row.running !== 'not-running',
         ),
       'the conversation to be over',
@@ -300,7 +223,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   }
 
   const openPiecesOf = (sessionId: string) =>
-    store.piecesOwnedBy(sessionId).filter((one) => TASK_IS_OPEN[one.state])
+    world.store.piecesOwnedBy(sessionId).filter((one) => TASK_IS_OPEN[one.state])
 
   /** ⚑ **F088 · what a provider was handed**, whole — the double echoes each turn it is given. */
   const heardBy = (sessionId: string): string[] =>
@@ -316,24 +239,25 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     return heardBy(sessionId).find((one) => one.includes(words)) ?? ''
   }
 
-  const nameOf = (profile: string): string => agentName(profile, store.agentIdentities())
+  const nameOf = (profile: string): string => agentName(profile, world.store.agentIdentities())
 
   const restartWithHistoricalWorker = async (
     worker: string,
     pm: string,
     moved?: string,
   ): Promise<{ next: string; tools: AgentToolset }> => {
-    await host.closeAll()
-    const next = seedHistoricalSuccessor(store, worker, `sess_${++counter}`, tick(), {
-      sessions: issued,
-      home: syntheticProviderHome(() => userData)('claude', 'worker'),
+    await world.host.closeAll()
+    const next = seedHistoricalSuccessor(world.store, worker, world.nextSessionId(), world.tick(), {
+      sessions: world.issued,
+      home: syntheticProviderHome(() => world.userData)('claude', 'worker'),
     })
-    if (moved !== undefined) recordHistoricallyMovedNote(store, worker, next, moved, tick())
-    store = createSessionStore(db, tick)
-    host = buildHost()
-    claimed.clear()
-    await host.resumeSession(pm, window)
-    return { next, tools: agentToolsFor(host, pm) }
+    if (moved !== undefined)
+      recordHistoricallyMovedNote(world.store, worker, next, moved, world.tick())
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    world.claimed.clear()
+    await world.host.resumeSession(pm, world.window)
+    return { next, tools: agentToolsFor(world.host, pm) }
   }
 
   const followHistoricalWorker = async (worker: string, pm: string, label: string) => {
@@ -371,7 +295,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(helperWasTold).toContain(second.label)
 
     const { next, tools } = await followHistoricalWorker(worker, pm, label)
-    const before = store.piecesOwnedBy(worker)[0]
+    const before = world.store.piecesOwnedBy(worker)[0]
     expect(before?.state).toBe('stalled')
     expect(before?.stalledBecause).toBe('could_not_be_reopened')
     expect(takeBackNoticesIn(next)).toEqual([])
@@ -404,7 +328,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     // The worker takes the first child back: it is withdrawn, the second is still open.
     const gone = await callOn(workerTools, 'withdraw_task', { piece: first.label })
     expect(gone.outcome, JSON.stringify(gone)).toBe('ok')
-    const children = store.piecesOwnedBy(grandchild)
+    const children = world.store.piecesOwnedBy(grandchild)
     expect(children.find((one) => one.piece === first.piece)?.state).toBe('withdrawn')
     const stillOpen = children.find((one) => one.piece === second.piece)
     expect(stillOpen && TASK_IS_OPEN[stillOpen.state]).toBe(true)
@@ -440,14 +364,14 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(told).toContain('Stop working on it and do not reply_to_parent about it.')
     expect(told).not.toContain('Its open pieces')
     expect(told).not.toContain('are still yours')
-    expect(store.messagesWaitingIn(worker)).not.toContainEqual(
+    expect(world.store.messagesWaitingIn(worker)).not.toContainEqual(
       expect.objectContaining({ text: expect.stringContaining('the held rebrief') }),
     )
   })
 
   it('derives a note for the sender’s root and a follow-up for work it gave the recipient', async () => {
     const { pm, worker, pmTools, piece, label } = await aPmAndItsWorker('the piece')
-    const rootPiece = store.rootOf(pm)
+    const rootPiece = world.store.rootOf(pm)
     expect(rootPiece?.givenBy).toBeNull()
     if (rootPiece === null) throw new Error('the pm has no root')
 
@@ -482,7 +406,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   it('a message names the piece it is about in its answer and on its receipt, and an unknown task is refused', async () => {
     const { pm, worker, pmTools, piece, label } = await aPmAndItsWorker('the piece')
     const stranger = await personOpens('stranger')
-    const strangerRoot = store.rootOf(stranger)
+    const strangerRoot = world.store.rootOf(stranger)
     if (strangerRoot === null) throw new Error('the stranger has no root')
 
     const wordsBefore = wordsIn(worker).length
@@ -561,7 +485,9 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       summary: 'done',
     })
     expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-    expect(store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe('answered')
+    expect(world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe(
+      'answered',
+    )
     const board = await callOn(workerTools, 'list_tasks', { state: 'all' })
     expect(
       (board.you_hold as { label: string; state: string }[]).find((one) => one.label === label),
@@ -575,7 +501,9 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       'the note to reach the giver',
     )
     // ⛔ A note changes nothing about the piece it names: it is still answered.
-    expect(store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe('answered')
+    expect(world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe(
+      'answered',
+    )
 
     receipts = sentBy(pm).length
     admitted(
@@ -589,7 +517,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     await bringIdentityIntoBeing('helper')
     const other = await aGive(pmTools, 'helper', 'the other piece', 'new')
     expect(other.agent).not.toBe(worker)
-    const otherReplied = await callOn(agentToolsFor(host, other.agent), 'reply_to_parent', {
+    const otherReplied = await callOn(agentToolsFor(world.host, other.agent), 'reply_to_parent', {
       piece: other.label,
       outcome: 'done',
       summary: 'done',
@@ -614,7 +542,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   it('🔴 a note names work its sender took on for a person once that work is answered', async () => {
     const { pm, worker, pmTools } = await aPmAndItsWorker('the piece')
     // ⚑ The finding's own case: work the pm took on for its person — given by nobody — answered.
-    await host.send(pm, 'Please take on the trip plan.', window)
+    await world.host.send(pm, 'Please take on the trip plan.', world.window)
     const taken = await callOn(pmTools, 'take_on_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
       title: 'Plan the trip',
@@ -623,14 +551,14 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(taken.outcome, JSON.stringify(taken)).toBe('ok')
     const piece = taken.piece as string
     const label = taken.label as string
-    expect(store.workById(piece)?.givenBy).toBeNull()
+    expect(world.store.workById(piece)?.givenBy).toBeNull()
     const replied = await callOn(pmTools, 'reply_to_parent', {
       piece: label,
       outcome: 'done',
       summary: 'planned',
     })
     expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-    expect(store.piecesOwnedBy(pm).find((one) => one.piece === piece)?.state).toBe('answered')
+    expect(world.store.piecesOwnedBy(pm).find((one) => one.piece === piece)?.state).toBe('answered')
 
     const receipts = sentBy(pm).length
     const note = await callOn(pmTools, 'message_agent', {
@@ -642,21 +570,21 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(note).toMatchObject({ kind: 'note', piece, label })
     expect(sentBy(pm)).toHaveLength(receipts + 1)
     expect(sentBy(pm).at(-1)).toMatchObject({ kind: 'note', piece, label })
-    expect(store.piecesOwnedBy(pm).find((one) => one.piece === piece)?.state).toBe('answered')
+    expect(world.store.piecesOwnedBy(pm).find((one) => one.piece === piece)?.state).toBe('answered')
   })
 
   it('a replacement can name a prior task without becoming its holder', async () => {
     const { pm, worker, piece, label } = await aPmAndItsWorker('the piece')
     const { next, tools } = await followHistoricalWorker(worker, pm, label)
     // ⛔ The piece is the replaced worker's, and stays its own: the one in its place holds none of it.
-    expect(store.piecesOwnedBy(next)).toEqual([])
-    const note = await callOn(agentToolsFor(host, next), 'message_agent', {
+    expect(world.store.piecesOwnedBy(next)).toEqual([])
+    const note = await callOn(agentToolsFor(world.host, next), 'message_agent', {
       agent: pm,
       text: 'about the piece the conversation before me held',
       piece: label,
     })
     expect(note).toMatchObject({ outcome: 'ok', kind: 'note', piece, label })
-    expect(store.piecesOwnedBy(next)).toEqual([])
+    expect(world.store.piecesOwnedBy(next)).toEqual([])
     // ⚑ The control: its giver names it to the one in its place — a piece it gave.
     const given = await callOn(tools, 'message_agent', {
       agent: next,
@@ -728,7 +656,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     const turn = await theTurnCarrying(made.worker, 'thanks, one more thing')
     const line = turn.split('\n')[0] ?? ''
     expect(line).toContain(`From ${nameOf('pm')} (conversation `)
-    const destination = describeConversation(store, made.worker, false).line
+    const destination = describeConversation(world.store, made.worker, false).line
     expect(line).toContain(
       `, about task ${made.label} · read the brief and report (answered), in your ${destination}.`,
     )
@@ -752,7 +680,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
   it('🔴 a helper’s note to its giver about the piece it holds says which, open and once answered', async () => {
     const { pm, workerTools, label } = await aPmAndItsWorker('the piece')
     // ⚑ A person opened the pm, so its window answers the pm's cards without taking it over.
-    claimed.add(pm)
+    world.claimed.add(pm)
     const theFirstLine = (turn: string): string => turn.split('\n')[0] ?? ''
 
     const open = await callOn(workerTools, 'message_agent', {
@@ -762,7 +690,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     })
     expect(open.outcome, JSON.stringify(open)).toBe('ok')
     const first = await theTurnCarrying(pm, 'halfway there')
-    const destination = describeConversation(store, pm, false).line
+    const destination = describeConversation(world.store, pm, false).line
     expect(theFirstLine(first)).toBe(
       `From ${nameOf('worker')} (conversation ${label} · the piece), about task ${label} · the piece, in your ${destination}.`,
     )
@@ -809,20 +737,20 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     await holdAMessage(pmTools, worker, label)
     // ⚑ Its row keeps the piece it names, and a start reads it back.
     expect(
-      store.messagesWaitingIn(worker).find((one) => one.text === 'noted for later'),
+      world.store.messagesWaitingIn(worker).find((one) => one.text === 'noted for later'),
     ).toMatchObject({ about: piece })
     // The quit, and the next launch: its own store object, over the same database.
-    await host.closeAll()
-    store = createSessionStore(db, tick)
-    host = buildHost()
-    await host.resumeSession(worker, window)
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    await world.host.resumeSession(worker, world.window)
     const turn = await theTurnCarrying(worker, 'noted for later')
     expect(turn).toContain(`about task ${label} · the piece, in your conversation `)
     expect(turn).toContain(`This conversation gave you ${label}.`)
     // ⛔ A row whose piece this app could not have written is read back without one.
-    store.append(
+    world.store.append(
       worker,
-      store.nextOrdinal(worker),
+      world.store.nextOrdinal(worker),
       {
         type: 'message_queued',
         messageId: 'msg_by_hand',
@@ -830,10 +758,10 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
         text: 'x',
         about: 7,
       } as never,
-      tick(),
+      world.tick(),
     )
     expect(
-      store.messagesWaitingIn(worker).find((one) => one.messageId === 'msg_by_hand'),
+      world.store.messagesWaitingIn(worker).find((one) => one.messageId === 'msg_by_hand'),
     ).not.toHaveProperty('about')
   })
 
@@ -842,9 +770,9 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     await holdAMessage(pmTools, worker, label)
     const { next } = await restartWithHistoricalWorker(worker, pm, 'noted for later')
     expect(
-      store.messagesWaitingIn(next).find((one) => one.text === 'noted for later'),
+      world.store.messagesWaitingIn(next).find((one) => one.text === 'noted for later'),
     ).toMatchObject({ about: piece })
-    await host.resumeSession(next, window)
+    await world.host.resumeSession(next, world.window)
     const turn = await theTurnCarrying(next, 'noted for later')
     expect(turn).toContain(`about task ${label} · the piece`)
   })
@@ -853,24 +781,24 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     const { pmTools, worker, piece, label } = await aPmAndItsWorker('the piece')
     await holdAMessage(pmTools, worker, label)
     const idsOfRecordedConversations = () =>
-      store
+      world.store
         .recorded()
         .map(({ sessionId }) => sessionId)
         .sort()
     const before = idsOfRecordedConversations()
     const message =
       'This conversation could not wake: its provider session file is missing. Nothing ran.'
-    issued.forgetAll()
+    world.issued.forgetAll()
     await stop(worker)
     await waitFor(
       () => ledger(worker).some((row) => row.type === 'error' && row.message === message),
       'the missing session wake failure',
     )
     expect(ledger(worker)).toContainEqual({ type: 'error', message, fatal: false })
-    expect(store.messagesWaitingIn(worker)).toContainEqual(
+    expect(world.store.messagesWaitingIn(worker)).toContainEqual(
       expect.objectContaining({ text: 'noted for later', about: piece }),
     )
-    expect(store.replacements()).toEqual([])
+    expect(world.store.replacements()).toEqual([])
     expect(idsOfRecordedConversations()).toEqual(before)
   })
 
@@ -908,7 +836,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       expect.objectContaining({ type: 'work_taken_back', piece, by: worker }),
     )
     await letTheTurnFinish(worker)
-    const actor = host.whatToCallTheConversation(worker)
+    const actor = world.host.whatToCallTheConversation(worker)
     const notice = await theNoticeIn(worker)
     expect(notice).toContain(`${actor} took back`)
     expect(notice).toContain(`Reason: ${reason}`)
@@ -937,17 +865,17 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(tookBack.outcome, JSON.stringify(tookBack)).toBe('ok')
     const close = await callOn(pmTools, 'update_work', { piece: closed.label, close: true })
     expect(close.outcome, JSON.stringify(close)).toBe('ok')
-    const thePm = host.whatToCallTheConversation(pm)
+    const thePm = world.host.whatToCallTheConversation(pm)
     for (const [holder, named, state, rail] of [
       [worker, label, 'answered', 'that-piece-was-already-answered'],
       [back.agent, back.label, 'withdrawn', 'that-piece-was-already-taken-back'],
       [closed.agent, closed.label, 'closed', 'that-piece-was-already-closed'],
     ] as const) {
-      const row = store.piecesOwnedBy(holder).find((one) => one.label === named)
+      const row = world.store.piecesOwnedBy(holder).find((one) => one.label === named)
       expect(row?.state, named).toBe(state)
       const at = row?.endedAt
       if (typeof at !== 'number') throw new Error(`${named} has no moment it ended`)
-      const tools = holder === worker ? workerTools : agentToolsFor(host, holder)
+      const tools = holder === worker ? workerTools : agentToolsFor(world.host, holder)
       const refused = await callWithWords(tools, 'withdraw_task', { piece: named })
       expect(refused.structured, named).toMatchObject({
         outcome: 'refused',
@@ -971,7 +899,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(waited.agent).toBe(worker)
     const tookItBack = await callOn(pmTools, 'withdraw_task', { piece: waited.label })
     expect(tookItBack.outcome, JSON.stringify(tookItBack)).toBe('ok')
-    const row = store.piecesOwnedBy(worker).find((one) => one.label === waited.label)
+    const row = world.store.piecesOwnedBy(worker).find((one) => one.label === waited.label)
     expect(row?.state).toBe('withdrawn')
     expect(row?.endedBy).toBeNull()
     const at = row?.endedAt
@@ -990,7 +918,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
 
   it('keeps the root open and lets another conversation withdraw a person-given child', async () => {
     const { pm, pmTools, worker, workerTools } = await aPmAndItsWorker('the piece')
-    const root = store.rootOf(pm)?.label
+    const root = world.store.rootOf(pm)?.label
     if (root === undefined) throw new Error('a conversation a person opened owns a root')
     const refused = await callWithWords(pmTools, 'withdraw_task', { piece: root })
     expect(refused.structured).toMatchObject({
@@ -999,7 +927,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       detail: { piece: root, label: root },
     })
     expect(refused.text).toContain('this conversation’s own work, from a person')
-    await host.send(pm, 'Please take on the trip plan.', window)
+    await world.host.send(pm, 'Please take on the trip plan.', world.window)
     const taken = await callOn(pmTools, 'take_on_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
       title: 'Plan the trip',
@@ -1012,15 +940,15 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       outcome: 'ok',
       state: 'withdrawn',
     })
-    expect(store.rootOf(pm)?.label).toBe(root)
-    expect(store.piecesOwnedBy(pm).find((one) => one.label === label)).toMatchObject({
+    expect(world.store.rootOf(pm)?.label).toBe(root)
+    expect(world.store.piecesOwnedBy(pm).find((one) => one.label === label)).toMatchObject({
       state: 'withdrawn',
       endedBy: worker,
     })
-    claimed.add(pm)
+    world.claimed.add(pm)
     await letTheTurnFinish(pm)
     const notice = await theNoticeIn(pm)
-    expect(notice).toContain(`${host.whatToCallTheConversation(worker)} took back`)
+    expect(notice).toContain(`${world.host.whatToCallTheConversation(worker)} took back`)
     expect(notice).toContain(`Reason: ${reason}`)
   })
 
@@ -1034,12 +962,14 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
       detail: { piece: 'W99.99' },
     })
     const { next, tools } = await followHistoricalWorker(worker, pm, label)
-    const fromNext = await callWithWords(agentToolsFor(host, next), 'withdraw_task', {
+    const fromNext = await callWithWords(agentToolsFor(world.host, next), 'withdraw_task', {
       piece: label,
     })
     expect(fromNext.structured).toMatchObject({ outcome: 'ok', delivery: 'not-delivered' })
     expect(takeBackNoticesIn(next)).toHaveLength(0)
-    expect(store.piecesOwnedBy(worker).find((one) => one.label === label)?.state).toBe('withdrawn')
+    expect(world.store.piecesOwnedBy(worker).find((one) => one.label === label)?.state).toBe(
+      'withdrawn',
+    )
     const other = await aGive(tools, 'worker', 'a new piece', 'new')
     const tookBack = await callOn(tools, 'withdraw_task', { piece: other.label })
     expect(tookBack.outcome, JSON.stringify(tookBack)).toBe('ok')
@@ -1052,7 +982,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     // The premise: the worker holds two open pieces, and the second's give is held behind the
     // turn it is in, so only the first has reached it (D-022 · R4).
     expect(openPiecesOf(worker)).toHaveLength(2)
-    expect(store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.state).toBe(
+    expect(world.store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.state).toBe(
       'waiting',
     )
 
@@ -1085,9 +1015,9 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
         ),
       'the second brief to reach the worker',
     )
-    expect(store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.state).not.toBe(
-      'waiting',
-    )
+    expect(
+      world.store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.state,
+    ).not.toBe('waiting')
     expect(openPiecesOf(worker)).toHaveLength(2)
 
     const askedBefore = askedIn(worker).length
@@ -1157,7 +1087,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
 
   it('refuses a root parent ask and records explicit person and actual giver asks', async () => {
     const { pm, worker, pmTools, workerTools, piece } = await aPmAndItsWorker('the piece')
-    const rootPiece = store.rootOf(pm)
+    const rootPiece = world.store.rootOf(pm)
     if (rootPiece === null) throw new Error('the pm has no root')
 
     const routedBefore = routedIn(pm)

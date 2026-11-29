@@ -1,26 +1,13 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { giveParkedWorker } from './lib/give-fixture'
 import { forestOf } from './lib/forest-of-host'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import type { AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createSessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  waitFor,
-  fixtureFolder,
-  fixtureDatabase,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { waitFor } from './lib/host-fixture'
 
 /**
  * # 🔴 711 · a notice that cannot be true is replaced — R48, R49, R54, and `701` F-1
@@ -59,66 +46,27 @@ import {
  */
 
 describe('711 · a notice that cannot be true is replaced', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    userData = fixtureFolder('brobot2-711-')
-    root = fixtureFolder('brobot2-711-root-')
-    db = fixtureDatabase(userData)
-    clock = 7_110_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  const world = aToolWatchingWorld({
+    prefix: '711',
+    clockStart: 7_110_000,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, gate),
+    hostClass: RuntimeHost,
   })
 
   /** ⛔ `646` §2's restart — a graceful quit, then a new host over a new `SessionStore` object. */
   const quitAndRelaunch = async (): Promise<void> => {
-    await host.closeAll()
-    store = createSessionStore(db, tick)
-    host = buildHost()
+    await world.host.closeAll()
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
   }
 
   const { events, personOpens, callOn, cardsOn, letTheTurnEnd, held } = giverWorld(
-    () => ({ host, root, store, window }),
+    () => world,
     'allow',
   )
 
@@ -154,6 +102,12 @@ describe('711 · a notice that cannot be true is replaced', () => {
   /** ⚑ A push about undriven work, as the parent READ it (`400`'s notice). */
   const pushesRead = (pm: string): string[] => read(pm).filter((text) => isGiverStallNotice(text))
 
+  const sendWorkAndWaitForCard = async (worker: string): Promise<void> => {
+    const turns = cardsOn(worker)
+    await world.host.send(worker, 'please finish it', world.window)
+    await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
+  }
+
   const TAKEN_BACK_ANSWERED =
     /^taken back by this app before it was read, because it was no longer true: .+ answered that work$/
 
@@ -173,11 +127,11 @@ describe('711 · a notice that cannot be true is replaced', () => {
     }> => {
       // The child parks on the first brief its parent gives it in this app run.
       const { pm, worker, piece, label } = await giveParkedWorker(
-        { host, store, window, personOpens },
+        { host: world.host, store: world.store, window: world.window, personOpens },
         'the migration',
       )
       gate.silentUntilItsFirstTurn = silent
-      await host.send(pm, 'keep an eye on the migration', window)
+      await world.host.send(pm, 'keep an eye on the migration', world.window)
       await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
       await letTheTurnEnd(worker)
       await waitFor(
@@ -196,9 +150,9 @@ describe('711 · a notice that cannot be true is replaced', () => {
      * door.
      */
     const theAnswersDeliveryFails = (): void => {
-      const deliver = host.queueMessage.bind(host)
+      const deliver = world.host.queueMessage.bind(world.host)
       let armed = true
-      host.queueMessage = (async (...args: Parameters<RuntimeHost['queueMessage']>) => {
+      world.host.queueMessage = (async (...args: Parameters<RuntimeHost['queueMessage']>) => {
         if (armed && args[2] === THE_APP_ITSELF && args[1].includes('the migration is finished')) {
           armed = false
           throw new Error('the way in failed')
@@ -213,10 +167,10 @@ describe('711 · a notice that cannot be true is replaced', () => {
       worker: string,
       label: string,
     ): Promise<void> => {
-      expect((await host.queueMessage(pm, 'and the backups', window)).outcome).toBe('queued')
-      const turns = cardsOn(worker)
-      await host.send(worker, 'please finish it', window)
-      await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
+      expect((await world.host.queueMessage(pm, 'and the backups', world.window)).outcome).toBe(
+        'queued',
+      )
+      await sendWorkAndWaitForCard(worker)
       theAnswersDeliveryFails()
       expect(
         await callOn(worker, 'reply_to_parent', {
@@ -294,9 +248,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
        */
       it('§1.2 an answer that lands takes the push back and adds no line of its own', async () => {
         const { pm, worker, label } = await aBusyParentHoldingThePush()
-        const turns = cardsOn(worker)
-        await host.send(worker, 'please finish it', window)
-        await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
+        await sendWorkAndWaitForCard(worker)
         expect(
           await callOn(worker, 'reply_to_parent', {
             piece: label,
@@ -364,13 +316,13 @@ describe('711 · a notice that cannot be true is replaced', () => {
         parent: string,
         id: string,
       ): Promise<{ forest: unknown; edge: unknown; rail: unknown }> => {
-        const inTheForest = (await forestOf(host)).nodes.rows.find(
+        const inTheForest = (await forestOf(world.host)).nodes.rows.find(
           (node) => node.node === 'a-conversation' && node.conversation === id,
         )
-        const asAnEdge = host
+        const asAnEdge = world.host
           .whoCalledWhom(parent)
           .children.rows.find((edge) => edge.conversation === id)
-        const onTheRail = host.resumableSessions().find((one) => one.sessionId === id)
+        const onTheRail = world.host.resumableSessions().find((one) => one.sessionId === id)
         const said = (row: unknown): unknown =>
           row === undefined
             ? 'absent'
@@ -391,7 +343,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
        */
       it('§4.1 a conversation the quit stopped is in all three lists, with no kept-open word', async () => {
         const { pm, worker } = await giveParkedWorker(
-          { host, store, window, personOpens },
+          { host: world.host, store: world.store, window: world.window, personOpens },
           'the migration',
         )
         gate.silentUntilItsFirstTurn = silent
@@ -402,7 +354,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
           rail: 'not-running',
         })
         // ⚑ …and the edge's OTHER end: the child's own read names its parent, with no word either.
-        const parent = host.whoCalledWhom(worker).parent
+        const parent = world.host.whoCalledWhom(worker).parent
         expect(parent).toMatchObject({ running: 'not-running' })
         expect(parent).not.toHaveProperty('keptOpenAcrossAQuit')
       })
@@ -413,10 +365,10 @@ describe('711 · a notice that cannot be true is replaced', () => {
        */
       it('§4.2 a closed conversation reads as a quit-stopped one, and a started one moves every list', async () => {
         const { pm, worker } = await giveParkedWorker(
-          { host, store, window, personOpens },
+          { host: world.host, store: world.store, window: world.window, personOpens },
           'the migration',
         )
-        await host.close(worker, window)
+        await world.host.close(worker, world.window)
         gate.silentUntilItsFirstTurn = silent
         await quitAndRelaunch()
         expect(await whatEachListSays(pm, worker)).toEqual({
@@ -429,8 +381,8 @@ describe('711 · a notice that cannot be true is replaced', () => {
           rail: 'not-running',
         })
         // ⚑ A person's start (what their message runs) — the positive control: every list moves.
-        await host.resumeSession(pm, window)
-        expect(host.whoCalledWhom(worker).parent).toMatchObject({ running: 'in-a-window' })
+        await world.host.resumeSession(pm, world.window)
+        expect(world.host.whoCalledWhom(worker).parent).toMatchObject({ running: 'in-a-window' })
         expect(await whatEachListSays(pm, pm)).toEqual({
           forest: 'in-a-window',
           edge: 'n/a',

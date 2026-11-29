@@ -1,27 +1,12 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { forestOf } from './lib/forest-of-host'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { describe, expect, it } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { ForestConversation, NamedConversation } from '../src/shared/the-whole-forest'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
 
 /**
  * # D-034 — a chain of replacements, a restart, and a hand-edited loop
@@ -38,9 +23,6 @@ import {
  * read and tool call taking the host it runs on, since two hosts share one database here.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 type Place = Pick<ForestConversation, 'standsInFor' | 'inItsPlace'>
 
 const drawnOne = (conversation: string): NamedConversation => ({
@@ -55,64 +37,14 @@ const sortedIds = (named: readonly NamedConversation[]): string[] =>
   named.map((one) => `${one.is}:${one.conversation}`).sort()
 
 describe('D-034 — a chain, a restart and a hand-edited loop', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d034-chain-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d034-chain-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_100_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: 'd034-chain',
+    clockStart: 7_100_000,
+    makeRuntime: (provider, { issued }) => new FakeRuntime(provider, { sessions: issued }),
+    hostClass: RuntimeHost,
+    approvalMode: 'auto',
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'auto', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const { personOpens, ledger } = world
 
   const callOn = async (
     on: RuntimeHost,
@@ -155,9 +87,9 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
 
   /** ⚑ A pm and the worker it gave work to, the worker stopped by the app with its piece open. */
   const aWorkerOver = async (): Promise<{ pm: string; worker: string; label: string }> => {
-    await host.close(await personOpens('worker'), window)
+    await world.host.close(await personOpens('worker'), world.window)
     const pm = await personOpens('pm')
-    const given = await callOn(host, pm, 'give_work', {
+    const given = await callOn(world.host, pm, 'give_work', {
       to: 'new',
       conversation_title: 'The schema',
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -168,13 +100,13 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
     await waitFor(() => turnsIn(worker) > 0, 'the brief turn')
-    await host.close(worker, THE_APP_ITSELF)
-    await stopped(host, worker)
+    await world.host.close(worker, THE_APP_ITSELF)
+    await stopped(world.host, worker)
     return { pm, worker, label: given.label as string }
   }
 
   const recordSuccessor = (previous: string): string =>
-    seedHistoricalSuccessor(store, previous, `sess_${++counter}`, tick())
+    seedHistoricalSuccessor(world.store, previous, world.nextSessionId(), world.tick())
 
   const aChainOfTwo = async (): Promise<{
     pm: string
@@ -183,10 +115,10 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     worker3: string
   }> => {
     const { pm, worker } = await aWorkerOver()
-    await host.closeAll()
+    await world.host.closeAll()
     const worker2 = recordSuccessor(worker)
     const worker3 = recordSuccessor(worker2)
-    host = buildHost()
+    world.host = world.buildHost()
     expect(new Set([worker, worker2, worker3]).size).toBe(3)
     // ⚑ The premise: two replacements, one in each old ledger.
     expect(ledger(worker)).toContainEqual({ type: 'replaced_by', sessionId: worker2 })
@@ -196,7 +128,12 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
 
   /** ⚑ A hand edit: a `replaced_by` row written straight into `from`'s ledger. */
   const handWrites = (from: string, to: string): void => {
-    store.append(from, store.nextOrdinal(from), { type: 'replaced_by', sessionId: to }, tick())
+    world.store.append(
+      from,
+      world.store.nextOrdinal(from),
+      { type: 'replaced_by', sessionId: to },
+      world.tick(),
+    )
   }
 
   /** ⚑ Conversations a person opened, each stopped by the app. */
@@ -204,21 +141,21 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     const ids: string[] = []
     for (const profile of profiles) ids.push(await personOpens(profile))
     for (const id of ids) {
-      await host.close(id, THE_APP_ITSELF)
-      await stopped(host, id)
+      await world.host.close(id, THE_APP_ITSELF)
+      await stopped(world.host, id)
     }
     return ids
   }
 
   /** ⚑ Every host stopped, and a new one on the same database: what a restart is. */
   const restart = async (): Promise<RuntimeHost> => {
-    for (const built of hosts) await built.closeAll()
-    return buildHost()
+    for (const built of world.hosts) await built.closeAll()
+    return world.buildHost()
   }
 
   it('D · a chain: the worker replaced twice — the end of the chain stands in for both, and both name the end', async () => {
     const { pm, worker, worker2, worker3 } = await aChainOfTwo()
-    const read = await places(host)
+    const read = await places(world.host)
     // ⚑ Every link names the END, never the next link.
     expect(placeIn(read, worker).inItsPlace).toEqual(drawnOne(worker3))
     expect(placeIn(read, worker2).inItsPlace).toEqual(drawnOne(worker3))
@@ -235,10 +172,10 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
 
   it('E · a restart: a second host on the same database reads the same places off the ledgers', async () => {
     const { pm, worker } = await aWorkerOver()
-    await host.closeAll()
+    await world.host.closeAll()
     const next = recordSuccessor(worker)
-    host = buildHost()
-    const beforeTheRestart = await places(host)
+    world.host = world.buildHost()
+    const beforeTheRestart = await places(world.host)
     expect(placeIn(beforeTheRestart, worker).inItsPlace).toEqual(drawnOne(next))
 
     const again = await restart()
@@ -273,7 +210,7 @@ describe('D-034 — a chain, a restart and a hand-edited loop', () => {
     if (a === undefined || b === undefined || c === undefined)
       throw new Error('three conversations')
     // ⚑ Paired: before the hand edit, nobody stands anywhere.
-    for (const id of [a, b, c]) expect(placeIn(await places(host), id), id).toEqual(NOWHERE)
+    for (const id of [a, b, c]) expect(placeIn(await places(world.host), id), id).toEqual(NOWHERE)
     // A loop of three, written straight into the ledgers: a → b → c → a.
     handWrites(a, b)
     handWrites(b, c)

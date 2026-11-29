@@ -1,3 +1,6 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { personOpener } from './helpers/person-opens-session'
+import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
 import { addressedGive, givePagesToNewWorker } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { describeEvent } from '../src/renderer/src/lib/describe-event'
@@ -6,65 +9,14 @@ import { didIt, type ActedBy } from '../src/shared/who-did-it'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  AgentToolset,
-  ApprovalMode,
-  ResumeOptions,
-  SessionRef,
-  StartOptions,
-} from '@brobot2/runtime'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { RETITLE_SAID } from '../src/shared/piece-called'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-import {
-  fixtureFolder,
-  fixtureDatabase,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
-
-/** ⚑ A reopen the test can hold at the provider: `hold` is awaited by every `resume`. */
-interface ResumeGate {
-  hold: Promise<void> | null
-  entered: number
-}
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly resumeGate: ResumeGate,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    this.resumeGate.entered += 1
-    if (this.resumeGate.hold !== null) await this.resumeGate.hold
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /** The conversation a person is behind: the sink a window hands the host. */
 /** What a tool answered: the payload a model parses and the sentence it reads. */
@@ -76,81 +28,32 @@ interface Answer {
 const ADA_CONVERSATION = 'conversation W1.1 · Build the pages'
 
 describe('a label names the conversation that owns the piece, and no more', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
   let resumeGate: ResumeGate
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  /** Every change the host announced, in order. */
   let announced: string[]
-  /** ⚑ Told at the moment of each announcement, so a case can look at the world THEN. */
   let atAnnouncement: ((what: string) => void) | null
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, resumeGate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
+  beforeEach(() => {
+    resumeGate = { hold: null, entered: 0 }
+    announced = []
+    atAnnouncement = null
+  })
+  const world = aToolWatchingWorld({
+    prefix: 'label',
+    clockStart: 9_000_000,
+    hostClass: RuntimeHost,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, resumeGate),
+    beforeClose: () => vi.restoreAllMocks(),
+    extraDeps: () => ({
       interruptWaitMs: 40,
       announce: (change: RuntimeChangeMessage) => {
         announced.push(change.what)
         atAnnouncement?.(change.what)
       },
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-label-')
-    root = fixtureFolder('brobot2-label-root-')
-    db = fixtureDatabase(userData)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    announced = []
-    atAnnouncement = null
-    resumeGate = { hold: null, entered: 0 }
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
+    }),
   })
-
-  afterEach(async () => {
-    vi.restoreAllMocks()
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (
-    profileId: string,
-    approvalMode: ApprovalMode = 'auto',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => world, 'auto')
+  const { ledger, latestHandle } = world
 
   const fullCall = async (
     toolset: AgentToolset,
@@ -172,17 +75,10 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const withoutTheEchoedSpelling = (refusal: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(Object.entries(refusal).filter(([key]) => key !== 'detail'))
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
   const retitlesIn = (sessionId: string): TranscriptEvent[] =>
     ledger(sessionId).filter((event) => event.type === 'work_retitled')
   const worksAnnounced = (): number => announced.filter((what) => what === 'work').length
 
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
   const makeItWork = async (handle: FakeSessionHandle): Promise<void> => {
     handle.simulateThinking({ text: 'driving the browser', redacted: false })
     await waitFor(() => handle.status() === 'working', 'the conversation to be working')
@@ -200,7 +96,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
   }
   const aFamily = async (): Promise<Family> => {
     const brobot = await personOpens(DEFAULT_PROFILE_ID)
-    const brobotTools = agentToolsFor(host, brobot)
+    const brobotTools = agentToolsFor(world.host, brobot)
     await callOn(brobotTools, 'create_agent', { profile_slug: 'worker' })
     const givenAda = await callOn(brobotTools, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -217,8 +113,8 @@ describe('a label names the conversation that owns the piece, and no more', () =
     })
     const ada = givenAda.agent as string
     await waitFor(() => ledger(ada).some((event) => event.type === 'turn'), 'Ada’s first turn')
-    await callOn(agentToolsFor(host, ada), 'create_agent', { profile_slug: 'tester' })
-    const givenAli = await callOn(agentToolsFor(host, ada), 'give_work', {
+    await callOn(agentToolsFor(world.host, ada), 'create_agent', { profile_slug: 'tester' })
+    const givenAli = await callOn(agentToolsFor(world.host, ada), 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'tester',
       to: 'new',
@@ -233,17 +129,17 @@ describe('a label names the conversation that owns the piece, and no more', () =
     })
     const ali = givenAli.agent as string
     await waitFor(() => ledger(ali).some((event) => event.type === 'turn'), 'Ali’s first turn')
-    expect(handles).toHaveLength(3)
+    expect(world.handles).toHaveLength(3)
     const aliHandle = latestHandle()
     const stranger = await personOpens('reviewer')
     const strangerHandle = latestHandle()
     // ⚠️ The premises, read off the store and not off the subject: who started whom, and who owns
     // which root.
-    expect(store.parentOf(ada)).toBe(brobot)
-    expect(store.parentOf(ali)).toBe(ada)
-    expect(store.parentOf(stranger)).toBeNull()
-    expect(store.rootOf(brobot)?.label).toBe('W1')
-    expect(store.rootOf(stranger)?.label).toBe('W2')
+    expect(world.store.parentOf(ada)).toBe(brobot)
+    expect(world.store.parentOf(ali)).toBe(ada)
+    expect(world.store.parentOf(stranger)).toBeNull()
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
+    expect(world.store.rootOf(stranger)?.label).toBe('W2')
     return {
       brobot,
       brobotTools,
@@ -440,7 +336,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
       const owner = await personOpens(DEFAULT_PROFILE_ID)
       const caller =
         kind === 'person'
-          ? window
+          ? world.window
           : kind === 'agent'
             ? { ownerId: `agent:${owner}` }
             : kind === 'app'
@@ -454,12 +350,14 @@ describe('a label names the conversation that owns the piece, and no more', () =
             : kind === 'app'
               ? { who: 'the-app-itself' }
               : { who: 'a-caller-this-app-cannot-name' }
-      expect(host.retitleForAPerson('W1', 'A colleague title', caller)).toMatchObject({ ok: true })
+      expect(world.host.retitleForAPerson('W1', 'A colleague title', caller)).toMatchObject({
+        ok: true,
+      })
       const row = retitlesIn(owner).at(-1)!
       const readback = JSON.parse(JSON.stringify(row)) as TranscriptEvent
       expect(describeEvent(readback)).toContain(`by ${didIt(actor)}`)
       if (kind === 'app' || kind === 'unknown') expect(row).toMatchObject({ actor })
-      expect(host.retitleForAPerson('W999', 'Missing', caller).ok).toBe(false)
+      expect(world.host.retitleForAPerson('W999', 'Missing', caller).ok).toBe(false)
     },
   )
 
@@ -483,18 +381,18 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
   it('🔴 a person’s rename of a root piece writes one row by nobody, and the conversation is named by the new title from then on', async () => {
     const brobot = await personOpens(DEFAULT_PROFILE_ID)
-    const rootPiece = store.rootOf(brobot)
+    const rootPiece = world.store.rootOf(brobot)
     expect(rootPiece?.label).toBe('W1')
 
-    expect(store.workThatNames(brobot)).toEqual({
+    expect(world.store.workThatNames(brobot)).toEqual({
       label: 'W1',
       title: null,
       definitionOfDone: null,
     })
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
     expect(retitlesIn(brobot)).toHaveLength(0)
 
-    const renamed = host.retitleForAPerson('W1', '  Build the pages ')
+    const renamed = world.host.retitleForAPerson('W1', '  Build the pages ')
     expect(renamed).toEqual({
       ok: true,
       piece: rootPiece?.piece,
@@ -504,25 +402,27 @@ describe('a label names the conversation that owns the piece, and no more', () =
     expect(retitlesIn(brobot)).toEqual([
       { type: 'work_retitled', piece: rootPiece?.piece, title: 'Build the pages', by: null },
     ])
-    expect(store.workThatNames(brobot)).toEqual({
+    expect(world.store.workThatNames(brobot)).toEqual({
       label: 'W1',
       title: 'Build the pages',
       definitionOfDone: null,
     })
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
 
-    const again = host.retitleForAPerson('W1', 'Ship the pages', { ownerId: `agent:${brobot}` })
+    const again = world.host.retitleForAPerson('W1', 'Ship the pages', {
+      ownerId: `agent:${brobot}`,
+    })
     expect(again).toMatchObject({ ok: true, label: 'W1', title: 'Ship the pages' })
     expect(retitlesIn(brobot).at(-1)).toMatchObject({ type: 'work_retitled', by: brobot })
     expect(retitlesIn(brobot)).toHaveLength(2)
-    expect(store.workThatNames(brobot)).toEqual({
+    expect(world.store.workThatNames(brobot)).toEqual({
       label: 'W1',
       title: 'Ship the pages',
       definitionOfDone: null,
     })
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · Ship the pages')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Ship the pages')
 
-    const listed = await callOn(agentToolsFor(host, brobot), 'list_agents', {})
+    const listed = await callOn(agentToolsFor(world.host, brobot), 'list_agents', {})
     const mine = (listed.agents as { agent: string; named: unknown }[]).find(
       (one) => one.agent === brobot,
     )
@@ -531,7 +431,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
   it('⛔ a blank title is refused first, as a title of one line, before the piece is looked up; a name no piece carries is refused after it', async () => {
     const brobot = await personOpens(DEFAULT_PROFILE_ID)
-    expect(store.rootOf(brobot)?.label).toBe('W1')
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
     const rowsBefore = ledger(brobot).length
 
     for (const [spelled, title] of [
@@ -539,7 +439,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
       ['W1', '   '],
       ['W99', '   '],
     ] as const) {
-      const refused = host.retitleForAPerson(spelled, title)
+      const refused = world.host.retitleForAPerson(spelled, title)
       expect(refused, `${spelled} / ${JSON.stringify(title)}`).toEqual({
         ok: false,
         rail: 'a-title-is-one-line',
@@ -551,7 +451,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     )
 
     for (const spelled of ['W99', 'W01', 'w1', ' W1 ', 'work_nope']) {
-      const refused = host.retitleForAPerson(spelled, 'Build the world')
+      const refused = world.host.retitleForAPerson(spelled, 'Build the world')
       expect(refused, spelled).toEqual({
         ok: false,
         rail: 'no-piece-by-that-name',
@@ -564,22 +464,22 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     expect(retitlesIn(brobot)).toHaveLength(0)
     expect(ledger(brobot)).toHaveLength(rowsBefore)
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · BroBot')
 
-    const renamed = host.retitleForAPerson('W1', ' Build the world ')
+    const renamed = world.host.retitleForAPerson('W1', ' Build the world ')
     expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the world' })
     expect(retitlesIn(brobot)).toHaveLength(1)
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · Build the world')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the world')
   })
 
   it('⛔ a piece a conversation gave is named by that conversation: a person’s rename of it, by label or by id, changes nothing and announces nothing', async () => {
     const { brobot, ada, adaPiece } = await aFamily()
-    expect(store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
+    expect(world.store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
     const adaRows = ledger(ada).length
     const announcedBefore = worksAnnounced()
 
     for (const spelled of ['W1.1', adaPiece]) {
-      const refused = host.retitleForAPerson(spelled, 'A title from a person')
+      const refused = world.host.retitleForAPerson(spelled, 'A title from a person')
       expect(refused, spelled).toEqual({
         ok: false,
         rail: 'a-conversation-names-that-piece',
@@ -591,17 +491,17 @@ describe('a label names the conversation that owns the piece, and no more', () =
     )
     expect(retitlesIn(ada)).toHaveLength(0)
     expect(ledger(ada)).toHaveLength(adaRows)
-    expect(store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
-    expect(host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
+    expect(world.store.workThatNames(ada)).toEqual({ label: 'W1.1', title: 'Build the pages' })
+    expect(world.host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
     expect(worksAnnounced()).toBe(announcedBefore)
 
     // ⚑ The paired positive, in the same test: the root piece, which nobody gave, is renamed by the
     // same person through the same door, and that one announces.
-    const renamed = host.retitleForAPerson('W1', 'Build the site')
+    const renamed = world.host.retitleForAPerson('W1', 'Build the site')
     expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the site' })
     expect(retitlesIn(brobot)).toHaveLength(1)
     expect(worksAnnounced()).toBe(announcedBefore + 1)
-    expect(host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
+    expect(world.host.nameByItsWork(ada)).toBe(ADA_CONVERSATION)
   })
 
   describe('a conversation holding several pieces', () => {
@@ -612,7 +512,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
      */
     const aChildHoldingTwoPieces = async (): Promise<{ parent: string; child: string }> => {
       const parent = await personOpens(DEFAULT_PROFILE_ID, 'ask')
-      const parentTools = agentToolsFor(host, parent)
+      const parentTools = agentToolsFor(world.host, parent)
       const first = await givePagesToNewWorker(
         parentTools,
         'Build the world clock page',
@@ -638,44 +538,44 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('keeps its first-task address and saved title as later tasks change', async () => {
       const { parent, child } = await aChildHoldingTwoPieces()
-      const parentTools = agentToolsFor(host, parent)
-      expect(store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1', 'W1.2'])
+      const parentTools = agentToolsFor(world.host, parent)
+      expect(world.store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1', 'W1.2'])
 
       const canonicalLine = 'conversation W1.1 · Build the world clock page'
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.2',
         title: 'Test the clock page',
         more: 1,
       })
-      expect(host.nameByItsWork(child)).toBe(canonicalLine)
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
 
       const retitled = await callOn(parentTools, 'update_work', {
         piece: 'W1.2',
         title: 'Test the world clock page',
       })
       expect(retitled, JSON.stringify(retitled)).toMatchObject({ outcome: 'ok' })
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.2',
         title: 'Test the world clock page',
         more: 1,
       })
-      expect(host.nameByItsWork(child)).toBe(canonicalLine)
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
 
       const closedNewer = await callOn(parentTools, 'update_work', { piece: 'W1.2', close: true })
       expect(closedNewer, JSON.stringify(closedNewer)).toMatchObject({ outcome: 'ok' })
-      expect(store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1'])
-      expect(host.nameByItsWork(child)).toBe(canonicalLine)
+      expect(world.store.openPiecesOf(child).map((one) => one.label)).toEqual(['W1.1'])
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
 
       const closedOlder = await callOn(parentTools, 'update_work', { piece: 'W1.1', close: true })
       expect(closedOlder, JSON.stringify(closedOlder)).toMatchObject({ outcome: 'ok' })
-      expect(store.openPiecesOf(child)).toHaveLength(0)
-      expect(store.workThatNames(child)).toEqual({
+      expect(world.store.openPiecesOf(child)).toHaveLength(0)
+      expect(world.store.workThatNames(child)).toEqual({
         label: 'W1.1',
         title: 'Build the world clock page',
         ended: 'closed',
       })
-      expect(host.nameByItsWork(child)).toBe(canonicalLine)
-      expect(host.addressOf(child)).toBe('W1.1')
+      expect(world.host.nameByItsWork(child)).toBe(canonicalLine)
+      expect(world.host.addressOf(child)).toBe('W1.1')
       const byClosedTask = await fullCall(parentTools, 'get_agent_status', { agent: 'W1.2' })
       expect(byClosedTask.structured).toMatchObject({ outcome: 'ok', agent: { agent: child } })
       expect(byClosedTask.text).toContain(canonicalLine)
@@ -697,7 +597,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
       brief: 'write the tests',
     })
     expect(givenMore, JSON.stringify(givenMore)).toMatchObject({ outcome: 'ok', label: 'W1.2' })
-    expect(store.workThatNames(ada)?.label).toBe('W1.2')
+    expect(world.store.workThatNames(ada)?.label).toBe('W1.2')
     const aliNow = await fullCall(brobotTools, 'get_agent_status', { agent: 'W1.1.1' })
     expect(aliNow.text).toContain(startedAli)
     expect(aliNow.text).not.toContain('started by the owner of W1.2')
@@ -705,7 +605,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
   it('⚑ a sentence names another conversation by its work and hands back the label, and ids occur only in link targets or the structured payload', async () => {
     const { brobotTools, brobot, ada, stranger } = await aFamily()
-    const adaHandle = handles[1]
+    const adaHandle = world.handles[1]
     if (adaHandle === undefined) throw new Error('Ada has no provider handle')
     await waitFor(
       () =>
@@ -757,36 +657,36 @@ describe('a label names the conversation that owns the piece, and no more', () =
     expect(read.structured.agent).toBe(ada)
 
     // ⚑ The address a conversation hands back is its label, or its id when it holds no piece.
-    expect(host.addressOf(ada)).toBe('W1.1')
-    expect(host.addressOf(stranger)).toBe('W2')
-    store.create({
+    expect(world.host.addressOf(ada)).toBe('W1.1')
+    expect(world.host.addressOf(stranger)).toBe('W2')
+    world.store.create({
       id: 'sess_bare',
       provider: 'claude',
-      cwd: root,
+      cwd: world.root,
       approvalMode: 'auto',
       profileId: 'worker',
       parentSessionId: brobot,
     })
-    expect(store.workThatNames('sess_bare')).toBeNull()
-    expect(host.nameByItsWork('sess_bare')).toBe('conversation sess_bare · Ada')
-    expect(host.addressOf('sess_bare')).toBe('sess_bare')
+    expect(world.store.workThatNames('sess_bare')).toBeNull()
+    expect(world.host.nameByItsWork('sess_bare')).toBe('conversation sess_bare · Ada')
+    expect(world.host.addressOf('sess_bare')).toBe('sess_bare')
   })
 
   it('⚑ a person’s rename announces work once, after the row is down, and a refused rename announces nothing', async () => {
     const { brobot, ada } = await aFamily()
     const before = worksAnnounced()
 
-    expect(host.retitleForAPerson('W1', '   ').ok).toBe(false)
-    expect(host.retitleForAPerson('W99', 'Build the pages').ok).toBe(false)
-    expect(host.retitleForAPerson('W1.1', 'Build the pages').ok).toBe(false)
+    expect(world.host.retitleForAPerson('W1', '   ').ok).toBe(false)
+    expect(world.host.retitleForAPerson('W99', 'Build the pages').ok).toBe(false)
+    expect(world.host.retitleForAPerson('W1.1', 'Build the pages').ok).toBe(false)
     expect(worksAnnounced()).toBe(before)
 
     // The rename that lands: told once, and the world at that moment already has the row.
     const seen: unknown[] = []
     atAnnouncement = (what) => {
-      if (what === 'work') seen.push(store.workThatNames(brobot))
+      if (what === 'work') seen.push(world.store.workThatNames(brobot))
     }
-    const renamed = host.retitleForAPerson('W1', 'Build the pages')
+    const renamed = world.host.retitleForAPerson('W1', 'Build the pages')
     atAnnouncement = null
     expect(renamed.ok).toBe(true)
     expect(worksAnnounced()).toBe(before + 1)
@@ -797,8 +697,8 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
   it('⚑ a rename of a conversation that is still starting is announced when its launch settles, with the row down', async () => {
     const brobot = await personOpens(DEFAULT_PROFILE_ID)
-    await host.close(brobot, window)
-    expect(store.rootOf(brobot)?.label).toBe('W1')
+    await world.host.close(brobot, world.window)
+    expect(world.store.rootOf(brobot)?.label).toBe('W1')
 
     // Hold the reopen at the provider, so the conversation is starting and has not registered.
     let release: () => void = () => undefined
@@ -806,11 +706,11 @@ describe('a label names the conversation that owns the piece, and no more', () =
       release = resolve
     })
     const entered = resumeGate.entered
-    const reopening = host.resumeSession(brobot, window)
+    const reopening = world.host.resumeSession(brobot, world.window)
     await waitFor(() => resumeGate.entered === entered + 1, 'the reopen to reach the provider')
     const before = worksAnnounced()
 
-    const renamed = host.retitleForAPerson('W1', 'Build the pages')
+    const renamed = world.host.retitleForAPerson('W1', 'Build the pages')
     expect(renamed).toMatchObject({ ok: true, label: 'W1', title: 'Build the pages' })
     // Not yet: the conversation has not registered, so the row waits for it — and so does the word.
     expect(retitlesIn(brobot)).toHaveLength(0)
@@ -818,7 +718,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     const seen: unknown[] = []
     atAnnouncement = (what) => {
-      if (what === 'work') seen.push(store.workThatNames(brobot))
+      if (what === 'work') seen.push(world.store.workThatNames(brobot))
     }
     release()
     await reopening
@@ -828,7 +728,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     expect(worksAnnounced()).toBe(before + 1)
     expect(seen).toEqual([{ label: 'W1', title: 'Build the pages', definitionOfDone: null }])
     expect(retitlesIn(brobot)).toHaveLength(1)
-    expect(host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
+    expect(world.host.nameByItsWork(brobot)).toBe('conversation W1 · Build the pages')
   })
 
   describe('addressing a conversation by its recorded labels', () => {
@@ -838,7 +738,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
         () => ledger(family.ada).filter((event) => event.type === 'turn').length >= 2,
         'Ada’s child notice to finish',
       )
-      const owned = () => store.piecesOwnedBy(family.ada).find((one) => one.label === 'W1.1')
+      const owned = () => world.store.piecesOwnedBy(family.ada).find((one) => one.label === 'W1.1')
       await waitFor(() => owned()?.state === 'stalled', 'Ada’s notice to finish')
       expect(owned()?.state).toBe('stalled')
       return family
@@ -857,10 +757,10 @@ describe('a label names the conversation that owns the piece, and no more', () =
           ).toMatchObject({ outcome: 'ok' })
         }
         const before = acts(ledger(ada))
-        const queued = vi.spyOn(host, 'queueMessage')
-        const asked = vi.spyOn(host, 'raiseAQuestion')
-        const stopped = vi.spyOn(host, 'interruptAgent')
-        const refusalWritten = vi.spyOn(host, 'noteRefusal')
+        const queued = vi.spyOn(world.host, 'queueMessage')
+        const asked = vi.spyOn(world.host, 'raiseAQuestion')
+        const stopped = vi.spyOn(world.host, 'interruptAgent')
+        const refusalWritten = vi.spyOn(world.host, 'noteRefusal')
         const reason = 'Stop the unfinished draft.'
         const said = await fullCall(brobotTools, 'interrupt_agent', { agent: 'W1', reason })
         expect(said.structured).toMatchObject({ outcome: 'ok', agent: brobot })
@@ -922,7 +822,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('a self Ask by a non-root label reaches its owner without listing helpers', async () => {
       const { ada } = await settledFamily()
-      const said = await fullCall(agentToolsFor(host, ada), 'ask_question', {
+      const said = await fullCall(agentToolsFor(world.host, ada), 'ask_question', {
         agent: 'W1.1',
         who_answers: 'an-agent',
         question: 'Which helper owns this?',
@@ -967,9 +867,9 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('a self Ask stays with the conversation after taking on work for a person', async () => {
       const me = await personOpens(DEFAULT_PROFILE_ID)
-      const tools = agentToolsFor(host, me)
-      await host.setApprovalMode(me, 'ask', window)
-      await host.send(me, 'Please take on these notes.', window)
+      const tools = agentToolsFor(world.host, me)
+      await world.host.setApprovalMode(me, 'ask', world.window)
+      await world.host.send(me, 'Please take on these notes.', world.window)
       expect(
         await callOn(tools, 'take_on_work', {
           definition_of_done: 'The requested result and its checks are recorded.',
@@ -988,8 +888,8 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('a visible helper whose identity is unknown still has a usable label, without an invented profile', async () => {
       const { brobot, brobotTools, ada } = await settledFamily()
-      const readPiece = host.pieceRecord.bind(host)
-      vi.spyOn(host, 'pieceRecord').mockImplementation((caller, label) => {
+      const readPiece = world.host.pieceRecord.bind(world.host)
+      vi.spyOn(world.host, 'pieceRecord').mockImplementation((caller, label) => {
         const record = readPiece(caller, label)
         const ownRoot = caller === brobot && label === 'W1'
         if (!ownRoot || record.is === 'no-piece-by-that-name') return record
@@ -1001,12 +901,12 @@ describe('a label names the conversation that owns the piece, and no more', () =
           }),
         }
       })
-      const premise = host.pieceRecord(brobot, 'W1')
+      const premise = world.host.pieceRecord(brobot, 'W1')
       expect(premise.is).not.toBe('no-piece-by-that-name')
       if (premise.is === 'no-piece-by-that-name') throw new Error('the caller owns this root')
       expect(premise.children.find((child) => child.owner === ada)?.state).toBe('working')
-      const read = host.agentCard.bind(host)
-      const spy = vi.spyOn(host, 'agentCard').mockImplementation((id, by, me) => {
+      const read = world.host.agentCard.bind(world.host)
+      const spy = vi.spyOn(world.host, 'agentCard').mockImplementation((id, by, me) => {
         const card = read(id, by, me)
         return id === ada && card !== null
           ? { ...card, whose: { is: 'an-identity-this-app-cannot-name' } }
@@ -1034,9 +934,9 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('does not reveal a helper identity outside the same card reach', async () => {
       const { brobot, brobotTools, ada } = await settledFamily()
-      const read = host.agentCard.bind(host)
+      const read = world.host.agentCard.bind(world.host)
       const spy = vi
-        .spyOn(host, 'agentCard')
+        .spyOn(world.host, 'agentCard')
         .mockImplementation((id, by, me) => (id === ada ? null : read(id, by, me)))
       try {
         const said = await fullCall(brobotTools, 'ask_question', {
@@ -1058,7 +958,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     it('a Message reaches its own conversation by its root label and by its ID', async () => {
       const me = await personOpens(DEFAULT_PROFILE_ID)
-      const tools = agentToolsFor(host, me)
+      const tools = agentToolsFor(world.host, me)
       const label = await fullCall(tools, 'message_agent', {
         agent: 'W1',
         kind: 'note',

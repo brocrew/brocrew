@@ -1,28 +1,16 @@
+import { aToolWatchingWorld, questionChainWorldOptions } from './lib/tool-watching-world'
+import { syntheticProviderHome } from './lib/host-fixture'
 import { giveAndWaitForBriefTurn, openFrontEndChain } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
 import { chainAbove } from './helpers/conversation-ancestry'
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { closeAndRemove, homesUnder, scratchHostState } from './helpers/scratch-host'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import type { AppDatabase } from '../src/main/db/connection'
-import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import {
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-  type RecordingSink,
-} from './lib/host-fixture'
 
 /**
  * 🔴 **629 · a stop reaches down the whole chain** — ordered by `HO-095` §4, a RULING.
@@ -58,78 +46,18 @@ import {
  */
 
 describe('629 · a stop reaches down the whole chain', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
   let chains: number
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      ...homesUnder(() => userData),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      // ⚑ **Bounded, because `interruptAgent` races the provider against it** — the Fake's
-      // interrupt resolves at once, and a short deadline keeps a wedged one from holding the suite.
-      interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
   beforeEach(() => {
-    clock = 9_000_000
-    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-629', tick))
-    counter = 0
-    hosts = []
-    handles = []
     chains = 0
-    host = buildHost()
   })
-
-  afterEach(async () => {
-    vi.restoreAllMocks()
-    await closeAndRemove(hosts, db, userData, root)
+  const world = aToolWatchingWorld({
+    prefix: '629',
+    ...questionChainWorldOptions,
+    hostClass: RuntimeHost,
+    beforeClose: () => vi.restoreAllMocks(),
   })
-
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> =>
-    host.close(await personOpens(profileId), window)
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
-
-  /**
-   * 🔴 **Put a conversation into a WORKING turn**, which is the state the ruling is about.
-   *
-   * ⛔ **Not the Fake's ordinary turn**, which parks on a permission card — and `INTERRUPT_RAILS`
-   * correctly refuses `a-person-is-being-asked`, so a fixture that used one would measure that
-   * rail instead of this one. ⚑ A thinking burst makes the handle `working` and nothing else.
-   */
-  const makeItWork = async (handle: FakeSessionHandle): Promise<void> => {
-    handle.simulateThinking({ text: 'driving the browser', redacted: false })
-    await waitFor(() => handle.status() === 'working', 'the conversation to be working')
-  }
+  const personOpens = personOpener(() => world, 'ask')
+  const { bringIdentityIntoBeing, ledger, latestHandle, makeItWork } = world
 
   /** ⚑ A caller, as an agent's conversation spells one. */
   const asAgent = (sessionId: string): { ownerId: string } => ({ ownerId: `agent:${sessionId}` })
@@ -172,7 +100,7 @@ describe('629 · a stop reaches down the whole chain', () => {
     siblingProfile: string
   }> => {
     return openFrontEndChain({
-      host,
+      host: world.host,
       nth: ++chains,
       includeSibling: true,
       bringIdentityIntoBeing,
@@ -196,17 +124,17 @@ describe('629 · a stop reaches down the whole chain', () => {
       const { brobot, ada, ali, aliPiece } = await aChainOfThree()
       // ⛔ **`341` criterion 8's row, written by the rails in the child's own transaction.**
       // ⚑ D-016: the parent is the one provenance fact left (`parentOf`).
-      expect(store.parentOf(ali)).toBe(ada)
-      expect(store.parentOf(ada)).toBe(brobot)
-      expect(store.parentOf(brobot)).toBeNull()
+      expect(world.store.parentOf(ali)).toBe(ada)
+      expect(world.store.parentOf(ada)).toBe(brobot)
+      expect(world.store.parentOf(brobot)).toBeNull()
       // ⚑ **D-016 · the chain is on `work` too**: the piece Ali holds sits two below BroBot's root,
       // which its label says. 🔴 **What `629` added is the conversations' walk asked for its
       // MEMBERS**, not a new relationship: see `chainAbove`.
-      expect(store.workById(aliPiece)?.label.split('.')).toHaveLength(3)
-      expect(chainAbove(store, ali)).toEqual([ada, brobot])
-      expect(chainAbove(store, ada)).toEqual([brobot])
+      expect(world.store.workById(aliPiece)?.label.split('.')).toHaveLength(3)
+      expect(chainAbove(world.store, ali)).toEqual([ada, brobot])
+      expect(chainAbove(world.store, ada)).toEqual([brobot])
       // ⛔ **`[]` is *nothing above it* and is the top of the chain**, never *we could not look*.
-      expect(chainAbove(store, brobot)).toEqual([])
+      expect(chainAbove(world.store, brobot)).toEqual([])
     })
 
     it('⚑ ALREADY BUILT · the interrupt already records WHO performed it', async () => {
@@ -245,25 +173,25 @@ describe('629 · a stop reaches down the whole chain', () => {
         outcome: 'ok',
         asked: true,
       })
-      expect(store.lastAskToStop(ali)).toMatchObject({ asker: ada, reason })
+      expect(world.store.lastAskToStop(ali)).toMatchObject({ asker: ada, reason })
       if (personAlsoStops) {
         expect(aliHandle.status()).toBe('working')
-        expect(host.claimSession(ali, window)).not.toBeNull()
-        await host.interrupt(ali, window)
-        expect(store.lastAskToStop(ali)).toMatchObject({ by: 'a-person' })
+        expect(world.host.claimSession(ali, world.window)).not.toBeNull()
+        await world.host.interrupt(ali, world.window)
+        expect(world.store.lastAskToStop(ali)).toMatchObject({ by: 'a-person' })
       }
       await waitFor(() => aliHandle.status() === 'idle', 'the provider to finish the stopped turn')
       if (life === 'reopened' || life === 'reopened after both stops') {
-        await host.closeAll()
-        host = buildHost()
-        await host.reopenForAPerson(ali, window, null)
+        await world.host.closeAll()
+        world.host = world.buildHost()
+        await world.host.reopenForAPerson(ali, world.window, null)
       } else if (life.startsWith('live')) {
-        expect(host.claimSession(ali, window)).not.toBeNull()
+        expect(world.host.claimSession(ali, world.window)).not.toBeNull()
       }
       const heard = () =>
         ledger(ali).flatMap((event) => (event.type === 'assistant_message' ? [event.text] : []))
       const send = async (message: string) => {
-        await host.send(ali, message, window)
+        await world.host.send(ali, message, world.window)
         await waitFor(
           () => heard().some((word) => word.includes(message)),
           'the message to reach the provider',
@@ -279,7 +207,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       expect(notice).toHaveLength(1)
       expect(notice[0]).toContain('Continue the clock work')
       expect(notice[0]).toContain(
-        `${host.whatToCallTheConversation(ada)}, conversation W4.1 · run the front-end work, stopped your turn: ${reason}. Read what was recorded before continuing instead of redoing it.`,
+        `${world.host.whatToCallTheConversation(ada)}, conversation W4.1 · run the front-end work, stopped your turn: ${reason}. Read what was recorded before continuing instead of redoing it.`,
       )
     })
   })
@@ -293,7 +221,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       const { brobot, ali, aliPiece, aliHandle, brobotTools } = await aChainOfThree()
       // Keep the descendant working so the stop measures interruption of active work.
       await makeItWork(aliHandle)
-      expect(store.workById(aliPiece)?.label.split('.')).toHaveLength(3)
+      expect(world.store.workById(aliPiece)?.label.split('.')).toHaveLength(3)
 
       const said = await callOn(brobotTools, 'interrupt_agent', {
         agent: ali,
@@ -334,7 +262,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       const { ada, ali, aliHandle, adaHandle, brobotTools } = await aChainOfThree()
       await makeItWork(aliHandle)
       await makeItWork(adaHandle)
-      const upward = await callOn(agentToolsFor(host, ali), 'interrupt_agent', {
+      const upward = await callOn(agentToolsFor(world.host, ali), 'interrupt_agent', {
         agent: ada,
         reason: 'no',
       })
@@ -353,9 +281,9 @@ describe('629 · a stop reaches down the whole chain', () => {
       const { ali, aliHandle, adaTools, siblingProfile } = await aChainOfThree()
       await makeItWork(aliHandle)
       const sibling = (await give(adaTools, siblingProfile, 'the second worker')).agent
-      const siblingTools = agentToolsFor(host, sibling)
-      expect(store.parentOf(sibling)).toBe(store.parentOf(ali))
-      expect(chainAbove(store, ali)).not.toContain(sibling)
+      const siblingTools = agentToolsFor(world.host, sibling)
+      expect(world.store.parentOf(sibling)).toBe(world.store.parentOf(ali))
+      expect(chainAbove(world.store, ali)).not.toContain(sibling)
 
       const refused = await callOn(siblingTools, 'interrupt_agent', { agent: ali, reason: 'stop' })
       expect(refused).toMatchObject({ outcome: 'ok', asked: true })
@@ -368,8 +296,8 @@ describe('629 · a stop reaches down the whole chain', () => {
       await makeItWork(aliHandle)
       const other = await aChainOfThree()
       await makeItWork(other.aliHandle)
-      expect(chainAbove(store, ali)).not.toContain(other.brobot)
-      expect(chainAbove(store, ali)).not.toContain(other.ada)
+      expect(chainAbove(world.store, ali)).not.toContain(other.brobot)
+      expect(chainAbove(world.store, ali)).not.toContain(other.ada)
 
       const refused = await callOn(other.brobotTools, 'interrupt_agent', {
         agent: ali,
@@ -386,8 +314,8 @@ describe('629 · a stop reaches down the whole chain', () => {
     it('a conversation and a colleague can both ask its running turn to stop', async () => {
       const selfTool = await aChainOfThree()
       await makeItWork(selfTool.aliHandle)
-      expect(chainAbove(store, selfTool.ali)).not.toContain(selfTool.ali)
-      const itself = await callOn(agentToolsFor(host, selfTool.ali), 'interrupt_agent', {
+      expect(chainAbove(world.store, selfTool.ali)).not.toContain(selfTool.ali)
+      const itself = await callOn(agentToolsFor(world.host, selfTool.ali), 'interrupt_agent', {
         agent: selfTool.ali,
         reason: 'stop',
       })
@@ -395,7 +323,7 @@ describe('629 · a stop reaches down the whole chain', () => {
 
       const direct = await aChainOfThree()
       await makeItWork(direct.aliHandle)
-      expect(await host.interruptAgent(direct.ali, asAgent(direct.ali))).toMatchObject({
+      expect(await world.host.interruptAgent(direct.ali, asAgent(direct.ali))).toMatchObject({
         ok: true,
         agent: direct.ali,
         asked: true,
@@ -420,14 +348,14 @@ describe('629 · a stop reaches down the whole chain', () => {
         title: 'a helper',
         brief: 'a helper',
       }
-      const refused = await host.giveWork({ ...request, under: aliLabel }, asAgent(brobot))
+      const refused = await world.host.giveWork({ ...request, under: aliLabel }, asAgent(brobot))
       if (refused.ok) throw new Error(`the grandparent's give was admitted: ${refused.owner}`)
       expect(refused.refusal.rail).toBe('no-piece-you-hold-by-that-name')
 
       // ⚑ **THE PAIR one fact over** — the same request from the conversation that holds the piece.
-      const allowed = await host.giveWork({ ...request, under: aliLabel }, asAgent(ali))
+      const allowed = await world.host.giveWork({ ...request, under: aliLabel }, asAgent(ali))
       expect(allowed.ok, JSON.stringify(allowed)).toBe(true)
-      if (allowed.ok) expect(store.parentOf(allowed.owner)).toBe(ali)
+      if (allowed.ok) expect(world.store.parentOf(allowed.owner)).toBe(ali)
     })
 
     it('the grandparent can send a task note and its giver sends a follow-up', async () => {
@@ -473,7 +401,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       // intervention from ABOVE is the same sentence with a different actor.
       // ⚑ **`me` is Ada's own conversation** — `agentCard`'s third argument, which carries who is
       // asking so the reach is a parameter rather than something the card derives for itself.
-      const card = host.agentCard(ali, asAgent(ada), ada)
+      const card = world.host.agentCard(ali, asAgent(ada), ada)
       expect(card, 'Ada cannot read her own worker’s card').not.toBeNull()
       expect(card?.lastAskToStop).toMatchObject({ by: 'an-agent', asker: brobot })
       // ⛔ **And it does NOT say Ada did it**, which is `617`'s distinction and criterion 18: if
@@ -497,7 +425,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       // would instruct a model not to try the act this app now admits — `402`'s defect pointed
       // the other way. ⚑ One verb since D-017's commit 3 removed `end_agent`.
       for (const name of ['interrupt_agent'] as const) {
-        const said = agentToolsFor(host, 'sess_none').tools.find(
+        const said = agentToolsFor(world.host, 'sess_none').tools.find(
           (one) => one.name === name,
         )?.description
         expect(said, `${name} has no description`).toBeTruthy()
@@ -518,7 +446,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         const address = naming === 'id' ? ali : aliLabel
         await makeItWork(aliHandle)
         expect(
-          await callOn(agentToolsFor(host, ali), 'interrupt_agent', {
+          await callOn(agentToolsFor(world.host, ali), 'interrupt_agent', {
             agent: address,
             reason: 'stop',
           }),
@@ -527,7 +455,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         expect(ledger(ali).filter((event) => event.type === 'work_interrupted')).toHaveLength(1)
       }
       const { brobot, ali, aliHandle, brobotTools, adaTools } = await aChainOfThree()
-      const itsRoot = store.rootOf(brobot)?.label
+      const itsRoot = world.store.rootOf(brobot)?.label
       if (itsRoot === undefined) throw new Error('a conversation a person opened owns a root')
       expect(
         await callOn(brobotTools, 'interrupt_agent', { agent: itsRoot, reason: 'stop' }),
@@ -535,7 +463,7 @@ describe('629 · a stop reaches down the whole chain', () => {
       const other = await aChainOfThree()
       await makeItWork(other.aliHandle)
       expect(
-        await callOn(agentToolsFor(host, ali), 'interrupt_agent', {
+        await callOn(agentToolsFor(world.host, ali), 'interrupt_agent', {
           agent: other.ali,
           reason: 'stop',
         }),
@@ -548,14 +476,14 @@ describe('629 · a stop reaches down the whole chain', () => {
 
     it('🔴 F091 · a conversation in another’s place: that one’s id and its piece name this conversation too — at interrupt_agent and at message_agent', async () => {
       const { ali, aliLabel, ada, workerProfile } = await aChainOfThree()
-      await host.closeAll()
-      const next = seedHistoricalSuccessor(store, ali, `sess_${++counter}`, tick(), {
-        sessions: issued,
-        home: syntheticProviderHome(() => userData)('claude', workerProfile),
+      await world.host.closeAll()
+      const next = seedHistoricalSuccessor(world.store, ali, world.nextSessionId(), world.tick(), {
+        sessions: world.issued,
+        home: syntheticProviderHome(() => world.userData)('claude', workerProfile),
       })
-      host = buildHost()
-      await host.resumeSession(ada, window)
-      const adaTools = agentToolsFor(host, ada)
+      world.host = world.buildHost()
+      await world.host.resumeSession(ada, world.window)
+      const adaTools = agentToolsFor(world.host, ada)
       const woken = await callOn(adaTools, 'message_agent', {
         agent: ali,
         kind: 'follow-up',
@@ -563,7 +491,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         text: 'carry on',
       })
       expect(woken, JSON.stringify(woken)).toMatchObject({ outcome: 'ok', went_to: next })
-      const nextTools = agentToolsFor(host, next)
+      const nextTools = agentToolsFor(world.host, next)
       for (const named of [ali, aliLabel, next]) {
         expect(
           await callOn(nextTools, 'interrupt_agent', { agent: named, reason: 'stop' }),

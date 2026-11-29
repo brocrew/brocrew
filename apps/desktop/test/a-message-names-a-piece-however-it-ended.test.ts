@@ -1,32 +1,14 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { syntheticProviderHome, waitFor } from './lib/host-fixture'
 import { giveWorkWithTitleAsBrief } from './lib/give-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { recordHistoricallyMovedNote, seedHistoricalSuccessor } from './lib/historical-replacement'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { createSessionStore } from '../src/main/db/session-store'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  waitFor,
-} from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** `FakeRuntime` with the toolset each launch was handed captured, so a test can act as that agent. */
 type WordsInARow = TranscriptEvent & { type: 'user_turn' | 'message_queued'; text: string }
@@ -43,79 +25,13 @@ const MARK: Readonly<Record<Ending, string>> = {
 const ABOUT = 'about task'
 
 describe('F086 · F087 · F088 · a message names a piece however it ended', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  const tick = (): number => clock++
-
-  const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-named-piece-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-named-piece-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_200_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handed = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
+  const world = aToolWatchingWorld({
+    prefix: 'named-piece',
+    clockStart: 7_200_000,
+    runtime: ToolWatchingRuntime,
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const personOpens = world.personOpens
+  const { bringIdentityIntoBeing, ledger, theToolsetJustHandedOut } = world
 
   const wordsIn = (sessionId: string): WordsInARow[] =>
     ledger(sessionId).filter(
@@ -141,11 +57,11 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
   }
 
   const answerTheCard = async (sessionId: string, id: string): Promise<void> => {
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
   }
 
   /** ⚑ What a provider was handed, whole — the double echoes each turn it is given. */
@@ -186,7 +102,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     return turn.slice(start, at)
   }
 
-  const nameOf = (profile: string): string => agentName(profile, store.agentIdentities())
+  const nameOf = (profile: string): string => agentName(profile, world.store.agentIdentities())
 
   /** A give, answered `ok`, with the piece it wrote down. */
   const aGive = giveWorkWithTitleAsBrief
@@ -196,7 +112,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     await bringIdentityIntoBeing('worker')
     const pm = await personOpens('pm')
     // ⚑ A person opened the pm, so its window answers the pm's cards without taking it over.
-    claimed.add(pm)
+    world.claimed.add(pm)
     const pmTools = theToolsetJustHandedOut()
     const given = await aGive(pmTools, 'worker', title)
     return {
@@ -246,24 +162,25 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
           : await callOn(made.pmTools, 'update_work', { piece: made.label, close: true })
     expect(result.outcome, `${ending}: ${JSON.stringify(result)}`).toBe('ok')
     // The premise: the piece ended, the way it was meant to.
-    expect(store.piecesOwnedBy(made.worker).find((one) => one.piece === made.piece)?.state).toBe(
-      ending,
-    )
+    expect(
+      world.store.piecesOwnedBy(made.worker).find((one) => one.piece === made.piece)?.state,
+    ).toBe(ending)
   }
 
   const restartWithHistoricalHelper = async (
     helper: string,
     moved: readonly string[] = [],
   ): Promise<string> => {
-    await host.closeAll()
-    const next = seedHistoricalSuccessor(store, helper, `sess_${++counter}`, tick(), {
-      sessions: issued,
-      home: syntheticProviderHome(() => userData)('claude', 'helper'),
+    await world.host.closeAll()
+    const next = seedHistoricalSuccessor(world.store, helper, world.nextSessionId(), world.tick(), {
+      sessions: world.issued,
+      home: syntheticProviderHome(() => world.userData)('claude', 'helper'),
     })
-    for (const text of moved) recordHistoricallyMovedNote(store, helper, next, text, tick())
-    store = createSessionStore(db, tick)
-    host = buildHost()
-    claimed.clear()
+    for (const text of moved)
+      recordHistoricallyMovedNote(world.store, helper, next, text, world.tick())
+    world.store = createSessionStore(world.db, world.tick)
+    world.host = world.buildHost()
+    world.claimed.clear()
     return next
   }
 
@@ -300,7 +217,9 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
       const about = `${ABOUT} ${label} · the piece (${MARK[ending]}), in your conversation `
       expect(line, line).toContain(about)
       // ⛔ A note changes nothing about the piece it names.
-      expect(store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe(ending)
+      expect(world.store.piecesOwnedBy(worker).find((one) => one.piece === piece)?.state).toBe(
+        ending,
+      )
 
       const giverReceipts = sentBy(pm).length
       const given = await callOn(pmTools, 'message_agent', {
@@ -422,7 +341,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
   it('🔴 §3 · a follow-up to the successor can use the old id, the task label or the successor id', async () => {
     const { pm, worker, helper, other } = await aPmAWorkerAndAHelper()
     const next = await restartWithHistoricalHelper(helper)
-    await host.resumeSession(pm, window)
+    await world.host.resumeSession(pm, world.window)
     const pmTools = theToolsetJustHandedOut()
 
     // ⚑ Read through the one in its place, on both sides: each of these names the agent holding it.
@@ -494,17 +413,17 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
       await twoHeldNotes(made)
       await endIt(ending, made)
       // ⚑ The named note's row keeps the piece; the plain one's names none.
-      const waiting = store.messagesWaitingIn(made.helper)
+      const waiting = world.store.messagesWaitingIn(made.helper)
       expect(waiting.find((one) => one.text === NAMED)).toMatchObject({ about: made.piece })
       expect(waiting.find((one) => one.text === PLAIN)).not.toHaveProperty('about')
       // The quit, and the next launch: its own store object over the same database.
-      await host.closeAll()
-      store = createSessionStore(db, tick)
-      host = buildHost()
-      claimed.clear()
-      await host.resumeSession(made.helper, window)
+      await world.host.closeAll()
+      world.store = createSessionStore(world.db, world.tick)
+      world.host = world.buildHost()
+      world.claimed.clear()
+      await world.host.resumeSession(made.helper, world.window)
       // ⚑ The resume opened it in this window: it is held here already.
-      claimed.add(made.helper)
+      world.claimed.add(made.helper)
       await readAsEnded(made.helper, made.label, ending)
     })
 
@@ -513,12 +432,12 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
       await twoHeldNotes(made)
       await endIt(ending, made)
       const next = await restartWithHistoricalHelper(made.helper, [NAMED, PLAIN])
-      const moved = store.messagesWaitingIn(next)
+      const moved = world.store.messagesWaitingIn(next)
       expect(moved.find((one) => one.text === NAMED)).toMatchObject({ about: made.piece })
       expect(moved.find((one) => one.text === PLAIN)).not.toHaveProperty('about')
-      expect(store.messagesWaitingIn(made.helper)).toEqual([])
-      await host.resumeSession(next, window)
-      claimed.add(next)
+      expect(world.store.messagesWaitingIn(made.helper)).toEqual([])
+      await world.host.resumeSession(next, world.window)
+      world.claimed.add(next)
       await readAsEnded(next, made.label, ending)
     })
   }
@@ -529,7 +448,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
 
   it("🔴 §5 · a note naming the sender's own root says it by the root's title, with no mark", async () => {
     const { pm, worker, pmTools } = await aPmAndItsWorker('the piece')
-    const rootPiece = store.rootOf(pm)
+    const rootPiece = world.store.rootOf(pm)
     if (rootPiece === null) throw new Error('the pm has no root')
     const titledIt = await callOn(pmTools, 'update_work', {
       piece: rootPiece.label,
@@ -537,8 +456,8 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     })
     expect(titledIt.outcome, JSON.stringify(titledIt)).toBe('ok')
     // The premise: a root's row has no title; its title is its newest retitling.
-    expect(store.workById(rootPiece.piece)?.title ?? null).toBeNull()
-    expect(store.rootLines(rootPiece.piece).title).toBe('Plan the launch')
+    expect(world.store.workById(rootPiece.piece)?.title ?? null).toBeNull()
+    expect(world.store.rootLines(rootPiece.piece).title).toBe('Plan the launch')
 
     const note = await callOn(pmTools, 'message_agent', {
       kind: 'note',
@@ -567,8 +486,8 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     })
     expect(retitled.outcome, JSON.stringify(retitled)).toBe('ok')
     // The premise: the row keeps the title as given; the piece stands under its new one.
-    expect(store.workById(second.piece)?.title).toBe('second piece')
-    expect(store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.title).toBe(
+    expect(world.store.workById(second.piece)?.title).toBe('second piece')
+    expect(world.store.piecesOwnedBy(worker).find((one) => one.piece === second.piece)?.title).toBe(
       'second piece, renamed',
     )
 
@@ -646,7 +565,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     expect(heldNotice, JSON.stringify(notices)).toBeDefined()
     expect(heldNotice).not.toHaveProperty('about')
     // ⚑ …and the store reads it back without one, while the note keeps its piece.
-    const waiting = store.messagesWaitingIn(worker)
+    const waiting = world.store.messagesWaitingIn(worker)
     expect(waiting.find((one) => one.text === 'held for later')).toMatchObject({ about: piece })
     const noticeWaiting = waiting.find((one) => one.text === heldNotice?.text)
     expect(noticeWaiting, JSON.stringify(waiting)).toBeDefined()

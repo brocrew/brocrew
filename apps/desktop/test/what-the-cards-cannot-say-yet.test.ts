@@ -1,32 +1,23 @@
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { addressedGive, giveWorkerThroughRawTool } from './lib/give-fixture'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
-import { syntheticProviderHome, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { beforeEach, describe, expect, it } from 'vitest'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSessionStore } from '../src/main/db/session-store'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'
 import type {
   MessageSentEvent,
   QueuedMessageEvent,
-  TranscriptEvent,
   UnqueuedMessageEvent,
 } from '../src/shared/conversation-events'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import type { QueuedMessageDisclosure } from '../src/shared/runtime-ipc'
 
-import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 
@@ -52,9 +43,6 @@ import type { Provider } from '@brobot2/shared'
  * (`a-positive-assertion-must-differ-from-the-default`).
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** A latch a test opens by hand. */
 const latch = (): { promise: Promise<void>; open: () => void } => {
   let open = (): void => {}
@@ -71,19 +59,26 @@ const latch = (): { promise: Promise<void>; open: () => void } => {
 const SUBJECT_KEYS = ['work', 'relayedFrom', 'relayedFromProfile', 'appNotice'] as const
 
 describe('687 · what the cards cannot say yet', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handed: AgentToolset[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
+  const world = aToolWatchingWorld({
+    prefix: '687',
+    clockStart: 8_000_000,
+    hostClass: RuntimeHost,
+    makeRuntime: (provider) => new Watching(provider),
+    extraDeps: () => ({
+      readProviderConfig: (provider, home) => ({
+        home,
+        homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+        model: 'm',
+        authNote: null,
+        files: [],
+      }),
+    }),
+    beforeClose: () => {
+      for (const open of parkedPlans) open()
+    },
+  })
+  const { tick, buildHost, personOpens, theToolsetJustHandedOut, ledger, rowsOf } = world
+
   /**
    * Every card a test has answered, as `conversation · id` — so the next wait is for a card this
    * test has NOT seen. ⚠️ **Keyed by the conversation too**: a request id is session-local, and the
@@ -94,7 +89,6 @@ describe('687 · what the cards cannot say yet', () => {
   let planGate: { promise: Promise<void>; open: () => void } | null
   let planReached: { promise: Promise<void>; open: () => void }
   let parkedPlans: (() => void)[]
-  const tick = (): number => clock++
 
   /**
    * `373`'s double, with `670` §6's plan gate on the handle: every launch's toolset is kept, and a
@@ -102,12 +96,12 @@ describe('687 · what the cards cannot say yet', () => {
    */
   class Watching extends FakeRuntime {
     constructor(provider: Provider) {
-      super(provider, { sessions: issued })
+      super(provider, { sessions: world.issued })
     }
     override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
       const handle = await super.start(options)
-      if (options.agentTools) handed.push(options.agentTools)
-      handles.push(handle)
+      if (options.agentTools) world.handed.push(options.agentTools)
+      world.handles.push(handle)
       return new Proxy(handle, {
         get(target, prop) {
           if (prop === 'setPlanMode') {
@@ -134,80 +128,17 @@ describe('687 · what the cards cannot say yet', () => {
       options: ResumeOptions,
     ): ReturnType<FakeRuntime['resume']> {
       const handle = await super.resume(ref, options)
-      if (options.agentTools) handed.push(options.agentTools)
+      if (options.agentTools) world.handed.push(options.agentTools)
       return handle
     }
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-687-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-687-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 8_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    handed = []
-    handles = []
-    issued = new FakeProviderSessions()
     planGate = null
     planReached = latch()
     parkedPlans = []
-    hosts = []
-    host = buildHost(store)
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
     answered = new Set<string>()
   })
-
-  /**
-   * ⚑ One host over a store. ⛔ **A SECOND store object over the same file** is what the launch
-   * sweep needs to see a held message as stranded — `live-hosts.ts` knows a ledger by its object,
-   * so a host on the same store finds the session running elsewhere and leaves it alone
-   * (`a-task-you-can-see.test.ts` states the same).
-   */
-  function buildHost(over: SessionStore): RuntimeHost {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new Watching(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  afterEach(async () => {
-    for (const open of parkedPlans) open()
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
 
   const call = async (
     toolset: AgentToolset,
@@ -223,22 +154,6 @@ describe('687 · what the cards cannot say yet', () => {
     }
   }
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  /** Every row of one type, with the ordinal it was written at. */
-  const rowsOf = <Type extends TranscriptEvent['type']>(
-    sessionId: string,
-    type: Type,
-  ): { ordinal: number; event: Extract<TranscriptEvent, { type: Type }> }[] =>
-    store
-      .events(sessionId)
-      .filter((entry) => entry.event.type === type)
-      .map((entry) => ({
-        ordinal: entry.ordinal,
-        event: entry.event as Extract<TranscriptEvent, { type: Type }>,
-      }))
-
   const receipts = (sessionId: string): MessageSentEvent[] =>
     rowsOf(sessionId, 'message_sent').map((row) => row.event)
   /**
@@ -247,7 +162,7 @@ describe('687 · what the cards cannot say yet', () => {
    * through the store would hide a live one that says *Task #0* about a question.
    */
   const liveReceipts = (sessionId: string): MessageSentEvent[] =>
-    window.messages
+    world.window.messages
       .filter((one) => one.sessionId === sessionId)
       .map((one) => one.event)
       .filter((event): event is MessageSentEvent => event.type === 'message_sent')
@@ -259,7 +174,7 @@ describe('687 · what the cards cannot say yet', () => {
     rowsOf(sessionId, 'message_unqueued').find((row) => row.event.text === text)?.event
   /** The newest liveness disclosure of a held message — what the COMPOSER reads (687). */
   const disclosedSaying = (sessionId: string, text: string): QueuedMessageDisclosure | undefined =>
-    window.livenessMessages
+    world.window.livenessMessages
       .filter((one) => one.sessionId === sessionId)
       .flatMap((one) => one.liveness.queued ?? [])
       .filter((one) => one.text === text)
@@ -285,14 +200,14 @@ describe('687 · what the cards cannot say yet', () => {
     expected: string
   }> => {
     const seeded = await personOpens('worker')
-    await host.close(seeded, window)
+    await world.host.close(seeded, world.window)
     const pm = await personOpens('pm')
     // ⚑ The window that opened the PM already holds it, so no claim is asked of it.
-    claimed.add(pm)
+    world.claimed.add(pm)
     const pmTools = theToolsetJustHandedOut()
-    const root = store.rootOf(pm)
+    const root = world.store.rootOf(pm)
     if (root === null) throw new Error('the PM owns no root')
-    for (let once = 0; once < burn; once++) store.numberUnder(root.piece)
+    for (let once = 0; once < burn; once++) world.store.numberUnder(root.piece)
     const given = await giveWorkerThroughRawTool(
       call,
       pmTools,
@@ -321,11 +236,11 @@ describe('687 · what the cards cannot say yet', () => {
     if (id === undefined) throw new Error('no unanswered permission request on the ledger')
     answered.add(`${sessionId} · ${id}`)
     const asked = { id }
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, asked.id, { outcome: 'allow' }, world.window)
     await waitFor(() => rowsOf(sessionId, 'turn').length > before, 'the turn to end')
   }
 
@@ -333,8 +248,8 @@ describe('687 · what the cards cannot say yet', () => {
   const answerEveryCard = async (sessionId: string): Promise<void> => {
     for (const row of rowsOf(sessionId, 'permission_request')) {
       answered.add(`${sessionId} · ${row.event.id}`)
-      await host
-        .respondPermission(sessionId, row.event.id, { outcome: 'allow' }, window)
+      await world.host
+        .respondPermission(sessionId, row.event.id, { outcome: 'allow' }, world.window)
         .catch(() => {})
     }
   }
@@ -347,13 +262,13 @@ describe('687 · what the cards cannot say yet', () => {
       sessionId: string
       handle: FakeSessionHandle
     }> => {
-      const { sessionId } = await host.createSession(
-        { provider: 'codex', planMode: true, approvalMode: 'ask', cwd: root },
-        window,
+      const { sessionId } = await world.host.createSession(
+        { provider: 'codex', planMode: true, approvalMode: 'ask', cwd: world.root },
+        world.window,
       )
-      const handle = handles.at(-1)
+      const handle = world.handles.at(-1)
       if (handle === undefined) throw new Error('no handle was issued')
-      await host.send(sessionId, 'plan it', window)
+      await world.host.send(sessionId, 'plan it', world.window)
       await waitFor(
         () => ledger(sessionId).some((event) => event.type === 'permission_request'),
         'the planning turn to park on its card',
@@ -373,9 +288,9 @@ describe('687 · what the cards cannot say yet', () => {
     ): Promise<string> => {
       planGate = latch()
       const gate = planGate
-      const going = host.endPlanMode(sessionId, window, GO_AHEAD_MESSAGE)
+      const going = world.host.endPlanMode(sessionId, world.window, GO_AHEAD_MESSAGE)
       await planReached.promise
-      await host.queueMessage(sessionId, 'a child replied', THE_APP_ITSELF, [], 'notice')
+      await world.host.queueMessage(sessionId, 'a child replied', THE_APP_ITSELF, [], 'notice')
       await waitFor(() => handle.status() !== 'idle', 'the notice’s turn to open')
       gate.open()
       await expect(going).resolves.toBeUndefined()
@@ -389,9 +304,9 @@ describe('687 · what the cards cannot say yet', () => {
       // ⚑ **THE CONTROL, planted first and in the same conversation**: the person's own words,
       // queued behind a running turn. ⛔ Two rows in one ledger, so a reader that said the same
       // thing about every held row could not pass (standing rule 12).
-      await host.send(sessionId, 'keep planning', window)
+      await world.host.send(sessionId, 'keep planning', world.window)
       await waitFor(() => handle.status() !== 'idle', 'the person’s turn to open')
-      const mine = await host.queueMessage(sessionId, 'and here is mine', window)
+      const mine = await world.host.queueMessage(sessionId, 'and here is mine', world.window)
       expect(mine.outcome).toBe('queued')
       // ⚑ **The composer's copy of the same fact** — the person's own held message is disclosed
       // with no authorship (the control for the go-ahead's disclosure below).
@@ -426,16 +341,16 @@ describe('687 · what the cards cannot say yet', () => {
       const { sessionId, handle } = await aPlanWaitingForItsGoAhead()
       // ⚑ **THE CONTROL, in the same ledger**: the person's own held message, taken back first —
       // the same writer, so a writer that stamped every ending could not pass (`687`'s review).
-      await host.send(sessionId, 'keep planning', window)
+      await world.host.send(sessionId, 'keep planning', world.window)
       await waitFor(() => handle.status() !== 'idle', 'the person’s turn to open')
-      const mine = await host.queueMessage(sessionId, 'mine, taken back', window)
+      const mine = await world.host.queueMessage(sessionId, 'mine, taken back', world.window)
       if (mine.outcome !== 'queued') throw new Error('the person’s message was not held')
-      await host.cancelQueuedMessage(sessionId, mine.messageId, window)
+      await world.host.cancelQueuedMessage(sessionId, mine.messageId, world.window)
       await answerEveryCard(sessionId)
       await waitFor(() => handle.status() === 'idle', 'the person’s turn to end')
 
       const id = await theGoAheadLosesItsRace(sessionId, handle)
-      await host.cancelQueuedMessage(sessionId, id, window)
+      await world.host.cancelQueuedMessage(sessionId, id, world.window)
       const ending = endingSaying(sessionId, GO_AHEAD_MESSAGE)
       expect(ending?.reason).toBe('cancelled')
       expect(ending?.attribution).toBe('app_authored')
@@ -457,16 +372,17 @@ describe('687 · what the cards cannot say yet', () => {
       // words is closed too. ⚠️ Not the same ledger, because a conversation holds one piece of
       // work at a time (criterion 13) and both of these are work.
       const other = await aPlanWaitingForItsGoAhead()
-      await host.send(other.sessionId, 'keep planning', window)
+      await world.host.send(other.sessionId, 'keep planning', world.window)
       await waitFor(() => other.handle.status() !== 'idle', 'the person’s turn to open')
-      expect((await host.queueMessage(other.sessionId, 'mine, left waiting', window)).outcome).toBe(
-        'queued',
-      )
-      await host.close(other.sessionId, window)
+      expect(
+        (await world.host.queueMessage(other.sessionId, 'mine, left waiting', world.window))
+          .outcome,
+      ).toBe('queued')
+      await world.host.close(other.sessionId, world.window)
 
       const { sessionId, handle } = await aPlanWaitingForItsGoAhead()
       await theGoAheadLosesItsRace(sessionId, handle)
-      await host.close(sessionId, window)
+      await world.host.close(sessionId, world.window)
       await waitFor(
         () =>
           turnSaying(sessionId, GO_AHEAD_MESSAGE) !== undefined &&
@@ -578,7 +494,7 @@ describe('687 · what the cards cannot say yet', () => {
     it('⚑ THE CONTROLS: a person’s turn, a reply the app delivered and a question the app ROUTED say nothing', async () => {
       const { pm, worker, workerTools, label } = await aPmAndItsWorker()
       // ⚑ **A person's own turn**, first, while the PM is idle.
-      await host.send(pm, 'a person typing', window)
+      await world.host.send(pm, 'a person typing', world.window)
       const typed = turnSaying(pm, 'a person typing')
       expect(typed).toBeDefined()
       expect(typed).not.toHaveProperty('says')
@@ -601,7 +517,7 @@ describe('687 · what the cards cannot say yet', () => {
       await letTheTurnFinish(pm)
       // 🔴 **A ROUTED question is RELAYED and still says nothing** — the case where the two
       // readings diverge: it names the child it came from, and no agent called `message_agent`.
-      await host.queueMessage(pm, 'the child asks', THE_APP_ITSELF, [], 'question', {
+      await world.host.queueMessage(pm, 'the child asks', THE_APP_ITSELF, [], 'question', {
         carriedFor: worker,
       })
       const routed = turnSaying(pm, 'the child asks') ?? heldSaying(pm, 'the child asks')
@@ -708,7 +624,7 @@ describe('687 · what the cards cannot say yet', () => {
       const again = await giveBehindTheBusyBrief(pmTools, worker)
       expect(again.structured.agent).toBe(worker)
       expect(again.structured.delivery).toBe('held')
-      const next = `${String(store.rootOf(pm)?.label)}.5`
+      const next = `${String(world.store.rootOf(pm)?.label)}.5`
       const given = rowsOf(worker, 'work_given').at(-1)
       expect(given?.event.label).toBe(next)
       await letTheTurnFinish(worker)
@@ -769,11 +685,11 @@ describe('687 · what the cards cannot say yet', () => {
       const { pm, worker, pmTools } = await aPmAndItsWorker()
       const again = await giveBehindTheBusyBrief(pmTools, worker)
       expect(again.structured.delivery).toBe('held')
-      await host.send(pm, 'keep the PM busy', window)
-      expect((await host.queueMessage(pm, 'mine, held', window)).outcome).toBe('queued')
+      await world.host.send(pm, 'keep the PM busy', world.window)
+      expect((await world.host.queueMessage(pm, 'mine, held', world.window)).outcome).toBe('queued')
 
       // ⚑ **The next launch** — a second host over a SECOND store object (see `buildHost`).
-      buildHost(createSessionStore(db, tick))
+      buildHost(createSessionStore(world.db, tick))
 
       const theirs = endingSaying(worker, 'now build it')
       expect(theirs?.reason).toBe('abandoned')
@@ -801,17 +717,19 @@ describe('687 · what the cards cannot say yet', () => {
     it('⛔ a readable label beside a mintable id is kept; anything else is dropped, and the row survives', async () => {
       const worker = await personOpens('worker')
       const plant = (ordinal: number, event: Record<string, unknown>): void => {
-        db.prepare(
-          `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+        world.db
+          .prepare(
+            `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
            VALUES (?, ?, 0, ?, ?, ?, ?)`,
-        ).run(
-          `evt_${String(ordinal)}`,
-          worker,
-          ordinal,
-          event.type as string,
-          JSON.stringify(event),
-          tick(),
-        )
+          )
+          .run(
+            `evt_${String(ordinal)}`,
+            worker,
+            ordinal,
+            event.type as string,
+            JSON.stringify(event),
+            tick(),
+          )
       }
       const turn = (piece: unknown, label: unknown): Record<string, unknown> => ({
         type: 'user_turn',
@@ -848,7 +766,7 @@ describe('687 · what the cards cannot say yet', () => {
         onBehalfOfAPerson: false,
       })
       const replayed = (ordinal: number): Record<string, unknown> | undefined =>
-        store.events(worker).find((entry) => entry.ordinal === ordinal)?.event as
+        world.store.events(worker).find((entry) => entry.ordinal === ordinal)?.event as
           Record<string, unknown> | undefined
       expect(replayed(90_001)?.label).toBe('W1.7')
       expect(replayed(90_007)?.label).toBe('W1.9')

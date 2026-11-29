@@ -8,16 +8,8 @@ import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-
 import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import { rawMcpWire, type Packet } from './helpers/call-tool'
 
-type Packet = {
-  id?: number
-  error?: { code: number }
-  result?: {
-    isError?: boolean
-    content?: { type: string; text?: string }[]
-    tools?: { name: string; inputSchema: Record<string, unknown> }[]
-  }
-}
 const cases = [
   { name: 'list_tasks', field: 'made', type: 'boolean', valid: {} },
   { name: 'list_agents', field: 'archived', type: 'boolean', valid: {} },
@@ -99,48 +91,7 @@ describe('reader tools answer field failures through Claude MCP', () => {
         },
       ],
     })!
-    const low = (
-      configured.brobot as unknown as {
-        instance: { server: { connect(transport: unknown): Promise<void>; close(): Promise<void> } }
-      }
-    ).instance.server
-    const out: Packet[] = []
-    const transport: Record<string, unknown> = {
-      start: async () => {},
-      send: async (packet: Packet) => {
-        out.push(packet)
-      },
-      close: async () => {},
-    }
-    await low.connect(transport)
-    closes.push(() => low.close())
-    let id = 0
-    async function request(method: string, params: Record<string, unknown>) {
-      const next = ++id
-      ;(transport.onmessage as (packet: unknown) => void)({
-        jsonrpc: '2.0',
-        id: next,
-        method,
-        params,
-      })
-      await vi.waitFor(() => expect(out.some((packet) => packet.id === next)).toBe(true), {
-        timeout: 5000,
-      })
-      return out.find((packet) => packet.id === next)!
-    }
-    await request('initialize', {
-      protocolVersion: '2025-06-18',
-      capabilities: {},
-      clientInfo: { name: 'fictional-test', version: '1' },
-    })
-    ;(transport.onmessage as (packet: unknown) => void)({
-      jsonrpc: '2.0',
-      method: 'notifications/initialized',
-    })
-    return {
-      call: (args: Record<string, unknown>) => request('tools/call', { name, arguments: args }),
-      list: () => request('tools/list', {}),
-    }
+    return rawMcpWire(configured, name, closes)
   }
 
   const words = (packet: Packet): string => {

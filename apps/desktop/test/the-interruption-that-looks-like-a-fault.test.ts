@@ -1,20 +1,16 @@
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider, TurnEnding } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
-import { type AgentCard } from './helpers/giver-notice-host'
+import type { AgentCard } from './helpers/giver-notice-host'
 import { TOOL_NAMES, agentToolsFor } from '../src/main/runtime/agent-tools'
 import {
   INTERRUPT_RAILS,
@@ -27,8 +23,6 @@ import { QUESTION_RAILS } from '../src/main/runtime/question-rails'
 import { REPLY_RAILS } from '../src/main/runtime/reply-rails'
 import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { TOOL_REFUSALS, refuseTool } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import {
   ASKED_TO_STOP,
   HOW_WORK_STOPPED,
@@ -46,13 +40,9 @@ import { ENDING_SENTENCE } from '../src/renderer/src/lib/ending'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { askedToStopSays } from '../src/renderer/src/lib/stop-unanswered'
 import { agentName, type AgentIdentity } from '../src/shared/runtime-ipc'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * 🔴 **395 · the interruption that looks like a provider fault** — Slice 4 S5, HO-007's last build
@@ -85,7 +75,6 @@ import { callOn } from './helpers/call-tool'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const mainRoot = join(here, '../src/main')
 
 /** `394`'s double, with the handles kept — a test has to BE the provider to fault like one. */
@@ -112,93 +101,31 @@ class ProviderDouble extends FakeRuntime {
 }
 
 describe('395 · the interruption that looks like a provider fault', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let counter: number
-  let clock: number
-  let window: RecordingSink
-  let claimed: Set<string>
-  let pairs: number
-  let holdNextBrief: boolean
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, (handle) => {
-          if (holdNextBrief) handle.holdNextTurn()
-          holdNextBrief = false
-        }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
+  const world = aToolWatchingWorld({
+    prefix: 'interrupt',
+    clockStart: 9_000_000,
+    resources: true,
+    makeRuntime: (provider, { handles, issued }) =>
+      new ProviderDouble(provider, handles, issued, (handle) => {
+        if (holdNextBrief) handle.holdNextTurn()
+        holdNextBrief = false
+      }),
+    claimOpened: true,
+    extraDeps: () => ({
       // ⚑ **Short, because the wait is the thing under test in §4 and nothing else needs it.** The
       // shipped bound is two seconds; a test that waited that long for a Codex-shaped stall would be
       // measuring the clock rather than the door.
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
+    }),
+    hostClass: RuntimeHost,
+  })
+  const { tick, personOpens, aPmAndItsWorkerProfile, buildHost, ledger, latestHandle, asPm, busy } =
+    world
+  let holdNextBrief: boolean
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-interrupt-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-interrupt-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 9_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-    claimed = new Set<string>()
-    pairs = 0
     holdNextBrief = false
   })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
-
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    claimed.add(sessionId)
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
-
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const latestHandle = (): FakeSessionHandle => {
-    const handle = handles.at(-1)
-    if (handle === undefined) throw new Error('no provider handle has been issued')
-    return handle
-  }
 
   /**
    * ⚑ **The ending the Sessions page reads**, off the one column it reads — `turn.end_reason` for the
@@ -207,16 +134,13 @@ describe('395 · the interruption that looks like a provider fault', () => {
    */
   const lastEndingOf = (sessionId: string): TurnEnding | null =>
     (
-      db
+      world.db
         .prepare(
           `SELECT end_reason AS reason FROM turn
             WHERE session_id = ? AND closed_at IS NOT NULL ORDER BY ordinal DESC LIMIT 1`,
         )
         .get(sessionId) as { reason: TurnEnding | null } | undefined
     )?.reason ?? null
-
-  /** ⚑ The caller a PM's own tools present — `agent-tools.ts`'s `agentCallerId`, spelled once. */
-  const asPm = (pm: string): { ownerId: string } => ({ ownerId: `agent:${pm}` })
 
   /**
    * `393`'s helper: a PM in a window with one child of its own, started through the real door.
@@ -236,13 +160,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
     pmTools: AgentToolset
     workerHandle: FakeSessionHandle
   }> => {
-    const nth = ++pairs
-    const pmProfile = `pm-${String(nth)}`
-    const workerProfile = `worker-${String(nth)}`
-    const siblings = [workerProfile, `${workerProfile}-b`]
-    for (const one of siblings) await bringIdentityIntoBeing(one)
-    const pm = await personOpens(pmProfile)
-    const pmTools = agentToolsFor(host, pm)
+    const { pm, pmProfile, workerProfile, pmTools } = await aPmAndItsWorkerProfile()
     holdNextBrief = holdBrief
     const given = await callOn(
       pmTools,
@@ -272,7 +190,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
   /** ⚑ **737** · the notices themselves, with the facts a surface re-says them from. */
   const noticeItemsIn = (sessionId: string): NoticeItem[] => {
     const state = createTranscript()
-    for (const entry of store.events(sessionId))
+    for (const entry of world.store.events(sessionId))
       applyEvent(state, entry.event, entry.at, entry.ordinal)
     return state.items.flatMap((item) => (item.kind === 'notice' ? [item] : []))
   }
@@ -301,18 +219,6 @@ describe('395 · the interruption that looks like a provider fault', () => {
    * refused by `mayControl` — the caller has to be the parent that spawned it, which is also the
    * caller every one of these turns would really have in the app.
    */
-  const busy = async (
-    sessionId: string,
-    handle: FakeSessionHandle,
-    by: { ownerId: string } = window,
-  ): Promise<void> => {
-    await host.send(sessionId, 'a long piece of work', by)
-    await waitFor(
-      () => handle.status() === 'waiting_permission',
-      'the turn to park on its permission card',
-    )
-  }
-
   /** Wait for the turn row to close, whichever way it closed. */
   const turnEnded = async (sessionId: string, atLeast = 1): Promise<void> => {
     await waitFor(
@@ -343,11 +249,11 @@ describe('395 · the interruption that looks like a provider fault', () => {
       .reverse()
       .find((event) => event.type === 'permission_request')
     if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
+    if (!world.claimed.has(sessionId)) {
+      world.host.claimSession(sessionId, world.window)
+      world.claimed.add(sessionId)
     }
-    await host.respondPermission(sessionId, card.id, { outcome: 'allow' }, window)
+    await world.host.respondPermission(sessionId, card.id, { outcome: 'allow' }, world.window)
     await waitFor(
       () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
       'the turn to reach its own terminal',
@@ -370,7 +276,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const stopped = await personOpens('stopped')
       const stoppedHandle = latestHandle()
       await busy(stopped, stoppedHandle)
-      await host.interrupt(stopped, window)
+      await world.host.interrupt(stopped, world.window)
       await turnEnded(stopped)
 
       const broken = await personOpens('broken')
@@ -391,10 +297,10 @@ describe('395 · the interruption that looks like a provider fault', () => {
     const readingsOf = async (
       sessionId: string,
     ): Promise<Readonly<Record<WhereAStopIsObserved, string>>> => {
-      const card = host.agentCard(sessionId, window, sessionId)
+      const card = world.host.agentCard(sessionId, world.window, sessionId)
       return {
         // ⚑ **The ledger's own fold** — `how` and `who`, which is the pair no single field carries.
-        'the-ledger': JSON.stringify(howWorkStopped(store.events(sessionId))),
+        'the-ledger': JSON.stringify(howWorkStopped(world.store.events(sessionId))),
         // ⚑ **What a person actually reads**: the notices the transcript fold produced, plus the
         // Sessions row's sentence for the ending the turn table holds.
         'the-transcript': JSON.stringify([
@@ -442,33 +348,33 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const stoppedThenBroke = await personOpens('both')
       const bothHandle = latestHandle()
       await busy(stoppedThenBroke, bothHandle)
-      await host.interrupt(stoppedThenBroke, window)
+      await world.host.interrupt(stoppedThenBroke, world.window)
       bothHandle.simulateError('the provider stream ended unexpectedly', true)
       await turnEnded(stoppedThenBroke)
       expect(turnOf(stoppedThenBroke)).toBe(turnOf(stopped))
       expect(turnOf(stopped)).toBe('interrupted')
       // ⚑ **And the fold still tells all three apart**, because it reads the neighbours.
-      expect(howWorkStopped(store.events(stopped)).how).toBe('it-was-stopped')
-      expect(howWorkStopped(store.events(broken)).how).toBe('the-provider-faulted')
-      expect(howWorkStopped(store.events(stoppedThenBroke)).how).toBe(
+      expect(howWorkStopped(world.store.events(stopped)).how).toBe('it-was-stopped')
+      expect(howWorkStopped(world.store.events(broken)).how).toBe('the-provider-faulted')
+      expect(howWorkStopped(world.store.events(stoppedThenBroke)).how).toBe(
         'it-was-stopped-and-it-faulted',
       )
       // ⛔ **Neither half is dropped**, which is the ruling: reporting only the stop would hide a
       // dead provider, and reporting only the fault would accuse one that was told to stop.
-      expect(howWorkStopped(store.events(stoppedThenBroke)).who).toBe('a-person')
+      expect(howWorkStopped(world.store.events(stoppedThenBroke)).who).toBe('a-person')
     })
 
     it('🔴 a person is told WHO, and “you stopped it” is no longer said about an agent’s doing', async () => {
       const { pm, pmProfile, worker, workerHandle } = await aPmAndItsWorker(true)
       expect(workerHandle.status()).toBe('working')
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       await turnEnded(worker)
       // ⛔ **The sentence `222` shipped said *"you stopped its last turn before it finished"* about
       // this exact turn.** A person did not; their PM did.
       expect(ENDING_SENTENCE.interrupted).not.toContain('you stopped')
       // ⚑ **And the actor IS available where the ledger for it is open** — named, and named as the
       // conversation a person can go and look at.
-      const reading = howWorkStopped(store.events(worker))
+      const reading = howWorkStopped(world.store.events(worker))
       expect(reading).toEqual({ how: 'it-was-stopped', who: 'an-agent', asker: pm })
       expect(whoAskedClause(reading)).toBe(pm)
       // ⚠️ **The transcript says it in words**, which is the surface a person is actually reading
@@ -500,9 +406,9 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // ⚑ **Closed rather than interrupted**: the teardown interrupts the running turn, so the
       // ledger holds `interrupted` with nobody attached — which is exactly the state the removed
       // `this-app` member was reaching for.
-      await host.close(quiet, window)
+      await world.host.close(quiet, world.window)
       await turnEnded(quiet)
-      const reading = howWorkStopped(store.events(quiet))
+      const reading = howWorkStopped(world.store.events(quiet))
       expect(reading.how).toBe('it-was-stopped')
       expect(reading.who).toBeNull()
       expect(whoAskedClause(reading)).toBeNull()
@@ -526,7 +432,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const stopped = await personOpens('stopped-b')
       const stoppedHandle = latestHandle()
       await busy(stopped, stoppedHandle)
-      await host.interrupt(stopped, window)
+      await world.host.interrupt(stopped, world.window)
       await turnEnded(stopped)
 
       const done = await personOpens('done-b')
@@ -534,8 +440,8 @@ describe('395 · the interruption that looks like a provider fault', () => {
       await busy(done, doneHandle)
       await letTheTurnFinish(done)
 
-      const stoppedCard = host.agentCard(stopped, window, stopped)
-      const doneCard = host.agentCard(done, window, done)
+      const stoppedCard = world.host.agentCard(stopped, world.window, stopped)
+      const doneCard = world.host.agentCard(done, world.window, done)
       // ⛔ **The state agrees**, which is the premise rather than the assertion. ⚑ **D-017 · R11** —
       // the one derivation's `idle`.
       expect(stoppedCard?.state).toEqual({ is: 'idle' })
@@ -563,7 +469,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const handle = latestHandle()
       await busy(finished, handle)
       await letTheTurnFinish(finished)
-      expect(howWorkStopped(store.events(finished))).toEqual({
+      expect(howWorkStopped(world.store.events(finished))).toEqual({
         how: 'it-finished',
         who: null,
         asker: null,
@@ -697,13 +603,13 @@ describe('395 · the interruption that looks like a provider fault', () => {
         .reverse()
         .find((event) => event.type === 'permission_request')
       if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
-      if (!claimed.has(worker)) {
-        host.claimSession(worker, window)
-        claimed.add(worker)
+      if (!world.claimed.has(worker)) {
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
       }
       const before = ledger(worker).filter((event) => event.type === 'turn').length
       await expect(
-        host.respondPermission(worker, card.id, { outcome: 'cancel' }, window),
+        world.host.respondPermission(worker, card.id, { outcome: 'cancel' }, world.window),
       ).resolves.toEqual({ outcome: 'taken' })
       await waitFor(
         () => ledger(worker).filter((event) => event.type === 'turn').length > before,
@@ -730,7 +636,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // the fold reads it now. ⚑ That pairing is the whole of `494`: nothing new is written, so
       // HO-029 §2.2's *do not backfill* was never in the way.
       expect(ledger(worker).some((event) => event.type === 'work_interrupted')).toBe(false)
-      expect(store.lastEndedTurn(worker)).toMatchObject({
+      expect(world.store.lastEndedTurn(worker)).toMatchObject({
         how: 'it-was-stopped',
         who: 'a-person',
         asker: null,
@@ -738,7 +644,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // ⚠️ **The conversation-level field on the SAME card, and it is why the store's ask query
       // moved too** (494). ⛔ A payload answering *a person stopped that turn* beside *no row says
       // who asked* is `484`'s own defect — two neighbouring facts a reader has to choose between.
-      expect(store.lastAskToStop(worker)).toMatchObject({
+      expect(world.store.lastAskToStop(worker)).toMatchObject({
         by: 'a-person',
         asker: null,
         turn: 'the-turn-that-ended-last',
@@ -919,7 +825,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
     it('🔴 the ask lands INSIDE the turn it stops, ahead of the terminal', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker(true)
       expect(workerHandle.status()).toBe('working')
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'turn'),
         'the interrupted terminal',
@@ -930,7 +836,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       expect(types.lastIndexOf('work_interrupted')).toBeLessThan(types.lastIndexOf('turn'))
       // ⚑ **And the database agrees**, which is the half a fold over the whole ledger could not see:
       // the row is stamped with the turn it stopped.
-      const stamped = db
+      const stamped = world.db
         .prepare(
           `SELECT e.turn_id AS turnId FROM events e WHERE e.session_id = ? AND e.type = 'work_interrupted'`,
         )
@@ -954,9 +860,12 @@ describe('395 · the interruption that looks like a provider fault', () => {
         (await callOn(pmTools, 'interrupt_agent', { agent: worker, reason: 'stop' })).outcome,
       ).toBe('ok')
       // ⚑ **The agent's ask is on the ledger first**, which is what makes the second one a second.
-      expect(howWorkStopped(store.events(worker))).toMatchObject({ who: 'an-agent', asker: pm })
-      await host.interrupt(worker, window)
-      const after = howWorkStopped(store.events(worker))
+      expect(howWorkStopped(world.store.events(worker))).toMatchObject({
+        who: 'an-agent',
+        asker: pm,
+      })
+      await world.host.interrupt(worker, world.window)
+      const after = howWorkStopped(world.store.events(worker))
       expect(after.who).toBe('a-person')
       // ⛔ **And the agent's NAME goes with it.** The two fields are one fact: a person's ask that
       // inherited the agent's id would say *"sess_4 stopped it"* about a button somebody pressed.
@@ -971,8 +880,8 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // ⚑ **The IPC boundary writes the breadcrumb; the host writes the ask.** They answer different
       // questions and are gated by different predicates, so the pairing is asserted rather than left
       // as a claim two files make about each other.
-      host.noteUserCommand(quiet, 'interrupted', window)
-      await host.interrupt(quiet, window)
+      world.host.noteUserCommand(quiet, 'interrupted', world.window)
+      await world.host.interrupt(quiet, world.window)
       await turnEnded(quiet)
       const ours = ledger(quiet)
       expect(
@@ -1068,18 +977,18 @@ describe('395 · the interruption that looks like a provider fault', () => {
       })
       expect(held.outcome, JSON.stringify(held)).toBe('ok')
       // The person Stops the parked approval through the window that claims the worker.
-      host.claimSession(worker, window)
-      claimed.add(worker)
+      world.host.claimSession(worker, world.window)
+      world.claimed.add(worker)
       // ⚑ **Read BEFORE the interrupt**, because the held message starts a turn of its own the
       // instant the interruption produces `status:'idle'` — and that turn raises its own card. The
       // assertion below is about the requests this interruption could have killed, not about every
       // row the ledger ends up holding.
-      const openWhenStopped = store
+      const openWhenStopped = world.store
         .routedRequestsOf(worker)
         .filter((one) => one.state === 'open')
         .map((one) => one.requestId)
       expect(openWhenStopped.length).toBeGreaterThan(0)
-      await host.interrupt(worker, window)
+      await world.host.interrupt(worker, world.window)
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'turn'),
         'the interrupted terminal',
@@ -1091,12 +1000,12 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // terminal is already there, and the read came a tick early.
       await waitFor(
         () =>
-          deriveRoutedRequests(worker, store.events(worker)).some(
+          deriveRoutedRequests(worker, world.store.events(worker)).some(
             (one) => !openWhenStopped.includes(one.requestId),
           ),
         'the held message’s own card',
       )
-      const after = store.events(worker)
+      const after = world.store.events(worker)
       // 🔴 **The TASK stays OPEN, and `400` changed what it is CALLED.** ⛔ This read
       // `.every((task) => task.state !== 'silent')` — `393`'s predicate excluded an interruption
       // from the fold because *"folding it here would report work as said-nothing the instant
@@ -1162,10 +1071,10 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // and the host flushes on exactly that. ⛔ The brief's claim was inverted here, not merely
       // wrong: an interruption ADVANCES a held task.
       await waitFor(
-        () => mailboxOf(store.events(worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(worker)).some((one) => one.ending === 'sent'),
         'the held message to go out after the interrupt',
       )
-      expect(mailboxOf(store.events(worker)).map((one) => one.ending)).toContain('sent')
+      expect(mailboxOf(world.store.events(worker)).map((one) => one.ending)).toContain('sent')
       expect(pm).toBeTruthy()
     })
 
@@ -1203,7 +1112,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // ⛔ **`letTheTurnFinish` CLAIMS the conversation** — the control, and it is still the control:
       // with a live sink the held message goes out at once, as it always did.
       await waitFor(
-        () => mailboxOf(store.events(worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(worker)).some((one) => one.ending === 'sent'),
         'the held message to go out to a child somebody is watching',
       )
 
@@ -1219,17 +1128,17 @@ describe('395 · the interruption that looks like a provider fault', () => {
         text: 'second',
       })
       expect(stranded.delivery, JSON.stringify(stranded)).toBe('queued')
-      await host.interrupt(alone.worker, asPm(alone.pm))
+      await world.host.interrupt(alone.worker, asPm(alone.pm))
       await waitFor(
         () => ledger(alone.worker).some((event) => event.type === 'turn'),
         'the interrupted terminal',
       )
       // ⛔ **Sent, with nobody looking.** This is the repair, measured where the defect was.
       await waitFor(
-        () => mailboxOf(store.events(alone.worker)).some((one) => one.ending === 'sent'),
+        () => mailboxOf(world.store.events(alone.worker)).some((one) => one.ending === 'sent'),
         'the held message to go out to a child NOBODY is watching',
       )
-      expect(mailboxOf(store.events(alone.worker)).map((one) => one.ending)).toContain('sent')
+      expect(mailboxOf(world.store.events(alone.worker)).map((one) => one.ending)).toContain('sent')
     })
 
     it('⛔ a conversation ENDING settles all three, which is the sentence that IS true', async () => {
@@ -1241,12 +1150,12 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // performed it — and the ending that still reaches a conversation somebody is being asked
       // something in is the person's own. ⚑ (`endAgent`, which escalated to `THE_APP_ITSELF` and
       // called exactly this, went with `end_agent` in D-017.)
-      if (!claimed.has(worker)) {
-        host.claimSession(worker, window)
-        claimed.add(worker)
+      if (!world.claimed.has(worker)) {
+        world.host.claimSession(worker, world.window)
+        world.claimed.add(worker)
       }
-      await host.close(worker, window)
-      const after = store.events(worker)
+      await world.host.close(worker, world.window)
+      const after = world.store.events(worker)
       // ⚑ **The converse of the test above, measured rather than assumed**: `status:'ended'` is what
       // both folds settle on, and it is the only thing that does. ⚠️ **The two vocabularies answer it
       // DIFFERENTLY since `400`** — HO-018 §2.3 — and that difference is the assertion: the REQUEST
@@ -1264,20 +1173,20 @@ describe('395 · the interruption that looks like a provider fault', () => {
     it('🔴 the reading survives a relaunch field for field — it is derived, so there is nothing to lose', async () => {
       const { pm, worker, workerHandle } = await aPmAndItsWorker(true)
       expect(workerHandle.status()).toBe('working')
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       await waitFor(
         () => ledger(worker).some((event) => event.type === 'turn'),
         'the interrupted terminal',
       )
-      const before = howWorkStopped(store.events(worker))
+      const before = howWorkStopped(world.store.events(worker))
       expect(before).toEqual({ how: 'it-was-stopped', who: 'an-agent', asker: pm })
 
       // ⚑ **A new host over the same database** — the app coming back. ⛔ The slot is gone, the
       // handle is gone, and the reading is not: it is a fold over rows that were written before the
       // provider was ever touched.
-      await host.closeAll()
+      await world.host.closeAll()
       const next = buildHost()
-      const nextStore = createSessionStore(db, tick)
+      const nextStore = createSessionStore(world.db, tick)
       expect(howWorkStopped(nextStore.events(worker))).toEqual(before)
       // ⚑ **484 · `toMatchObject`, because the reading now carries two fields the raw fold does
       // not** — `endedAt` and `since` come off the TURN TABLE, which is the half a fold over events
@@ -1301,16 +1210,15 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // and appends NOTHING to the ledger. ⚑ So the fold has a closed turn with no terminal event —
       // the state `222` §3's rule is about, and it says what was not seen rather than what did not
       // happen.
-      db.prepare(`UPDATE turn SET closed_at = ?, end_reason = 'unknown' WHERE session_id = ?`).run(
-        clock,
-        quiet,
-      )
-      db.prepare(`DELETE FROM events WHERE session_id = ? AND type = 'turn'`).run(quiet)
+      world.db
+        .prepare(`UPDATE turn SET closed_at = ?, end_reason = 'unknown' WHERE session_id = ?`)
+        .run(world.clock, quiet)
+      world.db.prepare(`DELETE FROM events WHERE session_id = ? AND type = 'turn'`).run(quiet)
       // ⚑ **484 · `endedAt` is present on THIS arm too**, and it is the arm where it matters most:
       // a turn closed by the sweep says *this app did not see how it ended*, which is a different
       // claim from *this app does not know when*. ⛔ The closing time is `end_reason`'s own
       // neighbour in the turn table, so the sweep wrote it even though it appended nothing.
-      const unseen = store.lastEndedTurn(quiet)
+      const unseen = world.store.lastEndedTurn(quiet)
       expect(unseen).toMatchObject({ how: 'nothing-has-said', who: null, asker: null })
       expect(unseen?.endedAt).toBeGreaterThan(0)
       expect(handle).toBeTruthy()
@@ -1320,8 +1228,8 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const fresh = await personOpens('fresh')
       // ⚑ **`null` is *there is no closed turn*; `nothing-has-said` is *there is one and we did not
       // see how it ended*.** Two facts, two answers, and `222` is the dispatch that separated them.
-      expect(store.lastEndedTurn(fresh)).toBeNull()
-      expect(host.agentCard(fresh, window, fresh)?.lastEndedTurn).toBeNull()
+      expect(world.store.lastEndedTurn(fresh)).toBeNull()
+      expect(world.host.agentCard(fresh, world.window, fresh)?.lastEndedTurn).toBeNull()
     })
   })
 
@@ -1339,7 +1247,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // name BEFORE it went**: `end_agent` stood fifth and was withdrawn, so the tenth published is
       // ninth in the list now, at position 8.
       expect(TOOL_NAMES.indexOf('interrupt_agent')).toBe(8)
-      expect(agentToolsFor(host, 'sess_x', {}).tools.map((one) => one.name)).toEqual([
+      expect(agentToolsFor(world.host, 'sess_x', {}).tools.map((one) => one.name)).toEqual([
         ...TOOL_NAMES,
       ])
     })
@@ -1359,13 +1267,13 @@ describe('395 · the interruption that looks like a provider fault', () => {
       const quiet = await personOpens('quiet')
       const quietHandle = latestHandle()
       await busy(quiet, quietHandle)
-      await host.interrupt(quiet, window)
+      await world.host.interrupt(quiet, world.window)
       for (const event of ledger(quiet)) {
         if (event.type === 'work_interrupted') seen.add(event.by)
       }
       const { pm, worker, workerHandle } = await aPmAndItsWorker(true)
       expect(workerHandle.status()).toBe('working')
-      await host.interrupt(worker, asPm(pm))
+      await world.host.interrupt(worker, asPm(pm))
       for (const event of ledger(worker)) {
         if (event.type === 'work_interrupted') seen.add(event.by)
       }
@@ -1381,13 +1289,13 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // through four other verbs. ⛔ That is why this is not the member `395` removed: that one
       // was a member for an ACT nothing performs, and this is a CALLER the doors admit.
       const unnameable = new RecordingSink('mcp:planner')
-      const theirs = await host.createSession(
-        { provider: 'claude', profileId: 'planner', approvalMode: 'ask', cwd: root },
+      const theirs = await world.host.createSession(
+        { provider: 'claude', profileId: 'planner', approvalMode: 'ask', cwd: world.root },
         unnameable,
       )
       const theirHandle = latestHandle()
       await working(theirs.sessionId, theirHandle)
-      await host.interrupt(theirs.sessionId, unnameable)
+      await world.host.interrupt(theirs.sessionId, unnameable)
       for (const event of ledger(theirs.sessionId)) {
         if (event.type === 'work_interrupted') seen.add(event.by)
       }
@@ -1407,7 +1315,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // reach.
       const byTheApp = await aPmAndItsWorker(true)
       expect(byTheApp.workerHandle.status()).toBe('working')
-      await host.interrupt(byTheApp.worker, THE_APP_ITSELF)
+      await world.host.interrupt(byTheApp.worker, THE_APP_ITSELF)
       await turnEnded(byTheApp.worker)
       expect(ledger(byTheApp.worker).filter((one) => one.type === 'work_interrupted')).toEqual([])
 
@@ -1416,7 +1324,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       // stopped working.
       const byItsParent = await aPmAndItsWorker(true)
       expect(byItsParent.workerHandle.status()).toBe('working')
-      await host.interrupt(byItsParent.worker, asPm(byItsParent.pm))
+      await world.host.interrupt(byItsParent.worker, asPm(byItsParent.pm))
       await turnEnded(byItsParent.worker)
       expect(
         ledger(byItsParent.worker)
@@ -1432,7 +1340,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
     // `profile` to `whose` — see `AgentCard.whose` — and this key is how that rename was found.
     it('⚠️ the card carries exactly these fields, and the two about the past are null for a conversation with no closed turn', async () => {
       const fresh = await personOpens('fresh')
-      const card = host.agentCard(fresh, window, fresh)
+      const card = world.host.agentCard(fresh, world.window, fresh)
       const shape: Record<keyof AgentCard, true> = {
         agent: true,
         worker: true,
