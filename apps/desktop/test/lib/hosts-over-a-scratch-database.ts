@@ -8,7 +8,8 @@ import { openDatabase, type AppDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import { RuntimeHost, type RuntimeHostDeps } from '../../src/main/runtime/runtime-host'
-import { closeHostFixture, neutralHostDeps } from './host-fixture'
+import { homesUnder } from '../helpers/scratch-host'
+import { closeHostFixture, fixtureProviderConfig, neutralHostDeps } from './host-fixture'
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations')
 
@@ -35,6 +36,16 @@ export function homesPerProfileUnder(
   const home = (provider: string, profileId: string) =>
     join(root(), 'provider-homes', 'default', profileId, provider)
   return { prepareProviderHome: home, providerHomePath: home }
+}
+
+/** `homesUnder`'s homes and conversation folders under `root`, with the fixture config. */
+export function syntheticHomesUnder(
+  root: () => string,
+): Pick<
+  RuntimeHostDeps,
+  'prepareProviderHome' | 'providerHomePath' | 'resolveCwd' | 'readProviderConfig'
+> {
+  return { ...homesUnder(root), readProviderConfig: fixtureProviderConfig }
 }
 
 export interface ScratchHosts {
