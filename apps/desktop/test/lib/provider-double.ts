@@ -240,24 +240,46 @@ export function closingOnlyWhenReleased<Handle extends SessionHandle>(
  * that never holds a resume can leave the fourth argument out; a test that wraps each started handle
  * (a decoration it chooses per start) passes the wrapper there instead of a gate.
  */
+/**
+ * What a test adds to {@link ProviderDouble}: the {@link ResumeGate} it holds resumes at, a function
+ * that wraps each started handle, and the list each launch's agent toolset is pushed onto.
+ */
+export interface ProviderDoubleOptions {
+  readonly gate?: ResumeGate
+  readonly decorate?: (handle: FakeSessionHandle) => FakeSessionHandle
+  /** Every toolset a start or a resume was handed, in launch order. */
+  readonly handed?: AgentToolset[]
+}
+
 export class ProviderDouble extends FakeRuntime {
   private readonly resumeGate: ResumeGate
   private readonly decorate: ((handle: FakeSessionHandle) => FakeSessionHandle) | undefined
+  private readonly handed: AgentToolset[] | undefined
   constructor(
     provider: Provider,
     private readonly handles: FakeSessionHandle[],
     sessions: FakeProviderSessions,
-    gateOrDecorate: ResumeGate | ((handle: FakeSessionHandle) => FakeSessionHandle) = anOpenGate(),
+    added:
+      | ResumeGate
+      | ((handle: FakeSessionHandle) => FakeSessionHandle)
+      | ProviderDoubleOptions = anOpenGate(),
   ) {
     super(provider, { sessions })
-    const decorates = typeof gateOrDecorate === 'function'
-    this.resumeGate = decorates ? anOpenGate() : gateOrDecorate
-    this.decorate = decorates ? gateOrDecorate : undefined
+    const options: ProviderDoubleOptions =
+      typeof added === 'function'
+        ? { decorate: added }
+        : 'entered' in added
+          ? { gate: added }
+          : added
+    this.resumeGate = options.gate ?? anOpenGate()
+    this.decorate = options.decorate
+    this.handed = options.handed
   }
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
     const fails = this.resumeGate.startFails
     if (fails !== undefined) throw fails()
     const started = await super.start(options)
+    if (options.agentTools) this.handed?.push(options.agentTools)
     const handle = this.decorate?.(started) ?? started
     this.handles.push(handle)
     const held = this.resumeGate.closeOfTheNextStart
@@ -271,6 +293,7 @@ export class ProviderDouble extends FakeRuntime {
     const fails = this.resumeGate.resumeFails
     if (fails !== undefined) throw fails()
     const handle = await super.resume(ref, options)
+    if (options.agentTools) this.handed?.push(options.agentTools)
     this.handles.push(handle)
     // ⚑ **673 · Claude's shape is ONE function now** — {@link claudeOnAResume}, with Claude's own
     // card ids (they do not repeat across lives) and no pause.
