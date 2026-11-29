@@ -1,4 +1,5 @@
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { ProviderDouble } from './lib/provider-double'
 import { addressedGive, callNewConversationGive } from './lib/give-fixture'
 import { RecordingSink } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
@@ -7,9 +8,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { AgentToolset, StartOptions } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
+import type { AgentToolset } from '@brobot2/runtime'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { Caller } from './helpers/giver-notice-host'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -97,21 +96,6 @@ const codeOnly = (source: string): string =>
 /** The host's source, comments stripped — the subject of every census in this file. */
 const hostSource = (): string =>
   codeOnly(readFileSync(join(mainRoot, 'runtime/runtime-host.ts'), 'utf8'))
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 describe('414 · the origin a model is told', () => {
   const world = aToolWatchingWorld({
