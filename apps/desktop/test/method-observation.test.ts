@@ -8,12 +8,9 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { agentIdentityRowId } from '../src/main/db/identity'
 import { createSessionStore } from '../src/main/db/session-store'
-import {
-  createMethodChangeStore,
-  type MethodChangeRecord,
-  type MethodChangeStore,
-  type MethodFileState,
-} from '../src/main/db/method-changes'
+import { createMethodChangeStore } from '../src/main/database/sqlite/agents/method-changes'
+import type { MethodChangeStore } from '../src/main/database/sqlite/agents/method-changes'
+import type { MethodChangeRecord, MethodFileState } from '../src/main/database/methods'
 import type { ActedBy } from '../src/shared/who-did-it'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')

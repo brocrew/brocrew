@@ -12,13 +12,15 @@ import type {
 } from '../shared/saved-method-library'
 import { parseSavedMethodLine } from './saved-method-index'
 import type {
-  MethodChangeIntent,
-  MethodChangeRecord,
   MethodChangeStore,
   MethodChangeReconciler,
+} from './database/sqlite/agents/method-changes'
+import type {
+  MethodChangeIntent,
+  MethodChangeRecord,
   MethodFileState,
   MethodFileChange,
-} from './db/method-changes'
+} from './database/methods'
 import {
   captureSavedMethodDeletion,
   captureMethodFileGuard,
