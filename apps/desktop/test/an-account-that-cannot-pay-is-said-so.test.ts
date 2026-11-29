@@ -1,39 +1,27 @@
 import { waitFor } from './lib/f093-host'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import type { PieceRow } from '../src/shared/task-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { ResumeOptions, RuntimeEvent, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
   billingNotice as suppliedBillingNotice,
   transcriptMessageForDisplay,
 } from '../src/main/providers/error-presentation'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { ApiKeys, aLoginRunsWithoutAKey } from '../src/main/runtime/api-keys'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { theStallAndItsAsk } from '../src/main/runtime/reply-rails'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { type ApiKeyCheck, type ProvidersChangedMessage } from '../src/shared/runtime-ipc'
 import { derivePieces } from '../src/shared/tasks'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # An account its provider would not bill is said so, with the key and the ways out
@@ -236,9 +224,6 @@ describe('§3 · the giver is told why, and that a person has to fix it', () => 
 // §4 · the Providers card, through the host
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** The machine behind each handle, so a test ends its turns by hand, and what each was sent. */
 const controls = new Map<FakeSessionHandle, { machine: SessionMachine; sent: string[] }>()
 
@@ -304,8 +289,8 @@ class ProviderDouble extends FakeRuntime {
 }
 
 describe('§4 · Providers stops calling the key ready, until a turn or a check on it works', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-f101-')
   let userData: string
-  let db: AppDatabase
   let store: SessionStore
   let keys: ApiKeys
   let host: RuntimeHost
@@ -318,10 +303,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
   let checksStarted: number
 
   beforeEach(async () => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f101-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
+    ;({ dir: userData, store } = scratch)
     // The first key is saved at 1, before every life the host starts (its clock is the real one).
     keySavedAt = 1
     keys = await ApiKeys.open(userData, () => keySavedAt)
@@ -331,8 +313,7 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
     moved = []
     counter = 0
     const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       apiKeys: keys,
       providersMoved: (message) => moved.push(message),
       askTheProvider: async () => {
@@ -341,20 +322,11 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
       },
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
     expect(await keys.set('claude', 'sk-ant-fake-not-a-key')).toBeNull()
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   const turnsIn = (sessionId: string): number =>

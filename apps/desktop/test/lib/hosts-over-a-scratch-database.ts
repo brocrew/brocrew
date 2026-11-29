@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,21 @@ export function homesPerProfileUnder(
   const home = (provider: string, profileId: string) =>
     join(root(), 'provider-homes', 'default', profileId, provider)
   return { prepareProviderHome: home, providerHomePath: home }
+}
+
+/** One provider's home at `provider-homes/<provider>` under `root`, made when it is prepared. */
+export function oneProviderHomeUnder(
+  root: () => string,
+  provider: string,
+): Pick<RuntimeHostDeps, 'prepareProviderHome' | 'providerHomePath'> {
+  const home = () => join(root(), 'provider-homes', provider)
+  return {
+    prepareProviderHome: () => {
+      mkdirSync(home(), { recursive: true })
+      return home()
+    },
+    providerHomePath: home,
+  }
 }
 
 /** `homesUnder`'s homes and conversation folders under `root`, with the fixture config. */
