@@ -1,18 +1,16 @@
 import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # f5980ebc · 791f5ca9 · F093 R1 — the host asks the archive, counts each kind apart, and its door
@@ -85,9 +83,8 @@ const codexEvent = (kind: string): string =>
   JSON.stringify({ type: 'event_msg', payload: { type: kind } })
 
 describe('F093 R1 · the host: the archive, each kind counted apart, a compaction', () => {
-  const migrationsDir = join(here, '../src/main/db/migrations')
+  const scratch = hostsOverAScratchDatabase('brobot2-turn-host-edges-', { now: () => tick() })
   let userData: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let nativeFile: string | null
@@ -95,13 +92,9 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-turn-host-edges-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
-    store = createSessionStore(db, tick)
+    ;({ dir: userData, store } = scratch)
     nativeFile = null
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => nativeFile,
       exportDirectory: () => join(userData, 'exports'),
@@ -113,12 +106,6 @@ describe('F093 R1 · the host: the archive, each kind counted apart, a compactio
       now: tick,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** A fixture's lines as this conversation's provider record: its provider id made this one's. */

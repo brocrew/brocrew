@@ -1,21 +1,19 @@
 import { fixtureProviderConfig } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { isTheProvidersRecord } from '../src/main/archive/native-file'
 import { newestReplyModel } from '../src/main/providers/claude/native-record'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
+import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { SessionSettingRows } from '../src/main/database/session-settings'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # The launch's pass that puts an older Claude conversation's model on its record: what it skips,
@@ -38,9 +36,6 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * provider's id to a file this test wrote. Every folder is a `mkdtemp` one, removed after.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 const NOW = 1_800_000_000_000
 
 /** One Claude Code transcript line: a reply that names its model. */
@@ -48,6 +43,7 @@ const aReply = (model: string): string =>
   `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, content: [] } })}\n`
 
 describe('the pass over the older Claude conversations: skips, keeps, counts and stops', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-older-ones-', { now: () => tick() })
   let userData: string
   let workspace: string
   let db: AppDatabase
@@ -62,7 +58,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     join(userData, 'provider-homes', profileId, provider)
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
+    scratch.host({
       store,
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
@@ -81,20 +77,11 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
     })
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-older-ones-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-older-ones-cwd-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, db, store } = scratch)
+    workspace = scratch.folder('brobot2-older-ones-cwd-')
     clock = NOW
     transcripts = new Map()
-    store = createSessionStore(db, tick)
     host = buildHost()
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, workspace]) rmSync(dir, { recursive: true, force: true })
   })
 
   const waitFor = (what: string, done: () => boolean) =>

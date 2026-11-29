@@ -1,26 +1,16 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { fixtureProviderConfig, RecordingSink, syntheticProviderHome } from './lib/host-fixture'
 import { join } from 'node:path'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { profileHome } from '../src/main/connections/homes'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /** A name somebody creates: a fresh install ships `brobot` and no other identity. */
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
@@ -33,13 +23,10 @@ const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  * provider.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('424 §A · where BroBot’s own conversation runs', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-brobot-cwd-', { now: () => tick() })
   let userData: string
   let planted: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let issued: FakeProviderSessions
@@ -49,21 +36,16 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-brobot-cwd-'))
+    ;({ dir: userData, store } = scratch)
     // ⛔ **Outside `userData`** (`420`), because a project's folder is somebody's repository, not the
     // app's own data. (Until `726` a folder under `userData` was also REFUSED by the save, which
     // made this a rule rather than tidiness; R92 removed that refusal.)
-    planted = mkdtempSync(join(tmpdir(), 'brobot2-brobot-planted-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    planted = scratch.folder('brobot2-brobot-planted-')
     clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
     counter = 0
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -74,12 +56,6 @@ describe('424 §A · where BroBot’s own conversation runs', () => {
       now: tick,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, planted]) rmSync(dir, { recursive: true, force: true })
   })
 
   /** ⛔ Through the real boundary, so nothing here reaches a host method a window cannot. */

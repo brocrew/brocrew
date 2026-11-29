@@ -1,22 +1,15 @@
 import { waitFor } from './lib/f093-host'
-import {
-  fixtureProviderConfig,
-  neutralHostDeps,
-  RecordingSink as WindowSink,
-} from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fixtureProviderConfig, RecordingSink as WindowSink } from './lib/host-fixture'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { type RuntimeEvent, type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { applyMigrations } from '../src/main/db/migrate'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 509 · the word the poll cannot say
@@ -45,9 +38,6 @@ import { describeUnavailable } from '../src/main/runtime/session-unavailable'
  * published — nowhere now — and every call of `runningStateOf`, named** · §5 **the claim door is
  * exactly as claimable as it was**.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * ⚠️ **The silence window, as the host's injected knob** (518) — short, so a `quiet` stream's tracker
@@ -82,8 +72,8 @@ function streaming(
 const WORKING = { type: 'status', state: 'working' } as RuntimeEvent
 
 describe('509 · the word the poll cannot say', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-509-')
   let userData: string
-  let db: AppDatabase
   let ledger: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
@@ -92,17 +82,13 @@ describe('509 · the word the poll cannot say', () => {
   let window1: WindowSink
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-509-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    ledger = createSessionStore(db)
+    ;({ dir: userData, store: ledger } = scratch)
     sessions = new FakeProviderSessions()
     counter = 0
     nextStream = 'plain'
     window1 = new WindowSink('webContents:1')
-    host = new RuntimeHost({
+    host = scratch.host({
       store: ledger,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
         const runtime = new FakeRuntime(provider, { sessions })
         const start = runtime.start.bind(runtime)
@@ -142,12 +128,6 @@ describe('509 · the word the poll cannot say', () => {
       closeDrainTimeoutMs: 40,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** One conversation, with the stream its provider is going to run. */
