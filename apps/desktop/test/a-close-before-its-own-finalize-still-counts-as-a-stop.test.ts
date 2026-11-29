@@ -10,6 +10,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -252,6 +253,67 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     expect(eventsOf(sessionId).some((event) => event.type === 'reopened')).toBe(false)
     // ⚑ One launch only: nothing stopped under this delivery, so nothing had to be started again.
     expect(launches).toBe(1)
+  })
+
+  it('card 103: words this app queues straight in as a Close begins are delivered once to the new start, and the caller hears that start', async () => {
+    host = buildHost(40)
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      window,
+    )
+    const recipients: string[] = []
+
+    const queued = host.queueMessage(
+      sessionId,
+      'are you there',
+      THE_APP_ITSELF,
+      [],
+      'work',
+      {},
+      undefined,
+      (to) => recipients.push(to),
+    )
+    const closing = host.close(sessionId, window)
+    expect(closingAndFinalizing(sessionId)).toEqual({ closing: true, finalizing: false })
+
+    await expect(queued).resolves.toEqual({ outcome: 'sent' })
+    await closing
+    const reopenedAt = eventsOf(sessionId).findIndex((event) => event.type === 'reopened')
+    const turnAt = eventsOf(sessionId).findIndex(
+      (event) => event.type === 'user_turn' && event.text === 'are you there',
+    )
+    expect(reopenedAt).toBeGreaterThan(-1)
+    expect(turnAt).toBeGreaterThan(reopenedAt)
+    expect(turnTexts(sessionId)).toEqual(['are you there'])
+    expect(launches).toBe(2)
+    expect(recipients).toEqual([sessionId])
+  })
+
+  it('card 103 control: the same queued words with nothing closing go straight out, and the caller hears no start', async () => {
+    host = buildHost(40)
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      window,
+    )
+    const recipients: string[] = []
+
+    await expect(
+      host.queueMessage(
+        sessionId,
+        'are you there',
+        THE_APP_ITSELF,
+        [],
+        'work',
+        {},
+        undefined,
+        (to) => recipients.push(to),
+      ),
+    ).resolves.toEqual({ outcome: 'sent' })
+
+    expect(turnTexts(sessionId)).toEqual(['are you there'])
+    expect(eventsOf(sessionId).some((event) => event.type === 'reopened')).toBe(false)
+    expect(launches).toBe(1)
+    expect(recipients).toEqual([])
   })
 
   it('a self-retiring provider keeps two arriving messages behind its held exit and delivers each once on a fresh launch', async () => {
