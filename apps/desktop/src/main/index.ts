@@ -199,7 +199,7 @@ import { nodeFs as recoveryFiles } from './recovery/files'
 import { prepareCheckpointReplacement, captureAfterCompaction } from './recovery/replace-checkpoint'
 import { composeRuntimeHost } from './runtime-host-composition'
 import { CHOOSE_WORKSPACE_OPTIONS, registerPickerIpc } from './desktop-pickers'
-import { registerAttentionSignalsIpc } from './attention-signals-ipc'
+import { attentionCounted, startAttentionSignals } from './attention-signals-ipc'
 
 const updateReopenAtLaunch =
   app.isPackaged && !app.commandLine.hasSwitch('brobot-hidden')
@@ -501,6 +501,7 @@ function createRuntimeHost(database: AppDatabase, drafts: DraftStorage): Promise
     keepRecordedConversation: (recorded) => {
       recordedConversation = recorded
     },
+    waitingCountMoved: attentionCounted,
   })
 }
 
@@ -693,7 +694,7 @@ function registerIpc(
     }),
   )
   ipcMain.handle('app:info', () => readAppInfo())
-  registerAttentionSignalsIpc()
+  startAttentionSignals(presentation.hidden, firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   const writer = createDraftWriter(drafts)
   draftWriter = writer

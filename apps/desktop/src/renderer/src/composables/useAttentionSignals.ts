@@ -1,44 +1,64 @@
-import { onScopeDispose, watch, type Ref } from 'vue'
-import type { AttentionSignal } from '../../../shared/attention-signals'
-import { attentionSignalTracker, type AttentionPopulation } from '../lib/attention-signals'
-import { usePersistentToggle } from './usePersistentToggle'
+import { ref, watch, type Ref } from 'vue'
 
-let shared: Ref<boolean> | null = null
-
-/** A window preference, exposed for Settings; main only applies its native effects. */
-export function useAttentionSignals(): Ref<boolean> {
-  shared ??= usePersistentToggle('brobot2.attentionSignals', true)
-  return shared
+/** The main process's saved choice: whether the Dock, taskbar and badge say when something needs you. */
+export interface AttentionPreferenceBridge {
+  read(): Promise<boolean>
+  write(signals: boolean): Promise<boolean>
 }
 
-/** Uses the page's existing count and rows, with no additional host reads. */
-export function syncAttentionSignals(
-  reading: Readonly<Ref<{ count: number; populations: readonly AttentionPopulation[] }>>,
-  send: (signal: AttentionSignal) => Promise<void>,
-  enabled = useAttentionSignals(),
-): void {
-  const next = attentionSignalTracker()
-  let last: AttentionSignal | null = null
-  const publish = (signal: AttentionSignal): void => {
-    if (
-      last?.enabled === signal.enabled &&
-      last.count === signal.count &&
-      last.arrival === signal.arrival
-    )
-      return
-    last = signal
-    void send(signal).catch((error: unknown) => {
-      if (last === signal) last = null
-      console.warn('Attention signals could not update.', error)
-    })
+/** Where earlier builds kept the choice, in the window. Retired by 731: main is the one home. */
+const WINDOW_KEY = 'brobot2.attentionSignals'
+
+let shared: Ref<boolean> | null = null
+let wired = false
+
+function savedHere(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(WINDOW_KEY) ?? null
+  } catch {
+    return null
   }
-  const stop = watch(
-    () => [enabled.value, reading.value] as const,
-    ([on, snapshot]) => publish(next(on, snapshot.count, snapshot.populations)),
-    { immediate: true },
+}
+
+function forgetSavedHere(): void {
+  try {
+    globalThis.localStorage?.removeItem?.(WINDOW_KEY)
+  } catch {
+    // Storage can refuse; the key is then read once more and carried across again, harmlessly.
+  }
+}
+
+/**
+ * The attention-signals switch Settings shows. ⚑ Main keeps the choice, so it holds with no window
+ * open; this is a view of it. A choice a person made in the window before 731 is carried to main
+ * once, only when it was "off", and the window's copy is forgotten.
+ */
+export function useAttentionSignals(bridge?: AttentionPreferenceBridge): Ref<boolean> {
+  shared ??= ref(true)
+  const enabled = shared
+  if (bridge === undefined || wired) return enabled
+  wired = true
+  let applying = true
+  watch(
+    enabled,
+    (on) => {
+      if (applying) return
+      void bridge.write(on).catch((error: unknown) => {
+        console.warn('The attention signals choice could not be saved.', error)
+      })
+    },
+    { flush: 'sync' },
   )
-  onScopeDispose(() => {
-    stop()
-    publish({ enabled: false, count: 0, arrival: last?.arrival ?? 0 })
-  })
+  void (async () => {
+    if (savedHere() === 'false') await bridge.write(false)
+    forgetSavedHere()
+    enabled.value = await bridge.read()
+  })()
+    .catch((error: unknown) =>
+      console.warn('The attention signals choice could not be read.', error),
+    )
+    .finally(() => {
+      applying = false
+    })
+  return enabled
 }

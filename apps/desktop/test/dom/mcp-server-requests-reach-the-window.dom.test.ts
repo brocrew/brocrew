@@ -57,9 +57,29 @@ afterEach(() => {
   disposeRuntimeScreenFixture()
 })
 
+/** 731 · the rail's badge is the number the main process counts and pushes: this stands in for it. */
+function mainCounts(): (count: number) => void {
+  const listeners = new Set<(count: number) => void>()
+  window.api = {
+    ...window.api,
+    waitingCount: {
+      read: async () => null,
+      onWaitingCount: (listener: (count: number) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  }
+  return (count) => {
+    for (const listener of listeners) listener(count)
+  }
+}
+
 it('one MCP request appears on Waiting, its rail badge and the overlay corner exactly once', async () => {
   requests = [request(1)]
+  const fromMain = mainCounts()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+  fromMain(1)
   await expect.poll(() => m.all('waiting-badge')[0]?.textContent?.trim()).toBe('1')
   m.q('rail-waiting').click()
   await expect
@@ -80,7 +100,9 @@ it('one MCP request appears on Waiting, its rail badge and the overlay corner ex
 
 it('the actual screen sends only id and approve and removes the count before its next poll', async () => {
   requests = [request(1), request(2)]
+  const fromMain = mainCounts()
   const m = mount(RuntimeScreen, {})
+  fromMain(2)
   await expect.poll(() => m.all('waiting-badge')[0]?.textContent?.trim()).toBe('2')
   m.q('rail-waiting').click()
   await expect
@@ -99,7 +121,9 @@ it('the actual screen sends only id and approve and removes the count before its
   await expect
     .poll(() => m.all('waiting-server-request-settled-fictional-request-1').length)
     .toBe(1)
-  expect(m.q('waiting-badge').textContent?.trim()).toBe('1')
+  // Main counts the answer when it is written, and tells the window.
+  fromMain(1)
+  await expect.poll(() => m.q('waiting-badge').textContent?.trim()).toBe('1')
   expect(m.q('waiting-pill-count-approvals').textContent).toBe('1')
   expect(m.q('waiting-server-request-settled-fictional-request-1').textContent).toBe(
     'Registered. It offers: read_notes.',
@@ -131,7 +155,9 @@ it('an MCP request and a reply owed to a person count once each across distinct 
       answeredAt: 100,
     },
   ]
+  const fromMain = mainCounts()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+  fromMain(2)
   await expect.poll(() => m.all('waiting-badge')[0]?.textContent?.trim()).toBe('2')
   m.q('rail-waiting').click()
   await expect

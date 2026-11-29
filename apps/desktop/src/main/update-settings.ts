@@ -65,6 +65,23 @@ const asObject = (said: unknown): Record<string, unknown> =>
     ? (said as Record<string, unknown>)
     : {}
 
+/**
+ * 731 · whether the Dock, taskbar and badge say when something needs the person: on until the
+ * person turns it off. The one home for the choice, so it holds with no window open.
+ */
+export function readAttentionPreference(file: string): boolean {
+  const said = readSettingsObject(file).attention
+  const signals =
+    typeof said === 'object' && said !== null
+      ? (said as Record<string, unknown>).signals
+      : undefined
+  return typeof signals === 'boolean' ? signals : true
+}
+
+export function writeAttentionPreference(file: string, signals: boolean): void {
+  writeSettingsObject(file, { ...settingsToKeep(file), attention: { signals } })
+}
+
 /** The file's JSON, or `undefined` (which JSON never is) when it cannot be read or parsed. */
 function parseSettingsFile(file: string): unknown {
   try {

@@ -30,7 +30,7 @@ import { pluginsBridge } from './plugins'
 import { storageBridge } from './storage'
 import { voiceBridge } from './voice'
 import type { SkillsRequest, SkillsReply } from '../shared/skills-window'
-import { ATTENTION_SIGNALS_CHANNEL, type AttentionSignal } from '../shared/attention-signals'
+import { attentionBridge } from './attention'
 import { DOCK_LABEL_CHANNELS, type DockLabel, type DockLabelChange } from '../shared/dock-label'
 import {
   APP_NAVIGATE_CHANNEL,
@@ -1007,8 +1007,7 @@ const api = Object.freeze({
       ipcRenderer.off(APP_CLOSING_CHANNEL, forward)
     }
   },
-  attentionSignals: (signal: AttentionSignal): Promise<void> =>
-    ipcRenderer.invoke(ATTENTION_SIGNALS_CHANNEL, signal),
+  ...attentionBridge(ipcRenderer),
   recoveryRetention: Object.freeze({
     read: (): Promise<RetainedRecoveryCopy | null> =>
       ipcRenderer.invoke(RECOVERY_RETENTION_CHANNELS.read) as Promise<RetainedRecoveryCopy | null>,

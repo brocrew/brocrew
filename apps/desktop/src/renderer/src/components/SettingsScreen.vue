@@ -78,7 +78,7 @@ const allTabs: readonly { id: SettingsTab; label: string }[] = [
   { id: 'storage', label: 'Storage' },
 ]
 const tabs = computed(() => allTabs.filter((tab) => tab.id !== 'plugins' || pluginEnabled.value))
-const attentionSignals = useAttentionSignals()
+const attentionSignals = useAttentionSignals(useClientApi().desktop?.attentionPreference)
 const logging = useLogging()
 const approvalSaving = ref(false)
 const approvalError = ref<string | null>(null)

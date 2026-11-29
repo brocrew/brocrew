@@ -595,6 +595,12 @@ export interface RuntimeHostDeps {
    */
   announce?: (change: RuntimeChangeMessage) => void
   /**
+   * 731 · **how much waits on a person changed** — told once per turn of the loop after the person's
+   * queue moved, with the number {@link RuntimeHost.waitingOnAPerson} reads. A dep for
+   * {@link announce}'s reason: this host holds no Dock and no windows.
+   */
+  waitingCountMoved?: (count: number, unread: number) => void
+  /**
    * 🔴 **D-019 · tell every window what the conversations whose state moved are doing now** — and,
    * D-026, the files kept, the moment their rows are down — see `RUNTIME_STATES_CHANNEL`. A dep for
    * {@link announce}'s reason: this host holds no windows. ⚠️ Named for its first half: it is called

@@ -41,7 +41,7 @@ describe('what a person owes outside this window', () => {
     expect(owedHere(empty, null)).toBe(0)
   })
 
-  it('passes the same queue summary to the Waiting on you page and rail', () => {
+  it('shares one summary between the page and the rail, and both read main’s number (731)', () => {
     const screen = readFileSync(
       new URL('../src/renderer/src/components/RuntimeScreen.vue', import.meta.url),
       'utf8',
@@ -51,7 +51,10 @@ describe('what a person owes outside this window', () => {
       'utf8',
     )
     expect(attention).toMatch(/onlyYou:\s*owedHere\(persons, /)
-    expect(screen).toContain(':needs-you="homeNeedsYou.total"')
+    expect(attention).toMatch(/counted:\s*waitingCount\.value/)
+    expect(screen).not.toMatch(/owedHere\(/)
+    expect(screen).toContain(':needs-you="waitingCount ?? 0"')
     expect(screen).toContain(':attention="homeNeedsYou"')
+    expect(screen).toContain(':waiting-count="waitingCount"')
   })
 })
