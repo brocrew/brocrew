@@ -41,9 +41,23 @@ Global restore is recorded as an operation before the caller drains all workspac
 
 Earlier builds kept an append-only journal in `lifecycle-guard/`, with `resolution-reservations/` and `activations/` beside it, and rebuilt the state by replaying every record. Its 4,096-record limit would have refused every install, update and removal once reached.
 
-When `open` finds no state file but a journal, it reads the journal once and writes the state file. It counts exactly the records the old recovery counted, ignores leftover crash stages, and never writes or removes anything in the journal folders. After the state file, it writes a `moved-to-plugin-state` marker into `resolution-reservations/`. Older builds refuse any name there that is not an operation id, so an older app on a migrated workspace shows "Plugin recovery is required" and changes no plugins. A crash before the state file is in place leaves the journal untouched, and the next start migrates again. A crash between the state file and the marker leaves a journal that is still current, and the next start writes the marker. A state file that is missing while the marker is there refuses with "Plugin recovery is required", because the journal is stale and rebuilding from it could bring back a removed plugin.
+When `open` finds no state file but a journal, it reads the journal once and writes the state file. It counts exactly the records the old recovery counted, ignores leftover crash stages, and never writes or removes anything in the journal folders. After the state file, it writes a `moved-to-plugin-state` marker into `resolution-reservations/`. Older builds refuse any name there that is not an operation id, so on a migrated workspace an older app's plugin service refuses and stops, and changes no plugins. A crash before the state file is in place leaves the journal untouched, and the next start migrates again. A crash between the state file and the marker leaves a journal that is still current, and the next start writes the marker. A state file that is missing while the marker is there refuses with "Plugin recovery is required", because the journal is stale and rebuilding from it could bring back a removed plugin.
 
-To use an older app anyway, delete the marker and every `plugin-state.*.json` file in the plugin `state` folder. Plugins then return to how they were when the migration ran, so check them in Settings, and remove or reinstall any that changed since. The next newer start migrates again.
+## Going back to an older version
+
+On an older BroCrew, plugins show Unavailable ("The plugin service is busy or still stopping"), and nothing is changed. Settings has no notice for a refused state, so it shows the one for a plugin service that stopped; the service's own log says "Plugin recovery is required. Open Plugins." Updating back to this version without deleting anything brings the plugins back unchanged.
+
+To use plugins on the older version anyway:
+
+1. Quit BroCrew.
+2. In the plugin `state` folder, delete `resolution-reservations/moved-to-plugin-state` and every `plugin-state.*.json` file.
+3. Open the older version and check plugins in Settings. They are back as they were when the newer version first opened the workspace; remove or reinstall any that changed since.
+
+Updating back later migrates again, from how the older version left them.
+
+## A damaged state file
+
+A damaged highest state file also shows plugins Unavailable ("The plugin service is busy or still stopping"). If the `state` folder still has its `lifecycle-guard` folder: quit BroCrew, delete `resolution-reservations/moved-to-plugin-state` and every `plugin-state.*.json` file, and open BroCrew again. It rebuilds the plugins from the journal, as they were when this version first opened the workspace, so check them in Settings and remove or reinstall any that changed since. Without a `lifecycle-guard` folder the plugins were first set up by this version, and no step a person can take keeps them.
 
 The journal folders stay in place until they are removed by a later, separate change.
 
