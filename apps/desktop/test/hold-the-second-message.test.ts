@@ -20,6 +20,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { pieceCalled, pieceNumbersOf } from '../src/shared/piece-called'
+import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 
 /**
  * # 🔴 657 · hold the second message instead of refusing it
@@ -787,6 +788,18 @@ describe('657 · hold the second message instead of refusing it', () => {
     )
     expect(reopened).toBeGreaterThan(-1)
     expect(turnAt).toBeGreaterThan(reopened)
+    // ⚑ Card 103 · the start's first and only turn is the person's words, in these exact words.
+    const turns = eventsOf(child)
+      .slice(reopened)
+      .filter((event) => event.type === 'user_turn')
+    expect(turns).toHaveLength(1)
+    const sent = String(turns[0]?.sent)
+    expect(sent.startsWith('Sent by a person, typed into this app.\n\n')).toBe(true)
+    expect(withoutWhatThisAppAdds(sent).endsWith('\n\nsecond words')).toBe(true)
+    expect(whatThisAppAdded(sent)).toMatch(
+      /^—\nThis app adds what follows; the message above comes first\.\nIt is [^\n]+\.\nNothing of yours is waiting on the person\.\nYour current work: none\.$/,
+    )
+    expect(sent).not.toContain('messages were held')
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
