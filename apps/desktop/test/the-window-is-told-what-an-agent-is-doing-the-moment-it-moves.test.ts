@@ -34,6 +34,7 @@ import {
   fixtureProviderConfig,
 } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
+import { settle } from './helpers/test-timing'
 
 /**
  * # D-019 · the window is told what an agent is doing the moment it moves
@@ -87,12 +88,6 @@ const SRC = join(here, '../src')
  * A stretch of the event loop long enough for everything a provider row starts to have run: five
  * turns of `setImmediate` (each pump, and the flush a mark arms, run there) and a short timer.
  */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 class ProviderDouble extends FakeRuntime {
   constructor(

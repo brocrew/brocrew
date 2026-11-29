@@ -29,6 +29,7 @@ import {
   migrationsFolder,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # 🔴 732 · a retry that works, and names, not folders
@@ -176,14 +177,6 @@ describe('732 · a retry that works, and names, not folders', () => {
 
   const events = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   /**
    * ⚑ **A person opens a conversation with NO folder chosen** — the app's default workspace, which

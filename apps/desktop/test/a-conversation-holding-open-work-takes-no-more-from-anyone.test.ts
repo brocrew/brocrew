@@ -23,6 +23,7 @@ import {
   theStateAsRead,
 } from '../src/shared/tasks'
 import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # A conversation holding a stalled or parked piece still takes more work
@@ -55,14 +56,6 @@ class Window implements RuntimeEventSink {
     this.messages.push(message)
   }
   sendLiveness(): void {}
-}
-
-const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 describe('F146 · a conversation holding a stalled or parked piece still takes more work', () => {
