@@ -250,6 +250,7 @@ describe('the index a launch reads', () => {
       folder,
       methods: 1,
       leftOut: 1,
+      leftOutReasons: { 'invalid-line': 1 },
       bytes: Buffer.byteLength(reading.index),
       index: reading.index,
       readAt: NOW,
@@ -361,7 +362,7 @@ describe('what the popup says it was given', () => {
       ),
     ).toEqual([
       'Saved methods: 3, 1,812 bytes, read at 05:30.',
-      '2 lines of the index were not in the saved-method form and were left out.',
+      'The index left out 2 entries. Reason unavailable.',
     ])
     expect(
       savedMethodsUseSaid(
@@ -389,7 +390,7 @@ describe('what the popup says it was given', () => {
       ),
     ).toEqual([
       'Saved methods: none in the index, read at 05:30.',
-      '1 line of the index was not in the saved-method form and was left out.',
+      'The index left out 1 entry. Reason unavailable.',
     ])
   })
 

@@ -12,7 +12,11 @@ import type {
 } from '../../shared/what-this-agent-was-given'
 import { WHOSE_TEXT, type InstructionSpan } from '../../shared/whose-text'
 import { BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
-import { SAVED_METHODS_MOST_INDEX_BYTES, type SavedMethodsUse } from '../../shared/saved-methods'
+import {
+  SAVED_METHOD_LEFT_OUT_REASONS,
+  SAVED_METHODS_MOST_INDEX_BYTES,
+  type SavedMethodsUse,
+} from '../../shared/saved-methods'
 import type { TextPackUse } from '../../shared/text-pack'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
@@ -139,6 +143,9 @@ const SavedMethodsUseRecord: z.ZodType<SavedMethodsUse> = z.discriminatedUnion('
       folder: z.string().min(1).max(4096),
       methods: z.number().int().nonnegative(),
       leftOut: z.number().int().nonnegative(),
+      leftOutReasons: z
+        .partialRecord(z.enum(SAVED_METHOD_LEFT_OUT_REASONS), z.number().int().nonnegative())
+        .optional(),
       bytes: z.number().int().nonnegative(),
       index: z.string().max(SAVED_METHODS_MOST_INDEX_BYTES),
       readAt: z.number().int().nonnegative(),

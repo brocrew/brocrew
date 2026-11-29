@@ -10,6 +10,31 @@ export const SAVED_METHODS_MOST_INDEX_BYTES = 4096
 /** The most one method's file may hold; an index line naming a larger one is left out. */
 export const SAVED_METHODS_MOST_METHOD_BYTES = 16 * 1024
 
+export const SAVED_METHODS_MOST_TITLE_CHARACTERS = 80
+export const SAVED_METHODS_MOST_WHEN_CHARACTERS = 200
+
+const LEFT_OUT_REASONS = {
+  'invalid-line': 'invalid index entry',
+  'long-title': `title over ${SAVED_METHODS_MOST_TITLE_CHARACTERS} characters`,
+  'long-when': `“When it applies” over ${SAVED_METHODS_MOST_WHEN_CHARACTERS} characters`,
+  'missing-file': 'missing method file',
+  'not-a-file': 'method is not a plain file',
+  'large-file': `method file over ${SAVED_METHODS_MOST_METHOD_BYTES / 1024} KiB`,
+} as const
+
+export type SavedMethodLeftOutReason = keyof typeof LEFT_OUT_REASONS
+export type SavedMethodsLeftOut = Readonly<Partial<Record<SavedMethodLeftOutReason, number>>>
+export const SAVED_METHOD_LEFT_OUT_REASONS = Object.keys(
+  LEFT_OUT_REASONS,
+) as SavedMethodLeftOutReason[]
+
+export function savedMethodsLeftOutSaid(leftOut: SavedMethodsLeftOut): string {
+  return SAVED_METHOD_LEFT_OUT_REASONS.flatMap((reason) => {
+    const count = leftOut[reason] ?? 0
+    return count > 0 ? [`${count} × ${LEFT_OUT_REASONS[reason]}`] : []
+  }).join(', ')
+}
+
 /** Why a launch was given no index from a profile's saved methods. */
 export type SavedMethodsRefusal =
   | { readonly kind: 'too-large'; readonly bytes: number }
@@ -25,8 +50,9 @@ export type SavedMethodsUse =
       readonly given: 'index'
       readonly folder: string
       readonly methods: number
-      /** The index lines left out because they were not in the saved-method form. */
+      /** Index entries left out, including entries whose files could not be listed. */
       readonly leftOut: number
+      readonly leftOutReasons?: SavedMethodsLeftOut
       readonly bytes: number
       /** The index as sent. */
       readonly index: string
@@ -64,7 +90,9 @@ export function savedMethodsUseSaid(use: SavedMethodsUse, at: (time: number) => 
         ...(use.leftOut === 0
           ? []
           : [
-              `${String(use.leftOut)} ${use.leftOut === 1 ? 'line' : 'lines'} of the index ${use.leftOut === 1 ? 'was' : 'were'} not in the saved-method form and ${use.leftOut === 1 ? 'was' : 'were'} left out.`,
+              use.leftOutReasons === undefined
+                ? `The index left out ${use.leftOut} ${use.leftOut === 1 ? 'entry' : 'entries'}. Reason unavailable.`
+                : `Entries left out (${savedMethodsLeftOutSaid(use.leftOutReasons)}).`,
             ]),
       ]
     case 'refused':

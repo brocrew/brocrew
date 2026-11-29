@@ -4,6 +4,7 @@ import { claudeAutoMemoryDir, claudeAutoMemoryIndex } from '@brobot2/runtime/cla
 import { codexAdHocNotesDir, codexMemorySummary } from '@brobot2/runtime/codex'
 import { expect, it, vi } from 'vitest'
 import { readSavedMethods } from '../src/main/saved-methods'
+import { SAVED_METHODS_MOST_METHOD_BYTES } from '../src/shared/saved-methods'
 import { F093World } from './lib/f093-host'
 
 const MEMORY_LINE = 'Memory changed (observed at '
@@ -96,8 +97,43 @@ it.each(['claude', 'codex'] as const)(
       await host.resumeSession(id, world.window)
       expect(await turn('Reopen the same thread.')).not.toContain('Check the fictional backup')
 
+      const path = join(methods, 'check.md')
+      writeFileSync(path, 'x'.repeat(SAVED_METHODS_MOST_METHOD_BYTES + 1))
+      const excluded = await turn('Read the left-out method notice.')
+      const reason = 'Entries left out of the saved-methods index (1 × method file over 16 KiB).'
+      expect(excluded).toContain(reason)
+      expect(excluded).not.toContain(`- Removed: ${path}`)
+      const message = world.store
+        .events(id)
+        .filter(({ event }) => event.type === 'user_turn')
+        .at(-1)
+      if (!message) throw new Error('The turn was not recorded')
+      const popup = await host.whatTheModelGot(id, message.ordinal)
+      expect(popup.parts.find((part) => part.kind === 'the-message')?.text).toContain(reason)
+      expect(await turn('The same file is still too large.')).not.toContain(reason)
+
+      writeFileSync(path, '# Check again\n')
+      const rotate = join(methods, 'rotate.md')
+      writeFileSync(rotate, 'x'.repeat(SAVED_METHODS_MOST_METHOD_BYTES + 1))
+      const swapped = await turn('The other file is now too large.')
+      expect(swapped).toContain(reason)
+      expect(swapped).toContain('Check the fictional backup')
+
+      writeFileSync(
+        join(methods, 'index.md'),
+        first + '\n* Check the fictional backup | weekly | verified 2026-10-12 | check.md\n',
+      )
+      const malformed = await turn('Read the malformed index entry.')
+      expect(malformed).toContain('1 × invalid index entry')
+      expect(malformed).not.toContain(`- Removed: ${path}`)
+      await host.close(id, world.window)
+      await host.resumeSession(id, world.window)
+      expect(await turn('Reopen while the entry is malformed.')).not.toContain(
+        'invalid index entry',
+      )
+
       // A deleted method is said once, in one short line.
-      unlinkSync(join(methods, 'check.md'))
+      unlinkSync(path)
       writeFileSync(join(methods, 'index.md'), first + '\n')
       const removed = await turn('Read the removals.')
       expect(removed).toContain('Saved methods (observed at')
@@ -108,6 +144,12 @@ it.each(['claude', 'codex'] as const)(
       await host.close(id, world.window)
       await host.resumeSession(id, world.window)
       expect(await turn('Reopen after the removals.')).not.toContain('Removed')
+
+      writeFileSync(rotate, '# Rotate again\n')
+      expect(await turn('Read the restored log method.')).toContain('Rotate the fictional log')
+      unlinkSync(rotate)
+      writeFileSync(join(methods, 'index.md'), '')
+      expect(await turn('The listed method is deleted.')).toContain(`- Removed: ${rotate}`)
     } finally {
       await world.dispose()
     }

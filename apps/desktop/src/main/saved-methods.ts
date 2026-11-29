@@ -3,12 +3,17 @@ import { join } from 'node:path'
 import {
   SAVED_METHODS_MOST_INDEX_BYTES,
   SAVED_METHODS_MOST_METHOD_BYTES,
+  SAVED_METHODS_MOST_TITLE_CHARACTERS,
+  SAVED_METHODS_MOST_WHEN_CHARACTERS,
+  savedMethodsLeftOutSaid,
   savedMethodsRefusalSaid,
+  type SavedMethodLeftOutReason,
+  type SavedMethodsLeftOut,
   type SavedMethodsRefusal,
   type SavedMethodsUse,
 } from '../shared/saved-methods'
 
-import { parseSavedMethodLine, SAVED_METHODS_INDEX } from './saved-method-index'
+import { readSavedMethodLine, SAVED_METHODS_INDEX } from './saved-method-index'
 export { SAVED_METHODS_INDEX } from './saved-method-index'
 export { listSavedMethodLibrary, readSavedMethodBody } from './saved-method-library'
 
@@ -40,6 +45,8 @@ export type SavedMethodsReading =
       readonly readAt: number
       readonly methods: readonly SavedMethod[]
       readonly leftOut: number
+      readonly leftOutReasons?: SavedMethodsLeftOut
+      readonly leftOutEntries?: ReadonlyMap<string, readonly SavedMethodLeftOutReason[]>
       /** The index as it is sent: one line per method. */
       readonly index: string
     }
@@ -113,23 +120,34 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
     if (!index.isFile()) throw new Refused({ kind: 'not-a-file', what: 'the-index' })
     const methods: SavedMethod[] = []
     let leftOut = 0
+    const leftOutReasons: Partial<Record<SavedMethodLeftOutReason, number>> = {}
+    const leftOutEntries = new Map<string, SavedMethodLeftOutReason[]>()
+    const leaveOut = (reason: SavedMethodLeftOutReason, file?: string): void => {
+      leftOut += 1
+      leftOutReasons[reason] = (leftOutReasons[reason] ?? 0) + 1
+      if (file !== undefined) {
+        const path = join(folder, file)
+        const reasons = leftOutEntries.get(path)
+        if (reasons === undefined) leftOutEntries.set(path, [reason])
+        else reasons.push(reason)
+      }
+    }
     for (const raw of indexText(indexPath).split(/\r?\n/)) {
       const line = raw.trimEnd()
       // Only list items are entries; headings and prose around them are not.
       if (!/^\s*[-*] /.test(line)) continue
-      const parsed = parseSavedMethodLine(line)
-      if (parsed === null) {
-        leftOut += 1
+      const parsed = readSavedMethodLine(line)
+      if ('reason' in parsed) {
+        leaveOut(parsed.reason, parsed.file)
         continue
       }
       const { title, when, verified, file } = parsed
       const path = join(folder, file)
       const method = entryAt(path)
-      if (method === null || !method.isFile() || method.size > SAVED_METHODS_MOST_METHOD_BYTES) {
-        leftOut += 1
-        continue
-      }
-      methods.push({ title, when, verified, path, modifiedAt: method.mtimeMs })
+      if (method === null) leaveOut('missing-file', file)
+      else if (!method.isFile()) leaveOut('not-a-file', file)
+      else if (method.size > SAVED_METHODS_MOST_METHOD_BYTES) leaveOut('large-file', file)
+      else methods.push({ title, when, verified, path, modifiedAt: method.mtimeMs })
     }
     const sent = methods.map(savedMethodLine).join('\n')
     const bytes = Buffer.byteLength(sent, 'utf8')
@@ -141,6 +159,7 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
       readAt: now,
       methods,
       leftOut,
+      ...(leftOut === 0 ? {} : { leftOutReasons, leftOutEntries }),
       index: sent,
     }
   } catch (error) {
@@ -160,6 +179,7 @@ export function savedMethodsUseOf(reading: SavedMethodsReading): SavedMethodsUse
         folder: reading.folder,
         methods: reading.methods.length,
         leftOut: reading.leftOut,
+        ...(reading.leftOutReasons === undefined ? {} : { leftOutReasons: reading.leftOutReasons }),
         bytes: Buffer.byteLength(reading.index, 'utf8'),
         index: reading.index,
         readAt: reading.readAt,
@@ -179,8 +199,13 @@ export function savedMethodsRefusalNotice(refusal: SavedMethodsRefusal): string 
   return `The index was not sent: ${savedMethodsRefusalSaid(refusal)}.`
 }
 
+export function savedMethodsLeftOutNotice(reading: SavedMethodsReading): string | null {
+  if (reading.kind !== 'read' || reading.leftOutReasons === undefined) return null
+  return `Entries left out of the saved-methods index (${savedMethodsLeftOutSaid(reading.leftOutReasons)}).`
+}
+
 const howToSave = (folder: string): string =>
-  `To save a method when you may save memory: write it as one file of at most 16 KiB in ${folder}, then add one line for it to ${join(folder, SAVED_METHODS_INDEX)} in this form: \`${SAVED_METHOD_LINE_FORM}\`. The index is sent only while it stays under 4 KiB.`
+  `To save a method when you may save memory: write it as one file of at most 16 KiB in ${folder}, then add one line for it to ${join(folder, SAVED_METHODS_INDEX)} in this form: \`${SAVED_METHOD_LINE_FORM}\`. Use at most ${SAVED_METHODS_MOST_TITLE_CHARACTERS} characters for the title and ${SAVED_METHODS_MOST_WHEN_CHARACTERS} for “When it applies”. The index is sent only while it stays under 4 KiB.`
 
 export function savedMethodLine(method: SavedMethod): string {
   return `- ${method.title} — ${method.when} — verified ${method.verified} — ${method.path}`
