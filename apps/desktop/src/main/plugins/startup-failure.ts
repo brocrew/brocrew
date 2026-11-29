@@ -11,14 +11,33 @@ import type { ChildProcess } from 'node:child_process'
 import { PluginSupervisorError, ownerDiagnosticLine, type Refusal } from './supervisor/protocol'
 import { managedPluginFailure, ManagedPluginFailure } from '@brobot2/runtime/plugin-failure'
 
+const code = (value: number) => String.fromCharCode(value)
+const ESC = code(0x1b),
+  BEL = code(0x07),
+  ST = code(0x9c)
+/**
+ * Terminal control sequences a program prints for a terminal: CSI (colours, cursor moves, hiding
+ * the cursor), string sequences such as a window title (OSC, DCS, PM, APC, SOS) up to their bell,
+ * string terminator or the line's end, and two-character escapes. None of it is the program's words.
+ */
+const TERMINAL_CODES = new RegExp(
+  [
+    `(?:${ESC}\\[|${code(0x9b)})[0-?]*[ -/]*[@-~]`,
+    `(?:${ESC}[\\]P^_X]|[${code(0x90)}${code(0x98)}${code(0x9d)}-${code(0x9f)}])[^${BEL}${ESC}${ST}\\n]*(?:${BEL}|${ESC}\\\\|${ST})?`,
+    `${ESC}[ -/]*[0-~]`,
+  ].join('|'),
+  'g',
+)
+const UNREADABLE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu
+
+/** The first line of a plugin's stderr that still says something once terminal codes are gone. */
 export function pluginStartupStderr(text: string): string | null {
-  text = text.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[a-zA-Z]`, 'g'), '')
   const line =
     text
+      .replace(TERMINAL_CODES, '')
       .split(/\r?\n/)
-      .find((one) => one.trim())
-      ?.replace(/[\p{Cc}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ')
-      .trim() ?? ''
+      .map((one) => one.replace(UNREADABLE, ' ').trim())
+      .find(Boolean) ?? ''
   let bounded = ''
   for (const character of line) {
     if (bounded.length + character.length > 512) break
@@ -31,10 +50,8 @@ export function pluginStartupStderr(text: string): string | null {
 
 export function pluginStartupOutput(text: string): string {
   return text
-    .replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[a-zA-Z]`, 'g'), '')
-    .replace(/[\p{Cc}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, (one) =>
-      one === '\n' ? '\n' : ' ',
-    )
+    .replace(TERMINAL_CODES, '')
+    .replace(UNREADABLE, (one) => (one === '\n' ? '\n' : ' '))
     .slice(-16 * 1024)
     .trim()
 }
