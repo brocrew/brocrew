@@ -1089,6 +1089,7 @@ import {
   type IntoItsLedger,
   type TheHeldMessagesCarrying,
   ItStoppedUnderTheDelivery,
+  AStartAfterItsWordsWereKept,
   ItEndedBeforeItsNewBrief,
   type WhatAGiverHolds,
   type AnswerDelivery,
@@ -9365,14 +9366,11 @@ export class RuntimeHost implements LiveHost {
           carriedFor: piece.owner,
         },
       }
-      const outcome = await this.queueMessage(
+      const outcome = await this.deliverKeptFirst(
         piece.giver,
         words.text,
-        THE_APP_ITSELF,
-        [],
         'work',
         words.facts,
-        undefined,
         (recipient) => {
           to = recipient
         },
@@ -9380,16 +9378,20 @@ export class RuntimeHost implements LiveHost {
       return outcome.outcome === 'sent'
         ? { to, delivered: 'sent', why: null }
         : { to, delivered: 'held', why: null, queueId: outcome.messageId }
-    } catch (error) {
+    } catch (thrown) {
       // ⚠️ **Everything else is reported and never rethrown.** The piece is already closed; letting
       // a delivery failure escape would turn a recorded reply into a tool error, and the agent
       // would be told its work was not landed when it was. ⚑ The why is in WORDS
       // ({@link whyItWasNotDelivered}); the raw message, with its ids, stays in this warn.
+      const error = thrown instanceof AStartAfterItsWordsWereKept ? thrown.failed : thrown
       console.warn(
         `runtime host could not deliver the reply to ${piece.label}: ${errorMessage(error)}`,
       )
       const state = this.sendFailedAfterRecording(error)
       const why = whyItWasNotDelivered(error)
+      // ⚑ Kept before the start that failed: its giver's next start reads it.
+      if (thrown instanceof AStartAfterItsWordsWereKept)
+        return { to: thrown.to, delivered: 'kept', why, state }
       if (words === null) return { to, delivered: 'not-delivered', why, state }
       // ⛔ **D-030 · never dropped while its giver can still hear it** — held for the conversation
       // that stands in its place now (D-017 · R10): in its mailbox while it takes turns, else for its
@@ -18414,6 +18416,68 @@ export class RuntimeHost implements LiveHost {
       )
     // ⚑ **D-017 · R1** — straight in; a stop under it takes the same start.
     return now ? into(sessionId, started) : started(sessionId)
+  }
+
+  /**
+   * Card 103 · {@link queueMessage} for this app's words, with the one start order: straight in
+   * when the conversation takes a delivery now; otherwise kept first and then started
+   * ({@link keepThenStart}). Callers move here one at a time.
+   */
+  private deliverKeptFirst(
+    sessionId: string,
+    text: string,
+    kind: MailboxKind,
+    facts: FactsAQueueCarries,
+    onRecipient?: (recipient: string) => void,
+  ): Promise<QueueOutcome> {
+    let now: boolean
+    try {
+      now = this.takesADeliveryNow(sessionId)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    const says = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS
+    const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
+      this.queueAs(to, text, THE_APP_ITSELF, [], kind, facts, says, 'as-it-finds-it', onAStop)
+    const started = (address: string): Promise<QueueOutcome> =>
+      this.keepThenStart(address, text, kind, facts, (to) => into(to), onRecipient)
+    return now ? into(sessionId, started) : started(sessionId)
+  }
+
+  /**
+   * Card 103 · this app's words for a conversation that is not running: kept in its record, then
+   * it is started, so its start delivers them with whatever else waited. In arrival order; one
+   * that runs by its turn in the line takes them straight in. A start that fails leaves them kept
+   * ({@link AStartAfterItsWordsWereKept}).
+   */
+  private keepThenStart(
+    address: string,
+    text: string,
+    kind: MailboxKind,
+    facts: FactsAQueueCarries,
+    straightIn: (to: string) => Promise<QueueOutcome>,
+    onRecipient?: (recipient: string) => void,
+  ): Promise<QueueOutcome> {
+    return this.afterWhatArrivedFirst(address, async () => {
+      const to = this.theOneInItsPlace(address)
+      if (this.startupRepairs.has(to)) await this.settleBeforeUse(to)
+      if (this.runsNow(to)) {
+        onRecipient?.(to)
+        return straightIn(to)
+      }
+      await this.refuseBeforeAStart(to, text, THE_APP_ITSELF, [], facts.messageAct)
+      onRecipient?.(to)
+      const kept = await this.keptUntilItStarts(to, text, facts, kind)
+      try {
+        await this.ensureRunning(to, null)
+      } catch (error) {
+        throw new AStartAfterItsWordsWereKept(to, error)
+      }
+      await this.slots.get(to)?.session?.flushing?.catch(() => undefined)
+      return this.stateOfARecordedMessage(to, kept.messageId).kind === 'started'
+        ? { outcome: 'sent' }
+        : { outcome: 'queued', messageId: kept.messageId }
+    })
   }
 
   /** Keep the recipient's message before opening a stopped conversation. */
