@@ -332,6 +332,11 @@ interface HostedSession extends LiveHistoryState {
    */
   memoryNotes: ReadonlySet<string>
   /**
+   * Whether {@link memoryNotes} was listed when the open turn began. When that listing failed, the
+   * snapshot is an older one and the turn's note check cannot finish.
+   */
+  memoryNotesListedAtOpening: boolean
+  /**
    * ⛔ **Whether a turn THIS APP sent is open** — the guard on the memory-note claim (318).
    *
    * Set by the `user_turn` every turn of ours opens with, cleared by the ending that publishes the
