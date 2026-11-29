@@ -3,31 +3,20 @@ import type { SendReceipt } from '../src/shared/tool-outcome'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { WorkGivenEvent } from '../src/shared/task-contracts'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError, ResumeError } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  closeHostFixture,
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # 🔴 D-047 · the giver keeps, in its OWN ledger, the whole brief it gave
@@ -51,9 +40,6 @@ import {
  * raises — busy, and never stalled — and a second give to it is admitted.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** Fresh briefs reach the bound; older ledger entries retain their original longer text. */
 const briefSteps = (length: number): string =>
   Array.from(
@@ -73,9 +59,9 @@ const TITLE = 'Make the card draw the whole brief'
 const SEVEN_KEYS = ['as', 'brief', 'label', 'piece', 'title', 'to', 'type']
 
 describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-d047-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
@@ -87,34 +73,25 @@ describe('D-047 · the giver keeps the whole brief it gave, in its own ledger', 
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d047-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d047-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-d047-root-')
     clock = 9_470_000
-    store = createSessionStore(db, tick)
     counter = 0
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
     window = new RecordingSink('webContents:1')
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    await closeHostFixture(host, db, userData, root)
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
