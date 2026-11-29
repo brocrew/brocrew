@@ -261,8 +261,7 @@ export function receiptOf(state: TranscriptState, callId: string): string | null
 }
 
 /**
- * ⚑ **685 · the clause a refusal notice ends with** — the one spelling, read by the notice and by
- * the readable export. `''` when the call's receipt told it nothing this fold could join.
+ * The clause a refusal notice ends with. Empty when there is no receipt to join.
  */
 export function toldClause(told: string | undefined, inPart = false): string {
   if (told === undefined) return ''

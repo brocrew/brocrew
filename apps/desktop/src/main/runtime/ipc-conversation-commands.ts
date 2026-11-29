@@ -27,7 +27,6 @@ import {
   requestId,
   messageId,
   profileId,
-  readingBody,
   launchKey,
   sendShaped,
   goAheadText,
@@ -219,22 +218,7 @@ export const conversationCommands = [
      * ordering rather than a rule — and `profileId` in this same schema already states its rule.
      */
     sessionId: z.string().refine(isPathSegment, `must be ${PATH_SEGMENT_RULE}`),
-    /**
-     * 🔴 **633 · a THIRD kind, and the one whose BODY the renderer supplies.**
-     *
-     * ⛔ **`readingBody` belongs to `reading` and to no other kind**, and that pairing is enforced
-     * ONCE, in {@link RuntimeHost.exportSession}, rather than here. ⚠️ **Not a preference**: this
-     * schema is a `z.discriminatedUnion('kind', …)`, whose members must be plain objects — a
-     * `.refine()` would make this member a `ZodEffects` and a second member spelling
-     * `kind: 'exportSession'` cannot be told apart by the discriminator at all. ⚑ `RuntimeCommand`'s
-     * own note records both, so the next reader does not rediscover them.
-     *
-     * ⛔ **The BOUND is here and it is where it bites**: `readingBody` is the largest thing this
-     * app puts on the wire, and {@link MAX_READING_BYTES} is the shared constant the writer holds
-     * too.
-     */
-    exportKind: z.enum(['native', 'bundle', 'reading']),
-    readingBody: readingBody.optional(),
+    exportKind: z.enum(['native', 'bundle']),
   }),
   z.object({
     kind: z.literal('importBundleFile'),

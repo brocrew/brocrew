@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { SessionRef } from '@brobot2/runtime'
 import { quotedLiteral } from '../src/shared/runtime-ipc'
 import { clockTime, clockTimeFrom } from '../src/shared/clock'
-import { composeReadable } from '../src/renderer/src/lib/readable-export'
 import { SCHEDULE_PROMPT_CHARS } from '../src/renderer/src/lib/scheduled-work'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import {
@@ -163,7 +162,7 @@ describe('F035 · the line a turn the host names a job for draws', () => {
   })
 })
 
-describe('F035 · the named line is content: shown in both modes and exported; the plain one is not', () => {
+describe('F035 · the named line is content: shown in both modes; the plain one is not', () => {
   const state = fold(STARTED, [UNNAMED, SAME_DAY], [named('check the deploy'), NEXT_DAY])
   const plain = notices(state).find((one) => one.text === 'turn started by Claude itself')
   const woken = notices(state).find((one) => one.wokenByAJob === true)
@@ -181,21 +180,5 @@ describe('F035 · the named line is content: shown in both modes and exported; t
   it('⛔ paired: the plain line stays debug-only', () => {
     if (plain === undefined) throw new Error('no plain line')
     expect(isVisibleIn(plain)).toBe(false)
-  })
-
-  it('🔴 the reading export keeps the named line, and drops the plain one', () => {
-    if (woken === undefined) throw new Error('no named line')
-    const exported = composeReadable('t', state.items, { toolActivity: false })
-    expect(exported).toContain(woken.text)
-    expect(exported).toContain('This app · info')
-    // ⛔ The paired negative from the same items.
-    expect(exported).not.toContain('turn started by Claude itself')
-  })
-
-  it('⛔ …and a fold with only the plain line exports no `info` block at all for it', () => {
-    const only = fold(STARTED, [UNNAMED, SAME_DAY])
-    const exported = composeReadable('t', only.items, { toolActivity: false })
-    expect(exported).not.toContain('turn started by Claude itself')
-    expect(exported).not.toContain('Woken by its scheduled job')
   })
 })

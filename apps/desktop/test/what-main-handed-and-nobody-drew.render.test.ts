@@ -36,17 +36,10 @@ import {
   type PersonsQueueDoors,
   type PersonsQueueRow,
 } from '../src/renderer/src/lib/persons-queue'
-import { composeReadable, readWholeConversation } from '../src/renderer/src/lib/readable-export'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
-import {
-  applyEvent,
-  createTranscript,
-  type QueuedItem,
-  type TranscriptItem,
-} from '../src/renderer/src/lib/transcript'
+import { applyEvent, type QueuedItem } from '../src/renderer/src/lib/transcript'
+import { createWindow, foldWindow, openAt } from '../src/renderer/src/lib/transcript-window'
 import { isRefusal } from '../src/renderer/src/lib/user-input-offer'
-import { WORK_REPORT_MARK } from '../src/renderer/src/lib/work-report'
-import { THE_APP_IS_THE_AUTHOR } from '../src/shared/app-notice'
 import { decisionReading, readingSentence } from '../src/shared/questions'
 import {
   fixtureProviderConfig,
@@ -57,7 +50,7 @@ import {
 import { pollUntil } from './helpers/test-timing'
 
 /**
- * Facts main hands the renderer that a person must see: a retracted notice's reason in the export,
+ * Facts main hands the renderer that a person must see: a retracted notice's reason in the transcript,
  * and the provider's marks on a permission ask in the person's queue. SSR renders text and no
  * layout, so every absence below sits beside a presence from the same render.
  */
@@ -226,18 +219,6 @@ class HostWorld {
     await this.host.resumeSession(sessionId, this.window)
     return this.lastToolset()
   }
-
-  /** The whole conversation, through the export's own door over the host's own history pages. */
-  async whole(sessionId: string): Promise<readonly TranscriptItem[]> {
-    const read = await readWholeConversation({
-      sessionId,
-      liveFrom: null,
-      latest: ({ sessionId: id }) => Promise.resolve(this.host.latestHistory(id)),
-      earlier: ({ sessionId: id, before }) => Promise.resolve(this.host.earlierHistory(id, before)),
-    })
-    if (!read.ok) throw new Error(read.reason)
-    return read.items
-  }
 }
 
 function realHost(): HostWorld {
@@ -251,22 +232,10 @@ function realHost(): HostWorld {
   return world
 }
 
-/** The Markdown's blocks, each beginning with its `### ` heading. */
-const blocksOf = (md: string): string[] =>
-  md.split(/\n(?=### )/).filter((one) => one.startsWith('### '))
-
-const blockSaying = (md: string, words: string): string => {
-  const found = blocksOf(md).filter((one) => one.includes(words))
-  expect(found, `one block says ${words}`).toHaveLength(1)
-  return found[0]!
-}
-
-const headingOf = (block: string): string => block.split('\n')[0] ?? ''
-
-describe('a retracted notice in the export: the word and the app’s reason', () => {
+describe('a retracted notice keeps the app’s reason in the transcript', () => {
   const w = realHost()
 
-  it('a notice the app retracted exports its reason after the word, under the report’s heading, and the person’s own cancelled message keeps its bare word', async () => {
+  it('a retracted notice retains its report and detail while a cancelled message has no detail', async () => {
     const { lead, children } = await w.theFourOpen()
     await w.quitAndRelaunch()
     const tools = await w.personPresses(lead)
@@ -308,7 +277,9 @@ describe('a retracted notice in the export: the word and the app’s reason', ()
     const detail = endingOf()?.detail
     if (detail === undefined || detail === '') throw new Error('a retraction carries no detail')
 
-    const items = await w.whole(lead)
+    const window = createWindow()
+    openAt(window, w.host.latestHistory(lead), lead)
+    const { items } = foldWindow(window.entries, null)
     const retracted = items.filter(
       (item): item is QueuedItem => item.kind === 'queued' && item.outcome === 'retracted',
     )
@@ -316,60 +287,9 @@ describe('a retracted notice in the export: the word and the app’s reason', ()
     expect(retracted[0]!.detail).toBe(detail)
     expect(retracted[0]!.report).toBeDefined()
 
-    const md = composeReadable('The lead', items, { toolActivity: false })
-    const taken = blockSaying(md, `_this message was retracted — ${detail}._`)
-    expect(headingOf(taken).startsWith(`### ${WORK_REPORT_MARK}`)).toBe(true)
-    expect(headingOf(taken).startsWith('### You')).toBe(false)
-
-    const cancelled = blockSaying(md, MINE)
-    expect(headingOf(cancelled).startsWith('### You')).toBe(true)
-    expect(cancelled).toContain('_this message was cancelled._')
-    expect(cancelled).not.toContain('cancelled —')
-  })
-
-  const at = (ordinal: number): number => 1_700_000_000_000 + ordinal * 1_000
-
-  const itemsFrom = (events: readonly TranscriptEvent[]): TranscriptItem[] => {
-    const state = createTranscript()
-    for (const [ordinal, event] of events.entries()) applyEvent(state, event, at(ordinal))
-    return state.items
-  }
-
-  it('a held app notice is headed This app, its ending prints its reason, and a waiting one prints none', () => {
-    const DETAIL = 'the conversation ended before it could go'
-    const md = composeReadable(
-      'x',
-      itemsFrom([
-        {
-          type: 'message_queued',
-          messageId: 'msg_app',
-          text: 'The piece you were given was taken back.',
-          appNotice: 'a-piece-taken-back',
-        },
-        {
-          type: 'message_unqueued',
-          messageId: 'msg_app',
-          reason: 'abandoned',
-          text: 'The piece you were given was taken back.',
-          appNotice: 'a-piece-taken-back',
-          detail: DETAIL,
-        },
-        {
-          type: 'message_queued',
-          messageId: 'msg_wait',
-          text: 'Another thing the app is holding.',
-          appNotice: 'an-answer-to-a-question',
-        },
-      ]),
-      { toolActivity: false },
-    )
-    const abandoned = blockSaying(md, 'The piece you were given was taken back.')
-    expect(headingOf(abandoned).startsWith(`### ${THE_APP_IS_THE_AUTHOR}`)).toBe(true)
-    expect(abandoned).toContain(`_this message was abandoned — ${DETAIL}._`)
-    const waiting = blockSaying(md, 'Another thing the app is holding.')
-    expect(headingOf(waiting).startsWith(`### ${THE_APP_IS_THE_AUTHOR}`)).toBe(true)
-    expect(waiting).toContain('_waiting to be sent._')
-    expect(waiting).not.toContain(' — ')
+    const cancelled = items.find((item) => item.kind === 'queued' && item.text === MINE)
+    expect(cancelled).toMatchObject({ outcome: 'cancelled' })
+    expect(cancelled).not.toHaveProperty('detail')
   })
 })
 
