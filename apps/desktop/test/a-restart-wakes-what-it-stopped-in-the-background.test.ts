@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { FakeLaunchGate, FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import {
+  FakeLaunchGate,
+  FakeProviderSessions,
+  type FakeSessionHandle,
+} from '@brobot2/runtime/testing'
+import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -38,37 +41,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const local = (month: number, day: number, hour: number, minute: number, second = 0): number =>
   new Date(2026, month - 1, day, hour, minute, second).getTime()
 
-/** What a test can switch on the provider double. */
-interface ProviderControl {
-  /** While set, a resume fails the way a machine that cannot spawn a process does. */
-  failResume: boolean
-  /** Where a host built while it is set holds its launches. */
-  gate?: FakeLaunchGate
-}
-
-/** The provider double: every handle it issues, a start and a resume alike. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    private readonly control: ProviderControl,
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions, ...(control.gate === undefined ? {} : { gate: control.gate }) })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    if (this.control.failResume) throw new Error('the machine refused to spawn')
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 type WordsInARow = TranscriptEvent & {
   type: 'user_turn' | 'message_queued'
   text: string
@@ -84,7 +56,10 @@ describe('a restart wakes what it stopped in the background', () => {
   let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let control: ProviderControl
+  /** While it says so, a resume fails the way a machine that cannot spawn a process does. */
+  let resumes: ResumeGate
+  /** Where a host built while it is set holds its launches. */
+  let launches: FakeLaunchGate | undefined
   let counter: number
   let clock: number
   let window: RecordingSink
@@ -98,7 +73,8 @@ describe('a restart wakes what it stopped in the background', () => {
       store,
       deferStartupUntilFirstList: deferred,
       ...fixtureHostPaths(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, control, issued),
+      createRuntime: (provider: Provider) =>
+        new ProviderDouble(provider, handles, issued, { gate: resumes, launches }),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       interruptWaitMs: 40,
@@ -123,7 +99,8 @@ describe('a restart wakes what it stopped in the background', () => {
     hosts = []
     handles = []
     pushed = []
-    control = { failResume: false }
+    resumes = anOpenGate()
+    launches = undefined
     issued = new FakeProviderSessions()
     setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -385,7 +362,7 @@ describe('a restart wakes what it stopped in the background', () => {
     restartsAt(local(9, 28, 12, 0))
     expect(noticesIn(a)).toHaveLength(1)
 
-    control.failResume = true
+    resumes.resumeFails = () => new Error('the machine refused to spawn')
     await waitFor(() => spacings().length === 1, 'the spacing to be armed')
     spacings()[0]?.()
     await waitFor(
@@ -432,7 +409,7 @@ describe('a restart wakes what it stopped in the background', () => {
     runsInTheBackground(a, 'Run the full live test')
     const before = handlesOf(a).length
     const gate = new FakeLaunchGate()
-    control.gate = gate
+    launches = gate
     restartsAt(local(9, 28, 12, 0))
     await waitFor(() => spacings().length === 1, 'the spacing to be armed')
     spacings()[0]?.()
