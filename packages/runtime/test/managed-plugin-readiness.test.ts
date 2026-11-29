@@ -1,6 +1,7 @@
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { route, readinessHomes, deferred, ready, tick, Wire } from './fixtures/plugin-readiness'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { CodexRuntime } from '../src/codex/codex-runtime'
 import { CodexExited } from '../src/codex/codex-transport'
@@ -13,18 +14,29 @@ import type {
   ManagedPluginObserver,
 } from '../src/managed-plugin-observation'
 
-const { home, handles } = readinessHomes()
+const realNow = performance.now.bind(performance)
+let markReadinessCleanup: ((stage: string) => void) | undefined
+const { home, handles } = readinessHomes((stage) => markReadinessCleanup?.(stage))
 
-async function start(managed = true, observeManagedPlugins?: ManagedPluginObserver) {
+async function start(
+  managed = true,
+  observeManagedPlugins?: ManagedPluginObserver,
+  mark?: (stage: string) => void,
+) {
+  mark?.('fixture: create home')
   const location = home(),
     wire = new Wire(location)
+  mark?.('fixture: home and wire ready')
   const runtime = new CodexRuntime(() => wire)
+  mark?.('startup: runtime start')
   const handle = await runtime.start({
     ...location,
     ...(managed ? { managedPluginMcp: [route] } : {}),
     ...(observeManagedPlugins && { observeManagedPlugins }),
+    ...(mark ? { startPhases: (phase: string) => mark('startup: ' + phase) } : {}),
   })
   handles.push(handle)
+  mark?.('startup: handle ready')
   const events: RuntimeEvent[] = []
   void (async () => {
     for await (const event of handle.events()) events.push(event)
@@ -206,11 +218,30 @@ it.each(
 )
 
 it('holds the first model turn until the managed catalog is available, while showing working', async () => {
-  const { wire, handle, events } = await start()
+  const startedAt = realNow()
+  const timings: { stage: string; elapsedMs: number }[] = []
+  const mark = (stage: string) => {
+    timings.push({ stage, elapsedMs: Math.round(realNow() - startedAt) })
+  }
+  markReadinessCleanup = mark
+  onTestFinished(() => {
+    markReadinessCleanup = undefined
+  })
+  onTestFailed(() => {
+    console.error('Managed plugin readiness phases', JSON.stringify(timings))
+  })
+  const { wire, handle, events } = await start(true, undefined, mark)
   const discovery = deferred<unknown>()
-  wire.discovery = () => discovery.promise
+  wire.discovery = () => {
+    mark('discovery: request entered')
+    return discovery.promise
+  }
+  mark('scheduler: send')
   await handle.send('Fictional first turn')
+  mark('scheduler: send returned')
+  mark('scheduler: advance fake clock')
   await vi.advanceTimersByTimeAsync(5_000)
+  mark('scheduler: fake clock advanced')
   expect(wire.catalogsAtTurns).toEqual([])
   expect(events.some((event) => event.type === 'status' && event.state === 'working')).toBe(true)
   expect(wire.requests.filter((one) => one.method === 'mcpServerStatus/list')).toEqual([
@@ -224,8 +255,11 @@ it('holds the first model turn until the managed catalog is available, while sho
     },
   ])
   wire.catalog = ['echo']
+  mark('discovery: resolve catalogue')
   discovery.resolve(ready())
+  mark('scheduler: drain fake clock')
   await tick()
+  mark('scheduler: fake clock drained')
   expect(wire.catalogsAtTurns).toEqual([['echo']])
   expect(warnings(events)).toEqual([])
 })

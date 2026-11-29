@@ -13,14 +13,18 @@ export const route = {
   url: 'http://127.0.0.1:8123/mcp',
   capability: 'a'.repeat(64),
 }
-export function readinessHomes() {
+export function readinessHomes(markCleanup?: (stage: string) => void) {
   const folders: string[] = []
   const handles: SessionHandle[] = []
   beforeEach(() => vi.useFakeTimers())
   afterEach(async () => {
+    markCleanup?.('cleanup: close handles')
     for (const handle of handles.splice(0)) await handle.close()
+    markCleanup?.('cleanup: handles closed')
     vi.useRealTimers()
+    markCleanup?.('cleanup: remove homes')
     for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+    markCleanup?.('cleanup: homes removed')
   })
   function home() {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'fictional-plugin-readiness-')))
