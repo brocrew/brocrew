@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { AgentToolset, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions, FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -38,6 +38,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -80,21 +81,6 @@ vi.mock('../src/main/runtime/handed-path', async (importOriginal) => {
     },
   }
 })
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 describe('708 · R42 — a person’s command goes to the provider exactly as typed', () => {
   let handles: FakeSessionHandle[]
