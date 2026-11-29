@@ -8,8 +8,7 @@ import type { InstructionAsk } from '../../../shared/own-instructions'
  * characters."* — and R41 is *"every identity a person reads is NAMED (`agentName`), never by
  * slug"*. ⚑ `lost-reply.ts`' shape, and for its reason: the fold that draws the notice has no roster
  * (it lands after the ledger), so the fold keeps the FACTS here and writes the roster-less sentence
- * as `text` for a reader that has none (`readable-export.ts`); `NoticeEntry` draws the same function
- * with the roster.
+ * as text. NoticeEntry draws the same function with the roster.
  */
 export interface InstructionAsked {
   /** The proposing agent, by slug — `InstructionProposedEvent.proposedBy`. */

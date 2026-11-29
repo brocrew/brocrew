@@ -524,7 +524,7 @@ export interface NoticeItem {
   level: 'info' | 'warn' | 'error'
   /**
    * The sentence. ⚠️ **On a {@link lostReply} notice it is that sentence with NO roster** — the
-   * parent under its slug — for a reader that has none (`readable-export.ts`); ⚑ the transcript
+   * parent under its slug — until the roster is available. The transcript
    * draws the same function WITH the roster, so the two differ only in which name the parent has.
    */
   text: string
@@ -579,8 +579,8 @@ export interface NoticeItem {
   toldInPart?: true
   /**
    * 🔴 **730 · R83 — a Stop the provider has not answered, as facts** — see `lib/stop-unanswered.ts`.
-   * ⚠️ {@link text} is then that sentence with the provider unnamed (*the provider*), for a reader
-   * that does not know it (`readable-export.ts`); ⚑ the transcript draws the same function WITH the
+   * ⚠️ {@link text} is then that sentence with the provider unnamed (*the provider*), until it is known.
+   * The transcript draws the same function with the
    * pane's provider, `lostReply`'s split over a different missing fact.
    */
   stopUnanswered?: StopUnanswered
@@ -588,7 +588,7 @@ export interface NoticeItem {
    * 🔴 **737 · `734` F-2, `732` F-4 — an ask to stop, as facts** — who asked, and since `732` which
    * agent (`agentProfile`). ⚠️ {@link text} is then the sentence with the asker's CATEGORY
    * (*"asked to stop by an agent"*) — never the `sess_…` handle it printed before `737` — for a
-   * reader with no roster (`readable-export.ts`); ⚑ the transcript draws the same function WITH the
+   * reader with no roster. The transcript draws the same function with the
    * roster and names the agent (`askedToStopSays`), {@link stopUnanswered}'s split over the other
    * missing fact.
    */
