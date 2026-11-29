@@ -1,4 +1,4 @@
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
+import { ProviderDouble } from './lib/provider-double'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { waitFor } from './lib/f093-host'
 import { registerProviderFailureFallbackCases } from './helpers/provider-failure-fallback-cases'

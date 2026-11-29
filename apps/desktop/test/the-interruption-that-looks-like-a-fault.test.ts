@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider, TurnEnding } from '@brobot2/shared'
+import { ProviderDouble } from './lib/provider-double'
+import type { AgentToolset } from '@brobot2/runtime'
+import type { TurnEnding } from '@brobot2/shared'
 import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import type { AgentCard } from './helpers/giver-notice-host'
@@ -78,29 +78,6 @@ import { aToolWatchingWorld } from './lib/tool-watching-world'
 const here = dirname(fileURLToPath(import.meta.url))
 const mainRoot = join(here, '../src/main')
 
-/** `394`'s double, with the handles kept — a test has to BE the provider to fault like one. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly prepare: (handle: FakeSessionHandle) => void,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.prepare(handle)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 describe('395 · the interruption that looks like a provider fault', () => {
   const world = aToolWatchingWorld({
     prefix: 'interrupt',
@@ -110,6 +87,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
       new ProviderDouble(provider, handles, issued, (handle) => {
         if (holdNextBrief) handle.holdNextTurn()
         holdNextBrief = false
+        return handle
       }),
     claimOpened: true,
     extraDeps: () => ({

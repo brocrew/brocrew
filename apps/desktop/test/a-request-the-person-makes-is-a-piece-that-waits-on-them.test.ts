@@ -1,6 +1,6 @@
 import { newConversationGive } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
-import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
+import { ProviderDouble } from './lib/provider-double'
 import { waitFor } from './lib/f093-host'
 import type { PieceRow, TaskState, WorkGivenEvent } from '../src/shared/task-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
