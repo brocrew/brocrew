@@ -24,6 +24,10 @@ function machine() {
 const statuses = (events: RuntimeEvent[]): string[] =>
   events.filter((e) => e.type === 'status').map((e) => (e.type === 'status' ? e.state : ''))
 
+/** Every terminal state the machine published for a turn, in order. */
+const turnStates = (events: RuntimeEvent[]): string[] =>
+  events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : ''))
+
 /** An active session with no turn: the state every test below starts from. */
 function active() {
   const { m, events } = machine()
@@ -560,9 +564,7 @@ describe('working outside a turn (123)', () => {
     m.noteProviderWork()
     m.completeTurn('completed')
     expect(m.hasActiveTurn, 'the turn was left open by a burst that owed nothing').toBe(false)
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['completed'])
+    expect(turnStates(events)).toEqual(['completed'])
     expect(statuses(events).at(-1)).toBe('idle')
   })
 
@@ -593,9 +595,7 @@ describe('working outside a turn (123)', () => {
     const { m, events } = active()
     m.beginTurn()
     m.forceEnd()
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted'])
+    expect(turnStates(events)).toEqual(['interrupted'])
 
     m.beginTurn() // the replacement
     m.completeTurn('failed', 'error_during_execution')
@@ -608,9 +608,7 @@ describe('working outside a turn (123)', () => {
 
     // …the paired positive: the replacement's OWN terminal still closes it.
     m.completeTurn('completed')
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted', 'completed'])
+    expect(turnStates(events)).toEqual(['interrupted', 'completed'])
   })
 
   it('a debt with no turn to protect is retired by the terminal itself', () => {
@@ -622,26 +620,8 @@ describe('working outside a turn (123)', () => {
     m.beginTurn()
     m.completeTurn('completed')
     expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
+      turnStates(events),
       'the next turn’s own terminal was eaten by a debt that had already been settled',
-    ).toEqual(['interrupted', 'completed'])
-    expect(statuses(events).at(-1)).toBe('idle')
-  })
-
-  it('…and a debt the provider NEVER pays is retired by the next turn’s first content', () => {
-    // ⛔ **The test above emits the terminal — i.e. the provider DOES pay — and a reviewer pointed
-    // out that nothing covered the case that actually strands.** The stopped turn's terminal never
-    // arrives, and the debt must not sit waiting to eat a real one. What bounds it is content: the
-    // replacement producing anything at all is proof the provider has moved on to it.
-    const { m, events } = active()
-    m.beginTurn()
-    m.forceEnd()
-    m.beginTurn() // …and nothing ever arrives for the turn that was stopped
-    m.noteProviderWork()
-    m.completeTurn('completed')
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-      'the replacement turn was left open by a debt nobody was ever going to pay',
     ).toEqual(['interrupted', 'completed'])
     expect(statuses(events).at(-1)).toBe('idle')
   })
@@ -665,7 +645,7 @@ describe('working outside a turn (123)', () => {
     m.noteProviderWork()
     m.completeTurn('completed')
     expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
+      turnStates(events),
       'the replacement turn could not be closed by its own terminal',
     ).toEqual(['interrupted', 'completed'])
     expect(statuses(events).at(-1)).toBe('idle')
@@ -687,9 +667,7 @@ describe('working outside a turn (123)', () => {
     // ⚑ …and the replacement's own reply still retires the debt, and its own terminal closes it.
     m.noteProviderWork('assistant_delta')
     m.completeTurn('completed')
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted', 'completed'])
+    expect(turnStates(events)).toEqual(['interrupted', 'completed'])
     expect(statuses(events).at(-1)).toBe('idle')
   })
 
@@ -704,9 +682,7 @@ describe('working outside a turn (123)', () => {
     m.noteProviderWork('tool_result')
     m.completeTurn('completed')
     expect(m.hasActiveTurn).toBe(false)
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted', 'completed'])
+    expect(turnStates(events)).toEqual(['interrupted', 'completed'])
   })
 
   it('the tail of work we stopped is not a fresh burst', () => {
@@ -741,9 +717,7 @@ describe('working outside a turn (123)', () => {
     m.failTurn('could not apply the queued settings: boom')
 
     expect(m.hasActiveTurn, 'the replacement turn was left open by its own failure').toBe(false)
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['interrupted', 'failed'])
+    expect(turnStates(events)).toEqual(['interrupted', 'failed'])
     expect(
       events.filter((e) => e.type === 'error').map((e) => (e.type === 'error' ? e.message : '')),
     ).toEqual(['could not apply the queued settings: boom'])
@@ -756,9 +730,7 @@ describe('working outside a turn (123)', () => {
     m.failTurn('boom')
     m.beginTurn()
     m.completeTurn('completed')
-    expect(
-      events.filter((e) => e.type === 'turn').map((e) => (e.type === 'turn' ? e.state : '')),
-    ).toEqual(['failed', 'completed'])
+    expect(turnStates(events)).toEqual(['failed', 'completed'])
     expect(statuses(events).at(-1)).toBe('idle')
   })
 

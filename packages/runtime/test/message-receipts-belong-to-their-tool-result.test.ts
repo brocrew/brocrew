@@ -70,25 +70,27 @@ describe('message receipts belong to their tool result', () => {
     },
   })
 
+  const historical = () => ({
+    type: 'user',
+    message: {
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: 'a',
+          content: [
+            { type: 'text', text: 'Done.' },
+            { type: 'text', text: JSON.stringify(structured(first)) },
+          ],
+        },
+      ],
+    },
+  })
+
   it('binds new and historical Claude receipts through the same observed call', () => {
     const receipts = new ClaudeMessageReceipts('mcp__brobot__message_agent')
     called(receipts, 'a')
     called(receipts, 'b', 'mcp__brobot__message_agent', 'parent')
-    const legacy = {
-      type: 'user',
-      message: {
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: 'a',
-            content: [
-              { type: 'text', text: 'Done.' },
-              { type: 'text', text: JSON.stringify(structured(first)) },
-            ],
-          },
-        ],
-      },
-    }
+    const legacy = historical()
     expect(bound(receipts, receipt('b', second, 'parent'))[0]).toMatchObject({ messageAct: second })
     expect(bound(receipts, legacy)[0]).toMatchObject({ messageAct: first })
     expect(bound(receipts, receipt('a'))[0]).not.toHaveProperty('messageAct')
@@ -128,18 +130,7 @@ describe('message receipts belong to their tool result', () => {
     const raw = {
       ...receipt('a'),
       tool_use_result: { _meta: meta },
-      message: {
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: 'a',
-            content: [
-              { type: 'text', text: 'Done.' },
-              { type: 'text', text: JSON.stringify(structured(first)) },
-            ],
-          },
-        ],
-      },
+      message: historical().message,
     }
     expect(bound(receipts, raw)[0]).not.toHaveProperty('messageAct')
     expect(bound(receipts, receipt('a'))[0]).not.toHaveProperty('messageAct')
@@ -174,21 +165,7 @@ describe('message receipts belong to their tool result', () => {
   it('rejects valid historical JSON from an observed foreign tool', () => {
     const receipts = new ClaudeMessageReceipts('mcp__brobot__message_agent')
     called(receipts, 'a', 'mcp__other__message_agent')
-    const raw = {
-      type: 'user',
-      message: {
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: 'a',
-            content: [
-              { type: 'text', text: 'Done.' },
-              { type: 'text', text: JSON.stringify(structured(first)) },
-            ],
-          },
-        ],
-      },
-    }
+    const raw = historical()
     expect(bound(receipts, raw)[0]).not.toHaveProperty('messageAct')
     expect(bound(receipts, receipt('a'))[0]).not.toHaveProperty('messageAct')
   })

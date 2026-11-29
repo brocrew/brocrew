@@ -31,6 +31,16 @@ afterEach(() => {
   vi.useRealTimers()
   peers.children.length = 0
 })
+const fictionalTransport = () =>
+  new SpawnCodexTransport('fictional-program', [], { env: {}, exitGraceMs: 1, killGraceMs: 1 })
+const watchQuiesced = (transport: SpawnCodexTransport) => {
+  expect(transport.quiesced).toBeDefined()
+  const seen = { proved: false }
+  void transport.quiesced.then(() => {
+    seen.proved = true
+  })
+  return seen
+}
 it.skipIf(process.platform === 'win32')(
   'leader exit and a close deadline do not prove a busy group has quiesced',
   async () => {
@@ -42,27 +52,19 @@ it.skipIf(process.platform === 'win32')(
       return true
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const transport = new SpawnCodexTransport('fictional-program', [], {
-      env: {},
-      exitGraceMs: 1,
-      killGraceMs: 1,
-    })
-    expect(transport.quiesced).toBeDefined()
-    let proved = false
-    void transport.quiesced.then(() => {
-      proved = true
-    })
+    const transport = fictionalTransport()
+    const seen = watchQuiesced(transport)
     peers.children[0]!.emit('exit')
     const closing = transport.close()
     await vi.advanceTimersByTimeAsync(100)
     await closing
     await transport.exited
-    expect(proved).toBe(false)
+    expect(seen.proved).toBe(false)
     const signals = kill.mock.calls.filter(([, signal]) => signal !== 0).length
     quiet = true
     await vi.advanceTimersByTimeAsync(1100)
     await transport.quiesced
-    expect(proved).toBe(true)
+    expect(seen.proved).toBe(true)
     expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toHaveLength(signals)
   },
 )
@@ -75,21 +77,13 @@ it.skipIf(process.platform === 'win32')(
       throw Object.assign(new Error('fictional kernel reading'), { code: error })
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const transport = new SpawnCodexTransport('fictional-program', [], {
-      env: {},
-      exitGraceMs: 1,
-      killGraceMs: 1,
-    })
-    expect(transport.quiesced).toBeDefined()
-    let proved = false
-    void transport.quiesced.then(() => {
-      proved = true
-    })
+    const transport = fictionalTransport()
+    const seen = watchQuiesced(transport)
     peers.children[0]!.emit('exit')
     const closing = transport.close()
     await vi.advanceTimersByTimeAsync(100)
     await closing
-    expect(proved).toBe(false)
+    expect(seen.proved).toBe(false)
     error = 'ESRCH'
     await vi.advanceTimersByTimeAsync(1100)
     await transport.quiesced
@@ -99,30 +93,18 @@ it.skipIf(process.platform !== 'win32')(
   'the Windows transport keeps an unknown tree cleanup unproved',
   async () => {
     peers.treeQuiet = false
-    const transport = new SpawnCodexTransport('fictional-program', [], {
-      env: {},
-      exitGraceMs: 1,
-      killGraceMs: 1,
-    })
-    expect(transport.quiesced).toBeDefined()
-    let proved = false
-    void transport.quiesced.then(() => {
-      proved = true
-    })
+    const transport = fictionalTransport()
+    const seen = watchQuiesced(transport)
     peers.children[0]!.emit('exit')
     await transport.close()
-    expect(proved).toBe(false)
+    expect(seen.proved).toBe(false)
   },
 )
 it.skipIf(process.platform !== 'win32')(
   'the Windows transport publishes positive tree cleanup',
   async () => {
     peers.treeQuiet = true
-    const transport = new SpawnCodexTransport('fictional-program', [], {
-      env: {},
-      exitGraceMs: 1,
-      killGraceMs: 1,
-    })
+    const transport = fictionalTransport()
     peers.children[0]!.emit('exit')
     await transport.close()
     await transport.quiesced

@@ -106,29 +106,29 @@ describe('OpenSubAgents — which cards are owed an ending', () => {
   })
 })
 
-describe('the Claude adapter closes a card the provider never closed (075)', () => {
-  async function session(): Promise<{
-    fq: FakeQuery
-    handle: Awaited<ReturnType<ClaudeRuntime['start']>>
-    events: RuntimeEvent[]
-    consumer: Promise<void>
-  }> {
-    const fq = new FakeQuery()
-    const runtime = new ClaudeRuntime(
-      (params) => {
-        fq.cli.listen(params.prompt)
-        return fq as never
-      },
-      async () => true,
-    )
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
-    const events: RuntimeEvent[] = []
-    const consumer = (async () => {
-      for await (const event of handle.events()) events.push(event)
-    })()
-    return { fq, handle, events, consumer }
-  }
+async function session(): Promise<{
+  fq: FakeQuery
+  handle: Awaited<ReturnType<ClaudeRuntime['start']>>
+  events: RuntimeEvent[]
+  consumer: Promise<void>
+}> {
+  const fq = new FakeQuery()
+  const runtime = new ClaudeRuntime(
+    (params) => {
+      fq.cli.listen(params.prompt)
+      return fq as never
+    },
+    async () => true,
+  )
+  const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
+  const events: RuntimeEvent[] = []
+  const consumer = (async () => {
+    for await (const event of handle.events()) events.push(event)
+  })()
+  return { fq, handle, events, consumer }
+}
 
+describe('the Claude adapter closes a card the provider never closed (075)', () => {
   it('ends the card when the turn ends, and puts the ending BEFORE the turn', async () => {
     const { fq, handle, events, consumer } = await session()
     await handle.send('go')
@@ -263,19 +263,7 @@ describe('695 · R35 — a card whose agent is still running in the background i
   })
 
   it('through the adapter: an interrupted turn leaves the backgrounded card open, and the close ends it', async () => {
-    const fq = new FakeQuery()
-    const runtime = new ClaudeRuntime(
-      (params) => {
-        fq.cli.listen(params.prompt)
-        return fq as never
-      },
-      async () => true,
-    )
-    const handle = await runtime.start({ cwd: '/tmp/x', providerHome: '/tmp/x/home' })
-    const events: RuntimeEvent[] = []
-    const consumer = (async () => {
-      for await (const event of handle.events()) events.push(event)
-    })()
+    const { fq, handle, events, consumer } = await session()
     await handle.send('go')
     fq.emit({ type: 'system', subtype: 'init', session_id: 'sess_1', cwd: '/tmp/x' } as never)
     fq.emit(started('task_bg', 'general-purpose'))
