@@ -34,6 +34,7 @@ import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * A helper an agent started in Ask mode, parked on a permission, that no window has opened: its row
@@ -45,14 +46,6 @@ import { callOn } from './helpers/call-tool'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const NOW = 9_000_000
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 class Window implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true

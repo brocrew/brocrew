@@ -25,6 +25,7 @@ import {
   type CallerIdentity,
 } from '../src/main/runtime/runtime-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
+import { waitFor } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -90,14 +91,6 @@ class RecordingSink extends WindowSink {
 const PLANNER: CallerIdentity = { ownerId: 'mcp:planner' }
 /** A second agent, which was given nothing. Every refusal below is measured against this one too. */
 const STRANGER: CallerIdentity = { ownerId: 'mcp:other' }
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 function markerIn(event: TranscriptEvent): string[] {
   return event.type === 'activity' && event.detail !== undefined ? [event.detail] : []
