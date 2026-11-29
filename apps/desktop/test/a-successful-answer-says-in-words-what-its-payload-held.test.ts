@@ -7,16 +7,14 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError, SessionMachine } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  AgentToolAnswer,
-  AgentToolset,
-  ResumeOptions,
-  RuntimeEvent,
-  SessionRef,
-  StartOptions,
-} from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { type FakeSessionHandle, FakeProviderSessions } from '@brobot2/runtime/testing'
+import {
+  ProviderDouble,
+  anOpenGate,
+  theNextResumeFails,
+  type ResumeGate,
+} from './lib/provider-double'
+import type { AgentToolAnswer, AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -48,35 +46,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const WEEK = 7 * 24 * 60 * 60 * 1000
-
-/** A resume to fail once, as a provider that could not bring a conversation back this time. */
-let nextResumeThrows: Error | null = null
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly decorate: (handle: FakeSessionHandle) => FakeSessionHandle,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = this.decorate(await super.start(options))
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const failure = nextResumeThrows
-    if (failure !== null) {
-      nextResumeThrows = null
-      throw failure
-    }
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /**
  * A turn that stays `working` until it is asked to stop, then ends in the provider's own word:
@@ -137,6 +106,8 @@ describe('a successful answer says in words what its payload held', () => {
   let store: SessionStore
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
+  /** A resume to fail once, as a provider that could not bring a conversation back this time. */
+  let resumes: ResumeGate
   let counter: number
   let clock: number
   let window: RecordingSink
@@ -154,17 +125,20 @@ describe('a successful answer says in words what its payload held', () => {
     counter = 0
     handles = []
     decorateNextHandle = null
-    nextResumeThrows = null
+    resumes = anOpenGate()
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, (handle) => {
-          const decorate = decorateNextHandle
-          decorateNextHandle = null
-          return decorate?.(handle) ?? handle
+        new ProviderDouble(provider, handles, issued, {
+          gate: resumes,
+          decorate: (handle) => {
+            const decorate = decorateNextHandle
+            decorateNextHandle = null
+            return decorate?.(handle) ?? handle
+          },
         }),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -662,7 +636,7 @@ describe('a successful answer says in words what its payload held', () => {
       await host.close(pm, window)
       const ref = store.find(pm)?.ref
       if (ref === undefined) throw new Error('the parent has no provider ref')
-      nextResumeThrows = new ResumeError(ref, 'resume failed: the handshake died')
+      theNextResumeFails(resumes, new ResumeError(ref, 'resume failed: the handshake died'))
     }
 
     /** A known profile gets the fixed reminder after the delivery arm's own words. */
@@ -807,14 +781,13 @@ describe('a successful answer says in words what its payload held', () => {
       const ref = store.find(worker)?.ref
       if (ref === undefined) throw new Error('the worker has no provider ref')
       const notTried = new ResumeError(ref, 'resume failed: the handshake died')
-      nextResumeThrows = notTried
+      theNextResumeFails(resumes, notTried)
 
       const briefed = await ok(pmTools, 'update_work', {
         piece: label,
         brief: 'A memorable corrected brief.',
       })
-      expect(nextResumeThrows, 'no start was tried').toBe(notTried)
-      nextResumeThrows = null
+      expect(resumes.resumeFails?.(), 'no start was tried').toBe(notTried)
       expect(briefed.structured).toMatchObject({ label, rebriefed: true, delivery: 'held' })
       expect(briefed.text).toContain(
         `${host.whatToCallTheConversation(worker)} will get the new brief with its next input.`,
