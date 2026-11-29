@@ -10,7 +10,7 @@ import {
   THE_CLIS_OWN_MODEL,
 } from '@brobot2/runtime/claude'
 import { wrapUnknown, type RuntimeEvent } from '@brobot2/runtime'
-import { isRecord } from '@brobot2/runtime/wire-values'
+import { isPlainRecord, isRecord } from '@brobot2/runtime/wire-values'
 
 type Record_ = Record<string, unknown>
 
@@ -33,10 +33,14 @@ export function importClaudeTranscript(
   }
 
   for (const frame of frames) {
-    let record: Record_
+    let record: unknown
     try {
-      record = JSON.parse(frame) as Record_
+      record = JSON.parse(frame)
     } catch {
+      record = undefined
+    }
+    // A line that parses but is no record is as unreadable as one that does not parse.
+    if (!isPlainRecord(record)) {
       unreadable++
       continue
     }
