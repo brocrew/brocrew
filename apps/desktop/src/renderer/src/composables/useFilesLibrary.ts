@@ -136,6 +136,7 @@ export function createFilesLibrary(options: {
       return
     busy.value = false
     if (answer.type === 'files') {
+      if (answer.scopeTask !== null) task(answer.scopeTask)
       page.value = { ...answer, stale: answer.stale || before !== mutationVersion.value }
       answeredSignature = key
     } else if (answer.type === 'unavailable') {
