@@ -95,7 +95,8 @@ interface QueuedDeliveriesHost {
   ): ((delivery: 'sent' | 'queued') => void) | undefined
   assertAcceptsMessages(session: HostedSession, verb: 'queue'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
-  declineMoveOffersFromText(session: HostedSession, by: Caller): void
+  forgetTheMoveHandoff(session: HostedSession, by: Caller): void
+  closeMoveOffersForReply(session: HostedSession, by: Caller): void
   publishOurs(session: HostedSession, event: QueuedMessageEvent): void
   publishStateIfChanged(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, profileId: string): Promise<void>
@@ -467,13 +468,13 @@ export class QueuedDeliveries {
     if (giving !== null) {
       this.recordTheGive(session, giving, id, null, { queued, mailboxEntry: held })
     } else {
-      if (TURN_ATTRIBUTION_KEYS.every((key) => held.authorship[key] === undefined)) {
-        this.host.declineMoveOffersFromText(session, by)
-      }
+      const aPlainReply = TURN_ATTRIBUTION_KEYS.every((key) => held.authorship[key] === undefined)
+      if (aPlainReply) this.host.forgetTheMoveHandoff(session, by)
       // ⚑ **The row first, then memory** — as the give above and {@link holdForTheNextStart} do: a
       // row that failed to write throws here, and a message already in the mailbox would be
       // delivered at the turn's end after its sender was told it was not taken.
       this.host.publishOurs(session, queued)
+      if (aPlainReply) this.host.closeMoveOffersForReply(session, by)
       session.mailbox.push(held)
     }
     if (says !== null) {

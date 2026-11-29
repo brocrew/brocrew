@@ -589,8 +589,6 @@ describe('a person moves the stored request', () => {
     try {
       await expect.poll(() => world.sent.filter((one) => one.as === 'source').length).toBe(2)
       expect(sourceWords()).toHaveLength(1)
-      expect(world.store.theDecisionOn(source, requestId)?.outcome).toBe('rejected')
-      expect(world.store.theDecisionOn(source, sibling)?.outcome).toBe('rejected')
       expect(
         (
           await host.decideMoveRequest(
@@ -606,6 +604,8 @@ describe('a person moves the stored request', () => {
       finish()
       await delivery
     }
+    expect(world.store.theDecisionOn(source, requestId)?.outcome).toBe('rejected')
+    expect(world.store.theDecisionOn(source, sibling)?.outcome).toBe('rejected')
     const late = await throughFinalTool({
       question: 'Move the earlier reply?',
       who_answers: 'a-person',
