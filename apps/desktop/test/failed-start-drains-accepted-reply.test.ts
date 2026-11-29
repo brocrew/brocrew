@@ -114,7 +114,9 @@ it.each(['fulfilled', 'rejected'] as const)(
       BrowserWindow: { getAllWindows: () => [] },
       APP_CLOSING_CHANNEL: 'closing',
       theLastDraftSaves: async () => {},
-      closeDatabase,
+      stopCheckpointing: async () => void order.push('checkpoint-worker-stopped'),
+      closeWorkspaceDatabase: closeDatabase,
+      storageWorker: vi.fn(),
       stopOrphanedCommands: async () => {},
       theDataOpened: false,
       startFailed: true,
@@ -180,7 +182,10 @@ it.each(['fulfilled', 'rejected'] as const)(
     expect(writerClose).toHaveBeenCalledOnce()
     expect(order.indexOf('reply')).toBeLessThan(order.indexOf('host-drained'))
     expect(order.indexOf('host-drained')).toBeLessThan(order.indexOf('updates-drained'))
-    expect(order.indexOf('updates-drained')).toBeLessThan(order.indexOf('database-close'))
+    expect(order.indexOf('updates-drained')).toBeLessThan(
+      order.indexOf('checkpoint-worker-stopped'),
+    )
+    expect(order.indexOf('checkpoint-worker-stopped')).toBeLessThan(order.indexOf('database-close'))
     expect(context.eventRetention.stop).toHaveBeenCalledTimes(2)
     expect(context.stopRecoveryWork).toHaveBeenCalledTimes(2)
     expect(unhandled).toEqual([])

@@ -21,6 +21,7 @@ import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabase } from './storage/workspace-closing'
+import { startWorkspaceCheckpointing } from './storage/workspace-checkpointing'
 import { workspaceCompaction } from './storage/workspace-compaction'
 import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache, httpCacheFolder } from './storage/cache'
@@ -279,22 +280,15 @@ const recoveryCopyVerifier = verifyInAWorker((request) =>
 )
 const recoveryWork = new Set<Promise<unknown>>()
 const recoveryCaptureAbort = new AbortController()
-const launchCompaction = workspaceCompaction((maintenance) =>
-  withWorkerMemory('storage', () =>
-    startStorageWorker({
-      workerData: { maintenance },
-      resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-    }),
-  ),
-)
-const launchOpening = workspaceOpening((request) =>
-  withWorkerMemory('storage', () =>
-    startStorageWorker({
-      workerData: { maintenance: request },
-      resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-    }),
-  ),
-)
+const storageWorker = (options: Parameters<typeof startStorageWorker>[0]) =>
+  withWorkerMemory('storage', () => startStorageWorker(options))
+const storageMaintenance = (maintenance: object) =>
+  storageWorker({
+    workerData: { maintenance },
+    resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+  })
+const launchCompaction = workspaceCompaction(storageMaintenance)
+const launchOpening = workspaceOpening(storageMaintenance)
 const recoveryCopyHasher = verifyInAWorker((request) =>
   withWorkerMemory('recovery-verify', () =>
     startRecoveryVerifier({
@@ -345,6 +339,7 @@ let host: RuntimeHost | null = null
 const pluginSupervisor = new PluginSupervisorAttachment()
 let updates: ReturnType<typeof startUpdates> | null = null
 let eventRetention: ReturnType<typeof startEventRetention> | undefined
+let stopCheckpointing: (() => Promise<void>) | undefined
 let firstListAcceptedAt: number | undefined
 let recoveryMaintenance: Promise<unknown> = Promise.resolve()
 let recoveryStartSucceeded = false
@@ -435,6 +430,7 @@ function initDatabase(): AppDatabase {
     }
   })()
   db = database
+  stopCheckpointing = startWorkspaceCheckpointing(database, storageWorker)
   recoveryStartRecorded = withRecoveryCopies(() =>
     recordSuccessfulStart(app.getPath('userData'), theBuildsMigrations(), {
       ownership: theOneAppAnswer,
@@ -1681,15 +1677,7 @@ function start(ownership: HostGateVerdict): void {
       sayAtOnce(READY_LINE)
       eventRetention = startEventRetention(
         db!,
-        () =>
-          withWorkerMemory('storage', () =>
-            startStorageWorker({
-              workerData: {
-                maintenance: { kind: 'trim', file: databaseFile(app.getPath('userData')) },
-              },
-              resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-            }),
-          ),
+        () => storageMaintenance({ kind: 'trim', file: databaseFile(app.getPath('userData')) }),
         async () => {},
         (error) => console.warn('BroCrew could not trim old event history:', error),
       )
@@ -1750,9 +1738,8 @@ const lifetime = createAppLifetime({
   },
   closeDatabase: async () => {
     if (db === null) return
-    await closeWorkspaceDatabase(db, (options) =>
-      withWorkerMemory('storage', () => startStorageWorker(options)),
-    )
+    await stopCheckpointing?.()
+    await closeWorkspaceDatabase(db, storageWorker)
     db = null
   },
   stopCommands: () => stopOrphanedCommands(app.getPath('userData')),
