@@ -68,6 +68,8 @@ import {
   prepareConnectionHome,
   providerConnections,
 } from '../connections/runtime'
+import { SessionBundles } from './host-split/session-bundles'
+import { ProviderUsage } from './host-split/provider-usage'
 import {
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
@@ -264,7 +266,7 @@ export {
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
 import type { ProviderHomesReprovision } from '../../shared/runtime-ipc'
 import { providerKnowledge } from '../providers/index'
-import { legacyAccountRecordFormat, providerAuthPolicies } from '../providers/index'
+import { providerAuthPolicies } from '../providers/index'
 import type { IdentityFact } from '../providers/auth-policy'
 import {
   providerDefinitions,
@@ -334,7 +336,7 @@ import type {
   DecideMoveRequestInput,
 } from '../../shared/move-contracts'
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
 import type { ConversationProviderBlock } from '../../shared/runtime-ipc'
 import type { AnsweredQuestion } from '../../shared/human-answer-contracts'
@@ -387,7 +389,6 @@ import {
   startRefusalOf,
   startFailureOf,
   withDeadline,
-  MAX_USAGE_WINDOWS,
   type AgentToolset,
   type AgentToolAnswer,
   type LaunchSetting,
@@ -418,7 +419,6 @@ import type {
 
 import { userProviderHomePath } from '../adopt/user-homes'
 
-import { readBundleFile } from '../archive/read-bundle'
 import { messageWithHandedPaths, recheckHandedPaths } from './handed-path'
 import { modelSetupRequired, whyALaunchWasRefused } from './launch-refusal'
 import { ReopenQueue } from './reopen-queue'
@@ -430,7 +430,7 @@ import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../providers/auth-operations'
 import { aLoginRunsWithoutAKey } from './api-keys'
 import type { GivenFolder, ProtectedPlaceNotice } from '../../shared/work-folders'
-import { NOT_LISTED_JUST_NOW, resourcesFromTheListing } from './process-listing'
+import { NOT_LISTED_JUST_NOW } from './process-listing'
 import {
   // 🔴 **610 · the derivation the rail already draws, CALLED rather than copied** (HO-092 §2.1).
   // ⛔ A second naming rule here would be the defect `449` closed on the other side: *"the identity
@@ -540,26 +540,14 @@ import {
   type LibraryPage,
   type LibraryQuery,
 } from '../library/session-library'
-import {
-  EmptyNativeTranscript,
-  linesAsRows,
-  nativeExportPath,
-  nativeExportSupport,
-  writeBundleExport,
-  writeNativeExport,
-  type SessionBundle,
-} from '../archive/export-session'
+import type { SessionBundle } from '../archive/export-session'
 import type { TurnAsSent } from '../../shared/turn-as-sent'
-// ⚑ **633 · the writer for the one export kind the RENDERER composes** — see that module for why
-// this host writes bytes for it rather than folding a second transcript of its own.
-import { writeReadingExport } from '../archive/write-reading'
 import { createLaunchRegistry, type Launch } from './launch-registry'
 import { claimResource, type ResourceClaim } from './held-resources'
 import { joinLiveHosts, workRunningElsewhere, type LiveHost } from './live-hosts'
 import {
   HISTORY_WINDOW_MAX_EVENTS,
   HISTORY_WINDOW_TURNS,
-  providerName,
   type AdoptionReport,
   type ApiKeyChanged,
   type ApiKeyCheck,
@@ -578,8 +566,6 @@ import {
   type CreateSessionInput,
   type CreatedSession,
   type ProviderConfigInfo,
-  READING_NOTE,
-  READING_SUFFIX,
   type ExportAsked,
   type ExportedSession,
   type HistoryWindow,
@@ -978,14 +964,10 @@ import {
   type PersonsQueueAnswer,
   type PersonsQueueRefused,
 } from '../../shared/persons-published'
-import type { KeptReading, KeptUsage } from '../provider-usage-file'
-import { usageForDisplay } from '../providers/usage-display'
 import { limitsForDisplay } from '../providers/limit-meaning'
 import {
-  accountInUse,
   limitIdentity,
   limitsOfTheAccountInUse,
-  readingsOfTheAccountInUse,
   type ReadingInUse,
 } from '../providers/limits-in-use'
 import type { KnownAccount } from '../provider-accounts-file'
@@ -1225,7 +1207,6 @@ import {
   tieInWords,
 } from './host-split/reopens'
 import {
-  RESOURCE_SAMPLE_MS,
   DEFAULT_INTERRUPT_WAIT_MS,
   DEFAULT_CLOSE_DRAIN_TIMEOUT_MS,
   DEFAULT_REOPEN_LEADS_GRACE_MS,
@@ -1952,40 +1933,6 @@ export class RuntimeHost implements LiveHost {
    */
   private readonly reopeningForApprovedTools = new Set<string>()
   private readonly mcpServerRequests: McpServerRequests
-  /**
-   * ⚑ Each provider's newest usage reading, by window ({@link providerUsage}), with the account it
-   * was read on when that is known ({@link accountOf}).
-   */
-  private readonly usage = new Map<Provider, Map<string, KeptReading>>()
-  /** The Claude account this computer was last seen on, and the id its readings carry. */
-  private knownAccount: KnownAccount | null = null
-  private knownAccounts: readonly KnownAccount[] = []
-  /**
-   * The sign-in each provider's latest reading was read on, as the conversation that reported it
-   * tagged it ({@link SessionHandle.signInTag}), and when the latest life that reported on that
-   * sign-in began (0 for readings a run before this one kept); none when that reading came untagged.
-   */
-  private readonly usageReadOn = new Map<
-    Provider,
-    { readonly tag: string; readonly lifeSince: number }
-  >()
-  /**
-   * The providers whose held readings were kept by a run before this one, and that no conversation
-   * of this run has reported usage for yet: they may be another sign-in's, so they are shown and
-   * raise no warning ({@link takeTheUsage} settles them).
-   */
-  private readonly usageUnconfirmed = new Set<Provider>()
-  /** ⚑ F096 — each window a provider has reported, first and last ({@link usageWindowsSeen}). */
-  private readonly windowsSeen = new Map<Provider, Map<string, UsageWindowSeen>>()
-  /** ⚑ F096 — a window was seen for the first time since the readings were last kept. */
-  private aWindowFirstSeenUnkept = false
-  /** ⚑ The last measurement of the agents' processes, and when it settled ({@link providerResources}). */
-  private resourcesMeasured: {
-    readonly settledAt: number
-    readonly answer: Readonly<Record<Provider, ProviderResources>>
-  } | null = null
-  /** ⚑ The measurement under way, which every ask joins ({@link providerResources}). */
-  private resourcesMeasuring: Promise<Readonly<Record<Provider, ProviderResources>>> | null = null
 
   /**
    * ⚑ **D-017 · R5 — the conversations {@link startForADelivery} is reopening with no window**, read
@@ -4294,42 +4241,8 @@ export class RuntimeHost implements LiveHost {
     return limitIdentity(provider, 'sign-in', fact.tag)
   }
 
-  /** An exact recorded account, absent, or ambiguous; never infer it from the latest launch. */
-  private recordedAccountFor(said: {
-    email: string
-    organization?: string
-  }): KnownAccount | null | undefined {
-    const matches = this.knownAccounts.filter(
-      (one) => one.email === said.email && one.organization === said.organization,
-    )
-    if (new Set(matches.map((one) => one.id)).size > 1) return null
-    const known = matches[0]
-    if (
-      known !== undefined &&
-      this.knownAccounts.some(
-        (one) =>
-          one.id === known.id &&
-          (one.email !== known.email || one.organization !== known.organization),
-      )
-    )
-      return null
-    return known
-  }
-
-  /** Reuse the existing account record before any launch identity or usage is frozen. */
   private accountRecordFor(said: { email: string; organization?: string }): KnownAccount | null {
-    const known = this.recordedAccountFor(said)
-    if (known === null) return null
-    if (known !== undefined) {
-      this.keepTheAccount(known)
-      return known
-    }
-    const learned: KnownAccount = {
-      id: randomBytes(16).toString('hex'),
-      email: said.email,
-      ...(said.organization === undefined ? {} : { organization: said.organization }),
-    }
-    return this.keepTheAccount(learned) ? learned : null
+    return this.usageReadings.accountRecordFor(said)
   }
 
   /** ⚑ What was kept of deleted conversations' cuts and lives, let go. ⛔ It never throws. */
@@ -26313,388 +26226,51 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return renewed && text !== null ? { loginRenewed: text } : {}
   }
 
-  /**
-   * ⚑ **Each provider's newest usage reading, per metered window** — empty: none has arrived since
-   * its login last changed. ⚑ Held in memory from the `provider_usage` readings a conversation's
-   * provider sends ({@link takeTheUsage}) and, F096, kept across a restart
-   * ({@link RuntimeHostDeps.usageKept}); nothing is read to answer. Forgotten when what the provider
-   * runs on changes ({@link providerLoginChanged}, {@link aSignInChanged}). ⚠️ A reading whose
-   * `resetsAt` has passed was taken before that reset. ⚑ Readings a run before this one kept are
-   * marked `unconfirmed` until a conversation of this run reports on the same sign-in, and raise
-   * no warning meanwhile ({@link usageInUse}). ⚑ Only the account in use's readings are told, the
-   * same ones the limit notices read ({@link readingsOfTheAccountInUse}).
-   */
+  private readonly usageReadings = new ProviderUsage(() => this.deps, {
+    slots: () => this.slots,
+    identityKnown: () => this.identityKnown,
+    now: () => this.now(),
+    providersMoved: (message) => this.providersMoved(message),
+  })
+
   providerUsage(): Readonly<Record<Provider, readonly ProviderUsageReading[]>> {
-    const held = this.usageAsHeld()
-    const now = this.now()
-    // ⛔ Without the account a reading was read on: it is told to no window and no agent.
-    const shown = (provider: Provider): readonly ProviderUsageReading[] =>
-      usageForDisplay(
-        provider,
-        readingsOfTheAccountInUse(provider, held[provider]),
-        this.usageUnconfirmed.has(provider),
-        now,
-      )
-    return providerRecord(shown)
+    return this.usageReadings.providerUsage()
   }
 
-  /** Each provider's readings as they are held and kept, each with the account it was read on. */
-  private usageAsHeld(): Record<Provider, readonly KeptReading[]> {
-    return providerRecord((provider) => [...(this.usage.get(provider)?.values() ?? [])])
-  }
-
-  /**
-   * Each provider's readings as the limits a person reads use them: with the account each was read
-   * on, and those not yet shown to be this sign-in's marked, so they name the account and warn of
-   * nothing ({@link limitsOfTheAccountInUse}).
-   */
   private usageInUse(): Record<Provider, ReadingInUse[]> {
-    const held = this.usageAsHeld()
-    return providerRecord((provider) =>
-      held[provider].map(({ window, usedPercent, resetsAt, at, account }) => ({
-        window,
-        usedPercent,
-        resetsAt,
-        at,
-        ...(account === undefined ? {} : { account }),
-        ...(this.usageUnconfirmed.has(provider) ? { unconfirmed: true as const } : {}),
-      })),
-    )
+    return this.usageReadings.usageInUse()
   }
 
-  /**
-   * ⚑ **What the agent processes this app started use, per provider** — measured when asked, from
-   * ONE listing of this Mac's processes ({@link RuntimeHostDeps.listProcesses}), one at a time, and
-   * no sooner than {@link RESOURCE_SAMPLE_MS} after the last one settled: an ask joins the one under
-   * way, or is answered with the last. ⛔ **Nothing is measured while nobody asks** — no timer, no
-   * watch. ⚑ A listing under way is joined, never doubled; on Windows it lasts as long as PowerShell does.
-   *
-   * ⚑ **By pid, never by name**: the roots are each running conversation's
-   * {@link SessionHandle.providerPid} — the child its adapter spawned and holds — and a process counts
-   * only as one of them or one they started (`process-listing.ts`).
-   */
   providerResources(): Promise<Readonly<Record<Provider, ProviderResources>>> {
-    if (this.resourcesMeasuring !== null) return this.resourcesMeasuring
-    const last = this.resourcesMeasured
-    // ⚠️ A clock set back reads as a new sample, not as a measurement from the future kept forever.
-    const age = last === null ? Number.POSITIVE_INFINITY : this.now() - last.settledAt
-    if (last !== null && age >= 0 && age < RESOURCE_SAMPLE_MS) return Promise.resolve(last.answer)
-    const measuring = this.measureTheResources()
-      .then((answer) => {
-        this.resourcesMeasured = { settledAt: this.now(), answer }
-        return answer
-      })
-      .finally(() => {
-        this.resourcesMeasuring = null
-      })
-    this.resourcesMeasuring = measuring
-    return measuring
+    return this.usageReadings.providerResources()
   }
 
-  /**
-   * One measurement for {@link providerResources}; a failed listing keeps the last answer.
-   */
-  private async measureTheResources(): Promise<Readonly<Record<Provider, ProviderResources>>> {
-    const roots: Record<Provider, number[]> = providerRecord(() => [])
-    for (const { session } of this.slots.values()) {
-      const pid = session?.handle.providerPid
-      if (session !== null && session !== undefined && pid !== undefined) {
-        roots[session.provider].push(pid)
-      }
-    }
-    const unmeasured = (reason: string): Readonly<Record<Provider, ProviderResources>> => {
-      const at = this.now()
-      return providerRecord((provider) => ({
-        running: roots[provider].length,
-        at,
-        rssBytes: null,
-        cpuPercent: null,
-        reason,
-      }))
-    }
-    const list = this.deps.listProcesses
-    if (list === undefined) return unmeasured('This build of BroCrew cannot measure its processes.')
-    try {
-      const rows = await list()
-      return resourcesFromTheListing(rows, roots, this.now())
-    } catch (error) {
-      console.warn(`runtime host could not list this computer's processes: ${errorMessage(error)}`)
-      return this.resourcesMeasured?.answer ?? unmeasured('Reading…')
-    }
-  }
-
-  /**
-   * ⚑ **A usage reading a conversation's provider sent, kept** — the newest per window, a field the
-   * provider left out keeping what it last said (a sparse update is not a reset), `at` when this app
-   * received it. ⚑ Windows are told only when a number moved. ⛔ At most {@link MAX_USAGE_WINDOWS}
-   * windows a provider.
-   *
-   * A reading belongs to its confirmed account when known. Codex's native account tag survives
-   * token renewals. An unknown account cannot confirm readings kept by an earlier run.
-   */
   private takeTheUsage(session: HostedSession, event: ProviderUsageEvent): void {
-    const { provider } = session
-    const named = this.accountOf(session)
-    const by = {
-      signIn: session.handle.signInTag?.() ?? null,
-      account: named?.id ?? null,
-      lifeSince: session.lifeSince,
-    }
-    const at = this.now()
-    let moved = false
-    const inUseBefore = accountInUse(provider, [...(this.usage.get(provider)?.values() ?? [])])
-    const heldOn = this.usageReadOn.get(provider)
-    // ⚑ The account decides when it is known for this reading and for what is held; otherwise the
-    // sign-in does.
-    const heldAccount = this.oneAccountHeld(provider)
-    const onAnotherSignIn =
-      by.account !== null && heldAccount !== undefined
-        ? by.account !== heldAccount
-        : by.signIn === null || heldOn?.tag !== by.signIn
-    if (this.usageUnconfirmed.delete(provider)) {
-      // The first reading of this run settles what a run before it kept: read on the same
-      // sign-in, those readings count again; on another, or on one nobody can name, they go.
-      if (onAnotherSignIn) this.usage.delete(provider)
-      moved = true
-    } else if (
-      onAnotherSignIn &&
-      by.signIn !== null &&
-      heldOn !== undefined &&
-      !providerDescriptor(provider).signIn.profileScoped
-    ) {
-      // Two sign-ins in one run, for a provider whose sign-in is the Mac's. A life that began
-      // earlier than the one whose readings are held runs on the sign-in before: its reading is
-      // not taken. A later one runs on the sign-in the Mac has now: what is held was read on the
-      // one before, and goes.
-      if (by.lifeSince < heldOn.lifeSince) return
-      if (this.usage.delete(provider)) moved = true
-    }
-    // Only a reading that is taken says which account this computer is on now.
-    if (named?.learned !== undefined) this.keepTheAccount(named.learned)
-    const tagMoved = (by.signIn ?? undefined) !== heldOn?.tag
-    if (by.signIn === null) this.usageReadOn.delete(provider)
-    else {
-      this.usageReadOn.set(provider, {
-        tag: by.signIn,
-        lifeSince:
-          heldOn?.tag === by.signIn ? Math.max(heldOn.lifeSince, by.lifeSince) : by.lifeSince,
-      })
-    }
-    // A reading whose account is not said yet, on the same sign-in as what is held, is that
-    // account's; one on a sign-in nobody can name is no account's.
-    const sameSignIn = onAnotherSignIn ? undefined : heldAccount
-    const held = this.usage.get(provider) ?? new Map<string, KeptReading>()
-    for (const reading of event.readings) {
-      const found = held.get(reading.window)
-      if (found === undefined && held.size >= MAX_USAGE_WINDOWS) continue
-      // A figure the provider left out is kept from the reading before only when that one was read
-      // on the same account, or on one nobody named.
-      const before =
-        found?.account === undefined || by.account === null || found.account === by.account
-          ? found
-          : undefined
-      const usedPercent = reading.usedPercent ?? before?.usedPercent ?? null
-      const resetsAt = reading.resetsAt ?? before?.resetsAt ?? null
-      const account =
-        by.account ?? (by.signIn === null ? undefined : (before?.account ?? sameSignIn))
-      if (
-        found?.usedPercent !== usedPercent ||
-        found.resetsAt !== resetsAt ||
-        found.account !== account
-      ) {
-        moved = true
-      }
-      held.set(reading.window, {
-        window: reading.window,
-        usedPercent,
-        resetsAt,
-        at,
-        ...(account === undefined ? {} : { account }),
-      })
-    }
-    this.usage.set(provider, held)
-    // A reading that changes the account in use changes what is shown, though no number moved.
-    if (accountInUse(provider, [...held.values()]) !== inUseBefore) moved = true
-    // ⚑ **F096 — kept when a number or the account in use moved**: a frame that says the same again
-    // on the same account in use writes nothing, so the file is written as often as those change,
-    // not as often as the provider speaks.
-    // Claude's sign-in moving is kept too, so the file never names an older one; Codex's moves
-    // between its profiles' sign-ins, and is kept with the next number or at the quit.
-    if (moved || (tagMoved && !providerDescriptor(provider).signIn.profileScoped))
-      this.keepTheUsage()
-    if (moved) this.providersMoved({ what: 'usage', provider })
+    return this.usageReadings.takeTheUsage(session, event)
   }
 
-  /**
-   * ⚑ **F096 — which windows a provider's frame names, and when**: each one's first and last
-   * sight, ⚑ the first kept at once ({@link keepAWindowFirstSeen}). ⛔ At most {@link MAX_USAGE_WINDOWS} a provider: a new
-   * window past that takes the place of the one reported longest ago, so the record stays bounded
-   * and current. ⚑ First and last as the earliest and latest moments seen, so a clock set back
-   * never writes a row whose last sight is before its first.
-   */
   private noteTheWindowsSeen(provider: Provider, event: ProviderUsageEvent): void {
-    const at = this.now()
-    const seen = this.windowsSeen.get(provider) ?? new Map<string, UsageWindowSeen>()
-    let firstSeen = false
-    for (const { window } of event.readings) {
-      const was = seen.get(window)
-      if (was !== undefined) {
-        seen.set(window, { window, first: Math.min(was.first, at), last: Math.max(was.last, at) })
-        continue
-      }
-      if (seen.size >= MAX_USAGE_WINDOWS) {
-        const oldest = [...seen.values()].reduce((one, other) =>
-          other.last < one.last ? other : one,
-        )
-        seen.delete(oldest.window)
-      }
-      seen.set(window, { window, first: at, last: at })
-      firstSeen = true
-    }
-    this.windowsSeen.set(provider, seen)
-    if (firstSeen) this.aWindowFirstSeenUnkept = true
+    return this.usageReadings.noteTheWindowsSeen(provider, event)
   }
 
-  /**
-   * ⚑ **F096 — a window seen for the first time is kept now**, unless the readings were kept since
-   * it was seen: one write for a frame, however many things it changed.
-   */
   private keepAWindowFirstSeen(): void {
-    if (this.aWindowFirstSeenUnkept) this.keepTheUsage()
+    return this.usageReadings.keepAWindowFirstSeen()
   }
 
-  /**
-   * The account a conversation's reading was read on, as an id of this app's: Claude's as its CLI
-   * named it ({@link SessionHandle.account}), Codex's its sign-in tag, which is of its account and
-   * which a renewal keeps. `null` when it is not known. ⚑ `learned` is a Claude account not seen
-   * before, with an id minted for it, to keep if its reading is taken.
-   */
-  private accountOf(session: HostedSession): { id: string; learned?: KnownAccount } | null {
-    const fact = providerAuthPolicies[session.provider].identity.limit(session.handle)
-    if (fact === null) return null
-    if (fact.kind === 'tag') return { id: fact.tag }
-    const frozen = this.identityKnown.get(session)
-    const prefix = limitIdentity(session.provider, 'account', '')
-    if (frozen?.startsWith(prefix)) return { id: frozen.slice(prefix.length) }
-    const said = fact.account
-    const known = this.recordedAccountFor(said)
-    if (known === null) return null
-    if (known !== undefined) return { id: known.id, learned: known }
-    const learned: KnownAccount = {
-      id: randomBytes(16).toString('hex'),
-      email: said.email,
-      ...(said.organization === undefined ? {} : { organization: said.organization }),
-    }
-    return { id: learned.id, learned }
-  }
-
-  /** The one account every reading a provider holds was read on, or `undefined`: none, or several. */
-  private oneAccountHeld(provider: Provider): string | undefined {
-    const accounts = new Set([...(this.usage.get(provider)?.values() ?? [])].map((r) => r.account))
-    const [only] = accounts
-    return accounts.size === 1 ? only : undefined
-  }
-
-  /** The account a run before this one kept ({@link RuntimeHostDeps.accountsKept}). */
   private takeTheKnownAccount(): void {
-    const kept = this.deps.accountsKept
-    if (kept === undefined) return
-    try {
-      const record = kept.read()
-      this.knownAccount = legacyAccountRecordFormat.accountIn(record)
-      this.knownAccounts = legacyAccountRecordFormat.accountsIn(record)
-    } catch (error) {
-      console.warn(
-        `runtime host could not read the account usage was read on: ${errorMessage(error)}`,
-      )
-    }
+    return this.usageReadings.takeTheKnownAccount()
   }
 
-  /**
-   * Hold `account` as the one this computer is on now, and keep it. ⛔ A write that fails is said
-   * in the log without a word of what was written, and changes nothing in this run.
-   */
-  private keepTheAccount(account: KnownAccount): boolean {
-    try {
-      const record = legacyAccountRecordFormat.forAccount(account, this.knownAccounts)
-      // In-memory hosts can attribute usage; they cannot claim a durable cut identity.
-      if (this.deps.accountsKept === undefined) return false
-      this.deps.accountsKept.write(record)
-      this.knownAccount = account
-      this.knownAccounts = legacyAccountRecordFormat.accountsIn(record)
-      return true
-    } catch (error) {
-      console.warn(`runtime host could not keep the account record: ${errorMessage(error)}`)
-      return false
-    }
-  }
-
-  /**
-   * ⚑ **F096 — each window a provider has reported, and when, first and last** — kept across a
-   * restart and ⛔ never forgotten at a login change: it records which windows ARRIVE (whether
-   * Claude's frames carry `seven_day` at all), not the account's figures.
-   */
   usageWindowsSeen(): Readonly<Record<Provider, readonly UsageWindowSeen[]>> {
-    return providerRecord((provider) => [...(this.windowsSeen.get(provider)?.values() ?? [])])
+    return this.usageReadings.usageWindowsSeen()
   }
 
-  /**
-   * ⚑ **F096 — the readings a run before this one kept**, taken as the host starts: the newest per
-   * window, `at` when they were received then. ⛔ A store that cannot be read leaves none, said in
-   * the log: the provider's next frame says them again.
-   */
   private takeTheKeptUsage(): void {
-    const kept = this.deps.usageKept
-    if (kept === undefined) return
-    let read: KeptUsage
-    try {
-      read = kept.read()
-    } catch (error) {
-      console.warn(`runtime host could not read the kept usage readings: ${errorMessage(error)}`)
-      return
-    }
-    for (const provider of SUPPORTED_PROVIDERS) {
-      const held = new Map<string, KeptReading>()
-      for (const reading of read.readings[provider] ?? []) {
-        if (held.size >= MAX_USAGE_WINDOWS) break
-        held.set(reading.window, reading)
-      }
-      if (held.size > 0) this.usage.set(provider, held)
-      // Read on a sign-in this run has not seen yet: it may have changed since.
-      if (held.size > 0) this.usageUnconfirmed.add(provider)
-      const readOn = read.readOn?.[provider]
-      if (held.size > 0 && readOn !== undefined) {
-        this.usageReadOn.set(provider, { tag: readOn, lifeSince: 0 })
-      }
-      const seen = new Map<string, UsageWindowSeen>()
-      for (const window of read.seen[provider] ?? []) {
-        if (seen.size >= MAX_USAGE_WINDOWS) break
-        seen.set(window.window, window)
-      }
-      if (seen.size > 0) this.windowsSeen.set(provider, seen)
-    }
+    return this.usageReadings.takeTheKeptUsage()
   }
 
-  /**
-   * ⚑ **F096 — keep every provider's readings as they stand now** ({@link RuntimeHostDeps.usageKept}).
-   * ⛔ A write that fails is said in the log and changes nothing in this run: the readings are still
-   * held, and the next move writes them again.
-   */
   private keepTheUsage(): void {
-    this.aWindowFirstSeenUnkept = false
-    const kept = this.deps.usageKept
-    if (kept === undefined) return
-    try {
-      kept.write({
-        readings: this.usageAsHeld(),
-        seen: this.usageWindowsSeen(),
-        ...(this.usageReadOn.size === 0
-          ? {}
-          : { readOn: Object.fromEntries([...this.usageReadOn].map(([p, on]) => [p, on.tag])) }),
-      })
-    } catch (error) {
-      console.warn(`runtime host could not keep the usage readings: ${errorMessage(error)}`)
-    }
+    return this.usageReadings.keepTheUsage()
   }
 
   /**
@@ -26740,35 +26316,12 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return session.runsOnAnOlderLogin === true || session.itsSignInMovedOn === true
   }
 
-  /**
-   * ⚑ **The Mac's sign-in moved under a provider's readings.** When every one carries the account
-   * this computer was last seen on, the login may only have been renewed: they are kept, shown, and
-   * raise no warning until the next reading's account settles them, as after a restart
-   * ({@link takeTheUsage}). Otherwise they are forgotten ({@link forgetTheUsage}).
-   */
   private doubtTheUsage(provider: Provider): void {
-    const held = this.oneAccountHeld(provider)
-    if (held === undefined || held !== this.knownAccount?.id) {
-      this.forgetTheUsage(provider)
-      return
-    }
-    if (this.usageUnconfirmed.has(provider)) return
-    this.usageUnconfirmed.add(provider)
-    this.providersMoved({ what: 'usage', provider })
+    return this.usageReadings.doubtTheUsage(provider)
   }
 
-  /**
-   * ⚑ **A provider's readings were measured against a login it no longer runs on**, so they are
-   * forgotten — in this run and in what is kept — until the next one arrives, and every window is
-   * told. ⚑ For a login this app changed ({@link providerLoginChanged}) and for one the Mac moved
-   * under it (F096, {@link aSignInChanged}).
-   */
   private forgetTheUsage(provider: Provider): void {
-    this.usageUnconfirmed.delete(provider)
-    this.usageReadOn.delete(provider)
-    if (!this.usage.delete(provider)) return
-    this.keepTheUsage()
-    this.providersMoved({ what: 'usage', provider })
+    return this.usageReadings.forgetTheUsage(provider)
   }
 
   /** ⚑ {@link RuntimeHostDeps.providersMoved}, warned rather than thrown. */
@@ -31203,321 +30756,21 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
     return { ok: false, reason: 'refused', detail: this.howAFailureReads(error), tooSlow: true }
   }
 
-  /**
-   * Write a session back out (089): either as the provider's own file, or as one document that
-   * depends on nothing. Both are read from the provider's own file, line by line, so a native export
-   * is byte-identical to it; when that file is gone there is nothing to export, and the refusal says
-   * so. What the file is good for differs by provider, and the result says which rather than leaving
-   * "exported" to imply "restored".
-   *
-   * **Async since 053**, and the reason is a direct consequence of the bound: a session big enough
-   * to need streaming is a session big enough that assembling it holds the thread that paints the
-   * window for tens of seconds. That could not happen before, because on a session that size the
-   * old whole-string version threw before it got started — so making the export POSSIBLE at that
-   * scale is what made blocking at that scale possible too. It yields between window pulls now,
-   * exactly as the sweep has since 046.
-   */
-  async exportSession(said: ExportAsked): Promise<ExportedSession> {
-    const { sessionId } = said
-    const kind = said.exportKind
-    const targetDir = this.deps.exportDirectory()
-    // 🔴 **706 · `recordedOne`, not `find` — `702` H-f's class, at this door** (`702` F-3).
-    // ⛔ `find` answers *can resume use it*, and drops a row whose provider never named it — so the
-    // palette's *"Export this conversation"* on an OPEN Claude conversation before Claude named it
-    // (its first turn) was told *"no recorded session"* about the conversation on screen. ⚑ This
-    // door's first question is *is it recorded*, and a stranger is still refused in the same words.
-    if (this.deps.store.recordedOne(sessionId) === null) {
-      throw new Error(`no recorded session: ${sessionId}`)
-    }
+  private readonly sessionBundles = new SessionBundles(() => this.deps, {
+    theWorldMoved: (what) => this.theWorldMoved(what),
+    providerHomeFor: (session) => this.providerHomeFor(session),
+  })
 
-    // 🔴 **633 · the readable kind, and the host WRITES it rather than composing it.**
-    //
-    // ⛔ **Before the provider's file and before `meta`**, deliberately: neither is a fact about this
-    // kind. ⚑ A readable export carries no provider frames and no ledger entries of its own — it
-    // is the renderer's fold of the ledger, already composed — so counting frames here would put a
-    // number on the answer that describes a different file.
-    //
-    // ⚠️ **`resumable: false` is a MEASUREMENT and not a shrug**: Markdown is prose, no provider
-    // reads it back, and `ExportedSession.note` exists precisely so *"exported"* is never read as
-    // *"restored"*.
-    if (said.exportKind === 'reading') {
-      const outcome = await writeReadingExport(
-        join(targetDir, `${sessionId}${READING_SUFFIX}`),
-        said.body,
-      )
-      // ⛔ **A refusal is a THROW here and a sentence there**, which is this door's existing
-      // posture: `exportSession` already throws for *the provider's file is gone*, and
-      // `CommandPalette.vue` says in its own words that *"every main-side throw reaches the
-      // renderer"*. ⚑ The sentence carries the size, which is what a person acts on.
-      if (!outcome.ok) throw new Error(outcome.reason)
-      return {
-        kind,
-        path: outcome.written.path,
-        frames: 0,
-        ledgerEntries: 0,
-        resumable: false,
-        note: READING_NOTE,
-      }
-    }
-
-    // ⚑ **706 · the two kinds that carry the PROVIDER's id — and a row with none it can read.** A
-    // native file is named by that id and a bundle is restored under it (`ExportableSession.ref`),
-    // so `find`'s narrower answer is the right one HERE, and its null is said as what it is: the
-    // provider never named the conversation, or its id no longer parses — never *"not recorded"*.
-    const row = this.deps.store.find(sessionId)
-    if (!row) {
-      throw new Error("This conversation can't be exported.")
-    }
-
-    // ⚑ The provider's own file, wherever this row's home is — the person's own for a conversation
-    // imported from it. Read a window at a time, never held whole.
-    const path = this.deps.nativeTranscriptPath(row.provider, this.providerHomeFor(row), row.ref)
-    if (path === null) {
-      throw new Error(
-        `${providerName(row.provider)}'s file for this conversation is gone, so there is nothing to export.`,
-      )
-    }
-    const support = nativeExportSupport(row.provider)
-    const meta = {
-      sessionId,
-      provider: row.provider,
-      ref: row.ref,
-      cwd: row.cwd,
-      profileId: row.profileId,
-      status: row.status,
-      adoptedAt: row.adoptedAt,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    }
-    const frames = linesAsRows(path)
-
-    if (kind === 'bundle') {
-      const sourceSessionIds = this.deps.store.sourceSessionIds(sessionId)
-      const written = await writeBundleExport(join(targetDir, `${sessionId}.brobot-session.json`), {
-        meta: { ...meta, ...(sourceSessionIds.length === 0 ? {} : { sourceSessionIds }) },
-        format: support.format,
-        frames,
-        // The ledger is windowed for the same reason the frames are: a bundle carries BOTH, so
-        // streaming only the file would have been a bound in name only.
-        ledger: (from, limit) => this.deps.store.eventsFrom(sessionId, from, limit),
-      })
-      return {
-        kind,
-        path: written.path,
-        // What was written, read off the writer.
-        frames: written.frames,
-        ledgerEntries: written.ledgerEntries,
-        resumable: false,
-        note: 'Export includes provider records and BroCrew history.',
-      }
-    }
-
-    const written = await writeNativeExport(
-      nativeExportPath(row.provider, targetDir, row.ref, row.createdAt, path),
-      frames,
-    ).catch((error: unknown) => {
-      if (error instanceof EmptyNativeTranscript) {
-        throw new Error(
-          `${providerName(row.provider)}'s file for this conversation is empty, so there is nothing to export.`,
-        )
-      }
-      throw error
-    })
-    return { kind, path: written.path, frames: written.frames, ledgerEntries: 0, ...support }
+  exportSession(said: ExportAsked): Promise<ExportedSession> {
+    return this.sessionBundles.exportSession(said)
   }
 
-  /**
-   * Take a bundle back in (089), as a session this app did not run — which is what it is.
-   *
-   * Recorded exactly like an adopted session (087), because the provenance is the same: the
-   * conversation happened elsewhere, we hold a copy. Its ledger comes from the bundle rather than
-   * being re-derived, so what comes back is what was exported. The provider's lines in the bundle
-   * are not kept: no home here holds its file, so it can't be rebuilt or exported again.
-   *
-   * **All-or-nothing since 051** (048 §1 finding 5). This wrote the row, then one
-   * committed transaction per ledger entry — and its idempotence check is the row. A failure after
-   * entry N therefore left a conversation that stops mid-sentence behind a row that says "already
-   * imported", so the next attempt returned that id without writing anything: a partial transcript
-   * accepted as the history, permanently, with nothing reporting it. `importSnapshot` puts the
-   * writes in one transaction, which does not make the failure less likely — it makes the state that
-   * survived it impossible. There is no longer a moment when the row exists and the conversation
-   * does not, so the early return below is a true statement rather than a hopeful one.
-   */
-  /**
-   * ⛔ **Bring a bundle back — the half of the round trip that was never built** (214 §1).
-   *
-   * `213`: *"Export succeeded and BroBot described it as a self-contained copy… there was no
-   * bundle/file import action or picker anywhere in the Sessions UI."* ⚑ **{@link importBundle} has
-   * existed since `089` and had NO production caller** — `194` H4 says so in as many words while
-   * reviewing it. The bytes were right the whole time; the door was missing.
-   *
-   * ## What this adds over `importBundle`, and why it is a separate method
-   *
-   * `importBundle` takes a `SessionBundle` — a value that is already known to be one. This takes a
-   * PATH to a file a person chose, which is a completely different trust posture, so the reading
-   * and the refusal live in {@link readBundleFile} and this is the seam that joins them to the
-   * store. Splitting them is what lets the refusal be asserted without a database and the import be
-   * asserted without a filesystem.
-   *
-   * ⚠️ **A refusal is a returned value, not an exception.** Every way this can say no is something
-   * the person did — the wrong file, a file from a newer BroBot — and it belongs on the surface
-   * that asked. The one thing that still throws is a store failure, which is not their business.
-   *
-   * ⚑ **`already: true` is not a failure and is not silence.** Re-importing the same conversation
-   * returns the id it already has.
-   *
-   * ## 🔴 …and it used to say that about a file that was NEWER (236 §1)
-   *
-   * ⛔ **`194` H4 recorded it, `214` re-recorded it while adding the production caller that made it
-   * reachable, and nobody read it back until `231` #7 went looking.** The dedup is by provider ref
-   * and compared nothing else, so a bundle exported after a SECOND life of the conversation was
-   * answered with *"you already have this"* — a sentence that was confidently wrong — and its new
-   * half was dropped without a word.
-   *
-   * ## ⛔ The ruling: COMPARE and report; do not take it in
-   *
-   * ⚠️ **The defect is a false sentence, and what a false sentence needs is a true one.** The
-   * comparison is two integers we already hold — `nextOrdinal` is how far our ledger goes,
-   * `bundle.ledger.length` is how far the file's does — and it was simply never made. The reader
-   * now learns WHICH copy is further on and by how much, which is the fact they were being denied.
-   *
-   * ⛔ **The two "take it in" designs were both rejected, and not for effort.**
-   *  - **As a new generation** — `beginGeneration`/`promoteGeneration` exist and are callable from
-   *    here, so this was available. ⚠️ A generation means *"a projection of the provider's file"*
-   *    (065); a bundle's ledger is not that. Promoting one
-   *    would REPLACE our ledger with the file's — losing anything ours holds that the file does not
-   *    — while `derived`/`normalizerVersion` went on describing a derivation that never happened.
-   *    Using a mechanism for something it does not mean is how `hasEvents` came to answer four
-   *    different questions.
-   *  - **Appending the new half** — two lives of one conversation have overlapping ordinals, and
-   *    nothing in a bundle says which entries we already hold. Merging on a guess would write a
-   *    transcript neither copy ever was. That is a real feature; it needs the store, and the store
-   *    is not this dispatch's to change.
-   *
-   * ⚑ **Reporting forecloses neither.** When one of them is built, this comparison is the thing it
-   * will branch on.
-   *
-   * ⚠️ **Counts, with the times carried alongside rather than deciding.** A count is what says the
-   * conversation CONTINUED; `updatedAt` moves for reasons that are not new entries, so a re-export
-   * of the same life would read as newer on time alone. Both are handed to the surface, because a
-   * person reading *"the file holds 3 more"* wants to know when — and only the count decides.
-   */
   importBundleFile(path: string): ImportedBundle {
-    const read = readBundleFile(path)
-    if (!read.ok) return { ok: false, reason: read.reason }
-    const existing = this.deps.store.findByProviderRef(
-      read.bundle.meta.provider,
-      read.bundle.meta.ref.sessionId,
-    )
-    // ⛔ **Read BEFORE the import**, like `existing` itself: on the new-conversation path the row
-    // this would measure is the one we are about to write, and comparing a bundle against the copy
-    // of itself we just made would answer "the same" about every first import.
-    const behind = existing === null ? undefined : this.bundleAheadOf(existing, read.bundle)
-    try {
-      const { sessionId } = this.importBundle(read.bundle)
-      return {
-        ok: true,
-        sessionId,
-        already: existing !== null,
-        ...(behind === undefined ? {} : { behind }),
-        provider: read.bundle.meta.provider,
-        cwd: read.bundle.meta.cwd,
-        events: read.bundle.ledger.length,
-      }
-    } catch (error) {
-      // `unreadable bundle version: N` arrives here, and it is the one refusal whose wording belongs
-      // to `importBundle` rather than to the reader: that method owns the list of shapes it can read.
-      return { ok: false, reason: errorMessage(error) }
-    }
-  }
-
-  /**
-   * ⛔ **Is this file further on than the row we already hold?** (236 §1) — or `undefined` when it
-   * is not, which is every ordinary re-import.
-   *
-   * ⚠️ **Strictly greater, never "different".** A file with FEWER entries is an older export and
-   * needs no sentence of its own; *"you already have this"* is exactly true about it. Only an
-   * ahead-ness a person could act on is worth interrupting them with.
-   *
-   * ⚑ **REACH on both sides, and the first version of this compared two different things** (found
-   * reviewing this diff). `nextOrdinal` is `max(ordinal) + 1` — how far our ledger goes — and it was
-   * being compared against `bundle.ledger.length`, which is how many rows the file has. Those agree
-   * for every ledger this app writes, because ordinals are gap-free per session; they do not agree
-   * for a file that has been edited, and a number in a sentence has to be true about the file it
-   * was handed rather than about the file it expected. ⚠️ `nextOrdinal` is also scoped to the
-   * ACTIVE generation, which is the one a reader is reading — so it is the right side of the
-   * comparison as well as the cheap one.
-   */
-  private bundleAheadOf(
-    sessionId: string,
-    bundle: SessionBundle,
-  ): { held: number; inFile: number; heldAt: number | null; fileAt: number } | undefined {
-    const held = this.deps.store.nextOrdinal(sessionId)
-    const inFile = bundle.ledger.reduce((reach, entry) => Math.max(reach, entry.ordinal + 1), 0)
-    if (inFile <= held) return undefined
-    return {
-      held,
-      inFile,
-      heldAt: this.deps.store.recordedOne(sessionId)?.updatedAt ?? null,
-      fileAt: bundle.meta.updatedAt,
-    }
+    return this.sessionBundles.importBundleFile(path)
   }
 
   importBundle(bundle: SessionBundle, profileId?: string): { sessionId: string } {
-    // Every shape we have ever written. A version-1 bundle (089) has no per-entry time, which is
-    // a gap to fill rather than a reason to refuse a conversation we can read perfectly well —
-    // and `created_at` is NOT NULL, so an unfilled gap would fail mid-import and leave a session
-    // row with no events behind it.
-    if (bundle.bundleVersion !== 1 && bundle.bundleVersion !== 2) {
-      throw new Error(`unreadable bundle version: ${String(bundle.bundleVersion)}`)
-    }
-    const existing = this.deps.store.findByProviderRef(
-      bundle.meta.provider,
-      bundle.meta.ref.sessionId,
-    )
-    const sourceIds = [bundle.meta.sessionId, ...(bundle.meta.sourceSessionIds ?? [])]
-    const ledger = bundle.ledger.map((entry) => ({
-      ordinal: entry.ordinal,
-      event: entry.event,
-      at: entry.at ?? bundle.meta.updatedAt,
-    }))
-    if (existing !== null) {
-      this.deps.store.associateBundleSource(existing, sourceIds, ledger)
-      return { sessionId: existing }
-    }
-
-    const id = this.deps.newSessionId()
-    this.deps.store.importSnapshot({
-      session: {
-        id,
-        provider: bundle.meta.provider,
-        sessionId: bundle.meta.ref.sessionId,
-        cwd: bundle.meta.cwd,
-        // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,
-        // from 168 L5). `?? DEFAULT_PROFILE_ID` on the bundle's own value could not tell "this
-        // conversation lived in the user's own home" from "this bundle does not say", and answered
-        // `'default'` to both — so a bundle exported from a `~/.claude` row came back claiming a
-        // home of ours while its file still sat in the user's home: two answers for where one
-        // conversation lives. The third
-        // fallback stays for a bundle whose `meta` predates the field, where absent really is
-        // unknown — and `undefined` would otherwise reach a `NOT NULL`-free column as a silent hole.
-        profileId:
-          profileId ??
-          (bundle.meta.profileId === undefined ? DEFAULT_PROFILE_ID : bundle.meta.profileId),
-        createdAt: bundle.meta.createdAt,
-        updatedAt: bundle.meta.updatedAt,
-        rotation: bundle.meta.ref.rotation,
-      },
-      sourceSessionId: bundle.meta.sessionId,
-      sourceSessionIds: bundle.meta.sourceSessionIds,
-      derivedThrough: bundle.raw.frames.length,
-      // The times come from the bundle, not from now: a transferred conversation keeps the
-      // timeline it had where it happened. A version-1 bundle carries none, so its entries take the
-      // session's own recorded time — the closest thing to the truth that bundle contains.
-      ledger,
-    })
-    this.theWorldMoved('conversations')
-    return { sessionId: id }
+    return this.sessionBundles.importBundle(bundle, profileId)
   }
 
   /** Send in arrival order, starting a stopped conversation when necessary.
