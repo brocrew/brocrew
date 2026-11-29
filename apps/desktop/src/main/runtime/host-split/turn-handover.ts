@@ -47,6 +47,15 @@ import type { CompactionRequest } from '../compact-conversation'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { RowsUnread } from '../../db/rows-unread'
 
+/** Card 103 · a turn's words as both provider doors hand them over, with what rode in front. */
+interface AnOrdinaryInput {
+  readonly words: string
+  /** The lead this life owed as the words were composed, put back if they are refused unsent. */
+  readonly lead: string | null
+  readonly is: LeadInFront['is']
+  readonly heldNotices: readonly QueuedMessage[]
+}
+
 /** What TurnHandover reaches in RuntimeHost, each read only when called. */
 interface TurnHandoverHost {
   slots(): ReadonlyMap<string, SessionSlot>
@@ -156,9 +165,11 @@ export class TurnHandover {
    * and {@link provenanceOf} are handed the same parameter a few lines apart. 🔴 **D-027 · and ONE
    * other `handle.send` hands over callers' words**: {@link handTogetherToProvider}, for a turn of
    * several held messages — each framed there from its own origin, and the turn stamped from the
-   * same origins, `person` only when every one is a person's ({@link stampForATurnOf}). ⛔ **So a
-   * change to the frame or to the stamp is made at BOTH doors**, or a turn of several keeps the old
-   * rule. `whose-words-the-provider-is-told.test.ts` is the census of every `handle.send`.
+   * same origins, `person` only when every one is a person's ({@link stampForATurnOf}). ⚑ **Card
+   * 103 · both doors share one frame ({@link frameOneMessage}), one stamp rule (`stampFor`, which
+   * {@link stampForATurnOf} combines) and one tail ({@link theInputFor}, {@link sendOrdinaryInput})**,
+   * so a change there reaches both.
+   * `whose-words-the-provider-is-told.test.ts` is the census of every `handle.send`.
    * ⚠️ **Two other doors carry a caller's words, and neither is a user turn.** An answer to an
    * agent's question reaches its model through `respondUserInput` as a TOOL RESULT, which is
    * `414`'s unframed fifth path and has no origin field at all. A person's words to a Codex child
@@ -344,15 +355,7 @@ export class TurnHandover {
     // 🔴 **D-024 · R1 — and the first turn of a life carries what that life still owes in front**
     // ({@link withWhatThisLifeOwes}): on Codex, this conversation's own text. ⚑ Never a command's
     // (it goes as typed, above), so a person's command on a fresh life leaves it for the next turn.
-    const owedLead = session.firstTurnLead
-    const owedLeadIs = session.firstTurnLeadIs
-    const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, [authorship])
-    const words = this.host.withWhatThisLifeOwes(
-      session,
-      framed,
-      drives ?? handing?.piece ?? null,
-      heldNotices,
-    )
+    const input = this.theInputFor(session, framed, drives ?? handing?.piece ?? null, [authorship])
     // 🔴 **W4.189** — the folders this turn may also work in, the piece it hands over among them.
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(session, handing === null ? [] : [handing]),
@@ -369,11 +372,7 @@ export class TurnHandover {
     // promise keeps the timing every caller had before `662`.
     const kept = this.host.aTurnIsHandedOver(session, whose, askedForTheStop)
     try {
-      return this.sendOrdinaryInput(session, owedLead, owedLeadIs, {
-        words,
-        stamp: this.host.stampFor(from, handed),
-        heldNotices,
-      })
+      return this.sendOrdinaryInput(session, input, this.host.stampFor(from, handed))
     } catch (error) {
       session.itsTurnIs = kept
       throw error
@@ -415,8 +414,8 @@ export class TurnHandover {
    *
    * ⛔ **No person's command is ever among them**: {@link theTurnItTakes} sends each alone, through
    * {@link handToProvider} (`R42`). ⛔ **The second door that hands over callers' words** (`662`):
-   * the frame and the stamp are {@link handToProvider}'s rules, applied per message, so a change to
-   * either is made here too. ⚠️ **Returned, not awaited**, for {@link handToProvider}'s ordering
+   * it shares {@link handToProvider}'s frame, stamp rule and tail (card 103), applied per message
+   * where they are per message. ⚠️ **Returned, not awaited**, for {@link handToProvider}'s ordering
    * reason: the turn's row lands before the provider's first `status`.
    */
   handTogetherToProvider(
@@ -467,18 +466,13 @@ export class TurnHandover {
     // call below has composed them and handed them over, so words that could not be composed leave
     // it as it was; whether its provider ran a turn is read before that call begins one.
     const nothingRuns = session.handle.status() === 'idle'
-    const owedLead = session.firstTurnLead
-    const owedLeadIs = session.firstTurnLeadIs
-    const heldNotices = noticesThatRideThisInput(
-      session.noticesForItsNextInput,
+    const input = this.theInputFor(
+      session,
+      turn,
+      currentPiece,
       messages.map(({ queued }) => queued.authorship),
     )
-    const words = this.host.withWhatThisLifeOwes(session, turn, currentPiece, heldNotices)
-    const handover = this.sendOrdinaryInput(session, owedLead, owedLeadIs, {
-      words,
-      stamp: this.stampForATurnOf(messages),
-      heldNotices,
-    })
+    const handover = this.sendOrdinaryInput(session, input, this.stampForATurnOf(messages))
     this.host.aTurnIsHandedOver(
       session,
       {
@@ -599,17 +593,31 @@ export class TurnHandover {
     }
   }
 
+  /**
+   * 🔴 **Card 103 · the tail both doors share**: the held notices these inputs carry
+   * ({@link noticesThatRideThisInput}) go in front, and the lead is read before it is taken, so
+   * {@link sendOrdinaryInput} can put it back if the provider refuses the words before they go.
+   */
+  private theInputFor(
+    session: HostedSession,
+    said: string,
+    currentPiece: string | null,
+    inputs: readonly Pick<QueuedMessage['authorship'], 'appNotice'>[],
+  ): AnOrdinaryInput {
+    const lead = session.firstTurnLead
+    const is = session.firstTurnLeadIs
+    const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, inputs)
+    const words = this.host.withWhatThisLifeOwes(session, said, currentPiece, heldNotices)
+    return { words, lead, is, heldNotices }
+  }
+
   /** Keep the adapter's own send promise and tie the notice receipt to this input. */
   private sendOrdinaryInput(
     session: HostedSession,
-    lead: string | null,
-    is: LeadInFront['is'],
-    input: {
-      words: string
-      stamp: TurnProvenance | undefined
-      heldNotices: readonly QueuedMessage[]
-    },
+    input: AnOrdinaryInput,
+    stamp: TurnProvenance | undefined,
   ): ProviderHandover {
+    const { words, lead, is, heldNotices } = input
     const consumed = session.leadJustHandedOver
     const restore = (error: unknown) => {
       if (
@@ -624,7 +632,6 @@ export class TurnHandover {
         session.leadJustHandedOver = null
       }
     }
-    const { words, stamp, heldNotices } = input
     let inputAccepted = false
     let inputRecorded = false
     const noteNotices = () => {
