@@ -26,12 +26,6 @@
   font-size: var(--type-caption);
   color: var(--muted);
 }
-.bb-prose {
-  font-size: var(--type-reading);
-  line-height: var(--leading-reading);
-  max-width: var(--reader-measure);
-  overflow-wrap: anywhere;
-}
 .bb-mono {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
@@ -39,24 +33,12 @@
 .bb-muted {
   color: var(--muted);
 }
-.bb-accent {
-  color: var(--accent-text);
-}
-.bb-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--section-gap);
-  min-width: 0;
-}
 .bb-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-4);
   min-width: 0;
-}
-.bb-between {
-  justify-content: space-between;
 }
 .bb-grow {
   flex: 1;
@@ -401,25 +383,6 @@
   font-size: var(--type-caption);
   line-height: 1.5;
 }
-.bb-card--tinted {
-  background: var(--accent-fill);
-  border-color: var(--accent-border-weak);
-}
-.bb-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-.bb-section-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  font-size: var(--type-reading);
-  font-weight: var(--fw-semibold);
-}
 .bb-tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -539,19 +502,6 @@
   min-height: 0;
   overscroll-behavior: contain;
 }
-.bb-dialog-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  padding: var(--space-6) var(--dialog-padding);
-  border-top: var(--border-width) solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  flex: none;
-}
 .bb-disclosure {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius);
@@ -630,26 +580,11 @@
   border-radius: var(--radius-pill);
   object-fit: contain;
 }
-.bb-avatar--small {
-  width: var(--avatar-small);
-  height: var(--avatar-small);
-}
-.bb-panel {
-  container: agent-panel / inline-size;
-  min-width: var(--drawer-min);
-  max-width: var(--drawer-max);
-  width: 100%;
-  background: var(--drawer-solid);
-  color: var(--text);
-}
 .bb-app-shell {
   min-width: var(--app-min-w);
   min-height: 100dvh;
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-}
-.bb-app-main {
-  min-width: 0;
 }
 .bb-conversation-layout {
   display: grid;
