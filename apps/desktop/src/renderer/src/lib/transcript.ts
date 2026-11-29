@@ -83,7 +83,6 @@ export {
   askedQuestionItemIn,
   briefItemIn,
   appendUserMessage,
-  appendAppNotice,
 } from './transcript-parts/messages'
 export { cardHomes, acceptWorkAncestry, everyCard, restoreSubAgent } from './transcript-parts/cards'
 

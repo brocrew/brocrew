@@ -679,38 +679,6 @@ export const MAX_MESSAGE_PATHS = 50
 export const MAX_MESSAGE_PATH_LENGTH = 1024
 
 /**
- * ⛔ **The extension a readable export writes** (633) — `BUNDLE_SUFFIX`' rule, one kind over: both
- * ends need it, and two spellings is how a picker comes to hide the file the label promised.
- */
-export const READING_SUFFIX = '.md'
-
-/**
- * 🔴 **The one line saying what a readable export IS** (633) — in the FILE and on the answer.
- *
- * ⛔ **`ExportedSession.note` has carried that job since `089`** — *"so 'exported' never has to be
- * read as 'restored'"* — and this kind is the one that gets forwarded to somebody who was not
- * there. ⚑ **It is here rather than beside either end**, which is {@link BUNDLE_SUFFIX}' own rule:
- * the renderer writes it at the top of the file and the host returns it on the answer, and two
- * spellings is how the artefact comes to promise something the popup does not.
- */
-export const READING_NOTE =
-  'A readable copy of this conversation, as BroCrew showed it. It is for reading, not for resuming.'
-
-/**
- * 🔴 **The most Markdown this app writes in one piece** (633 §2.1).
- *
- * ⛔ **`read-bundle.ts`' discipline, copied by instruction**: *"Nothing is silently truncated: past
- * this size the answer is `no`, with the size in it."* ⚑ A conversation past this is refused with
- * its own size named, never cut.
- *
- * ⚠️ **Bytes rather than events, and it is the WIRE's question rather than the fold's.** The
- * renderer bounds the fold by an event count it can act on (`MAX_READABLE_EVENTS`); this bounds the
- * string that crosses the boundary, which is what `wire-bounds.test.ts` classifies and what a heap
- * actually runs out of. 🔴 **Two bounds on two different things, and each is named where it bites.**
- */
-export const MAX_READING_BYTES = 32 * 1024 * 1024
-
-/**
  * The extension a bundle export writes (`089`), and the one the picker offers and the placeholder
  * names (214 §1).
  *
