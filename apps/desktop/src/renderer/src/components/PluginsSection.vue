@@ -347,6 +347,7 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
     return
   busy.value = true
   error.value = ''
+  removalNotice.value = ''
   confirmation.value = null
   reviews.value.clear()
   const turn = ++generation
