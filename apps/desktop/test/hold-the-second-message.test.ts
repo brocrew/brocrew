@@ -698,15 +698,14 @@ describe('657 · hold the second message instead of refusing it', () => {
       .slice(reopened)
       .filter((event) => event.type === 'user_turn')
     expect(turns.length).toBeGreaterThan(0)
-    // ⚑ Card 103 · move 1: the notice is kept before the start that delivers it.
-    const keptAt = eventsOf(child).findIndex(
+    // ⚑ Card 103 · words a stop caught on their way are started then handed over, never kept first.
+    const kept = eventsOf(child).some(
       (event) =>
         event.type === 'message_queued' &&
         event.appNotice === 'inputs-added-to-a-piece' &&
         isTheNotice(event),
     )
-    expect(keptAt).toBeGreaterThan(-1)
-    expect(keptAt).toBeLessThan(reopened)
+    expect(kept).toBe(false)
     expect(isTheNotice(turns[0] ?? { type: 'none' })).toBe(true)
     expect(turns.some((event) => String(event.text).includes('needs attention'))).toBe(false)
   })

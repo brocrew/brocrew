@@ -8359,7 +8359,9 @@ export class RuntimeHost implements LiveHost {
       aboutPiece: { piece: piece.piece, label: piece.label },
     }
     try {
-      return deliveryOf(await this.deliverKeptFirst(piece.owner, text, 'notice', facts))
+      return deliveryOf(
+        await this.queueMessage(piece.owner, text, THE_APP_ITSELF, [], 'notice', facts),
+      )
     } catch (error) {
       // ⚑ Card 103 · kept before a start that failed: the holder's next start reads it.
       if (error instanceof AStartAfterItsWordsWereKept)
@@ -9353,11 +9355,14 @@ export class RuntimeHost implements LiveHost {
           carriedFor: piece.owner,
         },
       }
-      const outcome = await this.deliverKeptFirst(
+      const outcome = await this.queueMessage(
         piece.giver,
         words.text,
+        THE_APP_ITSELF,
+        [],
         'work',
         words.facts,
+        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         (recipient) => {
           to = recipient
         },
@@ -18404,9 +18409,9 @@ export class RuntimeHost implements LiveHost {
     // caller that looks at the conversation the moment this answers — `648`'s own tests do — would
     // find a fast turn already over. ⚑ Every throw is still a rejection: {@link queueAs} is async.
     //
-    // ⚑ **D-017 · R1 — a conversation that cannot take it this instant is STARTED**, behind what
-    // arrived before it ({@link deliverWhenItRuns}), and only on that branch is anything awaited
-    // first: the timing fact above is about a conversation that is already running.
+    // ⚑ **Card 103 — a conversation that cannot take it this instant is started for these words**,
+    // behind what arrived before it, and only on that branch is anything awaited first: the timing
+    // fact above is about a conversation that is already running.
     // ⚠️ The question is asked inside a `try`, so a store that fails to answer it is a REJECTION
     // like every other refusal here, and never a throw out of this non-`async` method.
     let now: boolean
@@ -18417,7 +18422,7 @@ export class RuntimeHost implements LiveHost {
     }
     const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
       this.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it', onAStop)
-    const started = (address: string): Promise<QueueOutcome> =>
+    const startedThenHandedOver = (address: string): Promise<QueueOutcome> =>
       this.deliverWhenItRuns(
         address,
         text,
@@ -18430,34 +18435,25 @@ export class RuntimeHost implements LiveHost {
         },
         facts.messageAct,
       )
-    // ⚑ **D-017 · R1** — straight in; a stop under it takes the same start.
-    return now ? into(sessionId, started) : started(sessionId)
-  }
-
-  /**
-   * Card 103 · {@link queueMessage} for this app's words, with the one start order: straight in
-   * when the conversation takes a delivery now; otherwise kept first and then started
-   * ({@link keepThenStart}). Callers move here one at a time.
-   */
-  private deliverKeptFirst(
-    sessionId: string,
-    text: string,
-    kind: MailboxKind,
-    facts: FactsAQueueCarries,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome> {
-    let now: boolean
-    try {
-      now = this.takesADeliveryNow(sessionId)
-    } catch (error) {
-      return Promise.reject(error)
-    }
-    const says = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS
-    const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
-      this.queueAs(to, text, THE_APP_ITSELF, [], kind, facts, says, 'as-it-finds-it', onAStop)
-    const started = (address: string): Promise<QueueOutcome> =>
-      this.keepThenStart(address, text, THE_APP_ITSELF, [], kind, facts, says, into, onRecipient)
-    return now ? into(sessionId, started) : started(sessionId)
+    // ⚑ Straight in; words a stop caught on their way go after what waited for its start, as their
+    // own turn (only a person's send goes first, card 613).
+    if (now) return into(sessionId, startedThenHandedOver)
+    // ⚑ This app's words for a stopped conversation are kept first, then it is started
+    // ({@link keepThenStart}). A person's or an agent's reach here only in a race or while its launch
+    // is in flight: their own doors keep first for a stopped conversation (`send`,
+    // {@link holdAgentMessageForStart}).
+    if (by !== THE_APP_ITSELF) return startedThenHandedOver(sessionId)
+    return this.keepThenStart(
+      sessionId,
+      text,
+      by,
+      attachments,
+      kind,
+      facts,
+      says,
+      into,
+      onRecipient,
+    )
   }
 
   /**
@@ -19285,9 +19281,11 @@ export class RuntimeHost implements LiveHost {
     let notice: 'sent' | 'held' | 'not-delivered' | null = null
     if (giver !== null) {
       try {
-        const delivery = await this.deliverKeptFirst(
+        const delivery = await this.queueMessage(
           this.theOneInItsPlace(giver),
           `The person gave ${this.whatToCallTheConversation(session.id)} new work: ${taking.title}.`,
+          THE_APP_ITSELF,
+          [],
           'notice',
           { appNotice: 'a-person-gave-new-work' },
         )
