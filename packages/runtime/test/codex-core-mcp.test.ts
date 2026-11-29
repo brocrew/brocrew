@@ -1,6 +1,6 @@
 import * as coreDeadline from '../src/codex/core-tool-deadline'
 import { MessageActCalls } from '../src/message-act'
-import { requestKey } from '../src/codex/runtime-parts/wire-values'
+import { requestKey } from '../src/wire-values'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'

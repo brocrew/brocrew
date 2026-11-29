@@ -20,7 +20,7 @@ import type { ProviderConnection, Provider } from '@brobot2/shared'
 import { providerConnections } from '../../connections/runtime'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Caller, sessionSpeakingAs } from '../conversation-caller'
 import type {
   AgentModelChoice,

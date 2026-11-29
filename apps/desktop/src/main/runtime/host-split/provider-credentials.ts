@@ -24,7 +24,7 @@ import type {
   ProvidersChangedMessage,
 } from '../../../shared/runtime-ipc'
 import { aLoginRunsWithoutAKey } from '../api-keys'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { Launch, LaunchRegistry } from '../launch-registry'
 import { ProfileUnopenable } from '../../connections/homes'
 import type { SessionSlot } from './session-slot'

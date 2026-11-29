@@ -2,8 +2,14 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Any object, arrays included. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+/** An object that is not an array. Kept apart from `isRecord`, which lets arrays through. */
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && !Array.isArray(value)
 }
 
 export function readField(value: unknown, key: string): unknown {
@@ -17,6 +23,22 @@ export function readString(value: unknown, key: string): string {
 
 export function readOptionalString(value: unknown, key: string): string | undefined {
   return readString(value, key) || undefined
+}
+
+/** A finite number at `key`, or undefined: absence stays absence rather than becoming a zero. */
+export function readNumber(value: unknown, key: string): number | undefined {
+  const found = readField(value, key)
+  return typeof found === 'number' && Number.isFinite(found) ? found : undefined
+}
+
+/** Keep `max` characters and then add an ellipsis, so a cut string is `max + 1` long. */
+export function truncate(text: string, max = 200): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/** Keep `max` characters, ellipsis included. */
+export function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
 // Filter malformed provider entries rather than displaying coerced objects; no usable entries means no report.

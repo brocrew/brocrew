@@ -74,6 +74,7 @@ import {
 } from './instructions'
 import { workspaceInstructionFiles } from './workspace'
 import type { ALeadCarried } from './codex-lead'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 /**
  * What a launch gives its agent: {@link whatThisLaunchGave} builds the record a `launched` row keeps,
@@ -436,8 +437,6 @@ const LAUNCH_SETTING_KEYS: ReadonlySet<string> = new Set([
 const isString = (value: unknown): value is string => typeof value === 'string'
 const isText = (value: unknown): value is string =>
   isString(value) && value.length <= MOST_TEXT_KEPT
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const isKnownKind = (value: unknown): value is GivenFileKind =>
   isString(value) && KNOWN_KINDS.has(value)
 const WHOSE: ReadonlySet<string> = new Set(WHOSE_TEXT)
@@ -456,7 +455,7 @@ function settingsIn(value: unknown, provider?: Provider): LaunchSetting<string>[
   if (!Array.isArray(value)) return []
   return value.slice(0, MOST_SETTINGS_KEPT).flatMap((one: unknown): LaunchSetting<string>[] => {
     if (
-      !isRecord(one) ||
+      !isPlainRecord(one) ||
       !isString(one['key']) ||
       (!LAUNCH_SETTING_KEYS.has(one['key']) && !declared.includes(one['key']))
     )
@@ -470,7 +469,7 @@ function settingsIn(value: unknown, provider?: Provider): LaunchSetting<string>[
 function spansIn(value: unknown): InstructionSpan[] {
   if (!Array.isArray(value)) return []
   return value.slice(0, MOST_SECTIONS_KEPT).flatMap((one: unknown): InstructionSpan[] => {
-    if (!isRecord(one)) return []
+    if (!isPlainRecord(one)) return []
     const { whose, heading, start, end } = one
     if (!isString(whose) || !WHOSE.has(whose)) return []
     if (typeof start !== 'number' || typeof end !== 'number' || start < 0 || end < start) return []
@@ -485,17 +484,17 @@ function spansIn(value: unknown): InstructionSpan[] {
  * every list and text is bounded. `null` when the record is not one.
  */
 export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaunchGave | null {
-  if (!isRecord(stored)) return null
+  if (!isPlainRecord(stored)) return null
   const placement = stored['placement']
   if (placement !== 'system-prompt' && placement !== 'first-message') return null
   const builtBy = stored['build']
   const build =
-    isRecord(builtBy) && isString(builtBy['id']) && isString(builtBy['commit'])
+    isPlainRecord(builtBy) && isString(builtBy['id']) && isString(builtBy['commit'])
       ? { id: builtBy['id'], commit: builtBy['commit'] }
       : null
   const profile = stored['profileFile']
   const profileFile =
-    isRecord(profile) && isString(profile['path']) && isText(profile['text'])
+    isPlainRecord(profile) && isString(profile['path']) && isText(profile['text'])
       ? {
           path: profile['path'],
           text: profile['text'],
@@ -506,7 +505,7 @@ export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaun
       : null
   const conversation = stored['thisConversation']
   const thisConversation =
-    isRecord(conversation) && isText(conversation['text'])
+    isPlainRecord(conversation) && isText(conversation['text'])
       ? {
           text: conversation['text'],
           sections: spansIn(conversation['sections']),
@@ -515,7 +514,7 @@ export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaun
       : null
   const files = Array.isArray(stored['files'])
     ? stored['files'].slice(0, MOST_FILES_KEPT).flatMap((one: unknown): GivenRecordFile[] => {
-        if (!isRecord(one) || !isString(one['path']) || !isKnownKind(one['kind'])) return []
+        if (!isPlainRecord(one) || !isString(one['path']) || !isKnownKind(one['kind'])) return []
         return [
           {
             path: one['path'],
@@ -530,7 +529,7 @@ export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaun
     : []
   const memory = Array.isArray(stored['memory'])
     ? stored['memory'].slice(0, MOST_MEMORY_KEPT).flatMap((one: unknown): GivenRecordMemory[] =>
-        isRecord(one) && isString(one['path']) && isKnownKind(one['kind'])
+        isPlainRecord(one) && isString(one['path']) && isKnownKind(one['kind'])
           ? [
               {
                 path: one['path'],
@@ -567,7 +566,7 @@ export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaun
     files,
     memory,
     tools:
-      isRecord(tools) && isString(tools['server']) && isString(tools['sha256'])
+      isPlainRecord(tools) && isString(tools['server']) && isString(tools['sha256'])
         ? {
             server: tools['server'],
             count: typeof tools['count'] === 'number' ? tools['count'] : 0,

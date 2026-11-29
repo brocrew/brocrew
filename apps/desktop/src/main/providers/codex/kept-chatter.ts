@@ -1,4 +1,5 @@
-import { isRecord, type KeptChatterTable, type RepeatingWarning } from '../kept-chatter-shape'
+import type { KeptChatterTable, RepeatingWarning } from '../kept-chatter-shape'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 const only = (value: Record<string, unknown>, keys: ReadonlySet<string>): boolean =>
   Object.keys(value).every((key) => keys.has(key))
@@ -18,7 +19,7 @@ const USER_MESSAGE_FIELDS: ReadonlySet<string> = new Set([
  * no rendered or persisted spans (`text_elements`) and no other field.
  */
 function plainUserMessageText(raw: unknown): string | null {
-  if (!isRecord(raw) || raw['type'] !== 'userMessage') return null
+  if (!isPlainRecord(raw) || raw['type'] !== 'userMessage') return null
   if (!only(raw, USER_MESSAGE_FIELDS)) return null
   // Known fields keep their wire types; an unfamiliar value keeps the row.
   if (raw['id'] !== undefined && typeof raw['id'] !== 'string') return null
@@ -34,7 +35,8 @@ function plainUserMessageText(raw: unknown): string | null {
   if (!Array.isArray(content) || content.length === 0) return null
   let text = ''
   for (const part of content) {
-    if (!isRecord(part) || part['type'] !== 'text' || typeof part['text'] !== 'string') return null
+    if (!isPlainRecord(part) || part['type'] !== 'text' || typeof part['text'] !== 'string')
+      return null
     const spans = part['text_elements']
     if (spans !== undefined && !(Array.isArray(spans) && spans.length === 0)) return null
     if (Object.keys(part).some((key) => !['type', 'text', 'text_elements'].includes(key)))
@@ -63,7 +65,7 @@ const RESULT_FIELDS: ReadonlySet<string> = new Set(['category_flags'])
 
 /** One check's output that clearly passed: not blocked, every category flag clear. */
 function outputPassed(output: unknown): boolean {
-  if (!isRecord(output) || !only(output, OUTPUT_FIELDS) || output['is_blocked'] !== false)
+  if (!isPlainRecord(output) || !only(output, OUTPUT_FIELDS) || output['is_blocked'] !== false)
     return false
   const access = output['cyber_trusted_access']
   if (access !== undefined && typeof access !== 'boolean') return false
@@ -72,9 +74,9 @@ function outputPassed(output: unknown): boolean {
     Array.isArray(results) &&
     results.every(
       (result) =>
-        isRecord(result) &&
+        isPlainRecord(result) &&
         only(result, RESULT_FIELDS) &&
-        isRecord(result['category_flags']) &&
+        isPlainRecord(result['category_flags']) &&
         Object.values(result['category_flags']).every((flag) => flag === false),
     )
   )
@@ -86,16 +88,16 @@ function outputPassed(output: unknown): boolean {
  * unfamiliar section, field or value keeps the record.
  */
 function moderationPassed(raw: unknown): boolean {
-  const params = isRecord(raw) ? raw['params'] : undefined
-  const metadata = isRecord(params) ? params['metadata'] : undefined
-  if (!isRecord(metadata) || !only(metadata, METADATA_SECTIONS)) return false
-  if (!REQUIRED_SECTIONS.every((section) => isRecord(metadata[section]))) return false
+  const params = isPlainRecord(raw) ? raw['params'] : undefined
+  const metadata = isPlainRecord(params) ? params['metadata'] : undefined
+  if (!isPlainRecord(metadata) || !only(metadata, METADATA_SECTIONS)) return false
+  if (!REQUIRED_SECTIONS.every((section) => isPlainRecord(metadata[section]))) return false
   return Object.values(metadata).every(
     (section) =>
-      isRecord(section) &&
+      isPlainRecord(section) &&
       Object.values(section).every(
         (protection) =>
-          isRecord(protection) &&
+          isPlainRecord(protection) &&
           only(protection, PROTECTION_FIELDS) &&
           typeof protection['protection_type'] === 'string' &&
           Array.isArray(protection['outputs']) &&
@@ -107,9 +109,9 @@ function moderationPassed(raw: unknown): boolean {
 
 /** A tool server that started, without an error. */
 function serverReady(raw: unknown): boolean {
-  const params = isRecord(raw) ? raw['params'] : undefined
+  const params = isPlainRecord(raw) ? raw['params'] : undefined
   return (
-    isRecord(params) &&
+    isPlainRecord(params) &&
     params['status'] === 'ready' &&
     (params['error'] ?? null) === null &&
     (params['failureReason'] ?? null) === null

@@ -29,7 +29,7 @@ import type { ThreadStartParams } from '../protocol/v2/ThreadStartParams'
 import type { JsonValue } from '../protocol/serde_json/JsonValue'
 import type { TurnInterruptParams } from '../protocol/v2/TurnInterruptParams'
 import type { TurnStartParams } from '../protocol/v2/TurnStartParams'
-import { isRecord } from './wire-values'
+import { isRecord } from '../../wire-values'
 
 const CLIENT_INFO: ClientInfo = { name: 'brobot2', title: null, version: '0.0.0' }
 const CAPABILITIES: InitializeCapabilities = { experimentalApi: true, requestAttestation: false }

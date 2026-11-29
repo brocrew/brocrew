@@ -15,5 +15,4 @@ export const CODEX_IMPLEMENTATION = [
   'codex/runtime-parts/tool-approval-details.ts',
   'codex/codex-transport.ts',
   'codex/runtime-parts/turn-state.ts',
-  'codex/runtime-parts/wire-values.ts',
 ] as const

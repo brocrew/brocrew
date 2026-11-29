@@ -1,12 +1,13 @@
-import { isRecord, type KeptChatterTable, type RepeatingWarning } from '../kept-chatter-shape'
+import type { KeptChatterTable, RepeatingWarning } from '../kept-chatter-shape'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 /** The "command completed" marker that was decided on; every other state stays. */
 const commandCompleted = (raw: unknown): boolean =>
-  isRecord(raw) && raw['type'] === 'command_lifecycle' && raw['state'] === 'completed'
+  isPlainRecord(raw) && raw['type'] === 'command_lifecycle' && raw['state'] === 'completed'
 
 /** A compaction that finished; any other residual system status stays. */
 const compactionFinished = (raw: unknown): boolean =>
-  isRecord(raw) &&
+  isPlainRecord(raw) &&
   raw['type'] === 'system' &&
   raw['subtype'] === 'status' &&
   raw['compact_result'] === 'success' &&
