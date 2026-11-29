@@ -1,25 +1,16 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { RecordingSink } from './lib/host-fixture'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # F046's rest — the compare-and-set re-title, the cases its own test leaves open
@@ -54,9 +45,6 @@ import { ProviderDouble, anOpenGate } from './lib/provider-double'
  * clock here is 1970-something, so a row's `created_at` is exactly what the test sets.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 /** ⚑ The cutoff, as a literal: a changed constant reads as a change here, never followed. */
 const CUTOFF = Date.UTC(2026, 9, 11)
 const DAY = 86_400_000
@@ -66,12 +54,12 @@ const report = (frontTitle: string, heading: string, body: string): string =>
   `---\ntitle: ${frontTitle}\nauthor: Ana\n---\n\n# ${heading}\n\n${body}\n`
 
 describe('F046 · a title the old heading reader gave is replaced — and nothing else is', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-f046-cas-', { now: () => tick() })
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
   let counter: number
@@ -80,42 +68,26 @@ describe('F046 · a title the old heading reader gave is replaced — and nothin
   const tick = (): number => clock++
 
   const buildHost = (over: SessionStore): RuntimeHost => {
-    const built = new RuntimeHost({
+    return scratch.host({
       store: over,
-      ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, anOpenGate()),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    hosts.push(built)
-    return built
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f046-cas-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-f046-cas-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-f046-cas-root-')
     clock = 9_260_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     issued = new FakeProviderSessions()
     window = new RecordingSink('webContents:1')
     host = buildHost(store)
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   // ── the rig ──────────────────────────────────────────────────────────────────────────────────

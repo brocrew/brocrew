@@ -1,17 +1,15 @@
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { DigestReading } from '../src/shared/digest'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **D-016 · a digest is ONE list, and the words it says about that list are counted, not typed.**
@@ -36,9 +34,6 @@ import type { DigestReading } from '../src/shared/digest'
  * host's count.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 const HOUR = 3_600_000
 const TO = 1_800_000_000_000
 const FROM = TO - 12 * HOUR
@@ -51,25 +46,18 @@ let dir: string
 let userData: string
 let db: AppDatabase
 let store: SessionStore
-let hosts: RuntimeHost[]
 let ordinals: Map<string, number>
 
+const scratch = hostsOverAScratchDatabase('brobot2-d016-digest-')
+
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'brobot2-d016-digest-'))
-  userData = mkdtempSync(join(tmpdir(), 'brobot2-d016-digest-host-'))
-  db = openDatabase(join(dir, 'db.sqlite'))
-  applyMigrations(db, migrationsDir)
-  store = createSessionStore(db)
-  hosts = []
+  ;({ dir, db, store } = scratch)
+  userData = scratch.folder('brobot2-d016-digest-host-')
   ordinals = new Map()
 })
 
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks()
-  for (const host of hosts) await host.closeAll()
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
-  rmSync(userData, { recursive: true, force: true })
 })
 
 /** A conversation an agent of this app holds, so the digest's join can reach it. */
@@ -101,8 +89,7 @@ function tornRow(id: string, sessionId: string, when: number): void {
 function aHost(): RuntimeHost {
   const sessions = new FakeProviderSessions()
   let counter = 0
-  const host = new RuntimeHost({
-    store,
+  const host = scratch.host({
     ...neutralHostDeps(() => userData),
     createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
     prepareProviderHome: (provider: Provider, profileId?: string) => {
@@ -116,7 +103,6 @@ function aHost(): RuntimeHost {
     now: () => TO,
     readProviderConfig: fixtureProviderConfig,
   })
-  hosts.push(host)
   return host
 }
 
