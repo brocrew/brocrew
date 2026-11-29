@@ -1,33 +1,20 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { fixtureProviderConfig, RecordingSink, syntheticProviderHome } from './lib/host-fixture'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const NAMED = 'Hedda'
 
 describe('an agent a person reads is named', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-707-r41-', { now: () => tick() })
   let userData: string
-  let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let counter: number
@@ -37,20 +24,14 @@ describe('an agent a person reads is named', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-707-r41-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-707-r41-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
     // ⛔ **Past `0013`'s own wall clock**: its policy row is stamped with the real time.
     clock = START
-    store = createSessionStore(db, tick)
     counter = 0
     const handles: FakeSessionHandle[] = []
     const issued = new FakeProviderSessions()
     const gate = anOpenGate()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -60,12 +41,6 @@ describe('an agent a person reads is named', () => {
       readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   describe('`not-its-provider` — the identity a person was choosing for', () => {

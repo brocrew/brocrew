@@ -1,24 +1,17 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import { ResumeError } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { whatThisAppAdded } from './lib/what-this-app-adds'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * # 🔴 670 M2 · a second send racing the conversation's OWN start is HELD, not rejected
@@ -61,24 +54,18 @@ const A_PERSONS_LEAD =
   'ask_question takes who_answers and there is no default.\n\n'
 
 describe("670 M2 · a second send is held behind the conversation's own start", () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-670-m2-', { now: Date.now })
   let userData: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   let window: RecordingSink
   let sessions: FakeProviderSessions
 
   beforeEach(() => {
     ResumesAfterOneFailure.failNext = false
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-670-m2-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db, Date.now)
+    ;({ dir: userData } = scratch)
     sessions = new FakeProviderSessions()
     let counter = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ResumesAfterOneFailure(provider, { sessions }),
       prepareProviderHome: (provider: Provider) => {
         const home = join(userData, 'provider-homes', RESUMED_HOME, provider)
@@ -100,12 +87,6 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     window = new RecordingSink(sinkOwnerId({ id: 1 }))
   })
 
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-  })
-
   const eventsOf = (): TranscriptEvent[] => window.messages.map((message) => message.event)
   /** Card 103 · the turns since the conversation's last start. */
   const turnsOfTheLastStart = (events: readonly TranscriptEvent[]) => {
@@ -115,7 +96,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
   }
   /** Card 103 · the conversation's record: a row kept while no window is attached is only here. */
   const ledgerOf = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((one) => one.event as TranscriptEvent)
+    scratch.store.events(sessionId).map((one) => one.event as TranscriptEvent)
   const cardIds = (): string[] =>
     eventsOf()
       .filter((event) => event.type === 'permission_request')
