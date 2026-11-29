@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+
+/**
+ * Card 327 W5a: what a conversation's settings write is on its row by the time the door answers.
+ * Every expectation reads the row the moment the caller answers.
+ */
+const scratch = hostsOverAScratchDatabase('fictional-session-settings-')
+
+interface SettingsRow {
+  readonly approval_mode: string
+  readonly plan_mode: number
+  readonly plan_ended_at: number | null
+  readonly model: string | null
+  readonly reasoning_effort: string | null
+  readonly model_or_effort_set_by_a_person_at: number | null
+}
+
+function rowOf(sessionId: string): SettingsRow {
+  return scratch.db
+    .prepare(
+      `SELECT approval_mode, plan_mode, plan_ended_at, model, reasoning_effort,
+              model_or_effort_set_by_a_person_at
+         FROM provider_session WHERE id = ?`,
+    )
+    .get(sessionId) as SettingsRow
+}
+
+const A = { model: 'fake-claude-a', reasoningEffort: 'high' }
+
+async function running(
+  host: RuntimeHost,
+  window: RecordingSink,
+  more: { provider?: 'claude' | 'codex'; planMode?: boolean } = {},
+): Promise<string> {
+  const provider = more.provider ?? 'claude'
+  const planMode = more.planMode === undefined ? {} : { planMode: more.planMode }
+  const { sessionId } = await host.createSession(
+    provider === 'claude' ? { provider, ...A, ...planMode } : { provider, ...planMode },
+    window,
+  )
+  return sessionId
+}
+
+function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
+  const aHost = () => made(scratch.host())
+
+  /** A conversation nothing runs: made by one host, then read by the next one after a relaunch. */
+  async function resting(window: RecordingSink): Promise<{ host: RuntimeHost; sessionId: string }> {
+    const first = scratch.host()
+    const sessionId = await running(first, window)
+    await first.closeAll()
+    return { host: aHost(), sessionId }
+  }
+
+  it('a running conversation’s approval mode', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    await host.setApprovalMode(sessionId, 'auto', window)
+    expect(rowOf(sessionId).approval_mode).toBe('auto')
+  })
+
+  it('a resting conversation’s approval mode, for its next start', async () => {
+    const window = new RecordingSink('webContents:1')
+    const { host, sessionId } = await resting(window)
+    await host.setApprovalMode(sessionId, 'auto', window)
+    expect(rowOf(sessionId).approval_mode).toBe('auto')
+  })
+
+  it('a running conversation’s model, with the effort it runs at and the person’s mark', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    await host.setSessionSetting(sessionId, { kind: 'model', model: 'fake-claude-b' }, window)
+    expect(rowOf(sessionId)).toMatchObject({ model: 'fake-claude-b', reasoning_effort: null })
+    expect(rowOf(sessionId).model_or_effort_set_by_a_person_at).not.toBeNull()
+  })
+
+  it('a running conversation’s effort, with the person’s mark', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    await host.setSessionSetting(sessionId, { kind: 'reasoningEffort', effort: 'low' }, window)
+    expect(rowOf(sessionId)).toMatchObject({ model: A.model, reasoning_effort: 'low' })
+    expect(rowOf(sessionId).model_or_effort_set_by_a_person_at).not.toBeNull()
+  })
+
+  it('a resting conversation’s model, with the person’s mark', async () => {
+    const window = new RecordingSink('webContents:1')
+    const { host, sessionId } = await resting(window)
+    await host.setSessionSetting(sessionId, { kind: 'model', model: 'fake-claude-b' }, window)
+    expect(rowOf(sessionId)).toMatchObject({ model: 'fake-claude-b', reasoning_effort: null })
+    expect(rowOf(sessionId).model_or_effort_set_by_a_person_at).not.toBeNull()
+  })
+
+  it('planning turned on', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    await host.setSessionSetting(sessionId, { kind: 'planMode', on: true }, window)
+    expect(rowOf(sessionId)).toMatchObject({ plan_mode: 1, plan_ended_at: null })
+  })
+
+  it('planning left with nothing said', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window, { provider: 'codex', planMode: true })
+    await host.endPlanMode(sessionId, window)
+    expect(rowOf(sessionId).plan_ended_at).not.toBeNull()
+  })
+
+  it('the approval mode new conversations start with', async () => {
+    const host = aHost()
+    expect(await host.setDefaultApprovalMode('auto')).toEqual({ defaultApprovalMode: 'auto' })
+    expect(scratch.store.defaultApprovalMode()).toBe('auto')
+  })
+
+  it('a failed write is said in the conversation and refuses the change', async () => {
+    const host = aHost()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    scratch.db.exec(`
+      CREATE TEMP TRIGGER stop_mode_save BEFORE UPDATE OF approval_mode ON provider_session
+      BEGIN SELECT RAISE(ABORT, 'fictional mode write was interrupted'); END
+    `)
+    try {
+      await expect(host.setApprovalMode(sessionId, 'auto', window)).rejects.toThrow(
+        'fictional mode write was interrupted',
+      )
+    } finally {
+      scratch.db.exec('DROP TRIGGER stop_mode_save')
+    }
+    expect(rowOf(sessionId).approval_mode).toBe('ask')
+    expect(window.events()).toContainEqual(expect.objectContaining({ type: 'error', fatal: false }))
+  })
+}
+
+describe('a conversation setting is on its row when its door answers', () => {
+  theCases((host) => host)
+})

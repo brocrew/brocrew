@@ -457,11 +457,11 @@ describe('652 · a resume that needs no window', () => {
       const trusted = await personOpens('trusted', 'auto')
       await relaunch()
 
-      host.setDefaultApprovalMode('auto')
+      await host.setDefaultApprovalMode('auto')
       await host.resumeSession(asked, null)
       expect(handed.resumes.at(-1)?.approvalMode).toBe('ask')
 
-      host.setDefaultApprovalMode('ask')
+      await host.setDefaultApprovalMode('ask')
       await host.resumeSession(trusted, null)
       expect(handed.resumes.at(-1)?.approvalMode).toBe('auto')
     })

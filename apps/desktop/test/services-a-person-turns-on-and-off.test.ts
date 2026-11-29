@@ -352,7 +352,7 @@ describe('Service lifecycle', () => {
           effort: null,
         }),
       ).toBe(true)
-      host.setDefaultApprovalMode('auto')
+      await host.setDefaultApprovalMode('auto')
       const asked = await call(host, caller, 'ask_question', {
         who_answers: 'an-agent',
         agent: 'fetcher',
