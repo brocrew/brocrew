@@ -1107,7 +1107,6 @@ defineExpose({ beginSetup })
           </div>
           <SignInPanel
             v-else
-            :provider="props.provider"
             :display-name="name"
             :state="auth"
             :sign-in="signIn"
