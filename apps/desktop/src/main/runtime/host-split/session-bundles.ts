@@ -1,15 +1,10 @@
 import {
   type ExportAsked,
   type ExportedSession,
-  READING_SUFFIX,
-  READING_NOTE,
   providerName,
   type ImportedBundle,
   type RuntimeChangeMessage,
 } from '../../../shared/runtime-ipc'
-// ⚑ **633 · the writer for the one export kind the RENDERER composes** — see that module for why
-// this host writes bytes for it rather than folding a second transcript of its own.
-import { writeReadingExport } from '../../archive/write-reading'
 import { join } from 'node:path'
 import {
   nativeExportSupport,
@@ -82,36 +77,6 @@ export class SessionBundles {
     // door's first question is *is it recorded*, and a stranger is still refused in the same words.
     if (this.deps.store.recordedOne(sessionId) === null) {
       throw new Error(`no recorded session: ${sessionId}`)
-    }
-
-    // 🔴 **633 · the readable kind, and the host WRITES it rather than composing it.**
-    //
-    // ⛔ **Before the provider's file and before `meta`**, deliberately: neither is a fact about this
-    // kind. ⚑ A readable export carries no provider frames and no ledger entries of its own — it
-    // is the renderer's fold of the ledger, already composed — so counting frames here would put a
-    // number on the answer that describes a different file.
-    //
-    // ⚠️ **`resumable: false` is a MEASUREMENT and not a shrug**: Markdown is prose, no provider
-    // reads it back, and `ExportedSession.note` exists precisely so *"exported"* is never read as
-    // *"restored"*.
-    if (said.exportKind === 'reading') {
-      const outcome = await writeReadingExport(
-        join(targetDir, `${sessionId}${READING_SUFFIX}`),
-        said.body,
-      )
-      // ⛔ **A refusal is a THROW here and a sentence there**, which is this door's existing
-      // posture: `exportSession` already throws for *the provider's file is gone*, and
-      // `CommandPalette.vue` says in its own words that *"every main-side throw reaches the
-      // renderer"*. ⚑ The sentence carries the size, which is what a person acts on.
-      if (!outcome.ok) throw new Error(outcome.reason)
-      return {
-        kind,
-        path: outcome.written.path,
-        frames: 0,
-        ledgerEntries: 0,
-        resumable: false,
-        note: READING_NOTE,
-      }
     }
 
     // ⚑ **706 · the two kinds that carry the PROVIDER's id — and a row with none it can read.** A
