@@ -115,6 +115,20 @@ function replaceAttempts(database: AppDatabase, kept: KeptAttempts): void {
     .run(MAX_ATTEMPT_CONVERSATIONS)
 }
 
+function importMissingAttempts(database: AppDatabase, kept: KeptAttempts): void {
+  const existing = new Set(
+    database.prepare('SELECT conversation_id FROM schedule_attempt').pluck().all() as string[],
+  )
+  const available = Math.max(0, MAX_ATTEMPT_CONVERSATIONS - existing.size)
+  const missing = Object.entries(kept.conversations).filter(([id]) => !existing.has(id))
+  if (missing.length > available) missing.sort(([, a], [, b]) => b.at - a.at)
+  const insert = database.prepare(
+    'INSERT INTO schedule_attempt (conversation_id, record, at) VALUES (?, ?, ?)',
+  )
+  for (const [id, { at, ...record }] of missing.slice(0, available))
+    insert.run(id, JSON.stringify(record), at)
+}
+
 /** Imports `schedule-attempts.json` from `userData` once, skipping each record it cannot use. */
 export function importScheduleAttemptsFile(database: AppDatabase, userData: string): void {
   importSideFile(database, join(userData, SCHEDULE_ATTEMPTS_FILE), (said) => {
@@ -137,6 +151,6 @@ export function importScheduleAttemptsFile(database: AppDatabase, userData: stri
         at: record['at'],
       }
     }
-    replaceAttempts(database, { conversations })
+    importMissingAttempts(database, { conversations })
   })
 }

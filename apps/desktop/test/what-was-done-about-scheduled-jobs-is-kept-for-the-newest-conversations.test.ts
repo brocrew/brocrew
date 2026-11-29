@@ -53,12 +53,21 @@ describe('what was done about scheduled jobs is kept for the conversations recor
       expect(Object.keys(scheduleAttemptsIn(db).read().conversations)).toHaveLength(
         MAX_ATTEMPT_CONVERSATIONS,
       )
+      const kept = Object.fromEntries(Object.entries(back).filter(([id]) => id !== 'sess_1'))
+      scheduleAttemptsIn(db).write({ conversations: kept })
       writeFileSync(
         file,
-        JSON.stringify({ conversations: { sess_x: { at: 'yesterday' }, sess_y: done(7) } }),
+        JSON.stringify({
+          conversations: {
+            sess_x: { at: 'yesterday' },
+            sess_z: done(6),
+            sess_y: done(7),
+            sess_2: done(2_000),
+          },
+        }),
       )
       importScheduleAttemptsFile(db, dir)
-      expect(scheduleAttemptsIn(db).read().conversations).toEqual({ sess_y: done(7) })
+      expect(scheduleAttemptsIn(db).read().conversations).toEqual({ ...kept, sess_y: done(7) })
       expect(existsSync(file)).toBe(false)
     } finally {
       db.close()

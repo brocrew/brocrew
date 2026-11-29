@@ -27,6 +27,7 @@ async function mainsDraftDoors(window: unknown) {
   folder = mkdtempSync(join(tmpdir(), 'drawing-quit-'))
   database = openDatabase(join(folder, 'drafts.sqlite'))
   database.exec('CREATE TABLE draft (slot TEXT PRIMARY KEY, entry TEXT NOT NULL)')
+  database.exec('CREATE TABLE imported_side_file (name TEXT PRIMARY KEY)')
   const drafts = createSqliteDraftStorage(database)
   const writer = createDraftWriter(drafts)
   const source = `

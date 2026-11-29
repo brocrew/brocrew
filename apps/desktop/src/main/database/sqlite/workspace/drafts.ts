@@ -41,6 +41,15 @@ export function createSqliteDraftStorage(database: AppDatabase): DraftStorage {
         const entry = row === undefined ? {} : objectIn(JSON.parse(row.entry))
         upsert.run(draft.slot, JSON.stringify({ ...entry, ...draft }))
       }
+      if (packet.drafts.length > 0 || (packet.cleared?.length ?? 0) > 0) {
+        // A live edit owns the book, including slots it has explicitly cleared.
+        database
+          .prepare(
+            `INSERT INTO imported_side_file (name)
+             SELECT ? WHERE NOT EXISTS (SELECT 1 FROM imported_side_file WHERE name = ?)`,
+          )
+          .run(SAVED_DRAFTS_FILE, SAVED_DRAFTS_FILE)
+      }
     })()
   }
 

@@ -49,7 +49,10 @@ function fixture(
   const owned = lifetimeDb?.(folder)
   database = owned?.db ?? openDatabase(join(folder, 'drafts.sqlite'))
   const file = database.name
-  if (!owned) database.exec('CREATE TABLE draft (slot TEXT PRIMARY KEY, entry TEXT NOT NULL)')
+  if (!owned) {
+    database.exec('CREATE TABLE draft (slot TEXT PRIMARY KEY, entry TEXT NOT NULL)')
+    database.exec('CREATE TABLE imported_side_file (name TEXT PRIMARY KEY)')
+  }
   const storage = createSqliteDraftStorage(database)
   const writer = createDraftWriter(storage)
   const quit = vi.fn()
