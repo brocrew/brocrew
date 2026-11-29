@@ -1,3 +1,4 @@
+import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup'
@@ -448,49 +449,14 @@ describe('§2 · the unanswered stop’s line names the agent that asked — wit
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 /** ⚑ A Codex conversation — the host's echo of its provider on `meta`. */
-const CODEX_META: CreatedSession = {
-  sessionId: 'sess_1',
+const CODEX_META: CreatedSession = createdSession({
   provider: 'codex',
-  cwd: '/work',
   providerHome: '/homes/codex',
   profileId: 'worker-g',
   ref: CODEX_REF,
-  config: {
-    home: '/homes/codex',
-    homeEnv: 'CODEX_HOME',
-    model: 'gpt-5-codex',
-    authNote: null,
-    files: [],
-  },
-  instructions: {
-    injected: [],
-    agentMemory: [],
-    provider: [],
-    refused: [],
-    note: '',
-    recallsReported: false,
-    writesReported: false,
-    composed: null,
-  },
-  approvalMode: 'ask',
-  pendingApprovalMode: null,
-  approvalNote: 'approvals: ask',
-  blanketGrants: [],
-  planNeedsGoAhead: false,
-  queued: [],
-  settings: {
-    model: null,
-    pendingModel: null,
-    reasoningEffort: null,
-    pendingReasoningEffort: null,
-    planMode: false,
-    pendingPlanMode: null,
-  },
+  config: { home: '/homes/codex', homeEnv: 'CODEX_HOME', model: 'gpt-5-codex' },
   liveness: { state: 'live', since: AT },
-  hasACommander: false,
-  startedWithoutAWindow: false,
-  mayHandItBack: false,
-}
+})
 
 /** ⚑ Every row through the record's one door, at the next ordinal — as the store feeds a live record. */
 function running(...events: TranscriptEvent[]): SessionRecord {
