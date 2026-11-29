@@ -9,15 +9,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  ResumeOptions,
-  RuntimeEvent,
-  SessionRef,
-  StartOptions,
-  UserInputQuestion,
-} from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { RuntimeEvent, UserInputQuestion } from '@brobot2/runtime'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -32,6 +25,7 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
 } from './lib/host-fixture'
+import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -51,27 +45,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 const FROM = 1_760_000_000_000
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly decorate: (handle: FakeSessionHandle) => FakeSessionHandle,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = this.decorate(await super.start(options))
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /**
  * ⚑ **A turn that stays `working` until something ends it** — `state-a-supervisor-can-trust`'s
