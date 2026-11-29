@@ -41,7 +41,7 @@ import WorkspacesSection from './WorkspacesSection.vue'
 import VersionButton from './VersionButton.vue'
 import { COLLAPSE_THE_MENU, EXPAND_THE_MENU } from '../lib/rail-fold'
 import { useRailFooter } from '../composables/useRailFooter'
-import { useRailRows } from '../composables/useRailRows'
+import { useRailRows, type RailRow } from '../composables/useRailRows'
 import { useRailRowViews } from '../composables/useRailRowViews'
 import { keptIfSame } from '../lib/kept-if-same'
 import { useConversationStars } from '../composables/useConversationStars'
@@ -333,6 +333,49 @@ const paletteAgent = computed<PaletteAgent | null>(() => {
   }
 })
 
+/** The rows and the host's rows `says` was last built from, so a move builds only its entries. */
+let saysFrom: { rows: readonly RailRow[]; resumable: typeof hostResumable.value } | null = null
+/**
+ * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
+ * agent under the strip, so a card and its row here cannot say two things.
+ */
+const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string, RailSays> => {
+  const now = rows.value
+  const resumable = hostResumable.value
+  const last = saysFrom
+  saysFrom = { rows: now, resumable }
+  // ⚑ W4.162 · and the model and effort the host's row names, for the agent panel's cards.
+  let host: Map<string, (typeof resumable)[number]> | null = null
+  const sayOf = (row: RailRow): RailSays => {
+    host ??= new Map(resumable.map((one) => [one.sessionId, one]))
+    const one = host.get(row.sessionId)
+    const model = one?.reported?.model ?? one?.model ?? null
+    const effort = one?.reported?.effort ?? one?.reasoningEffort ?? null
+    return keptIfSame(was?.get(row.sessionId), {
+      facets: row.facets,
+      word: row.word,
+      ...(row.detail ? { detail: row.detail } : {}),
+      ...(model === null ? {} : { model }),
+      ...(effort === null ? {} : { effort }),
+    })
+  }
+  // A move builds entries only for the rows it built again; the rest, and an unchanged map, stay.
+  if (was && last?.resumable === resumable && last.rows.length === now.length) {
+    let next: Map<string, RailSays> | null = null
+    let same = true
+    for (let at = 0; at < now.length && same; at += 1) {
+      const row = now[at]!
+      if (row === last.rows[at]) continue
+      same = row.sessionId === last.rows[at]!.sessionId
+      const said = same ? sayOf(row) : null
+      if (said && said !== was.get(row.sessionId)) (next ??= new Map(was)).set(row.sessionId, said)
+    }
+    if (same) return next ?? was
+  }
+  // An unchanged row keeps its entry, and an unchanged rail its map, so its readers stay still.
+  return keptIfSame(was, new Map(now.map((row) => [row.sessionId, sayOf(row)])))
+})
+
 /** The palette uses the same navigation events as the rail. */
 function fromPalette(action: PaletteNavigation): void {
   if (action.kind === 'select') return emit('select', action.sessionId)
@@ -377,31 +420,7 @@ defineExpose({
    * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
    * agent under the strip, so a card and its row here cannot say two things.
    */
-  says: computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string, RailSays> => {
-    // ⚑ W4.162 · and the model and effort the host's row names, for the agent panel's cards.
-    const host = new Map(hostResumable.value.map((one) => [one.sessionId, one]))
-    // An unchanged row keeps its entry, and an unchanged rail its map, so its readers stay still.
-    return keptIfSame(
-      was,
-      new Map(
-        rows.value.map((row) => {
-          const one = host.get(row.sessionId)
-          const model = one?.reported?.model ?? one?.model ?? null
-          const effort = one?.reported?.effort ?? one?.reasoningEffort ?? null
-          return [
-            row.sessionId,
-            keptIfSame(was?.get(row.sessionId), {
-              facets: row.facets,
-              word: row.word,
-              ...(row.detail ? { detail: row.detail } : {}),
-              ...(model === null ? {} : { model }),
-              ...(effort === null ? {} : { effort }),
-            }),
-          ]
-        }),
-      ),
-    )
-  }),
+  says,
 })
 
 const platform = platformHere()

@@ -3,12 +3,16 @@ import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ResumableSessionInfo, RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
 import { agentName } from '../../src/shared/runtime-ipc'
+import { facetsOfState } from '../../src/renderer/src/lib/agent-state'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 vi.mock('../../src/shared/runtime-ipc', { spy: true })
+vi.mock('../../src/renderer/src/lib/agent-state', { spy: true })
 const conversationNamesRead = () =>
   vi.mocked(agentName).mock.calls.filter(([profile]) => profile === 'synthetic-worker').length
+/** Each listed row the rail builds reads its state's facets once. */
+const railRowsBuilt = () => vi.mocked(facetsOfState).mock.calls.length
 
 const syntheticRows = (folder: string): ResumableSessionInfo[] =>
   Array.from({ length: 1960 }, (_, i) => ({
@@ -109,6 +113,7 @@ it('keeps every unchanged row: a re-read that finds nothing new, and a move of o
     expect(rail.theOneList).toBe(list)
     expect(rail.says).toBe(says)
 
+    vi.mocked(facetsOfState).mockClear()
     rail.hearStates({
       moved: [{ conversation: 'conversation-3', state: { is: 'active' } }],
       kept: [],
@@ -117,6 +122,7 @@ it('keeps every unchanged row: a re-read that finds nothing new, and a move of o
     expect(mounted.q('open-session-conversation-3').querySelector('small')?.dataset.standing).toBe(
       'working',
     )
+    expect(railRowsBuilt(), 'a move of one conversation builds its row alone').toBe(1)
     const changed = rail.theOneList.filter((row, at) => row !== list[at])
     expect(changed).toHaveLength(1)
     expect(changed[0]).toMatchObject({ sessionId: 'conversation-3' })
