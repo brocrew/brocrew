@@ -2244,6 +2244,7 @@ describe('a work wait is reconciled without a window', () => {
         for (let i = count; i < 100000; i++)
           append(owners[0]!.owner, {
             type: 'memory_note',
+            check: 'finished',
             notes: [{ path: '/fictional/notes/benchmark.md', bytes: 0 }],
           })
       })()
@@ -2431,6 +2432,7 @@ describe('a work wait is reconciled without a window', () => {
             ordinal++,
             {
               type: 'memory_note',
+              check: 'finished',
               notes: [{ path: '/fictional/notes/benchmark.md', bytes: 0 }],
             },
             tick(),

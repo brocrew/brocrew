@@ -116,6 +116,11 @@ const WHAT_A_REOPEN_ADDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'pending_compaction',
 ])
 
+/** A note check that found no notes, which every ending of a turn records: nothing happened. */
+function aNoteCheckThatFoundNothing(event: TranscriptEvent): boolean {
+  return event.type === 'memory_note' && event.notes.length === 0
+}
+
 function compactionClearsContext(event: TranscriptEvent): boolean {
   return (
     event.type === 'compaction' && event.after === undefined && event.parentToolCallId === undefined
@@ -221,6 +226,7 @@ export {
   A_REOPEN_WAITS_FOR,
   A_TURN_THAT_DID_NOTHING_HOLDS,
   aGiveReopenOnlyHeardHousekeeping,
+  aNoteCheckThatFoundNothing,
   aRefusedGiveOnlyHeardHousekeeping,
   type BringingBack,
   compactionClearsContext,

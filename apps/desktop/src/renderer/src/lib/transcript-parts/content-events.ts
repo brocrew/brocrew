@@ -576,14 +576,14 @@ export function foldEvent(
     // Memory writes draw one item only when there are notes to show.
     // Keep the provider's reported entries rather than inferring them from tool names.
     case 'memory_note': {
-      // ⛔ **An empty list draws nothing** (found reviewing this diff). The HOST never publishes one
-      // — `notesThatAppeared` returns no event for no notes — but the REPLAY path can produce one:
-      // `boundStoredEvent` filters a stored row, and a row whose every entry was malformed comes
-      // back with `notes: []`. Pushed, that renders a heading announcing *"0 notes appeared"*.
-      if (event.notes.length === 0) return
+      // ⛔ **A finished check with no notes draws nothing**: the host records one at every turn's
+      // end. An unfinished one draws even when empty, so it never reads as zero notes.
+      const finished = event.check === 'finished'
+      if (finished && event.notes.length === 0) return
       state.items.push({
         kind: 'memoryNote',
         id: nextId(state, 'memoryNote'),
+        finished,
         notes: event.notes,
         ...(event.dropped ? { dropped: event.dropped } : {}),
       })

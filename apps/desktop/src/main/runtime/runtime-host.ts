@@ -958,6 +958,7 @@ import {
   WHAT_A_REOPEN_ADDS,
   aRefusedGiveOnlyHeardHousekeeping,
   aGiveReopenOnlyHeardHousekeeping,
+  aNoteCheckThatFoundNothing,
   THE_ROWS_A_REFUSED_TURN_IS_READ_IN,
   type RefusedInputReference,
   theProviderLostIt,
@@ -20359,6 +20360,7 @@ export class RuntimeHost implements LiveHost {
           .some(
             ({ event }) =>
               !A_TURN_THAT_DID_NOTHING_HOLDS.has(event.type) &&
+              !aNoteCheckThatFoundNothing(event) &&
               !(onlyAGive && aRefusedGiveOnlyHeardHousekeeping(event)),
           )
       ) {
@@ -20370,6 +20372,7 @@ export class RuntimeHost implements LiveHost {
           .some(
             ({ event }) =>
               !WHAT_A_REOPEN_ADDS.has(event.type) &&
+              !aNoteCheckThatFoundNothing(event) &&
               !(onlyAGive && aGiveReopenOnlyHeardHousekeeping(event)),
           )
       )
@@ -21093,21 +21096,21 @@ export class RuntimeHost implements LiveHost {
    * app's own definition of *"we are no longer driving a turn"*, so it fires once per boundary. A
    * diff taken per event would be one `readdir` per delta for the same answer.
    *
-   * ⛔ **Nothing is published when nothing appeared**, which is every turn of every session that
-   * never asked its agent to remember anything — 086's rule that an empty section is its own kind of
-   * noise, applied to the ledger rather than to a panel.
-   *
-   * ⚠️ **A store that cannot be read produces no row and no complaint.** `notesThatAppeared` returns
-   * the empty observation and the instructions panel, which reads the whole store on demand and
-   * reports its own refusals with reasons, stays the place that says so. A watcher whose failure
-   * mode is silence is what 318 §3 rules out; this is a poll whose failure mode is *no claim*.
+   * ⚠️ **A row at every ending of a turn of ours, notes or none.** A missing row cannot tell a check
+   * that found nothing from one that never finished, and a replay has only the row to go on. A
+   * finished check with no notes draws nothing; a store that could not be listed at either end
+   * records `unfinished`.
    *
    * 🔴 **Records; does not send** (320). The message goes back to {@link deliver}, which delivers it
    * after the status that caused it — see {@link recordOurs}. Everything above this line happens in
    * the same place it did before, which is the constraint 318 left and 320 had to keep.
    */
   private recordMemoryNotes(session: HostedSession): RuntimeEventMessage | null {
-    const { event, names } = notesThatAppeared(session.memoryNoteDir, session.memoryNotes)
+    const { event, names } = notesThatAppeared(
+      session.memoryNoteDir,
+      session.memoryNotes,
+      session.memoryNotesListedAtOpening,
+    )
     // Stored whether or not a row was produced: a snapshot only advanced on the turns that spoke
     // would re-report every note it had already reported the next time one more arrived.
     session.memoryNotes = names
