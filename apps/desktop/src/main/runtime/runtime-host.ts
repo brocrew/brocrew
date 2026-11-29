@@ -925,6 +925,7 @@ import {
 } from './host-split/whose-words'
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
+import { builtInSkillOptions } from './host-split/built-in-skill-options'
 import {
   ITS_PIECE_HAD_ENDED,
   isANoticeForItsNextInput,
@@ -11671,17 +11672,7 @@ export class RuntimeHost implements LiveHost {
           startPhases,
           cwd,
           providerHome,
-          ...(builtInSkills
-            ? {
-                builtInSkills: builtInSkills.context,
-                ...(builtInSkills.sharedRoot
-                  ? {
-                      sharedSkillsRoot: builtInSkills.sharedRoot,
-                      beforeSkillDiscovery: this.deps.beforeSkillDiscovery,
-                    }
-                  : {}),
-              }
-            : {}),
+          ...builtInSkillOptions(builtInSkills, this.deps),
           approvalMode,
           // The launch's own cancel (070). It is what a Close, a Cancel or a quit during this await
           // reaches — the provider, rather than the promise waiting for it.
