@@ -21,6 +21,7 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * A person's answer to a question this app asked reaches its asker like any other message:
@@ -69,14 +70,6 @@ class CountingRuntime extends FakeRuntime {
     if (options.agentTools) this.handed.push(options.agentTools)
     return handle
   }
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 describe('an answer a quit cannot lose', () => {
