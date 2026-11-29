@@ -782,6 +782,19 @@ export class LibraryImport {
     // The background lane queues behind any pass already running, so a rebuild can sit here for
     // minutes with a `building` marker about to be written — and a host constructed in that window
     // would be told nothing is building this session.
+    // ⚑ **Where this conversation's own ledger stands when the rebuild is asked for.** A reopen
+    // writes into that ledger, and its close releases the slot again, so a slot held now is not the
+    // whole question: a run that came and went while the rebuild waited has moved the ledger all
+    // the same, and promoting the projection would throw its rows away. Asked of the generation that
+    // was active then: once this rebuild's own flip has made its generation the active one, the
+    // ordinal reads a different ledger, and the tidy-up after the flip must not stop over it.
+    const asked = {
+      generation: this.deps.store.theActiveGeneration(sessionId),
+      ordinal: this.deps.store.nextOrdinal(sessionId),
+    }
+    const ledgerMoved = () =>
+      this.deps.store.theActiveGeneration(sessionId) === asked.generation &&
+      this.deps.store.nextOrdinal(sessionId) !== asked.ordinal
     const outcome = await this.host.whileBuilding(sessionId, () =>
       this.archives.background((cancelled) =>
         deriveLedger(
@@ -794,9 +807,9 @@ export class LibraryImport {
             // ⚑ **Asked again at every batch, not only before the queue**: the check above ran when
             // the rebuild was asked for, and the job can wait behind other archive work or run for
             // minutes. A conversation reopened meanwhile owns its ledger, and promoting this
-            // projection would replace what the reopened run recorded. The derive stops, and the
-            // projection that was there stays.
-            cancelled: () => cancelled() || this.host.slots().has(sessionId),
+            // projection would replace what the reopened run recorded, whether that run is still
+            // open or has closed again. The derive stops, and the projection that was there stays.
+            cancelled: () => cancelled() || this.host.slots().has(sessionId) || ledgerMoved(),
             rebuild: true,
             ...(resolveImage ? { resolveImage } : {}),
           },
