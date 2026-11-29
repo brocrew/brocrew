@@ -39,6 +39,7 @@ function fixture() {
     startedAt: 1,
     ready: true,
     owner: null,
+    quitHeld: false,
   }
   return { peer, outside }
 }

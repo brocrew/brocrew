@@ -241,6 +241,20 @@ it('a workspace the person quit during the update stays closed after the update 
   expect(c.journal.filter((step) => step.startsWith('reopen'))).toEqual(['reopen 0'])
 })
 
+it('a workspace the person quit during an update that installs is not reopened by the new version', async () => {
+  const c = cluster(true)
+  c.downloaded.delete('/workspace-2')
+  const updating = c.first.restart('0.2.24')
+  for (let tick = 0; tick < 12; tick += 1) await Promise.resolve()
+  // The person quits this workspace while the update has it stopped.
+  expect(c.actors.get('/workspace-2')!.holdQuit()).toBe(true)
+  for (const save of c.saves.values()) save()
+  await updating
+  expect(c.journal.filter((step) => step.includes('native install'))).toEqual(['native install 1'])
+  expect(c.journal).toContain('quit 2')
+  expect(c.remembered()).toEqual(['/workspace-1', '/workspace-0'])
+})
+
 it('a quit held while the update looks for the workspaces is carried out when that look fails, and no later update quits again', async () => {
   const c = cluster()
   let lose!: () => void

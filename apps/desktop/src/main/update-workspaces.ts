@@ -9,6 +9,8 @@ export interface UpdateWorkspace extends UpdateWorkspaceId {
   readonly startedAt: number
   readonly ready: boolean
   readonly owner: UpdateWorkspaceId | null
+  /** The person asked this workspace to quit while an update held that quit back; absent at startup. */
+  readonly quitHeld?: boolean
 }
 
 export type WorkspaceUpdateRequest =
@@ -22,7 +24,7 @@ export type WorkspaceUpdateRequest =
     }
 
 interface WorkspaceUpdateDeps {
-  readonly self: Omit<UpdateWorkspace, 'owner' | 'ready'>
+  readonly self: Omit<UpdateWorkspace, 'owner' | 'ready' | 'quitHeld'>
   ready(): boolean
   discover(): Promise<readonly UpdateWorkspace[]>
   request(peer: UpdateWorkspace, request: WorkspaceUpdateRequest): Promise<void>
@@ -68,7 +70,7 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
     deps.quit()
   }
 
-  const details = (): UpdateWorkspace => ({ ...deps.self, ready: deps.ready(), owner })
+  const details = (): UpdateWorkspace => ({ ...deps.self, ready: deps.ready(), owner, quitHeld })
   const participants = async (): Promise<readonly UpdateWorkspace[]> => {
     const peers = await deps.discover()
     if (!peers.some((peer) => same(peer, deps.self))) {
@@ -164,9 +166,16 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
       ]) {
         await Promise.all(group.map((peer) => call(peer, { kind: 'prepare', owner: deps.self })))
       }
+      // Read once more now that every workspace is stopped: one the person quit meanwhile is carried
+      // out as their quit and not reopened, as a cancelled update does.
+      const theyQuit = new Set(
+        (await participants()).filter((peer) => peer.quitHeld).map((peer) => peer.folder),
+      )
       const folders = [
         chosen.folder,
-        ...peers.filter((peer) => !same(peer, chosen)).map((peer) => peer.folder),
+        ...peers
+          .filter((peer) => !same(peer, chosen) && !theyQuit.has(peer.folder))
+          .map((peer) => peer.folder),
       ]
       // The installer accepts first, and only a confirmed acceptance goes on: a workspace that has
       // quit cannot hear a cancel and reopen.
