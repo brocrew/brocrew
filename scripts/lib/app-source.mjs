@@ -7,8 +7,6 @@ import ts from 'typescript'
  * Read instrument constants from the app's source instead of restating their values.
  * Plain `.mjs` tools cannot import desktop TypeScript directly. A shared reader keeps
  * source renames visible and avoids silently diverging copies.
- * `session-info-probe.mjs` also has a local reader; its source-text assertions must be
- * updated together if it is switched to this helper.
  */
 
 const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '../../apps/desktop')

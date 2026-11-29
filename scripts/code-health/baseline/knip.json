@@ -421,7 +421,6 @@
   "files|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs|scripts/gates/plugin-v2/reload-source/main-app-controller.mjs",
   "files|scripts/gates/plugin-v2/verify-reload.mjs|scripts/gates/plugin-v2/verify-reload.mjs",
   "files|scripts/lib/owned-launcher.mjs|scripts/lib/owned-launcher.mjs",
-  "files|scripts/session-info-probe.mjs|scripts/session-info-probe.mjs",
   "files|scripts/test-voice-fixture.mjs|scripts/test-voice-fixture.mjs",
   "types|apps/desktop/src/main/database/sqlite/workspace/turns-the-app-cut.ts|LifeRecord",
   "types|apps/desktop/src/main/db/method-changes.ts|MethodFileImage",
