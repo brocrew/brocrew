@@ -21,7 +21,10 @@ scene('memory-note-check', async (stage) => {
     ['legacy-notes', { type: 'memory_note', notes: [note] }],
     ['legacy-empty', { type: 'memory_note', notes: [] }],
   ]
+  // Set to `legacy` to draw only the rows stored before the flag (for a run on older source).
+  const only = import.meta.env.LOOK_ONLY as string | undefined
   for (const [index, [name, check]] of states.entries()) {
+    if (only !== undefined && only !== '' && !name.startsWith(only)) continue
     const session = record(
       [
         { type: 'user_turn', text: 'Keep my walking route preferences in the notes.' },
