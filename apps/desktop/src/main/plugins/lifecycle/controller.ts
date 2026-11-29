@@ -1225,20 +1225,15 @@ export class PluginLifecycleController {
   private async beforeRemoval(id: string, removal: Effect['removal']): Promise<string | undefined> {
     const running = this.runs.get(id)
     if (!removal?.beforeRemove || !running || running.ended) return removal?.note
-    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const connection = await Promise.race([
-        running.run.ready(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('unavailable')), 5000)
-        }),
-      ])
+      const connection = await running.run.ready()
       const admin = connection.admin()
       const response = await fetch(admin.url + '/before-remove', {
         method: 'POST',
         redirect: 'error',
         body: '{}',
         headers: { ...admin.headers, 'Content-Type': 'application/json' },
+        // Leave room for the 40 s WhatsApp logout hook, then let local removal proceed.
         signal: AbortSignal.timeout(45_000),
       })
       if (!response.ok) {
@@ -1249,8 +1244,6 @@ export class PluginLifecycleController {
       return reply.notice?.trim() ? reply.notice : removal.note
     } catch {
       return removal.note
-    } finally {
-      clearTimeout(timer)
     }
   }
   private async finishRemoval(

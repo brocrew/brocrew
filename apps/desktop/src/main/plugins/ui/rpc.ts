@@ -141,27 +141,19 @@ export class PluginUiRpc {
       if (!this.live() || abort.signal.aborted) throw new Error(PLUGIN_UI_UNAVAILABLE)
       return this.perform(input, binding, abort)
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
     let canceled: (() => void) | undefined
     const cancellation = new Promise<never>((_resolve, reject) => {
       canceled = () => reject(new Error(PLUGIN_UI_UNAVAILABLE))
       abort.signal.addEventListener('abort', canceled, { once: true })
     })
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        abort.abort()
-        reject(new Error(PLUGIN_UI_UNAVAILABLE))
-      }, PLUGIN_UI_LIMITS.timeout)
-    })
     try {
-      const answer = await Promise.race([perform(), timeout, cancellation])
+      const answer = await Promise.race([perform(), cancellation])
       if (!this.live() || abort.signal.aborted) throw new Error(PLUGIN_UI_UNAVAILABLE)
       return this.data(answer)
     } catch (error) {
       if (input.method === 'subscribe') this.unsubscribe(input.requestId, abort)
       throw error
     } finally {
-      clearTimeout(timer)
       if (canceled) abort.signal.removeEventListener('abort', canceled)
       this.pending.delete(input.requestId)
       if (releaseRead) {
@@ -250,8 +242,8 @@ export class PluginUiRpc {
     }
   }
   /** A successful Apply is followed immediately by a read. Pace its reply rather than
-   * misreporting the committed change as unavailable. The existing pending/deadline limits
-   * bound waiters; subscription pushes cannot consume a queued reader's next slot.
+   * misreporting the committed change as unavailable. The pending limit bounds the number
+   * of waiters; subscription pushes cannot consume a queued reader's next slot.
    */
   private async snapshotSlot(signal: AbortSignal): Promise<void> {
     while (this.options.now() - this.lastSnapshot < 1000) {

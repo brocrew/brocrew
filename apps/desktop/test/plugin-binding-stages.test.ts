@@ -113,24 +113,47 @@ it('keeps a successful inventory when close and its diagnostic observer fail', a
   expect(diagnostic).toHaveBeenCalledWith('transport-close-failed')
   expect(sdk.close).toHaveBeenCalledOnce()
 })
-it('consumes every inventory page in order under one shared deadline', async () => {
+it('consumes every inventory page in order past the old shared deadline', async () => {
   const first = { name: 'first', inputSchema: { type: 'object' as const }, _meta: { page: 1 } }
   const second = {
     name: 'second',
     inputSchema: { type: 'object' as const },
     annotations: { readOnlyHint: true },
   }
+  vi.useFakeTimers()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const abort = new AbortController()
+    setTimeout(() => abort.abort(), ms)
+    return abort.signal
+  })
+  const page =
+    (value: { tools: unknown[]; nextCursor?: string }) =>
+    (_params: unknown, options?: { signal?: AbortSignal }) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 35_000, value)
+        options?.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(options.signal?.reason)
+          },
+          { once: true },
+        )
+      })
   sdk.list
-    .mockResolvedValueOnce({ tools: [first], nextCursor: 'next' })
-    .mockResolvedValueOnce({ tools: [second] })
-  const result = await admittedPluginTools(fixture())
-  expect(result.admitted).toEqual([first, second])
-  const signal = sdk.list.mock.calls[0]![1].signal
-  expect(signal).toBeInstanceOf(AbortSignal)
-  expect(sdk.list.mock.calls[1]![1].signal).toBe(signal)
-  expect(sdk.list.mock.calls).toEqual([
-    [{ cursor: undefined }, { signal }],
-    [{ cursor: 'next' }, { signal }],
-  ])
-  expect(sdk.close).toHaveBeenCalledOnce()
+    .mockImplementationOnce(page({ tools: [first], nextCursor: 'next' }))
+    .mockImplementationOnce(page({ tools: [second] }))
+  const work = admittedPluginTools(fixture()).catch((error: unknown) => error)
+  try {
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect(await work).toMatchObject({ admitted: [first, second] })
+    expect(sdk.list.mock.calls.map(([params]) => params)).toEqual([
+      { cursor: undefined },
+      { cursor: 'next' },
+    ])
+    expect(sdk.close).toHaveBeenCalledOnce()
+  } finally {
+    timeout.mockRestore()
+    vi.useRealTimers()
+  }
 })

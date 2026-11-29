@@ -200,6 +200,7 @@ export async function openPluginConfigurationView(
         clearTimeout(timer)
         resolve(true)
       }
+      // Bound teardown if Electron never confirms destruction; cleanup still reports failure.
       const timer = setTimeout(() => {
         contents.removeListener('destroyed', ended)
         resolve(false)

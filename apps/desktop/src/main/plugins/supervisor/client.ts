@@ -658,7 +658,8 @@ export class PluginWorkspaceLease {
       )
       this.held?.destroy()
       if (result.remaining) return true
-      // Acknowledged release is not proof of child exit. Wait for the fenced clean-stop record.
+      // Give the owner its drain wait plus one request window to publish the stop record.
+      // Quit may return while fenced cleanup continues; only the record confirms a clean stop.
       const until = performance.now() + OWNER_LIMITS.drain + OWNER_LIMITS.request
       while (performance.now() < until) {
         const record = this.storage.read()

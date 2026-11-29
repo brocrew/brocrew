@@ -290,7 +290,15 @@ describe('strict and bounded own-plugin RPC', () => {
     await Promise.all(refreshes)
     expect(replies).toEqual([1, 2])
   })
-  it('times out and cancels a hung peer without forwarding raw failures', async () => {
+  it('accepts a reply after the former ten-second RPC deadline', async () => {
+    vi.useFakeTimers()
+    const f = rpcFixture()
+    f.peer.read = vi.fn(() => new Promise((resolve) => setTimeout(resolve, 11_000, { loaves: 5 })))
+    const pending = f.rpc.invoke(packet()).catch((error) => error.message)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(await pending).toEqual({ loaves: 5 })
+  })
+  it('closing the view cancels its active and queued reads without dispatching the latter', async () => {
     vi.useFakeTimers()
     const f = rpcFixture()
     let signal: AbortSignal | undefined
@@ -298,31 +306,21 @@ describe('strict and bounded own-plugin RPC', () => {
       signal = seen
       return new Promise(() => {})
     })
-    const pending = f.rpc.invoke(packet()).catch((error) => error.message)
-    await vi.advanceTimersByTimeAsync(PLUGIN_UI_LIMITS.timeout)
-    expect(await pending).toBe('Plugin unavailable. Try again.')
-    expect(signal?.aborted).toBe(true)
-    f.rpc.close()
-  })
-  it('bounds queued reads by the same deadline and permits a fresh read after a hung predecessor', async () => {
-    vi.useFakeTimers()
-    const f = rpcFixture()
-    f.peer.read = vi.fn(() => new Promise(() => {}))
     const pending = ['hung', 'queued'].map((id) =>
       f.rpc.invoke(packet('read', id)).catch((error) => error.message),
     )
     await vi.advanceTimersByTimeAsync(0)
     expect(f.peer.read).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(PLUGIN_UI_LIMITS.timeout)
+    f.rpc.close()
     expect(await Promise.all(pending)).toEqual([
       'Plugin unavailable. Try again.',
       'Plugin unavailable. Try again.',
     ])
-    f.peer.read = vi.fn(async () => ({ loaves: 5 }))
-    expect(await f.rpc.invoke(packet('read', 'fresh'))).toEqual({ loaves: 5 })
+    expect(signal?.aborted).toBe(true)
+    expect(f.peer.read).toHaveBeenCalledOnce()
   })
   it.each(['resolve', 'reject'] as const)(
-    'a reused subscription survives the timed-out owner’s late %s',
+    'a reused subscription survives the unsubscribed owner’s late %s',
     async (completion) => {
       vi.useFakeTimers()
       const f = rpcFixture(),
@@ -352,7 +350,10 @@ describe('strict and bounded own-plugin RPC', () => {
           },
         )
       const first = f.rpc.invoke(packet('subscribe', 'reused')).catch((error) => error.message)
-      await vi.advanceTimersByTimeAsync(PLUGIN_UI_LIMITS.timeout)
+      await vi.advanceTimersByTimeAsync(0)
+      await expect(
+        f.rpc.invoke(packet('unsubscribe', 'stop', { subscriptionId: 'reused' })),
+      ).resolves.toEqual({ unsubscribed: true })
       expect(await first).toBe('Plugin unavailable. Try again.')
       expect(signals[0]?.aborted).toBe(true)
       const second = f.rpc.invoke(packet('subscribe', 'reused')).then(

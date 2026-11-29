@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import { admittedPluginTools } from '../src/main/plugins/lifecycle/broker-inventory'
 import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-bridge'
 import type { PluginToolDiagnostic } from '../src/main/plugins/tool-diagnostics'
@@ -129,8 +128,6 @@ it.each(
       await work
     }
     expect(outcome).toMatchObject({ value: { admitted: [{ name: 'echo' }] } })
-    expect(vi.getTimerCount()).toBe(1)
-    await vi.advanceTimersByTimeAsync(DEFAULT_REQUEST_TIMEOUT_MSEC)
     expect(vi.getTimerCount()).toBe(0)
   },
 )
@@ -152,6 +149,25 @@ it('ends connection readiness immediately when the exact host exits', async () =
     message: 'Plugin host exited',
     code: 'process-exited',
   })
+})
+
+it('ends a pending inventory page when the exact host exits', async () => {
+  const remote = peer()
+  const { attachment, exited } = view()
+  let failure: unknown
+  const work = admittedPluginTools(attachment).catch((error: unknown) => {
+    failure = error
+  })
+  await remote.started
+  try {
+    exited.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failure).toMatchObject({ code: 'process-exited' })
+  } finally {
+    remote.finish()
+    await work
+  }
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 function emptyBinding() {

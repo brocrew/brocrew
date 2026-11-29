@@ -85,6 +85,7 @@ export function createLifecycleAgentBridge(options: {
       lease: lease.id,
       epoch: lease.epoch,
     })
+  // A turn takes a route snapshot after one second; shared warm-ups continue for later reads.
   const answerWithin = options.answerWithinMs ?? 1000
   const openRoute = options.openRoute ?? openManagedPluginRoute
   type Warmup = {

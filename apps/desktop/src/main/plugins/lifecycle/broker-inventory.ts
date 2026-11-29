@@ -1,6 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { AgentAttachmentView } from './contracts'
 import type { PluginFailureStage } from '@brobot2/runtime/plugin-failure'
@@ -33,7 +32,7 @@ export async function admittedPluginTools(
   const credential = endpoint.headers.Authorization.slice('Bearer '.length)
   const client = new Client({ name: 'brocrew-plugin-inventory', version: '1' })
   client.onerror = () => undefined
-  const outcome = await (async () => {
+  const inventory = async () => {
     progress('binding-connect')
     await client.connect(
       new StreamableHTTPClientTransport(new URL(endpoint.url), {
@@ -41,13 +40,13 @@ export async function admittedPluginTools(
       }),
     )
     progress('binding-inventory')
-    const admitted = await listEveryTool(client, {
-      signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MSEC),
-    })
+    // Each page keeps the SDK request timeout for an endpoint that stops replying.
+    const admitted = await listEveryTool(client)
     progress('binding-current')
     if (!view.current()) throw new Error('unavailable')
     return { connection, endpoint, credential, admitted }
-  })().then(
+  }
+  const outcome = await Promise.race([inventory(), exited]).then(
     (value) => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error }),
   )
