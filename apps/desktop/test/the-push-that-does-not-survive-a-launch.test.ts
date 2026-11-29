@@ -6,10 +6,7 @@ import { REQUEST_STATES } from '../src/shared/question-contracts'
 import { MAILBOX_KINDS } from '../src/shared/conversation-events'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
-import { type FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import type { AgentToolset } from '@brobot2/runtime'
 import { createSessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -17,6 +14,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { undrivenSentence } from '../src/shared/stalled-work'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { ProviderDouble } from './lib/provider-double'
 
 /**
  * 🔴 **648 · `message_never_sent`'s sentence, RENDERED rather than restated.**
@@ -70,27 +68,6 @@ const THE_MESSAGE_NEVER_WENT = undrivenSentence('message_never_sent')
  * ⚑ **Real host, real SQLite, real migrations, real tools, real filesystem.** The only double is the
  * provider.
  */
-
-/** `394`'s double, with the handles kept — a test has to BE the provider to ask like one. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 describe('404 · the push that does not survive a launch', () => {
   const world = aToolWatchingWorld({
