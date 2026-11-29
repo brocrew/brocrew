@@ -398,18 +398,21 @@ const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(n
 
 /**
  * A person answers a to-do through the store, which settles its card.
- * `null` when the host took the answer, else its words, and the look runs again so the row leaves.
+ * `null` when the host took the answer and it went on, `{ kept }` with the host's words when it
+ * took it and kept it for the asker's next start, else its words, and the look runs again so the
+ * row leaves.
  */
 async function answerATodo(
   sessionId: string,
   request: string,
   done: boolean,
   note: string,
-): Promise<string | null> {
+): Promise<string | null | { readonly kept: string }> {
   try {
     const ack = await store.answerAction(sessionId, request, done, note)
     void lookForWhatIsYours()
-    return ack.outcome === 'taken' ? null : ack.reason
+    if (ack.outcome !== 'taken') return ack.reason
+    return ack.reason === undefined ? null : { kept: ack.reason }
   } catch (cause) {
     return readableError(cause)
   }
