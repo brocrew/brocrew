@@ -5,30 +5,27 @@ import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { TaskState } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { ProviderDouble } from './lib/provider-double'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
+import {
+  declineTurnEndReminders,
+  type RuntimeHost,
+  THE_APP_ITSELF,
+} from './helpers/giver-notice-host'
 import { type CallerIdentity } from './helpers/giver-notice-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 
 /**
  * 🔴 **379 · a task you can see** — Slice 4 S1, HO-006 §4.1, HO-007 S1 + criterion 2.
@@ -77,45 +74,20 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/** `373`'s double; its registry is shared so a restart can find refs the first launch issued. */
-class ToolWatchingRuntime extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handed: AgentToolset[],
-    sessions: FakeProviderSessions,
-    /** ⚑ **496 · the handles, kept** — see `busyWithNoCard`. */
-    private readonly handles: FakeSessionHandle[] = [],
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-    const handle = await super.start(options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(
-    ref: SessionRef,
-    options: ResumeOptions,
-  ): ReturnType<FakeRuntime['resume']> {
-    const handle = await super.resume(ref, options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 describe('379 · a task you can see', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-task-', {
+    now: () => tick(),
+    idsAcrossHosts: true,
+    synthetic: true,
+  })
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handed: AgentToolset[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
-  let counter: number
   let clock: number
   let window: RecordingSink
   let secondWindow: RecordingSink
@@ -128,32 +100,19 @@ describe('379 · a task you can see', () => {
   let claimed: Set<string>
   const tick = (): number => clock++
 
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) =>
-        new ToolWatchingRuntime(provider, handed, issued, handles),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    hosts.push(built)
-    return built
-  }
+  const buildHost = (over: SessionStore = store): RuntimeHost =>
+    declineTurnEndReminders(
+      scratch.host({
+        store: over,
+        createRuntime: (provider: Provider) =>
+          new ProviderDouble(provider, handles, issued, { handed }),
+      }),
+    )
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-task-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-task-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db, store } = scratch)
+    root = scratch.folder('brobot2-task-root-')
     clock = 7_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    hosts = []
     handed = []
     handles = []
     issued = new FakeProviderSessions()
@@ -161,12 +120,6 @@ describe('379 · a task you can see', () => {
     window = new RecordingSink('webContents:1')
     secondWindow = new RecordingSink('webContents:2')
     claimed = new Set<string>()
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   // ⚑ **D-016** — a launch names no project any more, so the helper takes none.
