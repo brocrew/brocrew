@@ -225,6 +225,24 @@ describe('personal work requires its own recorded request', () => {
     expect(echo?.type === 'assistant_message' && echo.text).toBe(`echo: ${turn.sent}`)
   })
 
+  it('card 103 · move 1: a giver whose start fails keeps the new-work notice for its next start, and the receipt says held', async () => {
+    const caller = await world.aPersonOpens(host, 'caller')
+    const given = await world.gives(host, caller, 'worker')
+    if (!given.ok) throw new Error('fictional give failed')
+    host.claimSession(given.owner, world.window)
+    await host.sendInterrupting(given.owner, 'Please take on this new personal work.', world.window)
+    await host.close(caller, world.window)
+    world.failNextResumeFor = 'caller'
+    const accepted = await take(given.owner, { ...request, piece: given.label })
+    expect(accepted.structured).toMatchObject({ outcome: 'ok', notice: 'held' })
+    const notice = `The person gave ${host.whatToCallTheConversation(given.owner)} new work: ${request.title}.`
+    const kept = world
+      .ledger(caller)
+      .filter((event) => event.type === 'message_queued' && event.text === notice)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ appNotice: 'a-person-gave-new-work', forItsNextStart: true })
+  })
+
   it('a failed confirmation publishes no personal authority or work', async () => {
     const caller = await world.aPersonOpens(host, 'caller')
     world.sendReturnsError = true
