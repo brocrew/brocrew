@@ -1,13 +1,10 @@
 import { RecordingSink } from './lib/host-fixture'
 import { ClaudeQueryDouble } from './lib/scripted-claude-query'
-import { neutralHostDeps } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { AuthUnavailableError } from '@brobot2/runtime'
 import {
   CLAUDE_LOGIN_RENEWED,
@@ -15,9 +12,7 @@ import {
   ClaudeRuntime,
 } from '@brobot2/runtime/claude'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/providers/auth-operations'
 import { claudeAuth, prepareOnTheLogin } from '../src/main/providers/claude/index'
@@ -29,10 +24,9 @@ import { REOPENED_ON_A_RENEWED_SIGN_IN, type NoticeItem } from '../src/renderer/
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
-
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
 class FakeQuery extends ClaudeQueryDouble {
   readonly sent: unknown[] = []
@@ -96,8 +90,8 @@ const frame = (value: Record<string, unknown>): SDKMessage => value as unknown a
 const REVOKED = 'Failed to authenticate. API Error: 401 OAuth access token has been revoked.'
 
 describe('D-004 · R101 — a login renewed elsewhere reopens the conversation it killed', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-d004-')
   let dir: string
-  let db: AppDatabase
   let ledger: SessionStore
   let hosts: RuntimeHost[]
   /** ⚑ What the provider has "on disk": every id a `system/init` announced. */
@@ -114,13 +108,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
 
   function buildHost(): RuntimeHost {
     const renewForThisHost = renewal
-    const built = new RuntimeHost({
-      store: ledger,
+    const built = scratch.host({
       ...(authOps === undefined ? {} : { providerAuth: authOps }),
       providersMoved: (change) => {
         authChanges.push(change)
       },
-      ...neutralHostDeps(() => dir),
       createRuntime: () =>
         new ClaudeRuntime(
           (params) => {
@@ -201,10 +193,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   }
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'brobot2-d004-'))
-    db = openDatabase(join(dir, 'brobot2.sqlite'))
-    applyMigrations(db, migrations)
-    ledger = createSessionStore(db)
+    ;({ dir, store: ledger } = scratch)
     hosts = []
     announced = new Set()
     launches = []
@@ -216,12 +205,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     keySaved = false
     authOps = undefined
     authChanges = []
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
   })
 
   const waitFor = (predicate: () => boolean, what: string) =>
