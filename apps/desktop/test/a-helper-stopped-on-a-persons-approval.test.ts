@@ -1,5 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
-import { StartHandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
+import { ProviderDouble } from './lib/provider-double'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rmSync } from 'node:fs'
@@ -55,7 +55,8 @@ describe('a helper stopped on a person’s approval', () => {
     host = new RuntimeHost({
       store,
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, sessions),
+      createRuntime: (provider: Provider) =>
+        new ProviderDouble(provider, handles, sessions, { keepsResumes: false }),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
