@@ -409,8 +409,10 @@ describe('a service is reached through the piece it is on', () => {
         })
         expect(sent.structured).toMatchObject({ outcome: 'ok', delivery: 'queued' })
       }
-      const reader = host as unknown as { stampForATurnOf: (...args: unknown[]) => unknown }
-      const stamping = reader.stampForATurnOf.bind(host)
+      const reader = (
+        host as unknown as { turnHandover: { stampForATurnOf: (...args: unknown[]) => unknown } }
+      ).turnHandover
+      const stamping = reader.stampForATurnOf.bind(reader)
       let tried = 0
       if (!stamped) {
         reader.stampForATurnOf = () => {

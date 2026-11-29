@@ -22,6 +22,7 @@ import type {
   McpServerRequestOutcome,
   McpServerAsked,
 } from './host-split/host-command-contracts'
+import { TurnHandover } from './host-split/turn-handover'
 import { TurnWords } from './host-split/turn-words'
 import { ProviderAnswers } from './host-split/provider-answers'
 import { SessionSettings } from './host-split/session-settings'
@@ -315,7 +316,7 @@ import {
   unavailableLink,
   type LinkResolution,
 } from '../../shared/link-resolution'
-import { LINK_TITLE_CHARS, conversationLink } from '../../shared/links'
+import { LINK_TITLE_CHARS } from '../../shared/links'
 import {
   WorkReconciler,
   WORK_RECONCILIATION_MS,
@@ -346,13 +347,8 @@ import {
   recordMovedRequest,
   rejectOpenMoveOffersForTurn,
 } from './move-request'
-import { DO_IT_HERE, MOVE_IT, MOVE_WORDS, movedHereLine } from '../../shared/move-request'
-import type {
-  MoveOffer,
-  MoveOrigin,
-  MoveRequestAck,
-  DecideMoveRequestInput,
-} from '../../shared/move-contracts'
+import { DO_IT_HERE, MOVE_IT, MOVE_WORDS } from '../../shared/move-request'
+import type { MoveOffer, MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
@@ -422,7 +418,7 @@ import type {
 
 import { userProviderHomePath } from '../adopt/user-homes'
 
-import { messageWithHandedPaths, recheckHandedPaths } from './handed-path'
+import { recheckHandedPaths } from './handed-path'
 import { modelSetupRequired, whyALaunchWasRefused } from './launch-refusal'
 import { ReopenQueue } from './reopen-queue'
 import { type InstructionContext, type TheBuildRunning } from './factory-text'
@@ -694,10 +690,6 @@ import type { ToolName, ToolRefusal } from './agent-tools'
 import { aTaskChoiceSaid } from './tool-families/delivery'
 import type { AgentStatusRead } from './tool-families/host'
 import {
-  aTurnOfSeveral,
-  messageNamingItsSender,
-  aTurnThatHasSaidNothing,
-  theStampOfSeveral,
   type AQuestionAStopEnded,
   THE_PERSON_AT_A_WINDOW,
   type ACallerWithAnId,
@@ -716,7 +708,6 @@ import { EMPTY_TURN_BLOCK } from './turn-block-changes'
 
 import {
   ACommandTakesNoAttachments,
-  aPersonsCommand,
   aPersonsCompaction,
   mightBeAPersonsCommand,
 } from './a-command-goes-as-typed'
@@ -727,7 +718,6 @@ import {
   admitReply,
   aNoticeALaterFactRetracted,
   aQuestionNoticeALaterFactRetracted,
-  messageNamingThePiece,
   refuseReply,
   replyText,
   replyUnkeptFileReason,
@@ -935,7 +925,7 @@ import {
   type ReadingInUse,
 } from '../providers/limits-in-use'
 import type { KnownAccount } from '../provider-accounts-file'
-import { LEADS_OPEN_WITH, leadRowsFrom, theLeadOwed, whatTheThreadHolds } from './codex-lead'
+import { LEADS_OPEN_WITH, whatTheThreadHolds } from './codex-lead'
 import type { AgentRemoved, ItsProvider } from '../../shared/agent-roster'
 import { aChoiceIsInForce, sameModel } from '../../shared/model-choice'
 import type {
@@ -1085,7 +1075,6 @@ import {
   isANoticeForItsNextInput,
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
-  noticesThatRideThisInput,
   A_PERSON_ASKED,
   NO_REASON_GIVEN,
   reasonSaid,
@@ -16650,8 +16639,28 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
+  private readonly turnHandover = new TurnHandover(() => this.deps, {
+    slots: () => this.slots,
+    now: () => this.now(),
+    aTurnIsHandedOver: (session, whose, askedForTheStop, nothingRuns) =>
+      this.aTurnIsHandedOver(session, whose, askedForTheStop, nothingRuns),
+    declineMoveOffersFromText: (session, by) => this.declineMoveOffersFromText(session, by),
+    emit: (session, message) => this.emit(session, message),
+    noteHeldNoticesSent: (session, notices) => this.noteHeldNoticesSent(session, notices),
+    readThreadLeads: (sessionId, before, signal) => this.readThreadLeads(sessionId, before, signal),
+    requestNativeCompaction: (session, requestedBy, run, typedHandover) =>
+      this.requestNativeCompaction(session, requestedBy, run, typedHandover),
+    stampFor: (origin, handed) => this.stampFor(origin, handed),
+    theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
+    whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
+      this.whereTheSenderStands(sender, receiver, handing, drives, names, says),
+    withWhatThisLifeOwes: (session, said, currentPiece, heldNotices) =>
+      this.withWhatThisLifeOwes(session, said, currentPiece, heldNotices),
+    workThatNames: (conversation, unread) => this.workThatNames(conversation, unread),
+  })
+
   private sendTheAppsWords(session: HostedSession, text: string): Promise<void> {
-    return session.handle.send(text, this.stampFor(null, []))
+    return this.turnHandover.sendTheAppsWords(session, text)
   }
 
   refreshConfig(sessionId: string, by: Caller): ProviderConfigInfo {
@@ -16663,65 +16672,13 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
     turn: UserTurnEvent,
   ): object {
-    if (
-      aPersonIsAsking(by) &&
-      sessionSpeakingAs(by) === null &&
-      TURN_ATTRIBUTION_KEYS.every((key) => turn[key] === undefined)
-    )
-      this.declineMoveOffersFromText(session, by)
-    return this.beginMoveHandoff(
-      session,
-      TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || turn[key] === undefined),
-    )
+    return this.turnHandover.beginImmediateMoveHandoff(session, by, turn)
   }
 
   private beginMoveHandoff(session: HostedSession, person: boolean): object {
-    const handoff = {}
-    session.moveRequestHandoff = handoff
-    session.moveRequestTurn = null
-    session.moveRequestRowPending = person
-    return handoff
+    return this.turnHandover.beginMoveHandoff(session, person)
   }
 
-  /**
-   * 🔴 **The message the provider is handed** (262 §2; `726` · R92: and no grant any more).
-   * ⚑ **Since `662` it hands the message over itself, stamped with who wrote it.**
-   *
-   * ## 🔴 708 · and a person's COMMAND goes as typed, decided here first (`R42`)
-   *
-   * ⛔ **Every message that might be a person's command meets here, so this is where `R42` is
-   * decided** — from the `from` the door already derived and the command list this life holds
-   * (`a-command-goes-as-typed.ts`). ⚑ **D-027 · the one other door never carries one**:
-   * {@link handTogetherToProvider} hands over a turn of several held messages, and
-   * {@link theTurnItTakes} sends whatever might be a command alone, through here. A person's
-   * published command leaves with no frame, no task line and no attachment block; 🔴 **713 · a
-   * person's `/compact` on a handle that compacts on request (Codex) leaves as no message at all** —
-   * it is that request, `SessionHandle.compact` (`R59`); everything else leaves as this docblock
-   * describes below. ⚠️ **So *"the sender FIRST, in front of everything"* holds for every message
-   * but those two** — and a PROMPT command (a skill) is expanded by the CLI into a turn a model reads
-   * with no sender line: `R42`'s price, reported in `708` and accepted by `R58` (713).
-   *
-   * ## 🔴 662 · the frame and the stamp are read off ONE `from`, in ONE place
-   *
-   * ⛔ **It used to RETURN the string, and each of its three callers passed that to `handle.send`.**
-   * A stamp added at those callers would be three more places to derive *whose words are these*,
-   * and the one that drifted would put an agent's words through a person's gate while its frame
-   * still said *Sent by `sess_…`*. ⚑ **So the send moved in here.** {@link messageNamingItsSender}
-   * and {@link provenanceOf} are handed the same parameter a few lines apart. 🔴 **D-027 · and ONE
-   * other `handle.send` hands over callers' words**: {@link handTogetherToProvider}, for a turn of
-   * several held messages — each framed there from its own origin, and the turn stamped from the
-   * same origins, `person` only when every one is a person's ({@link stampForATurnOf}). ⛔ **So a
-   * change to the frame or to the stamp is made at BOTH doors**, or a turn of several keeps the old
-   * rule. `whose-words-the-provider-is-told.test.ts` is the census of every `handle.send`.
-   * ⚠️ **Two other doors carry a caller's words, and neither is a user turn.** An answer to an
-   * agent's question reaches its model through `respondUserInput` as a TOOL RESULT, which is
-   * `414`'s unframed fifth path and has no origin field at all. A person's words to a Codex child
-   * go through `childInput`, and Codex has nowhere to put a stamp.
-   *
-   * ⚑ **`726` · R92 — nothing is granted here any more.** From 262 until `726` this also carved each
-   * pasted image out of the app's protected paste root, so the model could read the file it was
-   * handed; with no protected roots there is nothing to carve a file out of.
-   */
   private handToProvider(
     session: HostedSession,
     text: string,
@@ -16786,304 +16743,34 @@ export class RuntimeHost implements LiveHost {
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
   ): ProviderHandover {
-    // ⚑ Whose words open the turn, from the moment they are handed over, before its row lands.
-    session.aPersonsWordsOpenedIt = from?.who === 'a-person'
-    // ⚑ Whose turn these words are, for the stops that read it: written just before
-    // each provider call, below, and put back if that call throws before anything is handed over.
-    const whose: WhoseTurnItIs = {
-      aPersons: aPersonsOwnWords(authorship),
-      names: thePiecesTheTurnNames([
-        {
-          ...(handing === null ? {} : { piece: handing.piece }),
-          ...(drives === null ? {} : { drives }),
-        },
-      ]),
-    }
-    const askedForTheStop = interrupting !== undefined
-    // ⚑ **F093 · R2 — nothing handed over yet**: a person's `/compact` on Codex hands over none.
-    session.wordsJustHandedOver = null
-    session.wordsItWasHandedFor = [text]
-    session.leadJustHandedOver = null
-    // 🔴 **713 · `R59` — a person's `/compact`, on a conversation whose adapter compacts on
-    // request, goes to that request and never to the model as words** — see
-    // `a-command-goes-as-typed.ts`. ⚑ **Here, at the door every message that might be a command
-    // passes**, so the composer, a held message's flush (which sends one alone, D-027) and
-    // interrupt-and-send all reach it. ⛔ **Its attachments and instructions were refused
-    // at the gate every one of those paths passes first** ({@link assertCanTakeTurn}) — the request
-    // carries neither, so nothing is left here to drop. ⚠️ **Returned, not awaited**, for `662`'s
-    // ordering reason below: the person's `/compact` row lands before the compaction does.
-    const compaction = aPersonsCompaction(text, from)
-    if (compaction !== null) {
-      return {
-        accepted: this.requestNativeCompaction(
-          session,
-          { agent: A_PERSON_ASKED },
-          () => session.handle.compact(compaction.instructions ?? undefined),
-          { whose, askedForTheStop },
-        ).then((result) => {
-          if (!result.compacted) throw new Error(result.reason)
-          if (result.note !== undefined)
-            this.emit(session, {
-              sessionId: session.id,
-              ordinal: session.ordinal++,
-              at: this.now(),
-              event: { type: 'error', message: result.note, fatal: false },
-            })
-        }),
-      }
-    }
-    // 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.** See
-    // `a-command-goes-as-typed.ts`, which holds the ruling whole.
-    //
-    // ⛔ **Decided HERE, the door every send path hands a message that might be a command to** —
-    // the composer ({@link sendAs}), interrupt-and-send ({@link runSendInterrupting}) and a message
-    // held and flushed later ({@link runFlush}), alone (D-027, {@link theTurnItTakes}) — ⚑ **from
-    // the `from` this door is already handed**, which `413` puts at the door rather than in a
-    // producer that has to remember. ⚠️ **From the list this life HOLDS**: {@link assertCanTakeTurn}
-    // asked for it a moment ago when none was held, so `null` here is `R42`'s *"the list still
-    // cannot be had"*.
-    //
-    // ⛔ **No sender line, no direction line, no piece line, no attachment block — the text, whole.**
-    // A command is read by the CLI before any model, so a frame in front of it was what stopped it
-    // running (`704` §4). ⚠️ A PROMPT command (a skill) is expanded into a turn a model then reads,
-    // without the sender line — `R42`'s price, stated in `a-command-goes-as-typed.ts`.
-    //
-    // 🔴 **713 · …or the first gate's answer, where there was a first gate** (`decided`, `708` H-4).
-    const command =
-      decided !== undefined
-        ? decided.command
-        : aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
-    if (command !== null) {
-      // ⛔ **Never with its attachment block** (`R42`'s fourth clause). The gate refuses this first;
-      // this is the same refusal for a list that MOVED between the gate and here, and it throws
-      // before a word has left. ⚑ **713 · never on interrupt-and-send**, whose window holds the
-      // interrupt: it hands over its first gate's answer instead (`decided`, `708` H-4), and that
-      // gate refused a command carrying files before anything was stopped.
-      if (handed.length > 0) throw new ACommandTakesNoAttachments(command.word, command.listed)
-      // ⚑ **The stamp still rides** — {@link provenanceOf}'s `person`, the SDK's own field rather
-      // than the words, so it cannot stop the command (measured: `probe:claude-command-as-typed`).
-      // ⚠️ **Returned, not awaited**, for the ordering reason written below.
-      // ⚑ **F093 · R2** — the command goes as typed, so that is what was handed over.
-      session.wordsJustHandedOver = text
-      session.handle.setWorkFolders(this.theWorkFoldersFor(session, []))
-      const kept = this.aTurnIsHandedOver(session, whose, askedForTheStop)
-      try {
-        return { accepted: session.handle.send(text, this.stampFor(from, handed)) }
-      } catch (error) {
-        session.itsTurnIs = kept
-        throw error
-      }
-    }
-    // ⚠️ **The piece line LAST, after the attachment block.** Both are the app's own sentences and
-    // both are appended; this one is about what to do when the work is finished, so it reads after
-    // the things the work is to be done with rather than between the words and their attachments.
-    //
-    // 🔴 **The sender FIRST, in front of everything** (414). ⛔ An attribution that follows the
-    // words it attributes is a footnote; one that precedes them is a frame, and `410` F2 measured
-    // what an unframed turn costs. ⚑ It is the order the SURFACE settled in `413` —
-    // `RelayedEntry` puts the sender above the bubble — and the model reads the same string in the
-    // same direction, so a different rule here would be two answers to *whose words are these*.
-    const framed = messageNamingThePiece(
-      messageNamingItsSender(
-        messageWithHandedPaths(this.withWhereItWasMovedFrom(text, authorship.movedFrom), handed),
-        from,
-        (sender) =>
-          this.whereTheSenderStands(sender, session.id, handing, drives, about, authorship.says),
-        interrupting,
-      ),
-      handing,
-    )
-    // 🔴 **D-024 · R1 — and the first turn of a life carries what that life still owes in front**
-    // ({@link withWhatThisLifeOwes}): on Codex, this conversation's own text. ⚑ Never a command's
-    // (it goes as typed, above), so a person's command on a fresh life leaves it for the next turn.
-    const owedLead = session.firstTurnLead
-    const owedLeadIs = session.firstTurnLeadIs
-    const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, [authorship])
-    const words = this.withWhatThisLifeOwes(
+    return this.turnHandover.handToProvider(
       session,
-      framed,
-      drives ?? handing?.piece ?? null,
-      heldNotices,
+      text,
+      handed,
+      handing,
+      drives,
+      about,
+      from,
+      authorship,
+      decided,
+      interrupting,
     )
-    // 🔴 **W4.189** — the folders this turn may also work in, the piece it hands over among them.
-    session.handle.setWorkFolders(
-      this.theWorkFoldersFor(session, handing === null ? [] : [handing]),
-    )
-    // 🔴 **662 · and the provider is told the same thing in its own field** — see
-    // {@link provenanceOf}. ⛔ **`from` and nothing else**: never the words, so an agent that writes
-    // *ultracode*, or writes like a person, is stamped by what it IS.
-    //
-    // ⛔ **RETURNED, not awaited, and not an `async` method: that is load-bearing.** Each caller
-    // used to `await session.handle.send(…)` directly, then publish its `user_turn`. An `async`
-    // wrapper adds microtask ticks between the handover and that publish, so a provider's first
-    // `status` landed in the ledger AHEAD of the person's own turn. The gate caught it
-    // (`runtime-host.test.ts`, the round-trip's event order). Handing back the adapter's own
-    // promise keeps the timing every caller had before `662`.
-    const kept = this.aTurnIsHandedOver(session, whose, askedForTheStop)
-    try {
-      return this.sendOrdinaryInput(session, owedLead, owedLeadIs, {
-        words,
-        stamp: this.stampFor(from, handed),
-        heldNotices,
-      })
-    } catch (error) {
-      session.itsTurnIs = kept
-      throw error
-    }
   }
 
-  /**
-   * A request a person moved here, with the line that says so in front of their words: the
-   * conversation it came from, linked by the work that names it now, and that they chose to continue
-   * here — so the agent does not ask where to continue again. ⚑ Only a moved request carries
-   * `movedFrom`, and it goes alone ({@link theTurnItTakes}); any other words come back as they are.
-   * ⚑ A name is never a door: where the work that names it can't be read, or none does, the
-   * conversation is named as the move named it. ⚠️ A person's command moved here goes as typed,
-   * without this line, as without every other frame.
-   */
-  private withWhereItWasMovedFrom(text: string, movedFrom: MoveOrigin | undefined): string {
-    if (movedFrom === undefined) return text
-    let title = movedFrom.name
-    try {
-      const named = this.workThatNames(movedFrom.sessionId)
-      if (named !== null) title = pieceLine(named.label, named.title)
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what names ${movedFrom.sessionId}, so a request moved from it names it as the move did: ${errorMessage(error)}`,
-      )
-    }
-    const line = movedHereLine(conversationLink(movedFrom.sessionId, title))
-    return text.trim() === '' ? line : `${line}\n\n${text}`
-  }
-
-  /**
-   * 🔴 **Several held messages, handed over as ONE turn**, each keeping its own tag — each
-   * in the frame {@link handToProvider} gives a message alone: its
-   * sender line and where that sender stands, worked out now; its attachment block; its piece line.
-   * ⚑ W4.187 · a later message names a sender or a piece the turn has already named in full shorter
-   * — by its name, by its label (`turn-origin.ts`'s `WhatThisTurnHasSaid`).
-   * ⚑ Under {@link aTurnOfSeveral}'s lead and headings, with D-024's lead in front of the whole
-   * turn, once ({@link withWhatThisLifeOwes}), and one stamp ({@link stampForATurnOf}).
-   *
-   * ⛔ **No person's command is ever among them**: {@link theTurnItTakes} sends each alone, through
-   * {@link handToProvider} (`R42`). ⛔ **The second door that hands over callers' words** (`662`):
-   * the frame and the stamp are {@link handToProvider}'s rules, applied per message, so a change to
-   * either is made here too. ⚠️ **Returned, not awaited**, for {@link handToProvider}'s ordering
-   * reason: the turn's row lands before the provider's first `status`.
-   */
   private handTogetherToProvider(
     session: HostedSession,
     messages: readonly OneMessageOfATurn[],
   ): ProviderHandover {
-    // ⚑ Whose words open the turn, from the moment they are handed over, before its row lands.
-    session.aPersonsWordsOpenedIt = messages.some(({ queued }) => queued.origin?.who === 'a-person')
-    // ⚑ **F093 · R2** — the words this turn frames ({@link HostedSession.wordsItWasHandedFor}).
-    session.wordsItWasHandedFor = messages.map(({ words }) => words)
-    // ⚑ **W4.179 — nothing has ridden in front of them yet** ({@link HostedSession.leadJustHandedOver}).
-    session.leadJustHandedOver = null
-    // ⚑ **W4.187 · each sender named in full once a turn**, each piece's title given once
-    // (`turn-origin.ts`'s `WhatThisTurnHasSaid`): the messages are framed in order, so a later one
-    // knows.
-    const soFar = aTurnThatHasSaidNothing()
-    const turn = aTurnOfSeveral(
-      messages.map(({ queued, words, handed, handing }) => ({
-        words: messageNamingThePiece(
-          messageNamingItsSender(
-            messageWithHandedPaths(words, handed.paths),
-            queued.origin ?? null,
-            (sender) =>
-              this.whereTheSenderStands(
-                sender,
-                session.id,
-                handing,
-                queued.drives ?? null,
-                queued.about ?? null,
-                queued.authorship.says,
-              ),
-            queued.interrupting,
-            soFar,
-          ),
-          handing,
-        ),
-        theAppWroteIt: queued.origin === undefined,
-      })),
-    )
-    // 🔴 **W4.189** — the folders this turn may also work in: every piece it hands over among them.
-    session.handle.setWorkFolders(
-      this.theWorkFoldersFor(
-        session,
-        messages.flatMap(({ handing }) => (handing === null ? [] : [handing])),
-      ),
-    )
-    const namedPieces = new Set(
-      messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
-    )
-    const currentPiece = namedPieces.size === 1 ? [...namedPieces][0]! : null
-    // ⚑ Whose turn these words are, for the stops that read it: written once the
-    // call below has composed them and handed them over, so words that could not be composed leave
-    // it as it was; whether its provider ran a turn is read before that call begins one.
-    const nothingRuns = session.handle.status() === 'idle'
-    const owedLead = session.firstTurnLead
-    const owedLeadIs = session.firstTurnLeadIs
-    const heldNotices = noticesThatRideThisInput(
-      session.noticesForItsNextInput,
-      messages.map(({ queued }) => queued.authorship),
-    )
-    const words = this.withWhatThisLifeOwes(session, turn, currentPiece, heldNotices)
-    const handover = this.sendOrdinaryInput(session, owedLead, owedLeadIs, {
-      words,
-      stamp: this.stampForATurnOf(messages),
-      heldNotices,
-    })
-    this.aTurnIsHandedOver(
-      session,
-      {
-        aPersons: messages.some(({ queued }) => aPersonsOwnWords(queued.authorship)),
-        names: thePiecesTheTurnNames(messages.map(({ queued }) => queued)),
-      },
-      messages.some(({ queued }) => queued.interrupting !== undefined),
-      nothingRuns,
-    )
-    return handover
+    return this.turnHandover.handTogetherToProvider(session, messages)
   }
 
-  /**
-   * ⚑ **D-027 · {@link stampFor} for each message of a turn, made one** — see
-   * {@link theStampOfSeveral}: a turn is a person's only when every message in it is.
-   */
-  private stampForATurnOf(messages: readonly OneMessageOfATurn[]): TurnProvenance | undefined {
-    return theStampOfSeveral(
-      messages.map(({ queued, handed }) => this.stampFor(queued.origin ?? null, handed.paths)),
-    )
-  }
-
-  /**
-   * ⚑ **W4.179 — on Codex, each lead its thread was handed and still holds, up to and including the
-   * message at `ordinal`** (`codex-lead.ts`), for the per-message read; `null` on Claude, for a launch
-   * this app kept no record of, and for a store that cannot say.
-   */
-  private async theLeadsItsThreadHolds(
+  private theLeadsItsThreadHolds(
     sessionId: string,
     provider: Provider,
     recorded: boolean,
     ordinal: number,
   ): Promise<ReturnType<typeof whatTheThreadHolds>['carried'] | null> {
-    const rows = this.deps.store.threadLeadRows
-    if (
-      providerDescriptor(provider).contextPlacement === 'system-prompt' ||
-      !recorded ||
-      rows === undefined
-    )
-      return null
-    try {
-      const read = await this.readThreadLeads(sessionId, ordinal + 1)
-      return read === null ? null : whatTheThreadHolds(leadRowsFrom(read), ordinal + 1).carried
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what thread ${sessionId} holds: ${errorMessage(error)}`,
-      )
-      return null
-    }
+    return this.turnHandover.theLeadsItsThreadHolds(sessionId, provider, recorded, ordinal)
   }
 
   private theLeadAReopenOwes(
@@ -17092,27 +16779,12 @@ export class RuntimeHost implements LiveHost {
     launchGave: WhatALaunchGave | null,
     reopenedThreadLeads: readonly ThreadLeadRow[] | null,
   ): { leadOwed?: { readonly text: string; readonly is: LeadInFront['is'] } | null } {
-    const composed = launchGave?.thisConversation ?? null
-    const rows = this.deps.store.threadLeadRows
-    if (
-      providerDescriptor(provider).contextPlacement === 'system-prompt' ||
-      composed === null ||
-      rows === undefined
+    return this.turnHandover.theLeadAReopenOwes(
+      sessionId,
+      provider,
+      launchGave,
+      reopenedThreadLeads,
     )
-      return {}
-    try {
-      if (reopenedThreadLeads === null) return {}
-      const held = whatTheThreadHolds(leadRowsFrom(reopenedThreadLeads), Infinity)
-      const owed = theLeadOwed(held, composed)
-      return {
-        leadOwed: owed,
-      }
-    } catch (error) {
-      console.warn(
-        `runtime host could not read what thread ${sessionId} holds: ${errorMessage(error)}`,
-      )
-      return {}
-    }
   }
 
   private readonly turnWords = new TurnWords(() => this.deps, {
@@ -17176,60 +16848,6 @@ export class RuntimeHost implements LiveHost {
     words: readonly string[],
   ): { sent?: string } {
     return this.turnWords.theWordsHandedOverFor(session, words)
-  }
-
-  /** Keep the adapter's own send promise and tie the notice receipt to this input. */
-  private sendOrdinaryInput(
-    session: HostedSession,
-    lead: string | null,
-    is: LeadInFront['is'],
-    input: {
-      words: string
-      stamp: TurnProvenance | undefined
-      heldNotices: readonly QueuedMessage[]
-    },
-  ): ProviderHandover {
-    const consumed = session.leadJustHandedOver
-    const restore = (error: unknown) => {
-      if (
-        error instanceof StoppedBeforeSend &&
-        this.slots.get(session.id)?.session === session &&
-        lead !== null &&
-        session.firstTurnLead === null &&
-        session.leadJustHandedOver === consumed
-      ) {
-        session.firstTurnLead = lead
-        session.firstTurnLeadIs = is
-        session.leadJustHandedOver = null
-      }
-    }
-    const { words, stamp, heldNotices } = input
-    let inputAccepted = false
-    let inputRecorded = false
-    const noteNotices = () => {
-      if (inputAccepted && inputRecorded) this.noteHeldNoticesSent(session, heldNotices)
-    }
-    try {
-      const accepted =
-        heldNotices.length === 0
-          ? session.handle.send(words, stamp)
-          : session.handle.send(words, stamp, () => {
-              inputAccepted = true
-              noteNotices()
-            })
-      // Observe refusal without adding an await or replacing the original success promise.
-      void accepted.catch(restore)
-      return {
-        accepted,
-        noteInputRecorded() {
-          inputRecorded = true
-          noteNotices()
-        },
-      }
-    } catch (error) {
-      restore(error)
-      throw error
-    }
   }
 
   private takeWhatItsStopEnded(
