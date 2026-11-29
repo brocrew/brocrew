@@ -14,11 +14,8 @@ import { createLaunchRegistry } from '../launch-registry'
 import { LivenessTracker } from '../liveness'
 import { memoryNoteDir, noteNamesIn } from '../memory-notes'
 import { RecordWriteFailed } from '../record-write'
-import {
-  errorMessage,
-  type ProviderLimitDisclosure,
-  type SessionEnding,
-} from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { ProviderLimitDisclosure, SessionEnding } from '../session-disclosures'
 import { SessionUnavailable } from '../session-unavailable'
 import type { ExplicitStopNotice } from '../stop-turn'
 import { EMPTY_TURN_BLOCK } from '../turn-block-changes'

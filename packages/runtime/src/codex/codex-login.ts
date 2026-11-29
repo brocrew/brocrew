@@ -12,6 +12,7 @@ import {
   type ShortLivedServer,
 } from './short-lived-server'
 import { transientSetupFailureOf } from '../runtime'
+import { isRecord, readString } from '../wire-values'
 
 /**
  * Signing a profile home into its **own** Codex account (098) — the remedy that actually ends the
@@ -69,14 +70,6 @@ export interface CodexLoginOutcome {
   error?: string
   /** The credential's standing after the attempt, re-asked rather than assumed. */
   state: AuthState
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readString(value: unknown, key: string): string {
-  return isRecord(value) && typeof value[key] === 'string' ? value[key] : ''
 }
 
 /**

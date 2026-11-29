@@ -10,7 +10,7 @@ import { parseUnifiedDiff } from '../file-change'
 import { boundRecall, type MemoryRecallEntry } from '../memory-recall'
 import type { ProviderCommand } from '../provider-commands'
 import { isCodexUnauthorized } from './auth-probe'
-import { isRecord, readField, readNumber, readString } from './normalize-fields'
+import { isRecord, readField, readNumber, readString, truncate } from '../wire-values'
 import type { CollabAgentTool } from './protocol/v2/CollabAgentTool'
 import type { CollabAgentToolCallStatus } from './protocol/v2/CollabAgentToolCallStatus'
 import type { CommandExecutionStatus } from './protocol/v2/CommandExecutionStatus'
@@ -1416,14 +1416,6 @@ function imageFailureMessage(failure: Record<string, unknown>): string {
     return `codex could not make the image: its usage limit was reached${when}`
   }
   return `codex could not make the image${kind ? ` (${kind})` : ''}`
-}
-
-/**
- * Keep `max` characters and say so with an ellipsis, so a bounded string is `max + 1` long.
- * Exported because `background-terminals.ts` bounds a provider `command` with the same arithmetic.
- */
-export function truncate(text: string, max = 200): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
 /**

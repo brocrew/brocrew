@@ -12,7 +12,7 @@ import {
 import { refuseResource } from '../../resources/resources'
 import { type SendFacts, sendReceipt } from '../send-receipt'
 import type { ContextReading } from '@brobot2/runtime'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { hasCompactionAfter } from '../kept-prompt-start'
 import { compactionClearsContext } from './reopens'
 import type { SendRecipientState } from '../../../shared/tool-outcome'

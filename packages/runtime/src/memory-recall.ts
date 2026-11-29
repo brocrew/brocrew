@@ -1,4 +1,4 @@
-import { clip } from './provider-commands'
+import { clip } from './wire-values'
 
 /**
  * 🔴 **What the agent READ out of its memory, in the agent's own citation** (319, friction log F5).
