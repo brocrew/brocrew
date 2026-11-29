@@ -246,35 +246,6 @@ export async function closeHostFixture(
   if (failures.length > 1) throw new AggregateError(failures, 'Fixture teardown failed')
 }
 
-/** ⚑ A reopen the test can hold at the provider: `hold` is awaited by every `resume`. */
-export interface ResumeGate {
-  hold: Promise<void> | null
-  entered: number
-}
-
-export class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    private readonly resumeGate: ResumeGate,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    this.resumeGate.entered += 1
-    if (this.resumeGate.hold !== null) await this.resumeGate.hold
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 export class ObservedProviderLaunches extends FakeRuntime {
   constructor(
     provider: Provider,
