@@ -46,6 +46,7 @@ import {
 } from '../src/renderer/src/lib/kept-drafts'
 
 import { conversationOfSlot, LAUNCHER_SLOT, type SavedDrafts } from '../src/shared/saved-drafts'
+import { draftsKeptBy } from './dom/draft-saves.fixture'
 import { createAppLifetime } from '../src/main/app-lifetime'
 
 /**
@@ -215,9 +216,8 @@ describe('§1 · the book goes to disk shortly after each change, and comes back
     book.restore(draftKey(A), 'a send the quit refused', [])
     await nextTick()
     expect(
-      saves
-        .at(-1)!
-        .drafts.map((draft) => draft.slot)
+      draftsKeptBy(saves)
+        .map((draft) => draft.slot)
         .sort(),
     ).toEqual([draftKey(A), draftKey(B)])
     keeper.stop()
@@ -491,12 +491,14 @@ describe('§3 · the last run’s drafts are read BEFORE the window draws, bound
       const book = createDraftBook()
       const sweep = aSweep()
       const { bridge, asked, saves } = aBridge({ drafts: [] })
+      // What main's book held at launch, and handed over.
+      const atLaunch: SavedDrafts = {
+        drafts: [{ slot: draftKey(A), text: 'from the last run', attached: [] }],
+      }
       const keeping = keepTheDraftBook({
         book,
         sweep,
-        handoff: handOver({
-          drafts: [{ slot: draftKey(A), text: 'from the last run', attached: [] }],
-        }),
+        handoff: handOver(atLaunch),
         bridge,
         closing: () => false,
         page: new EventTarget(),
@@ -509,9 +511,8 @@ describe('§3 · the last run’s drafts are read BEFORE the window draws, bound
       await nextTick()
       vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
       expect(
-        saves
-          .at(-1)!
-          .drafts.map((draft) => draft.slot)
+        draftsKeptBy([atLaunch, ...saves])
+          .map((draft) => draft.slot)
           .sort(),
       ).toEqual([NEW_CONVERSATION, draftKey(A)])
       keeping.stop()
@@ -537,7 +538,7 @@ describe('§3 · the last run’s drafts are read BEFORE the window draws, bound
       await nextTick()
       vi.advanceTimersByTime(DRAFT_SAVE_DELAY_MS)
       keeping.stop()
-      expect(saves.at(-1)?.drafts).toEqual([
+      expect(draftsKeptBy(saves)).toEqual([
         { slot: NEW_CONVERSATION, text: 'typed now', attached: [] },
       ])
     } finally {
