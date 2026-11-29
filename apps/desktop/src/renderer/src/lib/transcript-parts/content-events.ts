@@ -571,14 +571,15 @@ export function foldEvent(
     // Memory writes draw one item only when there are notes to show.
     // Keep the provider's reported entries rather than inferring them from tool names.
     case 'memory_note': {
-      // ⛔ **A finished check with no notes draws nothing**: the host records one at every turn's
-      // end. An unfinished one draws even when empty, so it never reads as zero notes.
-      const finished = event.check === 'finished'
-      if (finished && event.notes.length === 0) return
+      // ⛔ **No notes draws nothing, unless the check is known not to have finished**: the host
+      // records a finished one at every turn's end, and a row stored before the flag existed
+      // draws as it always did. An unfinished check draws even when empty, so it never reads as
+      // zero notes.
+      if (event.check !== 'unfinished' && event.notes.length === 0) return
       state.items.push({
         kind: 'memoryNote',
         id: nextId(state, 'memoryNote'),
-        finished,
+        ...(event.check === undefined ? {} : { check: event.check }),
         notes: event.notes,
         ...(event.dropped ? { dropped: event.dropped } : {}),
       })
