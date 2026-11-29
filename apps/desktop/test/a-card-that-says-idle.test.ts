@@ -1,23 +1,11 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { RuntimeEvent, SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **656 · a card that says `idle` while the door says *still closing*** (`643` F4).
@@ -64,9 +52,6 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * starts it again. So the gap is still held open, and what is asserted in it is that the card says
  * the SAME word on both sides of it.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⛔ The two levers, per launch: fail the stream, and hold `close()`. */
 interface Levers {
@@ -139,8 +124,7 @@ class LeveredRuntime extends FakeRuntime {
 }
 
 describe('656 · a card that says idle while the door says closing', () => {
-  let db: AppDatabase
-  let store: SessionStore
+  const scratch = hostsOverAScratchDatabase('brobot2-656-', { now: () => tick() })
   let host: RuntimeHost
   let userData: string
   let root: string
@@ -151,33 +135,22 @@ describe('656 · a card that says idle while the door says closing', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-656-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-656-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData } = scratch)
+    root = scratch.folder('brobot2-656-root-')
     clock = 5_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     issued = []
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new LeveredRuntime(provider, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     for (const levers of issued) levers.letCloseFinish()
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const waitFor = (predicate: () => boolean, what: string) =>
