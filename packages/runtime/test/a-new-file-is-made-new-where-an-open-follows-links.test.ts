@@ -7,9 +7,11 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
   writeSync,
@@ -52,9 +54,13 @@ beforeEach(() => {
   creates.afterCreate = null
 })
 
-afterEach(() => {
+/** What a test placed to run a moment after a create, once it has been placed. */
+let theRest: Promise<void> = Promise.resolve()
+
+afterEach(async () => {
   creates.swap = null
   creates.afterCreate = null
+  await theRest
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -236,7 +242,7 @@ describe('the lock beside a provider home', () => {
 
     await expect(
       withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-    ).rejects.toThrow(/ELOOP/)
+    ).rejects.toThrow(/timed out acquiring provisioning lock/)
 
     expect(ran).toBe(false)
     expect(statSync(target).size).toBe(0)
@@ -249,7 +255,7 @@ describe('the lock beside a provider home', () => {
 
     await expect(
       withProviderHomeLock(home, () => (ran = true), { timeoutMs: 300, pollMs: 20 }),
-    ).rejects.toThrow(/ELOOP/)
+    ).rejects.toThrow(/timed out acquiring provisioning lock/)
 
     expect(ran).toBe(false)
     expect(creates.afterCreate).toBeNull()
@@ -263,12 +269,17 @@ describe('the lock beside a provider home', () => {
     expect(existsSync(`${home}.lock`)).toBe(false)
   })
 
-  it('a stale lock a crash left is broken, and the home taken with a new lock made at its name', async () => {
-    // Empty and an hour old: nobody stamped it, and its age says nobody holds it.
+  /** Empty and an hour old: nobody stamped it, and its age says nobody holds it. */
+  const aStaleLock = (): string => {
     const lock = `${home}.lock`
     writeFileSync(lock, '')
     const anHourAgo = new Date(Date.now() - 3_600_000)
     utimesSync(lock, anHourAgo, anHourAgo)
+    return lock
+  }
+
+  it('a stale lock a crash left is broken, and the home taken with a new lock made at its name', async () => {
+    const lock = aStaleLock()
 
     expect(await withProviderHomeLock(home, () => 'ran', { timeoutMs: 2_000, pollMs: 20 })).toBe(
       'ran',
@@ -277,4 +288,41 @@ describe('the lock beside a provider home', () => {
     expect(existsSync(lock)).toBe(false)
     expect(readdirSync(root).filter((name) => name.includes('.stale-'))).toEqual([])
   })
+
+  /**
+   * Another contender found the same stale lock. Breaking the one it judged, it moves the new lock
+   * aside as it is made, finds it is not the one it judged, and puts it back: as far as `upTo` in the
+   * moment the new lock's maker looks at its name, the rest a moment later.
+   */
+  const theOtherBreakAsTheLockIsMade = (lock: string, upTo: 'moved aside' | 'put back'): void => {
+    const moved = `${lock}.stale-other-0`
+    creates.afterCreate = {
+      when: (path) => path === lock,
+      run: () => {
+        renameSync(lock, moved)
+        if (upTo === 'put back') linkSync(moved, lock)
+        theRest = new Promise((done) => {
+          setImmediate(() => {
+            if (upTo === 'moved aside') linkSync(moved, lock)
+            unlinkSync(moved)
+            done()
+          })
+        })
+      },
+    }
+  }
+
+  for (const upTo of ['moved aside', 'put back'] as const) {
+    it(`🔴 a lock lost to another contender’s stale break, ${upTo} as it was made, is taken again`, async () => {
+      const lock = aStaleLock()
+      theOtherBreakAsTheLockIsMade(lock, upTo)
+
+      const ran = await withProviderHomeLock(home, () => 'ran', { timeoutMs: 8_000, pollMs: 20 })
+
+      expect(ran).toBe('ran')
+      expect(creates.afterCreate, 'the other break was never placed').toBeNull()
+      expect(existsSync(lock)).toBe(false)
+      expect(readdirSync(root).filter((name) => name.includes('.stale-'))).toEqual([])
+    }, 15_000)
+  }
 })

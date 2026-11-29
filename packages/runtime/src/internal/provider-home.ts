@@ -600,7 +600,11 @@ export async function withProviderHomeLock<T>(
       }
       break
     } catch (error) {
-      if (errno(error) !== 'EEXIST') throw error
+      // ELOOP: where there is no O_NOFOLLOW, the name was not this file's alone once it was made,
+      // as when another contender breaking a stale lock moves the new one aside and puts it back.
+      // Nothing was written, so the name is judged again like a lock somebody else holds.
+      const code = errno(error)
+      if (code !== 'EEXIST' && code !== 'ELOOP') throw error
       // One snapshot per attempt; every decision below uses it.
       const judged = readLockSnapshot(lockPath)
       // Every attempt is counted, even a failed break, so an unbreakable path cannot spin here forever.
