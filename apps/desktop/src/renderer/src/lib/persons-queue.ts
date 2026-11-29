@@ -375,7 +375,9 @@ export function createPersonsQueue(): PersonsQueue {
   const incidentsRead = ref<IncidentsRead>(NOBODY_HAS_LOOKED_FOR_AN_INCIDENT)
   // To-do answers from this window, by request id, fenced per press like a hand-back.
   const answeringTodo = reactive(new Map<string, { row: TodoRow; press: number }>())
-  const todoSaid = reactive(new Map<string, { row: TodoRow; said: string; taken: boolean }>())
+  const todoSaid = reactive(
+    new Map<string, { row: TodoRow; said: string; taken: boolean; held?: true }>(),
+  )
   let todoPresses = 0
   /** The to-dos the last answered read listed; `null` before any read answered. */
   let listedTodos: ReadonlySet<string> | null = null
@@ -489,12 +491,14 @@ export function createPersonsQueue(): PersonsQueue {
         pending: answeringTodo.has(row.key),
         said: said?.said ?? null,
         taken: said?.taken === true,
+        ...(said?.held === true ? { held: true as const } : {}),
       }
     })
     const shown = new Set(listed.map((card) => card.row.key))
     const kept: TodoCard[] = []
-    for (const [key, { row, said, taken }] of todoSaid) {
-      if (!shown.has(key)) kept.push({ row, listed: false, pending: false, said, taken })
+    for (const [key, { row, said, taken, held }] of todoSaid) {
+      if (!shown.has(key))
+        kept.push({ row, listed: false, pending: false, said, taken, ...(held ? { held } : {}) })
     }
     for (const [key, { row }] of answeringTodo) {
       if (!shown.has(key) && !todoSaid.has(key))
@@ -677,15 +681,22 @@ export function createPersonsQueue(): PersonsQueue {
         press,
       })
       void door(row.sessionId, row.key, done, note.trim())
-        .then((refused) => {
+        .then((answer) => {
           if (!stillMine()) return
+          const refused = typeof answer === 'string' ? answer : null
           // A refusal is about a request that is still asked: one a read has dropped meanwhile
           // is gone, and its card goes with it.
           if (refused !== null && listedTodos !== null && !listedTodos.has(row.key)) return
           todoSaid.set(row.key, {
             row,
-            said: refused ?? todoAnsweredSays(row.askedByName, done),
+            said:
+              typeof answer === 'string'
+                ? answer
+                : answer === null
+                  ? todoAnsweredSays(row.askedByName, done)
+                  : answer.kept,
             taken: refused === null,
+            ...(typeof answer === 'object' && answer !== null ? { held: true as const } : {}),
           })
         })
         .finally(finish)
@@ -807,6 +818,7 @@ export function createPersonsQueue(): PersonsQueue {
       handedBack.clear()
       answeringTodo.clear()
       todoSaid.clear()
+      listedTodos = null
       closeGeneration += 1
       closingWork.clear()
       closedWork.clear()

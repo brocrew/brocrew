@@ -51,6 +51,8 @@ export interface TodoCard {
   readonly said: string | null
   /** The host took its answer: the presses go, and the card says so until dismissed. */
   readonly taken: boolean
+  /** The host took it but it did not go on: `said` is the host's own words, not "told". */
+  readonly held?: true
 }
 
 /**
@@ -141,14 +143,15 @@ export interface PersonsQueueDoors {
   closeWork?(piece: string): Promise<{ ok: boolean; said: string }>
   /**
    * Answer a to-do an agent asked of a person: done or not, with an optional note. `null` when the
-   * host took it, else its words for why not. Optional: a caller that supplies no to-dos has none.
+   * host took it and it went on, `{ kept }` when the host took it and its words say it did not go
+   * yet, else its words for why not. Optional: a caller that supplies no to-dos has none.
    */
   answerTodo?(
     sessionId: string,
     requestId: string,
     done: boolean,
     note: string,
-  ): Promise<string | null>
+  ): Promise<string | null | { readonly kept: string }>
   /** Open a file a to-do was handed with, by its resource id. */
   openFile?(resource: string): void
   /**
