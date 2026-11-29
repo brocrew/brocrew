@@ -84,7 +84,6 @@
   "apps/desktop/test/dom/instructions.dom.test.ts": 1125,
   "apps/desktop/test/dom/library-filters.dom.test.ts": 1100,
   "apps/desktop/test/dom/paste-image.dom.test.ts": 1017,
-  "apps/desktop/test/dom/persons-queue.dom.test.ts": 1628,
   "apps/desktop/test/dom/runtime-screen-behaviour.dom.test.ts": 1347,
   "apps/desktop/test/every-identity-he-has.test.ts": 1135,
   "apps/desktop/test/export-session.test.ts": 1195,
