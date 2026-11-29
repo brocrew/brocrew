@@ -1,3 +1,7 @@
+import { createRepoAwarePluginVerifier } from '../../src/main/plugins/package-verifier'
+import { SHARED_DATA_FEATURE } from '../../src/main/plugins/shared-data-contract'
+import { manifestFor, packageFixture } from '../plugin-package-fixtures'
+
 export const pluginNodeHostServerSource = String.raw`
 import http from 'node:http'; import fs from 'node:fs'; import {spawn} from 'node:child_process';
 const home = process.env.BROCREW_CHROME_DATA;
@@ -29,3 +33,40 @@ const server = http.createServer((req, res) => {
 server.listen(0,'127.0.0.1',()=>process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}));
 process.on('SIGTERM',()=>{});
 `
+
+/** A verified fictional server package for the Node host, built from `body`. */
+export function hostedPackage(
+  body = pluginNodeHostServerSource,
+  mcpPath = '/mcp',
+  sharedData = false,
+  id = 'chrome',
+) {
+  const files = new Map([['server.mjs', Buffer.from(body)]])
+  const manifest = manifestFor(files)
+  manifest.id = id
+  manifest.platforms = [
+    { os: process.platform as 'darwin' | 'linux', cpu: process.arch as 'arm64' | 'x64' },
+  ]
+  manifest.server = { entry: 'server.mjs', mcpPath, adminPath: '/v1' }
+  manifest.skills = []
+  manifest.serviceTemplates = []
+  manifest.ui = null
+  manifest.uiApi = null
+  if (sharedData)
+    Object.assign(manifest, {
+      format: 2,
+      authors: ['fictional'],
+      executor: { kind: 'node', entry: manifest.server.entry },
+      hooks: [],
+      sharedData: true,
+      hostApi: { ...manifest.hostApi, requiredFeatures: [SHARED_DATA_FEATURE] },
+    })
+  const value = packageFixture({ files, manifest })
+  const catalogue = createRepoAwarePluginVerifier({
+    target: manifest.platforms[0]!,
+  }).verifyCatalogue(value.bytes)
+  return {
+    package: catalogue.verifyPackage(id, manifest.version, value.archive),
+    releaseDigest: value.release.archive.sha256,
+  }
+}

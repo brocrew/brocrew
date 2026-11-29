@@ -1,4 +1,7 @@
-import { pluginNodeHostServerSource as source } from './fixtures/plugin-node-host-server'
+import {
+  hostedPackage as fixture,
+  pluginNodeHostServerSource as source,
+} from './fixtures/plugin-node-host-server'
 import { captureLog } from './lib/log-file'
 import { pluginNodeRuntimeFixture } from './lib/plugin-node-runtime-fixture'
 import { spawn } from 'node:child_process'
@@ -30,7 +33,8 @@ import { liveGroupMembers, stopGroups } from '../resources/plugin-host/process-g
 import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
 import { sharedDataOwner } from '../src/main/plugins/shared-data'
-import { SHARED_DATA_FEATURE } from '../src/main/plugins/shared-data-contract'
+import { exitedRun, rebootCertificate } from './plugin-run-folders'
+import { removalsSettled } from '../src/main/plugins/supervisor/recovery-proof'
 
 const { preparePluginNodeRuntime, runtimeFiles, resumePluginNodeRuntime } = nodeRuntime
 
@@ -104,36 +108,6 @@ vi.mock('../src/main/plugins/node-host-files', async (importOriginal) => {
   }
 })
 
-function fixture(body = source, mcpPath = '/mcp', sharedData = false, id = 'chrome') {
-  const files = new Map([['server.mjs', Buffer.from(body)]])
-  const manifest = manifestFor(files)
-  manifest.id = id
-  manifest.platforms = [
-    { os: process.platform as 'darwin' | 'linux', cpu: process.arch as 'arm64' | 'x64' },
-  ]
-  manifest.server = { entry: 'server.mjs', mcpPath, adminPath: '/v1' }
-  manifest.skills = []
-  manifest.serviceTemplates = []
-  manifest.ui = null
-  manifest.uiApi = null
-  if (sharedData)
-    Object.assign(manifest, {
-      format: 2,
-      authors: ['fictional'],
-      executor: { kind: 'node', entry: manifest.server.entry },
-      hooks: [],
-      sharedData: true,
-      hostApi: { ...manifest.hostApi, requiredFeatures: [SHARED_DATA_FEATURE] },
-    })
-  const value = packageFixture({ files, manifest })
-  const catalogue = createRepoAwarePluginVerifier({
-    target: manifest.platforms[0]!,
-  }).verifyCatalogue(value.bytes)
-  return {
-    package: catalogue.verifyPackage(id, manifest.version, value.archive),
-    releaseDigest: value.release.archive.sha256,
-  }
-}
 let root: string, resources: string, runtime: nodeRuntime.PluginNodeRuntime, node: string
 const hosts: ReturnType<typeof createPluginNodeHost>[] = []
 async function startWithGuardian(path: string, guardian: string) {
@@ -148,7 +122,7 @@ async function startWithGuardian(path: string, guardian: string) {
 }
 
 let sequence = 0
-async function context(readyMs = 5000) {
+async function context(readyMs = 5000, folder = 'private') {
   const path = join(root, String(++sequence))
   await mkdir(path, { mode: 0o700 })
   const browser = join(path, 'fake-browser')
@@ -158,7 +132,7 @@ async function context(readyMs = 5000) {
     `#!${node}\nimport fs from 'node:fs'; import {spawn} from 'node:child_process';\nconst child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});\nfs.writeFileSync(${JSON.stringify(pidFile)},JSON.stringify({pid:process.pid, child:child.pid}));\nprocess.on('SIGTERM',()=>{}); setInterval(()=>{},1000);\n`,
     { mode: 0o700 },
   )
-  const home = join(path, 'private')
+  const home = join(path, folder)
   const host = createPluginNodeHost({
     root: home,
     runtime,
@@ -307,6 +281,27 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
     expect(await readdir(resolve(handle.receiptPath, '..'))).not.toContain('auth.json')
     expect(await handle.stop()).toEqual({ exited: true })
   })
+  it.each(['readable', 'torn'] as const)(
+    'a clean stop removes recorded run folders, except unproven and certificate-named ones (%s certificate)',
+    async (certificate) => {
+      // As in the app, the host's folder is the plugin root's host folder.
+      const { host, home } = await context(5000, 'host')
+      const runs = join(home, 'runs')
+      const earlier = await exitedRun(runs),
+        unproven = await exitedRun(runs, false),
+        named = await exitedRun(runs)
+      await rebootCertificate(resolve(home, '..'), [named], certificate === 'torn')
+      const handle = await host.start(fixture())
+      await handle.ready()
+      const own = resolve(handle.receiptPath, '..').split(/[\\/]/).at(-1)!
+      expect(await handle.stop()).toEqual({ exited: true })
+      await removalsSettled()
+      if (certificate === 'readable')
+        expect((await readdir(runs)).sort()).toEqual([unproven, named].sort())
+      // Its own receipt is in place, yet nothing goes while a certificate can't be read.
+      else expect((await readdir(runs)).sort()).toEqual([earlier, unproven, named, own].sort())
+    },
+  )
   it('inherits the parent environment while using the durable app copy and private roots', async () => {
     const { host, home } = await context()
     process.env.FICTIONAL_HOST_MARKER = 'fictional-only'

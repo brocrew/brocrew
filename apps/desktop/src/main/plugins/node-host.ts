@@ -38,6 +38,7 @@ import {
   readPriorityClamped,
 } from '../../../resources/plugin-host/process-groups.mjs'
 import { recordDrainTrace } from './supervisor/drain-trace'
+import { removeProvenRuns } from './supervisor/recovery-proof'
 import { writeReceipt } from '../../../resources/plugin-host/receipts.mjs'
 
 export interface PluginNodeStart {
@@ -631,6 +632,11 @@ export function createPluginNodeHost(options: {
       }
       if (clean) starts.delete(manifest.id)
       exited.resolve({ exited: clean })
+      // This run's exit is recorded; it and every other recorded run need no folder any more.
+      // The app's host folder is <plugin root>/host, where the removal finds both the runs and the
+      // reboot certificates that keep some of them. A host folder named otherwise has no runs
+      // there, so nothing is removed rather than runs a certificate needs.
+      if (clean) void removeProvenRuns(dirname(root))
     }
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => {

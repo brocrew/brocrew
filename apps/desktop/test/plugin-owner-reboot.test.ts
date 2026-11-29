@@ -6,6 +6,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
@@ -18,7 +19,14 @@ import { join } from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-const proofIo = vi.hoisted(() => ({ failRename: false, deviceOffset: 0n, noFollowFallback: false }))
+const proofIo = vi.hoisted(() => ({
+  failRename: false,
+  deviceOffset: 0n,
+  noFollowFallback: false,
+  /** While set, a run folder's removal waits at its rename; `held` says one is waiting. */
+  holdRemoval: undefined as Promise<void> | undefined,
+  held: false,
+}))
 // Exercise Windows' descriptor-vs-path check even on a Mac: Windows has no O_NOFOLLOW.
 vi.mock('node:fs', async () => {
   const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
@@ -60,6 +68,10 @@ vi.mock('node:fs/promises', async () => {
       return stat
     },
     rename: (...args: Parameters<typeof fs.rename>) => {
+      if (proofIo.holdRemoval && String(args[1]).includes('.removing-')) {
+        proofIo.held = true
+        return proofIo.holdRemoval.then(() => fs.rename(...args))
+      }
       if (proofIo.failRename) {
         proofIo.failRename = false
         return Promise.reject(new Error('fictional publication failure'))
@@ -69,8 +81,13 @@ vi.mock('node:fs/promises', async () => {
   }
 })
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
-import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'
+import {
+  previousRunsProvenStopped,
+  removeProvenRuns,
+} from '../src/main/plugins/supervisor/recovery-proof'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
+import { exitedRun } from './plugin-run-folders'
+import type { DrainTrace } from '../src/main/plugins/supervisor/drain-trace'
 
 // A run reaches reboot proof only when its next start can't prove it stopped: its process record
 // names a group whose number now belongs to another process (a run with no record, or whose group
@@ -489,6 +506,74 @@ describe('fenced reboot proof for historical plugin runs', () => {
     await unprovable(later)
     await refused()
     expect(JSON.parse(await readFile(marker(), 'utf8')).epoch).toBe(next.epoch)
+  })
+  it('removes no run between a recorded census and its comparison, and keeps what a certificate names', async () => {
+    await fixture()
+    const runs = join(root, 'host/runs')
+    const unprovable = run.split(/[\\/]/).at(-1)!
+    const proven = await exitedRun(runs)
+    const listed = async () => (await readdir(runs)).sort()
+    // The marker records both runs; the proven one stays until its comparison.
+    await refused()
+    expect(await listed()).toEqual([unprovable, proven].sort())
+    witness = { kind: 'darwin-boot-session-v1', value: randomUUID() }
+    await attempt()
+    expect(await listed()).toEqual([unprovable, proven].sort())
+    await owner!.shutdown()
+    await owner!.closed
+    owner = undefined
+    const storage = new SupervisorStorage(root, [], false)
+    storage.write({ ...storage.read()!, phase: 'blocked' })
+    storage.close()
+    // Every run is proven now. The certificate's runs stay, because later recoveries need them.
+    await exitedRun(runs, true, unprovable)
+    const later = await exitedRun(runs)
+    await attempt()
+    expect(await listed()).toEqual([unprovable, proven].sort())
+    expect(await listed()).not.toContain(later)
+  })
+  it('the owner gives up its fence only after a run folder still being removed is gone', async () => {
+    parent = await realpath(
+      await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-reboot-')),
+    )
+    root = join(parent, 'plugins')
+    const trace: DrainTrace[] = []
+    const closing = await PluginSupervisor.start({
+      root,
+      workspaceRoots: [],
+      traceDrain: (event) => trace.push(event),
+    })
+    owner = closing
+    const runs = join(root, 'host/runs')
+    const proven = await exitedRun(runs)
+    let release = () => {}
+    proofIo.holdRemoval = new Promise<void>((done) => {
+      release = done
+    })
+    try {
+      void removeProvenRuns(root)
+      await vi.waitFor(() => expect(proofIo.held).toBe(true))
+      let closed = false
+      void closing.closed.then(() => {
+        closed = true
+      })
+      void closing.shutdown()
+      const reached = (stage: DrainTrace['stage']) =>
+        trace.some((event) => event.stage === stage && event.state === 'complete')
+      await vi.waitFor(() => expect(reached('stopped-write')).toBe(true))
+      for (let turn = 0; turn < 20; turn++) await new Promise((done) => setImmediate(done))
+      expect(reached('closed')).toBe(false)
+      expect(closed).toBe(false)
+      release()
+      await closing.closed
+      expect(reached('closed')).toBe(true)
+      expect(await readdir(runs)).not.toContain(proven)
+    } finally {
+      release()
+      proofIo.holdRemoval = undefined
+      proofIo.held = false
+      owner = undefined
+    }
   })
   it('does not stage reboot recovery for an accepting legacy owner', async () => {
     await fixture()

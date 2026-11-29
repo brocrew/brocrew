@@ -8,6 +8,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rm,
   unlink,
@@ -20,10 +21,15 @@ import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { PluginWorkspaceLease, supervisorRequest } from '../src/main/plugins/supervisor/client'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import type { DrainTrace } from '../src/main/plugins/supervisor/drain-trace'
-import { previousRunsProvenStopped } from '../src/main/plugins/supervisor/recovery-proof'
+import {
+  previousRunsProvenStopped,
+  removalsSettled,
+  removeProvenRuns,
+} from '../src/main/plugins/supervisor/recovery-proof'
 import { pluginUnavailableNotice } from '../src/shared/plugin-settings'
 import { PluginStartupError, pluginStartupReason } from '../src/main/plugins/startup-failure'
 import { groupIdentity } from '../resources/plugin-host/process-groups.mjs'
+import { exitedRun, rebootCertificate } from './plugin-run-folders'
 import {
   APP_HELD_CONNECTION,
   OWNER_WIRE,
@@ -418,7 +424,8 @@ describe('plugin owner recovery after the caller stops waiting', () => {
           owner = await successor()
         },
       })
-      expect(await readFile(join(run, 'exit.json'), 'utf8')).toBe(JSON.stringify(proof))
+      // Its receipt proves it stopped, so its folder is gone.
+      await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
       expect((await readOwner()).epoch).not.toBe(record.epoch)
     },
   )
@@ -468,6 +475,18 @@ describe('plugin owner recovery after the caller stops waiting', () => {
     storage.write({ ...storage.read()!, phase: 'draining' })
     storage.close()
   }
+  /** The previous owner dies uncleanly; the next start recovers it with no reboot advice. */
+  async function recoversWithoutAdvice(root: string, workspaceRoot: string) {
+    await deadOwner(root, workspaceRoot)
+    const advice = vi.fn()
+    owner = await PluginSupervisor.start({
+      root,
+      workspaceRoots: [workspaceRoot],
+      recoverPrevious: (previous) =>
+        previousRunsProvenStopped(root, { previous, onRebootRequired: advice }),
+    })
+    expect(advice).not.toHaveBeenCalled()
+  }
   describe.skipIf(process.platform === 'win32')('a run with no exit receipt', () => {
     it.each(['exited', 'live', 'receipt-held'] as const)(
       'is proven by its recorded group (%s), and the successor continues with no reboot advice',
@@ -492,18 +511,18 @@ describe('plugin owner recovery after the caller stops waiting', () => {
               previousRunsProvenStopped(root, { previous, onRebootRequired: advice }),
           })
         } finally {
-          await chmod(run, 0o700)
+          if (kind === 'receipt-held') await chmod(run, 0o700)
         }
         expect(advice).not.toHaveBeenCalled()
         await expect.poll(() => gone(spawned)).toBe(true)
         if (kind === 'receipt-held') {
+          // Its stop is proven but not recorded, so its folder stays for the next start.
           await expect(lstat(join(run, 'exit.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+          expect((await lstat(run)).isDirectory()).toBe(true)
         } else {
-          expect(JSON.parse(await readFile(join(run, 'exit.json'), 'utf8'))).toMatchObject({
-            runId: run.split('/').at(-1),
-            groups: [[spawned.pid, birth]],
-            exited: true,
-          })
+          // A run with a process record goes only once its receipt is written: proven, recorded,
+          // and its folder removed.
+          await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
         }
       },
     )
@@ -540,30 +559,10 @@ describe('plugin owner recovery after the caller stops waiting', () => {
   it('proves a run that never wrote a process record, even with its guardian receipt saying not exited', async () => {
     // Its server was never admitted, so no plugin code ran; see recovery-proof's proveRunStopped.
     const { root, options } = await fixture()
-    const runId = randomUUID()
-    const run = join(root, 'host/runs', runId)
-    await mkdir(run, { recursive: true, mode: 0o700 })
-    const receipt = JSON.stringify({
-      format: 1,
-      runId,
-      pluginId: 'fictional',
-      releaseDigest: 'f'.repeat(64),
-      guardianPid: 404941,
-      groups: [],
-      exited: false,
-    })
-    await writeFile(join(run, 'exit.json'), receipt, { mode: 0o600 })
-    await deadOwner(root, options.workspaceRoot)
-    const advice = vi.fn()
-    owner = await PluginSupervisor.start({
-      root,
-      workspaceRoots: [options.workspaceRoot],
-      recoverPrevious: (previous) =>
-        previousRunsProvenStopped(root, { previous, onRebootRequired: advice }),
-    })
-    expect(advice).not.toHaveBeenCalled()
-    // The guardian's own receipt is left as it wrote it.
-    expect(await readFile(join(run, 'exit.json'), 'utf8')).toBe(receipt)
+    const run = join(root, 'host/runs', await exitedRun(join(root, 'host/runs'), false))
+    await recoversWithoutAdvice(root, options.workspaceRoot)
+    // Proven by having no process record, it needs no folder any more.
+    await expect(lstat(run)).rejects.toMatchObject({ code: 'ENOENT' })
   })
   it.each([
     ['more than 4096 earlier runs', 4097, false],
@@ -573,34 +572,54 @@ describe('plugin owner recovery after the caller stops waiting', () => {
     async (_, count, stray) => {
       // Every plugin start leaves its run folder behind, so the history only grows.
       const { root, options } = await fixture()
-      for (let i = 0; i < count; i++) {
-        const runId = randomUUID()
-        const run = join(root, 'host/runs', runId)
-        await mkdir(run, { recursive: true, mode: 0o700 })
-        const receipt = JSON.stringify({
-          format: 1,
-          runId,
-          pluginId: 'fictional',
-          releaseDigest: 'f'.repeat(64),
-          guardianPid: 404941,
-          groups: [],
-          exited: false,
-        })
-        await writeFile(join(run, 'exit.json'), receipt, { mode: 0o600 })
-      }
-      if (stray) await writeFile(join(root, 'host/runs/.DS_Store'), '', { mode: 0o600 })
-      await deadOwner(root, options.workspaceRoot)
-      const advice = vi.fn()
-      owner = await PluginSupervisor.start({
-        root,
-        workspaceRoots: [options.workspaceRoot],
-        recoverPrevious: (previous) =>
-          previousRunsProvenStopped(root, { previous, onRebootRequired: advice }),
-      })
-      expect(advice).not.toHaveBeenCalled()
+      const runs = join(root, 'host/runs')
+      for (let i = 0; i < count; i++) await exitedRun(runs, false)
+      if (stray) await writeFile(join(runs, '.DS_Store'), '', { mode: 0o600 })
+      await recoversWithoutAdvice(root, options.workspaceRoot)
+      // Every one of them is proven, so only the stray is left.
+      expect(await readdir(runs)).toEqual(stray ? ['.DS_Store'] : [])
     },
     60_000,
   )
+  it('a crash while removing proven runs leaves nothing that stops the next start', async () => {
+    const { root, options } = await fixture()
+    const runs = join(root, 'host/runs')
+    // One run renamed out of the run namespace and half removed; one never reached.
+    const half = join(runs, `.removing-${randomUUID()}`)
+    await mkdir(half, { recursive: true, mode: 0o700 })
+    await writeFile(join(half, 'process.json'), '{"format":1}', { mode: 0o600 })
+    const intact = join(runs, await exitedRun(runs))
+    await recoversWithoutAdvice(root, options.workspaceRoot)
+    await expect(lstat(intact)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readdir(runs)).toEqual([])
+  })
+  it('removes only recorded runs a reboot certificate does not name, and nothing while one is unreadable', async () => {
+    parent = await realpath(
+      await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-runs-')),
+    )
+    const root = join(parent, 'plugins')
+    const runs = join(root, 'host/runs')
+    const proven = await exitedRun(runs)
+    const unproven = await exitedRun(runs, false)
+    const live = randomUUID()
+    await mkdir(join(runs, live), { mode: 0o700 })
+    await writeFile(join(runs, '.DS_Store'), '', { mode: 0o600 })
+    const torn = await rebootCertificate(root, [], true)
+    await removeProvenRuns(root)
+    expect((await readdir(runs)).length).toBe(4)
+    await unlink(torn)
+    const named = await exitedRun(runs)
+    await rebootCertificate(root, [named])
+    // A stray beside the certificates names no run and stops nothing.
+    await writeFile(join(root, 'supervisor/reboot-proofs/certificates/.DS_Store'), '', {
+      mode: 0o600,
+    })
+    // The owner waits through removalsSettled before it gives up its fence.
+    void removeProvenRuns(root)
+    await removalsSettled()
+    expect((await readdir(runs)).sort()).toEqual(['.DS_Store', unproven, live, named].sort())
+    expect(await readdir(runs)).not.toContain(proven)
+  })
   it('recovers a missing owner record with no historical runs while retaining the original lock inode', async () => {
     const { root, options } = await fixture()
     await lease!.close()

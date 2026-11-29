@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -68,10 +68,8 @@ it.each(['missing', 'failed'])(
     expect(native.recover).toHaveBeenCalledOnce()
     expect(native.recover.mock.calls[0]?.[0]).toBe((job.job as { name: string }).name)
     expect(reboot).not.toHaveBeenCalled()
-    expect(JSON.parse(await readFile(join(run, 'exit.json'), 'utf8'))).toMatchObject({
-      ...processRecord,
-      exited: true,
-    })
+    // A run with a process record goes only once its exit receipt is written.
+    expect(await readdir(join(root, 'host/runs'))).toEqual([])
   },
 )
 

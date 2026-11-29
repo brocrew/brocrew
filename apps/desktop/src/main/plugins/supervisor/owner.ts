@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isBrieflyHeld } from '@brobot2/runtime/atomic-write'
 import { PluginFence } from '../state/fence'
 import { SupervisorStorage } from './storage'
+import { removalsSettled } from './recovery-proof'
 import type { DrainTrace } from './drain-trace'
 import { pluginFailureCause } from '../startup-failure'
 import {
@@ -675,6 +676,8 @@ export class PluginSupervisor {
           if (this.remainingDrainMs() === 0) break
         }
       }
+      // A run folder still being removed must be gone before a successor can record a census.
+      await removalsSettled()
       clearInterval(this.timer)
       this.record.phase = 'stopped'
       this.release()

@@ -1,4 +1,4 @@
-import { lstat, readdir, open, rename, unlink } from 'node:fs/promises'
+import { lstat, readdir, open, rename, rm, unlink } from 'node:fs/promises'
 import { constants, realpathSync, type Stats } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -232,11 +232,11 @@ async function census(root: string, identify = identity): Promise<Census> {
   if (!(await exists(join(host, 'runs')))) return []
   const runs = await privateChild(host, 'runs', false)
   const entries = await readdir(runs, { withFileTypes: true })
-  if (entries.length > 4096) throw new Error('Run history too large')
   const result: Census = []
   for (const entry of entries) {
-    if (!entry.isDirectory() || !z.uuid().safeParse(entry.name).success)
-      throw new Error('Invalid run history')
+    // Only runs count. A name no run has, such as Finder's .DS_Store, is no run to prove.
+    if (!z.uuid().safeParse(entry.name).success) continue
+    if (!entry.isDirectory()) throw new Error('Invalid run history')
     const directory = await privateChild(runs, entry.name, false)
     result.push({ id: entry.name, identity: await identify(directory) })
   }
@@ -350,6 +350,76 @@ async function proveRunStopped(root: string, runId: string): Promise<boolean> {
   return true
 }
 
+/** A reboot certificate, or its enrollment, names these runs: every later recovery needs them. */
+async function runsNamedByRebootProofs(root: string): Promise<Set<string>> {
+  const named = new Set<string>()
+  for (const folder of ['certificates', 'volume-bindings']) {
+    const path = join(root, 'supervisor/reboot-proofs', folder)
+    if (!(await exists(path))) continue
+    for (const name of await readdir(path)) {
+      // Proofs are named by their nonce. Anything else, such as a .DS_Store, names no run.
+      if (!name.endsWith('.json') || !z.uuid().safeParse(name.slice(0, -5)).success) continue
+      const proof = await readRebootProof(join(path, name))
+      const census =
+        folder === 'certificates'
+          ? certificateSchema.parse(proof).marker.census
+          : enrollmentSchema.parse(proof).census
+      for (const run of census) named.add(run.id)
+    }
+  }
+  return named
+}
+const removing = /^\.removing-[0-9a-f-]{36}$/i
+const removals = new Set<Promise<void>>()
+/** Removals still running. The owner waits for them before it gives up its fence. */
+export async function removalsSettled(): Promise<void> {
+  await Promise.all(removals)
+}
+/**
+ * Removes the folders of runs whose stop is recorded: an exit receipt, or (for a run recovery
+ * proved, `proven`) no process record at all. So the run history keeps only runs still to prove.
+ * Each folder first leaves the run namespace by a rename, so a crash mid-removal leaves either the
+ * whole proven run or a name every census skips. A run a reboot certificate names stays, because
+ * every later recovery requires it, and nothing goes while those proofs can't be read. Only the
+ * fence holder calls this: the running owner after a proven exit, which waits for every removal
+ * before it gives up the fence, or recovery once every earlier run is proven. So no removal falls
+ * between a recorded census and its comparison.
+ */
+export function removeProvenRuns(root: string, proven?: ReadonlySet<string>): Promise<void> {
+  const work = removeRuns(root, proven)
+  removals.add(work)
+  void work.finally(() => removals.delete(work))
+  return work
+}
+async function removeRuns(root: string, proven?: ReadonlySet<string>): Promise<void> {
+  const runs = join(root, 'host/runs')
+  let names: string[], kept: Set<string>
+  try {
+    if (!(await exists(runs))) return
+    kept = await runsNamedByRebootProofs(root)
+    names = await readdir(runs)
+  } catch {
+    return
+  }
+  for (const name of names)
+    try {
+      if (removing.test(name)) await rm(join(runs, name), { recursive: true, force: true })
+      else if (
+        z.uuid().safeParse(name).success &&
+        !kept.has(name) &&
+        (proven === undefined || proven.has(name)) &&
+        ((await hasExitReceipt(root, name)) ||
+          (proven !== undefined && !(await exists(join(runs, name, 'process.json')))))
+      ) {
+        const away = join(runs, `.removing-${name}`)
+        await rename(join(runs, name), away)
+        await rm(away, { recursive: true, force: true })
+      }
+    } catch {
+      // A held file keeps its folder for a later removal; its record still proves the run.
+    }
+}
+
 function validMarker(marker: z.infer<typeof markerSchema>): boolean {
   return (
     !!bootWitness(marker.witness) &&
@@ -373,7 +443,11 @@ export async function previousRunsProvenStopped(
     for (const run of covered)
       if (!(await hasExitReceipt(root, run.id)) && !(await proveRunStopped(root, run.id)))
         unresolved.add(run.id)
-    if (!unresolved.size) return true
+    if (!unresolved.size) {
+      // Every earlier run is proven and no comparison follows, so their folders can go.
+      await removeProvenRuns(root, new Set(covered.map((run) => run.id)))
+      return true
+    }
     if (!observation) return false
     const readVolume = observation.readVolumeIdentity ?? readVolumeIdentity
     const initial = await snapshot(root, readVolume)
