@@ -79,6 +79,7 @@ interface KeptFilesDeps {
     | 'agentIdentities'
     | 'keptFilesBefore'
     | 'keptFilesNewestFirst'
+    | 'keptPosition'
     | 'untitledResources'
     | 'titleResource'
     | 'titledResources'
@@ -166,6 +167,13 @@ export class KeptFiles {
     private readonly operations: KeptFilesOperations,
   ) {}
 
+  private positionOf(cursor: string): number | null {
+    const [, id, position] = /^(.+)@(\d+)$/.exec(cursor) ?? []
+    return position === undefined || id === undefined
+      ? this.deps.store.keptPosition(cursor)
+      : Number(position)
+  }
+
   /**
    * 🔴 **D-037 · find the files this app keeps** — `find_files`: on the caller's tree (the pieces it
    * holds or gave and everything under them — what a person sees on its Files tab, {@link filesKept}'s
@@ -187,7 +195,10 @@ export class KeptFiles {
    * its piece alone, and counted.
    */
   async findKeptFiles(asAgent: string, asked: FindFilesAsked): Promise<FoundFiles> {
-    if (asked.olderThan !== null && this.deps.store.resource(asked.olderThan) === null) {
+    // ⚑ **The cursor carries the position it stopped at** (`res_…@12`), so it still places the next
+    // page when that file has since gone. A bare id, as an older answer gave, is placed by its row.
+    const stoppedAt = asked.olderThan === null ? null : this.positionOf(asked.olderThan)
+    if (asked.olderThan !== null && stoppedAt === null) {
       return { ok: false, reason: 'older-than-names-no-file' }
     }
     const scope: KeptFilesPaged =
@@ -195,22 +206,30 @@ export class KeptFiles {
         ? { scope: 'everywhere' }
         : { scope: 'tree', holder: asAgent, givers: this.operations.theIdsItStandsFor(asAgent) }
     const roster = this.deps.store.agentIdentities()
+    // ⚑ The position comes from the row as it was read, never looked up again by id: the main
+    // process is handed back between pages, and the file may be gone by then.
+    const positions = new Map<string, number>()
     /** ⚑ What is left once `last` was looked through — counted once a call, and capped. */
     const leftAfter = (
       last: KeptFileRow | undefined,
     ): Pick<FoundFiles & { ok: true }, 'older' | 'goOnFrom'> => {
+      const position = last === undefined ? null : (positions.get(last.resource.resource) ?? null)
       const older =
-        last === undefined
+        position === null
           ? 0
-          : this.deps.store.keptFilesBefore(scope, last.resource.resource, OLDER_FILES_COUNTED)
-      return { older, goOnFrom: older > 0 && last !== undefined ? last.resource.resource : null }
+          : this.deps.store.keptFilesBefore(scope, position, OLDER_FILES_COUNTED)
+      return {
+        older,
+        goOnFrom: older > 0 && last !== undefined ? `${last.resource.resource}@${position}` : null,
+      }
     }
 
     if (asked.words.length === 0) {
       const page = this.deps.store.keptFilesNewestFirst(scope, {
-        olderThan: asked.olderThan,
+        olderThan: stoppedAt,
         limit: FILES_FOUND_LISTED,
       })
+      for (const [id, at] of page.positions) positions.set(id, at)
       return {
         ok: true,
         files: page.rows.map((row) => ({
@@ -237,7 +256,7 @@ export class KeptFiles {
     let sinceHandedBack = 0
     let textUnread = 0
     let last: KeptFileRow | undefined
-    let cursor = asked.olderThan
+    let cursor = stoppedAt
     const enough = (): boolean =>
       looked >= MOST_FILES_SEARCHED || files.length >= FILES_FOUND_LISTED
     search: while (!enough()) {
@@ -246,6 +265,7 @@ export class KeptFiles {
         limit: FILES_SEARCHED_AT_ONCE,
       })
       if (page.through === null) break
+      for (const [id, at] of page.positions) positions.set(id, at)
       for (const row of page.rows) {
         if (enough()) break search
         const file = this.operations.keptFileOf(row, roster)

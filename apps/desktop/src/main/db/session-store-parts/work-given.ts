@@ -100,6 +100,7 @@ type WorkGivenMethods = Pick<
   | 'filesKeptTogether'
   | 'keptFilesNewestFirst'
   | 'keptFilesBefore'
+  | 'keptPosition'
   | 'madeBy'
   | 'resource'
   | 'untitledResources'
@@ -566,7 +567,11 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
             })
           : workSql().newestKeptAnywhere.all({ from: page.olderThan, limit: page.limit })
       ) as KeptFileDbRow[]
-      return { rows: onTheirPieces(rows).map((one) => one.file), through: rows.at(-1)?.id ?? null }
+      return {
+        rows: onTheirPieces(rows).map((one) => one.file),
+        positions: new Map(rows.map((row) => [row.id, row.position])),
+        through: rows.at(-1)?.position ?? null,
+      }
     },
 
     keptFilesBefore(asked, olderThan, cap) {
@@ -576,6 +581,11 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
           : workSql().keptAnywhereCount.get({ from: olderThan, cap })
       ) as { total: number }
       return counted.total
+    },
+
+    keptPosition(id) {
+      const row = workSql().keptPosition.get(id) as { position: number } | undefined
+      return row?.position ?? null
     },
 
     madeBy(profileSlug, limit) {

@@ -38,7 +38,10 @@ export type FoundFiles =
        * {@link OLDER_FILES_COUNTED}, and no further.
        */
       readonly older: number
-      /** The file to go on from (`older_than`), or `null` when nothing older is left. */
+      /**
+       * The cursor to go on from (`older_than`: a file id and its position), or `null` when
+       * nothing older is left.
+       */
       readonly goOnFrom: string | null
       /** ⚠️ Files whose text could not be read, so only their names and pieces were searched. */
       readonly textUnread: number

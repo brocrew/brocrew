@@ -59,7 +59,8 @@ export type KeptFilesPaged =
   Extract<KeptFilesAsked, { readonly scope: 'tree' }> | { readonly scope: 'everywhere' }
 
 export interface KeptFilesFrom {
-  readonly olderThan: string | null
+  /** The position (`KeptFileDbRow.position`) to go on from, or `null` for the newest. */
+  readonly olderThan: number | null
   readonly limit: number
 }
 
@@ -239,8 +240,11 @@ export const RESOURCE_COLUMNS =
 
 export interface KeptFileDbRow extends ResourceDbRow {
   readonly added_by_identity: string | null
+  /** Where the file stands in the order files were kept: its row number, which never changes. */
+  readonly position: number
 }
 export const KEPT_FILE_COLUMNS = `${RESOURCE_COLUMNS},
+  rowid AS position,
   (SELECT identity.slug FROM provider_session s
      JOIN agent_identity identity ON identity.id = s.agent_identity_id
     WHERE s.id = work_resource.added_by_session_id) AS added_by_identity`
@@ -252,7 +256,7 @@ export const HELD_UNDER = `WITH RECURSIVE held(id) AS (
            SELECT w.id FROM work w JOIN held h ON w.parent_id = h.id
          )`
 
-export const KEPT_BEFORE = `rowid < coalesce((SELECT rowid FROM work_resource WHERE id = @from), 9223372036854775807)`
+export const KEPT_BEFORE = `rowid < coalesce(@from, 9223372036854775807)`
 
 export function inLabelOrder(a: readonly number[], b: readonly number[]): number {
   for (let level = 0; level < Math.min(a.length, b.length); level += 1) {

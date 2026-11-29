@@ -584,7 +584,7 @@ export function createFindFilesTool(
      * first, and the answer names the file to go on from — so a model that wants older ones asks
      * again rather than reading an empty answer as *there is none*.
      */
-    description: `Find the files this app keeps for pieces of work — the inputs givers handed over and the files agents made or kept — so you can build on what is already written. where says where to look: your tree, the default, or everywhere. Newest first. Without words it lists them; with words it finds only the files where every word appears in the file’s title, its name, its maker’s name or profile, its piece’s label or title, or — for a report, or a page’s source — its text, and a find in the text comes with the words around it. One call names at most ${String(FILES_FOUND_LISTED)} files and searches through at most ${MOST_FILES_SEARCHED.toLocaleString('en-US')}; when older files are left, the answer gives the id to pass as older_than to go on. Read a file with read_document.`,
+    description: `Find the files this app keeps for pieces of work — the inputs givers handed over and the files agents made or kept — so you can build on what is already written. where says where to look: your tree, the default, or everywhere. Newest first. Without words it lists them; with words it finds only the files where every word appears in the file’s title, its name, its maker’s name or profile, its piece’s label or title, or — for a report, or a page’s source — its text, and a find in the text comes with the words around it. One call names at most ${String(FILES_FOUND_LISTED)} files and searches through at most ${MOST_FILES_SEARCHED.toLocaleString('en-US')}; when older files are left, the answer gives the older_than value to pass to go on. Read a file with read_document.`,
     /**
      * **A read of what this app keeps** (HO-031 §2.4): rows from its own database and kept files
      * from under its own root, through `read_document`'s reader — the rails are the whole gate,
@@ -625,7 +625,7 @@ export function createFindFilesTool(
         }
         const olderThan = args.older_than
         if (olderThan !== undefined && (typeof olderThan !== 'string' || olderThan.length === 0)) {
-          problems.push('older_than, when given, must be a file’s id (res_…)')
+          problems.push('older_than, when given, must be the older_than an earlier answer gave')
         }
         if (problems.length > 0) {
           return readerFieldRefusal('find_files', args, problems)!

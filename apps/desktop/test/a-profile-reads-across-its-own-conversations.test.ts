@@ -627,7 +627,7 @@ describe('D-024 · a profile reads across its own conversations', () => {
     expect(firstNames).toHaveLength(25)
     expect(firstNames.at(-1)).toBe('boundary.md')
     expect(first.older).toBe(2)
-    expect(first.older_than).toBe(boundary)
+    expect(first.older_than).toMatch(new RegExp(`^${boundary}@\\d+$`))
 
     // The person deletes Carol's conversation before Ali asks for the next page.
     await host.close(carol, window)
@@ -635,12 +635,66 @@ describe('D-024 · a profile reads across its own conversations', () => {
     expect(await host.deleteConversation(carol, ['records'])).toMatchObject({ done: true })
 
     // Ali's two older files still exist, and the id the first page gave must still lead to them.
-    const next = await callOn(ali, 'find_files', { where: 'everywhere', older_than: boundary })
+    const next = await callOn(ali, 'find_files', {
+      where: 'everywhere',
+      older_than: first.older_than,
+    })
     expect(next.outcome, JSON.stringify(next)).toBe('ok')
     expect((next.files as { name: string }[]).map((one) => one.name)).toEqual([
       'old2.md',
       'old1.md',
     ])
+  })
+
+  it('a find_files search still says where to go on when the last file it looked through is deleted mid-search', async () => {
+    const ali = await personOpens('ali')
+    const carol = await personOpens('carol')
+    const aliRoot = rootLabelOf(ali)
+
+    // Newest first, the first page of the search reads 100 files: the 25th match is the 100th file.
+    await keeps(ali, aliRoot, 'older.md', 'rare older\n')
+    await keeps(carol, rootLabelOf(carol), 'boundary.md', 'rare carol’s file\n')
+    for (let n = 1; n <= 99; n++) {
+      const name = `n${String(n).padStart(2, '0')}.md`
+      await keeps(ali, aliRoot, name, n % 4 === 0 ? `rare ${name}\n` : `plain ${name}\n`)
+    }
+
+    // The person deletes Carol's conversation while the search hands the main process back.
+    const operations = (
+      host as unknown as {
+        keptFiles: { operations: { handBackTheMainProcess: () => Promise<void> } }
+      }
+    ).keptFiles.operations
+    const handBack = operations.handBackTheMainProcess
+    let deleted = false
+    operations.handBackTheMainProcess = async () => {
+      await handBack()
+      if (deleted) return
+      deleted = true
+      await host.close(carol, window)
+      await host.archiveConversation(carol)
+      expect(await host.deleteConversation(carol, ['records'])).toMatchObject({ done: true })
+    }
+    let first: Record<string, unknown>
+    try {
+      first = await callOn(ali, 'find_files', { where: 'everywhere', words: 'rare' })
+    } finally {
+      operations.handBackTheMainProcess = handBack
+    }
+    expect(deleted).toBe(true)
+    const firstNames = (first.files as { name: string }[]).map((one) => one.name)
+    expect(firstNames).toHaveLength(25)
+    expect(firstNames.at(-1)).toBe('boundary.md')
+    expect(first.older).toBe(1)
+    expect(first.older_than).toMatch(/^res_\w+@\d+$/)
+
+    const next = await callOn(ali, 'find_files', {
+      where: 'everywhere',
+      words: 'rare',
+      older_than: first.older_than,
+    })
+    expect(next.outcome, JSON.stringify(next)).toBe('ok')
+    expect((next.files as { name: string }[]).map((one) => one.name)).toEqual(['older.md'])
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────

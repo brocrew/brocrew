@@ -633,9 +633,13 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     page: KeptFilesFrom,
   ): {
     readonly rows: readonly KeptFileRow[]
-    readonly through: string | null
+    /** Each row read, by file id, and where it stands: a position stays with the row in hand. */
+    readonly positions: ReadonlyMap<string, number>
+    readonly through: number | null
   }
-  keptFilesBefore(asked: KeptFilesPaged, olderThan: string, cap: number): number
+  keptFilesBefore(asked: KeptFilesPaged, olderThan: number, cap: number): number
+  /** Where a kept file stands in the order files were kept, or `null`: no file is kept under that id. */
+  keptPosition(id: string): number | null
   /** One resource by its id, or `null`. */
   resource(id: string): ResourceRow | null
   untitledResources(limit: number): readonly ResourceRow[]

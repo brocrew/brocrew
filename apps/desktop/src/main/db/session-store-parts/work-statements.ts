@@ -299,6 +299,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
     filesUnder: AppStatement
     madeBy: AppStatement
     madeByCount: AppStatement
+    keptPosition: AppStatement
     newestKeptAnywhere: AppStatement
     keptAnywhereCount: AppStatement
     newestKeptUnder: AppStatement
@@ -462,6 +463,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
                               JOIN provider_session s ON s.id = w.owner_session_id
                              WHERE s.agent_identity_id = ?)`,
       ),
+      keptPosition: db.prepare(`SELECT rowid AS position FROM work_resource WHERE id = ?`),
       newestKeptAnywhere: db.prepare(
         `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
           WHERE ${KEPT_BEFORE}

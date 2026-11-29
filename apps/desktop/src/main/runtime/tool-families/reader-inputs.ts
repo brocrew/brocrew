@@ -168,7 +168,7 @@ export function readerFields() {
         .string()
         .optional()
         .describe(
-          'The id (res_…) an earlier answer gave to go on from: only files kept before it.',
+          'The older_than an earlier answer gave (res_…@n) to go on from: only files kept before it.',
         ),
     },
   } satisfies Record<string, z.ZodRawShape>
