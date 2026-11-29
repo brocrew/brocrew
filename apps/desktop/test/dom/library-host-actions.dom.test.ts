@@ -8,6 +8,7 @@ import type {
   RebuiltLedger,
 } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, visible } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 function entry(over: Partial<LibraryEntry> = {}): LibraryEntry {
   return {
@@ -49,14 +50,6 @@ function page(row: LibraryEntry): LibraryPage {
     skipped: [],
     skippedTotal: 0,
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 
 function host(row: LibraryEntry) {

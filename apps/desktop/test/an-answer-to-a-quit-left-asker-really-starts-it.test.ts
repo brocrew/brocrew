@@ -7,6 +7,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { createSessionStore } from '../src/main/db/session-store'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { waitFor } from './helpers/test-timing'
 
 describe('an answer to an asker the quit left open really starts it', () => {
   const world = aToolWatchingWorld({
@@ -29,14 +30,6 @@ describe('an answer to an asker the quit left open really starts it', () => {
 
   const stateOf = (sessionId: string): AgentState | undefined =>
     world.host.agentCard(sessionId, THE_APP_ITSELF, sessionId)?.state
-
-  async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   it('the asker is WAITING ON THE PEER’S ANSWER right after a quit, with nothing running, and the peer’s answer starts it', async () => {
     const ada = await personOpens('default')
