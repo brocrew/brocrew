@@ -1,3 +1,5 @@
+import { isPlainRecord } from './wire-values'
+
 const MESSAGE_ACT =
   /^message_act_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -8,7 +10,7 @@ export function isMessageAct(value: unknown): value is string {
 export const MESSAGE_ACT_META = 'brobot/message-act'
 
 function messageActFromStructured(value: unknown): string | undefined {
-  if (!isRecord(value)) return undefined
+  if (!isPlainRecord(value)) return undefined
   return value.outcome === 'ok' &&
     (value.delivery === 'sent' || value.delivery === 'queued') &&
     (value.kind === 'note' || value.kind === 'follow-up') &&
@@ -84,9 +86,9 @@ export function messageActFromReceipt(
   raw: unknown,
   parts: readonly string[] | null,
 ): string | undefined {
-  if (isRecord(raw) && Object.hasOwn(raw, '_meta')) {
+  if (isPlainRecord(raw) && Object.hasOwn(raw, '_meta')) {
     if (
-      !isRecord(raw._meta) ||
+      !isPlainRecord(raw._meta) ||
       Object.keys(raw._meta).length !== 1 ||
       !Object.hasOwn(raw._meta, MESSAGE_ACT_META) ||
       parts === null ||
@@ -101,10 +103,6 @@ export function messageActFromReceipt(
 
 function bounded(value: string, empty = false): boolean {
   return typeof value === 'string' && value.length <= 512 && (empty || value.length > 0)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Read the app's structured success answer, never its prose or a shortened summary. */

@@ -1,6 +1,7 @@
 import { checklistRun } from '../native-run'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { PlanStep, RuntimeEvent } from '../events'
+import { isRecord, readField, readString } from '../wire-values'
 
 /**
  * Claude emits per-task changes, with create ids supplied on the result; one checklist is kept per
@@ -228,17 +229,4 @@ export function isTodoTool(name: string): name is TodoTool {
 function unhandledTodoTool(name: never): boolean {
   void name
   return false
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function readField(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined
-}
-
-function readString(value: unknown, key: string): string {
-  const found = readField(value, key)
-  return typeof found === 'string' ? found : ''
 }

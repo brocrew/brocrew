@@ -1,4 +1,5 @@
 import { providerDescriptor, providerRecord } from '@brobot2/shared'
+import { clip } from './wire-values'
 
 export interface ProviderCommand {
   /** What the provider calls it, without its prefix — `compact`, `imagegen`. */
@@ -91,8 +92,4 @@ export function boundCommands(sent: readonly ProviderCommand[]): {
         : {}),
     }))
   return { commands, dropped: sent.length - commands.length }
-}
-
-export function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }

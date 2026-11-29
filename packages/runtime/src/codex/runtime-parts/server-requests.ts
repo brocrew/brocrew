@@ -1,7 +1,7 @@
 import { codexElicitation, elicitationQuestions, elicitationContent } from '../external-mcp'
 import type { SessionRef } from '../../session-ref'
 import { AnswerRefused } from '../../answer-refused'
-import { isRecord, readString, readOptionalString } from './wire-values'
+import { isRecord, readString, readOptionalString } from '../../wire-values'
 import { toolApprovalCall } from './tool-approval-details'
 
 import { codexToolApprovalDetail, codexToolGrant, type ClaimedToolApproval } from '../external-mcp'

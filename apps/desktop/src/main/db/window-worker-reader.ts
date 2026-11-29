@@ -1,5 +1,4 @@
 import type { Worker } from 'node:worker_threads'
-import { isRecord } from '../archive/turn-reading'
 import {
   windowReadQuery,
   windowReadResult,
@@ -12,6 +11,7 @@ import {
   WindowReadUnavailable,
   windowReadFailure,
 } from '../database/window-reads'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 
 const monotonicUs = () => Number(process.hrtime.bigint() / 1_000n)
 
@@ -201,7 +201,7 @@ export class WindowWorkerReader implements WindowStoreReader {
   }
 
   private receive(incoming: unknown): void {
-    if (!isRecord(incoming)) {
+    if (!isPlainRecord(incoming)) {
       this.fail()
       return
     }

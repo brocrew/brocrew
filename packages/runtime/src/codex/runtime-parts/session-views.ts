@@ -3,7 +3,7 @@ import { readCodexSkill, codexErrorIsAUsageLimit } from '../normalize'
 import { boundCommands } from '../../provider-commands'
 import { CODEX_COMMAND_PREFIX } from '../command-prefix'
 
-import { isRecord, readField, readString, readOptionalString } from './wire-values'
+import { isRecord, readField, readString, readOptionalString } from '../../wire-values'
 
 import { resolveGeneratedImage } from '../generated-image'
 import type { AgentToolset } from '../../agent-tools'

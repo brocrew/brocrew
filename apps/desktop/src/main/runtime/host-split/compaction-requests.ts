@@ -11,7 +11,7 @@ import {
   type CompactionRequest,
 } from '../compact-conversation'
 import type { HostedSession, WhoseTurnItIs, WordsForTheNextStart } from './hosted-session'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { describeConversation } from '../../db/conversation-address'
 import type { CompactResult } from '@brobot2/runtime'
 import type { RuntimeEventSink } from '../conversation-caller'

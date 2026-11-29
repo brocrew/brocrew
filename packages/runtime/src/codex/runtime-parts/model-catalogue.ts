@@ -1,5 +1,5 @@
 import type { EffortChoice, ModelChoice } from '../../runtime'
-import { isRecord, readString } from './wire-values'
+import { isRecord, readString } from '../../wire-values'
 
 // A whole-probe deadline bounds cursor paging; no hidden rows are requested or displayed.
 export const MODEL_LIST_PAGE_LIMIT = 20

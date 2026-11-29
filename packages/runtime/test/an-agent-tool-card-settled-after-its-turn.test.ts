@@ -7,7 +7,7 @@ import type { PermissionDecision } from '../src/permission'
 import type { SessionRef } from '../src/session-ref'
 import { handleAgentToolCall } from '../src/codex/runtime-parts/agent-tool-call'
 import { newCodexTurn, type CodexTurn } from '../src/codex/runtime-parts/turn-state'
-import { requestKey } from '../src/codex/runtime-parts/wire-values'
+import { requestKey } from '../src/wire-values'
 
 const REF: SessionRef = { provider: 'codex', sessionId: 'thr_1', cwd: '/tmp/x', rotation: 0 }
 
