@@ -183,7 +183,9 @@ async function resolveLibrary(deps: LibraryDeps, starred?: ReadonlySet<string>) 
       createdAt: found.createdAt,
       updatedAt: found.updatedAt,
       bytes: found.bytes,
-      origin: 'user-home',
+      // The origin this app stored for the conversation it holds; a file it holds none for is the
+      // home's.
+      ...(row === null ? { origin: 'user-home' as const } : provenanceOf(row)),
       onDisk: true,
       // A file we have not archived has no conversation HERE yet. That is not "empty" — it is
       // "not imported", and the difference is a button.
@@ -260,11 +262,27 @@ async function resolveLibrary(deps: LibraryDeps, starred?: ReadonlySet<string>) 
  * row the user's own home still holds, this would be honest about the row and silent about the
  * file, which is not the same thing.
  */
-export function recordedEntry(row: RecordedSession): LibraryEntry {
-  // ⛔ **Three provenances, in the order that makes each true** (214 §1) — see `origin` below.
-  // ⚑ **671 · named once** so the identity beside it is keyed on the SAME answer rather than on a
-  // second reading of the row's two flags.
+/**
+ * Where a recorded conversation came from, as this app stored it, and the identity it ran as when
+ * it ran here. A home that also offers the conversation's file does not change either.
+ *
+ * ⛔ **Three provenances, in the order that makes each true** (214 §1) — see `origin` below.
+ * ⚑ **671 · named once** so the identity beside it is keyed on the SAME answer rather than on a
+ * second reading of the row's two flags.
+ */
+function provenanceOf(row: RecordedSession): Pick<LibraryEntry, 'origin' | 'profileId'> {
   const origin = row.restoredFromBundle ? 'restored' : row.foundInUserHome ? 'user-home' : 'ours'
+  return {
+    origin,
+    // 🔴 **671 · the identity this app RAN it as, on `ours` alone** (`667` G4a) — see
+    // {@link LibraryEntry.profileId}. ⚑ `row.profileId ?? DEFAULT_PROFILE_ID` is what every resume
+    // resolves (`homeProfileOf`), so a pre-profile row names the default identity it ran as.
+    // ⛔ **Absent — never null — for `user-home` and `restored`**: neither was run here as anybody.
+    ...(origin === 'ours' ? { profileId: row.profileId ?? DEFAULT_PROFILE_ID } : {}),
+  }
+}
+
+export function recordedEntry(row: RecordedSession): LibraryEntry {
   return {
     id: stableId(row),
     provider: row.provider,
@@ -285,7 +303,7 @@ export function recordedEntry(row: RecordedSession): LibraryEntry {
     // read `ours`, which is the one thing it is not: this app did not run it and its provider
     // never held it here. `154`'s ruling then places it, and the row's own
     // `unresumableReason` says why there is no Resume beside it.
-    origin,
+    ...provenanceOf(row),
     onDisk: false,
     readable: row.hasTranscript,
     derived: row.derived,
@@ -296,11 +314,6 @@ export function recordedEntry(row: RecordedSession): LibraryEntry {
     // provider state database left to ask — its file is gone. Before 111 a swept child landed
     // here indistinguishable from a conversation the user started, permanently.
     child: libraryChild(row.child ?? undefined),
-    // 🔴 **671 · the identity this app RAN it as, on `ours` alone** (`667` G4a) — see
-    // {@link LibraryEntry.profileId}. ⚑ `row.profileId ?? DEFAULT_PROFILE_ID` is what every resume
-    // resolves (`homeProfileOf`), so a pre-profile row names the default identity it ran as.
-    // ⛔ **Absent — never null — for `user-home` and `restored`**: neither was run here as anybody.
-    ...(origin === 'ours' ? { profileId: row.profileId ?? DEFAULT_PROFILE_ID } : {}),
   }
 }
 
