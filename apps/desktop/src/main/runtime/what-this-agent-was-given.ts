@@ -1,37 +1,17 @@
-import type {
-  InjectedInstruction,
-  InjectedInstructionKind,
-  SessionInstructions,
-} from '../../shared/instruction-contracts'
+import type { SessionInstructions } from '../../shared/instruction-contracts'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import {
   providerKnowledge,
-  legacyLaunchSettingKeys,
   historicalInstructionReads,
   historicalProfileMemory,
 } from '../providers/index'
 import { providerDefinitions } from '../providers/index'
 import { launchSettingsAtRead } from '../providers/given-policy'
-import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import { z } from 'zod'
-import {
-  type AgentToolset,
-  type ContextReading,
-  type LaunchSetting,
-  type LaunchSettingValue,
-  type ProviderCommand,
-} from '@brobot2/runtime'
+import type { AgentToolset, LaunchSetting } from '@brobot2/runtime'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
-import type { AgentMemoryStore } from '../../shared/agent-memory'
-import type { SnapshotAnswer } from '../../shared/provider-snapshots'
 import type { TurnAsSent } from '../../shared/turn-as-sent'
-import { INSTALLED_SKILL_BYTE_LIMIT } from '../../shared/skills-installation'
-import {
-  WROTE_IT_MEANS,
-  type OwnInstructions,
-  type OwnInstructionsVersion,
-} from '../../shared/own-instructions'
+import type { OwnInstructionsVersion } from '../../shared/own-instructions'
 import { theMessagesOf } from '../../shared/runtime-ipc'
 import {
   sizeOf,
@@ -40,18 +20,14 @@ import {
   type GivenExternalServer,
   type GivenFile,
   type GivenFileKind,
-  type GivenLaunch,
-  type GivenMemoryEntry,
   type GivenMemoryStore,
   type GivenOrigin,
-  type GivenProviderParts,
   type GivenRecordFile,
   type GivenRecordMemory,
   type GivenSection,
   type GivenText,
   type GivenTextIs,
   type GivenTool,
-  type GivenVersion,
   type ModelGotPart,
   type ModelGotWhere,
   type PartSize,
@@ -59,43 +35,33 @@ import {
   type WhatTheModelGot,
   type WhatThisAgentWasGiven,
 } from '../../shared/what-this-agent-was-given'
-import { WHOSE_TEXT, type InstructionSpan } from '../../shared/whose-text'
-import { BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
-import { SAVED_METHODS_MOST_INDEX_BYTES, type SavedMethodsUse } from '../../shared/saved-methods'
+import type { InstructionSpan } from '../../shared/whose-text'
+import type { SavedMethodsUse } from '../../shared/saved-methods'
 import type { TextPackUse } from '../../shared/text-pack'
 import { realPathOf } from '../read-text-file'
-import { type TheBuildRunning } from './factory-text'
-import {
-  conversationBlock,
-  headingAsSent,
-  INSTRUCTION_FILE_CAP,
-  readInstructionFile,
-  THIS_CONVERSATION_HEADER,
-} from './instructions'
-import { workspaceInstructionFiles } from './workspace'
+import type { TheBuildRunning } from './factory-text'
+import { conversationBlock, headingAsSent, THIS_CONVERSATION_HEADER } from './instructions'
 import type { ALeadCarried } from './codex-lead'
-import { isPlainRecord } from '@brobot2/runtime/wire-values'
+import {
+  aMemoryEntry,
+  isBroBotsWorkspaceText,
+  parametersOf,
+  providerPartsOf,
+  readNow,
+  sectionsOf,
+  toolsetFingerprint,
+  versionOf,
+  type WhatTheReadIsHanded,
+} from './given-input-details'
+
+export { readNow, toolsetFingerprint, type WhatTheReadIsHanded } from './given-input-details'
+export { aLaunchRecordIn } from './given-launch-record'
 
 /**
  * What a launch gives its agent: {@link whatThisLaunchGave} builds the record a `launched` row keeps,
  * and {@link whatItWasGiven} reads it back for the window, with the files and memory read now beside
  * it, the tools in full and every size. Every file read here is one a launch named.
  */
-
-/** The JSON Schema of a tool's arguments, as BroBot declares it (the Codex adapter's derivation). */
-function parametersOf(tool: AgentToolset['tools'][number]): unknown {
-  return z.toJSONSchema(z.looseObject(tool.input))
-}
-
-/** A toolset's definitions, as one fingerprint: name, description and arguments of each. */
-export function toolsetFingerprint(toolset: AgentToolset): string {
-  const definitions = toolset.tools.map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    parameters: parametersOf(tool),
-  }))
-  return createHash('sha256').update(JSON.stringify(definitions), 'utf8').digest('hex')
-}
 
 /** BroBot's profile file for one launch: its text, its sections, and whether it was published. */
 export interface LaunchProfileFile {
@@ -104,34 +70,6 @@ export interface LaunchProfileFile {
   readonly spans: readonly InstructionSpan[]
   /** The reason it did not reach the model (`RefusedInstruction`'s code), else `null`. */
   readonly refused: string | null
-}
-
-/** The workspace's own files, as BroBot renders them: text BroBot wrote. */
-function isBroBotsWorkspaceText(text: string): boolean {
-  return workspaceInstructionFiles().some((file) => file.content === text)
-}
-
-/**
- * **The repository files Codex's own discovery would read in `cwd`, now** — one per folder, an
- * override before `AGENTS.md`, from the repository's root down to the folder ({@link codexConventionChain}).
- * For a conversation whose launch reported none (one with no launch record); a live Codex
- * conversation's are the ones it reported.
- */
-
-interface ReadNow {
-  readonly text: string
-  readonly bytes: number
-  readonly truncated: boolean
-}
-
-/**
- * A file a launch named, read now with the launch's own reader and cap, so an unchanged file reads
- * as it did at launch. `null` when it cannot be read.
- */
-export function readNow(path: string): ReadNow | null {
-  const read = readInstructionFile(path, INSTRUCTION_FILE_CAP)
-  if (!read.ok) return null
-  return { text: read.text, bytes: read.bytes, truncated: read.truncated }
 }
 
 /** Two spellings of one file — compared where they really are, when both can be resolved. */
@@ -270,316 +208,6 @@ function theProfileFile(handed: WhatALaunchWasHanded): LaunchProfileFile | null 
   return { path: appended.path, text: appended.text, spans: appended.sections ?? [], refused: null }
 }
 
-// ── reading a record back ─────────────────────────────────────────────────────────────────────────
-
-/** Every file kind a record may name — anything else is dropped on the way back in. */
-const KNOWN_KINDS: ReadonlySet<string> = new Set<GivenFileKind>([
-  'profile-instructions',
-  'profile-memory',
-  'project-memory',
-  'repository-conventions',
-  'workspace-instructions',
-  'agent-memory',
-  'agent-memory-note',
-  'agent-memory-topic',
-  'read-by-codex',
-])
-/** What a record read back keeps at most: far above any launch this app makes. */
-const BuiltInSkillsRecord = z
-  .object({
-    version: z.string().min(1).max(80),
-    /** Older launches also kept the skill lines they sent; the view leaves them out. */
-    reminder: z.string().max(16_384).optional(),
-    catalogueRevision: z.number().int().nonnegative().safe().optional(),
-    versions: z
-      .array(
-        z
-          .object({
-            id: z.string().min(1).max(256),
-            versionId: z.string().min(1).max(256),
-            version: z.string().min(1).max(80),
-            alias: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-            sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
-            sha256: z.string().regex(/^[a-f0-9]{64}$/),
-            bytes: z.number().int().min(1).max(INSTALLED_SKILL_BYTE_LIMIT),
-            requirement: z.enum(['create-agents', 'create-agents-or-coordinator']).nullable(),
-            textPackDigest: z
-              .string()
-              .regex(/^[a-f0-9]{64}$/)
-              .optional(),
-            textPackVersion: z.string().min(1).max(80).optional(),
-            textPackSourceSha256: z
-              .string()
-              .regex(/^[a-f0-9]{64}$/)
-              .optional(),
-          })
-          .strict()
-          .refine((one) =>
-            one.textPackDigest === undefined
-              ? one.textPackVersion === undefined && one.textPackSourceSha256 === undefined
-              : one.textPackVersion !== undefined && one.textPackSourceSha256 !== undefined,
-          ),
-      )
-      .max(64)
-      .optional(),
-    listed: z
-      .array(
-        z
-          .object({
-            name: z.string().min(1).max(100),
-            description: z.string().min(1).max(500),
-            descriptionMayBeCut: z.literal(false),
-            path: z.string().min(1).max(4096),
-            scope: z.enum(['plugin', 'user']).nullable(),
-          })
-          .strict(),
-      )
-      .max(64),
-  })
-  .strict()
-  .refine((value) => new Set(value.listed.map((one) => one.name)).size === value.listed.length)
-  .refine((value) => new Set(value.listed.map((one) => one.path)).size === value.listed.length)
-  .refine(
-    (value) =>
-      value.versions === undefined ||
-      (value.versions.length === value.listed.length &&
-        new Set(value.versions.map((one) => one.id)).size === value.versions.length &&
-        value.versions.every((one, index) => {
-          const name = value.listed[index]?.name
-          return name === one.alias || name === `brobot:${one.alias}`
-        })),
-  )
-  .transform((record) => {
-    const { reminder: _lines, ...view } = record
-    void _lines
-    return view
-  })
-
-/** A launch's use of a text pack, read back as {@link TextPackUse} says it. */
-const TextPackUseRecord: z.ZodType<TextPackUse> = z
-  .object({
-    folder: z.string().min(1).max(4096),
-    refused: z
-      .discriminatedUnion('kind', [
-        z.object({ kind: z.literal('not-absolute') }).strict(),
-        z.object({ kind: z.literal('unreadable') }).strict(),
-        z.object({ kind: z.literal('core-missing') }).strict(),
-        z
-          .object({
-            kind: z.literal('core-block-missing'),
-            block: z.enum(['core', 'coordinator']),
-          })
-          .strict(),
-        z.object({ kind: z.literal('turn-line-missing') }).strict(),
-        z
-          .object({ kind: z.literal('turn-line-without'), skill: z.enum(BUILT_IN_SKILL_NAMES) })
-          .strict(),
-        z
-          .object({ kind: z.literal('skill-missing'), skill: z.enum(BUILT_IN_SKILL_NAMES) })
-          .strict(),
-        z.object({ kind: z.literal('skill-rules') }).strict(),
-        z.object({ kind: z.literal('too-large'), file: z.string().min(1).max(200) }).strict(),
-      ])
-      .nullable(),
-  })
-  .strict()
-
-/** {@link SavedMethodsUse} as a launch's row keeps it. */
-const SavedMethodsUseRecord: z.ZodType<SavedMethodsUse> = z.discriminatedUnion('given', [
-  z.object({ given: z.literal('none') }).strict(),
-  z
-    .object({
-      given: z.literal('index'),
-      folder: z.string().min(1).max(4096),
-      methods: z.number().int().nonnegative(),
-      leftOut: z.number().int().nonnegative(),
-      bytes: z.number().int().nonnegative(),
-      index: z.string().max(SAVED_METHODS_MOST_INDEX_BYTES),
-      readAt: z.number().int().nonnegative(),
-    })
-    .strict(),
-  z
-    .object({
-      given: z.literal('refused'),
-      refusal: z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('too-large'), bytes: z.number().int().nonnegative() }).strict(),
-        z
-          .object({
-            kind: z.literal('a-link'),
-            what: z.enum(['the-folder', 'the-index', 'a-method']),
-          })
-          .strict(),
-        z
-          .object({ kind: z.literal('not-a-file'), what: z.enum(['the-folder', 'the-index']) })
-          .strict(),
-        z.object({ kind: z.literal('index-file-too-large') }).strict(),
-        z.object({ kind: z.literal('unreadable') }).strict(),
-      ]),
-      readAt: z.number().int().nonnegative(),
-    })
-    .strict(),
-])
-
-const MOST_FILES_KEPT = 200
-const MOST_MEMORY_KEPT = 1_000
-const MOST_SECTIONS_KEPT = 50
-const MOST_TEXT_KEPT = 1024 * 1024
-const MOST_SETTINGS_KEPT = 40
-const MOST_SETTING_ITEMS_KEPT = 200
-
-const LAUNCH_SETTING_KEYS: ReadonlySet<string> = new Set([
-  ...legacyLaunchSettingKeys,
-  'approval',
-  'tools-off',
-  'tools-left-on',
-])
-
-const isString = (value: unknown): value is string => typeof value === 'string'
-const isText = (value: unknown): value is string =>
-  isString(value) && value.length <= MOST_TEXT_KEPT
-const isKnownKind = (value: unknown): value is GivenFileKind =>
-  isString(value) && KNOWN_KINDS.has(value)
-const WHOSE: ReadonlySet<string> = new Set(WHOSE_TEXT)
-
-/** A stored setting's value, kept only when it is one this module writes. */
-function aSettingValue(value: unknown): LaunchSettingValue | undefined {
-  if (value === null || typeof value === 'boolean' || isText(value)) return value
-  if (!Array.isArray(value) || value.length > MOST_SETTING_ITEMS_KEPT) return undefined
-  return value.every(isText) ? value : undefined
-}
-
-/** Stored settings, each kept only when it is one. */
-function settingsIn(value: unknown, provider?: Provider): LaunchSetting<string>[] {
-  const given = provider === undefined ? undefined : providerKnowledge[provider].instructions.given
-  const declared = given?.launchSettingKeys?.() ?? []
-  if (!Array.isArray(value)) return []
-  return value.slice(0, MOST_SETTINGS_KEPT).flatMap((one: unknown): LaunchSetting<string>[] => {
-    if (
-      !isPlainRecord(one) ||
-      !isString(one['key']) ||
-      (!LAUNCH_SETTING_KEYS.has(one['key']) && !declared.includes(one['key']))
-    )
-      return []
-    const kept = aSettingValue(one['value'])
-    return kept === undefined ? [] : [{ key: one['key'], value: kept }]
-  })
-}
-
-/** A stored span, kept only when it is one. */
-function spansIn(value: unknown): InstructionSpan[] {
-  if (!Array.isArray(value)) return []
-  return value.slice(0, MOST_SECTIONS_KEPT).flatMap((one: unknown): InstructionSpan[] => {
-    if (!isPlainRecord(one)) return []
-    const { whose, heading, start, end } = one
-    if (!isString(whose) || !WHOSE.has(whose)) return []
-    if (typeof start !== 'number' || typeof end !== 'number' || start < 0 || end < start) return []
-    if (heading !== null && !isString(heading)) return []
-    return [{ whose: whose as InstructionSpan['whose'], heading, start, end }]
-  })
-}
-
-/**
- * **A stored record, read back defensively** — a ledger can be edited by hand, or written by a
- * newer build, so a field that is not what this module writes is dropped rather than trusted, and
- * every list and text is bounded. `null` when the record is not one.
- */
-export function aLaunchRecordIn(stored: unknown, provider?: Provider): WhatALaunchGave | null {
-  if (!isPlainRecord(stored)) return null
-  const placement = stored['placement']
-  if (placement !== 'system-prompt' && placement !== 'first-message') return null
-  const builtBy = stored['build']
-  const build =
-    isPlainRecord(builtBy) && isString(builtBy['id']) && isString(builtBy['commit'])
-      ? { id: builtBy['id'], commit: builtBy['commit'] }
-      : null
-  const profile = stored['profileFile']
-  const profileFile =
-    isPlainRecord(profile) && isString(profile['path']) && isText(profile['text'])
-      ? {
-          path: profile['path'],
-          text: profile['text'],
-          sections: spansIn(profile['sections']),
-          refused: isString(profile['refused']) ? profile['refused'] : null,
-          ...(isText(profile['heading']) ? { heading: profile['heading'] } : {}),
-        }
-      : null
-  const conversation = stored['thisConversation']
-  const thisConversation =
-    isPlainRecord(conversation) && isText(conversation['text'])
-      ? {
-          text: conversation['text'],
-          sections: spansIn(conversation['sections']),
-          ...(isText(conversation['heading']) ? { heading: conversation['heading'] } : {}),
-        }
-      : null
-  const files = Array.isArray(stored['files'])
-    ? stored['files'].slice(0, MOST_FILES_KEPT).flatMap((one: unknown): GivenRecordFile[] => {
-        if (!isPlainRecord(one) || !isString(one['path']) || !isKnownKind(one['kind'])) return []
-        return [
-          {
-            path: one['path'],
-            kind: one['kind'],
-            bytes: typeof one['bytes'] === 'number' ? one['bytes'] : 0,
-            text: isText(one['text']) ? one['text'] : null,
-            truncated: one['truncated'] === true,
-            ...(isText(one['heading']) ? { heading: one['heading'] } : {}),
-          },
-        ]
-      })
-    : []
-  const memory = Array.isArray(stored['memory'])
-    ? stored['memory'].slice(0, MOST_MEMORY_KEPT).flatMap((one: unknown): GivenRecordMemory[] =>
-        isPlainRecord(one) && isString(one['path']) && isKnownKind(one['kind'])
-          ? [
-              {
-                path: one['path'],
-                kind: one['kind'] as InjectedInstructionKind,
-                bytes: typeof one['bytes'] === 'number' ? one['bytes'] : 0,
-                text: isText(one['text']) ? one['text'] : null,
-              },
-            ]
-          : [],
-      )
-    : []
-  const tools = stored['tools']
-  const builtInSkills = BuiltInSkillsRecord.safeParse(stored['builtInSkills'])
-  const textPack = TextPackUseRecord.safeParse(stored['textPack'])
-  const savedMethods = SavedMethodsUseRecord.safeParse(stored['savedMethods'])
-  return {
-    ...(builtInSkills.success ? { builtInSkills: builtInSkills.data } : {}),
-    ...(textPack.success ? { textPack: textPack.data } : {}),
-    ...(savedMethods.success ? { savedMethods: savedMethods.data } : {}),
-    build,
-    placement,
-    profileFile,
-    ownInstructionsVersion:
-      typeof stored['ownInstructionsVersion'] === 'number'
-        ? stored['ownInstructionsVersion']
-        : null,
-    ownNotesVersion:
-      typeof stored['ownNotesVersion'] === 'number' &&
-      Number.isSafeInteger(stored['ownNotesVersion']) &&
-      stored['ownNotesVersion'] >= 0
-        ? stored['ownNotesVersion']
-        : null,
-    thisConversation,
-    files,
-    memory,
-    tools:
-      isPlainRecord(tools) && isString(tools['server']) && isString(tools['sha256'])
-        ? {
-            server: tools['server'],
-            count: typeof tools['count'] === 'number' ? tools['count'] : 0,
-            sha256: tools['sha256'],
-            ...(isText(tools['instructions']) ? { instructions: tools['instructions'] } : {}),
-          }
-        : { server: '', count: 0, sha256: '' },
-    ...(Array.isArray(stored['settings'])
-      ? { settings: settingsIn(stored['settings'], provider) }
-      : {}),
-  }
-}
-
 // ── the popup's one read ──────────────────────────────────────────────────────────────────────────
 
 /**
@@ -634,93 +262,6 @@ function originOf(
         madeAutomatically: false,
         says: 'This app can’t say who wrote this file.',
       }
-  }
-}
-
-/** The own-instructions version, in the read's words. */
-function versionOf(one: OwnInstructionsVersion): GivenVersion {
-  return {
-    version: one.version,
-    whoWroteIt: one.whoWroteIt,
-    whoWroteItMeans: WROTE_IT_MEANS[one.whoWroteIt],
-    by: one.by,
-    writtenAt: one.writtenAt,
-    conversation: one.conversation,
-    broughtBack: one.broughtBack,
-  }
-}
-
-/** The sections of one of BroBot's texts, each with how it was made. */
-function sectionsOf(
-  text: string,
-  spans: readonly InstructionSpan[],
-  version: GivenVersion | null,
-  ownNotesVersion: number | null = null,
-): GivenSection[] {
-  return spans.map((span) => {
-    const made: GivenSection['made'] =
-      span.whose === 'configured'
-        ? 'own-instructions'
-        : span.whose === 'own-notes'
-          ? 'own-notes'
-          : span.whose === 'dynamic'
-            ? 'composed-at-launch'
-            : 'shipped'
-    return {
-      heading: span.heading,
-      whose: span.whose,
-      made,
-      version: made === 'own-instructions' ? version : null,
-      ...(made === 'own-notes' ? { ownNotesVersion } : {}),
-      start: span.start,
-      end: span.end,
-      size: sizeOf(text.slice(span.start, span.end)),
-    }
-  })
-}
-
-/** What {@link whatItWasGiven} is handed. */
-export interface WhatTheReadIsHanded {
-  readonly sessionId: string
-  readonly provider: Provider
-  readonly profileId: string | null
-  readonly launch: GivenLaunch
-  /** The launch's record, or one composed now when the launch kept none. */
-  readonly record: WhatALaunchGave
-  readonly own: OwnInstructions | null
-  /** The toolset now, as this build hands it over. */
-  readonly toolset: AgentToolset
-  /** The tool names the provider last published for this conversation, or `null`. */
-  readonly published: readonly string[] | null
-  /** When the provider published {@link published}: its row's time, or `null`. */
-  readonly publishedAt: number | null
-  /**
-   * The provider's newest command list since the conversation's newest launch, with its row's time,
-   * or `null` where it has listed none since.
-   */
-  readonly listedCommands: {
-    readonly commands: readonly ProviderCommand[]
-    readonly at: number
-    /** Rows the provider named that the list does not carry. */
-    readonly dropped: number
-  } | null
-  /** The newest MCP declaration, or a legacy dynamic thread's start, unless its text was cut. */
-  readonly declaredWith: string | null
-  /** The external servers this agent is handed now, by name. */
-  readonly externalServers: readonly string[]
-  readonly memory: { readonly stores: readonly AgentMemoryStore[]; readonly readAt: number }
-  readonly providerVersion: string | null
-  /** What the host looked up for this conversation's model, or `null`: this app carries none. */
-  readonly snapshot: { readonly model: string | null; readonly answer: SnapshotAnswer } | null
-  readonly context: ContextReading | null
-  readonly now: number
-  /**
-   * The conversation's approval mode and whether it is planning, as this app's record of it holds
-   * them now; `null` where the record does not say.
-   */
-  readonly standsNow: {
-    readonly approval: 'ask' | 'auto' | null
-    readonly planning: boolean | null
   }
 }
 
@@ -814,67 +355,6 @@ function withTheirHeadings(
       ? { ...file, heading: composed[at], headingIs: 'composed-now' as const }
       : { ...file, heading: launched, headingIs: 'as-launched' as const }
   })
-}
-
-/** One memory entry, read now, compared with the launch's by its name in the store. */
-function aMemoryEntry(
-  provider: Provider,
-  item: InjectedInstruction & { readonly amendable: boolean },
-  atLaunch: readonly GivenRecordMemory[],
-  recorded: boolean,
-): GivenMemoryEntry {
-  const name = basename(item.path)
-  const kept = atLaunch.find((one) => one.kind === item.kind && basename(one.path) === name)
-  const origin = providerKnowledge[provider].memory.entryOrigin(item.kind)
-  return {
-    path: item.path,
-    kind: item.kind,
-    origin,
-    reach: item.reach === 'prompt' ? 'in-every-request' : 'when-the-agent-opens-it',
-    text: item.text,
-    truncated: item.truncated,
-    changedSinceLaunch:
-      recorded && kept !== undefined && kept.text !== null ? kept.text !== item.text : null,
-    textIs: recorded && kept?.text === item.text ? 'as-launched' : 'read-now',
-    amendable: item.amendable,
-    size: sizeOf(item.text),
-  }
-}
-
-/**
- * The provider's own parts — the snapshot this build carries for the conversation's model, or why
- * there is none. A snapshot is of the provider version this build bundles, so it says so when the
- * app runs another, or when another build of this app made the launch.
- */
-function providerPartsOf(
-  provider: Provider,
-  version: string | null,
-  looked: WhatTheReadIsHanded['snapshot'],
-  launch: GivenLaunch,
-): GivenProviderParts {
-  const name = providerDescriptor(provider).programName
-  if (looked === null) {
-    return {
-      version,
-      model: null,
-      snapshot: null,
-      why: `This app carries no snapshot of what ${name} puts in front of its model on its own.`,
-    }
-  }
-  const { model, answer } = looked
-  if (!answer.found) return { version, model, snapshot: null, why: answer.why }
-  const snapshot = answer.snapshot
-  return {
-    version,
-    model,
-    snapshot,
-    why:
-      version !== null && version !== snapshot.version
-        ? `This app runs ${name} ${version}, and the snapshot is ${snapshot.label}.`
-        : launch.recorded && !launch.thisBuild
-          ? `Another build of this app made this conversation’s last launch, and its ${name} may have put other parts in front of the model.`
-          : null,
-  }
 }
 
 /**
