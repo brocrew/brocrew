@@ -541,6 +541,7 @@ describe('transcript fold', () => {
       {
         event: {
           type: 'memory_note',
+          check: 'finished',
           notes: [
             {
               path: '/p/memories/extensions/ad_hoc/notes/2026-09-04T00-00-00-x.md',

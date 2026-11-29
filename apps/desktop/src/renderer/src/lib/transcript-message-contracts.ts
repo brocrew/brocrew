@@ -735,15 +735,15 @@ interface Placed {
  * conversation that answers *"you said you would remember that — where did it go?"*. A reader who
  * cannot see it is the reader who filed F4.
  *
- * ⚠️ **`notes` is never empty ON THIS ITEM**, and the fold is what makes that true rather than the
- * host: the host publishes no event for nothing, and the REPLAY path can still hand the fold a row
- * whose entries were all filtered away by the stored-event bound. `dropped` counts the notes past
- * the cap — on the way in AND on the way out — so a turn that wrote thirty cannot show twenty and
- * read as complete.
+ * ⚠️ **`notes` is empty only on an unfinished check**: the fold draws no item for a finished check
+ * that found nothing. `dropped` counts the notes past the cap — on the way in AND on the way out —
+ * so a turn that wrote thirty cannot show twenty and read as complete.
  */
 export interface MemoryNoteItem {
   kind: 'memoryNote'
   id: string
+  /** Whether the folder was listed at both ends of the turn; `false` draws "didn't finish". */
+  finished: boolean
   notes: MemoryNoteSeen[]
   /** Notes past the per-event cap. Absent or 0 normally, and the row says so when it is not. */
   dropped?: number

@@ -288,7 +288,17 @@ export interface MemoryNoteSeen {
  */
 export interface MemoryNoteEvent {
   type: 'memory_note'
-  /** The notes that appeared, newest name first. Never empty — no event is published for none. */
+  /**
+   * Whether the check finished: the folder was listed when this turn opened and again when it
+   * ended. `unfinished` when either listing failed, so the notes were compared against an older
+   * listing or not compared at all.
+   *
+   * ⛔ **Written at every ending of a turn of ours, empty or not**, because a missing row cannot
+   * tell a check that found nothing from one that never ran. A row stored without this field reads
+   * back as `unfinished`: its opening listing may have been an older one.
+   */
+  check: 'finished' | 'unfinished'
+  /** The notes that appeared, newest name first. Empty when none appeared or none could be listed. */
   notes: MemoryNoteSeen[]
   /**
    * Notes past the listing cap. Absent or 0 normally.
