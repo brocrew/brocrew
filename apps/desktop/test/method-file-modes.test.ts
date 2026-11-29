@@ -7,12 +7,12 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { agentIdentityRowId } from '../src/main/db/identity'
 import { createSessionStore } from '../src/main/db/session-store'
-import {
-  createMethodChangeStore,
-  type MethodChangeRecord,
-  type MethodFileChange,
-  type MethodFileState,
-} from '../src/main/db/method-changes'
+import { createMethodChangeStore } from '../src/main/database/sqlite/agents/method-changes'
+import type {
+  MethodChangeRecord,
+  MethodFileChange,
+  MethodFileState,
+} from '../src/main/database/methods'
 import type { ActedBy } from '../src/shared/who-did-it'
 
 type Change = MethodFileChange & { readonly afterMode?: number | null }
