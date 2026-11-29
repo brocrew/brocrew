@@ -2,6 +2,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from
 import { StringDecoder } from 'node:string_decoder'
 import { basename, join } from 'node:path'
 import { isClaudeProjectDirFor } from '@brobot2/runtime/claude'
+import { isPlainRecord } from '@brobot2/runtime/wire-values'
 import {
   EMPTY,
   merge,
@@ -143,16 +144,17 @@ function readClaudeHeader(path: string): ClaudeHeader {
 
       for (const line of lines) {
         if (line.trim() === '') continue
-        let record: { cwd?: unknown; sessionId?: unknown }
+        let record: unknown
         try {
-          record = JSON.parse(line) as typeof record
+          record = JSON.parse(line)
         } catch {
           continue // one unreadable line is not a broken transcript
         }
-        if (typeof record.sessionId === 'string' && sessionId === null) sessionId = record.sessionId
-        if (typeof record.cwd === 'string' && record.cwd !== '') {
-          return { cwd: record.cwd, sessionId: sessionId ?? null }
-        }
+        if (!isPlainRecord(record)) continue // nor is one line that parses but is no record
+        const said = record['sessionId']
+        if (typeof said === 'string' && sessionId === null) sessionId = said
+        const cwd = record['cwd']
+        if (typeof cwd === 'string' && cwd !== '') return { cwd, sessionId: sessionId ?? null }
       }
 
       if (end) return { cwd: null, sessionId }
