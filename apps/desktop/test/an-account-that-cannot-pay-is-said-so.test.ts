@@ -3,8 +3,9 @@ import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversa
 import type { PieceRow } from '../src/shared/task-contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { ResumeOptions, RuntimeEvent, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { RuntimeEvent } from '@brobot2/runtime'
+import { ProviderDouble } from './lib/provider-double'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
@@ -268,26 +269,6 @@ function heldByTheTest(handle: FakeSessionHandle): FakeSessionHandle {
   return proxy
 }
 
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = heldByTheTest(await super.start(options))
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = heldByTheTest(await super.resume(ref, options))
-    this.handles.push(handle)
-    return handle
-  }
-}
-
 describe('§4 · Providers stops calling the key ready, until a turn or a check on it works', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-f101-')
   let userData: string
@@ -321,7 +302,11 @@ describe('§4 · Providers stops calling the key ready, until a turn or a check 
         return checkSays
       },
       ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
+      createRuntime: (provider: Provider) =>
+        new ProviderDouble(provider, handles, issued, {
+          decorate: heldByTheTest,
+          decorateResumes: true,
+        }),
       ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
     })
