@@ -31,6 +31,7 @@ import type { TranscriptState } from '../lib/transcript'
 import WhatTheModelGot from './WhatTheModelGot.vue'
 import InstructionOverviewDisclosures from './InstructionOverviewDisclosures.vue'
 import LaunchInstructionEvidence from './LaunchInstructionEvidence.vue'
+import ListDialogShell from './ListDialogShell.vue'
 
 /**
  * "What this agent receives": Overview, then one tab per position in the provider's request, in
@@ -171,41 +172,31 @@ const versionLine = computed(() => {
 
 <template>
   <!-- The host is the dialog (`OverlayHost`'s `role="dialog"`); this is a labelled region in it. -->
-  <section
+  <ListDialogShell
     class="input-popup"
-    aria-labelledby="input-popup-title"
+    title-id="input-popup-title"
     data-cy="input-popup"
     data-subject="agent"
+    @close="emit('close')"
   >
-    <header class="popup-head">
-      <div class="popup-title">
-        <h2 id="input-popup-title" class="bb-title">Instructions, memory and tools</h2>
-        <p class="popup-who">
-          <span data-cy="input-popup-who">{{ props.who }}</span>
-          <span v-if="props.profile" class="bb-chip bb-chip--accent">{{ props.profile }}</span>
-          <span class="popup-version" data-cy="input-popup-version">{{ versionLine }}</span>
-        </p>
-      </div>
-      <div class="popup-acts">
-        <button
-          type="button"
-          class="bb-button bb-button--quiet"
-          data-cy="input-popup-refresh"
-          @click="read"
-        >
-          Read again
-        </button>
-        <button
-          class="bb-button bb-button--icon"
-          type="button"
-          aria-label="Close"
-          data-cy="close-overlay"
-          @click="emit('close')"
-        >
-          <svg class="icon"><use href="#i-x" /></svg>
-        </button>
-      </div>
-    </header>
+    <template #title>Instructions, memory and tools</template>
+    <template #subtitle>
+      <p class="popup-who">
+        <span data-cy="input-popup-who">{{ props.who }}</span>
+        <span v-if="props.profile" class="bb-chip bb-chip--accent">{{ props.profile }}</span>
+        <span class="popup-version" data-cy="input-popup-version">{{ versionLine }}</span>
+      </p>
+    </template>
+    <template #actions>
+      <button
+        type="button"
+        class="bb-button bb-button--quiet"
+        data-cy="input-popup-refresh"
+        @click="read"
+      >
+        Read again
+      </button>
+    </template>
 
     <div
       class="bb-tabs popup-tabs"
@@ -644,7 +635,7 @@ const versionLine = computed(() => {
       <span>Labels aren't part of the sent text.</span>
       <span>Esc to close</span>
     </footer>
-  </section>
+  </ListDialogShell>
 </template>
 
 <style scoped src="./AgentInputPopup.css"></style>

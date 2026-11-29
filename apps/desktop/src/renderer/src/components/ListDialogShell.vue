@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** A dialog's frame: its title, its close button, and either a searchable list or its own body. */
+/**
+ * A dialog's frame: its title, an optional line under it, optional actions beside Close, and
+ * either a searchable list or its own body.
+ */
 withDefaults(defineProps<{ titleId: string; closeLabel?: string; closeCy?: string }>(), {
   closeLabel: 'Close',
   closeCy: 'close-overlay',
@@ -10,16 +13,22 @@ defineEmits<{ close: [] }>()
 <template>
   <section class="list-dialog" :aria-labelledby="titleId">
     <header class="list-head">
-      <h2 :id="titleId" class="bb-title"><slot name="title" /></h2>
-      <button
-        class="bb-button bb-button--icon"
-        type="button"
-        :aria-label="closeLabel"
-        :data-cy="closeCy"
-        @click="$emit('close')"
-      >
-        <svg class="icon"><use href="#i-x" /></svg>
-      </button>
+      <div class="list-head-title" :class="{ 'with-subtitle': $slots.subtitle }">
+        <h2 :id="titleId" class="bb-title"><slot name="title" /></h2>
+        <slot name="subtitle" />
+      </div>
+      <div class="list-head-actions" :class="{ 'with-actions': $slots.actions }">
+        <slot name="actions" />
+        <button
+          class="bb-button bb-button--icon"
+          type="button"
+          :aria-label="closeLabel"
+          :data-cy="closeCy"
+          @click="$emit('close')"
+        >
+          <svg class="icon"><use href="#i-x" /></svg>
+        </button>
+      </div>
     </header>
     <div v-if="$slots.search" class="list-body">
       <label class="list-search">
@@ -36,6 +45,22 @@ defineEmits<{ close: [] }>()
 <style scoped src="./dialog-presentation.css"></style>
 
 <style scoped>
+/* Without a subtitle or actions, the title and Close sit straight in the header row. */
+.list-head-title,
+.list-head-actions {
+  display: contents;
+}
+
+.list-head-title.with-subtitle {
+  display: block;
+}
+
+.list-head-actions.with-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .list-body {
   display: grid;
   min-height: 0;

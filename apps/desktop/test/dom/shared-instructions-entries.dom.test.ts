@@ -86,6 +86,13 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
     expect(view.all('agent-sheet')).toHaveLength(0)
     expect(view.q('reading-surface')).toBe(transcript)
     expect(view.q('overlay-host').contains(view.q('input-popup'))).toBe(true)
+    // The reader sits in the shared dialog frame, whose header holds its title and Close.
+    const frame = view.q('input-popup')
+    expect(frame.matches('section.list-dialog')).toBe(true)
+    expect(
+      frame.querySelector('.list-head > .list-head-title > h2#input-popup-title'),
+    ).not.toBeNull()
+    expect(frame.querySelector('.list-head-actions > [data-cy="close-overlay"]')).not.toBeNull()
 
     const reported = view.q('input-reported-files') as HTMLDetailsElement
     expect(reported.open).toBe(false)
