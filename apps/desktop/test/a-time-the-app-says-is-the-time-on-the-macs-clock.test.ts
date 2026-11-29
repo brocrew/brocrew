@@ -1,11 +1,10 @@
 import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 import { waitFor } from './lib/f093-host'
-import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink } from './lib/host-fixture'
 import { registerCalendarRevisionCases } from './helpers/calendar-revision-cases'
 import type { PersistedEventInfo } from '../src/shared/conversation-events'
 import type { AgentState } from '../src/shared/agent-state-contracts'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
@@ -16,9 +15,6 @@ import type { SessionRef } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { nativeExportPath } from '../src/main/archive/export-session'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
@@ -35,11 +31,11 @@ import {
   type LocalZone,
 } from '../src/shared/local-time'
 import type { LibraryEntry, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
-
 import { calendarDay, fullTime } from '../src/renderer/src/lib/clock'
 import { proseSpans } from './lib/prose-spans'
 import { aJobMade } from './lib/scheduling-calls-fixture'
 import { settle } from './helpers/test-timing'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * Zone-file reads are served here; an unserved zone path throws ENOENT, independent of the
@@ -167,7 +163,6 @@ vi.mock('node:fs', async (importOriginal) => {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC = join(here, '../src')
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 afterEach(() => {
   readLocalTimeFrom(() => null)
@@ -1276,12 +1271,10 @@ describe('§5 · the window, main and the host agree on the zone', () => {
 // ─── The host half ─────────────────────────────────────────────────────────────────────────────
 
 describe('§6 · the host puts a job’s time in the zone the Mac moved to', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-macclock-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
   let counter: number
@@ -1298,9 +1291,7 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    return scratch.host({
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
       prepareProviderHome: (provider: Provider, profileId?: string) => {
@@ -1320,20 +1311,14 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
         pushed.push(message)
       },
     })
-    hosts.push(built)
-    return built
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-macclock-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-macclock-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData } = scratch)
+    root = scratch.folder('brobot2-macclock-root-')
     // 1970-01-01 02:30 UTC: ahead of a 03:00 UTC job, and 08:15 in a +5:45 zone.
     clock = 9_000_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     pushed = []
     issued = new FakeProviderSessions()
@@ -1341,11 +1326,8 @@ describe('§6 · the host puts a job’s time in the zone the Mac moved to', () 
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
+  afterEach(() => {
     readLocalTimeFrom(() => null)
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const opens = async (profileId: string): Promise<string> => {

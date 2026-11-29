@@ -1,18 +1,13 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -20,7 +15,8 @@ import { undrivenWorkText } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import type { Exchange } from '../src/shared/last-exchange'
-import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { ProviderDouble } from './lib/provider-double'
 
 /**
@@ -49,8 +45,6 @@ import { ProviderDouble } from './lib/provider-double'
  * turn starts — `/bin/sleep 81.n` (moved on from) and `/bin/sleep 82.n` (waited on) — the waited one
  * for a stop that makes way for words, both for an explicit one.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** What a decorated worker was handed, and asked, so a test can read it and end its turns. */
 interface TheWorker {
@@ -196,12 +190,11 @@ const TOLD_THE_WAITED_ONE =
 const TOLD = 'When your turn was stopped'
 
 describe('F084 · a stop says which commands it ended, and what still runs', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-f084-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
   let counter: number
@@ -212,9 +205,7 @@ describe('F084 · a stop says which commands it ended, and what still runs', () 
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    return scratch.host({
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, (handle) => {
@@ -237,31 +228,19 @@ describe('F084 · a stop says which commands it ended, and what still runs', () 
         files: [],
       }),
     })
-    hosts.push(built)
-    return built
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-f084-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-f084-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-f084-root-')
     clock = 9_000_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
     pairs = 0
     decorateNextHandle = null
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   const personOpens = async (profileId: string, provider: Provider): Promise<string> => {

@@ -2,21 +2,16 @@ import { once, sliceOf } from './lib/source-markers'
 import { waitFor } from './lib/f093-host'
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { aWaitIsReadFrom } from '../src/shared/questions'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -27,14 +22,10 @@ import {
   type UnresumableSessionInfo,
 } from '../src/shared/runtime-ipc'
 import { proseSpans } from './lib/prose-spans'
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureProviderConfig,
-} from './lib/host-fixture'
+import { RecordingSink } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { settle } from './helpers/test-timing'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # D-019 · the window is told what an agent is doing the moment it moves
@@ -81,7 +72,6 @@ import { settle } from './helpers/test-timing'
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const SRC = join(here, '../src')
 
 class ProviderDouble extends FakeRuntime {
@@ -137,12 +127,11 @@ function functionOf(signature: string, file: string, source: string): string {
 // ─── The host half ─────────────────────────────────────────────────────────────────────────────
 
 describe('D-019 · main tells the window the moment an agent’s state moves', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-states-', { now: () => tick() })
   let userData: string
   let root: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let hosts: RuntimeHost[]
   let handles: FakeSessionHandle[]
   let issued: FakeProviderSessions
   let counter: number
@@ -179,36 +168,26 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
   }
 
   const buildHost = (): RuntimeHost => {
-    const built = new RuntimeHost({
+    return scratch.host({
       store: countingStore(store),
-      ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...syntheticHomesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       interruptWaitMs: 40,
-      readProviderConfig: fixtureProviderConfig,
       // ⚑ **The dep under test** — what main hands every window on `runtime:states`.
       statesMoved: (message) => {
         pushed.push(message)
       },
     })
-    hosts.push(built)
-    return built
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-states-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-states-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    root = scratch.folder('brobot2-states-root-')
     clock = 9_000_000
-    store = createSessionStore(db, tick)
     counter = 0
-    hosts = []
     handles = []
     pushed = []
     calls = new Map()
@@ -216,12 +195,6 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
     issued = new FakeProviderSessions()
     host = buildHost()
     window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
   /** One conversation, in ask mode, opened as a person would in this window. */
