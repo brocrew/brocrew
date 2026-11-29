@@ -307,11 +307,12 @@ export class ConversationInspection {
    * **The four questions that must be answered before a child can be addressed** (296), in the one
    * order that makes each refusal true.
    *
-   * ⛔ **THE LEDGER FIRST**, exactly as {@link readChildWork} does it and for the same reason: the
-   * renderer supplies an id, and until this session's own record says it reported that child, this
-   * app has no business asking a provider about it or writing anything to it. `readChildWork`'s own
-   * comment records review moving this check ABOVE a shape test because answering a shape question
-   * for an unknown id is *"a confident statement about a run we do not know"*.
+   * ⛔ **THE LEDGER FIRST**, exactly as {@link RuntimeHost.readChildWork} does it and for the same
+   * reason: the renderer supplies an id, and until this session's own record says it reported that
+   * child, this app has no business asking a provider about it or writing anything to it.
+   * `readChildWork`'s own comment records review moving this check ABOVE a shape test because
+   * answering a shape question for an unknown id is *"a confident statement about a run we do not
+   * know"*.
    *
    * ⚠️ **Then the PROVIDER, before liveness**, and that order is the one that surprises. A Claude
    * child in a session that is not running could honestly be told either *"nothing is running"* or
