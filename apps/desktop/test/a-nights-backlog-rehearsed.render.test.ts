@@ -2,19 +2,15 @@ import { theParentAnswersWhichDatabase } from './helpers/the-parent-answers-whic
 import { shown } from './helpers/rendered-markup'
 import { callNewConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
+import { ProviderDouble } from './lib/provider-double'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { TASK_OUTCOMES, TASK_STALL_CAUSES } from '../src/shared/task-contracts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  CHANNEL_REFUSALS,
-  type ResumeOptions,
-  type SessionRef,
-  type StartOptions,
-} from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
+import { CHANNEL_REFUSALS } from '@brobot2/runtime'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -200,27 +196,6 @@ const REFUSAL_CASE = {
 } as const satisfies Readonly<
   Record<(typeof RAIL_PERMANENCES)[number], { readonly tool: string; readonly rail: string }>
 >
-
-/** Keep the provider handles so the criterion-18 case can be raised through the real host door. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /** ⚑ **D-016 · the one giver of this night's planted work**, and the root it gives it from. */
 const GIVER = { conversation: 'sess_brobot', root: 'work_brobot', label: 'W40' } as const
