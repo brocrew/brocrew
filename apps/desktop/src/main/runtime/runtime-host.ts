@@ -8602,8 +8602,9 @@ export class RuntimeHost implements LiveHost {
       to === holder
         ? atTheHolder(to, onAStop)
         : Promise.reject(new ItsPlaceWasTaken(to, holder, piece.label))
-    if (this.takesADeliveryNow(holder)) return deliver(holder, (to) => deliver(to))
-    return this.deliverWhenItRuns(holder, text, by, [], says, deliver)
+    const started = (address: string): Promise<QueueOutcome> =>
+      this.deliverWhenItRuns(address, text, by, [], says, (to) => deliver(to))
+    return this.takesADeliveryNow(holder) ? deliver(holder, started) : started(holder)
   }
 
   /**
@@ -17152,16 +17153,25 @@ export class RuntimeHost implements LiveHost {
       }
       if (how.ifItLosesTheRace === 'pass-it-on' || !(error instanceof TurnInProgress)) throw error
       // ⚑ **D-017 · R1** — and a stop under the hold starts it again for the same words.
-      const again = (to: string): Promise<QueueOutcome> =>
-        this.queueAs(
-          to,
+      const again = (address: string): Promise<QueueOutcome> =>
+        this.deliverWhenItRuns(
+          address,
           text,
           by,
           attachments,
-          'work',
-          how.facts,
           WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-          'as-it-finds-it',
+          (to) =>
+            this.queueAs(
+              to,
+              text,
+              by,
+              attachments,
+              'work',
+              how.facts,
+              WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+              'as-it-finds-it',
+            ),
+          how.facts.messageAct,
         )
       await this.queueAs(
         sessionId,
@@ -18387,25 +18397,23 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       return Promise.reject(error)
     }
-    const deliver = (to: string): Promise<QueueOutcome> => {
-      onRecipient?.(to)
-      return this.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it')
-    }
-    if (now) {
-      // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
-      return this.queueAs(
-        sessionId,
+    const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
+      this.queueAs(to, text, by, attachments, kind, facts, says, 'as-it-finds-it', onAStop)
+    const started = (address: string): Promise<QueueOutcome> =>
+      this.deliverWhenItRuns(
+        address,
         text,
         by,
         attachments,
-        kind,
-        facts,
         says,
-        'as-it-finds-it',
-        deliver,
+        (to) => {
+          onRecipient?.(to)
+          return into(to)
+        },
+        facts.messageAct,
       )
-    }
-    return this.deliverWhenItRuns(sessionId, text, by, attachments, says, deliver, facts.messageAct)
+    // ⚑ **D-017 · R1** — straight in; a stop under it takes the same start.
+    return now ? into(sessionId, started) : started(sessionId)
   }
 
   /** Keep the recipient's message before opening a stopped conversation. */
@@ -20485,20 +20493,12 @@ export class RuntimeHost implements LiveHost {
     mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
     /**
      * ⚑ **D-017 · R1 — a delivery that went straight in, and the conversation stops under it before
-     * the words are sent or held**: the stop is waited out and it is started, behind whatever arrived
-     * meanwhile ({@link deliverWhenItRuns}), and the words go again through THIS — the caller's own
-     * delivery, handed the conversation the start reached — so whatever the caller asks of that
-     * conversation is asked again (D-016: a piece's tells go to its holder alone,
-     * {@link toItsHolderAlone}). *Still closing* is never the answer. ⛔ Absent inside that chain,
-     * which a second entry would wait on for ever.
+     * the words are sent or held**: the caller's own start path, handed this conversation — the
+     * same one it takes when the conversation does not take a delivery now. *Still closing* is never
+     * the answer. ⛔ Absent inside that path, which a second entry would wait on for ever.
      */
     onAStop?: (to: string) => Promise<QueueOutcome>,
   ): Promise<QueueOutcome> {
-    // ⚑ **D-017 · R1** — the same words, once more, through the conversation's start.
-    const startItAgain = (again: (to: string) => Promise<QueueOutcome>): Promise<QueueOutcome> =>
-      facts.giving === undefined
-        ? this.deliverWhenItRuns(sessionId, text, by, attachments, says, again, facts.messageAct)
-        : again(sessionId)
     // Messages share the reach check with sendAs. Give already resolved its recipient.
     const session =
       facts.giving === undefined
@@ -20517,7 +20517,7 @@ export class RuntimeHost implements LiveHost {
         from: this.originOf(by),
       })
     } catch (error) {
-      if (onAStop !== undefined && this.itStoppedUnder(session)) return startItAgain(onAStop)
+      if (onAStop !== undefined && this.itStoppedUnder(session)) return onAStop(sessionId)
       if (!this.aReopenCarriesIt(error, by, session)) throw error
       itsSignInMovedOn = true
     }
@@ -20622,7 +20622,7 @@ export class RuntimeHost implements LiveHost {
         // ⚑ **D-017 · R1 — it stopped under the handover**: nothing was recorded, so it starts again.
         if (error instanceof ItStoppedUnderTheDelivery && onAStop !== undefined) {
           onItsWay?.arrived()
-          return startItAgain(onAStop)
+          return onAStop(sessionId)
         }
         // ⚑ …and a sign-in the send's own gate found moved on is held as a lost race is: the second
         // attempt meets the latched gate above and is held for the reopen.
@@ -20672,7 +20672,7 @@ export class RuntimeHost implements LiveHost {
     // (`handOnWhatItHeld`), and a push that lands after it has no ending at all.
     // ⚑ **D-017 · R1 — unless it went straight in**: then the stop is waited out and it is started
     // again for these words, behind whatever arrived meanwhile.
-    if (onAStop !== undefined && this.itStoppedUnder(session)) return startItAgain(onAStop)
+    if (onAStop !== undefined && this.itStoppedUnder(session)) return onAStop(sessionId)
     this.assertAcceptsMessages(session, 'queue')
     const id = newQueuedMessageId()
     // ⚑ **D-016 · commit 6 · R4 — the piece of this conversation's these words drive**, held with
