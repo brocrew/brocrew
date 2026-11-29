@@ -802,6 +802,30 @@ describe('657 · hold the second message instead of refusing it', () => {
     expect(sent).not.toContain('messages were held')
   })
 
+  it('§4.5 card 103 · move 1: a person’s words that lose the handover, held while the conversation closes, are kept once when the start fails, and the send says why', async () => {
+    const { child } = await aParentAndItsIdleChild()
+    host.claimSession(child, window)
+    gateTheSecondAttempt = true
+    const first = host.send(child, 'first words', window)
+    first.catch(() => undefined)
+    const second = host.send(child, 'second words', window)
+    await signInReached.promise
+    gateTheSecondAttempt = false
+    await host.close(child, window)
+    failNextResume = true
+    signInGate?.open()
+    signInGate = null
+    const answer = await second
+    expect(failNextResume).toBe(false)
+    expect(answer?.kept.why).toContain('resume failed: once')
+    const kept = eventsOf(child).filter(
+      (event) => event.type === 'message_queued' && event.text === 'second words',
+    )
+    expect(kept).toHaveLength(1)
+    expect(kept[0]?.messageId).toBe(answer?.kept.messageId)
+    expect(turnTexts(child)).not.toContain('second words')
+  })
+
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §5 · `650` F5 — no identity read runs after the words have left
   // ───────────────────────────────────────────────────────────────────────────────────────────

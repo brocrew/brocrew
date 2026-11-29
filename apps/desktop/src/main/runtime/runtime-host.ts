@@ -16960,11 +16960,17 @@ export class RuntimeHost implements LiveHost {
       straightIn,
     ).then(
       () => undefined,
-      (thrown: unknown) => {
-        if (!(thrown instanceof AStartAfterItsWordsWereKept)) throw thrown
-        return { kept: { messageId: thrown.messageId, why: errorMessage(thrown.failed) } }
-      },
+      (thrown: unknown) => this.whatAFailedStartKept(thrown),
     )
+  }
+
+  /**
+   * Card 103 · a person's words kept before a start that failed: the one copy, and the start's own
+   * reason for the window's failure line. ⛔ Anything else is rethrown as it came.
+   */
+  private whatAFailedStartKept(thrown: unknown): WordsKeptForItsStart {
+    if (!(thrown instanceof AStartAfterItsWordsWereKept)) throw thrown
+    return { kept: { messageId: thrown.messageId, why: errorMessage(thrown.failed) } }
   }
 
   /**
@@ -17002,7 +17008,7 @@ export class RuntimeHost implements LiveHost {
        */
       readonly onAStop?: 'start-it-again'
     },
-  ): Promise<void> {
+  ): Promise<WordsKeptForItsStart | void> {
     const { facts } = how
     // A message uses the same reach check as queueAs. Give already resolved its recipient.
     // 🔴 **708 · the turn gate is handed the SAME `this.originOf(by)` as the handover further down**
@@ -17151,13 +17157,15 @@ export class RuntimeHost implements LiveHost {
         return this.aDeliveryAStopCaught(sessionId, text, by, attachments, how)
       }
       if (how.ifItLosesTheRace === 'pass-it-on' || !(error instanceof TurnInProgress)) throw error
-      // ⚑ **D-017 · R1** — and a stop under the hold starts it again for the same words.
+      // ⚑ **Card 103** — and a stop under the hold keeps the same words, then starts it again.
       const again = (address: string): Promise<QueueOutcome> =>
-        this.deliverWhenItRuns(
+        this.keepThenStart(
           address,
           text,
           by,
           attachments,
+          'work',
+          how.facts,
           WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
           (to) =>
             this.queueAs(
@@ -17170,19 +17178,22 @@ export class RuntimeHost implements LiveHost {
               WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
               'as-it-finds-it',
             ),
-          how.facts.messageAct,
         )
-      await this.queueAs(
-        sessionId,
-        text,
-        by,
-        attachments,
-        'work',
-        how.facts,
-        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-        'after-a-lost-race',
-        how.onAStop === undefined ? undefined : again,
-      )
+      try {
+        await this.queueAs(
+          sessionId,
+          text,
+          by,
+          attachments,
+          'work',
+          how.facts,
+          WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+          'after-a-lost-race',
+          how.onAStop === undefined ? undefined : again,
+        )
+      } catch (thrown) {
+        return this.whatAFailedStartKept(thrown)
+      }
       return
     }
     // A turn is where a queued mode change is adopted (034), so this is where the header can stop
@@ -17283,7 +17294,7 @@ export class RuntimeHost implements LiveHost {
     how:
       | { readonly facts: FactsAQueueCarries; readonly ifItLosesTheRace: 'hold-it' }
       | { readonly ifItLosesTheRace: 'pass-it-on' },
-  ): Promise<void> {
+  ): Promise<WordsKeptForItsStart | void> {
     if (how.ifItLosesTheRace === 'pass-it-on')
       return Promise.reject(new ItStoppedUnderTheDelivery())
     const hold: CaughtSendHold = { session: null }
