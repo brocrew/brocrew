@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent, type SessionHandle } from '../src/index'
-import { CodexRuntime } from '../src/codex'
 import {
   completedTurn,
   turnCompletedNotification,
@@ -8,9 +7,9 @@ import {
 } from './fixtures/codex-protocol'
 import {
   FakeTransport,
-  adopt,
   collect,
   okThread,
+  resumeCodexOn,
   startCodex,
   startCodexOn,
 } from './helpers/fake-codex-transport'
@@ -65,7 +64,7 @@ async function planning(
 
 /** A session resumed with `options`, and every `turn/start` it sends. */
 async function resumed(
-  options: Partial<Parameters<CodexRuntime['resume']>[1]>,
+  options: Parameters<typeof resumeCodexOn>[1],
   handshake: Record<string, unknown> = {},
 ) {
   const transport = new FakeTransport()
@@ -79,10 +78,7 @@ async function resumed(
     sent.push(params as Record<string, unknown>)
     return turnStartResponse('tn_1')
   })
-  const handle = await new CodexRuntime(adopt(transport)).resume(
-    { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-    { providerHome: '/tmp/x/home', ...options },
-  )
+  const handle = await resumeCodexOn(transport, options)
   return { handle, sent }
 }
 

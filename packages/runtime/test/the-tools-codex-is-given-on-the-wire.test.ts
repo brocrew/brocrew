@@ -1,17 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent, type SessionHandle } from '../src/index'
-import { CodexRuntime } from '../src/codex'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
 import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
 import {
   FakeTransport,
-  adopt,
   collect,
   firstOfType,
   has,
   okThread,
   inTurn,
+  resumeCodexOn,
 } from './helpers/fake-codex-transport'
 
 /**
@@ -74,16 +73,6 @@ describe('348 · dynamic tools, on the wire', () => {
       tool,
       arguments: args,
     })
-  }
-
-  function resumeOn(
-    transport: FakeTransport,
-    options: Partial<Parameters<CodexRuntime['resume']>[1]>,
-  ) {
-    return new CodexRuntime(adopt(transport)).resume(
-      { provider: 'codex', sessionId: 'th_1', cwd: '/tmp/x', rotation: 0 },
-      { providerHome: '/tmp/x/home', ...options },
-    )
   }
 
   function completeTurn(
@@ -163,7 +152,7 @@ describe('348 · dynamic tools, on the wire', () => {
     // published nothing would read as a conversation whose tools had gone.
     const transport = new FakeTransport()
     transport.onRequest('thread/resume', () => okThread('th_1'))
-    const handle = await resumeOn(transport, { agentTools: tools().set })
+    const handle = await resumeCodexOn(transport, { agentTools: tools().set })
     const events: RuntimeEvent[] = []
     void collect(handle, events)
     await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_inventory')).toBe(true))
@@ -182,7 +171,7 @@ describe('348 · dynamic tools, on the wire', () => {
   it('thread/resume supplies current MCP tools without replacing legacy dynamic state', async () => {
     const transport = new FakeTransport()
     transport.onRequest('thread/resume', () => okThread('th_1'))
-    const handle = await resumeOn(transport, { agentTools: tools().set })
+    const handle = await resumeCodexOn(transport, { agentTools: tools().set })
     const resumed = transport.requests.find((one) => one.method === 'thread/resume')?.params
     // ⛔ `ThreadResumeParams` has no such field; `probe:codex-dynamic-tools` arm D measured a second
     // app-server process resuming a thread and rebuilding the same inventory. This negative is
@@ -208,7 +197,7 @@ describe('348 · dynamic tools, on the wire', () => {
       approvalsReviewer: 'user',
       sandbox: { type: 'dangerFullAccess' },
     }))
-    const handle = await resumeOn(transport, { agentTools: set, approvalMode: 'auto' })
+    const handle = await resumeCodexOn(transport, { agentTools: set, approvalMode: 'auto' })
     const events: RuntimeEvent[] = []
     void collect(handle, events)
     await handle.send('go')
