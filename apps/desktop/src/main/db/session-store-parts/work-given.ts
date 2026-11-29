@@ -591,10 +591,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     madeBy(profileSlug, limit) {
       const identityId = agentIdentityRowId(profileSlug)
       return {
-        rows: onTheirPieces(workSql().madeBy.all(identityId, limit) as KeptFileDbRow[]).map(
-          (one) => one.file,
-        ),
-        total: (workSql().madeByCount.get(identityId) as { total: number }).total,
+        rows: onTheirPieces(
+          workSql().madeBy.all({ identity: identityId, limit }) as KeptFileDbRow[],
+        ).map((one) => one.file),
+        total: (workSql().madeByCount.get({ identity: identityId }) as { total: number }).total,
       }
     },
 

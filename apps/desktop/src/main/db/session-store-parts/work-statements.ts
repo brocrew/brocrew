@@ -450,18 +450,22 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
       madeBy: db.prepare(
         `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
           WHERE role = 'made'
-            AND work_id IN (SELECT w.id FROM work w
-                              JOIN provider_session s ON s.id = w.owner_session_id
-                             WHERE s.agent_identity_id = ?)
+            AND (added_by_session_id IN (SELECT id FROM provider_session WHERE agent_identity_id = @identity)
+                 OR (added_by_session_id IS NULL
+                     AND work_id IN (SELECT w.id FROM work w
+                                       JOIN provider_session s ON s.id = w.owner_session_id
+                                      WHERE s.agent_identity_id = @identity)))
           ORDER BY created_at DESC, id DESC
-          LIMIT ?`,
+          LIMIT @limit`,
       ),
       madeByCount: db.prepare(
         `SELECT count(*) AS total FROM work_resource
           WHERE role = 'made'
-            AND work_id IN (SELECT w.id FROM work w
-                              JOIN provider_session s ON s.id = w.owner_session_id
-                             WHERE s.agent_identity_id = ?)`,
+            AND (added_by_session_id IN (SELECT id FROM provider_session WHERE agent_identity_id = @identity)
+                 OR (added_by_session_id IS NULL
+                     AND work_id IN (SELECT w.id FROM work w
+                                       JOIN provider_session s ON s.id = w.owner_session_id
+                                      WHERE s.agent_identity_id = @identity)))`,
       ),
       keptPosition: db.prepare(`SELECT rowid AS position FROM work_resource WHERE id = ?`),
       newestKeptAnywhere: db.prepare(
