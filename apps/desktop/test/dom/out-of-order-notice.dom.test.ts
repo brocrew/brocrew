@@ -40,7 +40,10 @@ const message = (ordinal: number, event: RuntimeEventMessage['event']): RuntimeE
 function afterTheReorder() {
   const record = createSessionRecord(SESSION)
   acceptEvent(record, message(0, { type: 'assistant_message', text: 'the reply' }))
-  acceptEvent(record, message(2, { type: 'memory_note', notes: [{ path: '/n.md', text: 'Bob' }] }))
+  acceptEvent(
+    record,
+    message(2, { type: 'memory_note', check: 'finished', notes: [{ path: '/n.md', text: 'Bob' }] }),
+  )
   acceptEvent(record, message(1, { type: 'status', state: 'idle' }))
   return record
 }
@@ -112,7 +115,11 @@ describe('320 · the two notices, drawn', () => {
     acceptEvent(record, message(1, { type: 'status', state: 'idle' }))
     acceptEvent(
       record,
-      message(2, { type: 'memory_note', notes: [{ path: '/n.md', text: 'Bob' }] }),
+      message(2, {
+        type: 'memory_note',
+        check: 'finished',
+        notes: [{ path: '/n.md', text: 'Bob' }],
+      }),
     )
 
     const view = mount(

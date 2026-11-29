@@ -65,6 +65,7 @@ const note = (ordinal: number): RuntimeEventMessage => ({
   at: at(ordinal),
   event: {
     type: 'memory_note',
+    check: 'finished',
     notes: [
       { path: '/home/codex/memories/extensions/ad_hoc/notes/n.md', text: 'The name is Bob.' },
     ],

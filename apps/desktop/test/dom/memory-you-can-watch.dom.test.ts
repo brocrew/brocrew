@@ -25,7 +25,12 @@ import { mount, paneProps, record, unmountAll } from './harness'
 const NOTES_DIR = '/homes/codex/memories/extensions/ad_hoc/notes'
 
 function memoryNote(notes: MemoryNoteSeen[], dropped?: number): TranscriptEvent {
-  return { type: 'memory_note', notes, ...(dropped ? { dropped } : {}) } as TranscriptEvent
+  return {
+    type: 'memory_note',
+    check: 'finished',
+    notes,
+    ...(dropped ? { dropped } : {}),
+  } as TranscriptEvent
 }
 
 /** Two memory-note fixtures at measured store sizes. */
@@ -75,6 +80,29 @@ describe('318 §2.1 · the write is in the conversation', () => {
     const whole = view.q('memory-note').textContent?.toLowerCase() ?? ''
     expect(whole, 'the row claims a tool ran').not.toContain('tool call')
     expect(whole).not.toContain('called')
+    expect(view.all('memory-note-incomplete')).toHaveLength(0)
+  })
+
+  it('says an unfinished check did not finish, and keeps what it captured', () => {
+    const unfinished = (notes: MemoryNoteSeen[]): TranscriptEvent =>
+      ({ type: 'memory_note', check: 'unfinished', notes }) as TranscriptEvent
+    const view = pane([unfinished([HIS_NOTES[1]!])])
+    expect(view.q('memory-note-incomplete').textContent).toBe("Note check didn't finish")
+    expect(view.all('memory-note-heading')).toHaveLength(0)
+    expect(view.all('memory-note-provenance')).toHaveLength(0)
+    expect(view.q('memory-note-text').textContent).toContain("The user's name is Bob.")
+    expect(view.all('memory-note-open-store')).toHaveLength(1)
+
+    // Nothing captured still reads unfinished, never as zero notes.
+    const empty = pane([unfinished([])])
+    expect(empty.q('memory-note-incomplete').textContent).toBe("Note check didn't finish")
+    expect(empty.all('memory-note-row')).toHaveLength(0)
+  })
+
+  it('draws nothing for a finished check that found nothing', () => {
+    const view = pane([{ type: 'user_turn', text: 'hello' }, memoryNote([])])
+    expect(view.all('memory-note')).toHaveLength(0)
+    expect(view.q('reading-surface')).toBeTruthy()
   })
 
   it('counts the notes it did not list', () => {
