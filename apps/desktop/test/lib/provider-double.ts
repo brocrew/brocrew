@@ -1,4 +1,9 @@
-import { FakeRuntime, type FakeProviderSessions } from '@brobot2/runtime/testing'
+import {
+  type FakeSessionHandle,
+  FakeRuntime,
+  type FakeLaunchGate,
+  type FakeProviderSessions,
+} from '@brobot2/runtime/testing'
 import type {
   AgentToolset,
   ResumeOptions,
@@ -7,7 +12,6 @@ import type {
   SessionRef,
   StartOptions,
 } from '@brobot2/runtime'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 
 /**
@@ -73,6 +77,14 @@ export interface ResumeGate {
    * the test holds open for exactly as long as it needs. Consumed by that start.
    */
   closeOfTheNextStart?: Promise<void> | null
+}
+
+/** The next resume through `gate` fails with `error`, once; the one after it goes through. */
+export function theNextResumeFails(gate: ResumeGate, error: Error): void {
+  gate.resumeFails = () => {
+    gate.resumeFails = undefined
+    return error
+  }
 }
 
 /** ⚑ A gate that holds nothing and speaks as the Fake does — every test's starting point. */
@@ -244,8 +256,28 @@ export interface ProviderDoubleOptions {
   readonly decorate?: (handle: FakeSessionHandle) => FakeSessionHandle
   /** `decorate` wraps each resumed handle too, before it is kept. */
   readonly decorateResumes?: boolean
+  /** `false` keeps only started handles; a resumed one is returned but not kept. */
+  readonly keepsResumes?: boolean
+  /** The {@link FakeRuntime}'s own launch gate, to hold `start` and `resume` inside a launch. */
+  readonly launches?: FakeLaunchGate
   /** Every toolset a start or a resume was handed, in launch order. */
   readonly handed?: AgentToolset[]
+}
+
+function optionsOf(
+  added: ResumeGate | ((handle: FakeSessionHandle) => FakeSessionHandle) | ProviderDoubleOptions,
+): ProviderDoubleOptions {
+  if (typeof added === 'function') return { decorate: added }
+  return 'entered' in added ? { gate: added } : added
+}
+
+/** What the {@link FakeRuntime} itself is given: the shared sessions, and a launch gate if any. */
+function runtimeOptionsOf(
+  added: ResumeGate | ((handle: FakeSessionHandle) => FakeSessionHandle) | ProviderDoubleOptions,
+  sessions: FakeProviderSessions,
+) {
+  const launches = optionsOf(added).launches
+  return launches === undefined ? { sessions } : { sessions, gate: launches }
 }
 
 /**
@@ -258,6 +290,7 @@ export class ProviderDouble extends FakeRuntime {
   private readonly resumeGate: ResumeGate
   private readonly decorate: ((handle: FakeSessionHandle) => FakeSessionHandle) | undefined
   private readonly decorateResumes: boolean
+  private readonly keepsResumes: boolean
   private readonly handed: AgentToolset[] | undefined
   constructor(
     provider: Provider,
@@ -268,16 +301,12 @@ export class ProviderDouble extends FakeRuntime {
       | ((handle: FakeSessionHandle) => FakeSessionHandle)
       | ProviderDoubleOptions = anOpenGate(),
   ) {
-    super(provider, { sessions })
-    const options: ProviderDoubleOptions =
-      typeof added === 'function'
-        ? { decorate: added }
-        : 'entered' in added
-          ? { gate: added }
-          : added
+    super(provider, runtimeOptionsOf(added, sessions))
+    const options = optionsOf(added)
     this.resumeGate = options.gate ?? anOpenGate()
     this.decorate = options.decorate
     this.decorateResumes = options.decorateResumes === true
+    this.keepsResumes = options.keepsResumes !== false
     this.handed = options.handed
   }
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
@@ -300,7 +329,7 @@ export class ProviderDouble extends FakeRuntime {
     const resumed = await super.resume(ref, options)
     if (options.agentTools) this.handed?.push(options.agentTools)
     const handle = this.decorateResumes ? (this.decorate?.(resumed) ?? resumed) : resumed
-    this.handles.push(handle)
+    if (this.keepsResumes) this.handles.push(handle)
     // ⚑ **673 · Claude's shape is ONE function now** — {@link claudeOnAResume}, with Claude's own
     // card ids (they do not repeat across lives) and no pause.
     return this.resumeGate.silentUntilItsFirstTurn
