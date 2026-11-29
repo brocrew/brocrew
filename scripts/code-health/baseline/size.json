@@ -89,7 +89,6 @@
   "apps/desktop/test/dom/persons-queue.dom.test.ts": 1628,
   "apps/desktop/test/dom/runtime-screen-behaviour.dom.test.ts": 1347,
   "apps/desktop/test/dom/session-tools.dom.test.ts": 1489,
-  "apps/desktop/test/dom/the-first-picture-of-who-called-whom.dom.test.ts": 1728,
   "apps/desktop/test/every-identity-he-has.test.ts": 1135,
   "apps/desktop/test/export-session.test.ts": 1195,
   "apps/desktop/test/fixtures/plugin-delete-parent/controller.ts": 1226,
