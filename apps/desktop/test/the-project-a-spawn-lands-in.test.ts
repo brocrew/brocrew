@@ -1,25 +1,9 @@
-import { fixtureProviderConfig, neutralHostDeps, syntheticProviderHome } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import {
-  RuntimeHost,
-  type RuntimeEventSink,
-  type CallerIdentity,
-} from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SessionStore } from '../src/main/db/session-store'
+import { RuntimeHost, type CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
+import { RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **459 · the project a spawn lands in** — ⚑ **D-016 · there is no project to land in now.**
@@ -40,54 +24,23 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * ⛔ **Real host, real SQLite ledger, real migrations.** The only double is the provider.
  */
 describe('459 · the project a spawn lands in', () => {
-  class PersonSink implements RuntimeEventSink {
-    readonly aPersonIsBehindIt = true
-    readonly messages: RuntimeEventMessage[] = []
-    alive = true
-    constructor(readonly ownerId: string) {}
-    send(message: RuntimeEventMessage): void {
-      this.messages.push(message)
-    }
-    sendLiveness(): void {}
-  }
-
-  let userData: string
+  const scratch = hostsOverAScratchDatabase('brobot2-place-', { now: () => tick() })
   let work: string
-  let db: AppDatabase
   let host: RuntimeHost
   let store: SessionStore
-  let window: PersonSink
-  let counter: number
+  let window: RecordingSink
   let clock: number
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-place-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-place-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ store } = scratch)
+    work = scratch.folder('brobot2-place-work-')
     clock = 3_000_000
-    store = createSessionStore(db, tick)
-    counter = 0
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
+    host = scratch.host({
+      ...syntheticHomesUnder(() => scratch.dir),
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
-    window = new PersonSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(work, { recursive: true, force: true })
+    window = new RecordingSink('webContents:1')
   })
 
   const personOpens = async (profileId: string): Promise<string> => {

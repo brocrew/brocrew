@@ -1,16 +1,12 @@
-import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { fixtureProviderConfig, syntheticProviderHome } from './lib/host-fixture'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **639 · what a person's own creation door writes, and the absences that are its contract.**
@@ -25,13 +21,10 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * this file is where the zero-row facts are measured, off the DATABASE rather than any surface.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('639 · a name a person creates, and what creating it writes', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-639-', { now: () => tick() })
   let userData: string
   let db: AppDatabase
-  let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
   let counter: number
@@ -39,9 +32,7 @@ describe('639 · a name a person creates, and what creating it writes', () => {
   const tick = (): number => clock++
 
   const buildHost = (): RuntimeHost =>
-    new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    scratch.host({
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -52,20 +43,11 @@ describe('639 · a name a person creates, and what creating it writes', () => {
     })
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-639-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, db } = scratch)
     clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
     counter = 0
     sessions = new FakeProviderSessions()
     host = buildHost()
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
   })
 
   /** 🔴 **The DATABASE, not the host and not a surface** — the only reading that can tell

@@ -1,19 +1,16 @@
 import { fixtureProviderConfig } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { isTheProvidersRecord } from '../src/main/archive/native-file'
 import { newestReplyModel } from '../src/main/providers/claude/native-record'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * # The model an older conversation's own transcript records, read only from this app's record
@@ -40,9 +37,6 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
  * folders, never the user's own home.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = join(here, '../src/main/db/migrations')
-
 const NOW = 1_800_000_000_000
 
 /** One Claude Code transcript line: a reply that names its model. */
@@ -50,10 +44,10 @@ const aReply = (model: string): string =>
   `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, content: [] } })}\n`
 
 describe('the model an older conversation’s own transcript records', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-older-transcript-', { now: () => tick() })
   let userData: string
   let workspace: string
   let outside: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let clock: number
@@ -65,16 +59,12 @@ describe('the model an older conversation’s own transcript records', () => {
     join(userData, 'provider-homes', profileId, provider)
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-'))
-    workspace = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-cwd-'))
-    outside = mkdtempSync(join(tmpdir(), 'brobot2-older-transcript-outside-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsDir)
+    ;({ dir: userData, store } = scratch)
+    workspace = scratch.folder('brobot2-older-transcript-cwd-')
+    outside = scratch.folder('brobot2-older-transcript-outside-')
     clock = NOW
     transcripts = new Map()
-    store = createSessionStore(db, tick)
-    host = new RuntimeHost({
-      store,
+    host = scratch.host({
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
       exportDirectory: () => join(userData, 'exports'),
@@ -90,12 +80,6 @@ describe('the model an older conversation’s own transcript records', () => {
       now: tick,
       readProviderConfig: fixtureProviderConfig,
     })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, workspace, outside]) rmSync(dir, { recursive: true, force: true })
   })
 
   /** A file at `path`, its folders made. */
