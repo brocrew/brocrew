@@ -9,53 +9,40 @@ const bodies = new Map(
     `---\nname: ${name}\ndescription: ${description}\n---\nFollow the request.\n`,
   ]),
 )
-const legacy = () => ({
-  formatVersion: 1,
+const catalogue = () => ({
+  formatVersion: 3,
   version: 'v1',
   skills: BUILT_IN_SKILL_NAMES.map((name) => ({
     name,
     description,
-    reminder: { codex: `${name} — ${description}`, claude: `brobot:${name} — ${description}` },
     sha256: skillDigest(bodies.get(name)!),
     bytes: Buffer.byteLength(bodies.get(name)!, 'utf8'),
   })),
 })
-const neutral = () => ({
-  ...legacy(),
-  formatVersion: 2,
-  skills: legacy().skills.map((skill) => ({ ...skill, reminder: skill.reminder.codex })),
-})
 
 describe('the built-in skill catalogue format', () => {
-  it('normalizes the old pair to the same neutral catalogue and digest', () => {
-    const before = verifyBuiltInSkills(legacy(), bodies)
-    const after = verifyBuiltInSkills(neutral(), bodies)
-    expect(before.catalogue.formatVersion).toBe(2)
-    expect(before.catalogue).toEqual(after.catalogue)
-    expect(before.digest).toBe(after.digest)
-    const line = BUILT_IN_SKILL_NAMES.map((name) => `${name} — ${description}`)
-    for (const bundle of [before, after]) {
-      expect(bundle.catalogue.skills.map((skill) => skill.reminder)).toEqual(line)
-    }
+  it('reads each skill’s name, description and bytes, and digests the whole', () => {
+    const read = verifyBuiltInSkills(catalogue(), bodies)
+    expect(read.catalogue).toEqual(catalogue())
+    expect(read.digest).toBe(skillDigest(JSON.stringify(catalogue())))
   })
 
-  it('refuses an inconsistent legacy pair before discarding either string', () => {
-    const changed = legacy()
-    changed.skills[0]!.reminder.claude += ' Different.'
-    expect(() => verifyBuiltInSkills(changed, bodies)).toThrow()
-  })
-
-  it('refuses unknown formats, extra reminder fields and malformed neutral lines', () => {
-    expect(() => verifyBuiltInSkills({ ...neutral(), formatVersion: 3 }, bodies)).toThrow()
-    const wrong = neutral()
-    wrong.skills[0]!.reminder = 'A different skill — Check the totals.'
-    expect(() => verifyBuiltInSkills(wrong, bodies)).toThrow()
-    const extra = neutral()
+  it('refuses older formats, a reminder line and any other field', () => {
+    for (const formatVersion of [1, 2])
+      expect(() => verifyBuiltInSkills({ ...catalogue(), formatVersion }, bodies)).toThrow()
+    const withLine = catalogue()
     expect(() =>
       verifyBuiltInSkills(
-        { ...extra, skills: extra.skills.map((skill) => ({ ...skill, codex: '' })) },
+        {
+          ...withLine,
+          skills: withLine.skills.map((skill) => ({
+            ...skill,
+            reminder: `${skill.name} — Check.`,
+          })),
+        },
         bodies,
       ),
     ).toThrow()
+    expect(() => verifyBuiltInSkills({ ...catalogue(), extra: true }, bodies)).toThrow()
   })
 })

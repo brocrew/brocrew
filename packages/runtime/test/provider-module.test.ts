@@ -1,5 +1,4 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { z } from 'zod'
 import { FakeRuntime } from './fake-runtime'
 import type {
   ProviderModule,
@@ -142,7 +141,6 @@ function fernModule(): ProviderModule<FernValues> {
       initialFiles: () => new Map(),
       fileFor: (name) => name,
       launchedEntry: (root, skill) => ({ ...skill, path: `${root}/${skill.name}` }),
-      legacyReminder: { field: 'fern', schema: z.string(), canonical: (_name, text) => text },
     },
     snapshot: { fileFor: () => ({ format: 'fern' }) },
     keptRules: { projectFolders: () => [], files: () => [], remove: () => {} },

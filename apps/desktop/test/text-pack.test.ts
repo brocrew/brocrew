@@ -59,12 +59,11 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
 })
 
-/** A pack in a scratch folder: the fictional core, and the shipped turn lines and skills. */
+/** A pack in a scratch folder: the fictional core, and the shipped skills. */
 function aPack(): string {
   const folder = mkdtempSync(join(tmpdir(), 'text-pack-'))
   folders.push(folder)
   writeFileSync(join(folder, 'core.md'), CORE)
-  cpSync(join(shipped, 'turn-line.md'), join(folder, 'turn-line.md'))
   for (const name of BUILT_IN_SKILL_NAMES) {
     mkdirSync(join(folder, name))
     cpSync(join(shipped, name, 'SKILL.md'), join(folder, name, 'SKILL.md'))
@@ -189,24 +188,6 @@ describe('a text pack, read only by a build run from its source', () => {
       { kind: 'core-block-missing', block: 'coordinator' },
     ],
     [
-      'no turn-line.md',
-      (folder) => (rmSync(join(folder, 'turn-line.md')), folder),
-      { kind: 'turn-line-missing' },
-    ],
-    [
-      'a turn-line.md without remember’s line',
-      (folder) => (
-        edit(join(folder, 'turn-line.md'), (t) =>
-          t
-            .split('\n')
-            .filter((line) => !line.startsWith('remember — '))
-            .join('\n'),
-        ),
-        folder
-      ),
-      { kind: 'turn-line-without', skill: 'remember' },
-    ],
-    [
       'no SKILL.md for delegate',
       (folder) => (rmSync(join(folder, 'delegate', 'SKILL.md')), folder),
       { kind: 'skill-missing', skill: 'delegate' },
@@ -298,12 +279,10 @@ describe('a text pack, read only by a build run from its source', () => {
         { kind: 'core-block-missing', block: 'coordinator' },
         'core.md has no “BroBot-only addition” block',
       ],
-      [{ kind: 'turn-line-missing' }, 'turn-line.md is missing'],
-      [{ kind: 'turn-line-without', skill: 'remember' }, 'turn-line.md has no line for remember'],
       [{ kind: 'skill-missing', skill: 'delegate' }, 'delegate/SKILL.md is missing'],
       [
         { kind: 'skill-rules' },
-        'a skill’s name, description or line breaks the rules built-in skills follow',
+        'a skill’s name or description breaks the rules built-in skills follow',
       ],
       [
         { kind: 'too-large', file: 'hand-back/SKILL.md' },
@@ -329,7 +308,7 @@ describe('a later version label', () => {
       expect(
         readBuiltInSkills(shippedWith((one) => ({ ...one, version: label }))).catalogue.version,
       ).toBe(label)
-    expect(() => readBuiltInSkills(shippedWith((one) => ({ ...one, formatVersion: 3 })))).toThrow()
+    expect(() => readBuiltInSkills(shippedWith((one) => ({ ...one, formatVersion: 2 })))).toThrow()
   })
   it('names the pack a launch reads, with every pack edit seen at the next launch', () => {
     const folder = aPack()

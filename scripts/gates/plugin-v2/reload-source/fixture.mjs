@@ -337,7 +337,7 @@ async function hostQueueCase(home, skills, migrationsPath, mainBinding = null) {
       newSessionId: () => 'sess_reload_host_owned', closeDrainTimeoutMs: 2000,
       sharedSkillsRoot: async () => path.join(home, 'skills'),
       prepareBuiltInSkills: async ({ isCurrent }) => ({
-        context: { root: skills, skills: [] }, reminder: '', version: 'controlled-v1', isCurrent,
+        context: { root: skills, skills: [] }, version: 'controlled-v1', isCurrent,
       }),
       readProviderConfig: () => ({ home, homeEnv: 'CLAUDE_CONFIG_DIR',
         model: 'controlled-model', authNote: null, files: [] }),

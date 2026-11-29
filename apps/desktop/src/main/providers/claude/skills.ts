@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-import { z } from 'zod'
 import { providerDescriptor } from '@brobot2/shared'
 import type { SkillPolicy } from '../skill-policy'
 
@@ -44,13 +43,4 @@ export const skills: SkillPolicy = {
     description: skill.description,
     path: join(root, 'skills', skill.name, 'SKILL.md'),
   }),
-  legacyReminder: {
-    field: 'claude',
-    schema: z.string().min(1).max(247),
-    canonical(name, text) {
-      return text.startsWith(`brobot:${name} — `) && !/[\r\n]/.test(text)
-        ? text.slice('brobot:'.length)
-        : null
-    },
-  },
 }

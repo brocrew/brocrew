@@ -2,7 +2,6 @@ import type { RuntimeEvent } from './events'
 import type { SessionRef } from './session-ref'
 import type { LaunchSettingValue } from './launch-settings'
 import type { ProviderCommand } from './provider-commands'
-import type { ZodType } from 'zod'
 import type { Provider } from '@brobot2/shared'
 
 /** Values owned by the consuming host, rather than its provider implementation. */
@@ -191,11 +190,6 @@ export interface SkillPolicy<H extends ProviderHostValues> {
     name: string
     description: string
     path: string
-  }
-  readonly legacyReminder: {
-    readonly field: string
-    readonly schema: ZodType<string>
-    canonical(name: string, text: string): string | null
   }
 }
 export interface SnapshotPolicy<H extends ProviderHostValues> {
