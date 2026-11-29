@@ -64,24 +64,32 @@ export function useRailRowViews(
         const sessionIds = unread.slice(i, i + CONVERSATION_IDENTITY_BATCH_SIZE)
         batches.push({ sessionIds })
       }
-      try {
-        const answers = await Promise.all(batches.map((batch) => read(batch)))
-        if (current) {
-          const merged = new Map(ids.map((id) => [id, before.get(id) ?? null]))
-          for (const id of unread) merged.set(id, null)
-          for (const [i, batch] of answers.entries()) {
-            for (const item of batch) {
-              if (batches[i]?.sessionIds.includes(item.conversation)) {
-                merged.set(item.conversation, item)
-              }
-            }
+      // Each batch applies on its own: one that fails leaves the others' titles in place.
+      const merged = new Map<string, ConversationIdentity | null>()
+      for (const id of ids) if (before.has(id)) merged.set(id, before.get(id) ?? null)
+      let applied = false
+      let failed = false
+      await Promise.all(
+        batches.map(async (batch) => {
+          let answer: Awaited<ReturnType<typeof read>>
+          try {
+            answer = await read(batch)
+          } catch {
+            // Keep the last identities for these rows when a read fails.
+            failed = true
+            return
           }
-          acceptedIdentityRevision = revision
-          identities.value = merged
-        }
-      } catch {
-        // Keep the last identities for this workspace when a read fails.
-      }
+          if (!current) return
+          for (const id of batch.sessionIds) merged.set(id, null)
+          for (const item of answer) {
+            if (batch.sessionIds.includes(item.conversation)) merged.set(item.conversation, item)
+          }
+          applied = true
+          identities.value = new Map(merged)
+        }),
+      )
+      // A revision counts as read only when every batch answered, so a failed batch is asked again.
+      if (current && applied && !failed) acceptedIdentityRevision = revision
     },
     { immediate: true },
   )
