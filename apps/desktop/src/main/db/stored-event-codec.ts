@@ -411,8 +411,10 @@ function boundStoredPayloads(event: TranscriptEvent): TranscriptEvent {
     const cut = Math.max(0, boundedLength(event.notes) - notes.length)
     const dropped =
       (typeof event.dropped === 'number' && event.dropped > 0 ? event.dropped : 0) + cut
-    const check = event.check === 'finished' ? 'finished' : 'unfinished'
-    return { ...event, check, notes, ...(dropped > 0 ? { dropped } : {}) }
+    // An unknown value is read as no flag at all, never as an outcome nobody recorded.
+    const { check: stored, ...rest } = event
+    const check = stored === 'finished' || stored === 'unfinished' ? { check: stored } : {}
+    return { ...rest, ...check, notes, ...(dropped > 0 ? { dropped } : {}) }
   }
   if (event.type === 'memory_loaded') {
     const usable =
