@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cdp } from 'vitest/browser'
 import type {} from '@vitest/browser-playwright'
-import { defineComponent, Fragment, h, nextTick, onMounted, type Component } from 'vue'
+import { defineComponent, Fragment, h, nextTick, onMounted, ref, type Component } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import SessionLibraryRow from '../../src/renderer/src/components/SessionLibraryRow.vue'
 import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
-import type { ConversationIdentity } from '../../src/shared/conversation-title'
+import {
+  CONVERSATION_IDENTITY_BATCH_SIZE,
+  type ConversationIdentity,
+  type ConversationIdentityBatchInput,
+} from '../../src/shared/conversation-title'
 import type { ListingAnswer, RecentConversation } from '../../src/shared/listing-published'
 import type {
   LibraryEntry,
@@ -526,6 +530,73 @@ it.each([251.68, 266.2])(
     }
   },
 )
+
+it('shows identities from a successful rail batch when another batch fails', async () => {
+  const listed = Array.from({ length: CONVERSATION_IDENTITY_BATCH_SIZE + 1 }, (_, index) =>
+    row(`fixture-${String(index).padStart(2, '0')}`, 'brobot', index),
+  )
+  const failedId = listed.at(-1)!.sessionId
+  const readIdentities = vi.fn(async ({ sessionIds }: ConversationIdentityBatchInput) => {
+    if (sessionIds.includes(failedId)) throw new Error('Fictional identity read failed')
+    return sessionIds.map((conversation) => ({
+      conversation,
+      address: 'W9.8',
+      title: `Title for ${conversation}`,
+      author: null,
+    }))
+  })
+  const m = await rail(listed, { readIdentities })
+  await expect.poll(() => readIdentities.mock.calls.length).toBe(2)
+  await drawnReady()
+  expect(m.q(`open-session-${failedId}`)).toBeTruthy()
+
+  expect(m.q('open-session-fixture-00').textContent).toContain('Title for fixture-00')
+})
+
+it('keeps the last titles of a failed batch at a new revision and reads it again', async () => {
+  const listed = Array.from({ length: CONVERSATION_IDENTITY_BATCH_SIZE + 1 }, (_, index) =>
+    row(`fixture-${String(index).padStart(2, '0')}`, 'brobot', index),
+  )
+  const failedId = listed.at(-1)!.sessionId
+  let word = 'Old'
+  let failing = false
+  const readIdentities = vi.fn(async ({ sessionIds }: ConversationIdentityBatchInput) => {
+    if (failing && sessionIds.includes(failedId)) throw new Error('Fictional identity read failed')
+    return sessionIds.map((conversation) => ({
+      conversation,
+      address: 'W9.8',
+      title: `${word} ${conversation}`,
+      author: null,
+    }))
+  })
+  const revision = ref(0)
+  const Rail = defineComponent({
+    setup:
+      (_, { attrs }) =>
+      () =>
+        h(SideRail as Component, { ...attrs, identityRevision: revision.value }),
+  })
+  const m = await rail(listed, { readIdentities }, 266, undefined, Rail)
+  await expect.poll(() => readIdentities.mock.calls.length).toBe(2)
+  await expect.poll(() => m.q(`open-session-${failedId}`).textContent).toContain(`Old ${failedId}`)
+
+  word = 'New'
+  failing = true
+  revision.value = 1
+  await expect.poll(() => readIdentities.mock.calls.length).toBe(4)
+  await expect.poll(() => m.q('open-session-fixture-00').textContent).toContain('New fixture-00')
+  expect(m.q(`open-session-${failedId}`).textContent).toContain(`Old ${failedId}`)
+
+  word = 'Later'
+  failing = false
+  // Folding the section and opening it again asks for its rows at the same revision.
+  m.q('rail-toggle-brobot').click()
+  await expect.poll(() => m.all(`open-session-${failedId}`).length).toBe(0)
+  m.q('rail-toggle-brobot').click()
+  await expect
+    .poll(() => m.q(`open-session-${failedId}`).textContent)
+    .toContain(`Later ${failedId}`)
+})
 
 it('keeps canonical rows to title, standing and address for open and answered tasks', async () => {
   const listed = [
