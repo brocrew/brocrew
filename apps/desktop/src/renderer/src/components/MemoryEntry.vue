@@ -46,6 +46,9 @@ const LOOK = {
   },
 } as const
 const look = computed(() => LOOK[props.item.kind])
+// An unfinished note check cannot claim both folder listings: it says so instead of a heading,
+// and keeps what it captured (card 440).
+const unfinished = computed(() => props.item.kind === 'memoryNote' && !props.item.finished)
 
 const UNREAD_WORDS: Record<string, string> = {
   symlink: 'a link this row did not follow to a file',
@@ -79,10 +82,13 @@ const earlier = computed(() =>
   <div class="memory-row" :data-cy="look.hook">
     <div class="heading">
       <svg class="icon"><use href="#i-file" /></svg>
-      <strong :data-cy="`${look.hook}-heading`">{{ look.heading }}</strong>
+      <span v-if="unfinished" class="caption" data-cy="memory-note-incomplete"
+        >Note check didn't finish</span
+      >
+      <strong v-else :data-cy="`${look.hook}-heading`">{{ look.heading }}</strong>
       <span class="time" :title="fullTime(props.item.at)">{{ clockTime(props.item.at) }}</span>
     </div>
-    <p class="caption" :data-cy="`${look.hook}-provenance`">{{ look.from }}</p>
+    <p v-if="!unfinished" class="caption" :data-cy="`${look.hook}-provenance`">{{ look.from }}</p>
 
     <template v-if="props.item.kind === 'memoryNote'">
       <div v-for="note in props.item.notes" :key="note.path" class="file" data-cy="memory-note-row">
@@ -207,6 +213,10 @@ const earlier = computed(() =>
 .caption {
   margin: var(--space-3) 0 0;
   line-height: 1.5;
+}
+
+.heading .caption {
+  margin: 0;
 }
 
 .file {
