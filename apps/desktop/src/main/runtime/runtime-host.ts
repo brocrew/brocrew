@@ -297,11 +297,7 @@ import {
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
 import { transcriptMessageForDisplay } from '../providers/error-presentation'
-import {
-  StoppedBeforeSend,
-  withManagedPluginAttachments,
-  type CompactResult,
-} from '@brobot2/runtime'
+import { withManagedPluginAttachments, type CompactResult } from '@brobot2/runtime'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {
   TeamProfileGraphRequest,
@@ -384,8 +380,6 @@ import {
   TurnInProgress,
   // ⚑ **708 · each provider's command prefix, known before any list is** (`R42`).
   PROVIDER_COMMAND_PREFIX,
-  // A wait that ran out, told apart from work that failed.
-  didNotAnswerInTime,
   withDeadline,
   type AgentToolset,
   type AgentToolAnswer,
@@ -457,7 +451,6 @@ import {
   cannotRunOf,
   AStartThatDidNotHappen,
   SessionUnavailable,
-  describeUnavailable,
 } from './session-unavailable'
 import {
   labelsSaid,
@@ -718,7 +711,6 @@ import {
 } from '../../shared/tasks'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
 import type {
-  ConversationWaiting,
   PieceAConversationGave,
   PieceRow,
   TaskOutcome,
