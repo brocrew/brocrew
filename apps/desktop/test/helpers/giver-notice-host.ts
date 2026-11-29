@@ -16,8 +16,11 @@ afterEach(() => {
   ).toEqual([])
 })
 
-/** These fixtures reach giver notices through a holder whose reminder cannot be delivered. */
-function declineTurnEndReminders(host: ProductRuntimeHost): void {
+/**
+ * These fixtures reach giver notices through a holder whose reminder cannot be delivered. A host
+ * the shared factory built takes it straight after construction, as {@link RuntimeHost} does.
+ */
+export function declineTurnEndReminders<T extends ProductRuntimeHost>(host: T): T {
   const delivery = host as unknown as {
     deps: { store: SessionStore }
     deliverReconciliation(
@@ -58,6 +61,7 @@ function declineTurnEndReminders(host: ProductRuntimeHost): void {
     }
     return original(piece, receipt)
   }
+  return host
 }
 
 /** Ordinary stall fixtures decline the holder reminder before exercising the giver step. */

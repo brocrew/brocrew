@@ -1,6 +1,6 @@
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { personOpener } from './helpers/person-opens-session'
-import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
+import { anOpenGate, ProviderDouble, type ResumeGate } from './lib/provider-double'
 import { newConversationGive } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { waitFor } from './lib/f093-host'
@@ -40,7 +40,7 @@ interface Answer {
 describe('F033 · a conversation is named by the work it holds now', () => {
   let resumeGate: ResumeGate
   beforeEach(() => {
-    resumeGate = { hold: null, entered: 0 }
+    resumeGate = anOpenGate()
   })
   const world = aToolWatchingWorld({
     prefix: 'label',

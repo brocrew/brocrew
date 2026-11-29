@@ -1,6 +1,6 @@
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { personOpener } from './helpers/person-opens-session'
-import { ProviderDouble, type ResumeGate } from './lib/host-fixture'
+import { anOpenGate, ProviderDouble, type ResumeGate } from './lib/provider-double'
 import { addressedGive, givePagesToNewWorker } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
@@ -31,7 +31,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
   let announced: string[]
   let atAnnouncement: ((what: string) => void) | null
   beforeEach(() => {
-    resumeGate = { hold: null, entered: 0 }
+    resumeGate = anOpenGate()
     announced = []
     atAnnouncement = null
   })
@@ -671,7 +671,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
 
     // Hold the reopen at the provider, so the conversation is starting and has not registered.
     let release: () => void = () => undefined
-    resumeGate.hold = new Promise<void>((resolve) => {
+    resumeGate.held = new Promise<void>((resolve) => {
       release = resolve
     })
     const entered = resumeGate.entered
