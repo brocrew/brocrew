@@ -1459,6 +1459,7 @@ const {
   homeNeedsYou,
   lookAfterAUsageNotice,
   lookForWhatIsYours,
+  waitingCount,
   waitingHere,
 } = attention
 const readings = useRuntimeScreenReadings({
@@ -1677,7 +1678,7 @@ onUnmounted(() => {
           :active-id="activeId"
           :on-screen="active"
           :place="place"
-          :needs-you="homeNeedsYou.total"
+          :needs-you="waitingCount ?? 0"
           :needs-you-partial="persons.looked.value && homeNeedsYou.unread"
           :queue-looked="persons.looked.value"
           :workspace-folder="info?.workspace ?? null"
@@ -1727,6 +1728,7 @@ onUnmounted(() => {
             v-else-if="surface === 'waiting'"
             :needs-you="waitingHere"
             :attention="homeNeedsYou"
+            :waiting-count="waitingCount"
             :clock="clock"
             :agents="agentStore.identities.value"
             @decide="decideFromOverview"

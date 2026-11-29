@@ -6,7 +6,7 @@ import type {
 } from '../../../shared/question-contracts'
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
-import { providersNotChosenIn, type AgentStore } from '../lib/agent-store'
+import type { AgentStore } from '../lib/agent-store'
 import { owedHere } from '../lib/owed-here'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
@@ -19,7 +19,7 @@ import {
   type AttentionRequest,
 } from '../lib/attention'
 import { homeAttention } from '../lib/home-attention'
-import { syncAttentionSignals } from './useAttentionSignals'
+import { useWaitingCount } from './useWaitingCount'
 import { limitsReadCadence, type PersonsQueue } from '../lib/persons-queue'
 import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
 import type { StalledWork } from '../../../shared/stalled-work'
@@ -105,6 +105,13 @@ export function useRuntimeAttention({
   const answered = computed(() => answeredFromHere(store.live.value))
 
   /**
+   * 731 · **How much waits on the person, as the main process counts it** — the one number the Dock
+   * shows, with or without a window open. The rail badge reads it, and so does the page's header
+   * through {@link homeNeedsYou}; the page's rows are still drawn from this window's reads.
+   */
+  const waitingCount = useWaitingCount(desktopIfAny()?.waitingCount)
+
+  /**
    * ⛔ **The rail's *Waiting on you* badge counts what that page calls WORK** (305 §1, narrowed by
    * 468).
    *
@@ -134,62 +141,9 @@ export function useRuntimeAttention({
       // page draws that band now, and this line and that page answer the same question.
       // ⚑ **D-017 · R19** — the field covers a look for the asks that has not answered, too.
       unread: persons.mayBeShort.value,
+      // 731 · main's count is the total the page's header says, as the rail and the Dock say it.
+      counted: waitingCount.value,
     }),
-  )
-
-  /** The native signs use exactly the count and populations the Waiting on you page draws. */
-  syncAttentionSignals(
-    computed(() => ({
-      count: homeNeedsYou.value.total,
-      populations: [
-        {
-          name: 'requests',
-          ready: persons.view.value !== null && !persons.view.value.partial,
-          short: persons.view.value?.rowsDropped === true || persons.view.value?.stale === true,
-          keys: [...waitingHere.value, ...(persons.view.value?.rows ?? [])].map(
-            (row) => `request:${row.key}`,
-          ),
-        },
-        {
-          name: 'instructions',
-          ready: persons.asks.value !== null && !persons.asks.value.partial,
-          keys: (persons.asks.value?.rows ?? []).map((row) => `instruction:${row.askId}`),
-        },
-        {
-          name: 'servers',
-          ready: persons.serverRequests.value !== null && !persons.serverRequests.value.partial,
-          keys: (persons.serverRequests.value?.rows ?? []).map((row) => `server:${row.requestId}`),
-        },
-        {
-          name: 'replies',
-          ready:
-            persons.waitingOnWhoWrote.value !== null && !persons.waitingOnWhoWrote.value.unread,
-          keys: (persons.waitingOnWhoWrote.value?.rows ?? []).map((row) => `reply:${row.key}`),
-        },
-        {
-          name: 'todos',
-          ready: persons.attentionReady.value.todos,
-          // To-dos come from the questions read, whose dropped rows the request list already says.
-          short: persons.view.value?.rowsDropped === true,
-          keys: persons.workWaits.value.todos.rows.map((row) => `todo:${row.key}`),
-        },
-        {
-          name: 'incidents',
-          ready: persons.attentionReady.value.incidents,
-          short: persons.workWaits.value.incidents.short !== null,
-          keys: persons.workWaits.value.incidents.rows.map((row) => `incident:${row.key}`),
-        },
-        {
-          name: 'providers',
-          ready: agentStore.identities.value !== null,
-          keys: providersNotChosenIn(agentStore.identities.value).map(
-            (row) => `provider:${row.slug}`,
-          ),
-        },
-      ],
-    })),
-    // A hot reload may retain the previous preload until the next app launch.
-    (signal) => desktopIfAny()?.attentionSignals?.(signal) ?? Promise.resolve(),
   )
 
   /**
@@ -524,6 +478,7 @@ export function useRuntimeAttention({
     waitingHere,
     answered,
     homeNeedsYou,
+    waitingCount,
     clock,
     escalated,
     decided,

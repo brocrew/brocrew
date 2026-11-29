@@ -12,7 +12,6 @@ import type { ThemesBridge } from './theme-library'
 import type { UpdatesBridge } from './updates'
 import type { ChosenCwd } from './runtime-ipc'
 import type { AppInfo } from '@brobot2/shared'
-import type { AttentionSignal } from './attention-signals'
 import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
 
@@ -23,7 +22,14 @@ export interface ClientDesktopApi {
   readonly updates?: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate?(listener: (direction: 'back' | 'forward') => void): () => void
-  attentionSignals?(signal: AttentionSignal): Promise<void>
+  readonly waitingCount?: {
+    read(): Promise<number | null>
+    onWaitingCount(listener: (count: number) => void): () => void
+  }
+  readonly attentionPreference?: {
+    read(): Promise<boolean>
+    write(signals: boolean): Promise<boolean>
+  }
   savedDrafts?(): Promise<SavedDrafts | null>
   saveDrafts?(saved: SavedDrafts): Promise<void>
   onLastDraftSave?(listener: () => void): () => void

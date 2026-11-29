@@ -76,8 +76,8 @@ const props = withDefaults(
     /** Which non-conversation destination is showing: a place, or null. */
     place: string | null
     /**
-     * ⛔ **How many things need the user** — `homeAttention(...).total`, what *Waiting on you*
-     * lists (305 §1).
+     * ⛔ **How many things need the user** — the number the main process counts (731), the one the
+     * Dock shows, and with it what *Waiting on you* lists (305 §1).
      *
      * Passed in rather than derived here, for the reason 099 made expensive: this rail already
      * computes one `facets` call per conversation, and a second derivation of the same fact two
@@ -189,6 +189,10 @@ const emit = defineEmits<{
   fold: []
 }>()
 
+/**
+ * ⚑ **The number is the one the main process counts (731)**, which the Dock shows too, from the same
+ * populations *Waiting on you* draws, so the badge and the screen it opens count one thing.
+ */
 const waitingBadge = computed(() => {
   if (props.needsYouPartial) return props.needsYou > 0 ? `${String(props.needsYou)}*` : '*'
   return props.needsYou > 0 ? String(props.needsYou) : ''

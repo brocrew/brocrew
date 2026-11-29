@@ -159,7 +159,7 @@ export class AgentKnowledge {
    * facts; ⚠️ the door reads nothing the starting walk adds ({@link whatHoldsIt} asks
    * {@link IdentityUse.isLaunching}), which is stated rather than dressed as a guard.
    */
-  private identityUseNow(identities: readonly AgentIdentity[]): readonly IdentityUse[] {
+  identityUseNow(identities: readonly AgentIdentity[]): readonly IdentityUse[] {
     return identityUse(
       identities,
       this.deps.store.conversationsPerIdentity(),

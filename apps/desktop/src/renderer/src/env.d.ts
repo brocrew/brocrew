@@ -3,7 +3,6 @@ import type { HandedPath } from '../../shared/attachment-contracts'
 import type { ProviderSetupBridge } from '../../shared/provider-setup'
 import type { RecoveryRetentionClient } from '../../shared/recovery-retention'
 import type { PluginsClient } from '../../shared/plugin-settings'
-import type { AttentionSignal } from '../../shared/attention-signals'
 import type { DockLabel, DockLabelChange } from '../../shared/dock-label'
 /// <reference types="vite/client" />
 import type { AppInfo, Provider } from '@brobot2/shared'
@@ -53,7 +52,14 @@ declare global {
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>
       /** 🔴 **B1 · updates** — every call answers the new snapshot (`shared/updates.ts`). */
       updates: UpdatesBridge
-      attentionSignals: (signal: AttentionSignal) => Promise<void>
+      waitingCount: {
+        read: () => Promise<number | null>
+        onWaitingCount: (listener: (count: number) => void) => () => void
+      }
+      attentionPreference: {
+        read: () => Promise<boolean>
+        write: (signals: boolean) => Promise<boolean>
+      }
       /** This workspace's short name and colour on the Dock icon (`shared/dock-label.ts`). */
       recoveryRetention?: RecoveryRetentionClient
       logging?: LoggingClient

@@ -742,6 +742,22 @@ function preloadSurface(): Map<string, string> {
   expect(NOT_THE_WIRE.has('onState')).toBe(true)
   for (const name of ['start', 'stop', 'cancel', 'openSettings'])
     surface.set(`voice.${name}`, voice.get(name)!.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  // 731 · the attention bridge is spread into `api`: its two objects are read from its own file.
+  expect(preload).toMatch(/^ {2}\.\.\.attentionBridge\(ipcRenderer\),/m)
+  const attention = membersOf(
+    withoutProse(source('src/preload/attention.ts'))
+      .split('return Object.freeze({')[1]!
+      .replace(/^ {4}(?=\w)/gm, '  '),
+  )
+  expect([...attention.keys()].sort()).toEqual(['attentionPreference', 'waitingCount'])
+  for (const [group, groupBody] of attention) {
+    const verbs = membersOf(groupBody.slice(groupBody.indexOf('\n')).replace(/^ {6}(?=\w)/gm, '  '))
+    expect([...verbs.keys()].sort(), group).toEqual(
+      group === 'waitingCount' ? ['onWaitingCount', 'read'] : ['read', 'write'],
+    )
+    for (const [name, body] of verbs)
+      surface.set(name === 'onWaitingCount' ? name : `${group}.${name}`, body)
+  }
   return surface
 }
 

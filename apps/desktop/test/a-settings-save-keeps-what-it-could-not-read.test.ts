@@ -29,6 +29,7 @@ const {
   UPDATE_DEFAULTS,
   takeUpdateWorkspaces,
   updateWorkspacesToReopen,
+  writeAttentionPreference,
   writeUpdateSettings,
 } = await import('../src/main/update-settings')
 
@@ -76,6 +77,18 @@ it('a choice saved while the file cannot be read keeps the workspaces an update 
   }
   expect(failing.next).toBeNull()
   expect(updateWorkspacesToReopen(file, reopen.executable, reopen.version)).toEqual(reopen)
+})
+
+it('the Dock choice saved while the file cannot be read keeps the person’s other settings', () => {
+  writeFileSync(file, JSON.stringify({ updates: { checkAutomatically: false } }))
+  failing.next = file
+  try {
+    writeAttentionPreference(file, false)
+  } catch {
+    // As above: refusing the save keeps the file as it was.
+  }
+  expect(failing.next).toBeNull()
+  expect(readUpdateSettings(file, UPDATE_DEFAULTS).checkAutomatically).toBe(false)
 })
 
 it('a launch that cannot clear the reopen list still reopens the workspaces and leaves the file as it was', () => {

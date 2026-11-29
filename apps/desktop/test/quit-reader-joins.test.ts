@@ -51,6 +51,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       stopHearingCommits() {},
       windowIncidentReads: { invalidate() {} },
       windowReads: { forgetKept() {} },
+      waitingCount: { close() {} },
       launches: { closeAdmission() {}, pending: () => Promise.resolve(), size: 0 },
       providerLimitExpiry: null,
       providerLimitFacts: { invalidate() {} },

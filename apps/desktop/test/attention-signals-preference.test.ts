@@ -1,75 +1,102 @@
-import { effectScope, nextTick, ref } from 'vue'
+import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AttentionSignal } from '../src/shared/attention-signals'
-import type { ToggleStorage } from '../src/renderer/src/composables/usePersistentToggle'
 
-const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => {
-  scopes.splice(0).forEach((scope) => scope.stop())
   vi.unstubAllGlobals()
   vi.resetModules()
 })
 
-function storage() {
-  const values = new Map<string, string>()
-  const store: ToggleStorage = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => {
-      values.set(key, value)
-    },
-  }
-  vi.stubGlobal('localStorage', store)
+function storage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial))
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  })
   return values
 }
 
-describe('the exposed window preference', () => {
-  it('defaults on, is shared by Settings and the publisher, and survives a reload off', async () => {
+function mainKeeps(initial: boolean) {
+  let saved = initial
+  const writes: boolean[] = []
+  return {
+    bridge: {
+      read: async () => saved,
+      write: async (signals: boolean) => {
+        writes.push(signals)
+        saved = signals
+        return signals
+      },
+    },
+    writes,
+    saved: () => saved,
+  }
+}
+
+const settled = async () => {
+  await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+describe('the attention-signals choice, kept by the main process', () => {
+  it('is on until main says otherwise, and shows what main keeps', async () => {
+    storage()
+    const { useAttentionSignals } =
+      await import('../src/renderer/src/composables/useAttentionSignals')
+    const main = mainKeeps(false)
+    const enabled = useAttentionSignals(main.bridge)
+    expect(enabled.value).toBe(true)
+    await settled()
+    expect(enabled.value).toBe(false)
+    expect(main.writes).toEqual([])
+    expect(useAttentionSignals(main.bridge)).toBe(enabled)
+  })
+
+  it('saves a change in main, and keeps no copy in the window', async () => {
     const values = storage()
     const { useAttentionSignals } =
       await import('../src/renderer/src/composables/useAttentionSignals')
-    const enabled = useAttentionSignals()
-    expect(enabled.value).toBe(true)
-    expect(useAttentionSignals()).toBe(enabled)
+    const main = mainKeeps(true)
+    const enabled = useAttentionSignals(main.bridge)
+    await settled()
     enabled.value = false
-    await nextTick()
-    expect(values.get('brobot2.attentionSignals')).toBe('false')
-    vi.resetModules()
-    const reloaded = await import('../src/renderer/src/composables/useAttentionSignals')
-    expect(reloaded.useAttentionSignals().value).toBe(false)
+    await settled()
+    expect(main.writes).toEqual([false])
+    expect(main.saved()).toBe(false)
+    expect(values.has('brobot2.attentionSignals')).toBe(false)
   })
 
-  it('publishes the exact page count, clears immediately on off and releases on unmount', async () => {
-    storage()
-    const { useAttentionSignals, syncAttentionSignals } =
+  it('carries a window "off" from an earlier build to main once, and forgets the window copy', async () => {
+    const values = storage({ 'brobot2.attentionSignals': 'false' })
+    const { useAttentionSignals } =
       await import('../src/renderer/src/composables/useAttentionSignals')
-    const reading = ref({
-      count: 7,
-      populations: [{ name: 'questions', ready: false, keys: ['a'] }],
-    })
-    const sent: AttentionSignal[] = []
-    const scope = effectScope()
-    scopes.push(scope)
-    scope.run(() =>
-      syncAttentionSignals(reading, async (signal) => {
-        sent.push(signal)
-      }),
-    )
-    expect(sent.at(-1)).toEqual({ enabled: true, count: 7, arrival: expect.any(Number) })
-    const baseline = sent.at(-1)?.arrival
-    reading.value = { count: 7, populations: [{ name: 'questions', ready: true, keys: ['a'] }] }
+    const main = mainKeeps(true)
+    const enabled = useAttentionSignals(main.bridge)
+    await settled()
+    expect(main.writes).toEqual([false])
+    expect(enabled.value).toBe(false)
+    expect(values.has('brobot2.attentionSignals')).toBe(false)
+  })
+
+  it('does not move a window "on", which is what main already says by default', async () => {
+    const values = storage({ 'brobot2.attentionSignals': 'true' })
+    const { useAttentionSignals } =
+      await import('../src/renderer/src/composables/useAttentionSignals')
+    const main = mainKeeps(true)
+    useAttentionSignals(main.bridge)
+    await settled()
+    expect(main.writes).toEqual([])
+    expect(values.has('brobot2.attentionSignals')).toBe(false)
+  })
+
+  it('works as a plain switch when the window has no main to ask', async () => {
+    storage()
+    const { useAttentionSignals } =
+      await import('../src/renderer/src/composables/useAttentionSignals')
+    const enabled = useAttentionSignals(undefined)
+    expect(enabled.value).toBe(true)
+    enabled.value = false
     await nextTick()
-    expect(sent.at(-1)?.arrival).toBe(baseline)
-    reading.value = { count: 7, populations: [{ name: 'questions', ready: true, keys: ['b'] }] }
-    await nextTick()
-    expect(sent.at(-1)?.arrival).toBeGreaterThan(baseline ?? -1)
-    useAttentionSignals().value = false
-    await nextTick()
-    expect(sent.at(-1)).toEqual({ enabled: false, count: 7, arrival: expect.any(Number) })
-    scope.stop()
-    expect(sent.at(-1)).toEqual({ enabled: false, count: 0, arrival: expect.any(Number) })
-    const length = sent.length
-    reading.value.count = 8
-    await nextTick()
-    expect(sent).toHaveLength(length)
+    expect(useAttentionSignals(undefined).value).toBe(false)
   })
 })

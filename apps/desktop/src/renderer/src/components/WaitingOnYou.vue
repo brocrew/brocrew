@@ -38,8 +38,16 @@ const props = withDefaults(
     agents?: AgentIdentities | null
     /** What finished or failed since the person was last here, or `null` to draw no chip. */
     sinceLastHere?: { view: SinceView; since: number } | null
+    /** The number the main process counts, shown in this page's header; `null` until it has said. */
+    waitingCount?: number | null
   }>(),
-  { needsYou: () => [], clock: () => Date.now(), agents: null, sinceLastHere: null },
+  {
+    needsYou: () => [],
+    clock: () => Date.now(),
+    agents: null,
+    sinceLastHere: null,
+    waitingCount: null,
+  },
 )
 
 const emit = defineEmits<{
@@ -85,6 +93,7 @@ const attention = computed(
       requests: props.needsYou,
       onlyYou: onlyYou.value,
       unread: persons.mayBeShort.value,
+      counted: props.waitingCount,
     }),
 )
 
@@ -95,6 +104,7 @@ const attention = computed(
 const permissionsOnly = computed(
   () =>
     attention.value.total > 0 &&
+    attention.value.live + attention.value.onlyYou > 0 &&
     !attention.value.unread &&
     askRows.value.length === 0 &&
     serverRequests.value.length === 0 &&
@@ -238,7 +248,7 @@ const short = computed<Readonly<Record<Pill, boolean>>>(() => {
 const intro = computed(() => {
   if (loading.value) return ''
   const total = attention.value.total
-  if (total === 0) return attention.value.unread || personsShort.value ? '' : 'Nothing needs you.'
+  if (total === 0) return attention.value.quiet && !personsShort.value ? 'Nothing needs you.' : ''
   if (permissionsOnly.value) return permissionsIntro(total)
   return total === 1 ? '1 thing needs you.' : `${String(total)} things need you.`
 })
