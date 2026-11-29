@@ -120,11 +120,15 @@ function canRebuild(entry: LibraryEntry): boolean {
   return entry.derived === 'current' && entry.onDisk
 }
 
-/** Whether these bytes are still only the provider's. The one row where Import is the whole point. */
+/**
+ * Whether these bytes are still only the provider's. The one row where Import is the whole point.
+ * A file a home offers for a record with nothing readable can be read in, whatever origin the
+ * record has: only a home's file is `onDisk`.
+ */
 function canImport(entry: LibraryEntry): boolean {
   return (
     entry.providerSessionId !== null &&
-    (entry.recordId === null || (entry.origin === 'user-home' && entry.onDisk && !entry.readable))
+    (entry.recordId === null || (entry.onDisk && !entry.readable))
   )
 }
 
