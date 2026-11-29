@@ -149,9 +149,12 @@ export function createTurnControls(
       }
     },
 
-    async respondUserInput(sessionId, requestId, response) {
-      return sendAnswer(sessionId, requestId, () =>
-        bridge.respondUserInput({ sessionId, requestId, response }),
+    async respondUserInput(sessionId, requestId, response, onTaken) {
+      return sendAnswer(
+        sessionId,
+        requestId,
+        () => bridge.respondUserInput({ sessionId, requestId, response }),
+        onTaken,
       )
     },
 

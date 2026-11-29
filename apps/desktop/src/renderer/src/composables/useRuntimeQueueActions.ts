@@ -377,9 +377,18 @@ export function useRuntimeQueueActions({
     row: PersonsQueueRow,
     response: UserInputResponse,
   ): Promise<string | null> {
-    const said = await store.respondUserInput(row.sessionId, row.requestId, response)
+    let taken = false
+    const said = await store.respondUserInput(row.sessionId, row.requestId, response, () => {
+      taken = true
+    })
     await lookForWhatIsYours('action')
     if (said === null) return null
+    // A kept answer is saved: its note is said, and the card stays off its buttons however stale
+    // the next read is.
+    if (taken) {
+      say(said)
+      return null
+    }
     const stillListed =
       !lastLookAnswered.value.questions ||
       (escalated.value?.rows ?? []).some(

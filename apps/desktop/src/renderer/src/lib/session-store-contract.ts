@@ -500,6 +500,8 @@ export interface SessionStore {
     sessionId: string,
     requestId: string,
     response: UserInputResponse,
+    /** Called when the host took the answer, with or without a note: it is saved, not refused. */
+    onTaken?: () => void,
   ): Promise<string | null>
   /**
    * A person's answer to a to-do: done, or can't, with an optional note. Answers the host's ack and

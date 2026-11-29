@@ -30,6 +30,7 @@ export interface SessionCommands {
     sessionId: string,
     requestId: string,
     ask: () => Promise<ProviderAnswerAck>,
+    onTaken?: () => void,
   ): Promise<string | null>
   noteAnswer(
     sessionId: string,
@@ -219,6 +220,7 @@ export function createSessionCommands(
     sessionId: string,
     requestId: string,
     ask: () => Promise<ProviderAnswerAck>,
+    onTaken?: () => void,
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
@@ -251,6 +253,7 @@ export function createSessionCommands(
       try {
         const ack = await reply()
         noteAnswer(sessionId, requestId, true, ack)
+        if (ack.outcome === 'taken') onTaken?.()
         return whatAnAnswerAckSays(ack)
       } catch {
         noteAnswer(sessionId, requestId, false, undefined, failed)
@@ -261,6 +264,7 @@ export function createSessionCommands(
     const { ok, value } = await forSession(sessionId, reply)
     noteAnswer(sessionId, requestId, ok, value, failed)
     if (!ok) return answerNeverLeftThisWindow(failed)
+    if (value?.outcome === 'taken') onTaken?.()
     return value === undefined ? null : whatAnAnswerAckSays(value)
   }
 
