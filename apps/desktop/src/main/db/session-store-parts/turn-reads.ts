@@ -217,16 +217,16 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
                                                 AND type IN ('request_routed', 'question_asked'))))
       ORDER BY ordinal`,
   )
+  // What a routed-request read leaves out of each row, dropped in the parse rather than by SQLite's
+  // json_remove per row: card 801 measured the cold routes fold on 1,960 ledgers at 5.5 s, 4.3 s without.
+  const ROUTED_ROWS_WITHOUT = ['sent', 'given'] as const
   const selectRoutedRequestPayload = db.prepare(
-    `SELECT CASE WHEN json_valid(payload) THEN json_remove(payload, '$.sent', '$.given')
-                 ELSE payload END AS payload,
-            created_at FROM events WHERE rowid = ?`,
+    `SELECT payload, created_at FROM events WHERE rowid = ?`,
   )
   // The rows of those types written after a kept fold of them, to carry it forward.
   const selectRoutedRequestEventsAfter = db.prepare(
     `SELECT ordinal, type, json_valid(payload) AS readable,
-            CASE WHEN json_valid(payload) THEN json_remove(payload, '$.sent', '$.given')
-                 ELSE payload END AS payload,
+            payload,
             created_at FROM events
         INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
@@ -530,7 +530,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
             if (read !== undefined) yield { ordinal, ...read }
           }
         }
-        for (const entry of persistedEventsFrom(rows(), noteSkip)) {
+        for (const entry of persistedEventsFrom(rows(), noteSkip, ROUTED_ROWS_WITHOUT)) {
           if (entry.event.type === 'request_routed' || entry.event.type === 'question_asked')
             floor = floor === null ? entry.ordinal : Math.min(floor, entry.ordinal)
           if (actedOn !== null && aWaitIsReadFrom(entry.event)) {
@@ -576,9 +576,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         if (row.type === 'request_routed' || row.type === 'question_asked') return null
         continue
       }
-      for (const entry of toPersistedEvents([row], () => {
-        skipped = true
-      })) {
+      for (const entry of toPersistedEvents(
+        [row],
+        () => {
+          skipped = true
+        },
+        ROUTED_ROWS_WITHOUT,
+      )) {
         if (!aWaitIsReadFrom(entry.event)) continue
         if (held.entries === null) return null
         added.push(entry)

@@ -44,6 +44,8 @@ import { serviceRegistrationOf } from '../service-registration'
 export function toPersistedEvents(
   rows: EventRow[],
   noteSkip?: (ordinal: number, cause?: string) => void,
+  /** Top-level keys a read leaves out, dropped before the row is bounded (what SQL's json_remove did). */
+  without: readonly string[] = [],
 ): PersistedEvent[] {
   return rows.flatMap((row) => {
     try {
@@ -51,7 +53,7 @@ export function toPersistedEvents(
         {
           ordinal: row.ordinal,
           at: row.created_at,
-          event: boundStoredEvent(JSON.parse(row.payload) as TranscriptEvent),
+          event: boundStoredEvent(withoutKeys(JSON.parse(row.payload), without) as TranscriptEvent),
         },
       ]
     } catch (error) {
@@ -68,8 +70,23 @@ export function toPersistedEvents(
 export function* persistedEventsFrom(
   rows: Iterable<EventRow>,
   noteSkip?: SkipNote,
+  without: readonly string[] = [],
 ): IterableIterator<PersistedEvent> {
-  for (const row of rows) yield* toPersistedEvents([row], noteSkip)
+  for (const row of rows) yield* toPersistedEvents([row], noteSkip, without)
+}
+
+/** A parsed object without the named top-level keys; any other JSON value as it is. */
+function withoutKeys(parsed: unknown, without: readonly string[]): unknown {
+  if (
+    without.length === 0 ||
+    parsed === null ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed)
+  )
+    return parsed
+  const kept = parsed as Record<string, unknown>
+  for (const key of without) delete kept[key]
+  return kept
 }
 
 export function noteUnreadRow(
