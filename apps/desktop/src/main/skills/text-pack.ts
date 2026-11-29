@@ -1,7 +1,6 @@
-import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { closeSync, constants, fstatSync, statSync, openSync, readSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import { BUILT_IN_SKILL_NAMES, type BuiltInSkillName } from '../../shared/built-in-skills'
+import { BUILT_IN_SKILL_NAMES } from '../../shared/built-in-skills'
 import type { TextPackRefusal } from '../../shared/text-pack'
 import type { FactoryTextGiven } from '../runtime/factory-text'
 import { skillDigest, verifyBuiltInSkills, type VerifiedBuiltInSkills } from './built-in-catalogue'
@@ -119,20 +118,10 @@ function fileIn(folder: string, relative: string): string {
 }
 
 /**
- * The skills' catalogue a pack implies: each skill's name and description from its own file, its
- * line on every turn from `turn-line.md`, and its size and digest from its bytes. It is then held to
- * the shipped catalogue's own rules.
+ * The skills' catalogue a pack implies: each skill's name and description from its own file, and
+ * its size and digest from its bytes. It is then held to the shipped catalogue's own rules.
  */
 function packSkills(folder: string, version: string): VerifiedBuiltInSkills {
-  const turnLine = fileIn(folder, 'turn-line.md')
-  if (turnLine === 'missing') throw new Refused({ kind: 'turn-line-missing' })
-  const lines = textBlocks(turnLine).flatMap((one) => one.lines)
-  const lineFor = (prefix: string, skill: BuiltInSkillName): string => {
-    const found = lines.filter((one) => one.startsWith(prefix))
-    if (found.length === 0) throw new Refused({ kind: 'turn-line-without', skill })
-    if (found.length > 1) throw new Refused({ kind: 'skill-rules' })
-    return found[0]!
-  }
   const bodies = new Map<string, string>()
   const skills = BUILT_IN_SKILL_NAMES.map((name) => {
     try {
@@ -148,21 +137,12 @@ function packSkills(folder: string, version: string): VerifiedBuiltInSkills {
     return {
       name,
       description: frontmatterField(body, 'description') ?? '',
-      reminder: (() => {
-        const neutral = lineFor(`${name} — `, name)
-        for (const descriptor of PROVIDER_DESCRIPTORS) {
-          const prefix = descriptor.skillReminderPrefix
-          if (lineFor(`${prefix}${name} — `, name) !== prefix + neutral)
-            throw new Refused({ kind: 'skill-rules' })
-        }
-        return neutral
-      })(),
       sha256: skillDigest(body),
       bytes: Buffer.byteLength(body, 'utf8'),
     }
   })
   try {
-    return verifyBuiltInSkills({ formatVersion: 2, version, skills }, bodies)
+    return verifyBuiltInSkills({ formatVersion: 3, version, skills }, bodies)
   } catch {
     throw new Refused({ kind: 'skill-rules' })
   }
@@ -170,7 +150,7 @@ function packSkills(folder: string, version: string): VerifiedBuiltInSkills {
 
 /**
  * The text pack a launch reads, from the folder the launch environment names: the core and BroBot's
- * addition from `core.md`, and the skills with their turn lines. ⛔ A packaged build never looks at
+ * addition from `core.md`, and the skills. ⛔ A packaged build never looks at
  * the variable. Read again at each conversation's start, so an edit is live at the next one.
  */
 export function readTextPack(

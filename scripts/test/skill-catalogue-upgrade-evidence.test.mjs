@@ -47,13 +47,9 @@ describe('skill catalogue upgrade evidence', () => {
       ]),
     )
     const manifest = {
-      formatVersion: 1,
+      formatVersion: 3,
       version: 'v24',
-      skills: names.map((name) => ({
-        name,
-        description: 'A fictional instruction.',
-        reminder: { codex: `${name} — Use fake data.`, claude: `brobot:${name} — Use fake data.` },
-      })),
+      skills: names.map((name) => ({ name, description: 'A fictional instruction.' })),
     }
     return { manifest, bodies }
   }
@@ -81,6 +77,19 @@ describe('skill catalogue upgrade evidence', () => {
       expect(after.skill_version).toEqual(before.skill_version)
     },
   )
+  it('keeps a stored version whose retired reminder the upgrade migrated away, and nothing else', () => {
+    const before = tables(),
+      after = tables()
+    const withReminder = {
+      ...JSON.parse(before.skill_version[0].metadata),
+      reminder: 'Use fake data.',
+    }
+    before.skill_version[0].metadata = JSON.stringify(withReminder)
+    expect(compare(before, after, proofFor(['delegate']))).toEqual({ rows: [], skills: [] })
+    const renamed = { ...JSON.parse(after.skill_version[0].metadata), name: 'other' }
+    after.skill_version[0].metadata = JSON.stringify(renamed)
+    expect(compare(before, after, proofFor(['delegate'])).rows).toHaveLength(1)
+  })
   it.each(['person', 'plugin'])('never exempts a %s-origin availability change', (origin) => {
     const before = tables()
     const version = skill(`${origin}/delegate`)
@@ -176,59 +185,15 @@ describe('skill catalogue upgrade evidence', () => {
       expect(() => verifyCandidateSkills(manifest, bodies)).toThrow()
     },
   )
-  it.each([
-    'missing-reminder',
-    'missing-codex',
-    'missing-claude',
-    'wrong-name',
-    'wrong-pair',
-    'multiline',
-    'too-long',
-    'unknown-manifest-key',
-    'unknown-entry-key',
-    'unknown-reminder-key',
-  ])('refuses a candidate manifest with %s', (fault) => {
-    const { manifest, bodies } = candidateBundle(['delegate'])
-    const entry = manifest.skills[0]
-    if (fault === 'missing-reminder') delete entry.reminder
-    if (fault === 'missing-codex') delete entry.reminder.codex
-    if (fault === 'missing-claude') delete entry.reminder.claude
-    if (fault === 'wrong-name') {
-      entry.reminder.codex = 'other — Use fake data.'
-      entry.reminder.claude = `brobot:${entry.reminder.codex}`
-    }
-    if (fault === 'wrong-pair') entry.reminder.claude = 'brobot:delegate — Different words.'
-    if (fault === 'multiline') {
-      entry.reminder.codex += '\nMore words.'
-      entry.reminder.claude = `brobot:${entry.reminder.codex}`
-    }
-    if (fault === 'too-long') {
-      entry.reminder.codex = 'delegate — ' + 'x'.repeat(241 - 'delegate — '.length)
-      entry.reminder.claude = `brobot:${entry.reminder.codex}`
-    }
-    if (fault === 'unknown-manifest-key') manifest.extra = true
-    if (fault === 'unknown-entry-key') entry.extra = true
-    if (fault === 'unknown-reminder-key') entry.reminder.extra = true
-    expect(() => verifyCandidateSkills(manifest, bodies)).toThrow()
-  })
-  it.each([1, 2])('accepts reminders at the app format limits for format %d', (format) => {
-    const { manifest, bodies } = candidateBundle(['delegate'])
-    manifest.formatVersion = format
-    const text = 'delegate — ' + 'x'.repeat(240 - 'delegate — '.length)
-    manifest.skills[0].reminder = format === 1 ? { codex: text, claude: `brobot:${text}` } : text
-    expect(verifyCandidateSkills(manifest, bodies).names).toEqual(['delegate'])
-  })
-  it.each(['pair', 'wrong-name', 'multiline', 'too-long'])(
-    'refuses a neutral candidate reminder with %s',
+  it.each(['unknown-manifest-key', 'unknown-entry-key', 'a-reminder', 'an-older-format'])(
+    'refuses a candidate manifest with %s',
     (fault) => {
       const { manifest, bodies } = candidateBundle(['delegate'])
-      manifest.formatVersion = 2
       const entry = manifest.skills[0]
-      if (fault !== 'pair') entry.reminder = entry.reminder.codex
-      if (fault === 'wrong-name') entry.reminder = 'other — Use fake data.'
-      if (fault === 'multiline') entry.reminder += '\nMore words.'
-      if (fault === 'too-long')
-        entry.reminder = 'delegate — ' + 'x'.repeat(241 - 'delegate — '.length)
+      if (fault === 'unknown-manifest-key') manifest.extra = true
+      if (fault === 'unknown-entry-key') entry.extra = true
+      if (fault === 'a-reminder') entry.reminder = 'delegate — Use fake data.'
+      if (fault === 'an-older-format') manifest.formatVersion = 2
       expect(() => verifyCandidateSkills(manifest, bodies)).toThrow()
     },
   )

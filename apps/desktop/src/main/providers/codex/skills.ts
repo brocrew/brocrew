@@ -1,6 +1,5 @@
 import { MAX_COMMAND_TEXT } from '@brobot2/runtime'
 import { join } from 'node:path'
-import { z } from 'zod'
 import type { SkillPolicy } from '../skill-policy'
 
 export const skills: SkillPolicy = {
@@ -37,13 +36,6 @@ export const skills: SkillPolicy = {
     description: skill.description,
     path: join(root, skill.name, 'SKILL.md'),
   }),
-  legacyReminder: {
-    field: 'codex',
-    schema: z.string().min(1).max(240),
-    canonical(name, text) {
-      return text.startsWith(`${name} — `) && !/[\r\n]/.test(text) ? text : null
-    },
-  },
 }
 
 /** Existing shared-skill migration receipts refer to this provider's old skill store. */

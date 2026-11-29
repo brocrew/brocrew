@@ -4,7 +4,6 @@ import { SkillDraft, SkillOrigin, SkillSelection } from '../src/shared/skills-ca
 const draft = {
   name: 'recipe-check',
   description: 'Check a fictional recipe.',
-  reminder: 'Check quantities.',
   path: 'recipe-check/SKILL.md',
   body: 'Fictional instruction.',
   bytes: 23,
@@ -25,7 +24,7 @@ describe('the shared skill catalogue contract', () => {
   it.each([
     { name: '../escape' },
     { description: '' },
-    { reminder: 'x'.repeat(161) },
+    { reminder: 'Check quantities.' },
     { bytes: 65537 },
     { sha256: 'not-a-digest' },
     { body: '' },

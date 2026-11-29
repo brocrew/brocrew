@@ -8,7 +8,6 @@ const source =
 const draft = {
   name: 'recipe-check',
   description: 'Check a fictional recipe.',
-  reminder: 'Check quantities.',
   body: source,
 }
 function sink(person: boolean): RuntimeEventSink {

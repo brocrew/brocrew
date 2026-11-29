@@ -38,7 +38,6 @@ function draft(
     name,
     description,
     body,
-    reminder: 'Check quantities.',
     path: `${name}/SKILL.md`,
     bytes: Buffer.byteLength(body),
     sha256: hash(body),

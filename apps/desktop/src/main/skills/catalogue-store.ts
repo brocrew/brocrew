@@ -83,7 +83,7 @@ function checkedSkillDraft(input: SkillDraft): SkillDraft {
   if (Buffer.byteLength(draft.body, 'utf8') !== draft.bytes) return refuse('size')
   if (hash(draft.body) !== draft.sha256) return refuse('hash')
   if (
-    [draft.body, draft.description, draft.reminder].some(
+    [draft.body, draft.description].some(
       (text) => text.includes('\0') || Buffer.from(text, 'utf8').toString('utf8') !== text,
     )
   )
@@ -112,7 +112,6 @@ function documentOf(value: Omit<SkillDraft, 'body'>, body: string): SkillDraft {
   return {
     name: value.name,
     description: value.description,
-    reminder: value.reminder,
     path: value.path,
     bytes: value.bytes,
     sha256: value.sha256,
@@ -186,7 +185,6 @@ export class SqliteSkillCatalogue implements SkillCatalogue {
       version: m.version,
       versionId: row.version_id,
       description: m.description,
-      reminder: m.reminder,
       bytes: text?.bytes ?? m.bytes,
       sha256: text?.sha256 ?? m.sha256,
       package: sourcePackage,
@@ -384,7 +382,6 @@ export class SqliteSkillCatalogue implements SkillCatalogue {
             {
               name: item.name,
               description: item.description,
-              reminder: item.reminder.slice(`${item.name} — `.length),
               path: `${item.name}/SKILL.md`,
               body: verified.bodies.get(item.name)!,
               bytes: item.bytes,

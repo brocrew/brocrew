@@ -29,11 +29,6 @@ export const SkillDraft = z.strictObject({
     .min(1)
     .max(500)
     .regex(/^[^\r\n]+$/),
-  reminder: z
-    .string()
-    .min(1)
-    .max(160)
-    .regex(/^[^\r\n]+$/),
   path: z.string().regex(/^[a-z][a-z0-9-]{0,63}\/SKILL\.md$/),
   body: z.string().min(1).max(SKILL_LIMITS.bodyBytes),
   bytes: z.number().int().min(1).max(SKILL_LIMITS.bodyBytes),
@@ -53,7 +48,6 @@ export interface SkillSummary {
   readonly version: string
   readonly versionId: string
   readonly description: string
-  readonly reminder: string
   readonly bytes: number
   readonly sha256: string
   readonly package: { readonly version: string; readonly sha256: string } | null

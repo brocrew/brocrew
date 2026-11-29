@@ -131,7 +131,6 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
       sharedSkillsRoot: async () => join(work, 'skills'),
       prepareBuiltInSkills: async ({ isCurrent }) => ({
         context: { root: join(work, 'built-in-skills'), skills: [] },
-        reminder: '',
         version: 'reload-order-v1',
         isCurrent,
       }),

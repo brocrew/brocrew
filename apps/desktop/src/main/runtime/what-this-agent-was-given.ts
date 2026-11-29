@@ -369,10 +369,6 @@ const TextPackUseRecord: z.ZodType<TextPackUse> = z
             block: z.enum(['core', 'coordinator']),
           })
           .strict(),
-        z.object({ kind: z.literal('turn-line-missing') }).strict(),
-        z
-          .object({ kind: z.literal('turn-line-without'), skill: z.enum(BUILT_IN_SKILL_NAMES) })
-          .strict(),
         z
           .object({ kind: z.literal('skill-missing'), skill: z.enum(BUILT_IN_SKILL_NAMES) })
           .strict(),
