@@ -12,16 +12,7 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import SessionLibrary from '../../src/renderer/src/components/SessionLibrary.vue'
 import { mount, unmountAll } from './harness'
 import { page, stub, stubbed } from './library-filter-fixture'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: Error) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
+import { deferred } from '../helpers/test-timing'
 
 function open(available = true) {
   let lookupFailure: Error | undefined

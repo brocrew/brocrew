@@ -25,6 +25,7 @@ import {
   fixtureProviderConfig,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { settle } from './helpers/test-timing'
 
 /**
  * A helper that stopped with a piece open reads as stopped, not as something its giver waits on.
@@ -46,12 +47,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const IDLE = 7_654_321
 
 /** Long enough for every pump and every flush a row arms to have run. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 /** The end of a turn, held at the provider while `held` stands. */
 interface TurnEnds {

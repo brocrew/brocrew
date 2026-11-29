@@ -23,6 +23,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
+import { settle } from './helpers/test-timing'
 
 /**
  * The window's list of conversations says which piece a helper waits on on purpose.
@@ -38,12 +39,6 @@ import {
  */
 
 /** Long enough for every pump and every flush a row arms to have run. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-}
 
 describe('a listed row says which piece its conversation waits on on purpose', () => {
   let userData: string

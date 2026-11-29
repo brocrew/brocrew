@@ -7,6 +7,7 @@ import type { AgentState } from '../src/shared/agent-state-contracts'
 import type { RuntimeEventMessage, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import type { ClientSessionApi } from '../src/shared/client-session-api'
 import type { PublicationEpoch } from '../src/shared/data-version'
+import { deferred } from './helpers/test-timing'
 
 it('carries the actual host state through the live store, including an equal-state flush', async () => {
   const world = new F093World()
@@ -149,14 +150,6 @@ it('501 · a record the host has not spoken for yet is unknown: nothing in the w
   record.agentState = null
   expect(stateForRecord(record)).toBeUndefined()
 })
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((yes) => {
-    resolve = yes
-  })
-  return { promise, resolve }
-}
 
 function liveStateWorld() {
   const world = new F093World()

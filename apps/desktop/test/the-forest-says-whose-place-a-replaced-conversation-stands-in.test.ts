@@ -32,6 +32,7 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * # D-034 — the forest says, for each conversation, whose place it stands in
@@ -115,14 +116,6 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(

@@ -13,6 +13,7 @@ import { createSessionStore as createRendererStore } from '../src/renderer/src/l
 import type { SessionStore as RendererStore } from '../src/renderer/src/lib/session-store'
 import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { DemoWindow, IssuedSessionRuntime } from './lib/demo-runtime-window'
+import { waitFor } from './helpers/test-timing'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -57,14 +58,6 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  * 6. Window B **claims** it and is handed the whole conversation, unwatched part included, with no
  *    gap and no duplicate.
  */
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 /** Everything the transcript would put on screen as words, flattened for a marker search. */
 /**

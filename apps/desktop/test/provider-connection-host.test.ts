@@ -18,6 +18,7 @@ import {
   type RuntimeEventSink,
   type RuntimeHostDeps,
 } from '../src/main/runtime/runtime-host'
+import { deferred } from './helpers/test-timing'
 
 let db: AppDatabase
 const saved = new Set<Provider>()
@@ -98,14 +99,6 @@ function fixture() {
   Reflect.set(deps, 'prepareProviderLaunch', prepared)
   host = new RuntimeHost(deps)
   return { store, prepare, create, connectionFor, revision, state, deps, rawRuntimes, prepared }
-}
-
-function deferred() {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 
 it('Codex home preparation uses the once-selected method instead of a newly saved key', async () => {

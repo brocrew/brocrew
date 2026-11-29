@@ -7,6 +7,7 @@ import { createDesktopProviderApi } from '../../src/renderer/src/client-provider
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import AgentBookButton from '../../src/renderer/src/components/AgentBookButton.vue'
 import { mount, unmountAll } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 type BookBridge = Pick<RuntimeBridge, 'agentRulesUnread'> &
   Partial<Pick<RuntimeBridge, 'agentOwnNotesUnread' | 'onChanged'>>
@@ -17,13 +18,6 @@ const rules = (unread: boolean): InstructionUnread => ({
 })
 const settle = async () => {
   for (let i = 0; i < 8; i++) await nextTick()
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 function badge(over: { bridge?: BookBridge; absent?: boolean; noNotes?: boolean } = {}) {
   let listener: Parameters<ClientSessionApi['onChanged']>[0] | undefined

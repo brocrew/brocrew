@@ -9,14 +9,8 @@ import {
   createSupervisedPluginHost,
   ownedPluginNodeProcess,
 } from '../src/main/plugins/supervisor/node-host'
+import { deferred } from './helpers/test-timing'
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((yes) => {
-    resolve = yes
-  })
-  return { promise, resolve }
-}
 function processFixture(exited = Promise.resolve({ exited: true })) {
   return {
     runId: randomUUID(),

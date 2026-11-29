@@ -11,18 +11,9 @@ import type {
   RuntimeBridge,
 } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
+import { deferred } from '../helpers/test-timing'
 
 afterEach(unmountAll)
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: Error) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
 
 const words = (el: HTMLElement): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 const button = (m: Mounted, cy: string): HTMLButtonElement => m.q(cy) as HTMLButtonElement
