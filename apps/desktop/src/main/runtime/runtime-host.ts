@@ -580,6 +580,7 @@ import {
   type SessionLiveness,
   type QueuedMessageDisclosure,
   type QueueOutcome,
+  type WordsKeptForItsStart,
   type SessionHandover,
   type ChildSendResult,
   type ChildStateResult,
@@ -16923,11 +16924,11 @@ export class RuntimeHost implements LiveHost {
      * here, and it now calls {@link sendAs} directly.
      */
     facts: FactsAQueueCarries = {},
-  ): Promise<void> {
+  ): Promise<WordsKeptForItsStart | void> {
     // ⚠️ **Not `async`**, for {@link queueMessage}'s timing reason: an `async` wrapper would resolve
     // a few microtasks after the body does, and callers look at the conversation the moment it does.
-    // ⚑ **D-017 · R1 — one that cannot take it this instant is started first**, as a queued
-    // message's is ({@link deliverWhenItRuns}); a person's start belongs to their window (R5).
+    // ⚑ **Card 103 — one that cannot take it this instant is started for them**: the words are kept
+    // first, then it starts in the person's window (R5) ({@link keepThenStart}).
     let now: boolean
     try {
       now = this.takesADeliveryNow(sessionId)
@@ -16935,8 +16936,6 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       return Promise.reject(error)
     }
-    const send = (to: string): Promise<void> =>
-      this.sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' })
     // ⚑ **D-017 · R1** — straight in; a stop under it is waited out and it is started again.
     if (now) {
       return this.sendAs(sessionId, text, by, attachments, {
@@ -16945,14 +16944,26 @@ export class RuntimeHost implements LiveHost {
         onAStop: 'start-it-again',
       })
     }
-    return this.deliverWhenItRuns(
+    const straightIn = (to: string): Promise<QueueOutcome> =>
+      this.sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' }).then(() => ({
+        outcome: 'sent',
+      }))
+    // ⚑ A start that fails leaves the words kept, the one copy, and the caller is told why.
+    return this.keepThenStart(
       sessionId,
       text,
       by,
       attachments,
+      'work',
+      facts,
       WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-      send,
-      facts.messageAct,
+      straightIn,
+    ).then(
+      () => undefined,
+      (thrown: unknown) => {
+        if (!(thrown instanceof AStartAfterItsWordsWereKept)) throw thrown
+        return { kept: { messageId: thrown.messageId, why: errorMessage(thrown.failed) } }
+      },
     )
   }
 
@@ -18013,7 +18024,7 @@ export class RuntimeHost implements LiveHost {
     text: string,
     by: Caller,
     attachments: readonly HandedPath[] = [],
-  ): Promise<void> {
+  ): Promise<WordsKeptForItsStart | void> {
     const speaker = sessionSpeakingAs(by)
     const destination =
       speaker !== null && this.deps.store.recordedOne(speaker) !== null
@@ -18101,7 +18112,15 @@ export class RuntimeHost implements LiveHost {
       // gesture recorded. The verb is the gesture's, so it belongs to the gesture rather than to
       // the transport that carried it.
       this.noteUserCommand(session.id, 'interrupted_to_send', by)
-      await this.runSendInterrupting(session, text, attachments, by, decided, itsSignInMoved, facts)
+      return await this.runSendInterrupting(
+        session,
+        text,
+        attachments,
+        by,
+        decided,
+        itsSignInMoved,
+        facts,
+      )
     } finally {
       // ⚑ **720 · `709` F-7 — this press's hold, and only this press's.** A second press still in
       // flight keeps the queue held; the last one out lets it go.
@@ -18136,7 +18155,7 @@ export class RuntimeHost implements LiveHost {
     /** Whether the first gate found the sign-in moved: then the words are held for the reopen. */
     itsSignInMoved: boolean,
     facts: FactsAQueueCarries,
-  ): Promise<void> {
+  ): Promise<WordsKeptForItsStart | void> {
     if (session.handle.status() !== 'idle') {
       const refusal = this.nonPersonStopRefusal(session, by)
       if (refusal !== null) throw new Error(refusal.reason)
@@ -18426,40 +18445,46 @@ export class RuntimeHost implements LiveHost {
     const into = (to: string, onAStop?: (to: string) => Promise<QueueOutcome>) =>
       this.queueAs(to, text, THE_APP_ITSELF, [], kind, facts, says, 'as-it-finds-it', onAStop)
     const started = (address: string): Promise<QueueOutcome> =>
-      this.keepThenStart(address, text, kind, facts, (to) => into(to), onRecipient)
+      this.keepThenStart(address, text, THE_APP_ITSELF, [], kind, facts, says, into, onRecipient)
     return now ? into(sessionId, started) : started(sessionId)
   }
 
   /**
-   * Card 103 · this app's words for a conversation that is not running: kept in its record, then
-   * it is started, so its start delivers them with whatever else waited. In arrival order, its
-   * rails asked as any start's are ({@link inLineWithItsRails}); one that runs by its turn in the
-   * line takes them straight in. A start that fails leaves them kept
-   * ({@link AStartAfterItsWordsWereKept}).
+   * Card 103 · words for a conversation that is not running: kept in its record, then it is
+   * started — in the person's window when a person wrote (R5) — so its start delivers them with
+   * whatever else waited. In arrival order, its rails asked as any start's are
+   * ({@link inLineWithItsRails}); one that runs by its turn in the line takes them straight in. A
+   * start that fails leaves them kept ({@link AStartAfterItsWordsWereKept}).
    */
   private keepThenStart(
     address: string,
     text: string,
+    by: Caller,
+    attachments: readonly HandedPath[],
     kind: MailboxKind,
     facts: FactsAQueueCarries,
+    says: AgentMessageKind,
     straightIn: (to: string) => Promise<QueueOutcome>,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome> {
-    const messageAct = facts.messageAct
+    const window = theSurfaceAsking(by)
     return this.inLineWithItsRails(
       address,
       text,
-      THE_APP_ITSELF,
-      [],
-      messageAct,
+      by,
+      attachments,
+      facts.messageAct,
       async (to, runs) => {
         onRecipient?.(to)
-        if (runs) return straightIn(to)
-        const kept = await this.keptUntilItStarts(to, text, facts, kind)
+        if (runs) {
+          this.aPersonsWindowTakesIt(to, window)
+          return straightIn(to)
+        }
+        const kept = await this.keptUntilItStarts(to, text, facts, kind, { by, says, attachments })
         try {
           // ⚑ `to`, not the id this answers: replacements are read only at startup and only shrink
           // (`replacedBy`), so the conversation in its place cannot change while it starts.
-          await this.ensureRunning(to, null)
+          await this.ensureRunning(to, window)
         } catch (error) {
           throw new AStartAfterItsWordsWereKept(to, kept.messageId, error)
         }
