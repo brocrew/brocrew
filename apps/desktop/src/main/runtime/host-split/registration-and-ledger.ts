@@ -225,6 +225,7 @@ export class RegistrationAndLedger {
       // A store that cannot be listed at registration seeds EMPTY and publishes nothing, because
       // `turnOpened` is false until this session sends a turn — see `recordMemoryNotes`.
       memoryNotes: noteNamesIn(noteDir) ?? new Set<string>(),
+      memoryNotesListedAtOpening: false,
       turnOpened: false,
       itsTurnDrives: null,
       itsTurnIs: { aPersons: false, names: [] },
