@@ -58,13 +58,6 @@ import { resourcesRoot } from '../src/main/resources/resources'
 /** A row the ledger cannot parse — the whole of what "torn" means here. */
 const TORN = '{not json'
 
-/** ⚑ `the-rest-of-r18…`'s own double: a test has to BE the provider to answer its tool calls. */
-class ProviderDouble extends ToolWatchingResumeRuntime {
-  constructor(provider: Provider, handed: AgentToolset[], sessions: FakeProviderSessions) {
-    super(provider, handed, sessions)
-  }
-}
-
 describe('676 M13 · a closed child’s torn assignment is missed by the plates alone', () => {
   let userData: string
   let root: string
@@ -84,7 +77,8 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
       store,
       ...neutralHostDeps(() => userData),
       resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handed, issued),
+      createRuntime: (provider: Provider) =>
+        new ToolWatchingResumeRuntime(provider, handed, issued),
       prepareProviderHome: (provider: Provider, profileId?: string) => {
         const home = join(userData, 'provider-homes', profileId ?? 'default', provider)
         return home
