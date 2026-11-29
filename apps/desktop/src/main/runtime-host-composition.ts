@@ -113,6 +113,7 @@ export interface RuntimeHostWiring {
   pluginController: ReturnType<typeof productionPluginController>
   pluginSupervisor: PluginSupervisorAttachment
   windowChangeNotices: ReturnType<typeof changeNotices>
+  waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
   soleAtThisLaunch: () => boolean
@@ -140,6 +141,7 @@ export async function composeRuntimeHost(
     pluginController,
     pluginSupervisor,
     windowChangeNotices,
+    waitingCountMoved,
     migrationsAppliedOrNull,
     themes,
     soleAtThisLaunch,
@@ -475,6 +477,7 @@ export async function composeRuntimeHost(
     readProviderConfig,
     liveness: { windowMs: readSilenceWindowMs() },
     announce: (change) => windowChangeNotices.announce(change),
+    waitingCountMoved,
     statesMoved: (message) =>
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),

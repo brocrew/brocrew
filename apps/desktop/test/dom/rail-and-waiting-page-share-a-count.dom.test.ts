@@ -6,6 +6,7 @@ import { readProviderLimit } from '../../src/shared/provider-limit'
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
 import { mount } from './harness'
+import { standInForMainsCount } from './mains-waiting-count'
 import {
   changed,
   disposeRuntimeScreenFixture,
@@ -56,6 +57,8 @@ it('moves the rail badge and the page together on a person-queue notice', async 
   queue.mockImplementation(() => combinedPersonsQueue(waitingCardReaders()))
   vi.spyOn(window.api.runtime, 'readLimitsDisplay').mockResolvedValue(stoppedProvider())
 
+  // 731 · the badge is main's count; main counts what the page reads: 10, then 9, then 0.
+  const main = standInForMainsCount(10)
   const windowView = mount(RuntimeScreen, {}, { width: 1440, height: 950 })
   windowView.q('rail-waiting').click()
   const words = (cy: string) => windowView.q(cy).textContent?.trim()
@@ -98,6 +101,7 @@ it('moves the rail badge and the page together on a person-queue notice', async 
       },
     }),
   )
+  main.push(9)
   changed({ what: 'persons' })
   await vi.advanceTimersByTimeAsync(LOOK_EVERY_MS)
   await expect.poll(() => words('waiting-badge')).toBe('9*')
@@ -106,6 +110,7 @@ it('moves the rail badge and the page together on a person-queue notice', async 
   expect(words('rail-live-stopped')).toContain('Claude limit')
 
   queue.mockImplementation(() => combinedPersonsQueue(runtime))
+  main.push(0)
   changed({ what: 'persons' })
   await vi.advanceTimersByTimeAsync(LOOK_EVERY_MS)
   await expect.poll(() => words('waiting-intro')).toBe('Nothing needs you.')

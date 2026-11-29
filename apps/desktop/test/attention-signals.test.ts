@@ -2,12 +2,6 @@ import { inflateSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 import { AttentionSignals, ATTENTION_SIGNAL_INTERVAL_MS } from '../src/main/attention-signals'
 import { attentionOverlay, attentionOverlayLabel } from '../src/main/attention-overlay'
-import {
-  MAX_ATTENTION_COUNT,
-  MAX_ATTENTION_ARRIVAL,
-  isAttentionSignal,
-} from '../src/shared/attention-signals'
-import { attentionSignalTracker } from '../src/renderer/src/lib/attention-signals'
 
 function native(platform = 'darwin') {
   const effects = {
@@ -34,7 +28,6 @@ const update = (count: number, added = false, enabled = true) => ({
   arrival: added ? ++arrival : arrival,
   enabled,
 })
-const population = (keys: string[], ready = true, name = 'questions') => ({ name, keys, ready })
 
 describe('native signs for Waiting on you', () => {
   it('restores the launch badge without bouncing, even if the first reading says added', () => {
@@ -68,28 +61,6 @@ describe('native signs for Waiting on you', () => {
     expect(effects.cancelBounce).toHaveBeenLastCalledWith(7)
   })
 
-  it('keeps the Dock badge after its window closes on a Mac, and stops a bounce', () => {
-    const { effects, signals } = native()
-    signals.update(update(1))
-    signals.update(update(2, true))
-    expect(effects.bounce).toHaveBeenCalledOnce()
-    effects.badge.mockClear()
-    signals.windowClosed()
-    expect(effects.badge).not.toHaveBeenCalled()
-    expect(effects.cancelBounce).toHaveBeenCalledExactlyOnceWith(7)
-  })
-
-  it.each(['win32', 'linux'])(
-    'clears every native sign when its window closes on %s',
-    (platform) => {
-      const { effects, signals } = native(platform)
-      signals.update(update(1))
-      signals.update(update(2, true))
-      signals.windowClosed()
-      expect(platform === 'win32' ? effects.overlay : effects.badge).toHaveBeenLastCalledWith(0)
-    },
-  )
-
   it.each(['darwin', 'win32', 'linux'])('off clears every native sign on %s', (platform) => {
     const { effects, signals } = native(platform)
     signals.update(update(1))
@@ -108,7 +79,7 @@ describe('native signs for Waiting on you', () => {
     expect(effects.flash).not.toHaveBeenCalledWith(true)
   })
 
-  it('flashes Windows until focus, and clears an overlay at zero and on teardown', () => {
+  it('flashes Windows until focus, and clears an overlay at zero and when the signs are turned off', () => {
     const { effects, signals } = native('win32')
     signals.update(update(1, true))
     expect(effects.flash).not.toHaveBeenCalledWith(true)
@@ -121,7 +92,7 @@ describe('native signs for Waiting on you', () => {
     signals.update(update(0))
     expect(effects.overlay).toHaveBeenLastCalledWith(0)
     signals.update(update(9))
-    signals.clear()
+    signals.update(update(0, false, false))
     expect(effects.overlay).toHaveBeenLastCalledWith(0)
     expect(effects.badge).not.toHaveBeenCalled()
   })
@@ -137,39 +108,66 @@ describe('native signs for Waiting on you', () => {
   })
 })
 
-describe('the existing lists, with delayed first readings', () => {
-  it('baselines each initial read silently, then gives same-count replacements distinct identities', () => {
-    const next = attentionSignalTracker()
-    const first = next(true, 0, [population([], false)]).arrival
-    expect(next(true, 1, [population(['old'])]).arrival).toBe(first)
-    expect(next(true, 2, [population(['old']), population(['late'], true, 'asks')]).arrival).toBe(
-      first,
-    )
-    const added = next(true, 2, [population(['new']), population(['late'], true, 'asks')]).arrival
-    expect(added).toBeGreaterThan(first)
-    expect(next(true, 2, [population(['new']), population(['late'], true, 'asks')]).arrival).toBe(
-      added,
-    )
-    expect(
-      next(true, 2, [population(['newer']), population(['late'], true, 'asks')]).arrival,
-    ).toBeGreaterThan(added)
+describe('how much waits on the person, counted in main', () => {
+  it('takes the first count of a run as the baseline, and bounces only for a rise', () => {
+    const { effects, signals } = native()
+    signals.counted(3, true)
+    expect(effects.badge).toHaveBeenLastCalledWith(3)
+    expect(effects.bounce).not.toHaveBeenCalled()
+    signals.counted(2, true)
+    expect(effects.badge).toHaveBeenLastCalledWith(2)
+    expect(effects.bounce).not.toHaveBeenCalled()
+    signals.counted(3, true)
+    expect(effects.bounce).toHaveBeenCalledExactlyOnceWith('informational')
   })
 
-  it('tracks silently while off and does not summon on enabling or reordering', () => {
-    const next = attentionSignalTracker()
-    const first = next(true, 1, [population(['a'])]).arrival
-    expect(next(false, 2, [population(['a', 'b'])]).arrival).toBe(first)
-    expect(next(true, 3, [population(['a', 'b', 'c'])]).arrival).toBe(first)
-    expect(next(true, 3, [population(['c', 'a', 'b'])]).arrival).toBe(first)
-    expect(next(true, 2, [population(['a', 'b'])]).arrival).toBe(first)
+  it('goes on counting and bouncing with no window, which only the badge and the bounce are', () => {
+    const { effects, signals, advance } = native()
+    effects.isFocused.mockReturnValue(false)
+    signals.counted(0, true)
+    advance()
+    signals.counted(1, true)
+    expect(effects.badge).toHaveBeenLastCalledWith(1)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+    advance()
+    signals.counted(0, true)
+    expect(effects.badge).toHaveBeenLastCalledWith(0)
+    expect(effects.cancelBounce).toHaveBeenCalledWith(7)
   })
 
-  it('never treats an unread list as new or forgets its last known keys', () => {
-    const next = attentionSignalTracker()
-    const first = next(true, 1, [population(['a'])]).arrival
-    expect(next(true, 0, [population([], false)]).arrival).toBe(first)
-    expect(next(true, 1, [population(['a'])]).arrival).toBe(first)
-    expect(next(true, 2, [population(['a', 'b'])]).arrival).toBeGreaterThan(first)
+  it('a count that rises while the app is focused does not bounce', () => {
+    const { effects, signals } = native()
+    signals.counted(0, true)
+    effects.isFocused.mockReturnValue(true)
+    signals.counted(1, true)
+    expect(effects.bounce).not.toHaveBeenCalled()
+    expect(effects.badge).toHaveBeenLastCalledWith(1)
+  })
+
+  it('turning the signs off clears them, and turning them on shows the count with no bounce', () => {
+    const { effects, signals } = native()
+    signals.counted(1, true)
+    signals.counted(2, true)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+    signals.preferenceChanged(false)
+    expect(effects.badge).toHaveBeenLastCalledWith(0)
+    signals.counted(4, false)
+    expect(effects.badge).toHaveBeenLastCalledWith(0)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+    signals.preferenceChanged(true)
+    expect(effects.badge).toHaveBeenLastCalledWith(4)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+  })
+
+  it('flashes and overlays on Windows, from the same counts', () => {
+    const { effects, signals } = native('win32')
+    signals.counted(1, true)
+    signals.counted(2, true)
+    expect(effects.overlay).toHaveBeenLastCalledWith(2)
+    expect(effects.flash).toHaveBeenLastCalledWith(true)
+    signals.counted(0, true)
+    expect(effects.overlay).toHaveBeenLastCalledWith(0)
+    expect(effects.flash).toHaveBeenLastCalledWith(false)
   })
 })
 
@@ -226,54 +224,4 @@ it('Windows overlays are cleared at zero, show 1, and use 9+ above nine', () => 
   expect(white(ninePlus, 4, 5)).toEqual([255, 255, 255, 255])
   expect(white(ninePlus, 9, 6)).toEqual([255, 255, 255, 255])
   expect([...ninePlus.subarray(1, 5)]).toEqual([0, 0, 0, 0])
-})
-
-it('refuses malformed IPC metadata rather than asking native code to guess', () => {
-  expect(isAttentionSignal(update(1))).toBe(true)
-  expect(
-    isAttentionSignal({
-      enabled: true,
-      count: MAX_ATTENTION_COUNT,
-      arrival: MAX_ATTENTION_ARRIVAL,
-    }),
-  ).toBe(true)
-  for (const value of [
-    null,
-    {},
-    update(-1),
-    update(1.5),
-    update(Infinity),
-    { ...update(0), enabled: 'yes' },
-    { ...update(0), extra: true },
-    { enabled: true, count: 1 },
-    { ...update(0), arrival: -1 },
-    { ...update(0), arrival: 1.5 },
-    { ...update(0), arrival: Infinity },
-    { ...update(0), arrival: MAX_ATTENTION_ARRIVAL + 1 },
-    { ...update(0), count: MAX_ATTENTION_COUNT + 1 },
-  ]) {
-    expect(isAttentionSignal(value)).toBe(false)
-  }
-})
-
-it.each(['darwin', 'win32'])('a reload rebaselines %s and keeps its rate budget', (platform) => {
-  const { effects, signals, advance } = native(platform)
-  const summons = () =>
-    platform === 'darwin'
-      ? effects.bounce.mock.calls.length
-      : effects.flash.mock.calls.filter(([active]) => active).length
-  signals.update({ enabled: true, count: 1, arrival: 20 })
-  signals.update({ enabled: true, count: 2, arrival: 21 })
-  expect(summons()).toBe(1)
-  signals.reloaded()
-  signals.update({ enabled: true, count: 3, arrival: 0 })
-  expect(summons()).toBe(1)
-  expect(platform === 'darwin' ? effects.badge : effects.overlay).toHaveBeenLastCalledWith(3)
-  signals.update({ enabled: true, count: 3, arrival: 1 })
-  expect(summons()).toBe(1)
-  advance()
-  signals.update({ enabled: true, count: 3, arrival: 1 })
-  expect(summons()).toBe(1)
-  signals.update({ enabled: true, count: 3, arrival: 2 })
-  expect(summons()).toBe(2)
 })

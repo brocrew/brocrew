@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import RuntimeScreen from '../../src/renderer/src/components/RuntimeScreen.vue'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
@@ -10,6 +9,7 @@ import {
   runtime,
   walk,
 } from './runtime-screen-fixture'
+import { standInForMainsCount } from './mains-waiting-count'
 
 const request = routedProviderQuestion(
   askedOfAPerson({ requestId: 'req_sample', askedBy: 'sess_sample' }),
@@ -38,10 +38,11 @@ it.each([
     return ack
   })
   Object.assign(window.api.runtime, { answerAction: answer })
+  standInForMainsCount(1)
   const view = mount(RuntimeScreen, {})
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()
-  await nextTick()
+  await expect.poll(() => view.all('waiting-pill-todo').length).toBe(1)
   view.q('waiting-pill-todo').click()
   await expect.poll(() => view.all('waiting-todo-done-req_sample').length).toBe(1)
 

@@ -11,6 +11,7 @@ import {
   runtime,
   walk,
 } from './runtime-screen-fixture'
+import { standInForMainsCount } from './mains-waiting-count'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -31,6 +32,7 @@ async function waitingOnYou(tab: 'questions' | 'todo', over: ProviderQuestionOve
     { raisedBy: 'this-app', ...over },
   )
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [request] })
+  standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   const box = (cy: string) => view.all(cy)[0] as HTMLTextAreaElement | undefined
@@ -238,6 +240,7 @@ async function answeringFromWaitingOnYou() {
     },
   )
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [request] })
+  standInForMainsCount(1)
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all('waiting-badge').length).toBe(1)
   view.q('rail-waiting').click()

@@ -150,13 +150,22 @@ export function homeAttention(world: {
    * and `WaitingOnYou.vue`.
    */
   onlyYou?: number
+  /**
+   * 731 · **the number the main process counts**, the one the rail badge and the Dock show. When
+   * given it is the total, so this page's header says what they say; `live` and `onlyYou` stay the
+   * rows this page draws. `null` while main has not said, which leaves the page's own sum.
+   */
+  counted?: number | null
 }): HomeAttention {
   const live = world.requests.length
   const onlyYou = world.onlyYou ?? 0
   const unread = world.unread ?? false
-  const total = live + onlyYou
-  // ⛔ **Nothing needs you AND this screen knows it.** See {@link homeAttention}'s `unread`.
-  const quiet = total === 0 && !unread
+  const drawn = live + onlyYou
+  const total = world.counted ?? drawn
+  // ⛔ **Nothing needs you AND this screen knows it.** See {@link homeAttention}'s `unread`. ⚑ 731 ·
+  // main's count and the rows drawn must both say nothing: between an arrival or an answer and
+  // main's next count, the two can differ for a moment, and the words follow what is on screen.
+  const quiet = total === 0 && drawn === 0 && !unread
 
   return {
     live,
@@ -176,8 +185,10 @@ export function homeAttention(world: {
       ? 'Nothing here is blocked on an answer from you.'
       : // ⛔ **First, because it is the only arm that is about not KNOWING**, and every arm below
         // it states something about what is on the screen. See `unread`.
-        total === 0
-        ? 'One of the lists that would say what needs you could not be read just now. Nothing else on this screen is blocked on you.'
+        drawn === 0
+        ? unread
+          ? 'One of the lists that would say what needs you could not be read just now. Nothing else on this screen is blocked on you.'
+          : 'Something waiting on you is still being read.'
         : live > 0
           ? 'Answer here, or open the card for the full disclosure.'
           : // ⚑ **401's clause.** With nothing answerable on this screen and something waiting on a

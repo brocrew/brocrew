@@ -10,6 +10,7 @@ import {
   runtime,
   walk,
 } from './runtime-screen-fixture'
+import { standInForMainsCount } from './mains-waiting-count'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -50,6 +51,7 @@ it.each(['stay', 'leave', 'return', 'back and forward', 'leave during lookup'] a
     })
     const decide = vi.fn<RuntimeBridge['decideMoveRequest']>(() => held)
     Object.assign(window.api.runtime, { decideMoveRequest: decide })
+    const main = standInForMainsCount(1)
     const view = mount(RuntimeScreen, {})
     await expect.poll(() => view.all('waiting-badge').length).toBe(1)
     const showTeam = async (): Promise<void> => {
@@ -82,6 +84,7 @@ it.each(['stay', 'leave', 'return', 'back and forward', 'leave during lookup'] a
       runtime.look.mockImplementationOnce(() => targetLook)
     }
     runtime.questionsForAPerson.mockResolvedValue(walk())
+    const readsBefore = runtime.questionsForAPerson.mock.calls.length
     resolveMove({ outcome: 'moved', sessionId: target, messageId: 'move_sample' })
     const lookedUpTarget = () =>
       runtime.look.mock.calls.some(([input]) => input.sessionId === target)
@@ -91,6 +94,12 @@ it.each(['stay', 'leave', 'return', 'back and forward', 'leave during lookup'] a
       refuseLook(new Error('The fictional destination is unavailable.'))
     }
 
+    // The window reads its queue again once the move is answered; main counts the move and says 0.
+    await expect
+      .poll(() => runtime.questionsForAPerson.mock.calls.length)
+      .toBeGreaterThan(readsBefore)
+    await runtime.questionsForAPerson.mock.results.at(-1)?.value
+    main.push(0)
     await expect.poll(() => view.all('waiting-badge').length).toBe(0)
     await nextTick()
     expect(view.all('team-workspace').length).toBe(

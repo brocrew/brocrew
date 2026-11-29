@@ -137,6 +137,7 @@ export type {
 } from './message-records'
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
+import { WaitingCount, waitingTotal } from './waiting-count'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
@@ -1190,6 +1191,13 @@ export class RuntimeHost implements LiveHost {
    */
   private readonly deliveriesInFlight = new WeakMap<HostedSession, Set<Promise<void>>>()
   private readonly keptFiles: KeptFiles
+  /** 731 · how much waits on a person, told to the Dock and the windows when it changes. */
+  private readonly waitingCount: WaitingCount = new WaitingCount(
+    () => this.waitingOnAPerson(),
+    (count, unread) => this.deps.waitingCountMoved?.(count, unread),
+    () => this.waitingRowsUnread,
+  )
+  private waitingRowsUnread = 0
   private readonly now: () => number
   private readonly modelCatalogues: ModelCatalogues
 
@@ -9104,6 +9112,60 @@ export class RuntimeHost implements LiveHost {
   private moveThePersons(): void {
     this.personsVersion++
     this.publicationSeq++
+    this.waitingCount.mayHaveMoved()
+  }
+
+  /**
+   * 731 · **how much waits on a person**, in the main process: the queue's questions, decisions,
+   * instruction asks, server requests and replies ({@link readWorkspace}'s count), the work that
+   * needs a look, the agents whose provider must be chosen, and the cards a running conversation
+   * holds that nothing routed. ⚑ One number for the Dock and every window; the page's rows are
+   * drawn from the page's own reads.
+   */
+  waitingOnAPerson(): number {
+    const reading = this.forAPerson(
+      'waitingOnAPerson',
+      () => {
+        // The window's own reading of the same moment: one composition serves both.
+        const queue = this.readWorkspace().needsYou
+        const incidents = this.readWorkIncidentsForAPerson()
+        const count = waitingTotal({
+          queue: queue.counted === 'not-at-all' ? 0 : queue.count,
+          incidents: incidents.rows.length,
+          providers: this.agentKnowledge
+            .identityUseNow(this.deps.store.agentIdentities())
+            .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
+          unrouted: this.cardsNothingRouted(),
+        })
+        // A walk that skipped a whole record is short with no row to count: it counts as one.
+        const unread =
+          (queue.counted === 'short' ? Math.max(1, queue.unread) : 0) +
+          this.instructionAsksCounted().rowsUnread +
+          this.mcpServerRequestsCounted().rowsUnread +
+          incidents.rowsUnread +
+          (incidents.ledgersSkipped ?? 0)
+        return { count, unread }
+      },
+      // A short answer is composed again at the next ask.
+      (answer) => answer.unread === 0,
+    )
+    this.waitingRowsUnread = reading.unread
+    return reading.count
+  }
+
+  /** A conversation parked on a card its provider holds, with no open routed request behind it. */
+  private cardsNothingRouted(): number {
+    let parked = 0
+    for (const [id, slot] of this.slots) {
+      if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
+      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
+    }
+    return parked
+  }
+
+  /** The number now, told to the Dock and the windows if it is not the one they were last told. */
+  tellTheWaitingCount(): number | null {
+    return this.waitingCount.tell()
   }
 
   /** This run's publisher, after another connection's commit is heard. */
@@ -20397,6 +20459,7 @@ export class RuntimeHost implements LiveHost {
 
   private async closeAllOwned(): Promise<void> {
     this.scheduleStartsClosed = true
+    this.waitingCount.close()
     const readersClosed = Promise.allSettled(
       [
         () => this.deps.memoryKnowledge?.close(),
