@@ -364,12 +364,12 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         END;
       `)
       try {
-        expect(create).toThrow('fictional interrupted default save')
+        await expect(create()).rejects.toThrow('fictional interrupted default save')
       } finally {
         db.exec('DROP TRIGGER stop_fern_default')
       }
 
-      const retry = create()
+      const retry = await create()
       expect(retry).toMatchObject({ ok: true, defaultModel: choice })
       expect(ledger.modelChoiceOf('fern')).toEqual(choice)
     })
