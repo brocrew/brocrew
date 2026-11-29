@@ -1,32 +1,25 @@
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
 import { agentMcpCatalogue } from '../../../packages/runtime/test/helpers/agent-mcp-catalogue'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
+import { syntheticProviderHome, fixtureProviderConfig } from './lib/host-fixture'
 import { ToolWatchingRuntime } from './lib/provider-double'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('two verbs, one sentence', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-456-', { now: () => tick() })
   let userData: string
   let work: string
-  let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
   let sessions: FakeProviderSessions
@@ -37,18 +30,13 @@ describe('two verbs, one sentence', () => {
   const tick = (): number => clock++
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-456-'))
-    work = mkdtempSync(join(tmpdir(), 'brobot2-456-work-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
+    ;({ dir: userData, store } = scratch)
+    work = scratch.folder('brobot2-456-work-')
     clock = 5_000_000
-    store = createSessionStore(db, tick)
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
+    host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),
       providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
@@ -63,13 +51,6 @@ describe('two verbs, one sentence', () => {
       }),
     })
     window = new Sink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    rmSync(work, { recursive: true, force: true })
   })
 
   const brobotsTools = async (): Promise<AgentToolset> => {
