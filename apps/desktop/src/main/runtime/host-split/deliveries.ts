@@ -193,7 +193,7 @@ function deliveryOf(delivered: QueueOutcome | null): Told {
     : { delivery: delivered.outcome === 'sent' ? 'sent' : 'held' }
 }
 
-/** No piece a conversation gave has stopped: what `RuntimeHost.whoOwesIt` leaves out by default. */
+/** No piece a conversation gave has stopped: what `WorkCardReads.whoOwesIt` leaves out by default. */
 const NO_PIECE_STOPPED: ReadonlySet<string> = new Set()
 
 /**
@@ -212,7 +212,7 @@ interface OwedQuestion extends RoutedRequest {
  */
 type OwedBy = (id: string) => readonly OwedQuestion[]
 
-/** ⚑ **D-017 · R11 · R19** — see `RuntimeHost.whoOwesIt`. */
+/** ⚑ **D-017 · R11 · R19** — see `WorkCardReads.whoOwesIt`. */
 interface WhoOwesIt {
   /** A person's answer is waiting in it. */
   readonly needsYou: boolean

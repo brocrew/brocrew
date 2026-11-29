@@ -14,7 +14,6 @@ afterEach(() => {
 const names = ['delegate', 'hand-back', 'split-work', 'ask-and-wait', 'remember', 'build-software']
 const builtInSkills: GivenBuiltInSkills = {
   version: 'v6',
-  reminder: names.map((name) => `brobot:${name} — Fictional reminder.`).join('\n') + '\n',
   listed: names.map((name) => ({
     name: `brobot:${name}`,
     description: `The complete description of ${name}.`,

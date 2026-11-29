@@ -1,5 +1,5 @@
 import { providerKnowledge } from '../providers/index'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import {
   SkillOrigin,
   SkillName,
@@ -21,14 +21,13 @@ export function selectedSkillView(
   selected: readonly SkillDetail[],
   bundle: VerifiedBuiltInSkills,
   textPack = false,
-): BuiltInSkillView & { reminder: string; versions: readonly InstalledSkillVersion[] } {
+): BuiltInSkillView & { versions: readonly InstalledSkillVersion[] } {
   const verified = bundle
   if (selected.length > SKILL_LIMITS.selected) throw new Error('Invalid selected skill catalogue.')
   const files = providerKnowledge[provider].skills.initialFiles()
 
   const skills: BuiltInSkillView['skills'][number][] = []
   const versions: InstalledSkillVersion[] = []
-  const reminders: string[] = []
   const ids = new Set<string>(),
     aliases = new Set<string>()
   let total = [...files.values()].reduce((sum, text) => sum + Buffer.byteLength(text, 'utf8'), 0)
@@ -108,9 +107,6 @@ export function selectedSkillView(
           }
         : {}),
     })
-    reminders.push(
-      `${providerDescriptor(provider).skillReminderPrefix}${source.alias} — ${reminder}`,
-    )
   }
   const digest = skillDigest(JSON.stringify({ provider, versions }))
   return {
@@ -120,6 +116,5 @@ export function selectedSkillView(
     skills,
     discoveryRoot: providerKnowledge[provider].skills.discoveryRoot,
     versions,
-    reminder: reminders.length ? reminders.join('\n') + '\n' : '',
   }
 }

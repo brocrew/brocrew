@@ -22,7 +22,9 @@ import type {
   McpServerRequestOutcome,
   McpServerAsked,
 } from './host-split/host-command-contracts'
+import { SignInReopens } from './host-split/signin-reopens'
 import { TurnHandover } from './host-split/turn-handover'
+import { WindowLooksAndClaims } from './host-split/window-looks-and-claims'
 import { TurnWords } from './host-split/turn-words'
 import { ProviderAnswers } from './host-split/provider-answers'
 import { SessionSettings } from './host-split/session-settings'
@@ -64,8 +66,9 @@ import { QuestionAnswers } from './host-split/question-answers'
 import { LedgerWrites } from './host-split/ledger-writes'
 import { Launching } from './host-split/launching'
 import { StallNotices } from './host-split/stall-notices'
+import { WorkCardReads } from './host-split/work-card-reads'
+import { EventDelivery } from './host-split/event-delivery'
 import {
-  earliest,
   GRANTS_MAY_MOVE,
   MOVES_A_LIVE_FACT,
   MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
@@ -91,6 +94,7 @@ import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
 import { SessionBundles } from './host-split/session-bundles'
 import { ProviderUsage } from './host-split/provider-usage'
+import { ProviderCredentials } from './host-split/provider-credentials'
 import {
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
@@ -222,7 +226,6 @@ import {
   settingsDisclosure,
   instructionsFor,
   describeApprovalMode,
-  aRefusedLoginStoppedText,
   type WhatAFailedTurnWasFor,
   type HeldGrant,
   type ProviderLimitDisclosure,
@@ -244,17 +247,10 @@ import {
   type AgentsListed,
   type DirectoryPageInput,
   type ArchivedListed,
-  type PieceOnTheCard,
   type StoppedOnAPerson,
   type AgentCard,
 } from './agent-directory'
-export type {
-  AgentsListed,
-  ArchivedListed,
-  PieceOnTheCard,
-  StoppedOnAPerson,
-  AgentCard,
-} from './agent-directory'
+export type { AgentsListed, ArchivedListed, StoppedOnAPerson, AgentCard } from './agent-directory'
 export type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import {
   THE_APP_ITSELF,
@@ -263,7 +259,6 @@ import {
   mayHandBack,
   mayCommand,
   mayAnswerAsAHuman,
-  callerName,
   aPersonTypedIt,
   aPersonIsAsking,
   theSurfaceAsking,
@@ -295,7 +290,6 @@ import { transcriptMessageForDisplay } from '../providers/error-presentation'
 import {
   RejectedSessionLaunch,
   StoppedBeforeSend,
-  endsOnlyProviderWork,
   withManagedPluginAttachments,
   type CompactResult,
 } from '@brobot2/runtime'
@@ -427,7 +421,6 @@ import { readWorkflowOutput } from '../workflow-output'
 import { readInstructionSource } from '../instruction-source'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { ProviderAuthOps } from '../providers/auth-operations'
-import { aLoginRunsWithoutAKey } from './api-keys'
 import type { GivenFolder, ProtectedPlaceNotice } from '../../shared/work-folders'
 import { NOT_LISTED_JUST_NOW } from './process-listing'
 import {
@@ -438,7 +431,6 @@ import {
   NOTHING_TO_SEND,
   hasSomethingToSend,
   A_FIRST_MESSAGE_IS_STARTING_IT,
-  HELD_ELSEWHERE,
   PROVIDER_NAME,
 } from '../../shared/runtime-ipc'
 import type {
@@ -681,7 +673,6 @@ import type {
   WorkRow,
 } from '../db/session-store'
 import type { RowsUnread } from '../db/rows-unread'
-import { toWireEvent } from './event-wire'
 import { AGENT_TOOL_SERVER, aWakeThatDidNotHappen, agentToolsFor } from './agent-tools'
 // ⚑ **516 · the registry's rules and its row shape** — a `src/shared` module, so the renderer names
 // the same row this host writes.
@@ -773,7 +764,6 @@ import type {
 import {
   REQUEST_IS_OPEN,
   // ⚑ **609 · the permission half of *a person owes something here*.**
-  aPersonOwesAnAnswerIn,
   // ⚑ **611 · the moment a request became a person's — the escalation's stamp, or its own.**
   aPersonsSince,
   // ⚑ **603 · the derivation a take-back counts and the composition reads.**
@@ -969,18 +959,13 @@ import { newQueuedMessageId, queuedDisclosure } from './queued-message'
 import { newAskedQuestionId, newWorkId } from '../db/ids'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
-import {
-  DEFAULT_PROFILE_ID,
-  ProfileUnopenable,
-  assertProfileMayBeCreated,
-} from '../connections/homes'
+import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../connections/homes'
 import { LivenessTracker } from './liveness'
 // ⚑ **575 · the sibling of the line above** — see {@link BeingDoneTracker}, which is fed from the
 // same line of {@link RuntimeHost.deliver} and for the same reason.
 import { BeingDoneTracker } from './being-done'
 import type { ConversationAtWork, WhatIsBeingDone } from '../../shared/what-is-being-done'
 import {
-  agentStateOf,
   agentStateWords,
   backgroundWhat,
   NOTHING_IN_THE_BACKGROUND,
@@ -1023,22 +1008,18 @@ import {
 import {
   hostCalendar,
   isScheduleEvidence,
-  receiptStamp,
   RECEIPTS_LEVEL_SOURCE,
   heldUntil,
   ScheduleEvidence,
 } from './schedule-evidence'
 import {
   SIGN_IN_TIMEOUT_MS,
-  AUTH_CHECK_TIMEOUT_MS,
-  signInNotChecked,
   SIGN_IN_CANCEL_TIMEOUT_MS,
   pendingSignIn,
   oauthPortKey,
   credentialHomeKey,
   profileSignInKey,
   ItsSignInMovedOn,
-  refusedLoginKey,
 } from './host-split/sign-ins'
 import {
   externalMcpContext,
@@ -1061,7 +1042,6 @@ import {
   whoseWordsTheseAre,
   theSenderItsAuthorshipNames,
   aPersonsOwn,
-  ownerName,
   whoseConversationIs,
   nameTheConversation,
   keptFileOf,
@@ -1083,10 +1063,8 @@ import {
   ItsPlaceWasTaken,
   notTold,
   deliveryOf,
-  NO_PIECE_STOPPED,
   type OwedQuestion,
   type OwedBy,
-  type WhoOwesIt,
   type IntoItsLedger,
   type TheHeldMessagesCarrying,
   ItStoppedUnderTheDelivery,
@@ -1104,7 +1082,6 @@ import {
   type HowItWasTakenBack,
 } from './host-split/deliveries'
 import {
-  notedInBoth,
   handBackTheMainProcess,
   type CardReads,
   type OneLook,
@@ -1128,7 +1105,6 @@ import {
   type HostedSession,
   TOOL_CALLS_REMEMBERED,
   livenessFor,
-  TURN_ENDINGS,
   NO_INSTRUCTIONS,
 } from './host-split/hosted-session'
 import {
@@ -1145,7 +1121,6 @@ import {
   type RefusedInputReference,
   theProviderLostIt,
   itCanNeverBeReopened,
-  whyNoSettingForItsNextStart,
   type SetAsideFor,
   SET_ASIDE_FOR,
   type BringingBack,
@@ -1177,7 +1152,6 @@ import {
   LOOK_AT_THE_LIMIT_AGAIN_MS,
   RESTART_STOPPED_WITHIN_MS,
   NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
-  ITS_REOPEN_ON_THE_NEW_LOGIN_FAILED,
   ITS_START_AFTER_THE_RESTART_FAILED,
   backgroundTheRestartStoppedText,
   A_CUT_TURN_IS_CONTINUED_WITHIN_MS,
@@ -15213,267 +15187,62 @@ export class RuntimeHost implements LiveHost {
    * did not start"*. ⚠️ **Both callers hand in the same list**, which is also what keeps two cards
    * in one answer from being named against two different rosters.
    */
-  /**
-   * ⚑ **D-017 · R11 — the whole-table reads every card in one answer shares**, read once per call:
-   * the roster that names each conversation (`610`), and which conversations are waiting on a
-   * person's decision about their rules (one scan of every ledger's asks, rather than one per card).
-   */
+  private readonly workCardReads = new WorkCardReads(() => this.deps, {
+    slots: () => this.slots,
+    startsInFlight: () => this.startsInFlight,
+    arrivals: () => this.arrivals,
+    windowRoutingReads: () => this.windowRoutingReads,
+    wakeUps: () => this.wakeUps,
+    waitsOnTheAnswerOf: () => this.waitsOnTheAnswerOf,
+    waitsOnTheWorkOf: () => this.waitsOnTheWorkOf,
+    owesTheAnswersOf: () => this.owesTheAnswersOf,
+    heldAtAStop: () => this.heldAtAStop,
+    contextSizeOf: (conversation) => this.contextSizeOf(conversation),
+    instructionAsksCounted: () => this.instructionAsksCounted(),
+    itsQueue: (conversation) => this.itsQueue(conversation),
+    ledgerAsKept: (read) => this.ledgerAsKept(read),
+    now: () => this.now(),
+    oneLedgerReadPerAnswer: (unread) => this.oneLedgerReadPerAnswer(unread),
+    oneOwedReadPerAnswer: (ledgerOf) => this.oneOwedReadPerAnswer(ledgerOf),
+    oneStateLedgerReadPerAnswer: (unread) => this.oneStateLedgerReadPerAnswer(unread),
+    oneStateWorkOutReadPerAnswer: (unread) => this.oneStateWorkOutReadPerAnswer(unread),
+    oneWaitReadPerAnswer: (unread, ledger, workOut) =>
+      this.oneWaitReadPerAnswer(unread, ledger, workOut),
+    oneWorkOutReadPerAnswer: (unread) => this.oneWorkOutReadPerAnswer(unread),
+    owedAsKept: (read) => this.owedAsKept(read),
+    profileOf: (conversation) => this.profileOf(conversation),
+    questionHasStalled: (asker, id, answererIds, ledgerOf) =>
+      this.questionHasStalled(asker, id, answererIds, ledgerOf),
+    startable: (sessionId) => this.startable(sessionId),
+    theIdsItStandsFor: (sessionId) => this.theIdsItStandsFor(sessionId),
+    theOneInItsPlace: (sessionId) => this.theOneInItsPlace(sessionId),
+    thePairItRunsOn: (conversation) => this.thePairItRunsOn(conversation),
+    theServiceOf: (conversation, rootlessReading) =>
+      this.theServiceOf(conversation, rootlessReading),
+    theStarterOnACard: (starter, conversation, reads) =>
+      this.theStarterOnACard(starter, conversation, reads),
+    theWorkThatNamesUnder: (conversation, piece) => this.theWorkThatNamesUnder(conversation, piece),
+    whatItIsStoppedOn: (sessionId, ledger, permissionOnly) =>
+      this.whatItIsStoppedOn(sessionId, ledger, permissionOnly),
+    workThatNames: (conversation, unread) => this.workThatNames(conversation, unread),
+    workerFields: (conversation) => this.workerFields(conversation),
+  })
+
   private cardReads(): CardReads {
-    const unread = rowsUnreadOnce()
-    const askers = this.windowRoutingReads.instructionAskers(unread)
-    if (askers !== undefined)
-      return {
-        roster: this.deps.store.agentIdentities(),
-        askingForRules: new Set(askers),
-        asksUnread: unread.count,
-      }
-    const asks = this.instructionAsksCounted()
-    return {
-      roster: this.deps.store.agentIdentities(),
-      askingForRules: new Set(asks.rows.map((waiting) => waiting.conversation)),
-      asksUnread: asks.rowsUnread,
-    }
+    return this.workCardReads.cardReads()
   }
 
-  /**
-   * ⚑ **D-017 · R11 — what this agent is doing, in the ONE derivation** ({@link agentStateOf}) — the
-   * words `list_agents`, `get_agent_status` and `list_tasks` say, and the window
-   * draws: on its list reads, and told the moment it moves ({@link sayWhatMoved}, D-019).
-   * ⛔ **Whether a process runs is not an input** (`05` rule 5).
-   *
-   *  - **needs you** — from its LEDGER, so it is the same whether or not it runs: a question asked of
-   *    a person, a decision, an ask against its rules — ⚑ and a card open in a running conversation
-   *    that went to nobody but a person (none routed to another conversation).
-   *  - **active** — a start or a delivery on its way in, a reservation whose provider has not come
-   *    up, or a turn running. ⚠️ A conversation on its way out is not: it is stopping.
-   *  - **waiting on an answer from <name>** — ⚑ **R19**: an open question of its own that went to
-   *    its parent, or to the agent it named — never *needs you*, and never in *Waiting on you*.
-   *    ⚑ The name carries the piece that conversation owns (D-016 · commit 7 · R3).
-   *  - **owes an answer to <name>** — ⚑ **F036**: a question still open that another conversation
-   *    put to it as its parent or by name, each asker said once and named as above
-   *    ({@link whoOwesIt}). ⛔ None once another conversation took its place: that one owes them.
-   *  - **the background and the schedule** — the levels its running provider last stated
-   *    ({@link HostedSession.background}); a conversation this app is not running has nothing in
-   *    the background, and ⚑ D-029 the schedule its wake-up holds ({@link wakeUps}). ⚑ One on its
-   *    way out keeps the schedule its life held until that wake-up takes it: a stop no longer takes
-   *    its jobs, and the word would say *idle* for the length of the teardown.
-   *  - **waiting on <name>** — ⚑ **D-036**: work it gave out that is still open, whatever its own
-   *    depth, each conversation holding it said once and named as the one above is
-   *    ({@link whoOwesIt}). ⛔ None once another conversation took its place: that one waits on it.
-   */
   private stateOf(
     sessionId: string,
     reads: CardReads,
     unread: RowsUnread,
-    /**
-     * ⚑ **D-019 · its two wait reads, when the caller holds them** ({@link waitAsLastRead});
-     * absent, {@link whoOwesIt} reads them.
-     */
     ledger?: StateLedger,
-    /**
-     * ⚑ **D-036 · the work it gave out, as the caller reads it** ({@link workOutAsLastRead}, or a
-     * memo it shares); absent, {@link whoOwesIt} reads it.
-     */
     workOut?: WorkOutOf<StateWork>,
-    /**
-     * ⚑ **F036 · the questions it owes an answer to, as the caller reads them**
-     * ({@link owedAsLastRead}, or a memo it shares); absent, {@link whoOwesIt} reads them.
-     */
     owedBy?: OwedBy,
   ): AgentState {
-    const slot = this.slots.get(sessionId)
-    const going = slot !== undefined && onItsWayOut(slot)
-    const session = going ? null : (slot?.session ?? null)
-    const status = session?.handle.status() ?? null
-    const owed = this.whoOwesIt(sessionId, reads, unread, ledger, workOut, owedBy)
-    // ⚑ **D-019 · a note of whose answer it waits on, as this derivation just read it**, so what
-    // moves THAT conversation's name asks this one again. ⛔ Never an input.
-    if (owed.askedOf === null) this.waitsOnTheAnswerOf.delete(sessionId)
-    else this.waitsOnTheAnswerOf.set(sessionId, owed.askedOf)
-    // ⚑ **D-036 · and whose conversations hold the work it gave**, for the same reason.
-    if (owed.workIsWith.length === 0) this.waitsOnTheWorkOf.delete(sessionId)
-    else this.waitsOnTheWorkOf.set(sessionId, owed.workIsWith)
-    // ⚑ **F036 · and whose questions it owes an answer to**, for the same reason.
-    if (owed.owedTo.length === 0) this.owesTheAnswersOf.delete(sessionId)
-    else this.owesTheAnswersOf.set(sessionId, owed.owedTo)
-    // 🔴 **541 · a reply still arriving is a turn being driven**, whatever the provider's status
-    // says: text can stream after its `idle` (042), and {@link BeingDoneTracker} already holds that
-    // fact for this conversation — the same one the window's pill reads — so it is read here and no
-    // second source is made.
-    const replying = session?.beingDone.current.streaming === true
-    const active =
-      this.startsInFlight.has(sessionId) ||
-      this.arrivals.has(sessionId) ||
-      (slot !== undefined && !going && (slot.session === null || status === 'working' || replying))
-    const answererIds =
-      active || owed.owedQuestions.length === 0 ? [] : this.theIdsItStandsFor(sessionId)
-    let stalledQuestion: string | undefined
-    if (answererIds.length > 0) {
-      const questionLedger = this.oneLedgerReadPerAnswer(unread)
-      if (
-        owed.owedQuestions.some(({ askedBy, requestId }) =>
-          this.questionHasStalled(askedBy, requestId, answererIds, questionLedger),
-        )
-      ) {
-        stalledQuestion = owed.owedQuestions.at(-1)?.requestId
-      }
-    }
-    return agentStateOf(
-      {
-        needsYou: owed.needsYou,
-        active,
-        waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
-        waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
-        owesAnAnswerTo: owed.owesAnAnswerTo,
-        owesAnAnswerSince: owed.owesAnAnswerSince,
-        ...(stalledQuestion === undefined
-          ? {}
-          : {
-              stalledQuestion,
-              ...(owed.owedQuestions.length > 1
-                ? { unansweredQuestionCount: owed.owedQuestions.length }
-                : {}),
-            }),
-        background: session?.background ?? NOTHING_IN_THE_BACKGROUND,
-        scheduled:
-          slot?.session?.scheduled ?? this.wakeUps.get(sessionId)?.level ?? NOTHING_SCHEDULED,
-        waitingOnTheWorkOf: owed.waitingOnTheWorkOf,
-        waitingOnTheWorkSince: owed.waitingOnTheWorkSince,
-      },
-      this.now(),
-    )
+    return this.workCardReads.stateOf(sessionId, reads, unread, ledger, workOut, owedBy)
   }
 
-  /**
-   * ⚑ **D-017 · R11 · R19 — who owes this conversation the next move, read ONCE for every reader**:
-   * {@link stateOf}, the window's plates and rail ({@link whatEachConversationIsWaitingOn}) and
-   * `interrupt_agent`'s refusal — so none of them works it out a second way.
-   *
-   *  - **needs you** — from its LEDGER, so it is the same whether or not it runs: a question asked of
-   *    a person or passed up to one, a decision, an ask against its rules — ⚑ and a card open in a
-   *    running conversation that went to nobody but a person (none routed to another conversation).
-   *    ⚑ **F097** — and a piece it holds that waits on the person who wrote to it
-   *    ({@link aPieceItHoldsWaitsOnWhoWrote}).
-   *  - **whose answer it waits on** — an open question of its own that went to its parent, or to the
-   *    agent it named: that conversation (`askedOf`, as it stands now) and what to call it.
-   *  - ⚑ **D-036 · who holds the work it gave out** — the conversations holding a piece of it that
-   *    is still open, each once, in the order of its oldest open give (`workIsWith`), and what to
-   *    call each, as the one it waits on for an answer is called.
-   *  - ⚑ **F036 · who waits on an answer from it** — the askers of the questions it owes
-   *    ({@link oneOwedReadPerAnswer}), each once, oldest first (`owedTo`), and what to call each.
-   *
-   * ⚑ **Which open requests still stand**: a question this app asked stands in its ledger until it
-   * is settled, whatever runs; ⚠️ a card its PROVIDER holds stands only while the provider is parked
-   * on it — a turn that ended without a row settling it (a stop that raced its routing) left no card
-   * anybody can answer.
-   */
-  private whoOwesIt(
-    sessionId: string,
-    reads: CardReads,
-    unread: RowsUnread,
-    { routings, raised }: StateLedger = this.oneStateLedgerReadPerAnswer(unread)(sessionId),
-    workOut: WorkOutOf<StateWork> = this.oneStateWorkOutReadPerAnswer(unread),
-    // ⚑ The askers' ledgers on a note of their own: what they cannot read is not this one's record;
-    // a running asker's as kept, and a running answerer's owed answers as kept.
-    owed: OwedBy = this.owedAsKept(
-      this.oneOwedReadPerAnswer(this.ledgerAsKept(this.oneLedgerReadPerAnswer(rowsUnreadOnce()))),
-    ),
-    /** Pieces it gave whose holder has stopped with them: it waits on nobody for those. */
-    stopped: ReadonlySet<string> = NO_PIECE_STOPPED,
-  ): WhoOwesIt {
-    const slot = this.slots.get(sessionId)
-    const going = slot !== undefined && onItsWayOut(slot)
-    const status = going ? null : (slot?.session?.handle.status() ?? null)
-    const standing = routings.filter(
-      (one) =>
-        REQUEST_IS_OPEN[one.state] &&
-        (raised.get(one.requestId)?.raisedBy === 'this-app' || status === 'waiting_permission'),
-    )
-    const theirs = standing.find((one) => one.went.to !== 'a-person' && one.parent !== null)
-    const askedOf =
-      theirs?.parent === undefined || theirs.parent === null
-        ? null
-        : this.theOneInItsPlace(theirs.parent)
-    const itStandsForItself = this.theOneInItsPlace(sessionId) === sessionId
-    // ⚑ **D-036 · R1 — who holds the work it gave that is still open, each once**, in the order of
-    // its oldest open give: whatever became of the piece that work hangs under, and stalled or not —
-    // a stalled piece is still open, and still this one's to follow up or take back. ⛔ None, and
-    // nothing read, once another conversation took its place: the replies go on to that one, which
-    // counts this one's gives as its own ({@link theIdsItStandsFor}).
-    const gaveOut = itStandsForItself ? workOut(sessionId) : []
-    const stillWith = gaveOut.filter((one) => !stopped.has(one.piece))
-    const workIsWith = [...new Set(stillWith.map((one) => one.owner))]
-    const owedNow = itStandsForItself ? owed(sessionId) : []
-    // ⚑ **F036 · who waits on an answer from it, each once**, in the order of its oldest question —
-    // ⛔ none once another conversation took its place: that one owes them ({@link theIdsItStandsFor}).
-    const owedTo = [...new Set(owedNow.map((one) => one.askedBy))]
-    // ⚑ **F036 · each asker as it stands now** — the one in its place, if one took it — ⚑ F033 · with
-    // the piece its oldest open question was asked under.
-    const askedUnder = new Map<string, string | null>()
-    for (const one of owedNow) {
-      const asker = this.theOneInItsPlace(one.askedBy)
-      if (!askedUnder.has(asker)) askedUnder.set(asker, one.piece)
-    }
-    // ⚑ **F033 · each named as one piece alone** ({@link theWorkAlone}): a wait's words say what it
-    // waits on themselves, and count the others (*"+1"*).
-    const called = (conversation: string, named: WorkThatNamesIt | null): string =>
-      theConversationCalled(
-        reads.nameOf?.(conversation) ??
-          nameTheConversation(whoseConversationIs(this.profileOf(conversation), reads.roster)),
-        theWorkAlone(named),
-      )
-    return {
-      needsYou:
-        aPersonOwesAnAnswerIn(standing) ||
-        reads.askingForRules.has(sessionId) ||
-        (status === 'waiting_permission' && theirs === undefined),
-      askedOf,
-      // ⚑ **D-016 · commit 7 · R3 — named by the piece it owns**: a question can go to any of one
-      // agent's conversations, and the agent's name alone could name two. ⚑ **F033 · by its piece
-      // on the chain of the one the question was asked under** — the giver's, the piece it gave this
-      // from. ⚠️ Its ledger is not this one's, so what it cannot read is warned there and never
-      // counted here.
-      waitingOnTheAnswerOf:
-        askedOf === null || theirs === undefined
-          ? null
-          : called(
-              askedOf,
-              this.theWorkThatNamesUnder(askedOf, raised.get(theirs.requestId)?.piece ?? null),
-            ),
-      waitingOnTheAnswerSince: askedOf === null || theirs === undefined ? null : theirs.at,
-      workIsWith,
-      waitingOnTheWorkSince: earliest(stillWith.map((one) => one.givenAt)),
-      // ⚑ **D-036 · R1 — each named as agents are named everywhere** (D-016 · commit 7 · R3) — ⚑
-      // **F033 · by the oldest open piece it holds from this one**, the work this one waits on. ⛔
-      // Read afresh, never off {@link gaveOut}: those rows are kept until a give, a reply or a
-      // take-back moves them, and a retitle moves none of those — the name would keep the old title.
-      waitingOnTheWorkOf: workIsWith.map((holder) =>
-        called(
-          holder,
-          this.theWorkThatNamesUnder(
-            holder,
-            stillWith.find((one) => one.owner === holder)?.piece ?? null,
-          ),
-        ),
-      ),
-      owedTo,
-      // ⚑ **F036 · …named as everywhere, once** — ⚑ **F033 · by the piece it asked under**, as that
-      // question's own words name it. ⚠️ Its ledger is not this one's either — warned there, never
-      // counted here.
-      owesAnAnswerTo: [...askedUnder].map(([asker, piece]) =>
-        called(asker, this.theWorkThatNamesUnder(asker, piece)),
-      ),
-      owesAnAnswerSince: earliest(owedNow.map((one) => one.at)),
-      owedQuestions: owedNow,
-    }
-  }
-
-  /**
-   * ⚑ **D-017 · R11 · R19 — {@link whoOwesIt}, as the window's reading carries it.** ⚑ The work it
-   * gave whose holder has stopped with it is said apart ({@link theWorkThatStopped}), and it waits
-   * on nobody for that work. ⛔ The state `list_agents` says is {@link stateOf}'s, which still names
-   * those holders.
-   */
   private whatItIsOwed(
     sessionId: string,
     reads: CardReads,
@@ -15481,78 +15250,20 @@ export class RuntimeHost implements LiveHost {
     ledger: ItsLedger,
     workOut: WorkOutOf,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
-  ): Pick<
-    ConversationWaiting,
-    | 'needsYou'
-    | 'waitingOnTheAnswerOf'
-    | 'waitingOnTheAnswerSince'
-    | 'waitingOnTheWorkOf'
-    | 'waitingOnTheWorkSince'
-    | 'stoppedWork'
-  > {
-    const stopped =
-      this.theOneInItsPlace(sessionId) === sessionId
-        ? this.theWorkThatStopped(workOut(sessionId), waiting, unread)
-        : []
-    // ⚑ **F036 · what it owes is not read here**: these waits do not carry it yet (the window
-    // half), and reading every asker's ledger for a word nobody draws is what F071 measured.
-    const owed = this.whoOwesIt(
-      sessionId,
-      reads,
-      unread,
-      ledger,
-      workOut,
-      () => [],
-      new Set(stopped.map((one) => one.piece)),
-    )
-    return {
-      needsYou: owed.needsYou,
-      waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
-      waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
-      waitingOnTheWorkOf: owed.waitingOnTheWorkOf,
-      waitingOnTheWorkSince: owed.waitingOnTheWorkSince,
-      stoppedWork: stopped.map((one) => ({
-        piece: one.piece,
-        label: one.label,
-        holder: nameTheConversation(whoseConversationIs(this.profileOf(one.owner), reads.roster)),
-        holderConversation: one.owner,
-        at: one.at,
-      })),
-    }
+  ): ReturnType<WorkCardReads['whatItIsOwed']> {
+    return this.workCardReads.whatItIsOwed(sessionId, reads, unread, ledger, workOut, waiting)
   }
 
-  /**
-   * The pieces among `given`, open work a conversation gave, whose holder has stopped with them:
-   * the fold stalled the piece and nothing has driven it since; COMPOSED it is still stalled, so
-   * its holder asked no question about it, owes a person no card and handed none of it out; and
-   * nothing is on its way to the holder ({@link nothingIsOnItsWayTo}). ⚑ A piece parked on purpose,
-   * or waiting on the person who wrote, is never stalled. Each with the moment it stopped.
-   * ⛔ Only at a holder that is no service: a service's piece is cleared by its own door, while
-   * services are on ({@link aPersonMayTakeItBack}).
-   */
   private theWorkThatStopped(
     given: readonly PieceRow[],
     waiting: (id: string) => WhatAConversationIsWaitingOn,
     answer?: RowsUnread,
   ): readonly (PieceRow & { readonly at: number })[] {
-    const stalled = given.filter((piece) => piece.state === 'stalled')
-    if (stalled.length === 0) return []
-    return composeWhatEachPieceIsWaitingOn(stalled, waiting).flatMap((piece) =>
-      piece.state === 'stalled' &&
-      piece.stalledAt !== null &&
-      this.itsHolderIsStopped(piece.owner, answer)
-        ? [{ ...piece, at: piece.stalledAt }]
-        : [],
-    )
+    return this.workCardReads.theWorkThatStopped(given, waiting, answer)
   }
 
-  /**
-   * Whether `holder`, holding a stalled piece, has stopped with it: it is no service (a service's
-   * piece keeps its own door and rule) and nothing is on its way to it ({@link nothingIsOnItsWayTo}).
-   * ⚑ The one rule for the giver's line, *Waiting on you* and a person's hand-back.
-   */
   private itsHolderIsStopped(holder: string, answer?: RowsUnread): boolean {
-    return this.theServiceOf(holder) === null && this.nothingIsOnItsWayTo(holder, answer)
+    return this.workCardReads.itsHolderIsStopped(holder, answer)
   }
 
   /**
@@ -15612,93 +15323,25 @@ export class RuntimeHost implements LiveHost {
     return held().some(isTheResult)
   }
 
-  /**
-   * Whether nothing is on its way to `holder` that would drive what it holds: no start of it, no
-   * turn running, and no words held for it, in its mailbox or for its next start. ⚑ Where that
-   * can't be read, something may be, and it says no. What it could not read is also counted in
-   * `answer`, the answer this is part of.
-   */
   private nothingIsOnItsWayTo(holder: string, answer?: RowsUnread): boolean {
-    if (this.startsInFlight.has(holder) || this.arrivals.has(holder)) return false
-    if (this.heldAtAStop.get(holder)?.some(isRunnableHeldMessage) === true) return false
-    const slot = this.slots.get(holder)
-    if (slot !== undefined) {
-      const session = slot.session
-      if (session === null) return false
-      return session.handle.status() !== 'working' && !somethingRunnableIsHeld(session)
-    }
-    // ⛔ A held row that can't be read may be words on their way: none is said only of a whole read
-    // of this holder's own, whatever else the answer could not read.
-    const own = rowsUnreadOnce()
-    const unread = answer === undefined ? own : notedInBoth(own, answer)
-    try {
-      const waiting = this.deps.store.messagesWaitingIn(holder, unread)
-      return !waiting.some(isRunnableHeldMessage) && own.count === 0 && own.ledgersSkipped === 0
-    } catch (error) {
-      skipTheLedger(holder, error, unread.in(holder))
-      return false
-    }
+    return this.workCardReads.nothingIsOnItsWayTo(holder, answer)
   }
 
-  /**
-   * ⚑ **D-017 · R2 · one agent's card, when this app is not running it** — {@link agentCard}'s
-   * no-slot branch.
-   *
-   */
   private stoppedCardFor(
     sessionId: string,
-    _by: Caller,
-    _me: string | null,
+    by: Caller,
+    me: string | null,
     seeHeldPiece?: (piece: PieceRow) => void,
   ): AgentCard | null {
-    void _by
-    void _me
-    const stopped = this.startable(sessionId)
-    if (stopped === null) return null
-    return this.stoppedCard(stopped, this.cardReads(), seeHeldPiece)
+    return this.workCardReads.stoppedCardFor(sessionId, by, me, seeHeldPiece)
   }
 
-  /**
-   * ⚑ **D-017 · R2 · {@link cardFor}, for a conversation this app is not running** — every field
-   * from the ledger, because there is no slot and nothing running to read.
-   *
-   * ⚑ **`spawnedBy` is the parent**, which is what {@link resumeSession} writes into the slot the
-   * next message will reserve (341's live half, re-derived) — so the card does not change that field
-   * across the start it describes. ⚑ **`state` is the one derivation's**, off the ledger and — D-029
-   * — its wake-up: see {@link AgentCard.state}.
-   */
   private stoppedCard(
     stopped: Startable,
     reads: CardReads,
     seeHeldPiece?: (piece: PieceRow) => void,
   ): AgentCard {
-    const unread = rowsUnreadOnce()
-    // ⚑ **D-036 · one read of each for its state and its pieces** — as in {@link cardFor}.
-    const ledger = this.oneLedgerReadPerAnswer(unread)
-    const workOut = this.oneWorkOutReadPerAnswer(rowsUnreadOnce())
-    return {
-      agent: stopped.id,
-      ...this.workerFields(stopped.id),
-      lastActiveAt: this.deps.store.recordedOne(stopped.id)?.updatedAt ?? null,
-      context: this.contextSizeOf(stopped.id),
-      whose: whoseConversationIs(stopped.profileId, reads.roster),
-      provider: stopped.provider,
-      state: this.stateOf(stopped.id, reads, unread, ledger(stopped.id), workOut),
-      // ⚑ A conversation this app is not running runs no turn, so nothing stops one.
-      stoppedOnAPerson: null,
-      spawnedBy: stopped.parent,
-      parent: stopped.parent,
-      named: this.workThatNames(stopped.id, unread),
-      parentCalled: this.theStarterOnACard(stopped.parent, stopped.id, reads),
-      lastEndedTurn: this.deps.store.lastEndedTurn(stopped.id, unread),
-      lastAskToStop: this.deps.store.lastAskToStop(stopped.id, unread),
-      pieces: this.piecesOnTheCard(stopped.id, unread, ledger, workOut, seeHeldPiece),
-      ...this.itsQueue(stopped.id),
-      runsOn: this.whatACardSaysItRunsOn(stopped.id),
-      rowsUnread: unread.count,
-      ledgersSkipped: unread.ledgersSkipped,
-      // ⚑ Last, because the reads above are what it counts — as in {@link cardFor}.
-    }
+    return this.workCardReads.stoppedCard(stopped, reads, seeHeldPiece)
   }
 
   private cardFor(
@@ -15706,128 +15349,11 @@ export class RuntimeHost implements LiveHost {
     reads: CardReads,
     seeHeldPiece?: (piece: PieceRow) => void,
   ): AgentCard {
-    const session = slot.session
-    const parent = this.deps.store.parentOf(slot.id)
-    // 🔴 **676 · F3 — one set per CARD** ({@link AgentCard.rowsUnread}), read after both ledger reads.
-    const unread = rowsUnreadOnce()
-    // ⚑ **D-036 · one read of its wait reads, and one of the work it gave out, for its state and
-    // its pieces alike** ({@link piecesOnTheCard}). ⚠️ The second is read from the ledgers of the
-    // conversations holding that work, never from its own record, so it notes what it cannot read —
-    // a torn row, or a whole ledger whose fold throws — in a note of its own that nothing reads
-    // back: skipped and warned there, never thrown here, and never counted on this card.
-    const ledger = this.oneLedgerReadPerAnswer(unread)
-    const workOut = this.oneWorkOutReadPerAnswer(rowsUnreadOnce())
-    return {
-      agent: slot.id,
-      ...this.workerFields(slot.id),
-      lastActiveAt: this.deps.store.recordedOne(slot.id)?.updatedAt ?? null,
-      context: this.contextSizeOf(slot.id),
-      // The reservation's claim while the launch is in flight, the launch's own answer after it
-      // lands — the same pair, in the same order, that `give_work`'s lookup reads.
-      //
-      // 🔴 **610 · and the pair is handed to {@link whoseConversationIs} rather than shipped raw**
-      // (HO-092 §2). ⛔ **The `??` chain's own `null` is the forbidden input** — see
-      // {@link SessionSlot.profileId}, whose docblock names the conversation adopted out of a
-      // provider home — so the naming is asked POSITIVELY, on the slot's own claim, and this line
-      // is the only place that answer is computed.
-      whose: whoseConversationIs(slot.profileId ?? session?.profileId ?? null, reads.roster),
-      provider: slot.provider ?? session?.provider ?? null,
-      // ⚑ **D-017 · R11 — the one derivation**, fed from the slot and the ledger: see {@link stateOf}.
-      state: this.stateOf(slot.id, reads, unread, ledger(slot.id), workOut),
-      stoppedOnAPerson: this.whatItIsStoppedOn(slot.id, ledger(slot.id)),
-      // ⚑ **Live first, then the ledger, and they are one answer asked at two moments.**
-      // `spawnedBy` is set at RESERVATION and the row is written from `onRegistered`, so a spawn
-      // still launching reports its parent from the slot while the ledger has nothing yet. ⚠️ After
-      // 373 a REOPENED child reports it from the slot as well, because the resume derived the
-      // slot's value from the very row this method reads at the top.
-      spawnedBy: slot.spawnedBy,
-      parent,
-      // ⚑ **D-016 · commit 7 · R2 — the work that names it, and its parent** — see
-      // {@link AgentCard.named}. ⚠️ Only its OWN ledger counts toward {@link AgentCard.rowsUnread}:
-      // a parent's that cannot be read names nothing, and is warned where it is skipped.
-      named: this.workThatNames(slot.id, unread),
-      parentCalled: this.theStarterOnACard(parent, slot.id, reads),
-      // ⛔ **From the LEDGER and never from the slot** (395): the slot holds what is happening NOW,
-      // and these are the two fields on the card about what already happened. ⚠️ A reopened
-      // conversation reports the ending of the turn it was reopened over, because that is the last
-      // one this app holds.
-      lastEndedTurn: this.deps.store.lastEndedTurn(slot.id, unread),
-      // 🔴 **484 · the CONVERSATION's ask, not the turn's** — see {@link AgentCard.lastAskToStop}.
-      // ⛔ A second store read rather than a field derived from the one above, because the row it
-      // finds is precisely the row that one cannot reach.
-      lastAskToStop: this.deps.store.lastAskToStop(slot.id, unread),
-      // ⚑ **D-016 · the pieces it holds** — see {@link piecesOnTheCard}.
-      pieces: this.piecesOnTheCard(slot.id, unread, ledger, workOut, seeHeldPiece),
-      ...this.itsQueue(slot.id),
-      // ⚑ **D-042 · R6** — see {@link whatACardSaysItRunsOn}.
-      runsOn: this.whatACardSaysItRunsOn(slot.id),
-      // 🔴 **676 · F3 — LAST, after every read has met what it met** ({@link AgentCard.rowsUnread}).
-      rowsUnread: unread.count,
-      ledgersSkipped: unread.ledgersSkipped,
-    }
+    return this.workCardReads.cardFor(slot, reads, seeHeldPiece)
   }
 
-  /**
-   * ⚑ **D-042 · R6 — what a card says a conversation runs on**: the pair its next turn asks for when
-   * it runs, else its row's; and what its provider last reported — the live descriptor when it runs,
-   * else what its row kept ({@link recordWhatItReportsRunning}).
-   */
   private whatACardSaysItRunsOn(conversation: string): AgentCard['runsOn'] {
-    const running = this.slots.get(conversation)?.session ?? null
-    const info = running?.handle.agentInfo
-    const kept = this.deps.store.whatItRunsOn(conversation)
-    const reported =
-      info?.model !== undefined
-        ? {
-            model: info.model,
-            effort: info.reasoningEffortReported === true ? (info.reasoningEffort ?? null) : null,
-          }
-        : kept?.reportedModel != null
-          ? { model: kept.reportedModel, effort: kept.reportedEffort }
-          : null
-    return { selected: this.thePairItRunsOn(conversation), reported }
-  }
-
-  /**
-   * 🔴 **D-016 · the pieces a card shows** (spec D17) — its root first, with no state of its own (a
-   * root's state is its conversation's, which is the card's), then the pieces it holds that are
-   * still OPEN, composed as `list_tasks` composes them. ⛔ **Open only**, so a long-lived helper's
-   * card does not grow without bound; a piece's whole record is `list_tasks`'.
-   */
-  private piecesOnTheCard(
-    sessionId: string,
-    unread: RowsUnread,
-    /** ⚑ **D-036 · the card's own reads**, which its state read first — see {@link cardFor}. */
-    ledger: (id: string) => ItsLedger,
-    workOut: WorkOutOf,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): readonly PieceOnTheCard[] {
-    const root = this.deps.store.rootOf(sessionId)
-    const open = composeWhatEachPieceIsWaitingOn(
-      this.deps.store.openPiecesOf(sessionId, unread),
-      this.oneWaitReadPerAnswer(unread, ledger, workOut),
-    )
-    return [
-      ...(root === null
-        ? []
-        : [
-            {
-              piece: root.piece,
-              label: root.label,
-              title: this.deps.store.rootLines(root.piece).title,
-              state: null,
-            },
-          ]),
-      ...open.map((one) => {
-        seeHeldPiece?.(one)
-        return {
-          piece: one.piece,
-          label: one.label,
-          title: one.title,
-          state: one.state,
-        }
-      }),
-    ]
+    return this.workCardReads.whatACardSaysItRunsOn(conversation)
   }
 
   /**
@@ -16020,14 +15546,10 @@ export class RuntimeHost implements LiveHost {
     parent: string | null,
     conversation: string,
     pack: TextPackRead | undefined,
-    builtInSkillGuide: string | undefined,
   ) {
     const reader = this.deps.readInstructions
     if (reader === undefined) return undefined
-    const context = {
-      ...this.instructionContext(profile, cwd, parent, conversation),
-      builtInSkillGuide,
-    }
+    const context = this.instructionContext(profile, cwd, parent, conversation)
     const read = reader(provider, cwd, providerHome, context, pack)
     return { ...read, context: read.context ?? context }
   }
@@ -16248,7 +15770,6 @@ export class RuntimeHost implements LiveHost {
       parent,
       id,
       pack,
-      builtInSkills?.reminder,
     )
     const systemHint = instructions?.systemHint
     // Plan mode (030): propose first, act after. Wired on BOTH providers now — the comment here
@@ -24189,266 +23710,84 @@ export class RuntimeHost implements LiveHost {
     this.publishOurs(session, { type: 'user_command', command, ...(target ? { target } : {}) })
   }
 
-  // --- the credential a profile runs on (098) ---
-
-  /**
-   * When each provider's saved key was last refused because its account can't pay, and which key
-   * that was (its `setAt`), so a key saved since is never the one refused. Kept only while the app
-   * runs: after a restart the card shows the key as ready until a turn or a check refuses it again.
-   */
-  private readonly keyRefusedForBilling = new Map<
-    Provider,
-    { readonly setAt: number; readonly at: number }
-  >()
-  private readonly keyChanges = new Map<Provider, number>()
+  private readonly providerCredentials = new ProviderCredentials(() => this.deps, {
+    slots: () => this.slots,
+    launches: () => this.launches,
+    modelCatalogues: () => this.modelCatalogues,
+    providerLimitFacts: () => this.providerLimitFacts,
+    homeCopyJobs: () => this.homeCopyJobs,
+    rejectedMachineLogins: () => this.rejectedMachineLogins,
+    now: () => this.now(),
+    providersMoved: (message) => this.providersMoved(message),
+    forgetTheUsage: (provider) => this.forgetTheUsage(provider),
+    publishProviderLimitFactsSoon: () => this.publishProviderLimitFactsSoon(),
+    letTheWakeUpsWaitingForItsKeyGo: (provider) => this.letTheWakeUpsWaitingForItsKeyGo(provider),
+    aKeyIsSaved: (provider) => this.aKeyIsSaved(provider),
+    logAuthDiagnostic: (verb, provider, error) => this.logAuthDiagnostic(verb, provider, error),
+    rememberHomeLaunch: (provider, profileId, launch) =>
+      this.rememberHomeLaunch(provider, profileId, launch),
+    readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
+    withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
+  })
   /**
    * Sign-ins a provider refused, by provider and the login refused: one per provider where its
    * policy names no login a home holds, else one per login ({@link refusedLoginOfSession}).
    */
   private readonly rejectedMachineLogins = new Map<string, object>()
 
-  /** The login a conversation's refusal is remembered under, or null where it cannot be told. */
   private refusedLoginOfSession(session: HostedSession): string | null {
-    const remembered = providerAuthPolicies[session.provider].remembersRejectedMachineLogin
-    if (remembered?.loginIn === undefined) return refusedLoginKey(session.provider, '')
-    const tag = session.handle.signInTag?.() ?? null
-    return tag === null ? null : refusedLoginKey(session.provider, tag)
+    return this.providerCredentials.refusedLoginOfSession(session)
   }
 
-  /** The login a profile's home holds, as {@link refusedLoginOfSession} names it. */
   private refusedLoginOfProfile(provider: Provider, profileId: string): string | null {
-    const remembered = providerAuthPolicies[provider].remembersRejectedMachineLogin
-    if (remembered?.loginIn === undefined) return refusedLoginKey(provider, '')
-    const ops = this.deps.providerAuth
-    if (!ops) return null
-    try {
-      const login = remembered.loginIn(ops.credentialHome(provider, profileId))
-      return login === null ? null : refusedLoginKey(provider, login)
-    } catch {
-      return null
-    }
+    return this.providerCredentials.refusedLoginOfProfile(provider, profileId)
   }
 
-  /** Forget a refused login once a sign-in or a working turn shows it works; says whether one was. */
   private forgetARefusedLogin(key: string | null, provider: Provider): boolean {
-    if (key === null || !this.rejectedMachineLogins.delete(key)) return false
-    this.providersMoved({ what: 'login', provider })
-    return true
-  }
-  private readonly manualAuthChecks = new Map<string, Promise<AuthState>>()
-
-  /** 🔒 **Where a provider's API key stands** — never the key, which the window is not told. */
-  async apiKeyStatus(provider: Provider): Promise<ApiKeyStatus> {
-    const keys = this.deps.apiKeys
-    const status = await (keys?.refreshStatus?.(provider) ??
-      keys?.status(provider) ?? {
-        provider,
-        set: false,
-        setAt: null,
-        inUse: false,
-      })
-    const refused = this.keyRefusedForBilling.get(provider)
-    if (refused === undefined || !status.set || status.setAt !== refused.setAt) return status
-    return {
-      ...status,
-      refusedForBilling: { at: refused.at, aLoginRunsWithoutIt: aLoginRunsWithoutAKey(provider) },
-    }
+    return this.providerCredentials.forgetARefusedLogin(key, provider)
   }
 
-  /**
-   * Records what a turn says about the saved key, so the Providers card stops calling a key ready
-   * once its account can't pay, and calls it ready again once a turn on it works. Only a life
-   * started on the current key counts either way: a conversation still running on a key replaced
-   * since says nothing about the new one. A person's local command also completes a turn without
-   * reaching the provider, and so can clear a refusal that the next real turn restores.
-   */
+  apiKeyStatus(provider: Provider): Promise<ApiKeyStatus> {
+    return this.providerCredentials.apiKeyStatus(provider)
+  }
+
   private noteWhatATurnSaysOfTheKey(
     session: HostedSession,
     event: Extract<RuntimeEvent, { type: 'turn' }>,
   ): void {
-    const provider = session.provider
-    const refusedNow = event.state === 'failed' && event.billingRefused === true
-    const worked = event.state === 'completed' && this.keyRefusedForBilling.has(provider)
-    if (!(refusedNow && event.onAKey === true) && !worked) return
-    const status = this.deps.apiKeys?.status(provider)
-    if (status === undefined || !status.set || status.setAt === null) return
-    if (session.lifeSince < status.setAt || this.readsAnOlderLogin(session)) return
-    if (refusedNow) this.noteTheKeyRefusedForBilling(provider, status.setAt)
-    else this.letGoOfTheKeysRefusal(provider)
+    return this.providerCredentials.noteWhatATurnSaysOfTheKey(session, event)
   }
 
-  private noteTheKeyRefusedForBilling(provider: Provider, setAt: number): void {
-    const held = this.keyRefusedForBilling.get(provider)
-    this.keyRefusedForBilling.set(provider, { setAt, at: this.now() })
-    if (held?.setAt !== setAt) this.providersMoved({ what: 'key', provider })
+  setApiKey(provider: Provider, key: string): Promise<ApiKeyChanged> {
+    return this.providerCredentials.setApiKey(provider, key)
   }
 
-  private letGoOfTheKeysRefusal(provider: Provider): void {
-    if (this.keyRefusedForBilling.delete(provider)) this.providersMoved({ what: 'key', provider })
+  removeApiKey(provider: Provider): Promise<ApiKeyChanged> {
+    return this.providerCredentials.removeApiKey(provider)
   }
 
-  /**
-   * 🔒 **Keep a person's API key for a provider** — answers where it stands now, and `refused`, in
-   * words to act on, when it was not kept. ⛔ Nothing here echoes the key: not the answer, not an
-   * error, not a log line. ⚑ It outranks the provider's login from the next launch; a conversation
-   * already running keeps what it started with. ⚑ For Codex, every profile home is logged in with it
-   * now — Codex's own login — and any that cannot be is logged in at its next launch.
-   */
-  async setApiKey(provider: Provider, key: string): Promise<ApiKeyChanged> {
-    const keys = this.deps.apiKeys
-    if (!keys) {
-      return {
-        ...(await this.apiKeyStatus(provider)),
-        refused: 'This build of BroCrew cannot keep an API key.',
-      }
-    }
-    const refused = await keys.set(provider, key)
-    if (refused !== null) return { ...(await this.apiKeyStatus(provider)), refused }
-    this.keyChanges.set(provider, (this.keyChanges.get(provider) ?? 0) + 1)
-    this.keyRefusedForBilling.delete(provider)
-    const notice = await this.bringTheKeyToItsHomes(provider)
-    this.providerLoginChanged(provider)
-    this.letTheWakeUpsWaitingForItsKeyGo(provider)
-    return notice === null ? keys.status(provider) : { ...keys.status(provider), notice }
+  checkApiKey(provider: Provider): Promise<ApiKeyCheck> {
+    return this.providerCredentials.checkApiKey(provider)
   }
 
-  /**
-   * 🔒 **Stop using a provider's API key** — answers where it stands now. ⚑ The provider runs on its
-   * login again; for Codex, every profile home is logged out now and takes the copied login back.
-   */
-  async removeApiKey(provider: Provider): Promise<ApiKeyChanged> {
-    const keys = this.deps.apiKeys
-    if (!keys) return this.apiKeyStatus(provider)
-    await keys.remove(provider)
-    this.keyChanges.set(provider, (this.keyChanges.get(provider) ?? 0) + 1)
-    this.keyRefusedForBilling.delete(provider)
-    const notice = await this.bringTheKeyToItsHomes(provider)
-    this.providerLoginChanged(provider)
-    this.letTheWakeUpsWaitingForItsKeyGo(provider)
-    return notice === null ? keys.status(provider) : { ...keys.status(provider), notice }
+  providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>> {
+    return this.providerCredentials.providerVersions()
   }
 
-  /**
-   * 🔒 Asks the provider whether it accepts the key that is set, only when a person presses the
-   * check ({@link RuntimeHostDeps.askTheProvider}). For Codex, the profile homes are logged in with
-   * the key first. The answer never quotes the key. What it learns about the key's account is kept
-   * for the card: a check that finds the account can't pay marks the key refused, and one that saw
-   * a request answered clears that.
-   */
-  async checkApiKey(provider: Provider): Promise<ApiKeyCheck> {
-    const keys = this.deps.apiKeys
-    const ask = this.deps.askTheProvider
-    if (!keys || !ask)
-      return { ok: false, reason: 'This build of BroCrew cannot check an API key.' }
-    const card = providerDescriptor(provider).displayName
-    const change = this.keyChanges.get(provider)
-    const revision = keys.revision?.(provider)
-    let setAt: number | null
-    let key: string | null
-    try {
-      if (keys.current !== undefined) {
-        const current = await keys.current(provider)
-        key = current?.key ?? null
-        setAt = current?.setAt ?? null
-      } else {
-        key = await keys.read(provider)
-        setAt = (await (keys.refreshStatus?.(provider) ?? keys.status(provider))).setAt
-      }
-    } catch (error) {
-      return { ok: false, reason: errorMessage(error) }
-    }
-    if (key === null) {
-      return {
-        ok: false,
-        reason: `No API key is saved for ${card}. Save one under “API key” on the ${card} card first.`,
-      }
-    }
-    const moved = await this.bringTheKeyToItsHomes(provider)
-    if (moved !== null) return { ok: false, reason: moved }
-    const said = await ask(provider, key)
-    const status = await (keys.refreshStatus?.(provider) ?? keys.status(provider))
-    if (
-      this.keyChanges.get(provider) !== change ||
-      keys.revision?.(provider) !== revision ||
-      status.setAt !== setAt
-    )
-      return said
-    if (!said.ok && said.cannotPay === true && setAt !== null) {
-      this.noteTheKeyRefusedForBilling(provider, setAt)
-    }
-    if (said.ok && said.answeredARequest === true) this.letGoOfTheKeysRefusal(provider)
-    return said
+  keptRules(): Promise<KeptRules> {
+    return this.providerCredentials.keptRules()
   }
 
-  // --- what the Providers screen reads ---
-
-  /**
-   * ⚑ **Each provider's program as this install bundles it** ({@link RuntimeHostDeps.providerVersions},
-   * which reads each once per run). ⛔ Never rejects: an ask that failed says so.
-   */
-  async providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>> {
-    const ask = this.deps.providerVersions
-    const unsaid = (reason: string): Readonly<Record<Provider, ProviderVersion>> =>
-      providerRecord(() => ({ version: null, reason }))
-    if (ask === undefined)
-      return unsaid('This build of BroCrew cannot say which versions its providers run.')
-    let launch: Launch | null = null
-    try {
-      launch = this.launches.open('provider version probe')
-      const work = ask()
-      this.launches.finish(launch, work)
-      const versions = await work
-      for (const provider of Object.keys(versions) as Provider[]) {
-        this.modelCatalogues.setProviderVersion(provider, versions[provider].version)
-      }
-      return versions
-    } catch (error) {
-      if (launch !== null) this.launches.finish(launch)
-      console.warn(`runtime host could not read the providers' versions: ${errorMessage(error)}`)
-      return unsaid(
-        'BroCrew could not read the providers’ versions just now; try again in a moment.',
-      )
-    }
-  }
-
-  /** ⚑ **Every rule an *Always allow* kept beyond its conversation** ({@link RuntimeHostDeps.keptRules}). */
-  async keptRules(): Promise<KeptRules> {
-    return (await this.deps.keptRules?.()) ?? providerRecord(() => [])
-  }
-
-  /**
-   * 🔒 **Remove one kept rule from its file** ({@link RuntimeHostDeps.removeKeptRule}) — only one the
-   * list holds, which the dependency checks again. ⛔ Never throws: a failed removal says why.
-   */
   removeKeptRule(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved {
-    const remove = this.deps.removeKeptRule
-    if (remove === undefined) {
-      return { removed: false, why: 'This build of BroCrew cannot remove a kept rule.' }
-    }
-    try {
-      return remove(input)
-    } catch (error) {
-      return { removed: false, why: errorMessage(error) }
-    }
+    return this.providerCredentials.removeKeptRule(input)
   }
 
-  /**
-   * How a person puts each provider's own login here: Claude's signs in with the Claude Code they
-   * have, by its full path. Codex signs in inside this app, so it has none.
-   */
   providerSetup(): Readonly<Record<Provider, ProviderSetup | null>> {
-    return providerRecord((provider) =>
-      providerAuthPolicies[provider].setup(
-        process.platform,
-        () => this.deps.programFound?.[provider]?.() ?? null,
-      ),
-    )
+    return this.providerCredentials.providerSetup()
   }
 
-  /** Publish the provider's existing sentence only when this launch renewed its login. */
   private renewalNotice(provider: Provider, renewed: boolean): { readonly loginRenewed?: string } {
-    const text = providerAuthPolicies[provider].renewedNotice
-    return renewed && text !== null ? { loginRenewed: text } : {}
+    return this.providerCredentials.renewalNotice(provider, renewed)
   }
 
   private readonly usageReadings = new ProviderUsage(() => this.deps, {
@@ -24498,36 +23837,12 @@ export class RuntimeHost implements LiveHost {
     return this.usageReadings.keepTheUsage()
   }
 
-  /**
-   * ⚑ **What a provider runs on changed** — a key saved or removed (every profile), a sign-in or a
-   * re-copy settled (`profileId`'s). Its usage readings were measured against what it ran on
-   * before, so they are forgotten until the next one arrives, and every window is told both.
-   * ⚑ A conversation already running keeps what it started with, so what it reads from now on is
-   * an older login's and is not kept ({@link HostedSession.runsOnAnOlderLogin}).
-   */
   private providerLoginChanged(provider: Provider, profileId?: string): void {
-    this.deps.limitsReader?.signInChanged()
-    this.providerLimitFacts.retireHistory()
-    this.publishProviderLimitFactsSoon()
-    for (const { session } of this.slots.values()) {
-      if (
-        session !== null &&
-        session !== undefined &&
-        session.provider === provider &&
-        (profileId === undefined || session.profileId === profileId)
-      ) {
-        session.runsOnAnOlderLogin = true
-      }
-    }
-    this.forgetTheUsage(provider)
-    this.providersMoved({ what: 'login', provider })
+    return this.providerCredentials.providerLoginChanged(provider, profileId)
   }
 
-  /** A successful native setup changes what future launches can use; windows must ask again. */
   providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): void {
-    if (kind === 'signIn') this.rejectedMachineLogins.delete(refusedLoginKey(provider, ''))
-    this.modelCatalogues.forgetProviderModels(provider)
-    this.providerLoginChanged(provider)
+    return this.providerCredentials.providerSetupCompleted(provider, kind)
   }
 
   /**
@@ -24571,140 +23886,8 @@ export class RuntimeHost implements LiveHost {
     return await work
   }
 
-  /** ⚑ {@link ProviderAuthOps.bringTheKeyToItsHomes}, warned rather than thrown. */
-  private async bringTheKeyToItsHomes(provider: Provider): Promise<string | null> {
-    const ops = this.deps.providerAuth
-    if (!ops) return null
-    try {
-      return await this.withProviderLaunch(`${provider} API-key synchronization`, () =>
-        ops.bringTheKeyToItsHomes(provider),
-      )
-    } catch (error) {
-      console.warn(
-        `runtime host could not bring ${provider}'s homes in line with its API key: ${errorMessage(error)}`,
-      )
-      return 'Key saved. The provider picks it up at its next start.'
-    }
-  }
-
-  /**
-   * Whether this profile's credential can run a turn.
-   *
-   * ⚠️ **The home is resolved by the ops, not by `prepareProviderHome`** (review findings 4/17/19).
-   * That function is the SESSION-launch path and copies a credential as a side effect, so asking a
-   * question used to write one — and on a machine with no `~/.codex/auth.json` it threw instead of
-   * answering `absent`, which is the one state this exists to distinguish. See
-   * `createProviderAuthOps` for the directory-only provisioning that replaced it.
-   *
-   * Bounded, like every other provider round trip in this file: for Codex the check spawns a real
-   * app-server, and a spawn that hangs must become "could not ask" rather than a promise the
-   * renderer waits on forever with its buttons disabled.
-   *
-   * ⛔ **And the deadline releases the WAITER, not the work** (185, from 182 H2). `withDeadline`'s
-   * own docblock says so; on this path the work is a detached `codex app-server`, so for the whole limit
-   * the app said `unknown` and then walked away from a live child holding the home's boot gate —
-   * 5/5 trials, surviving the app's own quit. The controller below is what the deadline hands the
-   * child to.
-   */
   checkProviderAuth(provider: Provider, profileId: string, probe = false): Promise<AuthState> {
-    if (!probe) return this.runProviderAuthCheck(provider, profileId, false)
-    const key = `${provider}:${profileId}`
-    const held = this.manualAuthChecks.get(key)
-    if (held !== undefined) return held
-    const work = this.runProviderAuthCheck(provider, profileId, true).finally(() => {
-      if (this.manualAuthChecks.get(key) === work) this.manualAuthChecks.delete(key)
-    })
-    this.manualAuthChecks.set(key, work)
-    return work
-  }
-
-  private async runProviderAuthCheck(
-    provider: Provider,
-    profileId: string,
-    probe: boolean,
-  ): Promise<AuthState> {
-    const ops = this.deps.providerAuth
-    if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
-    // ⛔ **The one door, and it is the SAME door a session start goes through** (202, from 191 H1).
-    // This method used to make its own `AbortController` and add it to a private set that only
-    // `closeAll` read — so a quit fenced nothing: `closeAdmission()` refused new SESSIONS while this
-    // IPC stayed callable, took a snapshot of that set, and walked on. A renderer command queued
-    // behind the quit could then spawn a detached app-server the shutdown pass had already gone
-    // past, and the app exited with the child and its loopback listener alive.
-    //
-    // `open` throws once admission is closed, so the refusal is the registry's rather than a flag of
-    // ours — and it is the same sentence a refused session gets.
-    let launch: Launch
-    try {
-      let copying: Promise<void> | undefined
-      while ((copying = this.homeCopyJobs.get(profileSignInKey(provider, profileId))) !== undefined)
-        await copying
-      launch = this.launches.open(`${provider} sign-in check`)
-      this.rememberHomeLaunch(provider, profileId, launch)
-    } catch {
-      // ⚠️ `unknown`, in this method's own vocabulary. A quit is one more way of not getting an
-      // answer, and it says nothing at all about the credential (098's rule).
-      return { state: 'unknown', reason: 'BroCrew is shutting down, so it did not ask.' }
-    }
-    // ⚠️ **`finish` is called immediately and ownership OUTLIVES it** (068 finding 2, and the whole
-    // of 191 H2). `probeCodexAuthInHome` closes its transport in a `finally`, and `close()` is a
-    // bounded stdin→SIGTERM→SIGKILL of the group — so this promise settling IS the child being down,
-    // whereas the ten-second deadline below settles only the waiter. Registering the un-deadlined
-    // promise is what makes `closeAll`'s drain wait for the process rather than for our patience.
-    const refusedLogin = this.refusedLoginOfProfile(provider, profileId)
-    const rejected =
-      refusedLogin === null ? undefined : this.rejectedMachineLogins.get(refusedLogin)
-    const work = Promise.resolve().then(() => {
-      if (launch.signal.aborted)
-        return { state: 'unknown' as const, reason: 'The sign-in check was cancelled.' }
-      return probe
-        ? (ops.probe?.(provider, profileId, launch.signal) ?? {
-            state: 'unknown' as const,
-            reason: 'This app build cannot probe this sign-in.',
-          })
-        : ops.check(provider, profileId, launch.signal)
-    })
-    this.launches.finish(launch, work)
-    try {
-      const result = await withDeadline(work, AUTH_CHECK_TIMEOUT_MS, 'provider sign-in check')
-      if (launch.signal.aborted || this.launches.closed)
-        return { state: 'unknown', reason: 'The sign-in check was cancelled.' }
-      if (result.state !== 'usable' || result.login === 'api-key' || this.aKeyIsSaved(provider))
-        return result
-      const remembered = providerAuthPolicies[provider].remembersRejectedMachineLogin
-      if (
-        probe &&
-        remembered?.aCheckEndsIt !== false &&
-        rejected !== undefined &&
-        this.rejectedMachineLogins.get(refusedLogin!) === rejected
-      ) {
-        this.forgetARefusedLogin(refusedLogin, provider)
-      }
-      return refusedLogin !== null &&
-        this.rejectedMachineLogins.has(refusedLogin) &&
-        remembered !== undefined
-        ? { state: 'stale', reason: remembered.says }
-        : result
-    } catch (error) {
-      // ⛔ Aborted before the sentence is written, so "we could not ask" and "nothing of ours is
-      // still running" become true in the same breath rather than a whole limit apart.
-      this.launches.cancel(launch)
-      // ⛔ **This app declining to ask is not the provider failing to answer** (197 §2, from 190 H2
-      // and 086). The refusal below carries the whole reason — no such profile, or an existing one
-      // spelled differently — and folding it into *"could not ask"* would describe a spawn that
-      // hung. Still `unknown`, because we genuinely did not ask; the sentence is what differs.
-      if (error instanceof ProfileUnopenable) return { state: 'unknown', reason: error.message }
-      // ⚠️ `unknown`, never `absent`: a question we could not get an answer to says nothing about
-      // the credential, and the reason is OURS rather than the provider's — see `probeCodexAuth`
-      // for why a raw transport diagnostic must not become user-facing copy.
-      // A provider that was only too slow is said apart from a question that failed: the first
-      // often answers at the next ask.
-      return {
-        state: 'unknown',
-        reason: signInNotChecked(didNotAnswerInTime(error)),
-        ...this.logAuthDiagnostic('check', provider, error),
-      }
-    }
+    return this.providerCredentials.checkProviderAuth(provider, profileId, probe)
   }
 
   private readonly homeCopies = new Map<
@@ -28991,7 +28174,6 @@ export class RuntimeHost implements LiveHost {
       slot.spawnedBy,
       sessionId,
       pack,
-      builtInSkills?.reminder,
     )
     const instructions =
       kept === null || currentInstructions === undefined
@@ -29621,576 +28803,63 @@ export class RuntimeHost implements LiveHost {
     return attached
   }
 
-  /**
-   * ⚑ **D-017b · draw one conversation for a person's window, whether or not anything runs it — and
-   * start nothing** (`RuntimeBridge.look`). Every press that opens a conversation comes through
-   * here, so a conversation is one view whatever its process is doing.
-   *
-   *  1. **One this window holds running** — handed back ({@link attachHeldSession}, `attach`).
-   *  2. **One running with no window, when a person pressed** (`claim`) — taken for this window by
-   *     the claim's own rule ({@link mayClaim}). ⛔ **A look that is not a press never takes
-   *     anything** — the window looking again because the world moved (a claim is a deliberate
-   *     gesture: {@link attachHeldSession}'s own rule).
-   *  3. **Anything else** — drawn from its LEDGER ({@link recordedHandover}): a conversation nothing
-   *     runs, one still starting or settling a stop, one another window has open, and one running
-   *     with no window that nobody pressed.
-   *
-   * ⛔ **Never a life whose provider has said it is over** — a stream that failed or ended, whose
-   * teardown the pump has not reached yet. The window's fold ends on that word and looks again at
-   * once, so a look attached then handed it the life that died: its hand-back, its grants and its
-   * settings, while the stop's last events ended the fold again with nothing left to look. ⚑ The
-   * look waits that life's stream and its teardown out, bounded as {@link settleTeardown} is, and
-   * draws it from the ledger: the page holds everything the life said, and `liveFrom` is where it
-   * stopped.
-   *
-   * A live attach or claim still changes ownership in the same block that reads its page.
-   * A pending startup repair first waits under the window's existing owned-wait lifetime.
-   */
-  async look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
-    // ⚑ Counted as looking from the start, so a window that stops looking or goes while this look
-    // waits for a life to end is not counted again when the wait is over.
-    const thisLook = this.startLooking(sessionId, sink)
-    const waiting = this.startupRepairs.has(sessionId) ? this.beginOwnedWait(sink.ownerId) : null
-    try {
-      if (waiting !== null) {
-        await this.settleBeforeUse(sessionId)
-        this.refusalsTranslated(() => this.assertSurfaceIsStillThere(waiting, sessionId))
-      }
-      this.deps.store.checkCommitted()
-      const slot = this.slots.get(sessionId)
-      if (slot !== undefined && slot.session !== null && !onItsWayOut(slot)) {
-        const session = slot.session
-        const status = session.handle.status()
-        if (status === 'ended' || status === 'errored') {
-          await settledWithin(session.pump, this.closeDrainTimeoutMs)
-          await this.settleTeardown(sessionId)
-        } else {
-          const handed = mayControl(slot, sink)
-            ? this.attachHeldSession(sessionId, sink, 'attach')
-            : claim
-              ? this.attachHeldSession(sessionId, sink, 'claim')
-              : null
-          if (handed !== null) {
-            // ⚑ A life this window is fed, not a record it is shown.
-            this.stopThisLook(sessionId, thisLook)
-            return handed
-          }
-        }
-      }
-      const recorded = this.recordedHandover(sessionId, sink)
-      // ⚑ Its page is drawn: the look it replaced is never put back for it.
-      delete thisLook.before
-      return recorded
-    } catch (error) {
-      this.aLookFailed(sessionId, thisLook)
-      throw error
-    } finally {
-      if (waiting !== null) this.ownedWaits.delete(waiting)
-    }
+  private readonly windowLooksAndClaims = new WindowLooksAndClaims(() => this.deps, {
+    slots: () => this.slots,
+    now: () => this.now(),
+    lookingAtItsRecord: () => this.lookingAtItsRecord,
+    startupRepairs: () => this.startupRepairs,
+    ownedWaits: () => this.ownedWaits,
+    replacedBy: () => this.replacedBy,
+    closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
+    settledWithin: (promise, ms) => settledWithin(promise, ms),
+    beginOwnedWait: (ownerId) => this.beginOwnedWait(ownerId),
+    settleBeforeUse: (owner) => this.settleBeforeUse(owner),
+    refusalsTranslated: (run, reopening) => this.refusalsTranslated(run, reopening),
+    assertSurfaceIsStillThere: (waiting, sessionId) =>
+      this.assertSurfaceIsStillThere(waiting, sessionId),
+    settleTeardown: (sessionId, untilGone) => this.settleTeardown(sessionId, untilGone),
+    attachHeldSession: (sessionId, sink, how) => this.attachHeldSession(sessionId, sink, how),
+    refusalTranslated: (error, refused) => this.refusalTranslated(error, refused),
+    providerHomeFor: (session) => this.providerHomeFor(session),
+    composesInItsOwnHome: (providerHome) => this.composesInItsOwnHome(providerHome),
+    instructionContext: (profileId, cwd, parentSessionId, conversation) =>
+      this.instructionContext(profileId, cwd, parentSessionId, conversation),
+    canFirstStartAsANormalConversation: (row) => this.canFirstStartAsANormalConversation(row),
+    prepareInitialProviderLimitFacts: () => this.prepareInitialProviderLimitFacts(),
+    providerBlockDisclosure: (conversation, provider) =>
+      this.providerBlockDisclosure(conversation, provider),
+    historyWindow: (sessionId, options) => this.historyWindow(sessionId, options),
+    runningStateOf: (sessionId) => this.runningStateOf(sessionId),
+    theWorldMoved: (what) => this.theWorldMoved(what),
+    recordedHandover: (sessionId, sink) => this.recordedHandover(sessionId, sink),
+  })
+
+  look(sessionId: string, sink: RuntimeEventSink, claim: boolean): Promise<ResumedSession> {
+    return this.windowLooksAndClaims.look(sessionId, sink, claim)
   }
 
-  /** ⚑ The window is shown what this app writes into the conversation's ledger while nothing runs it. */
-  private startLooking(sessionId: string, sink: RuntimeEventSink): OneLook {
-    const looking = this.lookingAtItsRecord.get(sessionId) ?? new Map<string, OneLook>()
-    const before = looking.get(sink.ownerId)
-    const look: OneLook = before === undefined ? { sink } : { sink, before }
-    looking.set(sink.ownerId, look)
-    this.lookingAtItsRecord.set(sessionId, looking)
-    return look
-  }
-
-  /**
-   * ⚑ One look's own count taken back — only while it is still its window's, so a look that ends
-   * late takes nothing from a newer look by the same window.
-   */
-  private stopThisLook(sessionId: string, look: OneLook): void {
-    const looking = this.lookingAtItsRecord.get(sessionId)
-    if (looking?.get(look.sink.ownerId) !== look) return
-    looking.delete(look.sink.ownerId)
-    if (looking.size === 0) this.lookingAtItsRecord.delete(sessionId)
-  }
-
-  /**
-   * ⚑ A look that fails leaves its window as it was: the newest look it replaced that has not
-   * failed — a page the window still draws, or one still on its way — takes its place again, or
-   * none. ⚑ Only while the place is still its own; one a newer look took is marked failed, so that
-   * look never puts it back.
-   */
-  private aLookFailed(sessionId: string, look: OneLook): void {
-    look.failed = true
-    const looking = this.lookingAtItsRecord.get(sessionId)
-    if (looking?.get(look.sink.ownerId) !== look) return
-    let back = look.before
-    while (back?.failed === true) back = back.before
-    if (back !== undefined) {
-      looking.set(look.sink.ownerId, back)
-      return
-    }
-    looking.delete(look.sink.ownerId)
-    if (looking.size === 0) this.lookingAtItsRecord.delete(sessionId)
-  }
-
-  /**
-   * ⚑ **A window no longer has the conversation open** (`RuntimeBridge.stopLooking`): the rows this
-   * app writes while nothing runs it are no longer shown there, until it looks again. ⚑ Changes
-   * nothing for another window, and nothing for one that was not looking.
-   */
   stopLooking(sessionId: string, ownerId: string): void {
-    const looking = this.lookingAtItsRecord.get(sessionId)
-    if (looking === undefined) return
-    looking.delete(ownerId)
-    if (looking.size === 0) this.lookingAtItsRecord.delete(sessionId)
+    this.windowLooksAndClaims.stopLooking(sessionId, ownerId)
   }
 
-  /**
-   * ⚑ **D-017b · a conversation as its LEDGER and its row describe it** — {@link look}'s third arm:
-   * the same {@link ResumedSession} a hand-over carries, so the window draws it in the one full view,
-   * with `handover: 'recorded'` saying this window is not fed its events.
-   *
-   * ⚑ **Every field from the row, as its next start would read it** ({@link resumeSession}): the
-   * profile, the folder and the home it ran in, the instructions the next start would give it
-   * ({@link instructionContext}), the recorded approval mode, model and effort. ⚠️ **Those
-   * instructions are read through the start's own reader, which publishes before it reads**: the
-   * profile's compiled bundle is written into the home the conversation would start in — the same
-   * idempotent write its next start makes, and the one thing a look writes. ⚑ **D-024 · R1 — it
-   * holds only what is true of the profile**, so a look rewrites it with what every conversation of
-   * the profile would write; what is true of the one looked at is composed for the sheet and sent
-   * nowhere. No read-only path exists (`readInstructions` composes, publishes and reads in one
-   * call); nothing is written to the ledger or the row. ⛔ **Never planning**
-   * — a start leaves planning (R99), so the recorded view offers no plan bar a start would take away.
-   * ⚑ **Nothing waits in a mailbox**: what is held for its next start is on its own rows in the
-   * ledger, and only a running conversation can take one back.
-   *
-   * ⚑ **`liveFrom` when nothing runs it** — the ordinal after the page, where the life the page
-   * records stopped: a turn a crash cut off, a card its provider held and the work it had running are
-   * settled there, as a reopen settles them (`ResumedSession.liveFrom`). ⛔ Not for one another window
-   * runs, whose page is the present.
-   *
-   * ⚑ **`cannotTakeAMessage`** — another window has it open ({@link HELD_ELSEWHERE}), or no
-   * message from here would continue it (its row can be reopened), said as the reopen says it.
-   * ⚑ **`settingsFixed`** — a setting changed here would not reach it: the rows
-   * {@link aSettingForItsNextStart} refuses, off the same predicate.
-   *
-   * ⚑ **`ranAsNobody`** — a conversation found in a person's own provider folder, or restored from a
-   * bundle, was run by this app as no agent, and is handed over as that rather than as BroBot (154).
-   * ⚠️ `profileId` is then the row's resolved value for the type's sake, and names nothing.
-   * ⚠️ Rejects only for an id this app holds no record of.
-   */
   private recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession {
-    const row = this.deps.store.recordedOne(sessionId)
-    if (row === null) {
-      throw this.refusalTranslated(
-        new SessionUnavailable(
-          'not-recorded',
-          `session ${sessionId} was not opened: no record of it`,
-        ),
-        'open a conversation',
-      )
-    }
-    const launch = this.deps.store.findLive(sessionId)
-    const slot = this.slots.get(sessionId)
-    const running = slot !== undefined && slot.session !== null && !onItsWayOut(slot)
-    const heldElsewhere = running && slot.ownerId !== null && !mayControl(slot, sink)
-    const parent = this.deps.store.parentOf(sessionId)
-    const providerHome = this.providerHomeFor(row)
-    const recordedMode = launch?.approvalMode ?? null
-    const approvalMode = recordedMode ?? 'ask'
-    const described = describeApprovalMode(row.provider, approvalMode)
-    // ⛔ **F093 · never into a home this app does not manage** ({@link composesInItsOwnHome}): an
-    // imported conversation's is the person's own, and composing writes BroBot's rules file there.
-    const instructions = this.composesInItsOwnHome(providerHome)
-      ? this.deps.readInstructions?.(
-          row.provider,
-          row.cwd,
-          providerHome,
-          this.instructionContext(row.profileId, row.cwd, parent, sessionId),
-        )
-      : undefined
-    const ranAsNobody = row.restoredFromBundle ? 'bundle' : row.foundInUserHome ? 'user-home' : null
-    const canFirstStart = this.canFirstStartAsANormalConversation(row)
-    this.prepareInitialProviderLimitFacts()
-    return {
-      sessionId,
-      provider: row.provider,
-      ...this.providerBlockDisclosure(sessionId, row.provider),
-      cwd: row.cwd,
-      providerHome,
-      profileId: row.profileId ?? DEFAULT_PROFILE_ID,
-      ...(ranAsNobody === null ? {} : { ranAsNobody }),
-      ref: launch?.ref ?? null,
-      config: this.deps.readProviderConfig(row.provider, providerHome),
-      instructions: instructions?.instructions ?? NO_INSTRUCTIONS,
-      approvalMode,
-      pendingApprovalMode: null,
-      // ⛔ **Nothing is chosen by a look** — it starts nothing and records nothing, so the note says
-      // the mode was never recorded and that its next start takes this one.
-      approvalNote:
-        recordedMode === null
-          ? `${described} — never recorded for this conversation; its next start takes this`
-          : described,
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      settings: {
-        model: launch?.model ?? null,
-        pendingModel: null,
-        reasoningEffort: resolveReasoningEffort(launch ?? undefined) ?? null,
-        pendingReasoningEffort: null,
-        planMode: false,
-        pendingPlanMode: null,
-      },
-      queued: [],
-      liveness: { state: 'ended', since: row.updatedAt },
-      history: this.historyWindow(sessionId, {}),
-      handover: 'recorded',
-      ...(running ? {} : { liveFrom: this.deps.store.nextOrdinal(sessionId) }),
-      hasACommander: parent !== null,
-      startedWithoutAWindow: parent !== null,
-      mayHandItBack: false,
-      cannotTakeAMessage:
-        heldElsewhere && !sink.aPersonIsBehindIt
-          ? HELD_ELSEWHERE
-          : canFirstStart || row.unresumableReason === null
-            ? null
-            : describeUnavailable('cannot-be-reopened', {
-                refusal: row.unresumableReason ?? undefined,
-              }),
-      settingsFixed:
-        slot !== undefined ||
-        whyNoSettingForItsNextStart(row, this.replacedBy, canFirstStart) !== null,
-    }
+    return this.windowLooksAndClaims.recordedHandover(sessionId, sink)
   }
 
-  /**
-   * 🔴 **Take over a session nobody owns** (336 §2.2) — the other half of the door
-   * {@link createSession}'s `null` sink opens.
-   *
-   * ⛔ **Not in {@link attachOpenSessions}, and that omission is the design.** *"Every session this
-   * surface owns and may have lost sight of"* is a reconciliation that runs unasked, on every store
-   * build and after every HMR dispose — so if it could claim, the first window to reload would
-   * silently become the owner of every conversation nobody asked for, including ones started for
-   * somebody else entirely. ⚑ A claim is by id, deliberate, and made by whoever was told the id.
-   *
-   * ⚠️ **What it does NOT do is resume, and that is why it is the attach path.** Nothing stopped:
-   * no provider is asked for, no {@link Launch} is opened, no reservation is taken, `pumpEvents` is
-   * not started again, and {@link ResumedSession.handover} is `attached` — the value whose meaning
-   * is *"nothing is resumed here: the running life gets no reopen correction"*, which is exactly
-   * true of a session that has been running the entire time with nobody watching. ⚑ Any EARLIER
-   * life on the page is corrected at `ResumedSession.liveFrom` — see the 653 note below.
-   * ⛔ A third `handover` value would make every consumer rule on a distinction that changes nothing
-   * they do.
-   *
-   * 🔴 **653 · the `attached` sentence above used to read *"this conversation has no previous
-   * life"*, and it was false of two populations.** A conversation {@link resumeSession} reopened
-   * with no sink is claimable too, and it DOES have a
-   * previous life: the history window this hands over ends that life with `status: ended`. ⚠️ On
-   * Claude the new life writes nothing of its own until its first turn's `system/init`, so a person
-   * who claimed a woken Claude conversation before that turn was drawn one that had ENDED. (Since
-   * `673` the host writes a `reopened` row at the seam; it draws nothing, so the seam still
-   * decides.) ⚑ **The word stays** — nothing is resumed here, which is all `attached` says —
-   * **and the seam travels beside it**: `ResumedSession.liveFrom`, the ordinal the running life
-   * began at, which the renderer
-   * crosses as its epoch. ⛔ Not `resumed`: that corrects at the END of the page, and would settle a
-   * card the woken life has raised since. ⚠️ **And 653 measured that `652` §F1 was wider than it
-   * said** — the same page reaches a WINDOW that reopened a conversation and whose store was then
-   * rebuilt without a navigation, which `attachOpenSessions` hands back through this same block.
-   *
-   * ⚑ **Synchronous, for {@link attachHeldSession}'s reason and one more.** The owner changes in the
-   * same block the sink is swapped in, so there is no instant at which this surface owns the session
-   * but is not yet receiving it.
-   */
   claimSession(sessionId: string, sink: RuntimeEventSink): ResumedSession {
-    const claimed = this.attachHeldSession(sessionId, sink, 'claim')
-    if (claimed !== null) return claimed
-    throw this.refusalTranslated(this.whyNotClaimed(sessionId, sink), 'take over a conversation')
+    return this.windowLooksAndClaims.claimSession(sessionId, sink)
   }
 
-  /**
-   * ⚠️ **A diagnosis, not a second gate** (336 §2.5).
-   *
-   * ⛔ **It runs only after {@link attachHeldSession} has already refused, and it can grant
-   * nothing** — it returns a refusal on every path, so no ordering between it and the gate could let
-   * a claim through that the gate would not. What it decides is which SENTENCE the person reads,
-   * which is 100's split: one place refuses, and the reasons are told apart rather than flattened
-   * into one word.
-   *
-   * ⚠️ **It cannot disagree with the gate either**, because nothing is awaited between them: the
-   * slot it reads is the same object in the same state the gate read.
-   */
-  private whyNotClaimed(sessionId: string, sink: RuntimeEventSink): SessionUnavailable {
-    const slot = this.slots.get(sessionId)
-    if (slot === undefined) {
-      return new SessionUnavailable(
-        'not-running',
-        `session ${sessionId} was not taken over: this host is not running it`,
-      )
-    }
-    // 🔴 **716 · on its way out FIRST, in {@link reserve}'s order** (found mapping `710` F-5). ⛔ This
-    // asked `session === null` first, so a reservation a person CLOSED before its provider arrived
-    // was told *"still opening"* here and *"still closing"* at a reopen — and it is not starting:
-    // whatever arrives is handed back ({@link SessionStillStarting}'s note). ⚑ `onItsWayOut` asks
-    // the phase for a session-less slot, so this one line covers both.
-    if (onItsWayOut(slot)) {
-      return new SessionUnavailable(
-        'still-closing',
-        `session ${sessionId} was not taken over: it is on its way out`,
-      )
-    }
-    const session = slot.session
-    if (session === null) {
-      const openingForMs = this.now() - slot.since
-      return new SessionUnavailable(
-        'still-opening',
-        `session ${sessionId} was not taken over: reserved ${openingForMs}ms ago and its ` +
-          'provider has not arrived',
-        { openingForMs },
-      )
-    }
-    if (slot.ownerId !== null) {
-      // ⚠️ **Told apart, because the two are different things to be told.** A window asking to claim
-      // a conversation it already owns is not being refused an owner — it has one, and what it
-      // wanted is `attachOpen`. A window asking for somebody else's is 062's loser, and its sentence
-      // sends it to the window that has it.
-      return new SessionUnavailable(
-        slot.ownerId === sink.ownerId ? 'already-open' : 'already-open-elsewhere',
-        `session ${sessionId} was not taken over: it is held for ${ownerName(slot.ownerId)}, and ` +
-          `${sink.ownerId} asked to take it over`,
-      )
-    }
-    // ⛔ **Everything above is a state; this is the one impossibility left.** `attachHeldSession`
-    // refused an unowned, registered, not-closing session, so the only door it can have left by is
-    // `findLive` finding no row — which it declines to invent (172). Reported as what it is rather
-    // than as a fifth guess.
-    return new SessionUnavailable(
-      'not-recorded',
-      `session ${sessionId} was not taken over: it is running and has no recorded row`,
-    )
-  }
-
-  /**
-   * 🔴 **Give a conversation back, on purpose, and stay in the app** (523 — `519` item 3, HO-045 §1).
-   *
-   * ⛔ **The gesture `336` refused to invent and HO-045 ruled for.** *"He can see what a conversation
-   * is doing; doing so is REVERSIBLE; and stopping leaves the conversation exactly as he found it."*
-   * ⚠️ Until this door existed the only release was {@link closeSessionsForOwner}'s, which fires on
-   * `did-navigate`, `render-process-gone` and `destroyed` — and since production creates ONE
-   * `BrowserWindow` and denies every `window.open`, the only one of those three a person can perform
-   * deliberately is quitting. ⚑ So *let me look* cost ownership until the app was closed, which is
-   * what HO-045 §1.2 calls *the thing making claiming unusable for watching*.
-   *
-   * ## ⛔ It is the INVERSE of {@link claimSession}, and everything about it is that inverse
-   *
-   * ⚠️ **{@link mayHandBack} instead of {@link mayClaim}, and {@link release} instead of the claim
-   * branch of {@link attachHeldSession}.** No provider is asked for, no launch is opened, no
-   * reservation is taken, no pump is stopped and nothing is written to the ledger — the same list
-   * `claimSession` recites, read backwards. ⛔ **A release is not a small close**: `close` stops the
-   * handle, waits for its termination witness and terminalizes the row, and NONE of those four lines
-   * are reachable from here.
-   *
-   * ⚑ **Synchronous, for {@link claimSession}'s reason exactly.** The owner goes and the sink goes in
-   * one block with nothing awaited between them, so there is no instant at which this surface has
-   * given the conversation up but is still being told about it — which is the half `336`'s own
-   * per-row killer check measured: *"releasing the ownership without releasing the sink leaves the
-   * departed window still being told."*
-   *
-   * ## 🔴 The order, and it is the rail rather than an arrangement
-   *
-   * ⛔ **Entitlement, then the birth fact** — `refuse-on-entitlement-before-refusing-on-existence`.
-   * A caller that does not own this conversation is refused `not-yours` and learns nothing about how
-   * it came to exist; only the owner can reach `started-here`. ⚠️ The reverse order would answer
-   * *"was this started by an agent?"* for any id a stranger could guess.
-   *
-   * ## ⚠️ What it returns, and why it is not `void`
-   *
-   * 🔴 **The room's own word for the conversation it just let go, computed AFTER the write** —
-   * standing rule 18, *a surface may not report an act as done until the act is recorded*, made
-   * structural rather than promised. ⛔ A `void` promise would let the pane draw *handed back* from
-   * the absence of a throw; this makes it draw it from {@link runningStateOf}, which reads
-   * `slot.ownerId` — so an implementation that forgot to clear the owner reports `in-a-window` and
-   * the surface says what actually happened. ⚑ **And `waitingForAHuman` travels with it** because
-   * `519` F4 measured the cost this gesture now makes deliberate: the pending card stays durable and
-   * visible and NOBODY can answer it until somebody claims again (HO-037 §1 — tell, do not clamp).
-   */
   releaseSession(sessionId: string, by: CallerIdentity): ReleasedSession {
-    const slot = this.slots.get(sessionId)
-    const session = slot?.session ?? null
-    // ⛔ **The same two doors `reserve` and {@link attachHeldSession} watch, asked in the same
-    // order.** A slot that is reserved, gone or on its way out is not a conversation anybody holds,
-    // and `not-running` is the answer `claimSession` gives for the same population — see
-    // `session-unavailable.ts`, where that reason now names neither act.
-    if (slot === undefined || session === null) {
-      throw this.refusalTranslated(
-        new SessionUnavailable(
-          'not-running',
-          `session ${sessionId} was not handed back: this host is not running it`,
-        ),
-        'hand a conversation back',
-      )
-    }
-    if (onItsWayOut(slot)) {
-      throw this.refusalTranslated(
-        new SessionUnavailable(
-          'still-closing',
-          `session ${sessionId} was not handed back: it is on its way out`,
-        ),
-        'hand a conversation back',
-      )
-    }
-    // Handing a stream back belongs to its owner, even when another person window may send.
-    if (!mayControl(slot, by))
-      throw this.refusalTranslated(
-        new SessionUnavailable(
-          slot.ownerId === null ? 'held-by-nobody' : 'not-yours',
-          `session ${slot.id} is held for ${ownerName(slot.ownerId)}, and ${callerName(by)} asked to hand it back`,
-        ),
-        'act on a session',
-      )
-    if (!mayHandBack(slot, by)) {
-      throw this.refusalTranslated(
-        new SessionUnavailable(
-          'started-here',
-          `session ${sessionId} was not handed back: ${by.ownerId} started it, so there is no ` +
-            'prior owner to return it to',
-        ),
-        'hand a conversation back',
-      )
-    }
-    this.release(slot)
-    return {
-      sessionId,
-      // ⚠️ **Read after the write, off the same slot map the room reads.** `unwatched` here is a
-      // measurement of what this method just did, not a constant it asserts about itself.
-      running: this.runningStateOf(sessionId),
-      // ⛔ **The LIVE status, for `unclaimedSessions`' reason** (122's rule): the handle knows
-      // whether a card is still open and the event stream lags it.
-      waitingForAHuman: session.handle.status() === 'waiting_permission',
-    }
+    return this.windowLooksAndClaims.releaseSession(sessionId, by)
   }
 
-  /**
-   * 🔴 **Every session this host is running that nobody owns** (336 §2.4).
-   *
-   * ⛔ **Because the alternative to being able to ask is a hang.** A session with no surface records
-   * everything and delivers nothing, and if it stops to ask a person something there is, by
-   * construction, nobody in the room: `respondPermission` and every other control verb go through
-   * {@link assertMayControl}, which refuses every window for a `null` owner. ⚑ **That refusal is
-   * right** — you take the conversation over and then you answer it — **but it is only a state
-   * rather than a wedge if something can see it**, which is what this is. 074's rule, applied to a
-   * session instead of to a screen.
-   *
-   * ⚠️ **It reports and rules nothing.** What to do about a session waiting on a person nobody has
-   * claimed — answer it, deny it, end it, wake somebody — is a policy, and policy is the dispatch
-   * that adds the callers. This says what is true.
-   *
-   * ⚑ **`starting` slots are named too, with `waitingForAHuman: false`.** A reservation whose
-   * provider has not arrived is genuinely unclaimed and genuinely not waiting on anyone, and
-   * leaving it out would make *"nothing is unclaimed"* mean two things.
-   *
-   * ⚠️ **And so is one on its way out, which is the bound worth stating.** This answers *"who owns
-   * this"* and nothing else, so a session being closed is listed for as long as its slot exists. A
-   * claim on it is then refused with `still-closing` — two instruments agreeing rather than one
-   * pre-filtering for the other, which is the shape that lets them drift. A caller that must not
-   * offer a closing session has {@link claimSession}'s refusal to tell it so.
-   */
   unclaimedSessions(): UnclaimedSession[] {
-    const unclaimed: UnclaimedSession[] = []
-    for (const slot of this.slots.values()) {
-      if (slot.ownerId !== null) continue
-      const session = slot.session
-      // ⛔ **Two literals and no conditional spread.** A spread would carry its keys past the
-      // excess-property check — a green typecheck over a field {@link UnclaimedSession} does not
-      // declare — and this is a union whose whole job is to keep two states apart.
-      if (session === null) {
-        unclaimed.push({
-          sessionId: slot.id,
-          since: slot.since,
-          // ⚠️ **Named on a reservation too, and it is already known** (349): `commandedBy` is fixed
-          // at reservation, so a slot whose provider has not arrived can still say who will be
-          // allowed to drive it. Leaving it out of this arm would make *"nobody commands it"* and
-          // *"we have not got that far"* one value, which is 074's rule and the reason this union
-          // is a union.
-          commandedBy: slot.commandedBy,
-          running: false,
-        })
-        continue
-      }
-      unclaimed.push({
-        sessionId: slot.id,
-        since: slot.since,
-        commandedBy: slot.commandedBy,
-        running: true,
-        provider: session.provider,
-        cwd: session.cwd,
-        // ⛔ **The LIVE status, not the last event's** (122's rule): the handle knows whether a card
-        // is still open, and the event stream lags it. A session that ended its turn while its
-        // permission card stood is exactly the case a claimer needs told about.
-        waitingForAHuman: session.handle.status() === 'waiting_permission',
-      })
-    }
-    return unclaimed
+    return this.windowLooksAndClaims.unclaimedSessions()
   }
 
-  /**
-   * 🔴 **Give a session back to nobody** (336 §2.3, *"can a claim be reversed?"*).
-   *
-   * ⛔ **Yes — and it has to be, or the door is a trap.** The window that claims a session to look
-   * at it would otherwise take it down with it: {@link closeSessionsForOwner} closes everything an
-   * owner holds, which is right for what that owner STARTED and wrong for what it merely picked up.
-   * ⚑ A conversation nobody asked for outlives the people who look in on it; that is what makes it
-   * a conversation nobody asked for rather than a window's conversation with extra steps.
-   *
-   * ⚠️ **The sink goes back to {@link NO_SURFACE} in the same synchronous block as the owner**, and
-   * both halves matter. ⛔ **Measured by the per-row killer check**: releasing the ownership without
-   * releasing the sink leaves the departed window still being told, for the whole gap before anybody
-   * else claims — and the next claimer's replay then covers events that were already delivered
-   * somewhere else. ⚑ A reservation whose provider has not arrived returns early below because there
-   * is no session to hold a sink; the slot is still nobody's, which is the whole of what it can be.
-   *
-   * ⛔ **Still private, and it now has TWO callers rather than one** (523). It said *"not a public
-   * verb — a surface handing a session back on purpose is a gesture nothing has yet, and inventing
-   * one here would be a rail"*, which was `336` §7 describing its own scope: it refused to invent
-   * the gesture and wrote the refusal as though it were a ruling (standing rule 19). ⚑ HO-045 §1 is
-   * the ruling, and it goes the other way — *he can see what a conversation is doing; doing so is
-   * REVERSIBLE; and stopping leaves the conversation exactly as he found it.*
-   *
-   * ⚠️ **What did NOT change is this method.** {@link RuntimeHost.releaseSession} is the public door
-   * and it decides WHO may ask; every line below still belongs to the app doing the write, so the
-   * deliberate hand-back and the departed window perform one operation rather than two that agree.
-   * ⛔ Two copies of these four assignments would be two answers to *what a released slot is*.
-   *
-   * ⛔ **{@link SessionSlot.commandedBy} is not written here, and there is no line that could
-   * write it** (340 §3). A claim and a release move the WATCHING half; the agent that spawned this
-   * session may still give it work through the whole cycle, before the first claim, while a person
-   * has it, and after that person's window goes away. ⚑ The two axes are orthogonal because one of
-   * them is `readonly`, not because this method is careful.
-   */
   private release(slot: SessionSlot): void {
-    slot.ownerId = null
-    // ⚠️ **Both halves of the owner go, on adjacent lines** (349). ⛔ **Hygiene rather than the
-    // guard, and saying which is the honest part**: {@link mayAnswerAsAHuman} is a conjunction with
-    // `slot.ownerId === by.ownerId`, and a `null` owner already refuses every caller — so a stale
-    // `true` left here could admit nobody. What this buys is that the slot never carries a fact
-    // about a surface that is gone, which is the same thing `lastDisclosures` is cleared for below.
-    slot.ownerIsAPerson = false
-    // 🔴 **534 · *open in a window* has become *nobody is watching it*, and the rail draws those two
-    // in different sections.**
-    //
-    // ⛔ **Announced from HERE rather than from {@link RuntimeHost.releaseSession}**, because this
-    // method is the one both callers share — the deliberate hand-back and the departed window
-    // perform one operation, and two announcements would be two answers to *what a released slot
-    // is*, which is why this method is private.
-    //
-    // ⚠️ **Above the early return below, so a reservation whose provider never arrived announces
-    // too.** ⛔ That slot is on none of the three lists — no row is written yet — so the
-    // announcement is one wasted re-read rather than a wrong one, which is this channel's stated
-    // trade: over-announcing is free, under-announcing is the defect.
-    this.theWorldMoved('conversations')
-    const session = slot.session
-    if (session === null) return
-    session.sink = NO_SURFACE
-    // ⚠️ **148 H5's second half, for the same reason {@link attachHeldSession} clears it**: the
-    // dedupe key belongs to the sink, and leaving it set would suppress the first state change the
-    // NEXT claimer should be told about as "unchanged" against a window that is gone.
-    session.lastDisclosures = ''
+    this.windowLooksAndClaims.release(slot)
   }
 
   /**
@@ -31465,273 +30134,59 @@ export class RuntimeHost implements LiveHost {
     this.publishOurs(session, turn)
   }
 
-  private async doReopenOnARenewedSignIn(session: HostedSession): Promise<void> {
-    if (session.diedOnAStaleSignIn !== true) return
-    // Its reopen was being decided when it was queued. Nobody is deciding one now: its
-    // conversation was deleted while this waited its turn, and there is nothing to reopen.
-    if (!this.aReopenIsBeingDecidedFor.has(session.id)) return
-    /** ⚑ Whether words were held for its reopen. */
-    let recovery: WorkRecoveryEvent | null = null
-    try {
-      const turn = this.deps.store.theNewestTurn(session.id)
-      if (turn !== null) {
-        recovery = {
-          type: 'work_recovery',
-          turn,
-          since: this.aReopenIsBeingDecidedFor.get(session.id)!,
-          pieces: this.deps.store.reconciliationDrivenByTurn(session.id, turn),
-          phase: 'pending',
-        }
-        this.writeIntoItsLedger(session.id, recovery)
-      }
-    } catch (error) {
-      console.warn(`runtime host could not record its sign-in recovery: ${errorMessage(error)}`)
-    }
-    let held = false
-    const carried = this.heldAtAStop.get(session.id)?.some(isRunnableHeldMessage) === true
-    let attempted = false
-    let waitsForThePerson = false
-    try {
-      // ⚠️ The id is refused as *not confirmed stopped* until the old launch is released.
-      if (this.launches.closed || this.keptStopped(session.id)) return
-      if (session.copyToReplaceAfterExit !== undefined) {
-        const { refused, replacement } = session.copyToReplaceAfterExit
-        delete session.copyToReplaceAfterExit
-        const stillWanted = () =>
-          !this.launches.closed &&
-          !this.keptStopped(session.id) &&
-          !this.slots.has(session.id) &&
-          this.aReopenIsBeingDecidedFor.has(session.id)
-        if (!stillWanted()) return
-        let ready = replacement
-        if (ready === undefined) {
-          if (
-            !providerAuthPolicies[session.provider].copy.same(refused, this.theCopyHeldNow(session))
-          )
-            return
-          if (this.queueANewerHomeCopy(session.provider, session.profileId, stillWanted))
-            ready = this.homeCopyBarriers.get(
-              profileSignInKey(session.provider, session.profileId),
-            )?.ready
-        }
-        if (ready !== undefined) {
-          void this.copyHomeWhenIdle(session.provider, session.profileId)
-          if (!(await ready) || !stillWanted() || this.aKeyIsSaved(session.provider)) return
-        } else if (
-          !(await this.replaceARefusedCopy(
-            session.provider,
-            session.profileId,
-            'in a turn',
-            refused,
-            stillWanted,
-          ))
-        )
-          return
-        if ((await session.handle.checkSignIn?.()) === true) {
-          waitsForThePerson = true
-          session.itsSignInMovedOn = true
-          this.publishStateIfChanged(session)
-          this.aSignInChanged(session.provider, session.lifeSince, session.profileId)
-          return
-        }
-        session.itsCopyWasReplaced = true
-      }
-      // A rejection can precede local expiry; an already replaced token needs no helper run.
-      const renewal = this.deps.loginRenewal?.(session.provider)
-      const rejected = session.renewItsRejectedLogin === true
-      const movedBeforeRenewal = rejected && (await session.handle.checkSignIn?.()) === true
-      const renew = rejected ? renewal?.renewRejected : renewal?.renew
-      const renewed =
-        !movedBeforeRenewal &&
-        renewal !== undefined &&
-        renew !== undefined &&
-        !this.aKeyIsSaved(session.provider) &&
-        (await this.withProviderLaunch(renewal.launchLabel, renew)) === 'renewed'
-      if (
-        this.launches.closed ||
-        this.keptStopped(session.id) ||
-        !this.aReopenIsBeingDecidedFor.has(session.id) ||
-        (rejected && this.aKeyIsSaved(session.provider))
-      )
-        return
-      // ⚑ A copy replaced by a fresh one of the same account: the account's limits still apply.
-      if (session.itsCopyWasReplaced !== true) {
-        if ((await session.handle.checkSignIn?.()) !== true) return
-        const refusedLogin = this.refusedLoginOfSession(session)
-        if (
-          rejected &&
-          refusedLogin !== null &&
-          this.rejectedMachineLogins.get(refusedLogin) === session.rejectedLoginToRenew
-        ) {
-          this.forgetARefusedLogin(refusedLogin, session.provider)
-        }
-        // ⚑ The machine's login moved: the limits the login before reached stop applying.
-        this.aSignInChanged(session.provider, session.lifeSince, session.profileId)
-      }
-      // Deleted while its login was renewed or read: nothing is left to hold words for or reopen.
-      if (!this.aReopenIsBeingDecidedFor.has(session.id)) return
-      const wasFor = session.whatItsFailedTurnWasFor
-      if (wasFor !== undefined && !wasFor.words) {
-        this.holdUntilItStarts(
-          session.id,
-          aRefusedLoginStoppedText(wasFor, this.now(), session.provider),
-          {
-            appNotice: 'a-turn-a-refused-login-stopped',
-          },
-        )
-        held = true
-      }
-      // ⚑ **A start that came first is the reopen** — a start reads the current sign-in — and it
-      // carries what was held.
-      if (this.slots.has(session.id)) return
-      // An archived conversation keeps what was held for its next start.
-      if (this.keptStopped(session.id)) return
-      // A repaired copy can carry its refused words on. An account change can carry only an
-      // accepted give on; the thread retains its input. A carried-on turn is never retried.
-      const continuationText = rejected ? renewal?.rejectedTurnContinuation : undefined
-      const failedRef = session.handle.ref
-      const recordedRef = this.deps.store.findLive(session.id)?.ref
-      const sameFailedThread =
-        failedRef !== null &&
-        recordedRef?.provider === failedRef.provider &&
-        recordedRef.sessionId === failedRef.sessionId &&
-        recordedRef.cwd === failedRef.cwd &&
-        recordedRef.rotation === failedRef.rotation
-      const carryOn =
-        (!rejected || (continuationText !== undefined && sameFailedThread)) &&
-        session.itCarriedOnAfterARepair !== true &&
-        wasFor?.words === true &&
-        (session.itsCopyWasReplaced === true ||
-          rejected ||
-          (providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
-            session.itsSignInMovedOn === true))
-          ? this.whatACarryOnWouldAnswer(session, !rejected && session.itsCopyWasReplaced !== true)
-          : null
-      const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
-      // ⚑ Only this reopen says the login was renewed for it.
-      if (renewed) this.renewedForItsReopen.add(session.id)
-      if (session.itsCopyWasReplaced === true) this.reopenedOnAReplacedCopy.add(session.id)
-      try {
-        attempted = true
-        await this.timedReopen('runtime sign-in renewed resume', () =>
-          this.resumeSession(session.id, watching, null, 'the-sign-in-was-renewed', 'not-read'),
-        )
-      } finally {
-        this.renewedForItsReopen.delete(session.id)
-        this.reopenedOnAReplacedCopy.delete(session.id)
-      }
-      // ⚑ Before its givers are told where its work stands, below: a piece this turn drives again
-      // is not stalled, so they hear nothing.
-      if (carryOn !== null)
-        await this.carryOnAfterARepair(
-          session.id,
-          carryOn,
-          continuationText !== undefined && failedRef !== null
-            ? { text: continuationText, ref: failedRef }
-            : undefined,
-        )
-    } catch (error) {
-      // ⚑ Another door's start took the reservation first: it carries what was held.
-      const raced = this.slots.get(session.id)
-      if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) {
-        await raced.arrived
-      }
-      if (!this.runsNow(session.id)) {
-        console.warn(
-          `runtime host could not reopen ${session.id} on the renewed sign-in: ${errorMessage(error)}`,
-        )
-      }
-    } finally {
-      if (
-        !attempted &&
-        !waitsForThePerson &&
-        carried &&
-        !this.launches.closed &&
-        !this.slots.has(session.id)
-      ) {
-        await this.timedReopen('runtime sign-in held resume', () =>
-          this.startForWhatItHeld(session),
-        )
-      }
-      // ⚑ **F076 — words held for a reopen no start carries go**: a later start must not read
-      // about a turn it never ran. ⛔ Never from under a life that runs: they are its own now; nor
-      // from an archived conversation, which keeps them for its next start.
-      if (held && !this.slots.has(session.id) && !this.keptStopped(session.id)) {
-        this.letGoOfItsMissedJobs(
-          session.id,
-          ITS_REOPEN_ON_THE_NEW_LOGIN_FAILED,
-          'a-turn-a-refused-login-stopped',
-        )
-      }
-      // ⚑ …and its givers are asked again — once a start under way has arrived, so a reopen
-      // still starting is never read as none.
-      const decided = (): void => {
-        if (recovery !== null) {
-          try {
-            this.writeIntoItsLedger(session.id, {
-              ...recovery,
-              phase: this.runsNow(session.id) ? 'sent' : attempted ? 'failed' : 'declined',
-            })
-          } catch (error) {
-            console.warn(
-              `runtime host could not record its sign-in recovery: ${errorMessage(error)}`,
-            )
-          }
-        }
-        this.aReopenIsDecided(session.id)
-        this.reconcileWork(new Set([session.id]))
-      }
-      const starting = this.slots.get(session.id)
-      if (starting !== undefined && starting.session === null && !onItsWayOut(starting)) {
-        void starting.arrived.then(decided, decided)
-      } else decided()
-    }
+  private readonly signInReopening = new SignInReopens(() => this.deps, {
+    slots: () => this.slots,
+    launches: () => this.launches,
+    aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    reopenedOnAReplacedCopy: () => this.reopenedOnAReplacedCopy,
+    renewedForItsReopen: () => this.renewedForItsReopen,
+    rejectedMachineLogins: () => this.rejectedMachineLogins,
+    homeCopyBarriers: () => this.homeCopyBarriers,
+    heldAtAStop: () => this.heldAtAStop,
+    now: () => this.now(),
+    keptStopped: (sessionId) => this.keptStopped(sessionId),
+    aKeyIsSaved: (provider) => this.aKeyIsSaved(provider),
+    writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
+    timedReopen: (phase, work) => this.timedReopen(phase, work),
+    runsNow: (sessionId) => this.runsNow(sessionId),
+    aSignInChanged: (provider, lifeSince, profileId) =>
+      this.aSignInChanged(provider, lifeSince, profileId),
+    withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
+    whatACarryOnWouldAnswer: (life, onlyAGive) => this.whatACarryOnWouldAnswer(life, onlyAGive),
+    theCopyHeldNow: (session) => this.theCopyHeldNow(session),
+    startForWhatItHeld: (session) => this.startForWhatItHeld(session),
+    somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
+    resumeSession: (sessionId, sink, launchKey, because, page, restoreArchive) =>
+      this.resumeSession(sessionId, sink, launchKey, because, page, restoreArchive),
+    replaceARefusedCopy: (provider, profileId, refused, copy, stillWanted) =>
+      this.replaceARefusedCopy(provider, profileId, refused, copy, stillWanted),
+    refusedLoginOfSession: (session) => this.refusedLoginOfSession(session),
+    reconcileWork: (holders) => this.reconcileWork(holders),
+    queueANewerHomeCopy: (provider, profileId, stillWanted) =>
+      this.queueANewerHomeCopy(provider, profileId, stillWanted),
+    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+    letGoOfItsMissedJobs: (conversation, why, notice) =>
+      this.letGoOfItsMissedJobs(conversation, why, notice),
+    itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
+    holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
+      this.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+    forgetARefusedLogin: (key, provider) => this.forgetARefusedLogin(key, provider),
+    copyHomeWhenIdle: (provider, profileId) => this.copyHomeWhenIdle(provider, profileId),
+    carryOnAfterARepair: (sessionId, decided, continuation) =>
+      this.carryOnAfterARepair(sessionId, decided, continuation),
+    aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
+  })
+
+  private doReopenOnARenewedSignIn(session: HostedSession): Promise<void> {
+    return this.signInReopening.doReopenOnARenewedSignIn(session)
   }
 
-  /**
-   * ⚑ **Words a reopen on the current sign-in carries** — a refusal by {@link assertSignInCurrent}:
-   * an agent's words, this app's, and a person's own, which are the one press a reopen after a
-   * change of sign-in asks of them. ⛔ A person's are refused, with the bar and its Reopen, only where
-   * this app's reopen has not helped ({@link itsReopenDidNotHelp}): words it took then would wait for
-   * a reopen it will not make.
-   */
   private aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
-    if (!(error instanceof ItsSignInMovedOn)) return false
-    return !aPersonIsAsking(by) || !this.itsReopenDidNotHelp(session)
+    return this.signInReopening.aReopenCarriesIt(error, by, session)
   }
 
-  /**
-   * 🔴 **What a reopen of this conversation would lose right now, or `null` — nothing** — the state
-   * a person's Reopen waits for (`reopeningHeldBy` in `renderer/src/lib/reopening.ts`: no turn, and
-   * no card waiting on a person), and two of the costs `REOPEN_COSTS` lists that the button pays and
-   * this app will not pay for anybody:
-   *
-   *  - **a turn, or one on its way** — running, a flush or a handover under way, a person's
-   *    interrupt-and-send holding the queue, or a brief being handed over;
-   *  - **a card waiting on a person** (`waiting_permission`), which a reopen would settle;
-   *  - **work running in the background**, which a reopen stops;
-   *  - **planning, or asked for**, which a reopen ends (R99) — and the go-ahead with it. ⚑ Read as
-   *    asked for: planning a person has left ends on the handle only at its next turn, and a reopen
-   *    starts it not planning, so nothing of the plan is lost then.
-   *
-   * ⚑ What else the list names is paid, as the button pays it: *"allow for this session"* approvals
-   * are forgotten, so the reopened conversation asks again. ⚠️ Its schedule is the button's too — a
-   * resume restores what it scheduled, less what D-029 names (a `/loop` wake-up still ahead among it).
-   */
   private whatAReopenWaitsFor(session: HostedSession): WhatAReopenWaitsFor | null {
-    const status = session.handle.status()
-    if (status === 'waiting_permission') return 'a-person'
-    if (
-      status !== 'idle' ||
-      session.holdingQueue > 0 ||
-      session.handingOver.length > 0 ||
-      this.somethingIsOnItsWayTo(session)
-    ) {
-      return 'its-turn'
-    }
-    if (somethingRunning(session.background)) return 'its-background-work'
-    if (session.handle.settings.planMode.requested) return 'its-planning'
-    return null
+    return this.signInReopening.whatAReopenWaitsFor(session)
   }
 
   /**
@@ -32298,530 +30753,84 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  private readonly eventDelivery = new EventDelivery(() => this.deps, {
+    aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    aTurnWentIn: () => this.aTurnWentIn,
+    deliveryFailures: () => this.deliveryFailures,
+    homeCopies: () => this.homeCopies,
+    itsStreamBroke: () => this.itsStreamBroke,
+    providerFailedWith: () => this.providerFailedWith,
+    providerLimitFacts: () => this.providerLimitFacts,
+    providerLimitLives: () => this.providerLimitLives,
+    rejectedMachineLogins: () => this.rejectedMachineLogins,
+    theResets: () => this.theResets,
+    setDeliveryFailures: (value) => {
+      this.deliveryFailures = value
+    },
+    setWallsForTheHold: (value) => {
+      this.wallsForTheHold = value
+    },
+    aKeyIsSaved: (provider) => this.aKeyIsSaved(provider),
+    aScheduleRowWasKept: (conversation, ordinal, event, at) =>
+      this.aScheduleRowWasKept(conversation, ordinal, event, at),
+    aWindowSeesIt: (session) => this.aWindowSeesIt(session),
+    compactBeforeTheNextInput: (session) => this.compactBeforeTheNextInput(session),
+    copyHomeWhenIdle: (provider, profileId) => this.copyHomeWhenIdle(provider, profileId),
+    emit: (session, message) => this.emit(session, message),
+    endOnAMovedSignIn: (session, wasFor, refusedCopy) =>
+      this.endOnAMovedSignIn(session, wasFor, refusedCopy),
+    flushQueued: (session) => this.flushQueued(session),
+    forgetARefusedLogin: (key, provider) => this.forgetARefusedLogin(key, provider),
+    invalidateProviderLimitFacts: () => this.invalidateProviderLimitFacts(),
+    isCurrentLife: (session) => this.isCurrentLife(session),
+    itsCalendar: () => this.itsCalendar(),
+    keepAWindowFirstSeen: () => this.keepAWindowFirstSeen(),
+    keepWhatALimitCut: (session, turn, limit) => this.keepWhatALimitCut(session, turn, limit),
+    keepWhatItsProgramCut: (session) => this.keepWhatItsProgramCut(session),
+    lookAtTheLimitAgain: (provider) => this.lookAtTheLimitAgain(provider),
+    markItsProvidersReset: (session, at) => this.markItsProvidersReset(session, at),
+    noteStaleEvent: (session) => this.noteStaleEvent(session),
+    noteTheWindowsSeen: (provider, event) => this.noteTheWindowsSeen(provider, event),
+    noteWhatATurnSaysOfTheKey: (session, event) => this.noteWhatATurnSaysOfTheKey(session, event),
+    now: () => this.now(),
+    providersMoved: (message) => this.providersMoved(message),
+    publishAgentInfoIfChanged: (session) => this.publishAgentInfoIfChanged(session),
+    publishProviderLimitFactsSoon: (conversation) =>
+      this.publishProviderLimitFactsSoon(conversation),
+    readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
+    reconcileWork: (holders) => this.reconcileWork(holders),
+    record: (session, write, table) => this.record(session, write, table),
+    recordLimitAccount: (session) => this.recordLimitAccount(session),
+    recordMemoryNotes: (session) => this.recordMemoryNotes(session),
+    recordPlanPhase: (session) => this.recordPlanPhase(session),
+    recordWhatItReportsRunning: (session) => this.recordWhatItReportsRunning(session),
+    refusedLoginOfSession: (session) => this.refusedLoginOfSession(session),
+    rememberLedgerOrdinal: (session, ordinal) => this.rememberLedgerOrdinal(session, ordinal),
+    reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),
+    retryAskRecording: (session, beforeAnotherRow) =>
+      this.retryAskRecording(session, beforeAnotherRow),
+    routeRequest: (session, event, wire) => this.routeRequest(session, event, wire),
+    sayWhatIsScheduled: (session, at, stated) => this.sayWhatIsScheduled(session, at, stated),
+    sayWhetherALevelMovedItsWork: (session, event) =>
+      this.sayWhetherALevelMovedItsWork(session, event),
+    sayingARefusedCopyIsReplaced: (session, event) =>
+      this.sayingARefusedCopyIsReplaced(session, event),
+    showWriteFailure: (session, error) => this.showWriteFailure(session, error),
+    takeLedgerOrdinal: (session) => this.takeLedgerOrdinal(session),
+    takeTheLevels: (session, event) => this.takeTheLevels(session, event),
+    takeTheUsage: (session, event) => this.takeTheUsage(session, event),
+    takeWhatItsStopEnded: (session, event) => this.takeWhatItsStopEnded(session, event),
+    tellItWhatCompactedIt: (session, request) => this.tellItWhatCompactedIt(session, request),
+    tellWhoeverGaveTheWork: (holder) => this.tellWhoeverGaveTheWork(holder),
+    theCopyHeldNow: (session) => this.theCopyHeldNow(session),
+    theOpenTurnOf: (session) => this.theOpenTurnOf(session),
+    theStateWasAskedFor: (conversation) => this.theStateWasAskedFor(conversation),
+    wakeForOwedQuestions: (session, terminal) => this.wakeForOwedQuestions(session, terminal),
+    whatItsTurnWasFor: (session) => this.whatItsTurnWasFor(session),
+  })
+
   private deliver(session: HostedSession, given: RuntimeEvent): void {
-    const previous = this.deliveryFailures
-    const errors: RecordWriteFailed[] = []
-    this.deliveryFailures = { session, errors }
-    try {
-      this.deliverEvent(session, given, errors)
-    } finally {
-      this.deliveryFailures = previous
-      if (previous?.session === session) previous.errors.push(...errors)
-      else for (const error of errors) this.showWriteFailure(session, error)
-    }
-  }
-
-  private deliverEvent(
-    session: HostedSession,
-    given: RuntimeEvent,
-    failures: RecordWriteFailed[],
-  ): void {
-    const keepGoing = <T>(step: () => T, fallback: T): T => {
-      try {
-        return step()
-      } catch (error) {
-        if (!(error instanceof RecordWriteFailed)) throw error
-        return fallback
-      }
-    }
-
-    // ⛔ **Before `observe`, and before the ordinal is taken** (293 §3). A stale yield must not move
-    // the liveness of a finalized session either, and an ordinal handed out here is an ordinal the
-    // next life cannot use.
-    //
-    // ⚠️ **Not redundant with the pump's own fence**, which is the other caller: `pumpEvents`
-    // delivers a fatal `error` from its `catch` as well, and a stream that fails after the drain
-    // gave up would otherwise report the death of the old life into the new one.
-    if (!this.isCurrentLife(session)) {
-      this.noteStaleEvent(session)
-      return
-    }
-    if (given.type === 'session' || given.type === 'error' || given.type === 'turn')
-      this.recordLimitAccount(session)
-    const event = this.sayingARefusedCopyIsReplaced(session, given)
-
-    if (
-      event.type === 'turn' &&
-      event.state === 'completed' &&
-      event.onAKey !== true &&
-      !this.readsAnOlderLogin(session) &&
-      !this.aKeyIsSaved(session.provider)
-    ) {
-      this.forgetARefusedLogin(this.refusedLoginOfSession(session), session.provider)
-    }
-
-    session.liveness.observe(event)
-    // A fragment a later event states whole: proof the provider is working, and nothing to keep.
-    if (event.type === 'unknown' && event.passing === true) return
-    this.retryAskRecording(session, true)
-    // ⚑ A turn its provider began itself: a continuation of a cut turn is never sent after it.
-    if (event.type === 'provider_turn') {
-      session.personalHandover++
-      session.personalWorkTurn = null
-      this.aTurnWentIn.add(session)
-    }
-    // ⚑ **F084 · a turn's ending**: what its stop ended, for the notice and the turn after it.
-    if (event.type === 'turn') this.takeWhatItsStopEnded(session, event)
-    // …and what it says about the saved key: refused for billing, or working again.
-    if (event.type === 'turn') this.noteWhatATurnSaysOfTheKey(session, event)
-    if (
-      event.type === 'scheduled_work' &&
-      (event.jobs !== undefined ||
-        event.receipt?.action === 'create' ||
-        event.receipt?.action === 'cancel')
-    ) {
-      session.providerSpokeOfItsJobs = true
-    }
-    // ⚑ A usage reading is kept for the Providers screen and is no row of the conversation — unless
-    // it is an older login's.
-    if (event.type === 'provider_usage') {
-      // ⚑ F096 — which windows arrive is noted from every life, an older login's too: it is a
-      // record of what the provider sends, not of the account's figures.
-      this.noteTheWindowsSeen(session.provider, event)
-      if (!this.readsAnOlderLogin(session)) this.takeTheUsage(session, event)
-      this.keepAWindowFirstSeen()
-      return
-    }
-    if (event.type === 'turn' && event.state === 'completed' && session.itRetriedRejectedLogin) {
-      delete session.itRetriedRejectedLogin
-      delete session.itCarriedOnAfterARepair
-    }
-    // ⚑ A turn its provider refused on the login, in a conversation whose provider keeps running
-    // (Codex keeps its app-server): if the sign-in has moved since, it ends as a child killed by a
-    // stale sign-in does, and its teardown reopens it on the current one.
-    if (
-      event.type === 'turn' &&
-      event.loginRefused === true &&
-      session.itRetriedRejectedLogin !== true &&
-      event.onAKey !== true &&
-      session.diedOnAStaleSignIn !== true &&
-      session.handle.checkSignIn !== undefined
-    ) {
-      // ⚑ Raised with the row, so its givers are told nothing until the reopen is decided.
-      this.aReopenIsBeingDecidedFor.set(
-        session.id,
-        (this.aReopenIsBeingDecidedFor.get(session.id) ?? 0) + 1,
-      )
-      // ⚑ Which copy was refused: the one this life's Codex program was started on, when the home
-      // still holds it, unchanged, as the refusal arrives. ⛔ One put there since, by Codex's own
-      // renewal, a re-copy or a sign-in, cannot be shown to be what this program refused, however
-      // long it has sat there: it is not replaced from inside this conversation.
-      const now = this.theCopyHeldNow(session)
-      void this.endOnAMovedSignIn(
-        session,
-        this.whatItsTurnWasFor(session),
-        providerAuthPolicies[session.provider].copy.same(session.handle.signInCopyAtLaunch?.(), now)
-          ? now
-          : null,
-      )
-    }
-    if (
-      event.type === 'error' &&
-      event.cause === 'auth' &&
-      event.onAKey !== true &&
-      providerAuthPolicies[session.provider].remembersRejectedMachineLogin &&
-      !this.readsAnOlderLogin(session) &&
-      !this.aKeyIsSaved(session.provider)
-    ) {
-      const refusedLogin = this.refusedLoginOfSession(session)
-      if (refusedLogin !== null) {
-        this.rejectedMachineLogins.set(refusedLogin, {})
-        this.providersMoved({ what: 'login', provider: session.provider })
-      }
-    }
-    // Existing stale-login handling is unchanged outside the one rejected-turn retry.
-    if (event.type === 'error' && event.fatal) {
-      const canRenewRejected =
-        (event.cause === 'auth_stale' || event.cause === 'auth') &&
-        event.onAKey !== true &&
-        !this.aKeyIsSaved(session.provider) &&
-        session.itRetriedRejectedLogin !== true &&
-        session.diedOnAStaleSignIn !== true &&
-        this.deps.loginRenewal?.(session.provider)?.renewRejected !== undefined
-      if (
-        (event.cause === 'auth_stale' && session.itRetriedRejectedLogin !== true) ||
-        canRenewRejected
-      ) {
-        if (canRenewRejected) {
-          session.renewItsRejectedLogin = true
-          const refusedLogin = this.refusedLoginOfSession(session)
-          session.rejectedLoginToRenew =
-            refusedLogin === null ? undefined : this.rejectedMachineLogins.get(refusedLogin)
-        }
-        session.diedOnAStaleSignIn = true
-        session.whatItsFailedTurnWasFor = this.whatItsTurnWasFor(session)
-        this.aReopenIsBeingDecidedFor.set(
-          session.id,
-          (this.aReopenIsBeingDecidedFor.get(session.id) ?? 0) + 1,
-        )
-      }
-    }
-    // ⚑ **F076 — background work its provider says has finished**, for a turn it starts by itself.
-    // ⚠️ **One row per task**: Claude ends each twice, `task_updated` then `task_notification`
-    // (the richer one), so the second is merged into the first.
-    if (event.type === 'background_work' && event.ended !== undefined) {
-      const ended = event.ended
-      const earlier = session.finishedSinceItsLastTurn.some((one) => one.id === ended.id)
-      session.finishedSinceItsLastTurn = earlier
-        ? session.finishedSinceItsLastTurn.map((one) =>
-            one.id === ended.id ? { ...one, ...ended } : one,
-          )
-        : [...session.finishedSinceItsLastTurn, ended]
-    }
-    // ⚑ **D-017 — what its provider failed with**, for a person told a message did not go
-    // ({@link providerFailedWith}).
-    if (event.type === 'error' && event.fatal && !this.providerFailedWith.has(session.id)) {
-      this.providerFailedWith.set(session.id, event.message)
-    }
-    // ⚑ **Its provider's program stopped while a turn ran**: kept as a cut now, before that turn's
-    // ending reaches its givers, and started again once ({@link keepWhatItsProgramCut}). A refused
-    // login or bill is not a program stopping, nor a check of its adapter's, nor this app's own
-    // stream breaking.
-    if (
-      event.type === 'error' &&
-      event.fatal &&
-      event.cause !== 'auth_stale' &&
-      event.cause !== 'auth' &&
-      event.billingRefused !== true &&
-      event.endedByItsAdapter !== true &&
-      !this.itsStreamBroke.has(session)
-    ) {
-      this.keepWhatItsProgramCut(session)
-    }
-    // 🔴 **708 · the list a person's command is decided against** — see {@link
-    // HostedSession.commands}. ⚑ Every level REPLACES (`279`), so the last one wins; and it is
-    // taken before anything below can hand a turn over, so a flush reads the list the provider
-    // last stated rather than the one before it.
-    if (event.type === 'provider_commands') {
-      session.commands = {
-        commands: event.commands,
-        prefix: event.prefix,
-        ...(event.dropped === undefined ? {} : { dropped: event.dropped }),
-      }
-    }
-    // ⚑ **F093 · how full its context is** — the latest reading, for `whatIsBeingDone` and the
-    // agent-input popup's share of the window.
-    if (event.type === 'context_reading') session.latestContext = event.reading
-    // ⚑ A compaction that says no size leaves no current reading: the one before it is too large.
-    // One that says its size is followed by a reading of that size. ⛔ A sub-agent's compaction
-    // is of its own context, not this conversation's.
-    if (compactionClearsContext(event)) {
-      session.latestContext = { kind: 'unknown' }
-    }
-    // 🔴 **723 · R81 — a card whose Cancel asks nothing**, remembered for the one writer of a
-    // person's cancel — see {@link HostedSession.cancelsThatStopNothing}.
-    if (event.type === 'permission_request' && event.cancelStopsNothing === true) {
-      session.cancelsThatStopNothing.add(event.id)
-    }
-    // ⚑ **…and let go of when the card goes without an answer** (review): the provider resolved it,
-    // or the turn ended — Codex clears every pending request at a turn's start, end or interruption
-    // (051), so no card from before a `turn` row can still be answered.
-    if (event.type === 'request_resolved') session.cancelsThatStopNothing.delete(event.id)
-    // 🔴 **723 · R83 — the turn a person's Stop was about has ended**, in whatever word, so the stop
-    // is waiting on nothing now — see {@link HostedSession.stopStillAsked}. ⚑ Before the row is
-    // written, so the unanswered-stop check that races this ending reads it.
-    if (event.type === 'turn') session.stopStillAsked = null
-    if (event.type === 'turn') session.cancelsThatStopNothing.clear()
-    // ⚑ **F074 — a row that can move a wall** (a limit said, a limit cleared, a turn that worked or
-    // was refused): the hold reads the walls again ({@link theResetItWaitsFor}).
-    if (event.type === 'error' || event.type === 'provider_limit_clear' || event.type === 'turn') {
-      this.wallsForTheHold = null
-      this.invalidateProviderLimitFacts()
-    }
-    // ⚑ **…and when the provider clears a limit in its own words, what waited may go now** — once
-    // this row is down, so the walls read count it ({@link lookAtTheLimitAgain}). ⛔ Not on a
-    // completed turn: a person's local command completes without reaching the provider.
-    if (event.type === 'provider_limit_clear') {
-      const provider = session.provider
-      if (this.theResets.has(provider)) queueMicrotask(() => this.lookAtTheLimitAgain(provider))
-    }
-    // 🔴 **D-039 · what this life owes its first turn is owed AGAIN where the model may no longer
-    // hold it** — see {@link HostedSession.firstTurnLead}: a compaction rewrote the history it rode
-    // in, or a turn this app ended as `failed` may have taken it to a provider that never began it.
-    // ⚑ Redundant at worst: a lead the model still holds is read twice.
-    const contextRebuilt =
-      event.type === 'conversation_reset' ||
-      (event.type === 'compaction' && event.parentToolCallId === undefined)
-    const rejected =
-      event.type === 'turn' && event.state === 'failed' && event.wordOf === 'this-app'
-    if (contextRebuilt || (rejected && session.turnOpened)) {
-      session.turnBlockSnapshot = {
-        ...session.turnBlockSnapshot,
-        promptUpdates: contextRebuilt
-          ? session.promptStartBaseline.updates
-          : promptUpdatesFor(this.deps.store, session.id, session.promptStartBaseline, true),
-        currentWork: null,
-      }
-    }
-    if (event.type === 'compaction' || rejected) {
-      session.firstTurnLead = session.lifeLead
-      session.firstTurnLeadIs = 'whole'
-    }
-    // Stamped once, here, and used for both the ledger row and the message: "when did this
-    // happen" has to be a single answer (Slice 2 · 001).
-    const at = this.now()
-    // ⚑ A scheduling call's receipt is kept with the calendar it was read under: a job's time is
-    // placed only on that one ({@link receiptStamp}).
-    const wire = toWireEvent(
-      session.provider,
-      event.type === 'scheduled_work' && event.receipt !== undefined
-        ? { ...event, receipt: { ...event.receipt, stamp: receiptStamp(this.itsCalendar()) } }
-        : event,
-    )
-    // ⚑ **D-017 · R11 — the levels an agent's state reads** ({@link agentStateOf}), taken as the
-    // provider states them, at this event's own moment. ⛔ Whether the process runs is not one of
-    // them.
-    this.takeTheLevels(session, event)
-    // 🔴 **575 · what it is DOING, from the same stream and with the same stamp** — see
-    // {@link BeingDoneTracker}.
-    //
-    // ⛔ **Here rather than beside `liveness.observe` above, and the reason is the line between
-    // them.** That call is deliberately made before the event is SENT, *"so the renderer can never
-    // see an event that contradicts the liveness shown next to it"* — this publishes nothing, so
-    // it has no such ordering to keep and takes the better stamp instead: the one this method's own
-    // comment says is the single answer to *when did this happen*. ⚑ A second `this.now()` would
-    // be a second answer to it, on a row whose whole subject is WHEN.
-    //
-    // ⚠️ **Above the sink gate, with the durable writes**, for {@link recordMemoryNotes}' reason
-    // read one question over: a conversation nobody is watching is the ORDINARY case for *what is
-    // each agent doing* — every agent-spawned child is one — so a fold that only happened while a
-    // window was open would be missing from exactly the conversations this read exists for.
-    const wasReplying = session.beingDone.current.streaming
-    session.beingDone.observe(event, at)
-    // 🔴 **541 · a reply starting or ending moves the one state** when the provider's own status is
-    // not already saying `working` — text is a row that marks nothing, so without this a reply that
-    // streams after `idle` (or ends after it) would leave the state as it was last read.
-    if (
-      session.beingDone.current.streaming !== wasReplying &&
-      session.handle.status() !== 'working'
-    )
-      this.theStateWasAskedFor(session.id)
-    const workAncestry = session.workAncestry.observe(wire)
-    if (wire.type === 'conversation_reset') session.ancestrySeed = undefined
-    // The ordinal is taken and the row written whether or not anyone is listening.
-    // Recording is what makes the session survive the process; if it only happened
-    // while a window was open, closing one would punch holes in the ledger and the
-    // resumed transcript would be missing exactly the events nobody watched.
-    // ⚑ A turn its provider's usage limit ended: the turn, read before its ending closes it.
-    const cutByALimit =
-      event.type === 'turn' && event.state === 'failed' && event.limit !== undefined
-        ? this.theOpenTurnOf(session)
-        : null
-    const ordinal = this.takeLedgerOrdinal(session)
-    session.workAncestry.remember({ event: wire, ordinal, at })
-    if (wire.type === 'conversation_reset') session.workAncestryAfter = ordinal
-    keepGoing(() => {
-      this.record(session, () => this.deps.store.append(session.id, ordinal, wire, at))
-      this.rememberLedgerOrdinal(session, ordinal)
-      this.aScheduleRowWasKept(session.id, ordinal, wire, at)
-    }, undefined)
-    if (cutByALimit !== null && event.type === 'turn' && event.limit !== undefined) {
-      this.keepWhatALimitCut(session, cutByALimit, event.limit)
-    }
-    const life = this.providerLimitLives.get(session.id)?.life
-    if (life !== undefined && !this.readsAnOlderLogin(session)) {
-      if (this.providerLimitFacts.observe(session.id, life, session.provider, event, at))
-        this.publishProviderLimitFactsSoon(session.id)
-    }
-    // 🔴 **740 · R99 (`736` F-8) — a plan the adapter settled with no card, written down** by the
-    // next event the conversation delivers — {@link recordPlanPhase}. ⚠️ Above the sink gate with
-    // the other durable writes: an agent-spawned child that plans has no window, and its row must say
-    // it is planning all the same (`741`: a reopen then releases it). ⛔ Reported below, after this
-    // event is sent (`740`'s review).
-    keepGoing(() => this.recordPlanPhase(session), undefined)
-
-    // ⛔ **The memory-note boundary is observed ABOVE the sink gate, with the durable writes and
-    // not with the publishing** (318, found reviewing this dispatch's own diff). It reads as
-    // house-keeping and it is a LEDGER WRITE: `publishOurs` appends before its own `alive` check
-    // for the reason this method's comment gives four lines up — *"the ordinal is taken and the row
-    // written whether or not anyone is listening… if it only happened while a window was open,
-    // closing one would punch holes in the ledger"*. ⚠️ **And this row's hole would be permanent**,
-    // not merely a gap: the next turn retakes the snapshot, so a note missed here can never be
-    // reported again. Closing the window on a turn that had just written a memory lost the one row
-    // this dispatch exists to produce.
-    //
-    // ⚑ **Every turn ENDING, not only `idle`.** A turn can end `errored` — a child that dies mid-turn
-    // never publishes an idle at all — and `session-store.ts` already treats `ended`/`errored` as
-    // turn boundaries when it closes the turn row. A note observed only on the happy path is a note
-    // lost exactly when something went wrong.
-    //
-    // ⛔ **Observed and RECORDED here; DELIVERED below** (320). The note's ordinal is one higher than
-    // this event's, so sending it from inside this window is sending `182` before `181` — see
-    // {@link recordOurs}, where the split is argued. `recordMemoryNotes` hands the message back
-    // instead of publishing it.
-    const note =
-      event.type === 'status' && TURN_ENDINGS.has(event.state)
-        ? keepGoing(() => this.recordMemoryNotes(session), null)
-        : null
-    // 🔴 **What is scheduled, said as a receipt or a level changes it** ({@link sayWhatIsScheduled})
-    // — recorded here, delivered below, for the note's reason.
-    const listing =
-      wire.type === 'scheduled_work'
-        ? keepGoing(
-            () =>
-              this.sayWhatIsScheduled(
-                session,
-                at,
-                wire.jobs === undefined ? null : { jobs: wire.jobs, dropped: wire.dropped ?? 0 },
-              ),
-            null,
-          )
-        : null
-    // 🔴 **Its provider began a new conversation under it** — marked where its scheduling
-    // evidence reads it ({@link markItsProvidersReset}), recorded here and delivered below.
-    const reset =
-      event.type === 'conversation_reset'
-        ? keepGoing(() => this.markItsProvidersReset(session, at), [])
-        : []
-    // ⚑ A turn that ended opened by nobody's words now ({@link HostedSession.aPersonsWordsOpenedIt}),
-    // ⚑ and what had finished in the background was its to see (F076).
-    if (event.type === 'status' && TURN_ENDINGS.has(event.state)) {
-      session.turnsEnded += 1
-      session.aPersonsWordsOpenedIt = false
-      session.finishedSinceItsLastTurn = []
-      session.itsWorkWasReadBeforeItsWords = false
-    }
-
-    // 🔴 **Where a parent is told that work it gave out stopped being driven** (400, criterion 4).
-    //
-    // ⛔ **Here, with the durable writes and above the sink gate** — {@link recordMemoryNotes}
-    // states the rule and this obeys it for the sharpest version of its reason: an unattended child
-    // is the ORDINARY case for work going undriven, so a notice that only happened while a window
-    // was open would be missing from exactly the conversations it is about. ⚠️ **That is the hazard
-    // HO-018 §6 asks to be put on the path**, and it is on it: nothing below reads a sink.
-    //
-    // ⚑ **Only after an event that can move a task**, which is the same two types the fold branches
-    // on. Asking after every delta would be one ledger fold per token.
-    if (event.type === 'turn' || event.type === 'status') {
-      keepGoing(() => this.tellWhoeverGaveTheWork(session.id), undefined)
-      if (event.type === 'turn' || (event.type === 'status' && TURN_ENDINGS.has(event.state)))
-        keepGoing(() => this.reconcileWork(new Set([session.id])), undefined)
-    }
-    // ⚑ **D-033 · a `working` status before the words of a turn of ours**: they compare again.
-    if (event.type === 'status' && event.state === 'working' && !session.turnOpened) {
-      session.itsWorkWasReadBeforeItsWords = true
-    }
-    // 🔴 **D-033 · and a background level, which the fold branches on too (D-013)** — every window
-    // is told when it stalled the work held on it; ⛔ no notice is asked here, its giver is told at
-    // the next `turn` or `status` row, as before.
-    if (
-      event.type === 'background_work' ||
-      (event.type === 'scheduled_work' && event.jobs !== undefined)
-    ) {
-      keepGoing(() => this.sayWhetherALevelMovedItsWork(session, event), undefined)
-    }
-
-    // 🔴 **Where a request this conversation raised is sent** (394, S4).
-    //
-    // ⛔ **RECORDED here, above the sink gate, with the durable writes** — {@link recordMemoryNotes}
-    // states the rule and this row obeys it for the same reason: an unattended child is the ordinary
-    // case for a routed question, so a routing that only happened while a window was open would be
-    // missing from exactly the conversations it is about. ⚑ It is DELIVERED below, after the request
-    // it names, because its ordinal is one higher.
-    //
-    // ⚠️ **Handed BOTH events**, and each is doing a different job: the adapter's is the one whose
-    // shape can still be classified — zod strips an undocumented key on the way to `wire` — and the
-    // wire's is what says the contract accepted it at all. See {@link routeRequest}.
-    const routed = keepGoing(() => this.routeRequest(session, event, wire), null)
-    // 🔴 **D-042 · R5 — what the provider reports it runs, kept on the row** — above the gate, so a
-    // helper nobody watches is recorded too.
-    keepGoing(() => this.recordWhatItReportsRunning(session), undefined)
-
-    // A dead sink is not an error: the window is gone and its sessions are being
-    // closed; dropping is better than throwing into teardown.
-    //
-    // ⚑ **The note's ROW survived this branch and its message does not, which is the point of the
-    // split** (320): the append above is unconditional, the sends below are not.
-    //
-    // 🔴 **A BLOCK rather than an early return, and that is 396 §2.1** (from `395` §6). ⛔ **This
-    // gate answers *is anybody looking?*, and what used to sit under it was one line that has
-    // nothing to do with looking** — {@link flushQueued}, which hands work to a PROVIDER. ⚠️ A
-    // `return` makes every line after it conditional on attention by position rather than by
-    // decision, which is how the flush came to be under it: {@link NO_SURFACE}'s own note argues
-    // that *"every `if (!sink.alive) return` in this class takes the branch it already takes for a
-    // window that has gone"*, which is true of every line that DELIVERS TO A SURFACE and was never
-    // true of that one.
-    if (this.aWindowSeesIt(session)) {
-      const ancestry = session.workAncestry.delivery(wire, workAncestry)
-      this.emit(session, {
-        sessionId: session.id,
-        ordinal,
-        at,
-        event: wire,
-        ...(ancestry === undefined
-          ? {}
-          : { workAncestry: { ...ancestry, after: session.workAncestryAfter } }),
-      })
-      // ⚑ The level a receipt or a provider's level changed, after the row that changed it; never
-      // with a note, which only a turn's end writes.
-      if (listing !== null) this.emit(session, listing)
-      for (const row of reset) this.emit(session, row)
-      if (note !== null) this.emit(session, note)
-      // The provider reports its model/effort asynchronously, and can REROUTE mid-session. Liveness
-      // only publishes on a state change, so without this the panel would keep showing the model the
-      // session started with (081).
-      this.publishAgentInfoIfChanged(session)
-      // 🔴 **The routing row goes out here, AFTER the request it names** (394, and `320`'s
-      // ordering). It was RECORDED above this gate — see {@link routeRequest} — because it is a
-      // ledger write, and a ledger write that only happened while a window was open would punch a
-      // hole in the ledger of every unattended child. ⛔ Sending it from up there would put ordinal
-      // `N+1` on the wire before `N`, which is the disorder `320` measured and closed.
-      if (routed !== null) this.emit(session, routed)
-    }
-    if (session.explicitCompaction !== undefined) {
-      if (
-        event.type === 'compaction' &&
-        event.trigger === 'manual' &&
-        event.parentToolCallId === undefined
-      ) {
-        const request = session.explicitCompaction
-        delete session.explicitCompaction
-        keepGoing(() => this.tellItWhatCompactedIt(session, request), undefined)
-      } else if (given.type === 'turn' && !endsOnlyProviderWork(given)) {
-        delete session.explicitCompaction
-      }
-    }
-    for (const error of failures.splice(0)) this.showWriteFailure(session, error)
-    // A queued message goes when the turn it was waiting behind ends (077).
-    //
-    // ⚠️ **Keyed on the `idle` STATUS EVENT, not on every event.** `idle` is the app's own definition
-    // of "we are no longer driving a turn" (042's ruling), so it fires once per turn boundary — which
-    // makes a flush that failed wait for the next boundary instead of being retried against every
-    // delta that follows. Everything else a turn emits leaves the queue alone.
-    //
-    // 🔴 **OUTSIDE the gate, and LAST** (396 §2.1). ⛔ **A spawned session's sink is
-    // {@link NO_SURFACE}, whose `alive` is `false`** — so under the gate this line never ran for
-    // exactly the conversations a mailbox exists for, and a message queued to a busy child nobody
-    // was watching waited for somebody to open it. ⚑ *Whether work happens must never depend on
-    // whether anybody is looking at it.*
-    //
-    // ⚠️ **Last, because `395` named the hazard of moving it: it changes when a `user_turn` is
-    // published relative to the status that triggered it.** ⛔ From here nothing this event owed the
-    // wire is still unsent, so a flush that published synchronously could not overtake it — the
-    // ordering holds by POSITION rather than by the fact that {@link runFlush} happens to await
-    // first, which is a fact a later edit is free to change.
-    if (event.type === 'turn') {
-      if (event.state === 'completed' || event.state === 'interrupted') {
-        session.questionWakeDue = { at, completed: event.state === 'completed' }
-      } else delete session.questionWakeDue
-    }
-    if (event.type === 'status' && TURN_ENDINGS.has(event.state)) {
-      const wake = session.questionWakeDue
-      delete session.questionWakeDue
-      if (event.state === 'idle') {
-        if (!this.aReopenIsBeingDecidedFor.has(session.id)) this.compactBeforeTheNextInput(session)
-        if (wake !== undefined) this.wakeForOwedQuestions(session, wake)
-        this.flushQueued(session)
-      }
-    }
-    // ⚑ **Work that ran in the background is one thing a reopen on the current sign-in waits for**
-    // — so a level that moved asks again ({@link reopenForWhatWaits}).
-    if (event.type === 'background_work') {
-      const copy = this.homeCopies.get(session.provider)?.get(session.profileId)
-      if (copy?.newerOnly !== true || copy.stillWanted !== undefined)
-        void this.copyHomeWhenIdle(session.provider, session.profileId)
-      this.reopenForWhatWaits(session)
-    }
+    this.eventDelivery.deliver(session, given)
   }
 
   /**

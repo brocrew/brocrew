@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
-import {
-  builtInSkillReminders,
-  skillDigest,
-  verifyBuiltInSkills,
-} from '../src/main/skills/built-in-catalogue'
+import { skillDigest, verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
 
 const description = 'Check the totals.'
 const bodies = new Map(
@@ -39,10 +35,7 @@ describe('the built-in skill catalogue format', () => {
     expect(before.digest).toBe(after.digest)
     const line = BUILT_IN_SKILL_NAMES.map((name) => `${name} — ${description}`)
     for (const bundle of [before, after]) {
-      expect(builtInSkillReminders('codex', bundle.catalogue.skills)).toBe(line.join('\n') + '\n')
-      expect(builtInSkillReminders('claude', bundle.catalogue.skills)).toBe(
-        line.map((text) => `brobot:${text}`).join('\n') + '\n',
-      )
+      expect(bundle.catalogue.skills.map((skill) => skill.reminder)).toEqual(line)
     }
   })
 

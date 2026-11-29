@@ -4,7 +4,6 @@ import type { GivenBuiltInSkills } from '../src/shared/what-this-agent-was-given
 
 const offered: GivenBuiltInSkills = {
   version: 'v6',
-  reminder: 'delegate — Fictional launch reminder.\n',
   listed: ['delegate', 'hand-back', 'split-work', 'ask-and-wait', 'remember', 'build-software'].map(
     (name) => ({
       name,
@@ -17,13 +16,17 @@ const offered: GivenBuiltInSkills = {
 }
 
 describe('the built-in skill view kept on a launch', () => {
-  it('keeps full names, descriptions, paths and exact versioned reminder', () => {
+  it('keeps full names, descriptions, paths and the version', () => {
     const read = aLaunchRecordIn({ placement: 'first-message', builtInSkills: offered })
     expect(read?.builtInSkills).toEqual(offered)
-    expect(read?.builtInSkills?.reminder.endsWith('\n')).toBe(true)
   })
   it('does not invent an installed set for a historical launch', () => {
     expect(aLaunchRecordIn({ placement: 'system-prompt' })?.builtInSkills).toBeUndefined()
+  })
+  it('reads an older launch that also kept its skill lines, without them', () => {
+    const older = { ...offered, reminder: 'delegate — Before handoff.\n' }
+    const read = aLaunchRecordIn({ placement: 'first-message', builtInSkills: older })
+    expect(read?.builtInSkills).toEqual(offered)
   })
   it.each(['extra-field', 'cut-description', 'too-many', 'missing-path', 'unknown-scope'])(
     'rejects a malformed %s skill record',
@@ -69,7 +72,7 @@ describe('the text pack kept on a launch', () => {
 })
 
 it('keeps an explicitly empty installed view instead of inventing defaults', () => {
-  const empty = { version: 'v23', reminder: '', listed: [], catalogueRevision: 4, versions: [] }
+  const empty = { version: 'v23', listed: [], catalogueRevision: 4, versions: [] }
   expect(
     aLaunchRecordIn({ placement: 'first-message', builtInSkills: empty })?.builtInSkills,
   ).toEqual(empty)
@@ -94,7 +97,6 @@ it('keeps more than eight version pins and refuses a mismatched pin or an overfu
   }))
   const offered = {
     version: 'v23',
-    reminder: 'A fictional installed reminder.',
     listed,
     versions,
     catalogueRevision: 5,

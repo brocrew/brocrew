@@ -287,7 +287,8 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set<GivenFileKind>([
 const BuiltInSkillsRecord = z
   .object({
     version: z.string().min(1).max(80),
-    reminder: z.string().max(16_384),
+    /** Older launches also kept the skill lines they sent; the view leaves them out. */
+    reminder: z.string().max(16_384).optional(),
     catalogueRevision: z.number().int().nonnegative().safe().optional(),
     versions: z
       .array(
@@ -335,9 +336,6 @@ const BuiltInSkillsRecord = z
       .max(64),
   })
   .strict()
-  .refine((value) =>
-    value.listed.length === 0 ? value.reminder === '' : value.reminder.length > 0,
-  )
   .refine((value) => new Set(value.listed.map((one) => one.name)).size === value.listed.length)
   .refine((value) => new Set(value.listed.map((one) => one.path)).size === value.listed.length)
   .refine(
@@ -350,6 +348,11 @@ const BuiltInSkillsRecord = z
           return name === one.alias || name === `brobot:${one.alias}`
         })),
   )
+  .transform((record) => {
+    const { reminder: _lines, ...view } = record
+    void _lines
+    return view
+  })
 
 /** A launch's use of a text pack, read back as {@link TextPackUse} says it. */
 const TextPackUseRecord: z.ZodType<TextPackUse> = z
@@ -1061,7 +1064,6 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
   const brobot = sizesAdded([
     ...reaching.filter((one) => one.origin === 'brobot').map((one) => one.size),
     ...(thisConversation === null ? [] : [thisConversation.size]),
-    ...(record.builtInSkills ? [sizeOf(record.builtInSkills.reminder)] : []),
     // On Codex the paragraph is already in this conversation's text ("The brobot tools").
     ...(providerDescriptor(provider).contextPlacement === 'system-prompt'
       ? [tools.instructions.size]

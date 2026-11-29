@@ -697,10 +697,7 @@ function systemPromptTabs(ctx: Context, messages: readonly InputMessage[]): Read
 
   builtInSkillsRow(system, ctx)
 
-  builtInReminderRow(first, ctx)
-
   const later2 = new Stream(4)
-  builtInReminderRow(later2, ctx)
   messageRows(later2, rest)
 
   return [
@@ -779,25 +776,6 @@ function builtInSkillsRow(stream: Stream, ctx: Context): void {
           none: null,
         },
         { kind: 'text', text: offered.version },
-      ],
-      open: false,
-    },
-    false,
-  )
-}
-
-function builtInReminderRow(stream: Stream, ctx: Context): void {
-  const offered = ctx.given.builtInSkills
-  if (!offered) return
-  stream.row(
-    {
-      key: 'built-in-skill-reminder',
-      title: 'Built-in skills',
-      author: AUTHOR.brobot,
-      trust: TRUST.atLaunch,
-      pieces: [
-        ...packNotice(ctx.given),
-        { kind: 'text', text: `${offered.version}\n${offered.reminder}` },
       ],
       open: false,
     },
@@ -962,7 +940,6 @@ function instructionsTabs(ctx: Context, messages: readonly InputMessage[]): Read
 
   const sent = new Stream(4)
   leadRow(sent, ctx)
-  builtInReminderRow(sent, ctx)
   messageRows(sent, messages)
 
   return [
