@@ -11,6 +11,7 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * 🔴 **608 · the turn that no longer waits** — `HO-084` §4 (B1), held behind `603` by `HO-085` §4.
@@ -66,14 +67,6 @@ describe('608 · the turn that no longer waits', () => {
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     world.store.events(sessionId).map((entry) => entry.event)
-
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
 
   /**
    * ⛔ **Every way words can reach a conversation, read as ONE population** (591's reader). ⚠️

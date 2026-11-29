@@ -36,6 +36,7 @@ import { GO_AHEAD_MESSAGE } from '../src/renderer/src/lib/plan-mode'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { readSavedMethods } from '../src/main/saved-methods'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
+import { waitFor } from './helpers/test-timing'
 
 // Use a real Host, SQLite store and instruction reader with fictional providers.
 const here = dirname(fileURLToPath(import.meta.url))
@@ -57,14 +58,6 @@ function context(over: Partial<InstructionContext> = {}): InstructionContext {
     root: null,
     ...over,
   }
-}
-
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

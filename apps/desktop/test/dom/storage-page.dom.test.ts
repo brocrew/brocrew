@@ -12,6 +12,7 @@ import {
   type StorageDirectory,
 } from '../../src/shared/storage'
 import { mount, unmountAll } from './harness'
+import { deferred } from '../helpers/test-timing'
 const overview: StorageOverview = {
   totalBytes: 8 * 1024 ** 3,
   freeBytes: 16 * 1024 ** 3,
@@ -30,13 +31,6 @@ const directory: StorageDirectory = {
 const settle = async () => {
   await new Promise((done) => setTimeout(done, 0))
   await nextTick()
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 const rawCall = vi.fn()
 function setup(over: Partial<StorageBridge> = {}, available = true, injected = true) {
