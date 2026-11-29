@@ -11,6 +11,7 @@ import type { PublishedListing, RecentConversation } from '../../../shared/listi
 import { createProviderBlockStore, type ProviderBlockStore } from '../lib/provider-limit-facts'
 import { readableError } from '../lib/session-record'
 import { appClosing } from '../lib/app-closing'
+import { keptRowsIfSame } from '../lib/kept-if-same'
 
 /** One list read at a time, with one follow-up after a change or a failed read. */
 export function useConversationListRecovery(workspace: () => string | null, reset: () => void) {
@@ -108,6 +109,8 @@ export function useConversationListRecovery(workspace: () => string | null, rese
     },
   }
 }
+
+const rowKey = (row: { readonly sessionId: string }): string => row.sessionId
 
 /** Listing membership and pushed state share the same read and recovery lifetime. */
 export function useRecoveredConversationList(
@@ -277,9 +280,10 @@ export function useRecoveredConversationList(
         providerReadAt,
       )
       // An overtaken full answer still covers every conversation it draws; its re-read follows.
+      // A re-read that finds a row unchanged keeps it, so the rail redraws only what moved.
       listing.value = {
-        resumable,
-        unresumable,
+        resumable: keptRowsIfSame(listing.value.resumable, resumable, rowKey),
+        unresumable: keptRowsIfSame(listing.value.unresumable, unresumable, rowKey),
         complete: answer?.published.covers.complete === true,
       }
       accepted = true

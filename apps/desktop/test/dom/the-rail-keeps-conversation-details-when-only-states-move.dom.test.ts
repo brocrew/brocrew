@@ -10,9 +10,8 @@ vi.mock('../../src/shared/runtime-ipc', { spy: true })
 const conversationNamesRead = () =>
   vi.mocked(agentName).mock.calls.filter(([profile]) => profile === 'synthetic-worker').length
 
-it('updates nine states without deriving the details of 1960 conversations again', async () => {
-  let folder = '/synthetic/workspace'
-  const conversations: ResumableSessionInfo[] = Array.from({ length: 1960 }, (_, i) => ({
+const syntheticRows = (folder: string): ResumableSessionInfo[] =>
+  Array.from({ length: 1960 }, (_, i) => ({
     sessionId: `conversation-${i}`,
     provider: 'claude',
     cwd: folder,
@@ -33,21 +32,31 @@ it('updates nine states without deriving the details of 1960 conversations again
     ref: { provider: 'claude', sessionId: `thread-${i}`, cwd: folder, rotation: 0 },
     resumeRefusal: null,
   }))
-  const beforeApi = window.api
+
+/** The real rail over 1960 listed conversations, each read a fresh copy as main sends it. */
+async function railOver(folder: () => string) {
   window.api = {
     runtime: {
-      listResumable: async () => conversations.map((row) => ({ ...row, cwd: folder })),
+      listResumable: async () => syntheticRows(folder()),
       listUnresumable: async () => [],
     },
   } as unknown as typeof window.api
+  const mounted = mount(
+    SideRail,
+    { open: [], activeId: null, place: null, onSelect: () => undefined },
+    { width: 252, height: 900 },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await nextTick()
+  return mounted
+}
+
+it('updates nine states without deriving the details of 1960 conversations again', async () => {
+  let folder = '/synthetic/workspace'
+  const conversations = syntheticRows(folder)
+  const beforeApi = window.api
   try {
-    const mounted = mount(
-      SideRail,
-      { open: [], activeId: null, place: null, onSelect: () => undefined },
-      { width: 252, height: 900 },
-    )
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
+    const mounted = await railOver(() => folder)
     expect(mounted.host.querySelectorAll('[data-session-id]')).toHaveLength(15)
     expect(conversationNamesRead()).toBe(1960)
     const order = () =>
@@ -74,6 +83,45 @@ it('updates nine states without deriving the details of 1960 conversations again
     expect(conversationNamesRead()).toBe(1960)
     expect(mounted.q('open-session-conversation-0').textContent).toContain('renamed-folder')
     expect(mounted.host.querySelectorAll('small[data-standing="idle"]')).toHaveLength(15)
+  } finally {
+    window.api = beforeApi
+  }
+})
+
+it('keeps every unchanged row: a re-read that finds nothing new, and a move of one conversation', async () => {
+  const beforeApi = window.api
+  try {
+    const mounted = await railOver(() => '/synthetic/workspace')
+    type Rail = {
+      theOneList: readonly object[]
+      says: ReadonlyMap<string, object>
+      refreshResumable: () => Promise<void>
+      hearStates: (message: RuntimeStatesMessage) => void
+    }
+    const rail = mounted.vm as unknown as Rail
+    const list = rail.theOneList
+    const says = rail.says
+    vi.mocked(agentName).mockClear()
+
+    await rail.refreshResumable()
+    await nextTick()
+    expect(conversationNamesRead(), 'an unchanged re-read derives no names').toBe(0)
+    expect(rail.theOneList).toBe(list)
+    expect(rail.says).toBe(says)
+
+    rail.hearStates({
+      moved: [{ conversation: 'conversation-3', state: { is: 'active' } }],
+      kept: [],
+    })
+    await nextTick()
+    expect(mounted.q('open-session-conversation-3').querySelector('small')?.dataset.standing).toBe(
+      'working',
+    )
+    const changed = rail.theOneList.filter((row, at) => row !== list[at])
+    expect(changed).toHaveLength(1)
+    expect(changed[0]).toMatchObject({ sessionId: 'conversation-3' })
+    const movedSays = [...rail.says].filter(([id, one]) => one !== says.get(id))
+    expect(movedSays.map(([id]) => id)).toEqual(['conversation-3'])
   } finally {
     window.api = beforeApi
   }

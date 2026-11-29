@@ -16,6 +16,28 @@ export function keptIfSame<T>(
 }
 
 /**
+ * A list read again, with each row that holds the same data as the last list's row of that key kept
+ * as that row, and the last list itself when no row changed. A drawn row whose object is unchanged
+ * redraws nothing, so one conversation's move redraws one row rather than the whole list.
+ */
+export function keptRowsIfSame<T>(
+  last: readonly T[] | null | undefined,
+  next: readonly T[],
+  key: (row: T) => string,
+): readonly T[] {
+  if (last === null || last === undefined) return next
+  const was = toRaw(last)
+  const byKey = new Map(was.map((row) => [key(row), row]))
+  let same = was.length === next.length
+  const rows = next.map((row, at) => {
+    const kept = keptIfSame(byKey.get(key(row)), row)
+    if (kept !== was[at]) same = false
+    return kept
+  })
+  return same ? was : rows
+}
+
+/**
  * Plain data compared by value: arrays in order, objects by the same fields, maps by the same
  * entries. A loop rather than `Object.keys(...).every`, which allocated per row and cost more than
  * it saved on a 43,000-row files read.

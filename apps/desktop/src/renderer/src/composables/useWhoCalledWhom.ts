@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, shallowRef, type Ref } from 'vue'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { PickedModel } from '../lib/model-lists'
 import type { RailSays } from '../lib/agent-state'
@@ -150,8 +150,10 @@ let shared: CastRefs | null = null
 
 function refs(): CastRefs {
   shared ??= {
-    listedConversations: ref<readonly ListedConversation[] | null>(null),
-    runningConversations: ref<readonly RunningConversation[] | null>(null),
+    // The rail's facts are replaced whole, never changed in place, and readers search them on
+    // every move: held shallow, a search walks plain rows rather than a reactive copy of each.
+    listedConversations: shallowRef<readonly ListedConversation[] | null>(null),
+    runningConversations: shallowRef<readonly RunningConversation[] | null>(null),
     reading: ref<CastReading | null>(null),
     loadingFor: ref<string | null>(null),
     goTo: ref<((conversation: string) => void) | null>(null),
@@ -160,7 +162,7 @@ function refs(): CastRefs {
       null,
     ),
     forest: ref<TheWholeForest | null>(null),
-    railSays: ref<ReadonlyMap<string, RailSays> | null>(null),
+    railSays: shallowRef<ReadonlyMap<string, RailSays> | null>(null),
     processMemory: ref<ReadonlyMap<string, number>>(new Map()),
     memoryUnmeasured: ref<string | null>(null),
     treeFiles: ref<FilesRead | null>(null),

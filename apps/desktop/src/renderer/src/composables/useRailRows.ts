@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, watchEffect, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
 import { railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
@@ -35,7 +35,7 @@ import { providerLimitDisplay } from '../lib/provider-limit-status'
 import type { ProviderBlockStore } from '../lib/provider-limit-facts'
 import { railFacts, useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 import { workByConversation } from '../lib/working-together'
-import { keptIfSame } from '../lib/kept-if-same'
+import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import type { AppInfo } from '@brobot2/shared'
 import { whereItWorks } from '../lib/session-record'
 import { agentName } from '../../../shared/runtime-ipc'
@@ -104,14 +104,21 @@ export function useRailRows(
     conversationList({
       resumable: hostResumable.value,
       unresumable: hostUnresumable.value,
-      identities: props.agents?.identities ?? null,
+      // Named from plain identities: they are only ever replaced, and a lookup per row through a
+      // reactive copy cost more than the rest of the list together.
+      identities: toRaw(props.agents?.identities) ?? null,
       providerSaid: providerBlocks.value.snapshot(),
     }),
   )
-  const listed = computed(() =>
-    withConversationStates(
-      readList.value,
-      new Map([...said.value].map(([conversation, heard]) => [conversation, heard.state])),
+  // One conversation's move gives one new row; every unchanged row, and an unchanged list, is kept.
+  const listed = computed<readonly ListedConversation[]>((was) =>
+    keptRowsIfSame(
+      was,
+      withConversationStates(
+        readList.value,
+        new Map([...said.value].map(([conversation, heard]) => [conversation, heard.state])),
+      ),
+      (row) => row.sessionId,
     ),
   )
   const cast = useWhoCalledWhom()
@@ -159,7 +166,10 @@ export function useRailRows(
   }
 
   /** Local records supply live state. Other rows and activity order come from the host listing. */
-  const rows = computed<RailRow[]>(() => {
+  const rows = computed<readonly RailRow[]>((was) =>
+    keptRowsIfSame(was, railRows(), (row) => row.sessionId),
+  )
+  function railRows(): RailRow[] {
     const byHost = new Map(listed.value.map((row) => [row.sessionId, row]))
     const shown = props.onScreen
     const drawn = new Map<string, { row: RailRow; at: number }>()
@@ -264,7 +274,7 @@ export function useRailRows(
       })
     }
     return [...drawn.values()].sort((one, other) => other.at - one.at).map(({ row }) => row)
-  })
+  }
 
   /**
    * 🔴 **685 · the waits reading's unread rows, said once under the rows it qualifies** (`676`

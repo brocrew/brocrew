@@ -43,6 +43,7 @@ import { COLLAPSE_THE_MENU, EXPAND_THE_MENU } from '../lib/rail-fold'
 import { useRailFooter } from '../composables/useRailFooter'
 import { useRailRows } from '../composables/useRailRows'
 import { useRailRowViews } from '../composables/useRailRowViews'
+import { keptIfSame } from '../lib/kept-if-same'
 import { useConversationStars } from '../composables/useConversationStars'
 import {
   useRailSections,
@@ -376,25 +377,29 @@ defineExpose({
    * ⚑ **UI-001 · each row's plate and word, by conversation** — what the right panel draws for an
    * agent under the strip, so a card and its row here cannot say two things.
    */
-  says: computed((): ReadonlyMap<string, RailSays> => {
+  says: computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string, RailSays> => {
     // ⚑ W4.162 · and the model and effort the host's row names, for the agent panel's cards.
     const host = new Map(hostResumable.value.map((one) => [one.sessionId, one]))
-    return new Map(
-      rows.value.map((row) => {
-        const one = host.get(row.sessionId)
-        const model = one?.reported?.model ?? one?.model ?? null
-        const effort = one?.reported?.effort ?? one?.reasoningEffort ?? null
-        return [
-          row.sessionId,
-          {
-            facets: row.facets,
-            word: row.word,
-            ...(row.detail ? { detail: row.detail } : {}),
-            ...(model === null ? {} : { model }),
-            ...(effort === null ? {} : { effort }),
-          },
-        ]
-      }),
+    // An unchanged row keeps its entry, and an unchanged rail its map, so its readers stay still.
+    return keptIfSame(
+      was,
+      new Map(
+        rows.value.map((row) => {
+          const one = host.get(row.sessionId)
+          const model = one?.reported?.model ?? one?.model ?? null
+          const effort = one?.reported?.effort ?? one?.reasoningEffort ?? null
+          return [
+            row.sessionId,
+            keptIfSame(was?.get(row.sessionId), {
+              facets: row.facets,
+              word: row.word,
+              ...(row.detail ? { detail: row.detail } : {}),
+              ...(model === null ? {} : { model }),
+              ...(effort === null ? {} : { effort }),
+            }),
+          ]
+        }),
+      ),
     )
   }),
 })

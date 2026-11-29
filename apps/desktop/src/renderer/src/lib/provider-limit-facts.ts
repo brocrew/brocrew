@@ -5,6 +5,7 @@ import type {
   RuntimeStatesMessage,
 } from '../../../shared/runtime-ipc'
 import { mergeProviderBlock, type ProviderBlockFacts } from './provider-limit-status'
+import { keptIfSame } from './kept-if-same'
 
 interface Heard {
   readonly facts: ProviderBlockFacts
@@ -28,7 +29,10 @@ export interface ProviderBlockStore {
 /** One window's facts, independent of whether it is holding a live or recorded conversation. */
 export function createProviderBlockStore(): ProviderBlockStore {
   const heard = shallowRef<ReadonlyMap<string, Heard>>(new Map())
-  const facts = computed(() => new Map([...heard.value].map(([id, one]) => [id, one.facts])))
+  // A read that hears the same facts again keeps the map, so the rail's list is not rebuilt for it.
+  const facts = computed<ReadonlyMap<string, ProviderBlockFacts>>((was) =>
+    keptIfSame(was, new Map([...heard.value].map(([id, one]) => [id, one.facts]))),
+  )
   let order = 0
   let disposed = false
   const beginRead = () => ++order

@@ -32,7 +32,7 @@ export interface RailSectionsProps {
  */
 export function useRailSections(
   props: RailSectionsProps,
-  rows: ComputedRef<RailRow[]>,
+  rows: ComputedRef<readonly RailRow[]>,
   onScreenId: ComputedRef<string | null>,
   coverageComplete: Readonly<Ref<boolean>>,
   initialRecent: Readonly<Ref<readonly unknown[]>>,
