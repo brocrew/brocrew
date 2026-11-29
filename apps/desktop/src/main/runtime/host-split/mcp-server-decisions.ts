@@ -31,7 +31,7 @@ import {
   theToolsItOffered,
   type McpServerRequestEnding,
 } from '../../../shared/mcp-server-requests'
-import { errorMessage } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   // ⚑ **516 · the one place this app speaks MCP as a client, and the shape a launch is handed.**
   discoverExternalMcpTools,

@@ -1,6 +1,7 @@
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
-import { errorMessage, aRefusedLoginStoppedText } from '../session-disclosures'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { aRefusedLoginStoppedText } from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
 import { profileSignInKey, ItsSignInMovedOn } from './sign-ins'

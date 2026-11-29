@@ -26,14 +26,6 @@ export function isConversation(event: TranscriptEvent): boolean {
 }
 
 /**
- * The same 200-character cap every tool summary already uses. Exported so the Codex importer bounds
- * a provider string the same way rather than growing a fourth copy of two lines (065).
- */
-export function truncate(text: string, max = 200): string {
-  return text.length <= max ? text : `${text.slice(0, max)}…`
-}
-
-/**
  * Turn one generated image's own claim into a path this app is willing to serve, or null (065).
  *
  * ⚠️ **Injected rather than done here, because this module parses lines and touches no file.**
