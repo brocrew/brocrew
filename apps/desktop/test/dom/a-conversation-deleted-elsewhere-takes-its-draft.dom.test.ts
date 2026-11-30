@@ -18,6 +18,19 @@ afterEach(disposeRuntimeScreenFixture)
 
 const SLOT = 'session:sess_openable'
 
+/** The window reads the list once more, and still holds the words under the conversation's slot. */
+async function theListIsReadAndTheWordsAreKept(
+  saves: ReturnType<typeof recordDraftSaves>['saves'],
+  lastSave: () => void,
+): Promise<void> {
+  changed({ what: 'conversations' })
+  await nextTick()
+  await nextTick()
+  lastSave()
+  await nextTick()
+  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).toContain(SLOT)
+}
+
 it('a conversation deleted from another window takes its unsent words with it', async () => {
   const row: ResumableSessionInfo = openableRow('/work/notes', 1)
   let listed: ResumableSessionInfo[] = [row]
@@ -32,15 +45,8 @@ it('a conversation deleted from another window takes its unsent words with it', 
   box.dispatchEvent(new Event('input', { bubbles: true }))
   await nextTick()
 
-  // The window has read the list once since the conversation opened.
-  changed({ what: 'conversations' })
-  await nextTick()
-  await nextTick()
-
   // Control: the words are kept under the conversation's slot while it exists.
-  lastSave()
-  await nextTick()
-  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).toContain(SLOT)
+  await theListIsReadAndTheWordsAreKept(saves, lastSave)
 
   // Another window deletes it: its record is gone and the lists no longer name it.
   runtime.look.mockRejectedValue(new Error('There is no conversation with that id.'))
@@ -93,12 +99,7 @@ it('a conversation archived from another window while not on screen keeps its un
       timeout: 5_000,
     })
     .toBe('')
-  changed({ what: 'conversations' })
-  await nextTick()
-  await nextTick()
-  lastSave()
-  await nextTick()
-  expect(saves.at(-1)?.drafts.map((draft) => draft.slot)).toContain(SLOT)
+  await theListIsReadAndTheWordsAreKept(saves, lastSave)
 
   // Another window archives the first one: its record stays, and the lists no longer name it.
   listed = [other]
