@@ -53,3 +53,20 @@ export async function offerMoveRequest(host: RuntimeHost, source: string, target
   if (!result.ok) throw new Error(result.refusal.reason)
   return result.question
 }
+
+/** Makes the new conversation's handover row fail to write; counts the attempts, and puts it back. */
+export function aHandoverRowThatFails(
+  world: AServiceWorld,
+  target: string,
+): { readonly attempts: () => number; readonly restore: () => void } {
+  const append = world.store.append
+  let attempts = 0
+  world.store.append = (id, ordinal, event, at) => {
+    if (id === target && event.type === 'message_unqueued' && event.reason === 'handover') {
+      attempts += 1
+      throw new Error('fictional handover write failed')
+    }
+    append(id, ordinal, event, at)
+  }
+  return { attempts: () => attempts, restore: () => (world.store.append = append) }
+}

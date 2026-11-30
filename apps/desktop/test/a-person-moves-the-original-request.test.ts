@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync, writeFileSync, unlinkSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AServiceWorld } from './helpers/a-service-world'
-import { aMoveRequestFixture, offerMoveRequest, ORIGINAL } from './helpers/move-request-world'
+import {
+  aHandoverRowThatFails,
+  aMoveRequestFixture,
+  offerMoveRequest,
+  ORIGINAL,
+} from './helpers/move-request-world'
 import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { recordMovedRequest } from '../src/main/runtime/move-request'
 import { originalMoveRequest } from '../src/main/database/sqlite/ledger/move-reads'
@@ -407,15 +412,7 @@ describe('a person moves the stored request', () => {
 
   it('a failed handover write leaves the move unsent and recoverable', async () => {
     const requestId = await offer()
-    const append = world.store.append
-    let attempts = 0
-    world.store.append = (id, ordinal, event, at) => {
-      if (id === target && event.type === 'message_unqueued' && event.reason === 'handover') {
-        attempts += 1
-        throw new Error('fictional handover write failed')
-      }
-      append(id, ordinal, event, at)
-    }
+    const failing = aHandoverRowThatFails(world, target)
     try {
       expect(
         (
@@ -425,13 +422,13 @@ describe('a person moves the stored request', () => {
           )
         ).outcome,
       ).toBe('moved')
-      await expect.poll(() => attempts).toBeGreaterThan(0)
+      await expect.poll(() => failing.attempts()).toBeGreaterThan(0)
       expect(world.sent.filter((one) => one.as === 'target')).toHaveLength(0)
       expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([ORIGINAL])
       world.store.settleStrandedMessages(world.clock++, new Set())
       expect(world.store.messagesWaitingIn(target)).toHaveLength(1)
     } finally {
-      world.store.append = append
+      failing.restore()
     }
   })
 
