@@ -308,7 +308,12 @@ jobs:
           node scripts/test/chrome-native-birth-windows.mjs $env:BROCREW_CHROME_TEST_ARTIFACT windows-suite-native
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Execute standalone Chrome compatibility and behavior tests
+        # The packaged plugin finds the runner's installed Chrome, without and with a supplied path.
+        env:
+          BROCREW_CHROME_DISCOVERY_TEST: '1'
+          BROCREW_CHROME_DISCOVERY_ARTIFACT: ${{ runner.temp }}/chrome-native-birth/package
         run: |
+          (Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion
           pnpm exec vitest run --config plugins/chrome/vitest.config.ts --reporter=default --reporter=json --outputFile.json=windows-suite-native/chrome.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Keep native selection, package and execution evidence
