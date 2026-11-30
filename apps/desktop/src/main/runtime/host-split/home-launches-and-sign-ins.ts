@@ -150,7 +150,7 @@ export class HomeLaunchesAndSignIns {
     provider: Provider,
     statusOnly = false,
   ): Promise<ProviderHomesReprovision> {
-    if (providerDescriptor(provider).credential !== 'profile-or-key')
+    if (providerAuthPolicies[provider].copy.reprovisionsEveryHome !== true)
       throw new Error('This provider does not keep a separate sign-in for each agent.')
     let rows = this.host.homeCopies().get(provider)
     const restartActive = [...this.host.homeCopyRestarts().keys()].some((key) =>
