@@ -393,36 +393,8 @@ button.run-effort[aria-expanded='true'] {
 
 /* The Files box: a filter, four tiles, a caption. */
 .files-filter {
-  display: flex;
-  align-items: center;
   margin-top: var(--space-4);
-  padding: 0 var(--space-4);
-  border: var(--border-width) solid var(--control-border);
-  border-radius: var(--radius-md);
-  color: var(--muted);
-  gap: var(--space-3);
-}
-
-.files-filter:focus-within {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-}
-
-.files-filter .icon {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-
-.files-filter input {
-  min-width: 0;
-  flex: 1;
-  padding: var(--space-3) 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--type-caption);
-  outline: none;
+  --search-font-size: var(--type-caption);
 }
 
 .files-why {

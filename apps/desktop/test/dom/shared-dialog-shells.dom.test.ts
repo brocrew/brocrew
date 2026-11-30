@@ -23,7 +23,7 @@ describe('Shared dialog and system-entry frames', () => {
     expect(m.q('all-files-dialog').getAttribute('aria-labelledby')).toBe('all-files-title')
     expect(element(m.host, '#all-files-title').textContent).toBe('All files')
     const input = m.q('all-files-search') as HTMLInputElement
-    expect(input.closest('label')?.classList.contains('list-search')).toBe(true)
+    expect(input.closest('label')?.classList.contains('search-box')).toBe(true)
     expect(getComputedStyle(input).flexGrow).toBe('1')
     expect(getComputedStyle(input).borderTopWidth).toBe('0px')
     expect(getComputedStyle(m.q('all-files-filter-image')).display).toBe('flex')

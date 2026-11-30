@@ -144,9 +144,14 @@ describe('the agent card lists the files its agent added', () => {
     expect(read(m.q('card-files-caption'))).toBe('3 of 3 files')
 
     // “View all” opens the complete collection in a popup, newest first.
+    // The card's search and the popup's sit in the same shared box.
+    expect(m.q('card-files-filter').closest('label.search-box')).not.toBeNull()
     m.q('card-files-all').click()
     await nextTick()
     const dialog = m.q('all-files-dialog')
+    expect(
+      dialog.querySelector('[data-cy="all-files-search"]')!.closest('label.search-box'),
+    ).not.toBeNull()
     const rows = [...dialog.querySelectorAll<HTMLElement>('[data-cy="card-file"]')]
     expect(rows.map((row) => row.dataset.document)).toEqual([
       'res_results',

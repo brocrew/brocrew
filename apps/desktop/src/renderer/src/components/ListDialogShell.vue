@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SearchBox from './SearchBox.vue'
+
 /**
  * A dialog's frame: its title, an optional line under it, optional actions beside Close, and
  * either a searchable list or its own body.
@@ -31,10 +33,7 @@ defineEmits<{ close: [] }>()
       </div>
     </header>
     <div v-if="$slots.search" class="list-body">
-      <label class="list-search">
-        <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
-        <slot name="search" />
-      </label>
+      <SearchBox><slot name="search" /></SearchBox>
       <slot name="controls" />
       <slot name="results" />
     </div>
@@ -69,38 +68,6 @@ defineEmits<{ close: [] }>()
   align-content: start;
   gap: var(--space-4);
   grid-auto-rows: max-content;
-}
-
-.list-search {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--space-4);
-  border: var(--border-width) solid var(--control-border);
-  border-radius: var(--radius-md);
-  color: var(--muted);
-  gap: var(--space-3);
-}
-
-.list-search:focus-within {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
-}
-
-.list-search .icon {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-
-.list-search :deep(input) {
-  min-width: 0;
-  flex: 1;
-  padding: var(--space-3) 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--type-small);
-  outline: none;
 }
 
 :deep(.list-controls) {

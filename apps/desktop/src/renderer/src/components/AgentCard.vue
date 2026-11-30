@@ -29,6 +29,7 @@ import { panelWords } from '../lib/latest-words'
 import { briefsOf } from '../lib/piece-briefs'
 
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
+import SearchBox from './SearchBox.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import type { CastTask } from '../lib/working-together'
 import { useMinuteClock } from '../composables/useMinuteClock'
@@ -798,8 +799,7 @@ const fileManager = fileManagerHere()
             <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
           </button>
         </template>
-        <label class="files-filter">
-          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+        <SearchBox class="files-filter">
           <input
             v-if="props.agent"
             :value="props.agent.fileFilter.value"
@@ -809,7 +809,7 @@ const fileManager = fileManagerHere()
             aria-label="Filter this agent's files by name or task label"
             data-cy="card-files-filter"
           />
-        </label>
+        </SearchBox>
         <p v-if="files.why" class="files-why" data-cy="card-files-why">{{ files.why }}</p>
         <template v-else>
           <FileRows
