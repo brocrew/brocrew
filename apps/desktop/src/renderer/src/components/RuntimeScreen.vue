@@ -147,6 +147,7 @@ import {
   handRefusedBack,
   sweepDrafts,
 } from '../lib/drafts'
+import { sendOnceAttached } from '../lib/send-after-attaching'
 import { newAgentDraftSlot } from '../../../shared/saved-drafts'
 import { keepTheDraftBook, SAVED_DRAFTS } from '../lib/kept-drafts'
 import { appClosing } from '../lib/app-closing'
@@ -1300,17 +1301,26 @@ async function send(
   text: string,
   intent: SendIntent = 'now',
   attachments: HandedPath[] = [],
+  sessionId = activeId.value,
 ): Promise<void> {
-  const sessionId = activeId.value
   if (!sessionId) return
   const submit = async (): Promise<boolean> => {
     const starting = store.isLaunching(sessionId)
-    if (store.get(sessionId)?.phase === 'recorded' && !starting) {
+    const record = store.get(sessionId)
+    // No record: the person left it before its send, and it's continued like any recorded one.
+    if ((record === null || record.phase === 'recorded') && !starting) {
       return continueIt(sessionId, text, attachments, true, true)
     }
     return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
   }
   await drafts.send(draftKey(sessionId), submit, intent === 'queue')
+}
+
+/** The composer's {@link send} for a press whose composer closed while its file attached. */
+function sendAfterAttaching(sessionId: string, intent: SendIntent): void {
+  void sendOnceAttached(drafts, draftKey(sessionId), (text, attachments) =>
+    send(text, intent, attachments, sessionId),
+  )
 }
 
 /**
@@ -1333,6 +1343,8 @@ async function continueIt(
   draftKept = false,
 ): Promise<boolean> {
   const from = view()
+  // A send finished after the person left its conversation never moves them back to one.
+  const watching = activeId.value === sessionId
   const answer: { came: FirstMessageCameTo | null } = { came: null }
   await draftSweep.reopening(sessionId, async () => {
     answer.came = await store.startAndSend(sessionId, text, attachments)
@@ -1346,7 +1358,8 @@ async function continueIt(
   ) {
     restoreRefused(draftKey(came?.tookItsPlace ?? sessionId), text, attachments)
   }
-  if (came?.tookItsPlace !== undefined && came.openHere) showConversation(came.tookItsPlace, from)
+  if (watching && came?.tookItsPlace !== undefined && came.openHere)
+    showConversation(came.tookItsPlace, from)
   return came?.sent ?? false
 }
 
@@ -1840,6 +1853,7 @@ onUnmounted(() => {
             :on-read-child-state="readChildStateForActive"
             :on-send-to-child="sendToChildForActive"
             :submit="send"
+            :send-away="sendAfterAttaching"
             @compact-now="compactNow"
             @update:draft="(text) => drafts.write(draftKeyForActive, text)"
             @decide="decide"

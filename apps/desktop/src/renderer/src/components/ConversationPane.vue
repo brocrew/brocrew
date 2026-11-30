@@ -688,6 +688,7 @@ onUnmounted(() => {
           :who="who"
           :draft="props.draft"
           :submit="props.submit"
+          :send-away="props.sendAway?.bind(null, props.record.sessionId)"
           :awaiting-send="props.awaitingSend"
           :blocked="sendBlocked"
           :handing="props.handing"

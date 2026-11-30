@@ -133,7 +133,8 @@ export interface DraftHanding {
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
   /**
-   * Resolve once nothing is.
+   * Resolve once nothing is, with whether every operation waited for ran: `false` when a bridge
+   * call failed.
    *
    * ⚠️ **It DRAINS rather than snapshots**: a second gesture can begin while the first is settling —
    * ⌘V then ⌘V is one keystroke apart — and a single `allSettled` over the list as it was would
@@ -148,7 +149,7 @@ export interface DraftHanding {
    * of *"long enough"* here is a guess wearing a number, and the one it would produce is a message
    * sent WITHOUT the picture it is about, which is the defect.
    */
-  settle(): Promise<void>
+  settle(): Promise<boolean>
 }
 
 /**
@@ -264,6 +265,9 @@ export function createAttachmentBook(): AttachmentBook {
         open.set(key, [...(open.get(key) ?? []), run])
         try {
           await run
+        } catch (cause) {
+          // A bridge call that failed staged nothing; a send waiting on it hears so from settle().
+          console.error('A file could not be attached.', cause)
         } finally {
           const left = (open.get(key) ?? []).filter((each) => each !== run)
           if (left.length === 0) open.delete(key)
@@ -271,11 +275,14 @@ export function createAttachmentBook(): AttachmentBook {
         }
       },
       settle: async () => {
+        let allRan = true
         for (let waiting = open.get(key) ?? []; waiting.length > 0;) {
-          await Promise.allSettled(waiting)
+          const ended = await Promise.allSettled(waiting)
+          if (ended.some((each) => each.status === 'rejected')) allRan = false
           const done = waiting
           waiting = (open.get(key) ?? []).filter((each) => !done.includes(each))
         }
+        return allRan
       },
     }
     handles.set(key, handle)

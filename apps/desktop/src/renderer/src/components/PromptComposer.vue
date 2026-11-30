@@ -127,6 +127,11 @@ const props = withDefaults(
     awaitingSend?: boolean
     /** The draft owner clears only after runtime acceptance. */
     submit?: (text: string, intent: SendIntent, attachments: HandedPath[]) => Promise<void>
+    /**
+     * Takes over a press still waiting for a file when this composer closes, bound to the
+     * conversation it was made in. Absent: the press ends with the composer.
+     */
+    sendAway?: (intent: SendIntent) => void
     /** What the box invites you to type — a new thread asks a different question. */
     placeholder?: string
     /** Who is working, when a turn is running. */
@@ -336,7 +341,7 @@ const stopWordOnly = computed(
 
 /**
  * Coalesce presses while attachment acquisition is pending. An unmounted composer does not submit
- * after acquisition. Once submitted, the draft book owns pending acceptance across remounts.
+ * after acquisition: it hands the waiting press on ({@link sendAway}). Once submitted, the draft book owns pending acceptance across remounts.
  * A later interrupting press updates the pending gesture's intent. Once that gesture has gone as a
  * Queue, the composer still offers Stop and send, so that press runs after the Queue settles (745),
  * on the words it was pressed on. A refused Queue puts its words back into the box, so then nothing
@@ -345,6 +350,12 @@ const stopWordOnly = computed(
 let mounted = true
 onBeforeUnmount(() => {
   mounted = false
+  const waiting = sending.value
+  // A press not yet sent is waiting for a file: Send was the person's intent, so it still goes.
+  if (waiting?.chosen === null && acquiringNow.value)
+    props.sendAway?.(
+      sendIntentFor(props.state, waiting.interrupting && props.interruptible && props.stopAndSend),
+    )
 })
 
 interface SendLatch {

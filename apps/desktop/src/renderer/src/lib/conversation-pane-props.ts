@@ -150,6 +150,8 @@ export interface ConversationPaneProps {
   draft: string
   awaitingSend?: boolean
   submit?: (text: string, intent: SendIntent, attachments: HandedPath[]) => Promise<void>
+  /** A press in conversation `sessionId` still waiting for a file when its composer closed. */
+  sendAway?: (sessionId: string, intent: SendIntent) => void
   /**
    * The screen owns the attachments alongside the draft so acquisition survives a keyed remount.
    * Required so the composer always has the same transaction for this conversation.
