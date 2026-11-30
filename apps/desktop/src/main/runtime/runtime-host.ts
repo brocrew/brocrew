@@ -17353,7 +17353,7 @@ export class RuntimeHost implements LiveHost {
         tie.conversation === sessionId ? name(sessionId) : `its helper ${name(tie.conversation)}`
       const other = name(tie.with)
       return refused(
-        `${name(sessionId)} can’t be deleted: ${tieInWords(tie.how, here, other)}, and those ` +
+        `${name(sessionId)} can’t be deleted: ${tieInWords(tie, here, other)}, and those ` +
           `records are ${other}’s as much as its own. Archive ${name(sessionId)} instead; that ` +
           'keeps everything.',
       )
