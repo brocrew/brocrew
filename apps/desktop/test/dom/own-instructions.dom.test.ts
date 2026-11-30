@@ -185,6 +185,16 @@ describe('582 · the rules box a person writes in', () => {
     assertDrawn(said, 'the sentence about when a rule takes effect')
   })
 
+  it('the words about when rules apply do not say an open conversation misses them', async () => {
+    const sheet = await opened(EMPTY)
+    const said = sheet.q('own-instructions-when').textContent ?? ''
+    // An open conversation of this agent is given saved rules with its next turn, so the sheet
+    // must not tell the person it is left out, or to repeat the rules in a message.
+    expect(said).not.toContain('not one that is already running')
+    expect(said).not.toContain('send it a message as well')
+    expect(sheet.q('own-instructions-empty').textContent).not.toContain('at its next conversation')
+  })
+
   it('🔴 a relayed version says this app did not check the claim, from the TABLE', async () => {
     const sheet = await opened(HELD)
     const newest = sheet.q('own-instructions-version-2')
