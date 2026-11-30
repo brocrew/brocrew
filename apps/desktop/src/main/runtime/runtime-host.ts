@@ -11418,7 +11418,7 @@ export class RuntimeHost implements LiveHost {
     const reader = this.deps.readInstructions
     if (reader === undefined) return undefined
     const context = this.instructionContext(profile, cwd, parent, conversation)
-    const read = reader(provider, cwd, providerHome, context, pack)
+    const read = reader(provider, cwd, providerHome, context, pack, 'a-launch')
     return { ...read, context: read.context ?? context }
   }
 

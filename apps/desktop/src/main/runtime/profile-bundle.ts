@@ -116,8 +116,8 @@ function isOurs(path: string): boolean {
  *
  * 🔴 **D-024 · R1 — and the same bytes for every conversation of the profile.** The file carries
  * only what is true of the profile — the factory rules its grants choose and the person's own text
- * — so a sibling's launch, or a person's look at a conversation, rewrites it with what it already
- * says. ⛔ What is true of one conversation never lands here; it rides that launch alone.
+ * — so a sibling's launch rewrites it with what it already says. ⛔ What is true of one
+ * conversation never lands here; it rides that launch alone.
  */
 export function publishProfileBundle(
   provider: Provider,
@@ -125,11 +125,26 @@ export function publishProfileBundle(
   text: string,
 ): BundlePublish {
   const name = BUNDLE_LEAF[provider]
-  const path = join(providerHome, name)
-  if (!isOurs(path)) return { ok: false, path, reason: 'unmanaged-override' }
+  const publish = profileBundleAt(provider, providerHome, text)
+  if (!publish.ok) return publish
   // ⚠️ **"this profile's own folder" and NOT the repo's word for it** (151, 169 §2). The
   // internal name is accurate and belongs in comments; a sentence a person reads on a failed
   // publish must name a folder rather than a concept nobody outside this repository has met.
   publishOwnFile(providerHome, name, text, 'this profile’s own folder')
+  return publish
+}
+
+/**
+ * What {@link publishProfileBundle} would answer for this bundle, writing nothing. A look at a
+ * conversation, or a reading of what it was given, takes this: only a start puts the bundle in
+ * its provider home.
+ */
+export function profileBundleAt(
+  provider: Provider,
+  providerHome: string,
+  text: string,
+): BundlePublish {
+  const path = join(providerHome, BUNDLE_LEAF[provider])
+  if (!isOurs(path)) return { ok: false, path, reason: 'unmanaged-override' }
   return { ok: true, path, bytes: Buffer.byteLength(text, 'utf8') }
 }

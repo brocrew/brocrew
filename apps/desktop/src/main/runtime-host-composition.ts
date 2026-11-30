@@ -100,7 +100,7 @@ import { resourcesRoot } from './resources/resources'
 import { readSessionInstructions } from './runtime/instructions'
 import { profileBundleSpans, thisConversationSpans } from './runtime/factory-text'
 import { toolsToldInTextFor } from './runtime/agent-tools'
-import { publishProfileBundle } from './runtime/profile-bundle'
+import { profileBundleAt, publishProfileBundle } from './runtime/profile-bundle'
 import { brobotWorkspace, workspaceOwnFilesIn } from './runtime/workspace'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
@@ -415,13 +415,16 @@ export async function composeRuntimeHost(
     savedMethodsFolderFor: (profile) => savedMethodsFolder(userData, profile),
     readSavedMethodsFor: (profile, at) =>
       readSavedMethods(savedMethodsFolder(userData, profile), at),
-    readInstructions: (provider, cwd, providerHome, context, launchPack) => {
+    readInstructions: (provider, cwd, providerHome, context, launchPack, use) => {
       const pack = launchPack ?? readTextPack(process.env, app.isPackaged, shippedVersion)
       const composed = profileBundleSpans(
         pack.kind === 'read' ? { ...context, factoryText: factoryTextOf(pack.pack) } : context,
         provider,
       )
-      const bundle = publishProfileBundle(provider, providerHome, composed.text)
+      const bundle =
+        use === 'a-launch'
+          ? publishProfileBundle(provider, providerHome, composed.text)
+          : profileBundleAt(provider, providerHome, composed.text)
       const read = readSessionInstructions({
         provider,
         identity: { profileSlug: context.profileSlug, displayName: context.displayName },

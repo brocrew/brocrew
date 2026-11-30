@@ -414,7 +414,12 @@ export interface RuntimeHostDeps {
      */
     context: InstructionContext,
     /** The launch's one reading of a text pack; absent for a composition made only to be read. */
-    pack?: TextPackRead,
+    pack: TextPackRead | undefined,
+    /**
+     * A launch publishes the profile's bundle into its provider home; a look composes the same
+     * reading and writes nothing there.
+     */
+    use: 'a-launch' | 'a-look',
   ) => {
     instructions: SessionInstructions
     systemHint: string | undefined

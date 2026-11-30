@@ -192,11 +192,11 @@ export class AgentInputReads {
   }
 
   /**
-   * ⛔ **F093 · may a composition made for a READ publish into this home?** Composing writes the
-   * profile's file, so only a home under the managed root may take it — or any, on a host that names
-   * no root. ⚠️ An imported conversation's home is the person's own `~/.codex` or `~/.claude`, where
-   * BroBot's rules file must never be written: on Codex it would shadow their own `AGENTS.md` in every
-   * session they run outside BroBot.
+   * ⛔ **F093 · is this home one BroBot's rules are composed for?** Only a home under the managed
+   * root — or any, on a host that names no root. ⚠️ An imported conversation's home is the person's
+   * own `~/.codex` or `~/.claude`, which BroBot's rules file never reaches: on Codex it would shadow
+   * their own `AGENTS.md` in every session they run outside BroBot. A read writes nothing into any
+   * home; only a start publishes the profile's bundle.
    */
   composesInItsOwnHome(providerHome: string): boolean {
     const root = this.deps.providerHomesRoot?.()
@@ -249,8 +249,8 @@ export class AgentInputReads {
         running,
       }
     } else {
-      // ⚠️ **Composed now** — the next start's, as a look composes it; ⛔ and never into a home
-      // this app does not manage ({@link composesInItsOwnHome}).
+      // ⚠️ **Composed now** — the next start's, as a look composes it, writing nothing into the
+      // home; ⛔ and never for a home this app does not manage ({@link composesInItsOwnHome}).
       const context = this.host.instructionContext(
         row.profileId,
         row.cwd,
@@ -258,7 +258,14 @@ export class AgentInputReads {
         sessionId,
       )
       const read = this.composesInItsOwnHome(providerHome)
-        ? this.deps.readInstructions?.(provider, row.cwd, providerHome, context)
+        ? this.deps.readInstructions?.(
+            provider,
+            row.cwd,
+            providerHome,
+            context,
+            undefined,
+            'a-look',
+          )
         : undefined
       record = this.whatALaunchGave(
         provider,
