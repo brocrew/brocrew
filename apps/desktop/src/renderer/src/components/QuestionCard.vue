@@ -87,7 +87,7 @@ const props = defineProps<{
   addedContext?: string | null
   inlineQueueChoices?: boolean
   hideChoiceEffects?: boolean
-  /** Withdrawn while the person was answering: their words stay, read-only, until they close it. */
+  /** Ended while the person was answering: their words stay, read-only, until they close it. */
   closable?: boolean
 }>()
 
@@ -363,6 +363,7 @@ watch(
       'queue-question': props.fold,
       compact,
       'choices-only': choicesOnly,
+      closable,
       'quick-choices': quickChoices,
       'provider-question': item && !fold,
     }"
@@ -670,10 +671,9 @@ watch(
     </template>
 
     <p v-if="!item && hint !== null" class="aside" data-cy="question-hint">{{ hint }}</p>
-    <!-- ⛔ **The answer bounced and the question is still there** — the host's words, above the
-         presses that are live again. -->
+    <!-- ⛔ The answer was not sent — why, above the presses that are live again, or above Close. -->
     <p
-      v-if="reading.refused && open"
+      v-if="reading.refused && (open || closable)"
       class="aside"
       :data-cy="item ? 'user-input-refused' : 'question-refused'"
     >

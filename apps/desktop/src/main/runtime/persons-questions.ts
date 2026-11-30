@@ -48,7 +48,7 @@ type PersonsQuestionReads = {
 
 /** Composes the person's questions and decisions using the current host reading. */
 export class PersonsQuestions {
-  /** When this app started: a withdrawal before then is no card any window was answering. */
+  /** When this app started: an ending before then is no card any window was typing on. */
   private readonly startedAt = Date.now()
 
   constructor(private readonly reads: PersonsQuestionReads) {}
@@ -136,8 +136,8 @@ export class PersonsQuestions {
       walk: escalated.walk,
       ledgers: escalated.ledgers,
       rowsUnread: escalated.rowsUnread,
-      withdrawn: (read.withdrawals ?? []).flatMap((one) =>
-        one.at >= this.startedAt ? [one.requestId] : [],
+      ended: (read.endings ?? []).flatMap(({ requestId, ending, at }) =>
+        at >= this.startedAt ? [{ requestId, ending }] : [],
       ),
       // 🔴 **D-017 · R8 — the outer net**: a row the asker's record cannot build is skipped.
       rows: eachOrSkipped(escalated.rows, 'askedBy', unread, (request) => {
