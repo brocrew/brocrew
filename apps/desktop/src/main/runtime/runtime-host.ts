@@ -19482,7 +19482,7 @@ export class RuntimeHost implements LiveHost {
     )
   }
 
-  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean {
+  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
     return this.agentBookAndModels.markOwnNotesSeen(profile, throughVersion, by)
   }
 

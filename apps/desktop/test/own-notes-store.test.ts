@@ -7,6 +7,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentName } from '../src/shared/runtime-ipc'
+import type { OwnNotesSeenMark } from '../src/main/database/agents'
 import type { ActedBy } from '../src/shared/who-did-it'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -38,7 +39,7 @@ type Notes = {
     seenThrough: number
     newestAgentVersion: number
   }
-  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): boolean
+  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): OwnNotesSeenMark
 }
 
 describe('own notes belong to an identity and retain exact attributable history', () => {
@@ -300,7 +301,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       },
       clock++,
     )
-    expect(notes().markOwnNotesSeen('lark', edited.version, person)).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', edited.version, person).accepted).toBe(true)
     expect(store.instructionUnread('lark').unread).toBe(true)
     notes().undoOwnNotes('lark', { expectedVersion: 2 }, person, clock++)
     expect(notes().ownNotesUnread('lark').unread).toBe(false)
@@ -339,7 +340,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       seenThrough: 4,
     })
     write('Agent five', lark, 'lark', { expectedVersion: 4 })
-    expect(notes().markOwnNotesSeen('lark', 2, person)).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', 2, person).accepted).toBe(true)
     expect(notes().ownNotesUnread('lark')).toEqual({
       unread: true,
       newestAgentVersion: 5,
@@ -354,28 +355,28 @@ describe('own notes belong to an identity and retain exact attributable history'
       newestAgentVersion: 1,
       seenThrough: 0,
     })
-    expect(notes().markOwnNotesSeen('lark', 1, lark)).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', 1, lark).accepted).toBe(true)
     expect(notes().ownNotesUnread('lark')).toEqual({
       unread: false,
       newestAgentVersion: 1,
       seenThrough: 1,
     })
-    expect(notes().markOwnNotesSeen('lark', 2, person)).toBe(false)
+    expect(notes().markOwnNotesSeen('lark', 2, person).accepted).toBe(false)
     write('Two', lark, 'lark', { expectedVersion: 1 })
-    expect(notes().markOwnNotesSeen('lark', 1, person)).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', 1, person).accepted).toBe(true)
     expect(notes().ownNotesUnread('lark')).toEqual({
       unread: true,
       newestAgentVersion: 2,
       seenThrough: 1,
     })
-    expect(notes().markOwnNotesSeen('lark', 2, person)).toBe(true)
-    expect(notes().markOwnNotesSeen('lark', 1, person)).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', 2, person).accepted).toBe(true)
+    expect(notes().markOwnNotesSeen('lark', 1, person).accepted).toBe(true)
     expect(notes().ownNotesUnread('lark')).toEqual({
       unread: false,
       newestAgentVersion: 2,
       seenThrough: 2,
     })
-    expect(notes().markOwnNotesSeen('missing', 0, person)).toBe(false)
+    expect(notes().markOwnNotesSeen('missing', 0, person).accepted).toBe(false)
     expect(notes().ownNotesUnread('wren').unread).toBe(false)
   })
 })

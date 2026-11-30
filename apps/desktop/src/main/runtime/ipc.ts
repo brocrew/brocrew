@@ -989,7 +989,7 @@ export async function executeRuntimeCommand(
         command.profileId,
         command.throughVersion,
         sink,
-      ) satisfies Answer<'markOwnNotesSeen'>
+      ) satisfies Promise<Answer<'markOwnNotesSeen'>>
     case 'agentRulesUnread':
       requireAPerson(sink, command.kind)
       return host.agentRulesUnread(command.profileId) satisfies Answer<'agentRulesUnread'>

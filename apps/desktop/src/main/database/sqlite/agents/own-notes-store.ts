@@ -12,6 +12,7 @@ import {
   type OwnNotesWrite,
 } from '../../../../shared/own-notes'
 import type { ActedBy } from '../../../../shared/who-did-it'
+import type { OwnNotesSeenMark } from '../../agents'
 
 export interface OwnNotesStore {
   currentOwnNotesOf(profile: string): OwnNotesPage | null
@@ -29,7 +30,7 @@ export interface OwnNotesStore {
     at: number,
   ): OwnNotesVersion | null
   ownNotesUnread(profile: string): OwnNotesUnread
-  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): boolean
+  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): OwnNotesSeenMark
 }
 
 type Identity = { id: string; slug: string; displayName: string | null }
@@ -85,6 +86,8 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
   const identity = (profile: string) =>
     sql().identity.get(agentIdentityRowId(profile)) as Identity | undefined
   const newest = (id: string) => sql().newest.get(id) as Row | undefined
+  const seenThroughOf = (id: string): number =>
+    (sql().seen.get(id) as { seen_through: number } | undefined)?.seen_through ?? 0
   const baselineMatches = (row: Row | undefined, baseline: OwnNotesBaseline) =>
     Number.isSafeInteger(baseline.expectedVersion) &&
     baseline.expectedVersion >= 0 &&
@@ -195,21 +198,23 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     },
     ownNotesUnread(profile) {
       const id = agentIdentityRowId(foldProfileName(profile))
-      const seenThrough =
-        (sql().seen.get(id) as { seen_through: number } | undefined)?.seen_through ?? 0
+      const seenThrough = seenThroughOf(id)
       const newestAgentVersion =
         (sql().newestAgent.get(id) as { version: number | null }).version ?? 0
       return { seenThrough, newestAgentVersion, unread: newestAgentVersion > seenThrough }
     },
     markOwnNotesSeen(profile, throughVersion) {
       return (
-        atomic(() => {
-          if (!Number.isSafeInteger(throughVersion) || throughVersion < 0) return false
+        atomic<OwnNotesSeenMark>(() => {
+          if (!Number.isSafeInteger(throughVersion) || throughVersion < 0)
+            return { accepted: false }
           const target = identity(profile)
-          if (!target || throughVersion > (newest(target.id)?.version ?? 0)) return false
+          if (!target || throughVersion > (newest(target.id)?.version ?? 0))
+            return { accepted: false }
+          const before = seenThroughOf(target.id)
           sql().markSeen.run(target.id, throughVersion)
-          return true
-        }) ?? false
+          return { accepted: true, advanced: throughVersion > before }
+        }) ?? { accepted: false }
       )
     },
   }

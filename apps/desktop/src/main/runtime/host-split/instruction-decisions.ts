@@ -66,7 +66,6 @@ interface InstructionDecisionOperations {
     | 'ownNotesOf'
     | 'ownNotesUnread'
     | 'undoOwnNotes'
-    | 'markOwnNotesSeen'
     | 'agentIdentityOf'
     | 'instructionUnread'
     | 'atomically'
@@ -74,7 +73,10 @@ interface InstructionDecisionOperations {
   rules(): AgentRulesBook
   readCurrentAgentRules: SessionStore['readCurrentAgentRules']
   writeDirectAgentRules: SessionStore['writeDirectAgentRules']
-  notes(): Pick<AgentNotes, 'currentOwnNotesOf' | 'writeOwnNotes' | 'undoOwnNotes' | 'ownNotesOf'>
+  notes(): Pick<
+    AgentNotes,
+    'currentOwnNotesOf' | 'writeOwnNotes' | 'undoOwnNotes' | 'ownNotesOf' | 'markOwnNotesSeen'
+  >
   rulesAuthor(me: string, by: Caller): RulesAuthor | null
   /**
    * Capture the current live session. The returned publisher records the row in the write under
@@ -221,13 +223,10 @@ export class InstructionDecisions {
     return notes.ownNotesOf(foldProfileName(profile))
   }
 
-  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean {
-    const actor = whoDidIt(by)
-    const before = this.ops.store().ownNotesUnread(profile).seenThrough
-    const marked = this.ops.store().markOwnNotesSeen(profile, throughVersion, actor)
-    if (marked && this.ops.store().ownNotesUnread(profile).seenThrough > before)
-      this.ops.theWorldMoved('agents')
-    return marked
+  async markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
+    const mark = await this.ops.notes().markOwnNotesSeen(profile, throughVersion, whoDidIt(by))
+    if (mark.accepted && mark.advanced) this.ops.theWorldMoved('agents')
+    return mark.accepted
   }
 
   proposeAgentRules(

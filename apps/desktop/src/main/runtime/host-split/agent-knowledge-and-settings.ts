@@ -281,7 +281,7 @@ export class AgentKnowledgeAndSettings {
     return this.host.instructionDecisions().agentOwnNotesUnread(profile)
   }
 
-  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean {
+  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean> {
     return this.host.instructionDecisions().markOwnNotesSeen(profile, throughVersion, by)
   }
 

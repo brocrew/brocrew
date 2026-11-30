@@ -11,6 +11,9 @@ import type { NewAgent } from '../../shared/runtime-ipc-parts/identity'
 import type { OwnInstructionsVersion, OwnInstructionsWrite } from '../../shared/own-instructions'
 import type { ActedBy } from '../../shared/who-did-it'
 
+export type OwnNotesSeenMark =
+  { readonly accepted: false } | { readonly accepted: true; readonly advanced: boolean }
+
 export interface AgentNotes {
   currentOwnNotesOf(profile: string): Promise<OwnNotesPage | null>
   ownNotesOf(profile: string): Promise<OwnNotesReading | null>
@@ -27,7 +30,7 @@ export interface AgentNotes {
     at: number,
   ): Promise<OwnNotesVersion | null>
   ownNotesUnread(profile: string): Promise<OwnNotesUnread>
-  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): Promise<boolean>
+  markOwnNotesSeen(profile: string, throughVersion: number, by: ActedBy): Promise<OwnNotesSeenMark>
 }
 
 /**

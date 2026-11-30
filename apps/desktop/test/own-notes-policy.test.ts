@@ -32,7 +32,7 @@ type NotesHost = {
     expectedVersion: number,
     by: Caller,
   ): Promise<OwnNotesReading | null>
-  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): boolean
+  markOwnNotesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean>
   agentOwnNotesUnread(profile: string): OwnNotesUnread
 }
 type NotesCommand =
@@ -685,8 +685,8 @@ describe('own notes tools bind to their caller and person controls stay in the w
         seenThrough: 1,
         newestAgentVersion: kind === 'unresolved-agent' ? 3 : 0,
       })
-      expect(notes().markOwnNotesSeen('lark', 4, by)).toBe(false)
-      expect(notes().markOwnNotesSeen('lark', 3, by)).toBe(true)
+      expect(await notes().markOwnNotesSeen('lark', 4, by)).toBe(false)
+      expect(await notes().markOwnNotesSeen('lark', 3, by)).toBe(true)
     },
   )
 
@@ -770,15 +770,15 @@ describe('own notes tools bind to their caller and person controls stay in the w
     const me = await start('lark')
     await call(me, 'write_own_notes', input('A note to read.'))
     announce.mockClear()
-    expect(notes().markOwnNotesSeen('lark', 1, window)).toBe(true)
+    expect(await notes().markOwnNotesSeen('lark', 1, window)).toBe(true)
     expect(store.ownNotesUnread('lark')).toMatchObject({ seenThrough: 1, unread: false })
     expect(announce.mock.calls.filter(([message]) => message.what === 'agents')).toHaveLength(1)
-    expect(notes().markOwnNotesSeen('lark', 1, window)).toBe(true)
-    expect(notes().markOwnNotesSeen('lark', 0, window)).toBe(true)
+    expect(await notes().markOwnNotesSeen('lark', 1, window)).toBe(true)
+    expect(await notes().markOwnNotesSeen('lark', 0, window)).toBe(true)
     expect(announce.mock.calls.filter(([message]) => message.what === 'agents')).toHaveLength(1)
-    expect(notes().markOwnNotesSeen('lark', 2, window)).toBe(false)
-    expect(notes().markOwnNotesSeen('lark', 1, caller(me))).toBe(true)
-    expect(notes().markOwnNotesSeen('absent', 0, window)).toBe(false)
+    expect(await notes().markOwnNotesSeen('lark', 2, window)).toBe(false)
+    expect(await notes().markOwnNotesSeen('lark', 1, caller(me))).toBe(true)
+    expect(await notes().markOwnNotesSeen('absent', 0, window)).toBe(false)
     expect(announce.mock.calls.filter(([message]) => message.what === 'agents')).toHaveLength(1)
     expect(store.ownNotesUnread('lark').seenThrough).toBe(1)
     expect(store.instructionUnread('lark').seenThrough).toBe(0)

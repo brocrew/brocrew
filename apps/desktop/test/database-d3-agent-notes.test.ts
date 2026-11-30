@@ -90,7 +90,7 @@ describe('agent notes through the async database interface', () => {
       newestAgentVersion: 2,
       unread: false,
     })
-    expect(await notes.markOwnNotesSeen('notes-agent', 4, person)).toBe(false)
+    expect(await notes.markOwnNotesSeen('notes-agent', 4, person)).toEqual({ accepted: false })
   })
 
   it('keeps an unknown identity absent and rejects native failure after close', async () => {
