@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 // ⚠️ **The modules, not the package barrel** — `@brobot2/runtime`'s index pulls in `node:fs`, which
 // Vite externalises for the browser (`when-codex-asks-to-run-an-mcp-tool.dom.test.ts`).
@@ -481,6 +481,19 @@ function paintOf(button: HTMLElement): { fill: string; border: string; borderWid
 
 const NO_FILL = 'rgba(0, 0, 0, 0)'
 
+async function parkPointerAwayFrom(button: HTMLElement): Promise<void> {
+  const parkingSpot = document.createElement('span')
+  parkingSpot.style.cssText = 'position: fixed; top: 0; right: 0; width: 16px; height: 16px'
+  document.body.append(parkingSpot)
+  try {
+    // The space beside the 972 px pane gives the real pointer somewhere outside the button to rest.
+    await userEvent.hover(parkingSpot)
+    expect(button.matches(':hover')).toBe(false)
+  } finally {
+    parkingSpot.remove()
+  }
+}
+
 /**
  * 🔴 **739 review (findings 14 and 19) — *Always allow* is never the filled default.** 058 kept the
  * wholesale grant out of *"the filled primary style the approve buttons carry, so nothing about it
@@ -502,6 +515,7 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
       expect(visible(always), name).toBe(true)
       expect([...always.classList], name).toContain('approve-quiet')
       expect([...always.classList], name).not.toContain('approve')
+      await parkPointerAwayFrom(always)
       const paint = paintOf(always)
       expect(paint.fill, `${name}: Always allow is filled`).toBe(NO_FILL)
       expect(paint.border, `${name}: Always allow has no border to read`).not.toBe(NO_FILL)
@@ -515,6 +529,7 @@ describe('§5 · the paint — *Always allow* is outlined, at 972 px', () => {
     expect(wordOf(once)).toBe('Allow once')
     expect([...once.classList]).toContain('approve')
     expect([...once.classList]).not.toContain('approve-quiet')
+    await parkPointerAwayFrom(once)
     expect(paintOf(once).fill).not.toBe(NO_FILL)
     expect(visible(once)).toBe(true)
   })
