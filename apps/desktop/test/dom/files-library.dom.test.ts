@@ -674,3 +674,47 @@ it('uses the task title shown after refreshing an already selected task', async 
   expect(s.library.query.value.scope).toMatchObject({ type: 'task', id: 't21' })
   expect(m.q('files-scope-task').textContent).toContain('Updated report title')
 })
+
+it('reads the edited search after a slow file opening starts a reader cooldown', async () => {
+  const fixture = filesLibraryReplies()
+  let finishLocations!: (answer: Awaited<ReturnType<LibraryApi>>) => void
+  const read: LibraryApi = async (request) =>
+    request.operation === 'provenance'
+      ? new Promise((resolve) => {
+          finishLocations = resolve
+        })
+      : fixture.read(request)
+  const { s, m } = await ready(false, 1180, 880, read)
+  let finishDocument!: (answer: ResourceReading) => void
+  s.readResource.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishDocument = resolve
+      }),
+  )
+  const file = s.library.page.value!.files[0]!.file
+  m.q('library-file').click()
+  await vi.waitFor(() => expect(finishDocument).toBeTypeOf('function'))
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  const search = m.q('files-search') as HTMLInputElement
+  search.value = 'fictional missing report'
+  search.dispatchEvent(new Event('input', { bubbles: true }))
+  finishLocations(libraryUnavailable('busy', 0, 0, 400))
+  await vi.waitFor(() => expect(s.library.canRetry.value).toBe(false))
+
+  finishDocument({
+    ok: true,
+    resourceId: file.resourceId,
+    form: file.form ?? 'markdown',
+    name: file.name,
+    path: '/fictional/kept/report',
+    bytes: file.bytes,
+    text: '# Fictional report',
+  })
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(0))
+  await vi.waitFor(() => expect(s.library.canRetry.value).toBe(true))
+  await vi.waitFor(() => expect(m.all('files-empty')).toHaveLength(1))
+  expect(text(m.q('files-empty'))).toContain('No files match.')
+})
