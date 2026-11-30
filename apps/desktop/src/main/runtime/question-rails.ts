@@ -5,7 +5,6 @@ import type { ResourceRefusal } from '../resources/resources'
 import type {
   QuestionFiles,
   QuestionRecipient,
-  RequestState,
   RoutedRequest,
 } from '../../shared/question-contracts'
 import { refusalReason } from '../../shared/refusals'
