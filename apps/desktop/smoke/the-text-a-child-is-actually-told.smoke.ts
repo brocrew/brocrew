@@ -209,7 +209,7 @@ it.each(['claude', 'codex'] as const)(
       )
       await host.close(handshake.sessionId, window)
       expect(
-        host.instructAgent(
+        await host.instructAgent(
           'teller-worker',
           `Everything here is a live probe. ${first}`,
           undefined,
@@ -251,7 +251,7 @@ it.each(['claude', 'codex'] as const)(
       // ── 3 · change the rules, close, and COLD RESUME ──────────────────────────────────────────
       await host.close(opened.sessionId, window)
       expect(
-        host.instructAgent(
+        await host.instructAgent(
           'teller-worker',
           `Everything here is a live probe. ${second}`,
           undefined,
