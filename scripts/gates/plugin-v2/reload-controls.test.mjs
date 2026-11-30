@@ -122,7 +122,6 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
     const closeProjected = new AsyncFunction(
       'db',
-      'stopCheckpointing',
       'closeWorkspaceDatabase',
       'storageWorker',
       'reloadGateFs',
@@ -133,24 +132,20 @@ test('real reload projection uses actual host/factory/preload and restores ordin
       worker = {},
       events = []
     const files = { writeFileSync: () => events.push('marker') }
-    const stop = async () => {
-      events.push('checkpointing stopped')
-    }
     const close = async (actual, through) => {
       assert.equal(actual, held)
       assert.equal(through, worker)
       events.push('closed')
     }
-    assert.equal(await closeProjected(held, stop, close, worker, files, 'a'.repeat(64)), null)
-    assert.deepEqual(events, ['checkpointing stopped', 'closed', 'marker'])
+    assert.equal(await closeProjected(held, close, worker, files, 'a'.repeat(64)), null)
+    assert.deepEqual(events, ['closed', 'marker'])
     events.length = 0
-    await assert.rejects(closeProjected(null, stop, close, worker, files, 'a'.repeat(64)))
+    await assert.rejects(closeProjected(null, close, worker, files, 'a'.repeat(64)))
     assert.deepEqual(events, [])
     const failure = new Error('fictional checked close failed')
     await assert.rejects(
       closeProjected(
         held,
-        stop,
         async () => {
           throw failure
         },
@@ -160,7 +155,7 @@ test('real reload projection uses actual host/factory/preload and restores ordin
       ),
       (error) => error === failure,
     )
-    assert.deepEqual(events, ['checkpointing stopped'])
+    assert.deepEqual(events, [])
     projected.restore()
   } finally {
     fs.rmSync(root, { recursive: true, force: true })

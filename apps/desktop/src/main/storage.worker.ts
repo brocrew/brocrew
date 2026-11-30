@@ -2,7 +2,6 @@ import './worker-memory'
 import Database from 'better-sqlite3'
 import { parentPort, workerData } from 'node:worker_threads'
 import { closeDatabase } from './db/close-database'
-import { checkpointWorkspace } from './storage/workspace-checkpoint-worker'
 import { trimOldEvents, type EventTrimWrite } from './db/event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './db/open-workspace-database'
 import { inspectCompaction, writeCompactedWorkspace } from './db/workspace-compaction'
@@ -43,10 +42,6 @@ if (port) {
             failure = describeOpenFailure(error, request.opening.file)
           }
           port.postMessage({ ok: true, value: failure })
-          return
-        }
-        if (request.kind === 'checkpoint') {
-          await checkpointWorkspace(port, request.file, request.threshold)
           return
         }
         if (request.kind === 'close') {
