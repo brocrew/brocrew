@@ -68,6 +68,7 @@ import {
   nativeImage,
   powerMonitor,
   protocol,
+  screen,
   session,
   shell,
 } from 'electron'
@@ -185,6 +186,7 @@ import {
 import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
 import { takeUpdateWorkspaces, updateSettingsOf, updateWorkspacesToReopen } from './update-settings'
+import { windowPlace } from './window-place'
 import { startProviderSnapshots } from './provider-snapshots'
 import {
   defaultDataFolder,
@@ -783,9 +785,13 @@ function registerIpc(
 
 function createWindow(): void {
   if (BrowserWindow.getAllWindows().some((win) => appSetupWindows.has(win.webContents))) return
+  const where = { appData: app.getPath('appData'), userData: app.getPath('userData') }
+  const place = windowPlace(
+    { ...where, hidden: presentation.hidden },
+    (kept) => screen.getDisplayMatching(kept).workArea,
+  )
   const window = new BrowserWindow({
-    width: 1200,
-    height: 840,
+    ...place.bounds,
     ...nativeTitleBarOptions(process.platform, themes?.titleBar()),
     show: false,
     title: 'BroCrew',
@@ -797,6 +803,7 @@ function createWindow(): void {
       sandbox: true,
     },
   })
+  place.follow(window)
   appSetupWindows.add(window.webContents)
   storageAppWindows.add(window.webContents)
   if (presentation.hidden) keepOutOfSight(window)

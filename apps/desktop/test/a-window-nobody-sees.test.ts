@@ -152,6 +152,7 @@ ready()`
       BrowserWindow: WorkspaceWindow,
       appSetupWindows: new WeakSet(),
       nativeTitleBarOptions: () => ({}),
+      windowPlace: () => ({ bounds: {}, follow: () => undefined }),
       themes: null,
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
