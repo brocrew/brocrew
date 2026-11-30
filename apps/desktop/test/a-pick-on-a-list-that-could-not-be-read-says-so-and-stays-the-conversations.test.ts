@@ -195,4 +195,31 @@ describe('a person’s pick in a conversation, said against the list it was judg
     expect(sessions.modelChoiceOf('worker')).toEqual({ provider: 'claude', model: MINE, effort })
     expect(sessions.lastPicked('claude')).toEqual({ model: MINE, effort })
   })
+  it.each([
+    ['the default save is declined', 'it-names-no-agent'],
+    ['the default is for another provider', 'its-agent-runs-on-another-provider'],
+  ] as const)('keeps the last pick when %s', async (scenario, because) => {
+    const sessionId = await aConversationOfTheAgent()
+    if (scenario === 'the default save is declined') {
+      db.exec(`
+        CREATE TEMP TRIGGER decline_default BEFORE UPDATE OF model_choice ON agent_identity
+        WHEN OLD.slug = 'worker'
+        BEGIN
+          SELECT RAISE(IGNORE);
+        END;
+      `)
+    } else {
+      expect(sessions.setAgentProvider('worker', 'codex')).toBe(true)
+    }
+    const defaultBefore = sessions.modelChoiceOf('worker')
+
+    const changed = await pickMine(sessionId)
+
+    expect(changed.thePick).toEqual({ itsAgentsDefault: false, theLastPick: true, because })
+    expect(sessions.modelChoiceOf('worker')).toEqual(defaultBefore)
+    expect(sessions.lastPicked('claude')).toEqual({
+      model: MINE,
+      effort: changed.settings.reasoningEffort,
+    })
+  })
 })
