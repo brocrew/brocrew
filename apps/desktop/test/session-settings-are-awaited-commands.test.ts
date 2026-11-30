@@ -131,6 +131,41 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(rowOf(sessionId).plan_ended_at).not.toBeNull()
   })
 
+  it.each([
+    ['with words', 'Start the fictional work.'],
+    ['with no words', undefined],
+  ])(
+    'a go-ahead %s whose row fails did not happen: the same press works once it can be written',
+    async (_name, words) => {
+      const host = aHost()
+      const window = new RecordingSink('webContents:1')
+      const sessionId = await running(host, window, { provider: 'codex', planMode: true })
+      const saidTo = () =>
+        scratch.store
+          .events(sessionId)
+          .flatMap(({ event }) => (event.type === 'user_turn' ? [event.text] : []))
+      scratch.db.exec(`
+        CREATE TEMP TRIGGER stop_plan_save BEFORE UPDATE OF plan_ended_at ON provider_session
+        WHEN NEW.plan_ended_at IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'fictional plan write was interrupted'); END
+      `)
+      try {
+        await expect(host.endPlanMode(sessionId, window, words)).rejects.toThrow(
+          'fictional plan write was interrupted',
+        )
+      } finally {
+        scratch.db.exec('DROP TRIGGER stop_plan_save')
+      }
+      expect(rowOf(sessionId)).toMatchObject({ plan_mode: 1, plan_ended_at: null })
+      expect(saidTo()).toEqual([])
+
+      await host.endPlanMode(sessionId, window, words)
+
+      expect(rowOf(sessionId).plan_ended_at).not.toBeNull()
+      await expect.poll(saidTo).toEqual(words === undefined ? [] : [words])
+    },
+  )
+
   it('the approval mode new conversations start with', async () => {
     const host = aHost()
     expect(await host.setDefaultApprovalMode('auto')).toEqual({ defaultApprovalMode: 'auto' })
