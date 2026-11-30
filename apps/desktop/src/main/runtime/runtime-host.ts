@@ -15661,14 +15661,22 @@ export class RuntimeHost implements LiveHost {
             ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
           }
           // The ordinary recorder may keep a live session after a write fails; a move must not send,
-          // so it waits for its row before the handover, and a failed one throws before it.
+          // so it waits for its row before the handover, and a failed one is said, then throws
+          // before it.
           const at = this.now()
-          await this.ledgerAppends.appendTheseRows(
-            [{ sessionId: session.id, event, at, ordinal: { atLeast: session.ordinal } }],
-            ([ordinal]) => {
-              session.ordinal = Math.max(session.ordinal, ordinal! + 1)
-              this.emitOurs(session, { sessionId: session.id, ordinal: ordinal!, at, event })
+          await this.recordCommand(
+            session,
+            async () => {
+              await this.ledgerAppends.appendTheseRows(
+                [{ sessionId: session.id, event, at, ordinal: { atLeast: session.ordinal } }],
+                ([ordinal]) => {
+                  session.ordinal = Math.max(session.ordinal, ordinal! + 1)
+                  this.emitOurs(session, { sessionId: session.id, ordinal: ordinal!, at, event })
+                },
+              )
             },
+            'events',
+            'The moved request couldn’t be saved. It’s still held here. Send a message and it follows.',
           )
           queued.moveHandoverStarted = true
         }
@@ -20155,11 +20163,12 @@ export class RuntimeHost implements LiveHost {
     session: HostedSession,
     command: () => Promise<void>,
     table = 'events',
+    saying?: string,
   ): Promise<void> {
     try {
       await command()
     } catch (error) {
-      throw this.registration.failedWrite(session.id, table, error)
+      throw this.registration.failedWrite(session.id, table, error, saying)
     }
   }
 
