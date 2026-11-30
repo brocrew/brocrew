@@ -36,7 +36,7 @@
   "apps/desktop/src/renderer/src/lib/transcript.ts": 5238,
   "apps/desktop/src/shared/questions.ts": 1008,
   "apps/desktop/src/shared/runtime-ipc.ts": 6265,
-  "apps/desktop/src/shared/tasks.ts": 2790,
+  "apps/desktop/src/shared/tasks.ts": 1781,
   "apps/desktop/test/a-conversation-reopens-on-a-renewed-sign-in.test.ts": 1349,
   "apps/desktop/test/a-decision-only-a-person-can-make.test.ts": 1131,
   "apps/desktop/test/a-dot-says-one-thing.render.test.ts": 1004,

@@ -4,7 +4,6 @@ import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
 import type {
   PieceRow,
   PieceWaitingOnWhoWrote,
-  StatusLine,
   StoppedOnALimit,
   StoppedOnALogin,
   TaskStallCause,
@@ -25,12 +24,18 @@ import type { AsTheCutLeftIt, PieceFold } from './piece-fold'
 import {
   AN_ASK_RIDES_ON,
   A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON,
-  A_WAIT_ON_PURPOSE_OUTLASTS,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from './stalled-work'
 import { aPersonsOwnWords } from './a-persons-own-words'
 import { theWaitItMarks } from './wait-mark'
 import { TASK_IS_OPEN } from './work-report-contracts'
+import {
+  asWaitingOnPurpose,
+  readsAsWaitingOnPurpose,
+  theStateAsRead,
+  withoutTheWait,
+} from './piece-waiting-on-purpose'
+export { theStateAsRead } from './piece-waiting-on-purpose'
 
 export const waitsOnWhoWrote = (row: PieceRow): row is PieceWaitingOnWhoWrote =>
   row.state === 'waiting-on-the-person-who-wrote'
@@ -1773,53 +1778,4 @@ export function derivePieces(
   return options.trackChanges
     ? rows.map((row) => ({ ...row, lastRecordedChangeAt: changeTimes.get(row.piece)?.at ?? null }))
     : rows
-}
-
-/**
- * A piece read as waiting on purpose: what a stall or a drive left on the row is dropped, since
- * neither is what it stands on now.
- */
-function asWaitingOnPurpose(row: PieceRow): PieceRow {
-  const next: { -readonly [K in keyof PieceRow]: PieceRow[K] } = {
-    ...row,
-    state: 'waiting-on-purpose',
-    parkedOver: row.state,
-    stalledBecause: null,
-    stalledAt: null,
-    stalledBy: null,
-  }
-  delete next.stoppedInTheBackground
-  delete next.stoppedOnALimit
-  delete next.stoppedOnALogin
-  delete next.aTurnMayGoBackToIt
-  delete next.answeredAPersonAt
-  return next
-}
-
-/**
- * Whether a piece reads as waiting on purpose: its newest status line carries the mark, and
- * what the fold sees under it is a drive's end or a wait on a person, never a piece left with nobody
- * or a stall a person must act on ({@link A_WAIT_ON_PURPOSE_OUTLASTS}).
- */
-function readsAsWaitingOnPurpose(row: PieceRow): boolean {
-  if (row.statusLine?.waiting !== true) return false
-  if (row.state === 'stalled') {
-    return row.stalledBecause !== null && A_WAIT_ON_PURPOSE_OUTLASTS[row.stalledBecause]
-  }
-  return (
-    row.state === 'working' ||
-    row.state === 'waiting-on-the-person-who-asked' ||
-    row.state === 'waiting-on-the-person-who-wrote'
-  )
-}
-
-/** The state a reader is shown: `waiting-on-purpose` where the mark covers what is under it. */
-export function theStateAsRead(row: PieceRow): TaskState {
-  return readsAsWaitingOnPurpose(row) ? 'waiting-on-purpose' : row.state
-}
-
-/** A status line with its wait on purpose taken off, or the line as it was when it marks none. */
-function withoutTheWait(line: StatusLine | null): StatusLine | null {
-  if (line?.waiting !== true) return line
-  return { text: line.text, by: line.by, at: line.at }
 }
