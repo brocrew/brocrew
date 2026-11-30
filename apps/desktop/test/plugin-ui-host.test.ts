@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 import { uiFixture } from './plugin-ui-fixtures'
 import type { PluginUiPeer } from '../src/main/plugins/ui/rpc'
-import { PLUGIN_UI_RPC, PLUGIN_UI_CHANNEL } from '../src/shared/plugin-ui'
+import { PLUGIN_UI_RPC, PLUGIN_UI_CHANNEL, PLUGIN_UI_LIMITS } from '../src/shared/plugin-ui'
+import { registerPluginSettings, type PluginSettingsController } from '../src/main/plugins/settings'
 
 const fake = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -91,6 +93,7 @@ const fake = await vi.hoisted(async () => {
       },
       WebContentsView: class {
         webContents: Contents
+        setBounds = vi.fn()
         constructor(options: { webPreferences: Record<string, unknown> }) {
           this.webContents = new Contents(options.webPreferences)
           contents.push(this.webContents)
@@ -490,5 +493,126 @@ describe('a plugin view whose renderer is slow to start', () => {
     fake.contents.at(-1)!.emit('render-process-gone')
     await expect(opening).rejects.toMatchObject({ step: 'renderer-gone' })
     expect(fake.contents.at(-1)!.isDestroyed()).toBe(true)
+  })
+})
+
+describe('uninstalling a plugin whose page Electron never destroys', () => {
+  afterEach(() => vi.useRealTimers())
+  /** The real Settings handler and page host, with the plugin's page open and unable to die. */
+  async function stuck(removalFails: boolean) {
+    const { verified, binding } = uiFixture(),
+      id = binding.pluginId,
+      read = vi.fn(async () => ({ loaves: 2 }))
+    let installed = true
+    const uninstall = vi.fn(async () => {
+      if (removalFails) throw new Error('fictional removal failure')
+      installed = false
+      return { data: 'deleted' as const, notice: 'Check the fictional phone.' }
+    })
+    const controller: PluginSettingsController = {
+      catalogue: async () => [
+        { id, name: 'Fictional', installed, state: installed ? 'Running' : 'Available' },
+      ],
+      install: async () => {},
+      uninstall,
+      screen: async () => ({
+        verified,
+        binding,
+        peer: { read, subscribe: async () => () => {}, proposeConfig: async () => ({}) },
+        current: () => true,
+        onInvalidate: () => () => {},
+        propose: () => {},
+      }),
+    }
+    const frame = {},
+      removeChildView = vi.fn()
+    const window = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      getContentBounds: () => ({ width: 900, height: 700 }),
+      webContents: Object.assign(new EventEmitter(), { mainFrame: frame, send: vi.fn() }),
+      contentView: { addChildView: vi.fn(), removeChildView },
+    })
+    const handle = vi.fn()
+    registerPluginSettings({ handle }, () => window as never, controller)
+    const ask = (input: object) =>
+      handle.mock.calls[0]![1]({ sender: window.webContents, senderFrame: frame }, input)
+    const bounds = { x: 0, y: 0, width: 800, height: 600 }
+    const screenId = '00000000-0000-4000-8000-000000000001'
+    expect(await ask({ kind: 'configure', id, screenId, bounds })).toEqual({ ok: true })
+    const contents = fake.contents.at(-1)!,
+      session = fake.sessions.at(-1)!,
+      call = handler(),
+      generation = String(contents.preferences.additionalArguments).split('=')[1]
+    const page = (method: string, requestId: string) =>
+      call(
+        { sender: contents, senderFrame: contents.mainFrame },
+        {
+          generation,
+          packet: {
+            channel: PLUGIN_UI_CHANNEL,
+            method,
+            requestId,
+            payload: method === 'read' ? {} : { loaves: 1 },
+            configRevision: 0,
+          },
+        },
+      )
+    expect(await page('read', 'while-open')).toEqual({ ok: true, data: { loaves: 2 } })
+    contents.close.mockImplementation(() => {})
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers()
+    /** Nothing the leftover page asks reaches the plugin, and it can load nothing. */
+    const expectCutOff = async () => {
+      expect(contents.isDestroyed()).toBe(false)
+      for (const method of ['read', 'proposeConfig'])
+        expect(await page(method, `after-${method}`)).toMatchObject({ ok: false })
+      expect(read).toHaveBeenCalledOnce()
+      expect(session.request(contents.getURL(), 'GET', 'script', contents.id)).toBe(true)
+      expect(removeChildView).toHaveBeenCalled()
+    }
+    const settle = async (input: object) => {
+      const answer = ask(input)
+      await vi.advanceTimersByTimeAsync(PLUGIN_UI_LIMITS.timeout - 1)
+      // The page is already cut off while the close is still waiting for Electron.
+      await expectCutOff()
+      await vi.advanceTimersByTimeAsync(1)
+      return answer
+    }
+    return { id, ask, settle, uninstall, warned, expectCutOff }
+  }
+  it.each(['after Cancel could not close it', 'while it is still open'])(
+    'removes the plugin, keeps the removal notes and logs the close %s',
+    async (when) => {
+      const f = await stuck(false)
+      if (when.startsWith('after'))
+        expect(await f.settle({ kind: 'close' })).toMatchObject({ ok: false })
+      expect(await f.settle({ kind: 'uninstall', id: f.id })).toEqual({
+        ok: true,
+        cards: [{ id: f.id, name: 'Fictional', installed: false, state: 'Available' }],
+        removal: { data: 'deleted', notice: 'Check the fictional phone.' },
+      })
+      expect(f.uninstall).toHaveBeenCalledExactlyOnceWith(f.id)
+      expect(f.warned).toHaveBeenCalledWith(
+        `[plugins] uninstall of ${f.id}: a plugin page did not close`,
+        expect.any(Error),
+      )
+      await f.expectCutOff()
+      f.warned.mockRestore()
+    },
+  )
+  it('still reports a removal that fails, and the plugin stays listed', async () => {
+    const f = await stuck(true)
+    expect(await f.settle({ kind: 'close' })).toMatchObject({ ok: false })
+    expect(await f.settle({ kind: 'uninstall', id: f.id })).toEqual({
+      ok: false,
+      error: 'Plugin unavailable. Try again.',
+    })
+    expect(f.uninstall).toHaveBeenCalledExactlyOnceWith(f.id)
+    expect(await f.ask({ kind: 'status' })).toMatchObject({
+      ok: true,
+      cards: [{ id: f.id, installed: true }],
+    })
+    await f.expectCutOff()
+    f.warned.mockRestore()
   })
 })

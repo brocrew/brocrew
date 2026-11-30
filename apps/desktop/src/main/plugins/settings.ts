@@ -432,10 +432,14 @@ export function registerPluginSettings(
             removing = Promise.reject(new Error(PLUGIN_UI_UNAVAILABLE))
           }
           const closing = close(owner) // Invalidates the generation synchronously; neither failure skips the other.
-          const result = await Promise.allSettled([removing, closing])
-          if (result.some((one) => one.status !== 'fulfilled')) return refused
-          const removed = result[0]
-          if (!removed || removed.status !== 'fulfilled') return refused
+          const [removed, closed] = await Promise.allSettled([removing, closing])
+          // The removal alone decides the answer. Closing already cut the page off.
+          if (closed.status === 'rejected')
+            console.warn(
+              `[plugins] uninstall of ${input.id}: a plugin page did not close`,
+              closed.reason,
+            )
+          if (removed.status !== 'fulfilled') return refused
           const removal =
             removed.value === undefined ? undefined : pluginRemovalOutcome(removed.value)
           if (removal === null) return refused

@@ -362,7 +362,8 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
   selected.value = null
   observer?.disconnect()
   // Main closes the existing screen while preserving only this validated review.
-  if (!guarded) {
+  // Uninstall closes it itself, so a stuck page can't stop the removal being sent.
+  if (!guarded && kind !== 'uninstall') {
     const closed = await request({ kind: 'close' })
     if (!current(turn)) return
     if (!closed.ok) {

@@ -288,8 +288,10 @@ it('failed UI teardown cannot suppress the real Settings uninstall dispatch', as
   vi.mocked(f.controller.uninstall).mockImplementationOnce(async () => {
     denied()
   })
-  expect(await f.call({ kind: 'uninstall', id: 'chrome' })).toMatchObject({ ok: false })
+  const warned = vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+  expect(await f.call({ kind: 'uninstall', id: 'chrome' })).toMatchObject({ ok: true })
   expect(denied).toHaveBeenCalledOnce()
+  warned.mockRestore()
 })
 
 it.skipIf(process.platform === 'win32')(

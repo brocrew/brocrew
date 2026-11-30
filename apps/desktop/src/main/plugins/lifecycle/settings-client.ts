@@ -831,11 +831,10 @@ export async function connectPluginSettings(options: {
         pluginId,
         operationId: randomUUID(),
       })
-      const result = await Promise.allSettled([closing, removing])
-      if (result.some((one) => one.status !== 'fulfilled'))
-        throw new PluginSupervisorError('unavailable')
-      const reply = result[1]
-      if (!reply || reply.status !== 'fulfilled') throw new PluginSupervisorError('unavailable')
+      const [closed, reply] = await Promise.allSettled([closing, removing])
+      if (closed.status === 'rejected')
+        console.warn(`[plugins] uninstall of ${pluginId}: revoking its page failed`, closed.reason)
+      if (reply.status !== 'fulfilled') throw new PluginSupervisorError('unavailable')
       if (reply.value === true) return
       const outcome = pluginRemovalOutcome(reply.value)
       if (!outcome) throw new PluginSupervisorError('unavailable')

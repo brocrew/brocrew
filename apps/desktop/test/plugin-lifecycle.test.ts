@@ -523,6 +523,37 @@ describe.skipIf(process.platform === 'win32')(
         await close()
       }
     })
+    it.each([false, true])(
+      'answers an uninstall from the removal, not the stuck page (removal fails: %s)',
+      async (removalFails) => {
+        const f = await fixture()
+        await f.controller.detach(f.handle)
+        const { client, close } = await settings(f)
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+          await client.install('chrome')
+          const screen = await client.screen('chrome')
+          screen.onInvalidate(() => Promise.reject(new Error('fictional stuck page')))
+          if (removalFails) f.failStop()
+          const removal = client.uninstall('chrome')
+          if (removalFails) await expect(removal).rejects.toMatchObject({ code: 'unavailable' })
+          else await expect(removal).resolves.toMatchObject({ data: 'retained' })
+          expect(screen.current(screen.binding)).toBe(false)
+          await expect(
+            screen.peer.read({}, 0, screen.binding, new AbortController().signal),
+          ).rejects.toMatchObject({ code: 'unavailable' })
+          expect(warned).toHaveBeenCalledWith(
+            '[plugins] uninstall of chrome: revoking its page failed',
+            expect.objectContaining({ code: 'cleanup-pending' }),
+          )
+          expect((await client.catalogue())[0]?.installed === false).toBe(!removalFails)
+        } finally {
+          warned.mockRestore()
+          f.failStop(false)
+          await close()
+        }
+      },
+    )
     it.each([true, false, null])(
       'carries only the closed priority fact %s through the person Settings channel',
       async (priorityClamped) => {

@@ -241,6 +241,31 @@ it('does not install after a failed prerequisite close', async () => {
   f.faults.delete('close')
 })
 
+it.each([
+  ['deleted', 'local data was deleted'],
+  ['retained', 'local data was kept'],
+] as const)('sends uninstall while the page cannot close (data %s)', async (data, words) => {
+  const f = actionFailures(),
+    m = mount(PluginsSection, { client: f.client })
+  f.faults.set('close', () => actionRefused)
+  f.faults.set('uninstall', () => ({
+    ok: true,
+    cards: [{ id: 'chrome', name: 'Chrome', installed: false, state: 'Available' }],
+    removal: { data, notice: 'Check the fictional phone.' },
+  }))
+  await vi.waitFor(() => expect(m.all('plugin-uninstall')).toHaveLength(1))
+  m.q('plugin-uninstall').click()
+  await nextTick()
+  m.q('plugin-uninstall-confirm').click()
+  await vi.waitFor(() => expect(m.all('plugins-removal-notice')).toHaveLength(1))
+  expect(m.q('plugins-removal-notice').textContent).toContain(words)
+  expect(m.q('plugins-removal-notice').textContent).toContain('Check the fictional phone.')
+  expect(m.q('plugin-state').textContent).toBe('Available')
+  expect(m.all('plugins-error')).toHaveLength(0)
+  expect(f.calls.map((c) => c.kind).filter((kind) => kind !== 'list')).toEqual(['uninstall'])
+  f.faults.delete('close')
+})
+
 it.each(['configuration', 'review'])(
   'reports an active failed %s close, but ignores the same failure after replacement',
   async (view) => {
