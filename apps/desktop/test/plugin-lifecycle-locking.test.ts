@@ -267,3 +267,30 @@ it('a failed install with another writer queued behind it still releases its plu
     state: 'Available',
   })
 })
+
+it('concurrent retries of the same install start one plugin and complete one operation', async () => {
+  const f = await fixture()
+  const entered = deferred<void>()
+  const bytes = deferred<typeof f.pkg.archive>()
+  const download = vi.fn(async () => {
+    entered.resolve()
+    return bytes.promise
+  })
+  f.opts.download = download
+  const operationId = randomUUID()
+  const first = f.controller.install(f.handle, 'chrome', operationId)
+  const second = f.controller.install(f.handle, 'chrome', operationId)
+  const installs = Promise.allSettled([first, second])
+  try {
+    await Promise.race([entered.promise, first])
+    expect(download).toHaveBeenCalledOnce()
+  } finally {
+    bytes.resolve(f.pkg.archive)
+    await installs
+  }
+  await Promise.all([first, second])
+  expect(f.starts()).toBe(1)
+  expect(download).toHaveBeenCalledOnce()
+  expect(f.state.inspect().operations).toMatchObject([{ status: 'completed' }])
+  expect(f.state.exportActivation().entries).toHaveLength(1)
+})
