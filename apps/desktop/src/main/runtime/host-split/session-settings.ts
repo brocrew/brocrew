@@ -16,7 +16,7 @@ import type {
   WhatAPickBecame,
   ReportedModel,
 } from '../../../shared/model-choice-contracts'
-import { resolveReasoningEffort } from '@brobot2/runtime'
+import { resolveReasoningEffort, theDefaultByName } from '@brobot2/runtime'
 import type { TheListAsked } from '../../connections/model-rails'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import {
@@ -46,6 +46,8 @@ interface SessionSettingsHost {
   itsProvider(profileSlug: string): ItsProvider
   now(): number
   publishStateIfChanged(session: HostedSession): void
+  /** A save the quit started: the quit does not finish before it, and reports its failure. */
+  theQuitWaitsFor(save: Promise<void>): void
   /** A setting's awaited write, failing as a record write fails. */
   recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
   settingRows(): SessionSettingRows
@@ -61,6 +63,20 @@ type SessionSettingsDeps = {
     'aPersonPicked' | 'findLive' | 'recordedOne' | 'setModelChoice' | 'whatItRunsOn'
   >
 } & Pick<RuntimeHostDeps, 'readProviderConfig'>
+
+type SettingChange =
+  | { kind: 'model'; model: string | undefined }
+  | { kind: 'reasoningEffort'; effort: string | undefined }
+  | { kind: 'planMode'; on: boolean }
+
+/** A model or effort a person picked that is not on its conversation's row yet. */
+interface PendingPick {
+  readonly sessionId: string
+  /** What they picked; a part only a provider's list could name is left out. */
+  readonly picked: { readonly model?: string; readonly effort?: string }
+  /** Set once the quit has saved it: its change then touches nothing more and answers this. */
+  keptByTheQuit?: SessionSettingChanged
+}
 
 /** A conversation's mode, model, effort or plan mode, changed live or kept for its next start. */
 export class SessionSettings {
@@ -138,15 +154,40 @@ export class SessionSettings {
    * and the answer says which it became** ({@link SessionSettingChanged.thePick}), so a window
    * draws what happened rather than predicting it.
    */
-  /** Each conversation's newest model press and newest effort press, so an older one does not write after it. */
-  private readonly newestSettingPress = new Map<string, object>()
+  /**
+   * Each conversation's newest model press and newest effort press while it is still on its way,
+   * oldest press first. A press that is no longer here was replaced, and writes nothing.
+   */
+  private readonly newestSettingPress = new Map<string, PendingPick>()
+
+  private quitHasBegun = false
+
+  /**
+   * The quit's first step: each pick still on its way is saved as it was picked, in the order the
+   * picks were made. A pick made from now on is saved the same way, as it is made.
+   */
+  keepThePendingPicks(): void {
+    this.quitHasBegun = true
+    const pending = [...this.newestSettingPress.values()]
+    this.newestSettingPress.clear()
+    for (const pick of pending) this.keepAsPicked(pick)
+  }
+
+  /** Saved with no list asked; its change then writes nothing more and answers what the row holds. */
+  private keepAsPicked(pick: PendingPick): SessionSettingChanged {
+    const { sessionId, picked } = pick
+    if (picked.model !== undefined || picked.effort !== undefined) {
+      this.host.theQuitWaitsFor(
+        this.host.settingRows().keepAPersonsChoice(sessionId, { ...picked, at: this.host.now() }),
+      )
+    }
+    pick.keptByTheQuit = { settings: this.theRowsSettings(sessionId), thePick: null }
+    return pick.keptByTheQuit
+  }
 
   async setSessionSetting(
     sessionId: string,
-    change:
-      | { kind: 'model'; model: string | undefined }
-      | { kind: 'reasoningEffort'; effort: string | undefined }
-      | { kind: 'planMode'; on: boolean },
+    change: SettingChange,
     by: Caller,
   ): Promise<SessionSettingChanged> {
     // ⛔ **Gated before anything is asked**: a caller this door refuses costs no provider list (a
@@ -154,17 +195,66 @@ export class SessionSettings {
     if (change.kind !== 'planMode' && this.aSettingForItsNextStart(sessionId, by) === null) {
       this.host.require(sessionId, by)
     }
+    if (change.kind === 'planMode') return this.applyTheSetting(sessionId, change, by)
     const pressed = `${change.kind}:${sessionId}`
-    const thisPress = {}
-    if (change.kind !== 'planMode') this.newestSettingPress.set(pressed, thisPress)
+    const pick: PendingPick = { sessionId, picked: this.whatWasPicked(sessionId, change) }
+    if (this.quitHasBegun) return this.keepAsPicked(pick)
+    this.newestSettingPress.delete(pressed)
+    this.newestSettingPress.set(pressed, pick)
+    try {
+      return await this.applyTheSetting(sessionId, change, by, { pressed, pick })
+    } catch (error) {
+      if (pick.keptByTheQuit !== undefined) return pick.keptByTheQuit
+      throw error
+    } finally {
+      if (this.newestSettingPress.get(pressed) === pick) this.newestSettingPress.delete(pressed)
+    }
+  }
+
+  /** The settings a conversation's row holds, as its next start will run them. */
+  private theRowsSettings(sessionId: string): SessionSettingChanged['settings'] {
+    const row = this.deps.store.findLive(sessionId)
+    return {
+      model: row?.model ?? null,
+      pendingModel: null,
+      reasoningEffort: resolveReasoningEffort(row ?? undefined) ?? null,
+      pendingReasoningEffort: null,
+      planMode: false,
+      pendingPlanMode: null,
+      ...this.whatWasReported(sessionId),
+    }
+  }
+
+  /** A model left blank is the provider's default where it has one by name, with no list asked. */
+  private whatWasPicked(
+    sessionId: string,
+    change: Exclude<SettingChange, { kind: 'planMode' }>,
+  ): PendingPick['picked'] {
+    if (change.kind === 'reasoningEffort') {
+      return change.effort === undefined ? {} : { effort: change.effort }
+    }
+    const provider =
+      this.host.slots().get(sessionId)?.session?.provider ??
+      this.deps.store.recordedOne(sessionId)?.provider
+    const model = change.model ?? (provider && theDefaultByName(provider)?.model)
+    return model === undefined ? {} : { model }
+  }
+
+  private async applyTheSetting(
+    sessionId: string,
+    change: SettingChange,
+    by: Caller,
+    press?: { readonly pressed: string; readonly pick: PendingPick },
+  ): Promise<SessionSettingChanged> {
     const { named, list } =
       change.kind === 'planMode'
         ? { named: change, list: null }
         : await this.theSettingNamed(sessionId, change)
+    if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
     // A press of the same setting made while this one's list was read is the later one, and stands:
     // this one writes nothing and answers the settings as they are.
     const overtaken =
-      change.kind !== 'planMode' && this.newestSettingPress.get(pressed) !== thisPress
+      press !== undefined && this.newestSettingPress.get(press.pressed) !== press.pick
     // ⚑ **D-017b · a conversation nothing runs takes the model or the effort on its row**, for its
     // next start — ⛔ never plan mode: a start leaves planning (R99), so a plan asked for now would
     // be taken away by the start that carries it.
@@ -187,15 +277,7 @@ export class SessionSettings {
       const row = this.deps.store.findLive(sessionId)
       const pair = row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
       return {
-        settings: {
-          model: row?.model ?? null,
-          pendingModel: null,
-          reasoningEffort: resolveReasoningEffort(row ?? undefined) ?? null,
-          pendingReasoningEffort: null,
-          planMode: false,
-          pendingPlanMode: null,
-          ...this.whatWasReported(sessionId),
-        },
+        settings: this.theRowsSettings(sessionId),
         thePick:
           list === null || overtaken
             ? null
@@ -211,6 +293,7 @@ export class SessionSettings {
         if (named.effort !== undefined) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
         }
+        if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
         await this.host.recordCommand(
           session,
           () => {
@@ -226,6 +309,7 @@ export class SessionSettings {
         break
       case 'reasoningEffort':
         await session.handle.setReasoningEffort(named.effort ?? undefined)
+        if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
         // 🔴 **682 · `R31c`**, as the model arm above.
         await this.host.recordCommand(
           session,

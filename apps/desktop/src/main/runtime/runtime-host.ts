@@ -11894,6 +11894,7 @@ export class RuntimeHost implements LiveHost {
     itsProvider: (profileSlug) => this.itsProvider(profileSlug),
     now: () => this.now(),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+    theQuitWaitsFor: (save) => void (this.pickSaves ??= []).push(Promise.allSettled([save])),
     recordCommand: (session, command, table) => this.recordCommand(session, command, table),
     require: (sessionId, by) => this.require(sessionId, by),
     settingRows: () => this.settingRows,
@@ -20228,6 +20229,7 @@ export class RuntimeHost implements LiveHost {
     if (this.quitRecorded) return
     this.quitRecorded = true
     try {
+      this.sessionSettings.keepThePendingPicks()
       const closing = this.whatTheQuitCloses()
       this.keepTheTurnsTheQuitCuts(closing)
       this.recordWhatTheQuitClosed(closing)
@@ -20240,6 +20242,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private quitRecorded = false
+  private pickSaves: Promise<PromiseSettledResult<void>[]>[] | undefined
 
   private closingAll: Promise<void> | undefined
 
@@ -20304,7 +20307,8 @@ export class RuntimeHost implements LiveHost {
       failures.push(error)
     } finally {
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
-      for (const result of await readersClosed)
+      const pickSaves = (await Promise.all(this.pickSaves ?? [])).flat()
+      for (const result of [...(await readersClosed), ...pickSaves])
         if (result.status === 'rejected') failures.push(result.reason)
       while (this.agentKnowledgeOperations.size > 0)
         await Promise.allSettled(this.agentKnowledgeOperations)
