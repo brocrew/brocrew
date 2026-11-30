@@ -1,5 +1,6 @@
 import { agentName } from '../../shared/runtime-ipc'
 import { pathTail } from '../../shared/path-tail'
+import { actedByFrom } from '../../shared/who-did-it'
 import {
   RECENT_ACTIVITY_LINES,
   type ActivityLine,
@@ -22,6 +23,8 @@ export function recentActivity(
     piece: string
     what: ActivityLine['what']
     register: ActivityLine['register']
+    /** Who stopped it, when the row says: a conversation, or a person. */
+    stoppedBy: string | null
   }[] = []
   const skipped = new Set<string>()
   const lines: ActivityLine[] = []
@@ -29,6 +32,7 @@ export function recentActivity(
     const event = row.event
     let what: ActivityLine['what']
     let register: ActivityLine['register'] = 'observed'
+    let stoppedBy: string | null = null
     switch (event.type) {
       case 'work_given':
         what = 'started'
@@ -45,11 +49,12 @@ export function recentActivity(
       case 'work_taken_back':
       case 'work_closed':
         what = 'stopped'
+        stoppedBy = whoStopped(event)
         break
       default:
         continue
     }
-    candidates.push({ row, piece: event.piece, what, register })
+    candidates.push({ row, piece: event.piece, what, register, stoppedBy })
   }
   candidates.sort(
     (a, b) =>
@@ -62,19 +67,29 @@ export function recentActivity(
   )
   const selected = candidates.slice(0, RECENT_ACTIVITY_LINES)
   const pieces = store.activityWorkNames(selected.map(({ piece }) => piece))
-  for (const { row, piece: pieceId, what, register } of selected) {
+  const nameOf = (session: string): string => {
+    let name = names.get(session)
+    if (name === undefined) {
+      const profile = store.identityOf(session)?.profileSlug ?? null
+      name =
+        profile === null
+          ? pathTail(store.recordedOne(session)?.cwd ?? '') || session
+          : agentName(profile, roster)
+      names.set(session, name)
+    }
+    return name
+  }
+  for (const { row, piece: pieceId, what, register, stoppedBy } of selected) {
     try {
       const piece = pieces.get(pieceId)
       if (piece == null) throw new Error('the activity piece could not be named')
-      let name = names.get(row.sessionId)
-      if (name === undefined) {
-        const profile = store.identityOf(row.sessionId)?.profileSlug ?? null
-        name =
-          profile === null
-            ? pathTail(store.recordedOne(row.sessionId)?.cwd ?? '') || row.sessionId
-            : agentName(profile, roster)
-        names.set(row.sessionId, name)
-      }
+      // A stop names who stopped it; a row naming nobody this app can name keeps the holder.
+      const name =
+        stoppedBy === 'a-person'
+          ? 'You'
+          : stoppedBy !== null && store.recordedOne(stoppedBy) !== null
+            ? nameOf(stoppedBy)
+            : nameOf(row.sessionId)
       lines.push({
         id: `${row.sessionId}:${String(row.ordinal)}`,
         at: row.at,
@@ -104,4 +119,15 @@ export function recentActivity(
     lines: complete,
     capped: candidates.length > RECENT_ACTIVITY_LINES,
   }
+}
+
+/** Who a stop row says stopped the piece: a conversation's id, `'a-person'`, or `null` for neither. */
+function whoStopped(event: {
+  readonly by: string | null
+  readonly actor?: unknown
+}): string | null {
+  if (event.actor === undefined) return event.by ?? 'a-person'
+  const actor = actedByFrom(event.actor)
+  if (actor.who === 'an-agent') return actor.agent
+  return actor.who === 'a-person' ? 'a-person' : null
 }
