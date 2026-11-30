@@ -1,0 +1,679 @@
+/* ⚑ **The card that fills the panel** — a column whose last part is the scroller (`090` §3). */
+.agent-card.scrolls {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ⚑ **The bubble** — the accent's own quiet fill, and a notch pointing back at the plate. */
+.said {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
+  /* ⚑ W4.183 · v3's lilac: the accent mixed into the panel, so it follows the drawer's surface. */
+  background: var(--accent-mix-12);
+  color: var(--text-soft);
+  font: inherit;
+  gap: var(--space-4);
+  text-align: left;
+}
+
+.said::before {
+  position: absolute;
+  top: var(--space-5);
+  left: -4px;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.said.pressable {
+  cursor: pointer;
+}
+
+.said.pressable:hover .said-text {
+  color: var(--text);
+}
+
+.said-icon {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.said-text {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  -webkit-box-orient: vertical;
+  font-size: var(--type-body);
+  -webkit-line-clamp: 3;
+  line-height: 1.45;
+}
+
+.said-ago {
+  flex: none;
+  align-self: center;
+  color: var(--faint);
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+/*
+ * Mix the theme's accent into the panel for tints that follow the drawer's light surface.
+ */
+.agent-card {
+  container: agent-card / inline-size;
+}
+
+/* The workspace dock, under the avatar: "Workspace ⌄", then two buttons in one bordered pair. */
+.workspace-dock {
+  display: grid;
+  width: 76px;
+  gap: var(--space-2);
+}
+
+.workspace-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--type-caption);
+  gap: var(--space-1);
+}
+
+.workspace-label:hover {
+  color: var(--accent-text);
+}
+
+.workspace-label .icon {
+  width: 10px;
+  height: 10px;
+  transform: rotate(90deg);
+}
+
+.workspace-label[aria-expanded='true'] .icon {
+  transform: rotate(-90deg);
+}
+
+.workspace-tools {
+  display: grid;
+  overflow: hidden;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--accent-mix-5);
+  grid-template-columns: 1fr 1fr;
+}
+
+.workspace-control {
+  display: grid;
+  height: 31px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  place-items: center;
+}
+
+.workspace-control + .workspace-control {
+  border-left: var(--border-width) solid var(--line);
+}
+
+.workspace-control:hover:not(:disabled) {
+  background: var(--accent-mix-12);
+}
+
+.workspace-control:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.workspace-control .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.workspace-path,
+.workspace-said {
+  color: var(--faint);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* The model row: one bordered strip — the model in monospace and its effort, then the context in
+   tokens and the memory its process holds. It folds in two where the panel is narrow (v3: 430px). */
+.run-strip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 var(--space-6) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--accent-mix-5);
+  gap: var(--space-1) var(--space-3);
+}
+
+.run-settings,
+.run-metrics {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.run-metrics {
+  margin-left: auto;
+}
+
+.run-item {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-soft);
+  font-size: var(--type-caption);
+  gap: var(--space-2);
+}
+
+.run-item .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+
+.run-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.run-model .run-value {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.run-effort .run-value {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+.context-figure {
+  color: var(--text-soft);
+  font-weight: var(--fw-normal);
+}
+
+.context.limit .context-figure {
+  color: var(--danger);
+}
+
+button.context {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-caption);
+}
+
+button.context:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-mix-8);
+}
+
+/* The model and the effort, where a press opens the model picker: drawn as the context figure. */
+button.run-model,
+button.run-effort,
+button.run-plan {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-caption);
+}
+
+button.run-model:hover,
+button.run-effort:hover,
+button.run-plan:hover,
+button.run-model[aria-expanded='true'],
+button.run-effort[aria-expanded='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-mix-8);
+}
+
+.run-became {
+  margin: 0 var(--space-6) var(--space-4);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.4;
+}
+
+.became-said {
+  margin: 0;
+}
+
+/* The plan's word in the accent, as the effort's is. A queued change is said under the strip. */
+.run-plan .run-value {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+/* A border in every state, so a queued change marks the chip without moving the strip. */
+.run-plan {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.run-plan.pending {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+/* The chosen mode applies with the next message. */
+.approval-pending {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: var(--type-small);
+}
+
+@container agent-card (max-width: 430px) {
+  .run-settings,
+  .run-metrics {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .run-metrics {
+    padding-top: var(--space-1);
+    border-top: var(--border-width) solid var(--line);
+    margin-left: 0;
+  }
+}
+
+.card-sign-in {
+  flex: 0 0 auto;
+  margin: 0 var(--space-6) var(--space-4);
+}
+
+.inputs-door {
+  /* ⚑ Ida's review: aligned with the panel's content, not centred like a heading. */
+  align-self: flex-start;
+  margin: 0 var(--space-6) var(--space-4);
+}
+
+/* A heading's one act, as v3's "All tasks (17) →" and "View all →". */
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+  font-size: var(--type-caption);
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.text-action-count {
+  color: var(--muted);
+}
+
+.text-action .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* Its work in three counts, under the current task. */
+.card-task:focus {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.task-counts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  gap: var(--space-2) var(--space-6);
+}
+
+.task-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.task-count .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.task-count strong {
+  color: var(--text-soft);
+}
+
+.task-count.active .icon {
+  color: var(--accent);
+}
+
+.task-count.open .icon {
+  color: var(--waiting);
+}
+
+.task-count.closed .icon {
+  color: var(--success);
+}
+
+/* The Files box: a filter, four tiles, a caption. */
+.files-filter {
+  display: flex;
+  align-items: center;
+  margin-top: var(--space-4);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  gap: var(--space-3);
+}
+
+.files-filter:focus-within {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.files-filter .icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.files-filter input {
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-3) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--type-caption);
+  outline: none;
+}
+
+.files-why {
+  margin: var(--space-4) 0 0;
+  color: var(--faint);
+  font-size: var(--type-caption);
+}
+
+.recent-files {
+  max-width: none;
+}
+
+.files-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-4) 0 0;
+  color: var(--text-soft);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
+}
+
+.files-all {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+  font-size: var(--type-caption);
+  font-weight: var(--fw-normal);
+}
+
+/* ⚑ The work given to this agent — at the panel's margins, above its plate. The heading and the gap
+   line are the band's own register. */
+.card-task {
+  margin: 0 var(--space-5) var(--space-5);
+}
+
+.task-unread {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--type-small);
+}
+
+.card-task .tasks {
+  margin: 0;
+}
+
+.card-images,
+.card-files {
+  margin: 0 var(--space-5) var(--space-5);
+}
+
+/* ⚑ **UI-002 · one piece a row**: its label in a column of its own, its files beside it. */
+
+/* ⚑ **One tile per file** — as many to a row as the column holds, never narrower than a name. */
+.tiles {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.tile:hover {
+  border-color: var(--accent-border);
+}
+
+.thumb {
+  display: flex;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-xs);
+  aspect-ratio: 4 / 3;
+  background: var(--wash-2);
+}
+
+.thumb .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--faint);
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-kind {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+/* ⚠️ **The scroller, and it is here rather than on the drawer for one reason** (090 §3): the bot
+   above it must not scroll away, and `.drawer-body` — which scrolls every OTHER tab — would take
+   the whole panel with it. This one takes the list only. */
+.panel-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-card.scrolls > .panel-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  /* Matched to `.drawer-body`'s, so moving the scroll did not move the look of it. */
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.panel-section + .panel-section {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  padding: var(--space-5) var(--space-6) var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  gap: var(--space-3);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.tally {
+  margin-left: auto;
+  color: var(--faint);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ⚑ A row and, for a running sub-agent the provider can stop, its Stop beside it. */
+.row-line {
+  display: flex;
+  align-items: center;
+}
+
+.row-line > .row {
+  min-width: 0;
+  flex: 1;
+}
+
+/* The bar's own Stop, one size: the same act in two places looks like one act. */
+.row-stop {
+  flex: 0 0 auto;
+  margin-right: var(--space-6);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: var(--type-caption);
+}
+
+.row-stop:hover:not(:disabled) {
+  background: var(--wash-2);
+}
+
+.row-stop:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.row {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  padding: var(--space-3) var(--space-6);
+  border: 0;
+  border-left: var(--border-accent-width) solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  gap: var(--space-4);
+  /* One column when the row has no agent — a checklist is not an agent, so it must not be indented
+     as if a mark had been left out. */
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+}
+
+.row[data-mark='true'] {
+  grid-template-columns: 24px minmax(0, 1fr);
+}
+
+.row-copy {
+  min-width: 0;
+}
+
+.row:hover:not(:disabled):not([aria-disabled='true']) {
+  border-left-color: var(--accent);
+  background: var(--wash-5);
+}
+
+/* A row with nowhere to jump to still SAYS the thing is open — that is the panel's job — it just
+   stops pretending to be a control. */
+.row:disabled,
+.row[aria-disabled='true'] {
+  border-left-color: transparent;
+  cursor: default;
+  opacity: 0.55;
+}
+
+.row-title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One line, clipped. The whole detail is on the card this row jumps to, and a panel row that grows
+   to four lines pushes the thing under it off the bottom of a column that exists to be scannable. */
+.row-detail {
+  display: block;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
