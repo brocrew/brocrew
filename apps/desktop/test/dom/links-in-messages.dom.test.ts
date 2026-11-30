@@ -10,7 +10,9 @@ import { renderMarkdown } from '../../src/renderer/src/lib/markdown'
 import { createWindow } from '../../src/renderer/src/lib/transcript-window'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-links'
-import { mount, record, unmountAll } from './harness'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import type { AgentState } from '../../src/shared/agent-state-contracts'
+import { mount, paneProps, record, unmountAll } from './harness'
 import { HEADER_EVENTS } from './recovery-fake'
 
 beforeEach(() => vi.spyOn(window, 'open').mockImplementation(() => null))
@@ -145,6 +147,44 @@ it('previews the resolved title and status on hover and keyboard focus, and reso
   expect(open).toHaveBeenCalledWith(available())
   expect(window.open).not.toHaveBeenCalled()
   expect(button.getAttribute('href')).toBeNull()
+})
+
+it('an Escape that closes a link’s preview is the preview’s, and the running turn goes on', async () => {
+  const stops: string[] = []
+  const working = record([
+    { type: 'status', state: 'working' } as never,
+    { type: 'assistant_message', text: 'I gave W2.1 to a fictional agent.' } as never,
+  ])
+  working.agentState = { is: 'active' } as AgentState
+  const Holder = defineComponent({
+    setup: () => () =>
+      h(
+        MessageLinks,
+        { resolve: async () => available(), open: async () => true },
+        {
+          default: () =>
+            h(
+              ConversationPane,
+              paneProps({ record: working, onInterrupt: () => stops.push('stop') }),
+            ),
+        },
+      ),
+  })
+  const view = mount(Holder, {}, { width: 1200, height: 800 })
+  await expect.poll(() => view.all('message-link').length).toBe(1)
+  view.q('message-link').focus()
+  await expect.poll(() => view.all('message-link-preview').length).toBe(1)
+  const escape = () =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
+  escape()
+  await nextTick()
+  expect(view.all('message-link-preview')).toHaveLength(0)
+  expect(stops).toEqual([])
+  // With no preview up, the same key still stops the turn.
+  escape()
+  expect(stops).toEqual(['stop'])
 })
 
 it('refreshes a renamed profile and its status on hover and focus before opening anything', async () => {
