@@ -222,25 +222,35 @@ export function createSessionCommands(
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
-    const replied = (): void => {
-      out.delete(requestId)
-      if (out.size === 0) answersOut.delete(sessionId)
+    // This answer's own reply: it stops being out however it ends, even a call that throws at once,
+    // and a failure is kept in its own words.
+    let failed: string | null = null
+    const reply = async (): Promise<ProviderAnswerAck> => {
+      try {
+        return await ask()
+      } catch (cause) {
+        failed = readableError(cause)
+        throw cause
+      } finally {
+        out.delete(requestId)
+        if (out.size === 0) answersOut.delete(sessionId)
+      }
     }
     if (!sessions.has(sessionId)) {
       // The conversation may be opened before the reply: the card it then shows is told too.
       try {
-        const ack = await ask().finally(replied)
+        const ack = await reply()
         noteAnswer(sessionId, requestId, true, ack)
         return whatAnAnswerAckSays(ack)
-      } catch (cause) {
-        noteAnswer(sessionId, requestId, false, undefined)
-        return answerNeverLeftThisWindow(readableError(cause))
+      } catch {
+        noteAnswer(sessionId, requestId, false, undefined, failed)
+        return answerNeverLeftThisWindow(failed)
       }
     }
     markSent(sessionId, requestId)
-    const { ok, value } = await forSession(sessionId, ask).finally(replied)
-    noteAnswer(sessionId, requestId, ok, value)
-    if (!ok) return answerNeverLeftThisWindow(sessions.get(sessionId)?.error ?? null)
+    const { ok, value } = await forSession(sessionId, reply)
+    noteAnswer(sessionId, requestId, ok, value, failed)
+    if (!ok) return answerNeverLeftThisWindow(failed)
     return value === undefined ? null : whatAnAnswerAckSays(value)
   }
 
@@ -289,6 +299,8 @@ export function createSessionCommands(
     // ⚑ **742 · `ProviderAnswerAck`** — the host may also answer `unacknowledged` (`739` F-6). ⚠️
     // Taken here as `taken` is, and the card keeps its `sent` guard: the words for it are `743`'s.
     ack: ProviderAnswerAck | undefined,
+    /** This answer's own failure, where the caller has it; the record's last one otherwise. */
+    failed?: string | null,
   ): void {
     // ⚑ **D-017 · R1 — taken and closed, but not delivered yet**: the card is settled, and says that
     // the answer is kept for the asker's next start, and why it did not start now.
@@ -303,7 +315,7 @@ export function createSessionCommands(
     const record = sessions.get(sessionId)
     if (!record) return
     const message =
-      ack?.outcome === 'refused' ? ack.reason : answerNeverLeftThisWindow(record.error)
+      ack?.outcome === 'refused' ? ack.reason : answerNeverLeftThisWindow(failed ?? record.error)
     // 🔴 **473 · a call that never reached the host leaves the card OPEN** (`469` F2).
     //
     // ⛔ **`!ok` is not a settlement and it never was.** `forSession` answers it when the bridge
