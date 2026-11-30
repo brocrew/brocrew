@@ -57,6 +57,7 @@ import AnswerElsewhere from './AnswerElsewhere.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import FileRows from './FileRows.vue'
+import CardTime from './CardTime.vue'
 
 const props = defineProps<{
   reading?: QuestionCardReading
@@ -395,9 +396,7 @@ watch(
       <span v-if="!item && reading.answeredBy" class="state" data-cy="question-answered">{{
         reading.answeredBy
       }}</span>
-      <span v-if="reading.at" class="time" :title="reading.atTitle ?? undefined">{{
-        reading.at
-      }}</span>
+      <CardTime :at="reading.at" :title="reading.atTitle" />
     </header>
     <p v-if="reading.via" class="via" data-cy="question-via">{{ reading.via }}</p>
 
