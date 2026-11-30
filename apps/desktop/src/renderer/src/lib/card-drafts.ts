@@ -6,25 +6,26 @@ type Answers = Map<string, string | string[]>
 /**
  * What the person has chosen and typed on question and to-do cards and not sent, by request. Kept
  * for the window, so a card holds it wherever it is drawn next, and saved among the unsent drafts,
- * so it survives a restart. A secret question's answers are never saved.
+ * so it survives a restart. A secret question's answers are never saved. Whether a request is over
+ * is main's to say, at launch: a list that leaves one out does not.
  */
 export function createCardDrafts() {
   const typed = shallowReactive(new Map<string, Answers>())
   const secrets = new Set<string>()
   const notes = reactive(new Map<string, string>())
-  /** Requests a whole read has listed, or that came back from disk: absent from one now, they are over. */
-  const asked = new Set<string>()
+
+  function typedAnswers(request: string, secret = false): Answers {
+    if (secret) secrets.add(request)
+    // Read past the tracking: a card asks while it computes, and may be the one to add the entry.
+    const already = toRaw(typed).get(request)
+    if (already) return already
+    const answers: Answers = reactive(new Map())
+    typed.set(request, answers)
+    return answers
+  }
 
   return {
-    typedAnswers(request: string, secret = false): Answers {
-      if (secret) secrets.add(request)
-      // Read past the tracking: a card asks while it computes, and may be the one to add the entry.
-      const already = toRaw(typed).get(request)
-      if (already) return already
-      const answers: Answers = reactive(new Map())
-      typed.set(request, answers)
-      return answers
-    },
+    typedAnswers,
     todoNotes: notes,
     unsent(): SavedDraft[] {
       const saved: SavedDraft[] = []
@@ -42,30 +43,20 @@ export function createCardDrafts() {
     restore(slot: string, text: string): boolean {
       const card = cardOfSlot(slot)
       if (card === null) return false
-      asked.add(card.request)
       if (card.kind === 'note') {
-        if (!notes.has(card.request)) notes.set(card.request, text)
-      } else if (!typed.has(card.request)) {
-        const answers = savedAnswers(text)
-        if (answers !== null) typed.set(card.request, reactive(new Map(answers)))
+        if (!notes.get(card.request)) notes.set(card.request, text)
+      } else {
+        // Filled in place: a card already on screen holds this map.
+        const answers = typedAnswers(card.request)
+        if (answers.size === 0)
+          for (const [part, value] of savedAnswers(text) ?? []) answers.set(part, value)
       }
       return true
-    },
-    /** The requests a read with nothing missing lists as open. */
-    wholeRead(open: ReadonlySet<string>): void {
-      for (const request of asked) {
-        if (open.has(request)) continue
-        typed.delete(request)
-        notes.delete(request)
-        asked.delete(request)
-      }
-      for (const request of open) asked.add(request)
     },
     clear(): void {
       typed.clear()
       secrets.clear()
       notes.clear()
-      asked.clear()
     },
   }
 }

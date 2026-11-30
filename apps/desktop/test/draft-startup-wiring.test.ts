@@ -26,13 +26,13 @@ describe('§5 · the wiring — `main.ts`, `RuntimeScreen` and main’s doors, w
     expect(index).toContain('draftReaders.set(reader.id, frame.frameToken)')
     expect(index).toMatch(/if \(outcome === 'failed'\) throw /)
     expect(index).toMatch(
-      /exists: \(sessionId\) => recordedConversation\?\.\(sessionId\) \?\? true,/,
+      /exists: \(sessionId\) => draftLookups\?\.exists\(sessionId\) \?\? true,\n\s+openRequests: \(\) => draftLookups\?\.openRequests\?\.\(\) \?\? null,/,
     )
     expect(read('../src/main/runtime-host-composition.ts')).toMatch(
-      /keepDraftedPastes\(drafts, userData, Date\.now\(\)\)\n\s+void sweepPastedImages\(pastedImagesRoot\(userData\), Date\.now\(\)\)[\s\S]*\n\s+keepRecordedConversation\(\(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null\)\n/,
+      /keepDraftedPastes\(drafts, userData, Date\.now\(\)\)\n\s+void sweepPastedImages\(pastedImagesRoot\(userData\), Date\.now\(\)\)[\s\S]*\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(\)\),\n/,
     )
     expect(index).toMatch(
-      /databaseClosed: \(\) => db === null,\n[\s\S]*?\n\s+keepRecordedConversation: \(recorded\) => \{\n\s+recordedConversation = recorded\n/,
+      /databaseClosed: \(\) => db === null,\n[\s\S]*?\n\s+keepDraftLookups: \(lookups\) => \{\n\s+draftLookups = lookups\n/,
     )
     // ⚑ …and the preload knocks on the two doors main opened, by the same names
     const preload = read('../src/preload/index.ts')
