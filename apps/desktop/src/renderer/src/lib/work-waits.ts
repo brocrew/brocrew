@@ -18,6 +18,8 @@ import {
 export const TODO_DONE = 'Done'
 export const TODO_CANT = "Can't do it"
 export const TODO_NOTE = 'Add a note (optional)'
+export const TODO_WITHDRAWN = 'This to-do was withdrawn.'
+export const TODO_ENDED = 'This to-do has ended.'
 
 /** "Ada asks you to do this · W3.1". */
 export function todoHead(todo: Pick<PersonTodo, 'askedByName' | 'label'>): string {
