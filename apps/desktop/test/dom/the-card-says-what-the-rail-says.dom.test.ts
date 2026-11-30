@@ -10,6 +10,7 @@ import { agentStateWords } from '../../src/shared/agent-state'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import type { WhatIsBeingDone } from '../../src/shared/what-is-being-done'
 import { META, drawerProps, mount, unmountAll } from './harness'
+import { drawnReady } from './drawn'
 
 /**
  * # 🔴 UI-001 · the right panel's agents say what the rail says
@@ -181,9 +182,11 @@ describe('UI-004 · each chip says its profile and its state in words (F041)', (
     expect(profileEl(ana)!.getAttribute('title')).toBe('worker')
   })
 
-  it('⛔ §3 · a chip the rail does not name says no word, and keeps its profile — the named one beside it says its own', () => {
+  it('⛔ §3 · a chip the rail does not name says no word, and keeps its profile — the named one beside it says its own', async () => {
     // ⚑ W4.183 · at the panel's widest, where two cards share a row (one per row toward 360px).
     const { band } = show(new Map([['sess_ana', RAIL.get('sess_ana')!]]), READ, null, DRAWER_W_MAX)
+    // Measured in the app's own font: until Inter has loaded, a line is laid out in the fallback's.
+    await drawnReady()
     const ayo = chipOf(band, 'sess_ayo')
     expect(profileOf(ayo)).toBe('worker')
     expect(wordEl(ayo)).toBeNull()
