@@ -5,9 +5,14 @@ import { sizesAdded } from '../../../shared/what-this-agent-was-given'
 import { conventionFileIn, repositoryConventionChain } from '../repository-instructions'
 import type { GivenPolicy } from '../given-policy'
 import { launchSetting } from './launch-settings'
+import { CODEX_INSTRUCTIONS_FILE, CODEX_OVERRIDE_FILE } from './layout.mjs'
+
+const CONVENTION_FILES = [CODEX_OVERRIDE_FILE, CODEX_INSTRUCTIONS_FILE] as const
 
 function filesCodexWouldRead(cwd: string): string[] {
-  return repositoryConventionChain(cwd).flatMap((dir) => conventionFileIn(dir) ?? [])
+  return repositoryConventionChain(cwd).flatMap(
+    (dir) => conventionFileIn(dir, CONVENTION_FILES) ?? [],
+  )
 }
 
 const CODEX_PROJECT_DOC_BUDGET = 32 * 1024

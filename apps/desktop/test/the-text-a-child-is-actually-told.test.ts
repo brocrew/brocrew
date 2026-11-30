@@ -38,14 +38,15 @@ import { BUNDLE_LEAF, publishProfileBundle } from '../src/main/runtime/profile-b
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
 import { theConversationCalled } from '../src/shared/piece-called'
 import {
-  AGENTS_FILENAME,
-  AGENTS_OVERRIDE_FILENAME,
   codexConventionChain,
   composeSystemHint,
   readSessionInstructions,
 } from '../src/main/runtime/instructions'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
-import { CODEX_INSTRUCTIONS_FILE } from '../src/main/providers/codex/layout.mjs'
+import {
+  CODEX_INSTRUCTIONS_FILE,
+  CODEX_OVERRIDE_FILE,
+} from '../src/main/providers/codex/layout.mjs'
 import { WORKSPACE_INSTRUCTIONS, workspaceInstructionFiles } from '../src/main/runtime/workspace'
 import { RULE_WRITING_POLICY } from '../src/shared/capabilities'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
@@ -539,7 +540,7 @@ describe('§4 · publishing the leaf, and refusing to take somebody else’s', (
       expect(published.path).toBe(join(dir, BUNDLE_LEAF[provider]))
       expect(readFileSync(published.path, 'utf8')).toContain(howYouWork(false))
     }
-    expect(BUNDLE_LEAF.codex).toBe(AGENTS_OVERRIDE_FILENAME)
+    expect(BUNDLE_LEAF.codex).toBe(CODEX_OVERRIDE_FILE)
     expect(BUNDLE_LEAF.claude).not.toBe('CLAUDE.md')
   })
 
@@ -632,8 +633,8 @@ describe('§5 · the repository’s AGENTS layer, selected as Codex selects it',
   })
 
   it('🔴 an override shadows AGENTS.md in its directory — even when it is EMPTY', () => {
-    writeFileSync(join(root, AGENTS_FILENAME), 'ordinary conventions MARKER_PLAIN')
-    writeFileSync(join(root, AGENTS_OVERRIDE_FILENAME), '')
+    writeFileSync(join(root, CODEX_INSTRUCTIONS_FILE), 'ordinary conventions MARKER_PLAIN')
+    writeFileSync(join(root, CODEX_OVERRIDE_FILE), '')
     const read = readSessionInstructions({
       provider: 'claude',
       cwd: root,
@@ -643,7 +644,7 @@ describe('§5 · the repository’s AGENTS layer, selected as Codex selects it',
     expect(read.instructions.injected.map((item) => item.text).join('\n')).not.toContain(
       'MARKER_PLAIN',
     )
-    rmSync(join(root, AGENTS_OVERRIDE_FILENAME))
+    rmSync(join(root, CODEX_OVERRIDE_FILE))
     const again = readSessionInstructions({
       provider: 'claude',
       cwd: root,
@@ -657,7 +658,7 @@ describe('§5 · the repository’s AGENTS layer, selected as Codex selects it',
   })
 
   it('⛔ Codex is sent NO copy of it — the exactly-once property', () => {
-    writeFileSync(join(root, AGENTS_FILENAME), 'MARKER_REPO_BYTES')
+    writeFileSync(join(root, CODEX_INSTRUCTIONS_FILE), 'MARKER_REPO_BYTES')
     const providerHome = mkdtempSync(join(tmpdir(), 'brobot2-377-ph-'))
     const bundle = publishProfileBundle('codex', providerHome, composeProfileBundle(context()))
     const read = readSessionInstructions({
@@ -688,7 +689,7 @@ describe('§5 · the repository’s AGENTS layer, selected as Codex selects it',
   })
 
   it('⚠️ the shared file comes BEFORE the Claude-only one at the same depth', () => {
-    writeFileSync(join(root, AGENTS_FILENAME), 'shared conventions')
+    writeFileSync(join(root, CODEX_INSTRUCTIONS_FILE), 'shared conventions')
     writeFileSync(join(root, 'CLAUDE.md'), 'claude only')
     const read = readSessionInstructions({
       provider: 'claude',
