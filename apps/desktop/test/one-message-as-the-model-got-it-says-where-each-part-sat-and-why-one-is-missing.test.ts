@@ -76,6 +76,24 @@ const theMessage = (parts: readonly ModelGotPart[]): ModelGotPart => {
   return last
 }
 
+it.each([
+  ['claude', 'first-message'],
+  ['codex', 'system-prompt'],
+] as const)('uses recorded instruction placement for a %s message', (provider, placement) => {
+  const got = oneMessageAsTheModelGotIt(
+    handed({
+      provider,
+      launch: {
+        ordinal: 3,
+        at: 300,
+        kept: 'recorded',
+        record: aRecord({ placement, thisConversation: null }),
+      },
+    }),
+  )
+  expect(got.parts.find((part) => part.kind === 'profile-instructions')?.where).toBe(placement)
+})
+
 describe('§1 · a turn of several messages, and a message with files', () => {
   it('a held turn: its words one per message, oldest first; the text as handed over is the whole of it', () => {
     const sent = '2 messages were held for you…\n\nMessage 1 of 2.\n\np1\n\nMessage 2 of 2.\n\np2'
