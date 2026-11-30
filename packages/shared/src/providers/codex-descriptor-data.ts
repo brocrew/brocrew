@@ -4,7 +4,6 @@ export const CODEX_DESCRIPTOR_DATA = {
   defaultModelByName: null,
   apiKey: { spendsToken: false },
   words: {
-    refusedSignIn: 'codex-sign-in',
     interruptActionSummary: 'every command that turn started, even one it left running',
     providerChoice: "'codex' runs the conversation through Codex.",
     interruptSummary:

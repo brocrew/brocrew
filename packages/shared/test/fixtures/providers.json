@@ -127,7 +127,6 @@
       "spendsToken": true
     },
     "words": {
-      "refusedSignIn": "claude-sign-in",
       "stopForWords": {
         "beforeName": "The command that turn is waiting on ends with it, and anything ",
         "afterName": " sent to the background keeps running."
@@ -279,7 +278,6 @@
       "spendsToken": false
     },
     "words": {
-      "refusedSignIn": "codex-sign-in",
       "stopForWords": {
         "beforeName": "The command ",
         "afterName": " ran last in that turn ends with it unless it has used another tool since, and its other commands keep running."

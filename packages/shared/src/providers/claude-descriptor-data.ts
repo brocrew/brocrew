@@ -4,7 +4,6 @@ export const CLAUDE_DESCRIPTOR_DATA = {
   defaultModelByName: { model: 'default', effort: 'medium' },
   apiKey: { spendsToken: true },
   words: {
-    refusedSignIn: 'claude-sign-in',
     interruptActionSummary:
       'the command it is waiting on, while work it sent to the background keeps running',
     providerChoice: "'claude' runs the conversation through Claude.",
