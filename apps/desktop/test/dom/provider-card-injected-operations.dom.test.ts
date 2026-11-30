@@ -22,7 +22,6 @@ function card(models: ModelList['models'] = []) {
   const descriptor = {
     ...providerDescriptor('claude'),
     displayName: 'Fern',
-    credential: 'profile-or-key' as const,
   }
   const empty: ApiKeyStatus = { provider: 'claude', set: false, setAt: null, inUse: false }
   const saved = { ...empty, set: true, inUse: true }

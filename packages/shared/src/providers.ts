@@ -12,7 +12,6 @@ export interface ProviderDescriptor {
   readonly nativePlugins: boolean
   readonly nativeMemory: boolean
   readonly nativeArchive: boolean
-  readonly credential: 'machine-or-key' | 'profile-or-key'
   readonly instructionPlacement: 'sdk-context' | 'native-file'
   readonly ownNotesPlacement: 'profile-bundle' | 'first-lead'
   readonly connectionKind: 'standard'

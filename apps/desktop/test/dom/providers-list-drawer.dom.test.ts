@@ -220,7 +220,7 @@ describe('the Providers list opens the existing controls in one drawer', () => {
         ? { state: 'usable', login: 'account', expiresAt: null }
         : check(asked)
     const descriptor = {
-      ...PROVIDER_DESCRIPTORS.find((item) => item.credential === 'profile-or-key')!,
+      ...PROVIDER_DESCRIPTORS.find((item) => item.id === 'codex')!,
       id: 'fable',
       displayName: 'Fable',
       debugOnly: false,
