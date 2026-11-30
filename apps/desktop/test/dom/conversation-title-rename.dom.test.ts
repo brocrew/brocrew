@@ -307,6 +307,35 @@ it('reads canonical identity on selection, refreshes on work, and rereads on reo
   expect(shownAddress()).toBe('Conversation fictional-service')
 })
 
+it('refreshes two listed profile names while preserving a separately saved title', async () => {
+  const saved: ConversationIdentity = {
+    conversation: serviceId,
+    address: 'W2.2',
+    title: 'Saved research title',
+    author: { kind: 'person' },
+  }
+  const third = 'another-profile-conversation'
+  let name = 'Original profile name'
+  window.api.runtime.readConversationIdentity = async () => null
+  window.api.runtime.readConversationIdentities = async ({ sessionIds }) =>
+    sessionIds.map((id) =>
+      id === serviceId
+        ? saved
+        : { conversation: id, address: id, title: name, author: null, profileFallback: true },
+    )
+  const m = await mountWith([row(third, null), row(serviceId, null), row(sessionId, null)])
+  const label = (id: string) => m.q(`open-session-${id}`).getAttribute('aria-label')
+  await expect
+    .poll(() => [label(sessionId), label(third), label(serviceId)])
+    .toEqual([name, name, saved.title])
+
+  name = 'Renamed profile display name'
+  changed({ what: 'agents' })
+  await expect
+    .poll(() => [label(sessionId), label(third), label(serviceId)])
+    .toEqual([name, name, saved.title])
+})
+
 it('opens the selected conversation’s task section and focuses it', async () => {
   localStorage.setItem('brobot2.drawerOpen', 'false')
   localStorage.setItem('brobot2.drawerTab', 'info')

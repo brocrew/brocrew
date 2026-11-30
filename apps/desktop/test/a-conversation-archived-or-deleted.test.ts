@@ -316,6 +316,78 @@ describe('deleting a conversation', () => {
     expect(existsSync(files.transcript)).toBe(true)
   })
 
+  it.each([false, true])(
+    'removes a Recent row with a provider turn in flight: %s',
+    async (working) => {
+      const kept = await world.open(host, 'claude', 'pm')
+      const release = deferred()
+      const eventsFinished = deferred()
+      let heldReply = false
+      const start = CapturingRuntime.prototype.start
+      const provider = vi
+        .spyOn(CapturingRuntime.prototype, 'start')
+        .mockImplementationOnce(async function (this: CapturingRuntime, options) {
+          const handle = await start.call(this, options)
+          if (!working) return handle
+          const events = handle.events.bind(handle)
+          handle.events = async function* () {
+            try {
+              for await (const event of events()) {
+                if (event.type === 'assistant_message') {
+                  heldReply = true
+                  await release.promise
+                }
+                yield event
+              }
+            } finally {
+              eventsFinished.resolve()
+            }
+          }
+          return handle
+        })
+      try {
+        const target = await world.open(host, 'claude', 'pm', { approvalMode: 'ask' })
+        const recent = () => host.listRecentConversations().map(({ sessionId }) => sessionId)
+        expect(recent()).toEqual(expect.arrayContaining([target, kept]))
+
+        if (working) {
+          await host.send(target, 'fictional streamed answer', world.window)
+          await waitFor(() => heldReply, 'the final reply buffered behind the streamed deltas')
+          expect(world.window.messages).toContainEqual(
+            expect.objectContaining({
+              sessionId: target,
+              event: expect.objectContaining({ type: 'assistant_delta' }),
+            }),
+          )
+        }
+
+        expect(
+          await executeRuntimeCommand(host, world.window, {
+            kind: 'deleteConversation',
+            sessionId: target,
+            parts: ['records'],
+          }),
+        ).toMatchObject({ done: true, removed: ['records'] })
+        if (working) {
+          release.resolve()
+          await eventsFinished.promise
+          expect(world.window.messages).not.toContainEqual(
+            expect.objectContaining({
+              sessionId: target,
+              event: expect.objectContaining({ type: 'assistant_message' }),
+            }),
+          )
+        }
+        expect(recent()).not.toContain(target)
+        expect(recent().filter((id) => id === kept)).toHaveLength(1)
+        expect(listed()).not.toContain(target)
+      } finally {
+        release.resolve()
+        provider.mockRestore()
+      }
+    },
+  )
+
   it('keeps its provider transcript when the person deletes only the records', async () => {
     const root = await world.open(host, 'claude', 'pm')
     await host.archiveConversation(root)
