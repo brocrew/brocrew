@@ -1,18 +1,44 @@
-import { expect, it } from 'vitest'
-import { restoreSavedDrafts, savedDraftsFrom } from '../src/main/saved-drafts'
+import { expect, it, vi } from 'vitest'
+import { restoreSavedDrafts, savedDraftsFrom, wholeOpenRequests } from '../src/main/saved-drafts'
 
 // What a person has typed on a question or to-do card is saved among the unsent drafts, in slots of
-// its own. Fictional request ids and words.
+// its own. At launch main drops the words of a request that is over. Fictional request ids.
 const CARDS = [
   { slot: 'card:answer:req_fictional', text: '[["answer","Half an answer"]]', attached: [] },
   { slot: 'card:note:req_other', text: 'Half a note', attached: [] },
 ]
+const walk = (requests: string[], rowsUnread = 0, ledgersSkipped?: number) => ({
+  walk: 'every-conversation-that-routed' as const,
+  ledgers: 1,
+  rowsUnread,
+  ...(ledgersSkipped === undefined ? {} : { ledgersSkipped }),
+  rows: requests.map((requestId) => ({ requestId })),
+})
+const restored = async (open: ReadonlySet<string> | null) =>
+  (await restoreSavedDrafts({ drafts: CARDS }, { exists: () => false, openRequests: () => open }))
+    .drafts
 
-it('main keeps a card’s slot, as it is handed over and as it is read back at launch', async () => {
+it('main keeps a card’s slot as it is handed over', () => {
   expect(savedDraftsFrom({ drafts: CARDS }).drafts).toEqual(CARDS)
-  // A card's slot is no conversation's: it waits for the window to see what became of its request.
-  const restored = await restoreSavedDrafts({ drafts: CARDS }, { exists: () => false })
-  expect(restored.drafts).toEqual(CARDS)
+})
+
+it('at launch the words of a request still open come back, and those of one over do not', async () => {
+  expect(await restored(wholeOpenRequests(walk(['req_other'])))).toEqual([CARDS[1]])
+})
+
+it.each([
+  { hole: 'a row it could not read', walked: walk([], 1) },
+  { hole: 'a conversation it skipped', walked: walk([], 0, 1) },
+])('a read of what is open with $hole drops nothing', async ({ walked }) => {
+  expect(wholeOpenRequests(walked)).toBeNull()
+  expect(await restored(wholeOpenRequests(walked))).toEqual(CARDS)
+})
+
+it('what is open is read only when a card’s words are among the drafts', async () => {
+  const openRequests = vi.fn(() => new Set<string>())
+  const drafts = [{ slot: 'new', text: 'A launcher draft', attached: [] }]
+  await restoreSavedDrafts({ drafts }, { exists: () => true, openRequests })
+  expect(openRequests).not.toHaveBeenCalled()
 })
 
 it('a slot that only starts like a card’s is dropped', () => {
