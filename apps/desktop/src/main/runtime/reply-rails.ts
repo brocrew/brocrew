@@ -787,8 +787,8 @@ const undrivenNotice = (
  * renewed elsewhere — nothing on this Mac moved, and only a person can check or replace the key —
  * and a Codex sign-in is its profile's: reopened by itself when the profile was signed in to
  * another account, else a person signs it in again.
- * ⚠️ So *"has not been reopened since"* is said of Claude alone, where a reopen is the remedy; a
- * Codex conversation stays open after the refusal, and a reopen since is still said.
+ * ⚠️ Without a reopen, the provider's own words say whether that matters; a reopen since is always
+ * said.
  */
 function theLoginSentence(login: StoppedOnALogin): string {
   // Older records without a provider retain the original login wording.
@@ -798,9 +798,7 @@ function theLoginSentence(login: StoppedOnALogin): string {
   if (login.reopened) {
     return `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
   }
-  return words.saysNotReopened
-    ? `${refused}, and its conversation has not been reopened since`
-    : refused
+  return `${refused}${words.notReopened}`
 }
 
 /** ⚑ **F074** — a limit as {@link theLimitSentence} says it: the provider's name, the reset, and when. */

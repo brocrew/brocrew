@@ -20,7 +20,7 @@ export const CLAUDE_DESCRIPTOR_DATA = {
         'its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login',
       signInAfterReopen:
         'its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login',
-      saysNotReopened: true,
+      notReopened: ', and its conversation has not been reopened since',
     },
   },
   debugOnly: false,

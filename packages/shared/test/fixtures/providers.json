@@ -136,7 +136,7 @@
         "key": "its turn failed because Claude refused the Anthropic API key its conversation was started with, so a person needs to check or replace that key under “API key” on the Claude card in Providers",
         "signIn": "its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login",
         "signInAfterReopen": "its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login",
-        "saysNotReopened": true
+        "notReopened": ", and its conversation has not been reopened since"
       },
       "providerChoice": "'claude' runs the conversation through Claude.",
       "interruptSummary": "the command that turn is waiting on ends with it, and work it sent to the background keeps running",
@@ -288,7 +288,7 @@
         "key": "its turn failed because the API key its Codex conversation was started with was refused, so a person needs to check or replace that key under “API key” on the Codex card in Providers",
         "signIn": "its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again",
         "signInAfterReopen": "its turn failed because Codex refused the sign-in its conversation was started with, its profile having been signed in to another account since",
-        "saysNotReopened": false
+        "notReopened": ""
       },
       "providerChoice": "'codex' runs the conversation through Codex.",
       "interruptSummary": "the command that turn ran last ends with it unless it has used another tool since, and its other commands keep running",
