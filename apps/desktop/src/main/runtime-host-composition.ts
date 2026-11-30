@@ -1,4 +1,5 @@
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
+import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
@@ -120,7 +121,7 @@ export interface RuntimeHostWiring {
   assertStarting?: (database: AppDatabase) => void
   acquiredHost?: (host: RuntimeHost) => void
   keepMemoryJournal?: (database: AppDatabase, close: CloseMemoryJournal) => void
-  keepRecordedConversation: (recorded: (sessionId: string) => boolean) => void
+  keepDraftLookups: (lookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'>) => void
 }
 
 function builtInSkillsResources(): string {
@@ -144,7 +145,7 @@ export async function composeRuntimeHost(
     themes,
     soleAtThisLaunch,
     databaseClosed,
-    keepRecordedConversation,
+    keepDraftLookups,
   } = wiring
   const shippedSkills = keptShippedSkills(builtInSkillsResources())
   const shippedVersion = (): string | null => {
@@ -221,7 +222,12 @@ export async function composeRuntimeHost(
   wiring.assertStarting?.(database)
   const stopProviderServices = new AbortController()
   app.once('will-quit', () => stopProviderServices.abort())
-  keepRecordedConversation((sessionId) => databaseClosed() || store.recordedOne(sessionId) !== null)
+  keepDraftLookups({
+    exists: (sessionId) => databaseClosed() || store.recordedOne(sessionId) !== null,
+    // Read before an archived asker's rows are left out of the person's lists.
+    openRequests: () =>
+      databaseClosed() ? null : wholeOpenRequests(store.questionsAPersonMustAnswer()),
+  })
   void keepTranscriptsForever(userData).catch((error: unknown) =>
     console.warn('Transcripts could not be marked as kept for good.', error),
   )
