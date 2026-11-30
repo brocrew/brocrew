@@ -5,6 +5,7 @@ import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import { FOR_A_PERSON } from '../lib/outgoing-card'
 import type { CastTask } from '../lib/working-together'
 import AgentState from './AgentState.vue'
+import PieceMark from './PieceMark.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 /**
@@ -181,14 +182,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           <!-- ⚑ **The current piece says its state in words, in a pill** — the mark inside it, and
                the word the mark's own label already carries, drawn beside it for the eye. -->
           <span :class="one === current ? 'tpill' : 'tbare'">
-            <span
-              class="tmark"
-              role="img"
-              data-cy="cast-work-mark"
-              :aria-label="one.piece.reading.word"
-              :title="one.piece.reading.word"
-              >{{ one.piece.open ? '○' : '●' }}</span
-            >
+            <PieceMark class="tmark" data-cy="cast-work-mark" :piece="one.piece" />
             <span v-if="one === current" class="tword" aria-hidden="true">{{
               one.piece.reading.word
             }}</span>

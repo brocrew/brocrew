@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConversationRow from './ConversationRow.vue'
+import PieceMark from './PieceMark.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed } from 'vue'
 import type { GraphNode } from '../lib/forest-graph'
@@ -169,14 +170,7 @@ const shown = computed(() =>
       >
         <div class="task" data-cy="forest-task" :title="task.taskRow?.said">
           <span class="tnum" data-cy="forest-task-number">{{ task.taskRow?.reading.heading }}</span>
-          <span
-            class="mark"
-            role="img"
-            data-cy="forest-task-mark"
-            :aria-label="task.taskRow?.reading.word"
-            :title="task.taskRow?.reading.word"
-            >{{ task.taskRow?.open ? '○' : '●' }}</span
-          >
+          <PieceMark class="mark" data-cy="forest-task-mark" :piece="task.taskRow" />
           <MarkdownWords
             compact
             class="said"
