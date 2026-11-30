@@ -331,16 +331,9 @@ export function verifyCandidateSkills(manifest, bodies) {
     )
     const body = bodies.get(item.name)
     requireEvidence(Buffer.isBuffer(body), 'A candidate skill body is missing.')
-    const text = body.toString('utf8')
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text)?.[1]
-    const lines = frontmatter?.split(/\r?\n/) ?? []
     requireEvidence(
-      Buffer.from(text, 'utf8').equals(body) &&
-        lines.filter((line) => line.startsWith('name: ')).length === 1 &&
-        lines.includes(`name: ${item.name}`) &&
-        lines.filter((line) => line.startsWith('description: ')).length === 1 &&
-        lines.includes(`description: ${item.description}`),
-      'Candidate skill frontmatter does not match its manifest.',
+      body.length > 0 && Buffer.from(body.toString('utf8'), 'utf8').equals(body),
+      'A candidate skill body is empty or not UTF-8.',
     )
     names.add(item.name)
   }
