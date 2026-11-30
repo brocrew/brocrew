@@ -28,6 +28,7 @@ import {
 // ⚑ **UI-009 · a question this app asked is drawn and answered as `QuestionCard`** — see
 // {@link PersonsQueueRow.question}.
 import type { QueuePress } from './question-card'
+import { createCardDrafts } from './card-drafts'
 import { namesakesIn, type PersonsQueueWorld } from './persons-queue-rows'
 import { personsQueueView } from './persons-queue-view'
 import {
@@ -364,8 +365,7 @@ export function createPersonsQueue(): PersonsQueue {
   let doors: PersonsQueueDoors | null = null
   // ⚑ **UI-009 · what each question card's last press came to** — see {@link PersonsQueue.presses}.
   const presses = reactive(new Map<string, QueuePress>())
-  const typed = new Map<string, Map<string, string | string[]>>()
-  const todoNotes = reactive(new Map<string, string>())
+  const cards = createCardDrafts()
   // The requests to register an MCP server whose press has not been answered yet, the words for a
   // press that left one waiting, and the ones decided here.
   const deciding = reactive(new Set<string>())
@@ -633,14 +633,10 @@ export function createPersonsQueue(): PersonsQueue {
       if (said !== null) presses.set(row.key, { is: 'refused', said })
     },
     presses,
-    typedAnswers(request) {
-      const already = typed.get(request)
-      if (already) return already
-      const answers = reactive(new Map<string, string | string[]>())
-      typed.set(request, answers)
-      return answers
-    },
-    todoNotes,
+    typedAnswers: cards.typedAnswers,
+    todoNotes: cards.todoNotes,
+    unsentCards: cards.unsent,
+    restoreCard: cards.restore,
     takeOver(row) {
       doors?.takeOver(row)
     },
@@ -789,6 +785,9 @@ export function createPersonsQueue(): PersonsQueue {
         )
         for (const key of [...presses.keys()]) if (!listed.has(key)) presses.delete(key)
       }
+      // What is typed on a card goes once its request is over; a read with a hole can't say that.
+      if (next !== null && next.rowsUnread === 0 && !next.ledgersSkipped)
+        cards.wholeRead(new Set(next.rows.map((one) => one.request.requestId)))
       answered.value = next
       decided.value = nextDecisions
       // ⛔ **A caller that names no walls means *nobody has looked*, not *keep the last ones***.
@@ -826,8 +825,7 @@ export function createPersonsQueue(): PersonsQueue {
     },
     forget() {
       presses.clear()
-      typed.clear()
-      todoNotes.clear()
+      cards.clear()
       deciding.clear()
       pressed.clear()
       settledHere.clear()

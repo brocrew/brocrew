@@ -149,7 +149,7 @@ import {
 } from '../lib/drafts'
 import { sendOnceAttached } from '../lib/send-after-attaching'
 import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
-import { keepTheDraftBook, SAVED_DRAFTS } from '../lib/kept-drafts'
+import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
@@ -1002,7 +1002,7 @@ const draftSweep = sweepDrafts(
  * `onUnmounted` runs, and this one's last save has to reach main before that one asks for the book.
  */
 const draftKeeping = keepTheDraftBook({
-  book: drafts,
+  book: withCardDrafts(drafts, persons),
   sweep: draftSweep,
   handoff: inject(SAVED_DRAFTS, null),
   bridge: desktopIfAny(),
