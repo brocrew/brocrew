@@ -131,6 +131,15 @@ export interface GivenPolicy<H extends ProviderHostValues> {
     granted: readonly string[],
   ): { readonly size: H['partSize'] | null; readonly why: string | null }
   namespaceText(declaredWith: string | null, count: number): string | null
+  /**
+   * The tool instructions this provider's launch said in its own text, read back from the newest
+   * kept tool inventory; `before` steps to the inventory kept before a row. Absent or `null` when
+   * this provider's tools carry their instructions themselves.
+   */
+  declaredInstructions?(
+    newest: { readonly ordinal: number; readonly event: H['event'] } | null,
+    before: (ordinal: number) => { readonly ordinal: number; readonly event: H['event'] } | null,
+  ): string | null
   readonly planningKey: string
   launchSettingKeys?(): readonly string[]
   launchSetting?(

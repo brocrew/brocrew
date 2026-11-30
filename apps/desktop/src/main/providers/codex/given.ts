@@ -66,6 +66,18 @@ export const given: GivenPolicy = {
         : 'Codex finds other servers’ tools with its tool search, so none of them is in every request.',
   }),
   namespaceText: (declaredWith, count) => (count === 0 ? null : declaredWith),
+  /** MCP refreshes on resume; legacy dynamic declarations retain their start's words. */
+  declaredInstructions: (newest, before) => {
+    let row = newest
+    while (
+      row?.event.type === 'tool_inventory' &&
+      row.event.source === 'thread/resume' &&
+      row.event.naming.prefix !== 'mcp__'
+    ) {
+      row = before(row.ordinal)
+    }
+    return row?.event.type === 'tool_inventory' ? (row.event.declared?.instructions ?? null) : null
+  },
   planningKey: 'collaboration-mode',
   launchSetting,
 }

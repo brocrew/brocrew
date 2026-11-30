@@ -21,7 +21,6 @@ import { relative, resolve as resolvePath, isAbsolute } from 'node:path'
 import { SessionUnavailable } from '../session-unavailable'
 import { savedMethodsUseOf } from '../../saved-methods'
 import { foldProfileName } from '../../db/identity'
-import { declaredToolInstructions } from '../declared-tool-instructions'
 import { externalMcpContext } from './server-requests'
 import { readAgentMemoryPaged, type AgentMemoryInputs } from '../agent-memory'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../instructions'
@@ -302,10 +301,11 @@ export class AgentInputReads {
         ? (toolInventory.event.published?.tools ?? null)
         : null
     const publishedAt = published === null ? null : (toolInventory?.at ?? null)
-    const declaredWith = declaredToolInstructions(
-      providerDescriptor(provider).contextPlacement === 'first-message' ? toolInventory : null,
-      (before) => this.deps.store.newestOfType?.(sessionId, 'tool_inventory', before) ?? null,
-    )
+    const declaredWith =
+      providerKnowledge[provider].instructions.given.declaredInstructions?.(
+        toolInventory,
+        (before) => this.deps.store.newestOfType?.(sessionId, 'tool_inventory', before) ?? null,
+      ) ?? null
     const context = this.host.contextOfConversation(sessionId, live)
     return whatItWasGiven({
       sessionId,
