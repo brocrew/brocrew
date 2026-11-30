@@ -24,15 +24,18 @@ const TO_DO = 'Check the fictional report.'
 
 type Ending = 'withdrawn' | 'work-withdrawn' | 'work-closed' | 'work-replied'
 
-const question = aQuestionInWords('sess_source', 'Which fictional colour?', Date.now() - 240_000)
-const todo = routedProviderQuestion(
-  askedOfAPerson({ requestId: 'req_todo', askedBy: 'sess_source', at: Date.now() - 240_000 }),
-  () => 'Ada',
-  undefined,
-  { raisedBy: 'this-app', action: { text: TO_DO, files: [] } },
-)
+// Each is asked four minutes before the test that reads it.
+const question = () =>
+  aQuestionInWords('sess_source', 'Which fictional colour?', Date.now() - 240_000)
+const todo = () =>
+  routedProviderQuestion(
+    askedOfAPerson({ requestId: 'req_todo', askedBy: 'sess_source', at: Date.now() - 240_000 }),
+    () => 'Ada',
+    undefined,
+    { raisedBy: 'this-app', action: { text: TO_DO, files: [] } },
+  )
 
-async function waitingOn(row: typeof question) {
+async function waitingOn(row: ReturnType<typeof question>) {
   runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [row] })
   const saved = recordDraftSaves({ drafts: [] })
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
@@ -67,15 +70,13 @@ it.each([
 ] as const)(
   'a question that ends as %s stays with the typed words and says why until Close',
   async (ending, how) => {
-    const { view, end, savedSlots, closedSlots } = await waitingOn(question)
+    const { view, end, savedSlots, closedSlots } = await waitingOn(question())
     const box = () => view.all('question-box')[0] as HTMLTextAreaElement | undefined
     await expect.poll(() => box()?.value).toBe('')
     write(box()!, TYPED)
     end(ending)
 
-    await expect
-      .poll(() => view.all('question-close').length, { timeout: 20_000 })
-      .toBe(1)
+    await expect.poll(() => view.all('question-close').length, { timeout: 20_000 }).toBe(1)
     expect(box()!.value).toBe(TYPED)
     expect(box()!.readOnly).toBe(true)
     expect(view.q('question-refused').textContent?.trim()).toBe(
@@ -96,13 +97,12 @@ it.each([
 
 /** Waiting on you with the to-do open and its note box shown. */
 async function aToDo() {
-  const page = await waitingOn(todo)
+  const page = await waitingOn(todo())
   const { view } = page
   await expect.poll(() => view.all('waiting-pill-todo').length).toBe(1)
   view.q('waiting-pill-todo').click()
   await expect.poll(() => view.all('waiting-todo-req_todo').length).toBe(1)
-  const note = () =>
-    view.all('waiting-todo-note-req_todo')[0] as HTMLTextAreaElement | undefined
+  const note = () => view.all('waiting-todo-note-req_todo')[0] as HTMLTextAreaElement | undefined
   const type = async () => {
     view.q('waiting-todo-add-note-req_todo').click()
     await expect.poll(() => note()?.value).toBe('')
@@ -178,7 +178,5 @@ it('…and so does one that ends just as the person presses Done', async () => {
 it('a to-do with no note typed leaves the list when it ends', async () => {
   const { view, end } = await aToDo()
   end('withdrawn')
-  await expect
-    .poll(() => view.all('waiting-todo-req_todo').length, { timeout: 20_000 })
-    .toBe(0)
+  await expect.poll(() => view.all('waiting-todo-req_todo').length, { timeout: 20_000 }).toBe(0)
 })
