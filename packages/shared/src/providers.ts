@@ -42,7 +42,8 @@ export interface ProviderDescriptor {
       readonly key: string
       readonly signIn: string
       readonly signInAfterReopen: string
-      readonly saysNotReopened: boolean
+      /** Said after the refusal when its conversation has not been reopened since. */
+      readonly notReopened: string
     }
   }
   readonly skillReminderPrefix: string

@@ -20,7 +20,7 @@ export const CODEX_DESCRIPTOR_DATA = {
         'its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again',
       signInAfterReopen:
         'its turn failed because Codex refused the sign-in its conversation was started with, its profile having been signed in to another account since',
-      saysNotReopened: false,
+      notReopened: '',
     },
   },
   debugOnly: false,
