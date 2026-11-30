@@ -38,7 +38,13 @@ import type { BytesToKeep } from '../kept-files'
 type QueuedDeliveriesDeps = {
   readonly store: Pick<
     SessionStore,
-    'append' | 'create' | 'nextOrdinal' | 'recordGive' | 'recordedOne' | 'titleConversation'
+    | 'append'
+    | 'create'
+    | 'defaultConversationTitle'
+    | 'nextOrdinal'
+    | 'recordGive'
+    | 'recordedOne'
+    | 'titleConversation'
   >
 }
 
@@ -108,7 +114,7 @@ interface QueuedDeliveriesHost {
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   restoreArchiveForNewWork(owner: string): (() => void) | null
-  theWorldMoved(what: 'work'): void
+  theWorldMoved(what: 'work' | 'conversations'): void
   writeIntoItsLedger(sessionId: string, row: WorkSentEvent): void
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
@@ -542,6 +548,8 @@ export class QueuedDeliveries {
             title: piece.conversationTitle,
             author: { kind: 'agent', conversation: piece.giver },
           }
+    // A conversation nobody named is called by its first task's title. A title announces itself.
+    const names = titled === null && this.deps.store.defaultConversationTitle(owner) === null
     let next = session === null ? this.deps.store.nextOrdinal(owner) : 0
     const nextOrdinal = (): number =>
       session === null ? next++ : this.host.takeLedgerOrdinal(session)
@@ -636,6 +644,7 @@ export class QueuedDeliveries {
     // 🔴 **638 · work was GIVEN** — it opens the giver's *waiting on a worker* as well as the
     // owner's own list. ⛔ After the write, never before.
     this.host.theWorldMoved('work')
+    if (names) this.host.theWorldMoved('conversations')
   }
 
   /** Write the receipt for a new brief into its giver's ledger. */
