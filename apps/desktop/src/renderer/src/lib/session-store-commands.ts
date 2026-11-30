@@ -4,6 +4,7 @@ import type { createLiveSessionRecords } from './live-session-records'
 import { readableError, requestDraft, type SessionRecord } from './session-record'
 import { answerNeverLeftThisWindow, A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
 import { markAnswerRefused, markRequestFailed } from './transcript'
+import { questionSent } from './transcript-parts/messages'
 /** What the store's command groups share from the store: the bridge, the records and the command runners. */
 export interface SessionCommands {
   readonly bridge: ClientSessionApi
@@ -60,6 +61,11 @@ export function createSessionCommands(
   SessionCommands,
   'forSession' | 'forSessionSaying' | 'noteFailure' | 'markSent' | 'sendAnswer' | 'noteAnswer'
 > & {
+  /**
+   * Put the mark of each answer still out back on this app's own questions that a page just read
+   * still shows open. Their ids are never reused, so it can only land on the question answered.
+   */
+  keepAnswersOnTheirWay(record: SessionRecord): void
   /** How many commands are still out for this record. */
   commandsOutFor(record: SessionRecord): number
   /** Clears every bound still running. */
@@ -85,6 +91,22 @@ export function createSessionCommands(
    * settles as it would have: its own late answer is its own).
    */
   const bounds = new Set<ReturnType<typeof setTimeout>>()
+
+  /**
+   * Each conversation's answers sent and not yet replied to. Held until the reply itself: the wait's
+   * bound passes first, and the record can be dropped and read again meanwhile.
+   */
+  const answersOut = new Map<string, Set<string>>()
+
+  function keepAnswersOnTheirWay(record: SessionRecord): void {
+    for (const requestId of answersOut.get(record.sessionId) ?? []) {
+      const asked = questionSent(record.transcript, requestId)
+      if (asked === null || asked.answered !== undefined || asked.closed !== undefined) continue
+      const draft = requestDraft(record, requestId)
+      draft.sent = true
+      draft.answered = true
+    }
+  }
 
   /**
    * Run a command that belongs to a session, reporting on that session's own row.
@@ -198,15 +220,19 @@ export function createSessionCommands(
     requestId: string,
     ask: () => Promise<ProviderAnswerAck>,
   ): Promise<string | null> {
+    const out = answersOut.get(sessionId) ?? new Set<string>()
+    answersOut.set(sessionId, out.add(requestId))
     if (!sessions.has(sessionId)) {
       try {
         return whatAnAnswerAckSays(await ask())
       } catch (cause) {
         return answerNeverLeftThisWindow(readableError(cause))
+      } finally {
+        out.delete(requestId)
       }
     }
     markSent(sessionId, requestId)
-    const { ok, value } = await forSession(sessionId, ask)
+    const { ok, value } = await forSession(sessionId, ask).finally(() => out.delete(requestId))
     noteAnswer(sessionId, requestId, ok, value)
     if (!ok) return answerNeverLeftThisWindow(sessions.get(sessionId)?.error ?? null)
     return value === undefined ? null : whatAnAnswerAckSays(value)
@@ -319,6 +345,7 @@ export function createSessionCommands(
     markSent,
     sendAnswer,
     noteAnswer,
+    keepAnswersOnTheirWay,
     commandsOutFor: (record) => commandsInFlight.get(record) ?? 0,
     dispose() {
       for (const bound of bounds) clearTimeout(bound)

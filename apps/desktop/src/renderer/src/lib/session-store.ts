@@ -166,6 +166,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     // for the same reason as the `>=` above, and `653 M8` removes it with the epoch taken past
     // that row.
     if (epoch !== null) markReopened(record.control)
+    keepAnswersOnTheirWay(record)
   }
 
   /**
@@ -518,6 +519,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     sendAnswer,
     noteAnswer,
     commandsOutFor,
+    keepAnswersOnTheirWay,
     dispose: disposeCommands,
   } = createSessionCommands(sessions, letGoIfLeft)
 
