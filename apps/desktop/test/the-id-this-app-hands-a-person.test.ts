@@ -332,6 +332,20 @@ describe('510 · the id this app hands a person', () => {
       expect(readReason(host.readResourceForAPerson(goneId))).toBe('unreadable')
     })
 
+    it('reports the number of bytes in the document it just read', async () => {
+      const original = 'original\n'
+      const edited = 'A longer edited report — résumé\n'
+      const [resource] = await aReplyKeeps([{ name: 'report.md', text: original }])
+      expect(host.readResourceForAPerson(resource!)).toMatchObject({
+        ok: true,
+        bytes: Buffer.byteLength(original),
+      })
+      writeFileSync(whereItIs(resource!), edited)
+      const reading = host.readResourceForAPerson(resource!)
+      expect(reading).toMatchObject({ ok: true, text: edited })
+      expect(reading).toHaveProperty('bytes', Buffer.byteLength(edited))
+    })
+
     it('⛔ THE HAZARD, on the path the code walks — a row that spells its way OUT of the tree', async () => {
       // 🔴 **Standing §20: a rule is proven by VIOLATING it.** `work_resource.name` carries no
       // `CHECK` that it is one segment, and `join(root, sha256, name)` normalises `..`. ⚠️ Nothing

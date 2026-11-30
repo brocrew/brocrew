@@ -488,7 +488,7 @@ export class KeptFiles {
       // ⛔ **The TEXT for a text form and `null` otherwise** — a `''` here would draw an empty page
       // over a picture (`an-unenumerated-state-counts-as-success`).
       text: read.content.as === 'file' ? read.content.preview : read.content.text,
-      bytes: row.bytes,
+      bytes: read.bytes.length,
     }
   }
 
