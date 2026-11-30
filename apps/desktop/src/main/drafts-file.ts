@@ -13,6 +13,11 @@ export interface DraftWriter {
    * it is. A book marked `last` answers the quit's request.
    */
   write(raw: unknown, frame?: string): Promise<void>
+  /**
+   * Remove slots nothing may write again, a window's later save included: the cards of requests that
+   * are over, whose ids are never reused.
+   */
+  retire(slots: readonly string[]): Promise<void>
   expectQuitSaves(frames: readonly string[]): void
   forgetQuitSave(frame: string): void
   /**
@@ -31,14 +36,20 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
   let lastFailed = false
   let failed: SavedDrafts | null = null
   const listeners = new Set<() => void>()
+  const retired = new Set<string>()
 
   return {
+    retire(slots) {
+      for (const slot of slots) retired.add(slot)
+      return this.write({ drafts: [], cleared: [...slots] })
+    },
+
     write(raw, frame) {
       if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as SavedDrafts).drafts))
         return Promise.resolve()
       accepted += 1
       const packet = raw as SavedDrafts
-      const drafts = savedDraftsFrom(raw).drafts
+      const drafts = savedDraftsFrom(raw).drafts.filter((draft) => !retired.has(draft.slot))
       const removals = !quitting && Array.isArray(packet.cleared) ? packet.cleared : []
       // The reply belongs to the request in effect when it was received.
       const expected = packet.last === true ? pending : undefined
