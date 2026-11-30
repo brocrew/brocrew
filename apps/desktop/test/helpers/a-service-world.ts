@@ -149,6 +149,7 @@ export interface AServiceWorld {
     store?: SessionStore
     archived?: ConstructorParameters<typeof RuntimeHost>[0]['archived']
     interruptWaitMs?: number
+    closeDrainTimeoutMs?: number
     deliveryWaitMs?: number
     startGapMs?: number
     launchTimeoutMs?: number
@@ -404,6 +405,9 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
         ...(opts.announce === undefined ? {} : { announce: opts.announce }),
         ...(opts.statesMoved === undefined ? {} : { statesMoved: opts.statesMoved }),
         ...(opts.interruptWaitMs === undefined ? {} : { interruptWaitMs: opts.interruptWaitMs }),
+        ...(opts.closeDrainTimeoutMs === undefined
+          ? {}
+          : { closeDrainTimeoutMs: opts.closeDrainTimeoutMs }),
         ...(opts.deliveryWaitMs === undefined ? {} : { deliveryWaitMs: opts.deliveryWaitMs }),
         ...(opts.startGapMs === undefined ? {} : { startGapMs: opts.startGapMs }),
         ...(opts.launchTimeoutMs === undefined ? {} : { launchTimeoutMs: opts.launchTimeoutMs }),
