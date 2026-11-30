@@ -10,7 +10,11 @@ import type { CheckpointRow } from '../src/main/db/window-fold-checkpoint'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
 import type { RuntimeHost, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
-import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import type { FakeRuntime } from '@brobot2/runtime/testing'
+import {
+  hostsOverAScratchDatabase,
+  oneRuntimePerProvider,
+} from './lib/hosts-over-a-scratch-database'
 
 vi.mock('../src/main/db/window-fold-checkpoint', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/main/db/window-fold-checkpoint')>()),
@@ -307,6 +311,26 @@ describe('a door that writes waits for its command, however long the command tak
     await settled(quit)
     release()
     await quit
+    expect(said).toEqual(['written', 'answered'])
+  })
+
+  it('a reopen reads its history only once the turn the app left open is closed', async () => {
+    const runtimes = new Map<string, FakeRuntime>()
+    const window = new RecordingSink('webContents:1')
+    const first = scratch.host({ createRuntime: oneRuntimePerProvider(() => runtimes) })
+    const sessionId = await running(first, window)
+    await first.close(sessionId, window)
+    const host = scratch.host({ createRuntime: oneRuntimePerProvider(() => runtimes) })
+    const said: string[] = []
+    const at = host as unknown as { sessionLives: SessionLives }
+    const { held, release } = heldUntilReleased(at.sessionLives, 'closeOpenTurn', said)
+    at.sessionLives = held
+    const reopened = host
+      .reopenForAPerson(sessionId, window, null)
+      .then(() => said.push('answered'))
+    await settled(reopened)
+    release()
+    await reopened
     expect(said).toEqual(['written', 'answered'])
   })
 })

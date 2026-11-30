@@ -19427,7 +19427,7 @@ export class RuntimeHost implements LiveHost {
     // ever close it (045). Closed HERE, before the history is read, with the only truthful reason:
     // we did not observe how it went. Leaving it open would resurrect the session as `working` — the
     // durable half of the rule `markReopened` already applies in the renderer (034's ancestor).
-    this.deps.store.closeOpenTurn(sessionId, 'unknown', this.now())
+    await this.sessionLives.closeOpenTurn(sessionId, 'unknown', this.now())
     // 🔴 **D-042 · R1 — every start names its model and effort: the ROW's** (024's effort, 038's
     // model) — replayed at an idle stop's next start, a restart, a person's Reopen and an agent's
     // message alike, so each conversation keeps its own pair until it is changed there (R2). ⚑ The

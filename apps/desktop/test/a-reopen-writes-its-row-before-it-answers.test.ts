@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
+import type { SessionLives } from '../src/main/database/session-lives'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import {
@@ -9,7 +10,10 @@ import {
 
 /**
  * Card 327 W8b: what a reopen writes on its row is there by the time the reopen answers. Every
- * expectation reads the row the moment the caller answers.
+ * expectation reads the row the moment the caller answers. The second run makes each command
+ * start a turn later, as it will once the writer runs on its own worker, so a caller that does not
+ * await one answers before its write. Only the turn a quit left open is a command: the rows a
+ * reopen writes after its provider starts stay synchronous until the writer moves (card 327 S3).
  */
 const scratch = hostsOverAScratchDatabase('fictional-reopen-rows-')
 
@@ -18,6 +22,16 @@ interface ReopenRow {
   readonly closed_by_the_quit_at: number | null
   readonly plan_ended_at: number | null
   readonly model: string | null
+}
+
+const later = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function aTurnLater(lives: SessionLives): SessionLives {
+  return {
+    terminate: async (...said) => (await later(), lives.terminate(...said)),
+    closedByTheQuit: async (...said) => (await later(), lives.closedByTheQuit(...said)),
+    closeOpenTurn: async (...said) => (await later(), lives.closeOpenTurn(...said)),
+  }
 }
 
 const rowOf = (sessionId: string): ReopenRow =>
@@ -104,4 +118,12 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('what a reopen writes on its row is there when it answers', () => {
   theCases((host) => host)
+})
+
+describe('…when each of its writes starts a turn later', () => {
+  theCases((host) => {
+    const at = host as unknown as { sessionLives: SessionLives }
+    at.sessionLives = aTurnLater(at.sessionLives)
+    return host
+  })
 })

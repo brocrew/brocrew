@@ -16,4 +16,6 @@ export interface SessionLives {
   ): Promise<boolean>
   /** The conversations a graceful quit closed, so they come back open on the next launch. */
   closedByTheQuit(sessionIds: readonly string[], at: number): Promise<void>
+  /** A turn the app left open, closed with `reason`. `true` when one was open. */
+  closeOpenTurn(sessionId: string, reason: TurnEndReason, at: number): Promise<boolean>
 }

@@ -1,11 +1,15 @@
 import type { SessionStore } from '../../db/session-store'
 import type { SessionLives } from '../session-lives'
 
-/** A conversation's ending over today's synchronous store; the terminal write keeps its transaction. */
+/** A conversation's ending, and a turn left open closed, over today's synchronous store. */
 export function asyncSessionLives(
   store: () => Pick<
     SessionStore,
-    'atomically' | 'closedByTheQuit' | 'forgetALaunchThatWroteNothing' | 'terminate'
+    | 'atomically'
+    | 'closeOpenTurn'
+    | 'closedByTheQuit'
+    | 'forgetALaunchThatWroteNothing'
+    | 'terminate'
   >,
 ): SessionLives {
   return {
@@ -19,6 +23,9 @@ export function asyncSessionLives(
     },
     async closedByTheQuit(sessionIds, at) {
       store().closedByTheQuit(sessionIds, at)
+    },
+    async closeOpenTurn(sessionId, reason, at) {
+      return store().closeOpenTurn(sessionId, reason, at)
     },
   }
 }
