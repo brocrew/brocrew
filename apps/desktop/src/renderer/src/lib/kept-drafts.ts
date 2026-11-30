@@ -115,9 +115,8 @@ export function withCardDrafts(
   return {
     ...book,
     saved: () => [...book.saved(), ...cards.unsentCards()],
-    restore: (slot, text, attached) => {
-      if (!cards.restoreCard(slot, text)) book.restore(slot, text, attached)
-    },
+    restore: (slot, text, attached) =>
+      cards.restoreCard(slot, text) ? 0 : book.restore(slot, text, attached),
   }
 }
 
