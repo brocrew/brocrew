@@ -33,9 +33,9 @@ import type { InjectedInstruction, RefusedInstruction } from './instruction-cont
  *
  * ⛔ **It is a pure vocabulary and pure types, like `own-instructions.ts`.** Every import is a
  * TYPE, so *"the reading is a function of its arguments"* is checked by the compiler rather than by
- * a test that has to remember to drop something — and the filesystem reader and the guarded write
- * both live in `main/runtime/agent-memory.ts`, which is the only module in this feature that may
- * import `node:fs`.
+ * a test that has to remember to drop something — and the filesystem reader lives in
+ * `main/runtime/agent-memory-reading.ts` and the guarded write in `main/runtime/agent-memory.ts`,
+ * the only modules in this feature that may import `node:fs`.
  *
  * ⛔ **And nothing here interprets an entry.** `EXT-015` §5: *"Do not infer anything from the text
  * of a memory entry. Show it; do not interpret it."* ⚑ `D17` / `HO-088` §5.1 ruled against prose
