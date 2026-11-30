@@ -193,6 +193,9 @@ export class EventDelivery {
       this.host.forgetARefusedLogin(this.host.refusedLoginOfSession(session), session.provider)
     }
 
+    // What was being compacted as this row came in. Delivering it can queue words that start a
+    // waiting compaction, and that one is not this row's to end.
+    const compactingAsItCame = session.explicitCompaction
     session.liveness.observe(event)
     // A fragment a later event states whole: proof the provider is working, and nothing to keep.
     if (event.type === 'unknown' && event.passing === true) return
@@ -610,7 +613,7 @@ export class EventDelivery {
       // `N+1` on the wire before `N`, which is the disorder `320` measured and closed.
       if (routed !== null) this.host.emit(session, routed)
     }
-    if (session.explicitCompaction !== undefined) {
+    if (compactingAsItCame !== undefined && session.explicitCompaction === compactingAsItCame) {
       if (
         event.type === 'compaction' &&
         event.trigger === 'manual' &&
