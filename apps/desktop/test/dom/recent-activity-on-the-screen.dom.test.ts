@@ -95,6 +95,32 @@ it('See all goes to Recent activity, which reads the chosen window', async () =>
   expect(asked.to - asked.from).toBe(7 * 24 * 3_600_000)
 })
 
+it('a line of a conversation archived since opens its read-only history, as search does', async () => {
+  recentActivity.mockResolvedValue(reading([line('1', 'finished', 5)]))
+  // The host's answer for a conversation that is archived now: its activity rows stay in the
+  // window, and the conversation reads as archived.
+  runtime.resolveLink.mockResolvedValue({
+    state: 'archived',
+    kind: 'conversation',
+    title: 'Piece 1',
+    status: null,
+    opens: { sessionId: 'recorded-1' },
+  })
+  runtime.latestHistory.mockResolvedValue({
+    entries: [{ ordinal: 0, at: Date.now(), event: { type: 'assistant_message', text: 'Done.' } }],
+    from: 0,
+    hasOlder: false,
+    turnAligned: true,
+  })
+  const m = await screen()
+  m.q('rail-away').click()
+  await expect.poll(() => m.all('activity-line').length).toBe(1)
+  m.q('activity-line').click()
+  await expect.poll(() => m.all('linked-history').length).toBe(1)
+  // Not handed over as a live conversation, whose composer would start it and bring it back.
+  expect(runtime.look).not.toHaveBeenCalled()
+})
+
 it('without a last-seen record there is no box, and nothing is guessed', async () => {
   recentActivity.mockResolvedValue(reading([line('1', 'finished', 5)]))
   const m = await screen()
