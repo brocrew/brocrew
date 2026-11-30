@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { writeWorkspaceFile } from '../src/main/themes/state'
+import { nameWorkspace } from '../src/main/workspaces'
 import { DOCK_LABEL_PART } from '../../../scripts/lib/clean-base.mjs'
 import type { NativeImage } from 'electron'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -206,6 +207,35 @@ describe('a workspace’s label starts from its name', () => {
     })
     expect(existsSync(join(folder, DOCK_LABEL_FILE))).toBe(false)
   })
+})
+
+it('resets the Dock label to the workspace’s current name after a rename', async () => {
+  nameWorkspace(folder, 'Atlas')
+  await writeDockLabelFile(folder, { name: 'CUSTOM' })
+  const { images, made } = fakeImages()
+  const dock = fakeDock()
+  const options = {
+    folder,
+    workspaceName: () => carefulWorkspaceName(folder, false),
+    iconPath: '/fictional/icon-1024.png',
+    images,
+    dock: { show: dock.show, restore: dock.restore },
+  }
+  const host = startDockLabel(options)
+  try {
+    // The workspace's name is read after the label opens: wait for it before renaming.
+    await expect.poll(async () => (await host.read()).defaults.name).toBe('ATLAS')
+    await host.idle()
+    nameWorkspace(folder, 'Cedar')
+    expect(await carefulWorkspaceName(folder, false)).toBe('Cedar')
+    const reset = await host.set({ name: null })
+    await host.idle()
+    expect(dock.calls).toEqual(['show', 'show'])
+    expect(made[0]?.bitmap.equals(made[1]!.bitmap)).toBe(false)
+    expect(reset.name).toBe('CEDAR')
+  } finally {
+    host.stop()
+  }
 })
 
 describe('names and colours', () => {

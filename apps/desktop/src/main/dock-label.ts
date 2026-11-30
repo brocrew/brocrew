@@ -635,12 +635,11 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
   let workspaceName =
     typeof options.workspaceName === 'string' ? options.workspaceName : basename(options.folder)
   const askName = options.workspaceName
-  const named: Promise<void> =
-    typeof askName === 'string'
-      ? Promise.resolve()
-      : bounded(askName, workspaceName).then((name) => {
-          workspaceName = name
-        })
+  const nameWithin = (): Promise<string> =>
+    typeof askName === 'string' ? Promise.resolve(workspaceName) : bounded(askName, workspaceName)
+  const named: Promise<void> = nameWithin().then((name) => {
+    workspaceName = name
+  })
   const startingWithin = (): Promise<DockLabelColour | undefined> => bounded(startingNow, undefined)
   const started: Promise<void> = startingWithin().then((colour) => {
     starting = colour
@@ -732,6 +731,9 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
         const next = changedDockLabel(saved, change)
         await writeDockLabelFile(options.folder, next)
         saved = next
+        // Clearing the label's own name hands it back to the workspace's, so a rename since the last
+        // read shows with this change.
+        if (change.name !== undefined && next.name === undefined) workspaceName = await nameWithin()
         starting = await startingWithin()
         schedule()
         return labelNow()
