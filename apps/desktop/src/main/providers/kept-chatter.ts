@@ -1,9 +1,12 @@
 import type { KeptChatter, KeptChatterTable, RepeatingWarning } from './kept-chatter-shape'
 import {
   CLAUDE_KEPT_CHATTER,
+  CLAUDE_MESSAGE_SHAPES,
   CLAUDE_REPEATING_WARNINGS,
   CODEX_KEPT_CHATTER,
+  CODEX_MESSAGE_SHAPES,
   CODEX_REPEATING_WARNINGS,
+  CODEX_RESUMED_INVENTORY_SOURCE,
 } from './worker-safe'
 
 export type { KeptChatter } from './kept-chatter-shape'
@@ -44,3 +47,17 @@ export function repeatingWarning(message: unknown, stall: boolean, fatal: boolea
   if (typeof message !== 'string') return null
   return WARNINGS.find((warning) => warning.said(message))?.kind ?? null
 }
+
+const union = (...lists: readonly (readonly string[])[]): readonly string[] => [
+  ...new Set(lists.flat()),
+]
+
+/** Every provider's raw message shapes as one union: an old row may not say which provider wrote it. */
+export const MESSAGE_SHAPES = {
+  roles: union(CODEX_MESSAGE_SHAPES.roles, CLAUDE_MESSAGE_SHAPES.roles),
+  types: union(CODEX_MESSAGE_SHAPES.types, CLAUDE_MESSAGE_SHAPES.types),
+  phases: union(CODEX_MESSAGE_SHAPES.phases, CLAUDE_MESSAGE_SHAPES.phases),
+}
+
+/** The tool-inventory sources that mean a resumed thread, of every provider. */
+export const RESUMED_INVENTORY_SOURCES: readonly string[] = [CODEX_RESUMED_INVENTORY_SOURCE]

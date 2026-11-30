@@ -1,3 +1,11 @@
+import { MESSAGE_SHAPES, RESUMED_INVENTORY_SOURCES } from '../providers/kept-chatter'
+
+/** A quoted SQL literal. */
+const literal = (value: string): string => `'${value.replaceAll("'", "''")}'`
+/** `='a'` for one value, ` IN ('a','b')` for several, as the statements below spell them. */
+const oneOf = (values: readonly string[]): string =>
+  values.length === 1 ? `=${literal(values[0]!)}` : ` IN (${values.map(literal).join(',')})`
+
 /**
  * The only event types history trimming ever removes; every other type is kept. Of `error`, only
  * the repeating warnings `repeatingWarning` names are ever removed, down to the newest of each.
@@ -94,7 +102,8 @@ export const ANCHORS: Readonly<Record<string, readonly string[]>> = {
 /**
  * What decides a row: its kind (only an `unknown` row has one); whether it is protected — not
  * well-formed, or an `unknown` that carries a message; whether it is malformed (protected however
- * its kind is kept); its turn; and whether an inventory came from a resume.
+ * its kind is kept); its turn; and whether an inventory came from a resume. The message shapes and resume
+ * sources are each provider's own, declared beside its kept chatter.
  */
 const ROW = `e.id AS id, e.generation AS g, e.ordinal AS o, e.created_at AS at, e.turn_id AS t,
     CASE WHEN e.type='unknown' AND json_valid(e.payload) THEN json_array(
@@ -114,12 +123,12 @@ const ROW = `e.id AS id, e.generation AS g, e.ordinal AS o, e.created_at AS at, 
           OR lower(coalesce(json_extract(e.payload,'$.label'),'')) LIKE '%message%'
           OR EXISTS(SELECT 1 FROM json_tree(e.payload,'$.raw')
             WHERE key IN ('text','content','questions','delivery')
-              OR (key='role' AND value IN ('user','assistant'))
-              OR (key='type' AND value IN ('user_message','userMessage','agent_message','agentMessage','message'))
-              OR (key='phase' AND value='final')) THEN 1 ELSE 0 END
+              OR (key='role' AND value${oneOf(MESSAGE_SHAPES.roles)})
+              OR (key='type' AND value${oneOf(MESSAGE_SHAPES.types)})
+              OR (key='phase' AND value${oneOf(MESSAGE_SHAPES.phases)})) THEN 1 ELSE 0 END
       ELSE 0 END AS protected,
     CASE WHEN e.type='tool_inventory' AND json_valid(e.payload)
-      THEN coalesce(json_extract(e.payload,'$.source'),'')='thread/resume' ELSE 0 END AS resumed,
+      THEN coalesce(json_extract(e.payload,'$.source'),'')${oneOf(RESUMED_INVENTORY_SOURCES)} ELSE 0 END AS resumed,
     CASE WHEN e.type='error' AND json_valid(e.payload) THEN json_extract(e.payload,'$.message') END AS message,
     CASE WHEN e.type='error' AND json_valid(e.payload) THEN json_type(e.payload,'$.stall')='true' ELSE 0 END AS stall,
     CASE WHEN e.type='error' AND json_valid(e.payload) THEN coalesce(json_type(e.payload,'$.fatal'),'missing')!='false' ELSE 1 END AS fatal`

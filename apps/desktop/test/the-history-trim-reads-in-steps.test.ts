@@ -214,6 +214,9 @@ function aWorkspace(file: string) {
         ...rows('unknown', 8, unknown('Item', { role: 'assistant' })),
         ...rows('unknown', 8, unknown('Item', { type: 'agentMessage' })),
         ...rows('unknown', 8, unknown('Item', { phase: 'final' })),
+        // Rows from before rows named their provider: a message shape still protects them.
+        ...rows('unknown', 110, { category: 'item', label: 'Old', raw: { type: 'message' } }),
+        ...rows('unknown', 110, { category: 'item', label: 'Old', raw: { type: 'note' } }),
         ...rows('unknown', 8, unknown('Item', { type: 'item' }, { degradedFrom: 'x' })),
         ...rows('unknown', 8, unknown('Item', [1])),
         ...rows('unknown', 4, '{bad'),

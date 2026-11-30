@@ -28,3 +28,10 @@ export const CLAUDE_REPEATING_WARNINGS: readonly RepeatingWarning[] = [
     said: (message) => message.startsWith('claude is approaching its rate limit'),
   },
 ]
+
+/** Raw Claude shapes that carry a message: history keeps an `unknown` row that holds any of them. */
+export const CLAUDE_MESSAGE_SHAPES = {
+  roles: ['user', 'assistant'],
+  types: ['message'],
+  phases: [],
+} as const

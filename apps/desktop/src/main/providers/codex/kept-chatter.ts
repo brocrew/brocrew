@@ -141,3 +141,13 @@ export const CODEX_REPEATING_WARNINGS: readonly RepeatingWarning[] = [
   },
   { kind: 'reconnecting', said: (message) => /^Reconnecting\.\.\. \d+\/\d+$/.test(message) },
 ]
+
+/** Raw Codex shapes that carry a message: history keeps an `unknown` row that holds any of them. */
+export const CODEX_MESSAGE_SHAPES = {
+  roles: ['user', 'assistant'],
+  types: ['user_message', 'userMessage', 'agent_message', 'agentMessage', 'message'],
+  phases: ['final'],
+} as const
+
+/** The tool-inventory source Codex writes for a thread it resumed rather than started. */
+export const CODEX_RESUMED_INVENTORY_SOURCE = 'thread/resume'

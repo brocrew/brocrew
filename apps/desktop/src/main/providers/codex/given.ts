@@ -6,6 +6,7 @@ import { conventionFileIn, repositoryConventionChain } from '../repository-instr
 import type { GivenPolicy } from '../given-policy'
 import { launchSetting } from './launch-settings'
 import { CODEX_INSTRUCTIONS_FILE, CODEX_OVERRIDE_FILE } from './layout.mjs'
+import { CODEX_RESUMED_INVENTORY_SOURCE } from './kept-chatter'
 
 const CONVENTION_FILES = [CODEX_OVERRIDE_FILE, CODEX_INSTRUCTIONS_FILE] as const
 
@@ -71,7 +72,7 @@ export const given: GivenPolicy = {
     let row = newest
     while (
       row?.event.type === 'tool_inventory' &&
-      row.event.source === 'thread/resume' &&
+      row.event.source === CODEX_RESUMED_INVENTORY_SOURCE &&
       row.event.naming.prefix !== 'mcp__'
     ) {
       row = before(row.ordinal)
