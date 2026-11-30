@@ -186,6 +186,43 @@ describe.skipIf(process.platform === 'win32')(
         expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
       },
     )
+    it('keeps one replacement and the same data when two Settings clients update', async () => {
+      const f = await setup()
+      const second = await f.controller.attach(projection().sink)
+      await f.offer()
+      const original = f.state.exportActivation().entries[0]!
+      const entered = deferred<void>()
+      const release = deferred<void>()
+      const download = vi.fn(async () => {
+        entered.resolve()
+        await release.promise
+        return f.next.archive
+      })
+      f.opts.download = download
+      const first = f.controller.update(f.handle, 'whatsapp')
+      void first.catch(() => undefined)
+      let competing: Promise<void> | undefined
+      try {
+        await Promise.race([entered.promise, first])
+        competing = f.controller.update(second, 'whatsapp')
+        void competing.catch(() => undefined)
+        release.resolve()
+        await first
+        await expect(competing).rejects.toMatchObject({ code: 'unavailable' })
+        expect(download).toHaveBeenCalledOnce()
+        expect(f.starts()).toBe(2)
+        expect(f.state.exportActivation().entries).toMatchObject([
+          { installId: original.installId, release: { version: '0.1.3' } },
+        ])
+        expect(f.controller.admitted(second, 'whatsapp', original.installId)).toBe(true)
+        expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+        expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
+      } finally {
+        release.resolve()
+        await Promise.allSettled([first, competing])
+        await f.controller.detach(second)
+      }
+    })
     it('refuses corrupt replacement bytes before stopping the old version', async () => {
       const f = await setup()
       await f.offer()
