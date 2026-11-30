@@ -411,10 +411,9 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     )
   }
 
-  // On Claude, the line the model read above each file BroBot sent. Only a record a
-  // launch kept says what the launch sent: one composed for this read is this build's.
+  // Only the launch's record says where its instructions sat and which headings it sent.
   const headed =
-    providerDescriptor(provider).contextPlacement === 'system-prompt'
+    record.placement === 'system-prompt'
       ? withTheirHeadings(
           files,
           recorded
@@ -543,10 +542,8 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
   const brobot = sizesAdded([
     ...reaching.filter((one) => one.origin === 'brobot').map((one) => one.size),
     ...(thisConversation === null ? [] : [thisConversation.size]),
-    // On Codex the paragraph is already in this conversation's text ("The brobot tools").
-    ...(providerDescriptor(provider).contextPlacement === 'system-prompt'
-      ? [tools.instructions.size]
-      : []),
+    // Instructions carried in the first message are already included in that text.
+    ...(record.placement === 'system-prompt' ? [tools.instructions.size] : []),
   ])
   const otherFiles = sizesAdded(
     reaching.filter((one) => one.origin !== 'brobot').map((one) => one.size),
@@ -760,10 +757,9 @@ function whoseWords(event: UserTurnEvent): GivenOrigin {
 export function oneMessageAsTheModelGotIt(handed: WhatTheMessageReadIsHanded): WhatTheModelGot {
   const { provider, message, launch } = handed
   const record = launch?.kept === 'recorded' ? launch.record : null
-  const inSystem = providerDescriptor(provider).contextPlacement === 'system-prompt'
-  /** Where BroBot's instructions sit: Claude's system prompt, or the first message Codex reads its
-   * files into. */
-  const instructionsSit: ModelGotWhere = providerDescriptor(provider).contextPlacement
+  const instructionsSit: ModelGotWhere =
+    record?.placement ?? providerDescriptor(provider).contextPlacement
+  const inSystem = instructionsSit === 'system-prompt'
   const parts: ModelGotPart[] = []
   const add = (
     where: ModelGotWhere,

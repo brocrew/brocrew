@@ -91,6 +91,32 @@ function namesRow(given: WhatThisAgentWasGiven): ReaderRow {
 
 describe('provider declarations through the read model and request order', () => {
   it.each([
+    ['claude', 'first-message'],
+    ['codex', 'system-prompt'],
+  ] as const)('uses the recorded placement for %s file headings', (provider, placement) => {
+    const input = read(provider, null)
+    const given = whatItWasGiven({
+      ...input,
+      record: {
+        ...input.record,
+        placement,
+        files: [
+          {
+            path: '/fictional/rules.md',
+            kind: 'project-memory',
+            bytes: 5,
+            text: 'Rules',
+            truncated: false,
+            heading: 'Kept heading',
+          },
+        ],
+      },
+    })
+    expect(given.placement).toBe(placement)
+    expect(given.files[0]?.heading).toBe(placement === 'system-prompt' ? 'Kept heading' : undefined)
+  })
+
+  it.each([
     ['claude', ['mcp__bakery__knead', 'mcp__bakery__bake__bread']],
     ['codex', ['mcp__bakery__knead', 'mcp__bakery__bake__bread']],
   ] as const)('uses actual %s declaration names without a published list', (provider, expected) => {
