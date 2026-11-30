@@ -40,7 +40,7 @@ async function theLastDraftSaves() {${bodyAfter('async function theLastDraftSave
     draftReaders: new Map<number, string>(),
     draftWriter: writer,
     drafts,
-    recordedConversation: null,
+    draftLookups: null,
     restoreSavedDrafts,
     requestLastDraftSaves,
     LAST_DRAFT_SAVE_CHANNEL,
