@@ -750,13 +750,6 @@ export interface MemoryServiceInputs {
   readonly journal: MemoryAmendmentJournal
   readonly inputsOf: (slug: string) => AgentMemoryInputs
   readonly now: () => number
-  /** Main binds its separate app-only observer; the service never fabricates a person. */
-  readonly reconcile: (
-    identity: string,
-    id: string,
-    actual: MemoryObservation,
-    by: ActedBy,
-  ) => boolean | Promise<boolean>
   readonly acquired?: (closeJournal: CloseMemoryJournal) => void
   readonly changed?: (slug: string) => void
   readonly seams?: {
@@ -869,9 +862,9 @@ export async function createMemoryService(deps: MemoryServiceInputs) {
         observedCause ??= actual.cause
         context.check()
         const write = app
-          ? deps.reconcile(one.id, row.id, actual, { who: 'the-app-itself' })
+          ? deps.journal.reconcileMemoryAmendment(one.id, row.id, actual)
           : deps.journal.settleMemoryAmendment(slug, row.id, actual, by)
-        const recorded = await accepted(Promise.resolve(write))
+        const recorded = await accepted(write)
         context.check()
         if (!recorded) throw new Error('The interruption could not be recorded')
         // Observation never changes memory. Only hidden, inactive app stages are swept.

@@ -10,11 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSqliteMemoryAmendmentJournal } from '../src/main/database/sqlite/agents/knowledge'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  createMemoryAmendmentObserver,
-  createSessionStore,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { createMemoryService, type MemoryWriteSeams } from '../src/main/runtime/agent-memory'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import {
@@ -78,14 +74,13 @@ async function hostDeps(
   const store = options.store ?? createSessionStore(db)
   const memoryKnowledge = await createMemoryService({
     store,
-    journal: createSqliteMemoryAmendmentJournal(store),
+    journal: createSqliteMemoryAmendmentJournal(store, db, Date.now),
     inputsOf: (slug) => ({
       profileId: slug,
       homesRoot: join(userData, 'provider-homes'),
       homeOf: (provider) => homeOf(provider, slug),
     }),
     now: Date.now,
-    reconcile: createMemoryAmendmentObserver(db).reconcile,
     seams: { writes: options.writes, beforeEffect: options.beforeEffect },
   })
   return {

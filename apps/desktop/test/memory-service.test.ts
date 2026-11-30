@@ -19,11 +19,7 @@ import { closeStartedHostAfterFailedStart } from '../src/main/failed-start-clean
 import { createMemoryJournalLifetime } from '../src/main/memory-journal-lifetime'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import {
-  createMemoryAmendmentObserver,
-  createSessionStore,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import {
   createMemoryService,
   type MemoryService,
@@ -74,10 +70,9 @@ async function create(
 ): Promise<MemoryService> {
   const service = await createMemoryService({
     store,
-    journal: createSqliteMemoryAmendmentJournal(overrides.store ?? store),
+    journal: createSqliteMemoryAmendmentJournal(overrides.store ?? store, db, () => clock++),
     inputsOf: (slug) => ({ profileId: slug, homesRoot: homes, homeOf: () => home(slug) }),
     now: () => clock++,
-    reconcile: createMemoryAmendmentObserver(db, () => clock++).reconcile,
     ...overrides,
   })
   services.push(service)
@@ -397,11 +392,14 @@ describe('memory writes retain their intent under one profile lock until honest 
       expect(store.memoryAmendmentsOf('lark')[0]?.outcome).toBe('pending')
       await service.close(0)
 
-      const observe = createMemoryAmendmentObserver(db, () => clock++).reconcile
+      const journal = createSqliteMemoryAmendmentJournal(store, db, () => clock++)
       const resumed = await create({
-        reconcile: async (...args) => {
-          if (timing === 'turn later') await new Promise<void>((resolve) => setImmediate(resolve))
-          return observe(...args)
+        journal: {
+          ...journal,
+          async reconcileMemoryAmendment(...args) {
+            if (timing === 'turn later') await new Promise<void>((resolve) => setImmediate(resolve))
+            return journal.reconcileMemoryAmendment(...args)
+          },
         },
       })
       expect(store.memoryAmendmentsOf('lark')[0]).toMatchObject({
@@ -549,8 +547,7 @@ describe('memory writes retain their intent under one profile lock until honest 
         homesRoot: homes,
         homeOf: () => home(slug),
       }))
-      const journal = createSqliteMemoryAmendmentJournal(store)
-      const observer = createMemoryAmendmentObserver(db, () => clock++).reconcile
+      const journal = createSqliteMemoryAmendmentJournal(store, db, () => clock++)
       const hold = async <T>(operation: () => T | Promise<T>): Promise<T> => {
         accepted.resolve()
         await acknowledgement.promise
@@ -621,8 +618,9 @@ describe('memory writes retain their intent under one profile lock until honest 
             edge === 'settle'
               ? hold(() => journal.settleMemoryAmendment(...args))
               : journal.settleMemoryAmendment(...args),
+          reconcileMemoryAmendment: (...args) =>
+            hold(() => journal.reconcileMemoryAmendment(...args)),
         },
-        reconcile: (...args) => hold(() => observer(...args)),
         inputsOf,
         changed,
       })
@@ -755,7 +753,10 @@ describe('memory writes retain their intent under one profile lock until honest 
       },
       clock++,
     )
-    const service = await create({ reconcile: () => false })
+    const journal = createSqliteMemoryAmendmentJournal(store, db, () => clock++)
+    const service = await create({
+      journal: { ...journal, reconcileMemoryAmendment: async () => false },
+    })
     expect(service.held('lark')).toBe(true)
     await service.close(1000)
     expect(store.hasPendingMemoryAmendment('lark')).toBe(true)

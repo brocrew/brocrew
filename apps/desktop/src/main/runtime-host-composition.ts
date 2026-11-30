@@ -48,7 +48,7 @@ import {
   userProviderHomePath,
 } from './adopt/user-homes'
 import { nativeTranscriptPath } from './archive/native-file'
-import { createMemoryAmendmentObserver, createSessionStore } from './db/session-store'
+import { createSessionStore } from './db/session-store'
 import { createSqliteMemoryAmendmentJournal } from './database/sqlite/agents/knowledge'
 import { committedChangesOf } from './database/committed-changes'
 import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
@@ -242,14 +242,13 @@ export async function composeRuntimeHost(
   }
   const memoryKnowledge = await createMemoryService({
     store,
-    journal: createSqliteMemoryAmendmentJournal(store),
+    journal: createSqliteMemoryAmendmentJournal(store, database, Date.now),
     inputsOf: (slug) => ({
       profileId: slug,
       homesRoot: providerHomesRoot(userData),
       homeOf: (provider) => providerHomePaths.providerHomePath(provider, slug),
     }),
     now: Date.now,
-    reconcile: createMemoryAmendmentObserver(database, Date.now).reconcile,
     acquired: (close) => wiring.keepMemoryJournal?.(database, close),
     changed: (slug) => knowledgeChanged(slug),
   })
