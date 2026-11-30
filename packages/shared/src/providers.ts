@@ -2,8 +2,6 @@ import type { ProviderCapabilities, ProviderConnectionCapabilities } from './pro
 import { CLAUDE_DESCRIPTOR_DATA } from './providers/claude-descriptor-data'
 import { CODEX_DESCRIPTOR_DATA } from './providers/codex-descriptor-data'
 
-type ProviderSignInWords = typeof CLAUDE_DESCRIPTOR_DATA.words | typeof CODEX_DESCRIPTOR_DATA.words
-
 /** Static facts every registered coding-agent backend supplies. */
 export interface ProviderDescriptor {
   readonly id: string
@@ -36,7 +34,6 @@ export interface ProviderDescriptor {
     readonly providerChoice: string
     readonly interruptActionSummary: string
     readonly interruptSummary: string
-    readonly refusedSignIn: ProviderSignInWords['refusedSignIn']
     readonly stopForWords: { readonly beforeName: string; readonly afterName: string }
     readonly loginRefusal: {
       readonly key: string
