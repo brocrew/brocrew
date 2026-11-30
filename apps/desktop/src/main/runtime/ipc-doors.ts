@@ -59,7 +59,7 @@ type QuitRuling = 'refused' | 'answered'
  * clipboard and writes a PNG. None of them touches `deps.store`, so none of them needs a door.
  * ⚠️ **Except one, since `744`**: `app:saved-drafts` asks `store.recordedOne` whether each kept
  * draft's conversation still exists — and answers *keep it* once the database is closed
- * (`main/index.ts`' `recordedConversation`), so a window that reloads during a quit gets its drafts
+ * (`main/index.ts`' `draftLookups`), so a window that reloads during a quit gets its drafts
  * rather than a closed connection. `app:save-drafts` writes a file and touches no store.
  *
  * ⚑ **`resume` looks like `createSession` and is NOT it**, which is the one asymmetry worth stating:
