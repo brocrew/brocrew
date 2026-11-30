@@ -127,7 +127,6 @@
   "packages/runtime/test/claude-runtime.test.ts": 1158,
   "packages/runtime/test/codex-runtime.test.ts": 1907,
   "packages/runtime/test/fake-runtime.ts": 1685,
-  "packages/runtime/test/managed-plugin-session.test.ts": 1508,
   "plugins/chrome/src/browser/chromeBrowser.ts": 1017,
   "plugins/chrome/src/profiles/sharedStore.ts": 1094,
   "plugins/chrome/src/tools/index.ts": 1324,
