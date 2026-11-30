@@ -157,7 +157,11 @@ const drive = async (arm: Arm): Promise<void> => {
       }
       return null
     }
-    const picked = await until('BroBot to reach for a verb', 300_000, () => chosen() !== null)
+    const turnsEnded = (): number =>
+      store.events(brobot.sessionId).filter((one) => one.event.type === 'turn').length
+    // ⚑ A turn that ends without either verb has answered; nothing more comes without a new turn.
+    await until('BroBot to reach for a verb', 300_000, () => chosen() !== null || turnsEnded() > 0)
+    const picked = chosen() !== null
     const first_ = chosen()
     say(
       `3 · ${arm.provider}: FIRST VERB = ${first_?.verb ?? 'NONE'} (ordinal ${String(
@@ -170,13 +174,7 @@ const drive = async (arm: Arm): Promise<void> => {
     // never show a recovery or an orphan. ⚑ `410`'s shape at the Slice 4 exit: fixing the instrument
     // is the dispatch's job, and a report computed from a partial outcome is the defect standing
     // rule 13's last line names.
-    const turnsEnded = (): number =>
-      store.events(brobot.sessionId).filter((one) => one.event.type === 'turn').length
-    const settled = await until(
-      'BroBot to finish the turn',
-      300_000,
-      () => turnsEnded() > 0 && chosen() !== null,
-    )
+    const settled = await until('BroBot to finish the turn', 300_000, () => turnsEnded() > 0)
     say(`3b · ${arm.provider}: turn ended: ${String(settled)} (${String(turnsEnded())} turns)`)
 
     // ── 4 · everything it did with those two doors, in order ──────────────────────────────────
@@ -197,6 +195,22 @@ const drive = async (arm: Arm): Promise<void> => {
       }
     }
     say(`4 · ${arm.provider}: the whole trail · ${JSON.stringify(trail)}`)
+    if (!picked) {
+      // ⚑ What it did instead (571's live run 3: a Claude turn ended with neither verb).
+      const instead = store
+        .events(brobot.sessionId)
+        .map((one) => one.event)
+        .flatMap((event) =>
+          event.type === 'tool_call'
+            ? [`call ${event.name}`]
+            : event.type === 'assistant_message'
+              ? [`said ${event.text.slice(0, 300)}`]
+              : event.type === 'turn'
+                ? [`turn ${event.state} ${event.providerFailure?.message ?? ''}`.trim()]
+                : [],
+        )
+      say(`4b · ${arm.provider}: instead · ${JSON.stringify(instead)}`)
+    }
 
     // ⛔ **The identities that exist afterwards** — the residue `445`'s third Codex arm left and
     // nobody counted. A name created and never startable is the cost HO-020 §4 priced.
