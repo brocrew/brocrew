@@ -203,11 +203,9 @@ describe('a text pack, read only by a build run from its source', () => {
       { kind: 'skill-rules' },
     ],
     [
-      'a skill that names another',
+      'a skill with no description',
       (folder) => (
-        edit(join(folder, 'split-work', 'SKILL.md'), (t) =>
-          t.replace(/^name: .*$/m, 'name: other'),
-        ),
+        edit(join(folder, 'remember', 'SKILL.md'), (t) => t.replace(/^description: .*\n/m, '')),
         folder
       ),
       { kind: 'skill-rules' },
@@ -234,6 +232,22 @@ describe('a text pack, read only by a build run from its source', () => {
       } else expect(answer).toEqual({ kind: 'refused', folder, refusal })
     })
   }
+
+  it('reads a skill’s frontmatter as written: other keys, another name, block descriptions', () => {
+    const folder = aPack()
+    const frontmatter = (block: string) => (t: string) =>
+      t.replace(
+        /^---\n[\s\S]*?\n---\n/,
+        `---\nlicense: fictional\ndescription: ${block}\n  Split a fictional\n  job.\nname: other\n---\n`,
+      )
+    edit(join(folder, 'split-work', 'SKILL.md'), frontmatter('>'))
+    edit(join(folder, 'delegate', 'SKILL.md'), frontmatter('|'))
+    const answer = read(folder)
+    expect(answer.kind).toBe('read')
+    const skills = answer.kind === 'read' ? answer.pack.skills.catalogue.skills : []
+    for (const name of ['split-work', 'delegate'])
+      expect(skills.find((one) => one.name === name)?.description).toBe('Split a fictional job.')
+  })
 
   describe('reads ordinary linked pack files', () => {
     /** A scratch folder outside the pack, holding a valid copy of `delegate`'s file. */
@@ -280,10 +294,7 @@ describe('a text pack, read only by a build run from its source', () => {
         'core.md has no “BroBot-only addition” block',
       ],
       [{ kind: 'skill-missing', skill: 'delegate' }, 'delegate/SKILL.md is missing'],
-      [
-        { kind: 'skill-rules' },
-        'a skill’s name or description breaks the rules built-in skills follow',
-      ],
+      [{ kind: 'skill-rules' }, 'a skill’s description is missing or longer than 500 characters'],
       [
         { kind: 'too-large', file: 'hand-back/SKILL.md' },
         'hand-back/SKILL.md is larger than 64 KB',
