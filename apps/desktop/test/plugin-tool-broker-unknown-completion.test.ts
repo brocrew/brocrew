@@ -29,7 +29,7 @@ describe('calls that end without completion proof', () => {
     h.server.finish(63)
     await expect(admitted).resolves.toEqual({ done: true })
   })
-  it('retains only a known activity stage and clears its visible record on positive host exit', async () => {
+  it('retains the last progress word and clears its visible record on positive host exit', async () => {
     const exited = deferred<void>()
     const h = setup((options) => ({
       ...options,
@@ -37,20 +37,21 @@ describe('calls that end without completion proof', () => {
     }))
     const pending = h.call()
     await tick()
-    h.server.calls[0]!.onprogress?.({ progress: 1, message: 'fictional-page-title' })
-    h.server.calls[0]!.onprogress?.({ progress: 2, message: 'screenshot-captured' })
+    h.server.calls[0]!.onprogress?.({ progress: 1, message: 'screenshot-captured' })
+    h.server.calls[0]!.onprogress?.({ progress: 2, message: 'fictional-render-done' })
+    h.server.calls[0]!.onprogress?.({ progress: 3, message: 'Fictional page title, 2 of 3' })
     h.server.calls[0]!.result.resolve({ ok: false, cause: 'stalled' })
     h.server.calls[0]!.quiet.reject(new Error('unproved'))
     await expect(pending).rejects.toMatchObject({ code: 'downstream' })
     expect(h.broker.status().unknownCalls).toEqual([
       expect.objectContaining({
         tool: 'read_page',
-        lastStage: 'screenshot-captured',
+        lastStage: 'fictional-render-done',
         state: 'completion-unknown',
         startedAt: expect.any(String),
       }),
     ])
-    expect(JSON.stringify(h.audit)).not.toContain('fictional-page-title')
+    expect(JSON.stringify(h.audit)).not.toContain('Fictional page title')
     exited.resolve()
     await tick()
     expect(h.broker.status().unknownCalls).toEqual([])
