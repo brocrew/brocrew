@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../../../shared/persons-questions-read'
 import type { WorkInHand } from '../../../shared/question-contracts'
 
 import { computed, ref, useId } from 'vue'
@@ -276,7 +277,12 @@ function questionCard(
   row: PersonsQueueRow & { question: NonNullable<PersonsQueueRow['question']> },
 ): QuestionCardReading {
   const reading = questionOnTheQueue(row, row.question, queue.presses.get(row.key))
-  return queue.withdrawnKeys.value.has(row.key) ? { ...reading, state: 'withdrawn' } : reading
+  const ending = queue.endedQuestions.value.get(row.key)
+  if (ending === undefined) return reading
+  // A withdrawn card is marked in its head; one that ended with its work says why on a line.
+  return ending === 'withdrawn'
+    ? { ...reading, state: 'withdrawn', refused: null }
+    : { ...reading, state: 'closed', refused: A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION[ending] }
 }
 
 function recordedQuestion(row: PersonsQueueRow): QuestionCardReading {
@@ -555,8 +561,8 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
           <QuestionCard
             v-if="row.question"
             :reading="questionCard({ ...row, question: row.question })"
-            :closable="queue.withdrawnKeys.value.has(row.key)"
-            @close="queue.closeWithdrawn(row.requestId)"
+            :closable="queue.endedQuestions.value.has(row.key)"
+            @close="queue.closeEnded(row.requestId)"
             :path-session-id="row.sessionId"
             can-open-document
             fold

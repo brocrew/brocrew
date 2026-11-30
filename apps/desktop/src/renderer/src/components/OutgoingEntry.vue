@@ -60,7 +60,7 @@ import QuestionCard from './QuestionCard.vue'
 import type { PathsHere } from '../composables/useMessagePaths'
 import TodoCard from './TodoCard.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
-import { todoHead } from '../lib/work-waits'
+import { TODO_ENDED, TODO_WITHDRAWN, todoHead } from '../lib/work-waits'
 import { TAKE_BACK } from '../lib/take-back'
 
 const props = defineProps<{
@@ -170,12 +170,12 @@ const todo = computed(() => {
     taken: ended || (shared?.taken ?? false),
     said:
       asked.closed === 'withdrawn'
-        ? 'This to-do was withdrawn.'
+        ? TODO_WITHDRAWN
         : (asked.note ??
           (asked.answered !== undefined
             ? (shared?.said ?? 'An answer was sent.')
             : asked.closed !== undefined
-              ? 'This to-do has ended.'
+              ? TODO_ENDED
               : (shared?.said ?? null))),
   }
 })
