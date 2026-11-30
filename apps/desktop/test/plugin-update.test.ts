@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -276,7 +276,7 @@ describe.skipIf(process.platform === 'win32')(
         await bridge.close()
       }
     })
-    it('opens after a restart whose unfinished update cannot start, and starts the others', async () => {
+    it('opens after a restart whose unfinished update cannot start, goes back, and starts the others', async () => {
       const f = await setup()
       const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
       const listing = (whatsapp: typeof f.old) =>
@@ -298,28 +298,35 @@ describe.skipIf(process.platform === 'win32')(
         if (name !== 'whatsapp 0.1.3') return run
         return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
       }
+      // The app quits once the update is prepared; the replacement can't start at the next open.
+      f.opts.fault = (at) => {
+        if (at === 'prepared') throw new Error('fictional quit')
+      }
       await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
-      const unfinished = f.state.inspect().pending?.request.operationId
-      expect(unfinished).toBeDefined()
+      expect(f.state.inspect().pending?.request.operationId).toBeDefined()
       started.length = 0
       const state = reopenLifecycleFixture(f)
       const recovered = await PluginLifecycleController.open({
         ...f.opts,
         state,
+        fault: undefined,
         download: async () => {
           throw new Error('Recovery must not download')
         },
       })
-      expect(started).toEqual(['whatsapp 0.1.3'])
-      expect(state.inspect().pending?.request.operationId).toBe(unfinished)
+      expect(started).toEqual(['whatsapp 0.1.3', 'whatsapp 0.1.0'])
+      expect(state.inspect().pending).toBeNull()
       const handle = await recovered.attach(projection().sink)
-      expect(started).toEqual(['whatsapp 0.1.3', 'chrome 0.1.0'])
+      expect(started).toEqual(['whatsapp 0.1.3', 'whatsapp 0.1.0', 'chrome 0.1.0'])
       expect(recovered.admitted(handle, 'chrome', installed!.installId)).toBe(true)
+      const whatsapp = state.exportActivation().entries.find((one) => one.pluginId === 'whatsapp')
+      expect(whatsapp?.release.version).toBe('0.1.0')
+      expect(recovered.admitted(handle, 'whatsapp', whatsapp!.installId)).toBe(true)
       const cards = (await recovered.status()).cards
       expect(cards.find((one) => one.id === 'chrome')).toMatchObject({ state: 'Running' })
       expect(cards.find((one) => one.id === 'whatsapp')).toMatchObject({
-        installed: true,
-        state: 'Unavailable',
+        installedVersion: '0.1.0',
+        state: 'Running',
       })
       expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
     })
@@ -342,33 +349,45 @@ describe.skipIf(process.platform === 'win32')(
       const { installId } = state.exportActivation().entries[0]!
       expect(recovered.admitted(handle, 'whatsapp', installId)).toBe(true)
     })
-    it('a recovered update that cannot start changes no file, and finishes once its release starts', async () => {
+    it('a recovered update that cannot start goes back, deletes nothing, and is not tried again', async () => {
       const f = await setup()
       await f.offer()
-      let broken = true
+      const [before] = f.state.exportActivation().entries
+      const started: string[] = []
       const start = f.opts.runtime.start.bind(f.opts.runtime)
       f.opts.runtime.start = async (spec) => {
         const run = await start(spec)
-        if (!broken || spec.package.manifest.version !== '0.1.3') return run
+        started.push(spec.package.manifest.version)
+        if (spec.package.manifest.version !== '0.1.3') return run
         return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
+      }
+      f.opts.fault = (at) => {
+        if (at === 'prepared') throw new Error('fictional quit')
       }
       await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
       const removeData = vi.fn()
       f.opts.runtime.removeData = removeData
       const state = reopenLifecycleFixture(f)
-      const before = await diskBytes(f.root)
+      const disk = await diskBytes(f.root)
       let clock = 1_000_000
-      const recovered = await PluginLifecycleController.open({ ...f.opts, state, now: () => clock })
-      expect(await diskBytes(f.root)).toEqual(before)
-      broken = false
+      const recovered = await PluginLifecycleController.open({
+        ...f.opts,
+        state,
+        fault: undefined,
+        now: () => clock,
+      })
+      const after = await diskBytes(f.root)
+      expect(
+        Object.keys(disk).filter((path) => !(path in after) && !path.startsWith('state/')),
+      ).toEqual([])
+      expect(state.inspect().pending).toBeNull()
+      expect(state.exportActivation().entries).toEqual([before])
       await recovered.status()
       clock += 5_001
       await recovered.status()
-      await vi.waitFor(() => expect(state.inspect().pending).toBeNull())
       const handle = await recovered.attach(projection().sink)
-      const [current] = state.exportActivation().entries
-      expect(current).toMatchObject({ release: { version: '0.1.3' } })
-      expect(recovered.admitted(handle, 'whatsapp', current!.installId)).toBe(true)
+      expect(started).toEqual(['0.1.3', '0.1.0'])
+      expect(recovered.admitted(handle, 'whatsapp', before!.installId)).toBe(true)
       expect(removeData).not.toHaveBeenCalled()
       expect(f.events).not.toContain('remove-code')
       expect(fetch).not.toHaveBeenCalled()
@@ -405,6 +424,202 @@ describe.skipIf(process.platform === 'win32')(
       })
       expect(f.controller.cleanForShutdown()).toBe(true)
     })
+    it.each(['hangs', 'crashes'] as const)(
+      'goes back to the old release when the new one %s at start, and nothing stays stuck',
+      async (how) => {
+        const f = await setup()
+        const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
+        const listing = catalogueBytes({ format: 1, entries: [chrome.release, f.next.release] })
+        const download = f.opts.download!
+        f.opts.download = async (release, signal) =>
+          release.id === 'chrome' ? chrome.archive : download(release, signal)
+        f.opts.refreshCatalogue = async () => ({ catalogue: listing, names: f.opts.names })
+        await f.controller.refreshCatalogue(pluginSha256(listing.bytes))
+        const [before] = f.state.exportActivation().entries
+        const disk = await diskBytes(f.root)
+        let broken = true
+        const started: string[] = []
+        const start = f.opts.runtime.start.bind(f.opts.runtime)
+        f.opts.runtime.start = async (spec) => {
+          const run = await start(spec)
+          started.push(`${spec.package.manifest.id} ${spec.package.manifest.version}`)
+          if (!broken || spec.package.manifest.version !== '0.1.3') return run
+          return {
+            ...run,
+            ...(how === 'crashes' ? { exited: Promise.resolve() } : {}),
+            ready: () => Promise.reject(new Error(`fictional replacement ${how}`)),
+          }
+        }
+        await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
+        expect(started).toEqual(['whatsapp 0.1.3', 'whatsapp 0.1.0'])
+        expect(f.state.inspect().pending).toBeNull()
+        expect(f.state.exportActivation().entries).toEqual([before])
+        expect(f.controller.admitted(f.handle, 'whatsapp', before!.installId)).toBe(true)
+        expect((await f.controller.status()).cards.find((one) => one.id === 'whatsapp')).toEqual(
+          expect.objectContaining({
+            installedVersion: '0.1.0',
+            updateVersion: '0.1.3',
+            state: 'Running',
+          }),
+        )
+        const after = await diskBytes(f.root)
+        expect(
+          Object.keys(disk).filter((path) => !(path in after) && !path.startsWith('state/')),
+        ).toEqual([])
+        expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+        expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
+        expect(f.events).not.toContain('remove-code')
+        // Nothing is left to retry, other plugins' changes go through, and Update and Uninstall work.
+        let clock = Date.now()
+        f.opts.now = () => clock
+        await f.controller.status()
+        clock += 5_001
+        await f.controller.status()
+        await f.controller.install(f.handle, 'chrome')
+        broken = false
+        await f.controller.update(f.handle, 'whatsapp')
+        expect(started).toEqual([
+          'whatsapp 0.1.3',
+          'whatsapp 0.1.0',
+          'chrome 0.1.0',
+          'whatsapp 0.1.3',
+        ])
+        const updated = f.state
+          .exportActivation()
+          .entries.find((one) => one.pluginId === 'whatsapp')
+        expect(updated).toMatchObject({
+          installId: before!.installId,
+          release: { version: '0.1.3' },
+        })
+        expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+        f.opts.runtime.removeData = async () => {}
+        await f.controller.uninstall(f.handle, 'whatsapp')
+        expect((await f.controller.status()).cards.find((one) => one.id === 'whatsapp')).toEqual(
+          expect.objectContaining({ installed: false, state: 'Available' }),
+        )
+      },
+    )
+    it.each(['the same Update again', 'a restart'] as const)(
+      'an update given up just before a quit goes back on %s, never starting its replacement again',
+      async (path) => {
+        const f = await setup()
+        await f.offer()
+        const [before] = f.state.exportActivation().entries
+        const started: string[] = []
+        const start = f.opts.runtime.start.bind(f.opts.runtime)
+        f.opts.runtime.start = async (spec) => {
+          const run = await start(spec)
+          started.push(spec.package.manifest.version)
+          if (spec.package.manifest.version !== '0.1.3') return run
+          return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
+        }
+        // The app quits after recording the update as given up, before the state says so.
+        const abort = f.state.abort.bind(f.state)
+        f.state.abort = () => {
+          throw new Error('fictional quit')
+        }
+        const operationId = randomUUID()
+        await expect(f.controller.update(f.handle, 'whatsapp', operationId)).rejects.toThrow()
+        expect(f.state.inspect().pending?.request.operationId).toBe(operationId)
+        f.state.abort = abort
+        // The replacement's archive is gone too: going back needs only the release it replaced.
+        const vault = join(f.root, 'package-vault')
+        await rename(join(vault, f.next.release.archive.sha256), join(vault, 'fictional-moved'))
+        started.length = 0
+        let state = f.state
+        if (path === 'a restart') {
+          state = reopenLifecycleFixture(f)
+          await PluginLifecycleController.open({ ...f.opts, state })
+        } else
+          await expect(f.controller.update(f.handle, 'whatsapp', operationId)).rejects.toThrow()
+        expect(started).toEqual(['0.1.0'])
+        expect(state.inspect().pending).toBeNull()
+        expect(state.exportActivation().entries).toEqual([before])
+        expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+      },
+    )
+    it('goes back when the abort is published but its write then reports an error', async () => {
+      const f = await setup()
+      await f.offer()
+      const [before] = f.state.exportActivation().entries
+      const started: string[] = []
+      const start = f.opts.runtime.start.bind(f.opts.runtime)
+      f.opts.runtime.start = async (spec) => {
+        const run = await start(spec)
+        started.push(spec.package.manifest.version)
+        if (spec.package.manifest.version !== '0.1.3') return run
+        return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
+      }
+      const abort = f.state.abort.bind(f.state)
+      f.state.abort = (operationId) => {
+        abort(operationId)
+        throw new Error('fictional sync failure after the rename')
+      }
+      await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
+      expect(f.state.inspect().pending).toBeNull()
+      expect(started).toEqual(['0.1.3', '0.1.0'])
+      expect(f.controller.admitted(f.handle, 'whatsapp', before!.installId)).toBe(true)
+      expect((await f.controller.status()).cards[0]).toMatchObject({
+        installedVersion: '0.1.0',
+        state: 'Running',
+      })
+    })
+    it.each(['hangs', 'crashes'] as const)(
+      'a replacement that %s keeps the hold of an Uninstall another window queued meanwhile',
+      async (how) => {
+        const f = await setup()
+        const second = await f.controller.attach(projection().sink)
+        await f.offer()
+        const [before] = f.state.exportActivation().entries
+        const replacing = deferred<void>(),
+          fail = deferred<void>(),
+          restarting = deferred<void>(),
+          restarted = deferred<void>()
+        const start = f.opts.runtime.start.bind(f.opts.runtime)
+        f.opts.runtime.start = async (spec) => {
+          const run = await start(spec)
+          if (spec.package.manifest.version === '0.1.3') {
+            replacing.resolve()
+            return {
+              ...run,
+              // A crash's exit lands after the Uninstall queued, before the update goes back.
+              ...(how === 'crashes' ? { exited: fail.promise } : {}),
+              ready: () => fail.promise.then(() => Promise.reject(new Error('fictional'))),
+            }
+          }
+          return {
+            ...run,
+            ready: () => {
+              restarting.resolve()
+              return restarted.promise.then(() => run.ready())
+            },
+          }
+        }
+        f.opts.runtime.removeData = async () => {}
+        const updating = f.controller.update(f.handle, 'whatsapp')
+        void updating.catch(() => undefined)
+        await replacing.promise
+        const removing = f.controller.uninstall(second, 'whatsapp')
+        void removing.catch(() => undefined)
+        fail.resolve()
+        await Promise.race([
+          restarting.promise,
+          updating.then(
+            () => {},
+            () => {},
+          ),
+        ])
+        // The old release's run is recorded while it gets ready; the queued Uninstall still holds it.
+        expect(f.controller.admitted(f.handle, 'whatsapp', before!.installId)).toBe(false)
+        restarted.resolve()
+        await expect(updating).rejects.toThrow()
+        await expect(removing).resolves.toMatchObject({ data: 'deleted' })
+        expect(f.state.inspect().pending).toBeNull()
+        expect((await f.controller.status()).cards.find((one) => one.id === 'whatsapp')).toEqual(
+          expect.objectContaining({ installed: false }),
+        )
+      },
+    )
   },
 )
 it.each([
