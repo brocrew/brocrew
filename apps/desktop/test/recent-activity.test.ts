@@ -20,7 +20,7 @@ import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime
 import { recentActivity } from '../src/main/db/recent-activity'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RECENT_ACTIVITY_LINES } from '../src/shared/recent-activity'
-import { MAX_DIGEST_SPAN_MS } from '../src/shared/digest'
+import { DIGEST_EVENT_TYPES, MAX_DIGEST_SPAN_MS } from '../src/shared/digest'
 import { heldOperation } from './helpers/held-operation'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -509,4 +509,20 @@ it('names only the selected 200 pieces and examines each owner retitle once', ()
   expect(examined).toBeLessThanOrEqual(bulk)
   expect(workProbes).toBeGreaterThan(0)
   expect(workProbes).toBeLessThanOrEqual(RECENT_ACTIVITY_LINES * 3)
+})
+
+it('rows of the kinds Activity does not draw never make, move or cap a line', () => {
+  append(500, { type: 'work_replied', piece, outcome: 'done', summary: 'Private', resources: [] })
+  const before = read()
+  const drawn = ['work_given', 'work_replied', 'work_taken_back', 'work_closed']
+  const others = DIGEST_EVENT_TYPES.filter((type) => !drawn.includes(type))
+  expect(others).toHaveLength(16)
+  const insert = db.prepare(
+    `INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at)
+    VALUES(?,'owner',0,?,?,?,?)`,
+  )
+  others.forEach((type, i) =>
+    insert.run(`other-${String(i)}`, 1000 + i, type, JSON.stringify({ type, piece }), 300 + i),
+  )
+  expect(read()).toEqual(before)
 })
