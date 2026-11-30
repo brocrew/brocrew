@@ -290,10 +290,17 @@ describe('tabFlowViolation — the rule', () => {
       .join('\n')
     const bindings = [...panel.matchAll(/:data-cy="`([a-z-]+)\$\{/g)].map((hit) => hit[1])
     expect(bindings).toContain('input-tab-')
+    const diskFileRow = readFileSync(
+      join(REPO, 'apps/desktop/src/renderer/src/components/DiskFileRow.vue'),
+      'utf8',
+    )
+    const diskReadHook = panel.match(/<DiskFileRow\b[^>]*\sread-hook="([^"]+)"/)?.[1]
+    if (diskReadHook !== undefined) expect(diskFileRow).toContain(':data-cy="readHook"')
     const missing = onTheSheet.filter(
       (hook) =>
         !panel.includes(`'${hook}'`) &&
         !panel.includes(`data-cy="${hook}"`) &&
+        hook !== diskReadHook &&
         !bindings.some((head) => hook.startsWith(head)),
     )
     expect(missing, 'this list names hooks the sheet does not draw').toEqual([])

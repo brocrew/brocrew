@@ -1,0 +1,21 @@
+.act {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-4);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-2xs);
+  background: var(--wash-2);
+  color: var(--muted);
+  font-size: var(--disk-file-action-size, var(--type-small));
+  gap: var(--space-3);
+}
+
+.act:hover {
+  background: var(--wash-5);
+  color: var(--text-soft);
+}
+
+.act .icon {
+  width: 11px;
+  height: 11px;
+}

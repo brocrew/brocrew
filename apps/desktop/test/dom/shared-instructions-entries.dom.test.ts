@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, type ComponentInternalInstance } from 'vue'
+import DiskFileRow from '../../src/renderer/src/components/DiskFileRow.vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { META, mount } from './harness'
@@ -21,6 +22,16 @@ const sessionId = 'instructions-session'
 const path = '/work/bakery/AGENTS.md'
 const composed = 'Keep the launch record intact.'
 const diskText = 'The file now has different text.'
+const fileName = 'AGENTS.md'
+const configFiles = [
+  { name: fileName, path, exists: true, note: '' },
+  { name: 'settings.json', path: '/work/bakery/settings.json', exists: false, note: '' },
+]
+function expectDiskFileRow(button: Element): void {
+  const owner = (button as { __vueParentComponent?: ComponentInternalInstance })
+    .__vueParentComponent
+  expect(owner?.type).toBe(DiskFileRow)
+}
 const events: TranscriptEvent[] = [
   { type: 'memory_loaded', index: '/work/profile/memory/MEMORY.md', beside: 1 },
   { type: 'user_turn', text: 'Show the instructions for this conversation.' },
@@ -33,24 +44,28 @@ const events: TranscriptEvent[] = [
 it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-note-open-store'])(
   'opens the shared instructions reader through %s',
   async (entry) => {
-    const read = vi.fn<RuntimeBridge['readInstructionSource']>(async () => ({
-      ok: true,
-      name: 'AGENTS.md',
+    const readDisk = async () => ({
+      ok: true as const,
+      name: fileName,
       path,
       text: diskText,
       bytes: diskText.length,
       truncated: false,
-    }))
+    })
+    const read = vi.fn<RuntimeBridge['readInstructionSource']>(readDisk)
+    const readConfig = vi.fn<RuntimeBridge['readConfigFile']>(readDisk)
     const reveal = vi.fn<RuntimeBridge['revealPath']>(async () => ({ ok: true, path }))
     Object.assign(window.api.runtime, {
       whatThisAgentWasGiven: async () => givenAnswer({ sessionId }),
       readInstructionSource: read,
+      readConfigFile: readConfig,
       revealPath: reveal,
     })
     runtime.attachOpen.mockResolvedValueOnce([
       {
         ...META,
         sessionId,
+        config: { ...META.config, files: configFiles },
         instructions: {
           ...META.instructions,
           composed,
@@ -78,6 +93,33 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
       view.q(entry).click()
     }
     await nextTick()
+    if (entry === 'told-index') {
+      const open = view.q(`info-open-config-${fileName}`)
+      expectDiskFileRow(open)
+      const row = view.q(`config-file-${fileName}`)
+      const filePath = [...row.querySelectorAll('span')].find((item) => item.textContent === path)!
+      const missing = view.q('config-file-settings.json')
+      const left = (element: Element) => element.getBoundingClientRect().left
+      expect(missing.textContent).toContain('settings.json — not present')
+      expect(filePath.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(left(filePath)).toBeCloseTo(left(missing), 0)
+      expect(left(filePath)).toBeCloseTo(left(view.q('info-why-config')), 0)
+      expect(left(filePath)).toBeCloseTo(left(view.q('refresh-config')), 0)
+      expect(open.getBoundingClientRect().top).toBeGreaterThan(filePath.getBoundingClientRect().top)
+      open.click()
+      await expect.poll(() => readConfig.mock.calls.length).toBe(1)
+      expect(readConfig).toHaveBeenCalledWith({ sessionId, name: fileName })
+      const paper = await vi.waitFor(() => view.q(`info-read-config-${fileName}`))
+      expect(paper.textContent).toContain('not necessarily what the provider read at launch')
+      expect(paper.textContent).toContain(diskText)
+      view.q(`info-reveal-config-${fileName}`).click()
+      await expect.poll(() => reveal.mock.calls.length).toBe(1)
+      expect(reveal).toHaveBeenCalledWith({
+        sessionId,
+        target: { of: 'config-file', name: fileName },
+      })
+      reveal.mockClear()
+    }
     const door = view.q(entry === 'card-open-inputs' ? entry : 'told-index')
     door.focus()
     door.click()
@@ -98,7 +140,9 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
     expect(reported.open).toBe(false)
     expect((view.q('input-provider-about') as HTMLDetailsElement).open).toBe(false)
     reported.open = true
-    view.q('provider-open').click()
+    const instructionOpen = view.q('provider-open')
+    expectDiskFileRow(instructionOpen)
+    instructionOpen.click()
     await expect.poll(() => view.all('provider-read').length).toBe(1)
     expect(read).toHaveBeenCalledWith({ sessionId, index: 0 })
     expect(view.q('provider-read').textContent).toContain('Read from disk now.')

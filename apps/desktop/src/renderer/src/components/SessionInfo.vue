@@ -11,7 +11,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { whereItCameFrom } from '../lib/session-record'
-import DiskFilePreview from './DiskFilePreview.vue'
+import DiskFileRow from './DiskFileRow.vue'
 import { PROFILE_OWNS } from '../lib/profile-words'
 import {
   ANOTHER_CALLER_IS_ON_IT,
@@ -223,18 +223,6 @@ const reading = ref<{ name: string; result: ConfigFileResult } | null>(null)
 
 /** Which press is the current one — see {@link readConfig}. Not reactive; nothing renders it. */
 let pressed = 0
-
-/**
- * ⚑ **The provider rows' words where the answer is the same** (`SessionInstructions`'
- * `READ_REFUSALS`: `gone`, `not-readable`, `unreadable`). `no-path` is this panel's own — the
- * config names no such file, or this app has no record of the conversation.
- */
-const READ_WORDS: Record<string, string> = {
-  'no-path': 'this conversation has no such file',
-  gone: 'there is nothing there any more',
-  'not-readable': 'it cannot be shown as text here',
-  unreadable: 'it is there, and it could not be read',
-}
 
 /**
  * 🔴 **A paper under a file that has gone** (`733` review): *re-read* can report a file absent
@@ -487,67 +475,40 @@ const fileManager = fileManagerHere()
         </dd>
 
         <dt>config</dt>
-        <dd data-cy="session-config">
-          <div
+        <dd class="config" data-cy="session-config">
+          <DiskFileRow
             v-for="file in config.files"
             :key="file.path"
-            class="line"
             :data-cy="`config-file-${file.name}`"
             :data-exists="file.exists"
+            :path="file.exists ? file.path : undefined"
+            :open-hook="
+              file.exists && props.onReadConfigFile ? `info-open-config-${file.name}` : undefined
+            "
+            :reveal-hook="
+              file.exists && props.onRevealPath ? `info-reveal-config-${file.name}` : undefined
+            "
+            :read-hook="`info-read-config-${file.name}`"
+            read-refusal-hook="info-read-refusal"
+            :result="reading?.name === file.name ? reading.result : undefined"
+            read-note="Read just now, from disk — not necessarily what the provider read at launch."
+            no-file-note="this conversation has no such file"
+            @open="readConfig(file.name)"
+            @reveal="reveal(`config:${file.name}`, { of: 'config-file', name: file.name })"
           >
-            <span v-if="file.exists" class="path">{{ file.path }}</span>
-            <span v-else class="absent">{{ file.name }} — not present</span>
-            <!-- 🔴 **733 · Open, as for any other file — `auth.json` included** (`731` F-2, R92).
-                 ⛔ This row said *"Finder and nothing else, and `auth.json` is the reason it is not
-                 Open"* (356). ⚑ Two affordances now, as on the provider rows: Open reads the file
-                 onto the app's own paper, Finder shows it where it lives. -->
-            <button
-              v-if="file.exists && props.onReadConfigFile"
-              class="act"
-              type="button"
-              :aria-expanded="reading?.name === file.name"
-              :data-cy="`info-open-config-${file.name}`"
-              @click="readConfig(file.name)"
-            >
-              <svg class="icon"><use href="#i-eye" /></svg>
-              Open
-            </button>
-            <button
-              v-if="file.exists && props.onRevealPath"
-              class="act"
-              type="button"
-              :data-cy="`info-reveal-config-${file.name}`"
-              @click="reveal(`config:${file.name}`, { of: 'config-file', name: file.name })"
-            >
-              <svg class="icon"><use href="#i-folder" /></svg>
-              {{ fileManager }}
-            </button>
-            <!-- ⛔ **Keyed by the FILE, not by the section** (found reviewing this file's own diff).
-                 Two config files share this row, so a refusal drawn under the block would say *one of
-                 these is gone* — which is the ambiguity the rule two rows up exists to remove. -->
-            <div
-              v-if="revealRefusal?.row === `config:${file.name}`"
-              class="absent"
-              data-cy="info-refusal"
-            >
-              {{ REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason }}
-            </div>
-            <div
-              v-if="reading?.name === file.name"
-              class="read"
-              :data-cy="`info-read-config-${file.name}`"
-            >
-              <template v-if="reading.result.ok">
-                <div class="muted">
-                  Read just now, from disk — not necessarily what the provider read at launch.
-                </div>
-                <DiskFilePreview :file="reading.result" />
-              </template>
-              <div v-else class="absent" data-cy="info-read-refusal">
-                {{ READ_WORDS[reading.result.reason] ?? reading.result.reason }}
+            <template v-if="!file.exists" #path-note>
+              <span class="absent">{{ file.name }} — not present</span>
+            </template>
+            <template #before-read>
+              <div
+                v-if="revealRefusal?.row === `config:${file.name}`"
+                class="absent"
+                data-cy="info-refusal"
+              >
+                {{ REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason }}
               </div>
-            </div>
-          </div>
+            </template>
+          </DiskFileRow>
           <button
             class="why"
             type="button"
@@ -570,7 +531,7 @@ const fileManager = fileManagerHere()
             </div>
             <div v-if="config.authNote">{{ config.authNote }}</div>
           </div>
-          <button class="refresh" data-cy="refresh-config" @click="emit('refreshConfig')">
+          <button class="act refresh" data-cy="refresh-config" @click="emit('refreshConfig')">
             <svg class="icon"><use href="#i-refresh" /></svg>
             re-read
           </button>
@@ -753,16 +714,8 @@ dd {
   font-style: italic;
 }
 
-/* 🔴 733 · a config file's text, under its own row — the whole width of the row, since the row is a
-   wrapping flex line and the paper is not one more item beside the path. */
-.read {
-  flex-basis: 100%;
-  min-width: 0;
-  margin-top: var(--space-3);
-}
-
-.read .muted {
-  margin-bottom: var(--space-3);
+.config {
+  --disk-file-refusal-ink: var(--muted);
 }
 
 .muted {
@@ -817,34 +770,13 @@ dd {
   color: var(--text-soft);
 }
 
-.act,
-.refresh {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1) var(--space-4);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-2xs);
-  background: var(--wash-2);
-  color: var(--muted);
+.act {
+  --disk-file-action-size: var(--type-caption);
   font-family: var(--font-sans);
-  font-size: var(--type-caption);
-  gap: var(--space-3);
 }
 
 .refresh {
   margin-top: var(--space-3);
-}
-
-.act:hover,
-.refresh:hover {
-  background: var(--wash-5);
-  color: var(--text-soft);
-}
-
-.act .icon,
-.refresh .icon {
-  width: 11px;
-  height: 11px;
 }
 
 /* 🔴 **The index entry — the one thing on this panel that NAVIGATES** (`HO-050` §1.1's *"a
@@ -902,3 +834,5 @@ dd {
 </style>
 
 <style scoped src="../styles/disclosure-chevron.css"></style>
+
+<style scoped src="../styles/disk-file-action.css"></style>
