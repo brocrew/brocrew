@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import type { ProviderQuestionOverrides } from '../helpers/queue-fixtures'
+import { A_COMMAND_IS_WAITED_ON_MS } from '../../src/renderer/src/lib/session-store-wire'
 import { HANDED_THE_ASK_TOOL } from './a-transcript-question-with-markdown'
 import { mount } from './harness'
 import { openableRow } from './ordinary-rail-rows.fixture'
@@ -82,7 +83,8 @@ it('a note half typed on a to-do is there after going elsewhere', async () => {
   await expect.poll(() => box('waiting-todo-note-req_fictional')?.value).toBe('Half of a long note')
 })
 
-it("an answer half typed in the asker's conversation is there after opening another", async () => {
+/** The asker's conversation, which nothing runs, open on its question card, and another to go to. */
+async function onTheAskersPage() {
   const asker = openableRow('/work/notes', 2)
   const other = {
     ...openableRow('/work/other', 1),
@@ -108,11 +110,17 @@ it("an answer half typed in the asker's conversation is there after opening anot
     { type: 'request_routed', requestId: 'req_fictional', to: 'a-person' },
     { type: 'tool_result', id: 'c1', summary: 'Your question is recorded.', ok: true },
   ]
+  /** Rows the host has written since: a later read of the page holds them too. */
+  const since: object[] = []
   const look = runtime.look.getMockImplementation()!
   runtime.look.mockImplementation(async (input) => {
     const handed = await look(input)
     if (input.sessionId !== asker.sessionId) return handed
-    const entries = events.map((event, ordinal) => ({ ordinal, at: 1, event: event as never }))
+    const entries = [...events, ...since].map((event, ordinal) => ({
+      ordinal,
+      at: 1,
+      event: event as never,
+    }))
     return { ...handed, history: { entries, from: 0, hasOlder: false, turnAligned: true } }
   })
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
@@ -120,10 +128,88 @@ it("an answer half typed in the asker's conversation is there after opening anot
   const box = () => view.all('question-box')[0] as HTMLTextAreaElement | undefined
   view.q(`open-session-${asker.sessionId}`).click()
   await expect.poll(() => box()?.value, { timeout: 5_000 }).toBe('')
+  const goElsewhereAndBack = async () => {
+    view.q(`open-session-${other.sessionId}`).click()
+    await expect.poll(() => view.all('question-box').length, { timeout: 5_000 }).toBe(0)
+    view.q(`open-session-${asker.sessionId}`).click()
+    await expect.poll(() => view.all('question-box').length, { timeout: 5_000 }).toBe(1)
+  }
+  return { view, box, goElsewhereAndBack, since }
+}
+
+it("an answer half typed in the asker's conversation is there after opening another", async () => {
+  const { box, goElsewhereAndBack } = await onTheAskersPage()
   type(box()!, 'Half of a long answer')
-  view.q(`open-session-${other.sessionId}`).click()
-  await expect.poll(() => view.all('question-box').length, { timeout: 5_000 }).toBe(0)
-  view.q(`open-session-${asker.sessionId}`).click()
-  await expect.poll(() => view.all('question-box').length, { timeout: 5_000 }).toBe(1)
+  await goElsewhereAndBack()
   expect(box()!.value).toBe('Half of a long answer')
+})
+
+it('an answer still on its way is still on its way after going elsewhere, until it is refused', async () => {
+  let refuse!: () => void
+  const asked = vi.fn(
+    () =>
+      new Promise((done) => {
+        refuse = () =>
+          done({ outcome: 'refused', reason: 'The fictional host said no.', stillOpen: true })
+      }),
+  )
+  Object.assign(window.api.runtime, { respondUserInput: asked })
+  const { view, box, goElsewhereAndBack } = await onTheAskersPage()
+  const send = () => view.q('question-send') as HTMLButtonElement
+  const state = () => view.q('question-card').getAttribute('data-state')
+  type(box()!, 'My long answer')
+  await expect.poll(() => send().disabled).toBe(false)
+  send().click()
+  await expect.poll(state).toBe('sending')
+  await goElsewhereAndBack()
+  expect(state()).toBe('sending')
+  expect(send().disabled).toBe(true)
+  expect(asked.mock.calls.length).toBe(1)
+  // One fact over: refused, the card is open again with the words, to send when the person likes.
+  refuse()
+  await expect.poll(state).toBe('open')
+  expect(send().disabled).toBe(false)
+  expect(box()!.value).toBe('My long answer')
+})
+
+/** Sends an answer from the asker's page, whose reply the test holds back. */
+async function sendingFromTheAskersPage() {
+  const asked = vi.fn(() => new Promise<never>(() => {}))
+  Object.assign(window.api.runtime, { respondUserInput: asked })
+  const page = await onTheAskersPage()
+  const send = () => page.view.q('question-send') as HTMLButtonElement
+  const state = () => page.view.q('question-card').getAttribute('data-state')
+  type(page.box()!, 'My long answer')
+  await expect.poll(() => send().disabled).toBe(false)
+  return { ...page, asked, send, state }
+}
+
+it('an answer is still on its way after the wait for its reply has run out', async () => {
+  const { view, send, state, asked, goElsewhereAndBack } = await sendingFromTheAskersPage()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    send().click()
+    await vi.advanceTimersByTimeAsync(A_COMMAND_IS_WAITED_ON_MS + 1)
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(state()).toBe('sending')
+  await goElsewhereAndBack()
+  expect(state()).toBe('sending')
+  expect(view.q('question-send')).toHaveProperty('disabled', true)
+  expect(asked.mock.calls.length).toBe(1)
+})
+
+it('a page that already holds the answer is drawn answered, whatever is still out', async () => {
+  const { send, state, since, view } = await sendingFromTheAskersPage()
+  send().click()
+  await expect.poll(state).toBe('sending')
+  since.push({ type: 'user_decision', requestId: 'req_fictional', outcome: 'answered' })
+  view.q('open-session-sess_other').click()
+  await expect.poll(() => view.all('question-box').length, { timeout: 5_000 }).toBe(0)
+  view.q('open-session-sess_openable').click()
+  await expect.poll(() => view.all('outgoing').length, { timeout: 5_000 }).toBe(1)
+  // Nothing on it is still waiting to be sent.
+  expect(view.all('question-send')).toHaveLength(0)
+  expect(view.all('question-box')).toHaveLength(0)
 })
