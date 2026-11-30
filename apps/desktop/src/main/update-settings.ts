@@ -59,14 +59,14 @@ function parseSettingsFile(file: string): unknown {
   }
 }
 
-function readSettingsObject(file: string): Record<string, unknown> {
+export function readSettingsObject(file: string): Record<string, unknown> {
   const said = parseSettingsFile(file)
   return typeof said === 'object' && said !== null && !Array.isArray(said)
     ? (said as Record<string, unknown>)
     : {}
 }
 
-function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
+export function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
   mkdirSync(dirname(file), { recursive: true })
   writeAtomicallySync(file, `${JSON.stringify(settings, null, 2)}\n`)
 }
