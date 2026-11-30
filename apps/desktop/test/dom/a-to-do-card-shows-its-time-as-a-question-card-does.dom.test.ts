@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import type { ProviderQuestionOverrides } from '../helpers/queue-fixtures'
 import { clockTime } from '../../src/shared/clock'
 import { fullTime } from '../../src/renderer/src/lib/clock'
 import { HANDED_THE_ASK_TOOL } from './a-transcript-question-with-markdown'
-import { mount } from './harness'
-import { openableRow } from './ordinary-rail-rows.fixture'
 import {
+  askedOfAPerson,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
+  mount,
+  routedProviderQuestion,
   runtime,
   walk,
-} from './runtime-screen-fixture'
+} from './a-card-on-the-screen.fixture'
+import { openableRow } from './ordinary-rail-rows.fixture'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
