@@ -13,6 +13,7 @@ import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { messageNamingItsSender, THE_PERSON_AT_A_WINDOW } from '../src/main/runtime/turn-origin'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
+import { deferred } from './helpers/quit-open-list-cases'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 
 /**
@@ -823,6 +824,51 @@ describe('a message sent while a turn is running (077)', () => {
     expect(eventsOfType('user_turn').map((event) => event.text)).toContain('straight out')
     // Nothing was ever queued, so there is nothing to cancel and nothing claiming to wait.
     expect(eventsOfType('message_queued')).toEqual([])
+  })
+
+  it('Stop and send does not stop the next turn when validation outlasts the first', async () => {
+    const reached = deferred()
+    const resume = deferred()
+    let holdNextCheck = false
+    const runtime = buildHost(
+      fakeWithHandles((_handle, prop) => {
+        if (prop !== 'checkSignIn') return undefined
+        return async () => {
+          if (holdNextCheck) {
+            holdNextCheck = false
+            reached.resolve()
+            await resume.promise
+          }
+          return false
+        }
+      }),
+    )
+
+    try {
+      const { sessionId } = await runtime.createSession({ provider: 'claude' }, sink)
+      await runtime.send(sessionId, 'the turn to stop', sink)
+      await waitFor(() => eventsOfType('permission_request').length === 1, 'first turn')
+      holdNextCheck = true
+      const replacement = runtime.sendInterrupting(sessionId, 'replacement', sink)
+      await reached.promise
+
+      await runtime.respondPermission(sessionId, 'turn_1_perm', { outcome: 'allow' }, sink)
+      await waitFor(() => turnStates().includes('completed'), 'first turn ending')
+      await runtime.send(sessionId, 'the next turn', sink)
+      await waitFor(() => eventsOfType('permission_request').length === 2, 'second turn')
+      resume.resolve()
+
+      await waitFor(
+        () => turnStates().includes('interrupted') || eventsOfType('message_queued').length > 0,
+        'the replacement going to the host',
+      )
+      expect(turnStates()).toEqual(['completed'])
+      await runtime.respondPermission(sessionId, 'turn_2_perm', { outcome: 'allow' }, sink)
+      await replacement
+    } finally {
+      resume.resolve()
+      await runtime.closeAll()
+    }
   })
 
   it('interrupt-and-send closes the running turn as `interrupted` (acc. 3)', async () => {

@@ -198,6 +198,12 @@ export class SendAndQueue {
       return this.host.send(target, text, by, attachments, facts)
     }
     const session = this.host.requireToMessage(target, by, facts.messageAct)
+    // ⚑ **The turn this press is aimed at, read before anything is awaited.** The gate and the path
+    // check below take time, and a turn can end inside them and another start from a plain send. The
+    // stop is for the turn that was running when the press was made, and for no later one:
+    // {@link runSendInterrupting} asks again whether that turn is still the one running. `null` is
+    // *no turn was running*, which has nothing to stop.
+    const pressedOn = session.handle.status() === 'idle' ? null : session.turnsEnded
     // ⚠️ **The queue is held back for the whole of this, and without it the queued message JUMPS
     // THE INTERRUPT** (found in review). `interrupt()` terminalizes the running turn, which emits
     // `status: idle` — the exact signal {@link flushQueued} waits for. That event is delivered on a
@@ -278,6 +284,7 @@ export class SendAndQueue {
         decided,
         itsSignInMoved,
         facts,
+        pressedOn,
       )
     } finally {
       // ⚑ **720 · `709` F-7 — this press's hold, and only this press's.** A second press still in
@@ -313,8 +320,16 @@ export class SendAndQueue {
     /** Whether the first gate found the sign-in moved: then the words are held for the reopen. */
     itsSignInMoved: boolean,
     facts: FactsAQueueCarries,
+    /** {@link sendInterrupting}: how many turns had ended when the press was made, or `null`. */
+    pressedOn: number | null,
   ): Promise<WordsKeptForItsStart | void> {
-    if (session.handle.status() !== 'idle') {
+    // ⚑ **Only the turn the press was made on is stopped.** If it has ended, whatever runs now
+    // started after the press, and the words go as they would to any running turn: held behind it.
+    if (
+      pressedOn !== null &&
+      session.turnsEnded === pressedOn &&
+      session.handle.status() !== 'idle'
+    ) {
       const refusal = this.host.nonPersonStopRefusal(session, by)
       if (refusal !== null) throw new Error(refusal.reason)
       // ⛔ **Through {@link askTheWorkToStop} since `397`, and it used to be a bare call.** This is
