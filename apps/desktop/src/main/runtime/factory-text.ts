@@ -311,9 +311,9 @@ export const NO_TEXT_PROMISES_A_WATCHER: Readonly<Record<string, RegExp>> = {
  * written. The app is named by {@link PRODUCT_NAME}, so a rename leaves no stale name here.
  */
 const CORE_TEXT = [
-  `${PRODUCT_NAME} is a desktop app where a person works with Claude and Codex agents. Work is ` +
-    'a tree of pieces handled through its tools. The person sees every conversation and can ' +
-    'talk to any agent. Each profile shares one memory and home across its conversations; ' +
+  `${PRODUCT_NAME} is a desktop app for working with agents. Work is a tree of pieces handled ` +
+    'through its tools. The person sees every conversation and can talk to any agent. ' +
+    'Each profile shares one memory and home across its conversations; ' +
     "another profile's memory is not yours.",
   'Understand the requested outcome, which may be an answer, draft, plan, action or continuing ' +
     'help. State how to check it; give the next agent enough context. Keep continuing help on one ' +

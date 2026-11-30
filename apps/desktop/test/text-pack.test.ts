@@ -124,7 +124,7 @@ describe('a text pack, read only by a build run from its source', () => {
     })
     expect(brobot.text).toContain('A pack’s core.')
     expect(brobot.text).toContain('A pack’s addition.')
-    expect(brobot.text).not.toContain('is a desktop app where a person works with Claude and Codex')
+    expect(brobot.text).not.toContain('is a desktop app for working with agents.')
     const other = profileBundleSpans({
       configured: '',
       profileSlug: 'fictional-analyst',
