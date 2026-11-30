@@ -14,7 +14,7 @@ import {
 } from '../shared/dock-label'
 import { lstat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { readThemeFile } from './themes/files'
+import { readThemeFile, type ThemeFileRead } from './themes/files'
 import { bitmapRedIndex } from './themes/picture-samples'
 import { themeDirectory, writeWorkspaceFile } from './themes/state'
 import { WORKSPACE_FILE } from './data-folder'
@@ -47,12 +47,23 @@ export async function readSmallJson(
   name: string,
   maximum: number,
 ): Promise<unknown> {
+  const read = await readSmallFile(folder, name, maximum)
+  return read?.ok ? jsonIn(read.bytes) : undefined
+}
+
+/** The bounded read itself, or `null` when the folder could not be resolved. */
+async function readSmallFile(
+  folder: string,
+  name: string,
+  maximum: number,
+): Promise<ThemeFileRead | null> {
   const root = await themeDirectory(folder)
-  if (!root) return undefined
-  const read = await readThemeFile(root, name, maximum)
-  if (!read.ok) return undefined
+  return root ? readThemeFile(root, name, maximum) : null
+}
+
+function jsonIn(bytes: Buffer): unknown {
   try {
-    return JSON.parse(read.bytes.toString('utf8')) as unknown
+    return JSON.parse(bytes.toString('utf8')) as unknown
   } catch {
     return undefined
   }
@@ -67,7 +78,23 @@ export const DOCK_LABEL_FILE_BYTES = 4096
  * A missing, oversized or unreadable file says nothing, so the defaults stand.
  */
 export async function readDockLabelFile(folder: string): Promise<Saved> {
-  const said = await readSmallJson(folder, DOCK_LABEL_FILE, DOCK_LABEL_FILE_BYTES)
+  return savedFrom(await readSmallJson(folder, DOCK_LABEL_FILE, DOCK_LABEL_FILE_BYTES))
+}
+
+/**
+ * The settings a save keeps. Only a file that is absent, or that does not hold the settings, starts
+ * empty. A file that is there and that the system refused to read fails the save, so what it holds
+ * is never replaced unread.
+ */
+async function dockLabelToKeep(folder: string): Promise<Saved> {
+  const read = await readSmallFile(folder, DOCK_LABEL_FILE, DOCK_LABEL_FILE_BYTES)
+  // A folder that could not be resolved is no answer about the file, and the writer needs one too.
+  if (read === null) throw new Error('unavailable workspace state folder')
+  if (!read.ok && 'refused' in read && read.refused !== undefined) throw read.refused
+  return read.ok ? savedFrom(jsonIn(read.bytes)) : {}
+}
+
+function savedFrom(said: unknown): Saved {
   if (typeof said !== 'object' || said === null || Array.isArray(said)) return {}
   const fields = said as Record<string, unknown>
   const name = typeof fields.name === 'string' ? dockLabelName(fields.name) : ''
@@ -728,7 +755,7 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
     },
     set: (change) => {
       const run = writes.then(async () => {
-        const next = changedDockLabel(saved, change)
+        const next = changedDockLabel(await dockLabelToKeep(options.folder), change)
         await writeDockLabelFile(options.folder, next)
         saved = next
         // Clearing the label's own name hands it back to the workspace's, so a rename since the last

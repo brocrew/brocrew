@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { rename, writeFile } from 'node:fs/promises'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -599,6 +600,36 @@ describe('the file is read and written carefully', () => {
     expect(await readDockLabelFile(gone)).toEqual({})
     await expect(writeDockLabelFile(gone, { name: 'X' })).rejects.toThrow()
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'a saved label the launch could not read is kept when the label is next changed',
+    async () => {
+      await writeDockLabelFile(folder, { name: 'BAKERY', colour: 'teal' })
+      chmodSync(file(), 0o000)
+      const { host } = started('Cedar')
+      // Control: the launch could not read the file, so the label shows its defaults.
+      expect((await host.read()).name).toBe('CEDAR')
+      chmodSync(file(), 0o600)
+      // The person turns the label off: only that changes; the saved name and colour stay.
+      await host.set({ on: false })
+      expect(await readDockLabelFile(folder)).toEqual({ on: false, name: 'BAKERY', colour: 'teal' })
+    },
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'a change made while the saved label still cannot be read is refused, and the file is kept',
+    async () => {
+      await writeDockLabelFile(folder, { name: 'BAKERY', colour: 'teal' })
+      chmodSync(file(), 0o000)
+      const { host } = started('Cedar')
+      try {
+        await expect(host.set({ on: false })).rejects.toThrow()
+      } finally {
+        chmodSync(file(), 0o600)
+      }
+      expect(await readDockLabelFile(folder)).toEqual({ name: 'BAKERY', colour: 'teal' })
+    },
+  )
 
   it('a save that fails leaves the label as it was', async () => {
     const { host } = started('Cedar')
