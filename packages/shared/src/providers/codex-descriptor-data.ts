@@ -27,7 +27,6 @@ export const CODEX_DESCRIPTOR_DATA = {
   nativePlugins: true,
   nativeMemory: true,
   nativeArchive: true,
-  credential: 'profile-or-key',
   instructionPlacement: 'native-file',
   ownNotesPlacement: 'first-lead',
   connectionKind: 'standard',

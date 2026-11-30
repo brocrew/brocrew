@@ -27,7 +27,6 @@ export const CLAUDE_DESCRIPTOR_DATA = {
   nativePlugins: true,
   nativeMemory: true,
   nativeArchive: true,
-  credential: 'machine-or-key',
   instructionPlacement: 'sdk-context',
   ownNotesPlacement: 'profile-bundle',
   connectionKind: 'standard',
