@@ -25,6 +25,8 @@ const todo: TodoRow = {
   text: 'Check the result',
   files: [],
   at: 10,
+  when: null,
+  whenTitle: null,
 }
 const entry: WorkEntry = {
   key: 'piece',
