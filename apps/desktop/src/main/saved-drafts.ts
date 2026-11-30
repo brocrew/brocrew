@@ -136,6 +136,8 @@ export interface RestoreSavedDraftsDeps {
    * a card's words are dropped only for a request this leaves out ({@link wholeOpenRequests}).
    */
   openRequests?: () => ReadonlySet<string> | null
+  /** Takes the card slots of requests that are over out of what is kept. */
+  drop?: (slots: string[]) => void
   /** The one classifier's *"is it gone?"*, unless a test says otherwise. */
   isGone?: (path: string) => Promise<boolean>
   /** {@link STILL_THERE_WITHIN_MS}, unless a test says otherwise. */
@@ -167,9 +169,14 @@ export async function restoreSavedDrafts(
   const open = listed.some((draft) => cardOfSlot(draft.slot) !== null)
     ? (deps.openRequests?.() ?? null)
     : null
+  const isOver = (slot: string): boolean => {
+    const card = cardOfSlot(slot)
+    return card !== null && open !== null && !open.has(card.request)
+  }
+  const over = listed.map((draft) => draft.slot).filter(isOver)
+  if (over.length > 0) deps.drop?.(over)
   const kept = listed.filter((draft) => {
-    const card = cardOfSlot(draft.slot)
-    if (card !== null) return open === null || open.has(card.request)
+    if (cardOfSlot(draft.slot) !== null) return !isOver(draft.slot)
     const conversation = conversationOfSlot(draft.slot)
     return conversation === null || (conversation !== undefined && deps.exists(conversation))
   })
