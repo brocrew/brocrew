@@ -506,11 +506,11 @@ describe('a service’s one conversation', () => {
       expect(world.store.conversationTree(service)).not.toContain(caller)
       expect(host.deleteVerdict(service)).toMatchObject({
         ok: false,
-        refusal: expect.stringContaining('gave work to'),
+        refusal: expect.stringMatching(/gave work “[^”]+” to /),
       })
       expect(host.deleteVerdict(caller)).toMatchObject({
         ok: false,
-        refusal: expect.stringContaining('holds work that'),
+        refusal: expect.stringMatching(/holds work “[^”]+” that /),
       })
     })
 
