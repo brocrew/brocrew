@@ -58,6 +58,33 @@ describe.each(['claude', 'codex'] as const)('current rules on %s', (provider: Pr
   const update = (conversation: string, args: Record<string, unknown>) =>
     callOn(agentToolsFor(host, conversation), 'update_work', args)
 
+  it.each([
+    ['without reopening', false],
+    ['after reopening', true],
+  ])('puts edited standing rules in the next footer %s', async (_when, reopen) => {
+    const slug = 'fictional-lark'
+    const newer = 'File every fictional invoice under Juniper.'
+    const first = await world.open(host, provider, slug)
+    await host.close(first, world.window)
+    expect(
+      await host.instructAgent(slug, 'File every invoice under Lark.', undefined, world.window),
+    ).not.toBeNull()
+    const conversation = await world.open(host, provider, slug)
+    expect(await turn(conversation, 'Check the fictional invoice.')).not.toContain(newer)
+    const launches = world.end.handed.length
+
+    expect(await host.instructAgent(slug, newer, undefined, world.window)).not.toBeNull()
+    if (reopen) {
+      await host.close(conversation, world.window)
+      await host.resumeSession(conversation, world.window)
+    }
+    expect(world.end.handed).toHaveLength(launches + Number(reopen))
+    await turn(conversation, 'Where does the next invoice go?')
+    const sent = world.end.newest().sends.at(-1) ?? ''
+    expect(sent).toContain('Where does the next invoice go?')
+    expect(whatThisAppAdded(sent)).toContain(newer)
+  })
+
   it('prints the lines and the fixed sentence in every footer, and changes with them', async () => {
     const me = await world.open(host, provider, 'lark')
     const other = await world.open(host, provider, 'wren')
