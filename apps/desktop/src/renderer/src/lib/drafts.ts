@@ -137,11 +137,9 @@ export interface DraftHanding {
    * was refused or a bridge call failed.
    *
    * ⚠️ **It DRAINS rather than snapshots**: a second gesture can begin while the first is settling —
-   * ⌘V then ⌘V is one keystroke apart — and a single `allSettled` over the list as it was would
-   * return with that one still in flight. ⛔ Bounded by construction: each pass waits only on
-   * promises it has already seen and then asks what is left.
-   *
-   * ⚠️ **`allSettled`, not `all`.** One failed gesture must not end the wait for the others.
+   * ⌘V then ⌘V is one keystroke apart. It is part of this wait, with its outcome, even when it ends
+   * first. One that had ended before the wait began is not. One failed gesture does not end the
+   * wait for the others.
    *
    * ⛔ **UNBOUNDED, and that is a decision rather than an oversight.** A bridge call that never
    * answers holds the send for as long as it is wedged. ⚠️ No timeout, because the only definition
@@ -189,6 +187,8 @@ export function createAttachmentBook(): AttachmentBook {
    * which is the shallow half.
    */
   const open = shallowReactive(new Map<string, readonly Promise<boolean>[]>())
+  /** What each wait in progress waits for: it grows when more begins in that draft. */
+  const waits = new Map<string, Set<Promise<boolean>[]>>()
   const refusals = reactive(new Map<string, string>())
   /** ⚠️ Not reactive: handles are identities, not data. See {@link AttachmentBook.handing}. */
   const handles = new Map<string, DraftHanding>()
@@ -263,6 +263,7 @@ export function createAttachmentBook(): AttachmentBook {
           return refusal === null
         })()
         open.set(key, [...(open.get(key) ?? []), run])
+        for (const wait of waits.get(key) ?? []) wait.push(run)
         try {
           await run
         } catch (cause) {
@@ -275,13 +276,14 @@ export function createAttachmentBook(): AttachmentBook {
         }
       },
       settle: async () => {
+        const wait = [...(open.get(key) ?? [])]
+        const waiting = waits.get(key) ?? new Set()
+        waits.set(key, waiting.add(wait))
         let allAttached = true
-        for (let waiting = open.get(key) ?? []; waiting.length > 0;) {
-          const ended = await Promise.allSettled(waiting)
-          if (ended.some((each) => each.status === 'rejected' || !each.value)) allAttached = false
-          const done = waiting
-          waiting = (open.get(key) ?? []).filter((each) => !done.includes(each))
-        }
+        // The list may grow while it is walked, and the walk reaches what is added.
+        for (const run of wait) if (!(await run.catch(() => false))) allAttached = false
+        waiting.delete(wait)
+        if (waiting.size === 0) waits.delete(key)
         return allAttached
       },
     }
