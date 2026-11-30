@@ -109,3 +109,21 @@ it('a send refused while the person is elsewhere says why when they come back', 
     notSent.notSent.said,
   ])
 })
+
+it('a cancelled send does not come back with the other conversation’s refusal', async () => {
+  const { s, gate, asked } = await sendingFromA('Words meant for A')
+  await expect.poll(() => s.view.all('interrupt-session').length).toBe(1)
+  s.view.q('interrupt-session').click()
+  await expect.poll(() => runtime.cancelLaunch.mock.calls.length).toBe(1)
+  await s.open(B, '')
+  asked.mockImplementationOnce(() => Promise.reject(new Error('The fictional refusal for B.')))
+  s.type('Words for B')
+  await s.press()
+  await s.says('The fictional refusal for B.')
+  // A's cancelled start ends after B's refusal was said.
+  gate.reject(new Error('The fictional start was aborted.'))
+  await new Promise((done) => setTimeout(done, 0))
+  await s.open(A, 'Words meant for A')
+  await s.answered()
+  expect(s.view.all('session-error')).toHaveLength(0)
+})
