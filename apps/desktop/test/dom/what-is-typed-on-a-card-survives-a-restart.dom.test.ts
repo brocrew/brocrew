@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, provide } from 'vue'
 import { SAVED_DRAFTS } from '../../src/renderer/src/lib/kept-drafts'
-import type { SavedDraft } from '../../src/shared/saved-drafts'
+import type { SavedDraft, SavedDrafts } from '../../src/shared/saved-drafts'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import { mount } from './harness'
 import {
+  changed,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   recordDraftSaves,
@@ -39,18 +40,17 @@ const question = (secret = false) =>
   })
 const todo = asked('req_todo', { action: { text: 'Check the fictional report.', files: [] } })
 
-/** The app as it starts over the drafts saved before, with these requests open. */
-async function launch(
-  onDisk: SavedDraft[],
-  rows: PersonsQuestion[],
-  read: Partial<ReturnType<typeof walk>> = {},
-) {
-  runtime.questionsForAPerson.mockResolvedValue({ ...walk(), ...read, rows })
+/**
+ * The app as it starts over the drafts saved before, with these requests listed. With `ready`, the
+ * saved drafts have not loaded when it draws.
+ */
+async function launch(onDisk: SavedDraft[], rows: PersonsQuestion[], ready?: Promise<SavedDrafts>) {
+  runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows })
   const saved = recordDraftSaves({ drafts: onDisk })
   const handed = { drafts: onDisk }
   const App = defineComponent({
     setup() {
-      provide(SAVED_DRAFTS, { take: () => handed })
+      provide(SAVED_DRAFTS, ready ? { take: () => null, ready } : { take: () => handed })
       return () => h(RuntimeScreen)
     },
   })
@@ -105,19 +105,37 @@ it('a half-typed answer and a to-do note are there after a restart', async () =>
   expect(cards(await again.quit())).toEqual(BOTH)
 })
 
-it('saved words are dropped once a whole read no longer lists their request', async () => {
+it('keeps the words of a request a read leaves out, for when it is listed again', async () => {
   const onDisk = await typedThenQuit()
+  // An archived asker's open question is left out of the person's list until it is restored.
   const again = await launch(onDisk, [todo])
-  await expect.poll(() => cards(again.saved.onFile()), { timeout: 5_000 }).toEqual([
-    'card:note:req_todo',
-  ])
+  await again.showTodos()
+  runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [question(), todo] })
+  changed({ what: 'persons' })
+  again.view.q('waiting-pill-questions').click()
+  await expect
+    .poll(() => again.box('question-box')?.value, { timeout: 20_000 })
+    .toBe('Half of a long answer')
+  expect(cards(await again.quit())).toEqual(BOTH)
 })
 
-it('a read with a hole in it drops nothing', async () => {
+it.each([
+  { when: 'onto cards nobody touched', typed: null },
+  { when: 'except where the person typed meanwhile', typed: 'Typed before the words loaded' },
+])('puts words that load after the cards are drawn $when', async ({ typed }) => {
   const onDisk = await typedThenQuit()
-  const again = await launch(onDisk, [todo], { rowsUnread: 1 })
+  let load!: (saved: SavedDrafts) => void
+  const ready = new Promise<SavedDrafts>((resolve) => {
+    load = resolve
+  })
+  const again = await launch(onDisk, [question(), todo], ready)
+  await expect.poll(() => again.box('question-box')?.value).toBe('')
+  if (typed !== null) again.type('question-box', typed)
   await again.showTodos()
-  expect(cards(await again.quit())).toEqual(BOTH)
+  load({ drafts: onDisk })
+  await expect.poll(() => again.box('waiting-todo-note-req_todo')?.value).toBe('Half of a long note')
+  again.view.q('waiting-pill-questions').click()
+  await expect.poll(() => again.box('question-box')?.value).toBe(typed ?? 'Half of a long answer')
 })
 
 it('an answer to a secret question is never saved', async () => {
