@@ -315,6 +315,27 @@ it('while a popup is open the keys and buttons stay with it, and nothing moves',
   expect(on('waiting-on-you')).toBe(true)
 })
 
+it('while a popup is open ⌘N leaves the page under it, and the keys stay in the popup', async () => {
+  const { on, press } = await screen()
+  await press('rail-team')
+  useOverlays().open({ kind: 'newAgent' })
+  await settle()
+  const sheet = () => document.querySelector('[data-cy="overlay-host"]')
+  const newConversation = async () => {
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', metaKey: true, bubbles: true, cancelable: true }),
+    )
+    await settle()
+  }
+  await newConversation()
+  expect(on('team-workspace')).toBe(true)
+  expect(sheet()?.contains(document.activeElement)).toBe(true)
+  useOverlays().close()
+  await settle()
+  await newConversation()
+  expect(on('launcher-column')).toBe(true)
+})
+
 const handed = (sessionId: string, text: string): ResumedSession => ({
   ...META,
   sessionId,
