@@ -83,8 +83,8 @@ it('a note half typed on a to-do is there after going elsewhere', async () => {
   await expect.poll(() => box('waiting-todo-note-req_fictional')?.value).toBe('Half of a long note')
 })
 
-/** The asker's conversation, which nothing runs, open on its question card, and another to go to. */
-async function onTheAskersPage() {
+/** The asker's conversation, which nothing runs, holding its open question, and another beside it. */
+function theAskerAndAnother() {
   const asker = openableRow('/work/notes', 2)
   const other = {
     ...openableRow('/work/other', 1),
@@ -123,6 +123,12 @@ async function onTheAskersPage() {
     }))
     return { ...handed, history: { entries, from: 0, hasOlder: false, turnAligned: true } }
   })
+  return { asker, other, since }
+}
+
+/** …open on the asker's question card. */
+async function onTheAskersPage() {
+  const { asker, other, since } = theAskerAndAnother()
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all(`open-session-${asker.sessionId}`).length).toBe(1)
   const box = () => view.all('question-box')[0] as HTMLTextAreaElement | undefined
@@ -213,3 +219,59 @@ it('a page that already holds the answer is drawn answered, whatever is still ou
   expect(view.all('question-send')).toHaveLength(0)
   expect(view.all('question-box')).toHaveLength(0)
 })
+
+it.each([
+  { how: 'is refused with the question still open', fails: false },
+  { how: 'never reaches the host', fails: true },
+])(
+  "an answer sent from Waiting on you frees the card on the asker's page when it $how",
+  async ({ fails }) => {
+    let reply!: () => void
+    const asked = vi.fn(
+      () =>
+        new Promise((done, failed) => {
+          reply = () =>
+            fails
+              ? failed(new Error('The fictional bridge went away.'))
+              : done({ outcome: 'refused', reason: 'The fictional host said no.', stillOpen: true })
+        }),
+    )
+    Object.assign(window.api.runtime, { respondUserInput: asked })
+    const { asker } = theAskerAndAnother()
+    const request = routedProviderQuestion(
+      askedOfAPerson({ requestId: 'req_fictional', askedBy: asker.sessionId }),
+      () => 'Ada',
+      undefined,
+      {
+        raisedBy: 'this-app',
+        asked: {
+          prompt: WORDS,
+          context: null,
+          passedUp: false,
+          parts: [{ id: 'answer', prompt: WORDS, options: [] }],
+        },
+      },
+    )
+    runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [request] })
+    const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
+    await expect.poll(() => view.all('waiting-badge').length).toBe(1)
+    view.q('rail-waiting').click()
+    const box = () => view.all('question-box')[0] as HTMLTextAreaElement | undefined
+    const send = () => view.q('question-send') as HTMLButtonElement
+    await expect.poll(() => box()?.value).toBe('')
+    type(box()!, 'My long answer')
+    await expect.poll(() => send().disabled).toBe(false)
+    send().click()
+    await expect.poll(() => asked.mock.calls.length).toBe(1)
+    await expect.poll(() => view.all(`open-session-${asker.sessionId}`).length).toBe(1)
+    view.q(`open-session-${asker.sessionId}`).click()
+    const state = () => view.all('question-card')[0]?.getAttribute('data-state')
+    await expect.poll(() => view.all('outgoing').length, { timeout: 5_000 }).toBe(1)
+    await expect.poll(state).toBe('sending')
+    reply()
+    await expect.poll(state).toBe('open')
+    expect(send().disabled).toBe(false)
+    expect(box()!.value).toBe('My long answer')
+    expect(asked.mock.calls.length).toBe(1)
+  },
+)
