@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import path from 'node:path'
-import type { Bridge, BridgeGroup } from '../bridge.js'
+import { BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
 import type { WhatsAppConfig } from '../config.js'
 import { LocalFileGuardError, openGuardedFile } from '../localFileGuard.js'
 import type { SendPolicy } from '../policy.js'
@@ -128,15 +128,23 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
   const { bridge, settings, config } = deps
   const refuse = createRefusal(config.files)
 
+  const unlinked = () => ['unlinked', 'pairing'].includes(bridge.status().state)
+  // The bridge answers not_connected, or can't be reached, while it reconnects or restarts too;
+  // only its status says the phone is unlinked.
+  const truly = (refusal: RefusalCode | undefined) =>
+    refusal === 'not-linked' && !unlinked() ? 'busy' : refusal
+
   async function ask(
     route: string,
     body: unknown,
     options: { signal?: AbortSignal; timeoutMs?: number },
     known = BRIDGE_REFUSALS,
   ): Promise<unknown> {
-    const reply = await bridge.call(route, body, options)
+    const reply = await bridge.call(route, body, options).catch((error: unknown) => {
+      throw error instanceof BridgeUnavailable ? refuse(unlinked() ? 'not-linked' : 'busy') : error
+    })
     if (reply.status === 200) return reply.body
-    const { refusal } = refusalIn(known, reply.body)
+    const refusal = truly(refusalIn(known, reply.body).refusal)
     if (refusal) throw refuse(refusal)
     throw new Error(JSON.stringify(reply))
   }
@@ -150,8 +158,10 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         (chat === undefined ? writable.length === 0 : !writable.includes(chat)))
     )
       throw refuse('read-off')
-    const state = bridge.status().state
-    if (state === 'unlinked' || state === 'pairing') throw refuse('not-linked')
+    if (unlinked()) throw refuse('not-linked')
+    // Until the bridge has read the groups since it linked, a ticked group is unknown, not missing.
+    // Reads don't need the group list.
+    if (mode === 'write' && !bridge.groupsRead()) throw refuse('busy')
     return {
       groups: bridge.groups().filter((group) => writable.includes(group.jid)),
       ...(read ? {} : { chats: writable }),
@@ -427,7 +437,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
             group: group.name,
             ...(attached ? { file: attached.name } : {}),
           })
-        const { code, refusal } = refusalIn(SEND_REFUSALS, reply.body)
+        const { code, refusal: said } = refusalIn(SEND_REFUSALS, reply.body)
+        const refusal = truly(said)
         if (code === 'caption_failed') {
           const partial = reply.body as { cause: string }
           return {

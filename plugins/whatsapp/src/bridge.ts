@@ -40,6 +40,8 @@ export interface Bridge {
   status(): BridgeStatus
   /** The account's groups as last read, while linked. */
   groups(): readonly BridgeGroup[]
+  /** Whether the groups have been read since the phone linked; until then an empty list means unknown. */
+  groupsRead(): boolean
   refreshGroups(): Promise<void>
   call(
     route: string,
@@ -410,6 +412,7 @@ export function startBridge(options: {
   return {
     status: () => ({ ...status, removeOnPhone }),
     groups: () => groups,
+    groupsRead: () => groupsAt > 0,
     async refreshGroups() {
       if (status.state !== 'linked' || wipeOnExit || closing) throw new BridgeUnavailable()
       const running = child
