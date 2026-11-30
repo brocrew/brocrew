@@ -58,6 +58,19 @@ export const filesLibraryRequest = z.discriminatedUnion('operation', [
 ])
 export type FilesLibraryRequest = z.infer<typeof filesLibraryRequest>
 
+/**
+ * Whether a window's newer read leaves its older one with no one to answer. The window keeps a
+ * reading's pages, a file's keeps and the task list side by side, so each is replaced only by its
+ * own kind; a new query also replaces the pages of the reading before it, and a release replaces
+ * everything.
+ */
+export function replacesRead(
+  newer: FilesLibraryRequest['operation'],
+  older: FilesLibraryRequest['operation'],
+): boolean {
+  return newer === 'release' || newer === older || (newer === 'query' && older === 'page')
+}
+
 const display = z.string().max(512)
 const epoch = z.number().int().min(-8_640_000_000_000_000).max(8_640_000_000_000_000)
 const task = z.strictObject({
