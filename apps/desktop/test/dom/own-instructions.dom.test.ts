@@ -9,7 +9,8 @@ import {
   type AgentInstructionsReading,
 } from '../../src/shared/own-instructions'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
-import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
+import type { ClientAgentApi } from '../../src/shared/client-agent-api'
+import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
 
@@ -372,6 +373,42 @@ describe('582 · the rules box a person writes in', () => {
     latest = { ...HELD, waiting: [] }
     announce('persons')
     await expect.poll(ask).toBeNull()
+  })
+
+  it('a restore refused for newer rules does not say the agent is gone', async () => {
+    let current = HELD
+    // The main process writes nothing and answers null when the version a save was based on is no
+    // longer the newest (commitOwnInstructions); the agent itself still exists.
+    const instructAgent = vi.fn(async (input: { baseline?: { expectedVersion: number } }) =>
+      input.baseline?.expectedVersion === current.own.versions[0]?.version ? current : null,
+    )
+    const store = createAgentStore({
+      agentInstructions: async () => current,
+      instructAgent,
+    } as unknown as ClientAgentApi)
+    const { bridge, announce } = announcingBridge()
+    const sheet = mount(OwnInstructions, { profileSlug: 'worker', store, bridge }, SHEET)
+    const versions = () => sheet.q('own-instructions-versions').textContent
+    await expect.poll(versions).toContain('Never force-push.')
+    sheet.q('own-instructions-restore-1').click()
+    await nextTick()
+    // Another agent replaces the rules while the person looks at the restore preview.
+    const [newest, ...older] = HELD.own.versions
+    current = {
+      ...HELD,
+      own: {
+        ...HELD.own,
+        versions: [{ ...newest!, version: 3, text: 'Newer rules' }, newest!, ...older],
+      },
+    }
+    announce('agents')
+    await expect.poll(versions).toContain('Newer rules')
+    sheet.q('own-instructions-restore-confirm').click()
+    await expect.poll(() => instructAgent.mock.calls.length).toBe(1)
+    const refusal = () =>
+      sheet.q('own-instructions').querySelector('[data-cy="own-instructions-refusal"]')
+    await expect.poll(refusal).not.toBeNull()
+    expect(refusal()?.textContent).not.toContain('There is no agent identity')
   })
 
   it('⚠️ the box does not scroll the page sideways, at the width this sheet actually has', async () => {
