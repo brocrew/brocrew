@@ -92,6 +92,7 @@ export function idlePanel(ordinary = 3, workers = 0) {
         model: { value: null, why: 'Not recorded' },
         effort: { value: null, why: 'Not recorded' },
         context: { value: null, why: 'Not recorded' },
+        contextLimit: false,
         memory: { value: null, why: 'Not recorded' },
         from: {},
       },

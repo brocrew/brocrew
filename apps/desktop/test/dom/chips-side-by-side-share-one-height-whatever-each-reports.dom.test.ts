@@ -78,6 +78,7 @@ const ANAS: AgentPanelSubAgent = {
   model: { value: 'claude-opus-5-5' },
   effort: { value: 'high' },
   context: { value: '12%' },
+  contextLimit: false,
   memory: { value: '210 MB' },
   from: {},
 }

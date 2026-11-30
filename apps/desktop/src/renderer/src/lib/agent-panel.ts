@@ -13,7 +13,7 @@ import type { LastReported, ReportedFrom } from '../../../shared/who-called-whom
 import { clockTimeFrom } from '../../../shared/clock'
 import type { AgentFacets, RailSays } from './agent-state'
 import { agoWords } from './clock'
-import { formatTokens, groupTokens, percentText } from './context-meter'
+import { formatTokens, groupTokens, isRedline, percentText } from './context-meter'
 import { panelWords } from './latest-words'
 import { FOR_A_PERSON } from './outgoing-card'
 import { basenameOf } from './paths'
@@ -98,6 +98,8 @@ export interface AgentPanelSubAgent {
   readonly model: Fact<string>
   readonly effort: Fact<string>
   readonly context: Fact<string>
+  /** Whether that context reading is at the meter's red line; never for an unknown window. */
+  readonly contextLimit: boolean
   readonly memory: Fact<string>
   /**
    * ⚑ **W4.203 · where each figure came from**, for its title: *last ran*, *set to*, *asked for*,
@@ -196,7 +198,7 @@ function childFigures(
   last: LastReported | null,
   live: ContextReading | null,
   now: number,
-): Pick<AgentPanelSubAgent, 'model' | 'effort' | 'context' | 'from'> {
+): Pick<AgentPanelSubAgent, 'model' | 'effort' | 'context' | 'contextLimit' | 'from'> {
   const model = last?.model ?? rail?.model ?? null
   const effort = last?.effort ?? rail?.effort ?? null
   const from: { model?: string; effort?: string; context?: string } = {}
@@ -204,18 +206,19 @@ function childFigures(
   const effortFrom = last?.effortFrom ? EFFORT_FROM[last.effortFrom] : undefined
   if (modelFrom) from.model = modelFrom
   if (effortFrom) from.effort = effortFrom
-  let context: Fact<string>
+  let reading: ContextReading | null = null
   if (live !== null && live.kind !== 'unknown') {
-    context = known(formatTokens(live.used))
+    reading = live
     from.context = 'now'
   } else if (last?.context && last.context.reading.kind !== 'unknown') {
-    context = known(formatTokens(last.context.reading.used))
+    reading = last.context.reading
     from.context = `last reported at ${clockTimeFrom(last.context.at, now)}`
-  } else context = missing(NOT_RECORDED)
+  }
   return {
     model: model === null ? missing(NOT_RECORDED) : known(model),
     effort: effort === null ? missing(NOT_RECORDED) : known(effort),
-    context,
+    context: reading === null ? missing(NOT_RECORDED) : known(formatTokens(reading.used)),
+    contextLimit: reading !== null && isRedline(reading),
     from,
   }
 }

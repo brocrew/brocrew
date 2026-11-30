@@ -284,6 +284,7 @@ function metricsOf(card: AgentPanelSubAgent) {
         : `${fact.value}${card.from[key as keyof typeof card.from] ? ` (${card.from[key as keyof typeof card.from]})` : ''}`,
     short: fact.value,
     why: fact.value === null ? fact.why : '',
+    limit: key === 'context' && card.contextLimit,
   }))
 }
 
@@ -533,7 +534,9 @@ function chipWord(card: CastCard): string | undefined {
                       @compact-now="compactCard(card.conversation)"
                       @confirming="(open) => nearView.hold(card.conversation, open)"
                     >
-                      <span class="chip-metric context" :class="{ missing: metric.value === null }"
+                      <span
+                        class="chip-metric context"
+                        :class="{ missing: metric.value === null, limit: metric.limit }"
                         ><svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
                         ><span class="chip-metric-value">{{
                           metric.short ?? 'not recorded'
@@ -565,7 +568,7 @@ function chipWord(card: CastCard): string | undefined {
                   <span
                     v-else
                     class="chip-metric"
-                    :class="[metric.key, { missing: metric.value === null }]"
+                    :class="[metric.key, { missing: metric.value === null, limit: metric.limit }]"
                     :title="`${metric.label}: ${metric.value ?? metric.why}`"
                     :aria-label="`${metric.label}: ${metric.value ?? metric.why}`"
                     ><svg class="icon" aria-hidden="true"><use :href="metric.icon" /></svg
@@ -912,6 +915,10 @@ function chipWord(card: CastCard): string | undefined {
 
 .chip-metric.missing .chip-metric-value {
   color: var(--faint);
+}
+
+.chip-metric.context.limit .chip-metric-value {
+  color: var(--danger);
 }
 
 /* ⚑ v3's totals: "● 0 active" and "● 6 idle", each a small chip. */
