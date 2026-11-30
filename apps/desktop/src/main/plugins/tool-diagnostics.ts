@@ -55,20 +55,16 @@ export type PluginToolDiagnostic = ((
   reason: PluginToolFailureReason,
   detail?: PluginDiagnosticDetail,
 ) => void) & { pending?(stage: PluginFailureStage): void }
-export const pluginToolActivityStages = [
-  'browser-ready',
-  'page-ready',
-  'page-response',
-  'page-loaded',
-  'screenshot-captured',
-  'download-received',
-  'download-saved',
-] as const
+/** A plugin's own progress word, such as "page-ready", kept as the call's last stage; other progress text is not one. */
+export function pluginActivityStage(message: unknown): string | undefined {
+  return typeof message === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(message) ? message : undefined
+}
 export interface PluginCallDiagnostic {
   callId: string
   tool: string
   startedAt: string
-  lastStage: (typeof pluginToolActivityStages)[number] | 'unknown'
+  /** The last progress word the plugin sent, or "unknown". */
+  lastStage: string
   state: 'completion-unknown' | 'completed' | 'host-exited'
   hostRun?: string
 }
