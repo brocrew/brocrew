@@ -21,6 +21,7 @@ import {
 } from '../../../shared/work-reconciliation'
 import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
+import { FOLD_TERM } from '../fold-index'
 import { createProviderLimitReader, type SessionReadPhases } from '../provider-limit-reader'
 import { type RowsUnread, rowsUnreadOnce, type SkipNote } from '../rows-unread'
 import { attachmentsStoredOn, authorshipStoredOn, noteUnreadRow } from '../stored-event-codec'
@@ -187,15 +188,17 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       LIMIT 1`,
   )
   // RC3 can replan an explicit retraction. A newer unread queue row can supersede it.
+  // The fold index holds every queue row, so the newest-first walk skips the content rows.
   const selectReconciliationMessage = db.prepare(
-    `SELECT generation, ordinal, payload FROM events
-      WHERE session_id = @target AND type IN ('message_queued', 'message_unqueued')
+    `SELECT generation, ordinal, payload FROM events INDEXED BY events_fold_idx
+      WHERE ${FOLD_TERM} AND session_id = @target AND type IN ('message_queued', 'message_unqueued')
         AND CASE WHEN json_valid(payload) THEN
               CASE WHEN json_type(payload, '$.messageId') IS 'text'
                 THEN json_extract(payload, '$.messageId') = @messageId ELSE @needsDisposition END
               ELSE @needsDisposition END
       ORDER BY generation DESC, ordinal DESC LIMIT 1`,
   )
+  theFoldIndexHolds(selectReconciliationMessage)
   const selectTurnAfterReconciliation = db.prepare(
     `SELECT e.payload, t.id AS turn, t.closed_at FROM events e LEFT JOIN turn t ON t.id = e.turn_id
       WHERE e.session_id = ? AND e.generation = ? AND e.ordinal > ?

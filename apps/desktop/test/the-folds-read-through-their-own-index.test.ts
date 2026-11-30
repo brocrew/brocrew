@@ -50,8 +50,9 @@ describe('F071 · the ledger folds read through their own index', () => {
         (sql.includes('events_kind_owner_idx') && sql.includes(FOLD_TERM)),
     )
     expect(reads.filter(isOwnerSchedule)).toHaveLength(1)
-    // Include the failed turn's sent-message read, and the two Stop reads that seek their own kinds.
-    expect([...reads.filter((sql) => !isOwnerSchedule(sql)), ...stopSeeks()]).toHaveLength(25)
+    // Include the failed turn's sent-message read, the two Stop reads that seek their own kinds,
+    // and a held notice's newest queue row (card 359).
+    expect([...reads.filter((sql) => !isOwnerSchedule(sql)), ...stopSeeks()]).toHaveLength(26)
     return reads
   }
 
