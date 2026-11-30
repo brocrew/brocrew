@@ -87,13 +87,14 @@ export function snapshotFor(
   const file = files[provider]
   const asked = model ?? file.defaultModel
   const models = Object.keys(file.models)
-  // ⚑ A menu's `opus[1m]` is `opus` with a longer context: the same parts.
-  const bare = asked?.replace(/\[1m\]$/, '') ?? null
+  const bare =
+    asked === null ? null : (providerKnowledge[provider].snapshot.modelForLookup?.(asked) ?? asked)
   const entries = Object.entries(file.models)
   const entry =
     bare === null
       ? undefined
-      : (entries.find(([id]) => id === asked || id === bare) ??
+      : (entries.find(([id]) => id === asked) ??
+        entries.find(([id]) => id === bare) ??
         entries.find(([, one]) => one.alsoCalled.includes(bare)))
   if (entry === undefined) {
     return {

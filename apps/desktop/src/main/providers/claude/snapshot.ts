@@ -5,4 +5,5 @@ import { createSnapshotPolicy } from '../snapshot-policy'
 export const snapshot = createSnapshotPolicy(
   () => linuxSource,
   () => macSource,
+  (model) => model.replace(/\[1m\]$/, ''),
 )

@@ -8,6 +8,7 @@ export type SnapshotPolicy = PortablePolicy<DesktopProviderValues>
 export function createSnapshotPolicy(
   linuxSource: () => string,
   macSource: () => string,
+  modelForLookup: (model: string) => string = (model) => model,
 ): SnapshotPolicy {
   const decodeOnce = (source: () => string): (() => ProviderSnapshotFile) => {
     let loaded = false
@@ -22,5 +23,5 @@ export function createSnapshotPolicy(
   }
   const linux = decodeOnce(linuxSource)
   const mac = decodeOnce(macSource)
-  return { fileFor: (platform) => (platform === 'linux' ? linux() : mac()) }
+  return { fileFor: (platform) => (platform === 'linux' ? linux() : mac()), modelForLookup }
 }

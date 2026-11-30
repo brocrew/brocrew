@@ -194,6 +194,7 @@ export interface SkillPolicy<H extends ProviderHostValues> {
 }
 export interface SnapshotPolicy<H extends ProviderHostValues> {
   fileFor(platform: NodeJS.Platform): H['snapshot']
+  modelForLookup?(model: string): string
 }
 
 export interface KeptRule {
