@@ -270,9 +270,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         AND (type IN ('user_turn', 'provider_turn') OR ${MAIN_THREAD_WORDS})
       ORDER BY ordinal ASC`,
   )
-  // A turn's opening rows in a time range; with the last parameter set, only those a message opened.
+  // A turn's opening rows in a time range, before a place; with the kind flag set, only those a
+  // message opened.
   const turnStartsIn = `session_id = ? AND generation = ? AND type IN ('user_turn', 'provider_turn')
-        AND created_at BETWEEN ? AND ? AND (? = 0 OR type = 'user_turn')`
+        AND created_at BETWEEN ? AND ? AND (? = 0 OR type = 'user_turn') AND ordinal < ?`
   const selectTurnStarts = db.prepare(
     `SELECT ordinal, type, created_at AS at FROM events WHERE ${turnStartsIn}
       ORDER BY ordinal DESC`,
@@ -624,6 +625,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       read.since ?? 0,
       read.until ?? end,
       read.kind === 'received' ? 1 : 0,
+      read.before ?? end,
     ] as const
     const theTurns = (shown: readonly StartRow[], matched: number) => ({
       turns: [...shown]

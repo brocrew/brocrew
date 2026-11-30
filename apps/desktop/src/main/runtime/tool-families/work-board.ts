@@ -959,7 +959,7 @@ export function createListTasksTool(
               host.whatToCallTheConversation(piece.owner),
               lastExchange,
               [],
-              false,
+              null,
               nameOf,
               (words) => ('text' in words ? words.text : '(words could not be read)'),
             ),
