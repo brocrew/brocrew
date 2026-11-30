@@ -100,6 +100,35 @@ describe('memory intent survives interruption before its single honest observati
     expect(recovery().memoryAmendment('lark', saved.id)).toEqual(saved)
     expect(recovery().hasPendingMemoryAmendment('lark')).toBe(true)
   })
+  it('records a note rewritten while the app was down without reporting the pending removal as done', () => {
+    const note = join(root, 'fictional-note.md')
+    writeFileSync(note, text)
+    const planned = recovery().beginMemoryAmendment(remove({ entry: note }), clock++)!
+    db.close()
+    const newer = 'Written while the fictional app was down.\n'
+    writeFileSync(note, newer)
+    db = openDatabase(join(root, 'app.sqlite'))
+    store = storage.createSessionStore(db, () => clock++)
+
+    expect(recovery().memoryAmendment('lark', planned.id)).toMatchObject({
+      outcome: 'pending',
+      textBefore: text,
+    })
+    const current = { text: readFileSync(note, 'utf8') }
+    const startup = observer()
+    expect(startup.reconcile(agentIdentityRowId('lark'), planned.id, current, app)).toBe(true)
+    expect(recovery().memoryAmendment('lark', planned.id)).toMatchObject({
+      by: person,
+      outcome: 'partial',
+      textBefore: text,
+      textAfter: null,
+      actual: { text: newer },
+      settlement: { by: app },
+    })
+    expect(startup.reconcile(agentIdentityRowId('lark'), planned.id, absent, app)).toBe(false)
+    expect(readFileSync(note, 'utf8')).toBe(newer)
+  })
+
   it('requires a known identity, valid text and a valid time', () => {
     const api = recovery()
     for (const at of [-1, NaN, Infinity, 0.5])
