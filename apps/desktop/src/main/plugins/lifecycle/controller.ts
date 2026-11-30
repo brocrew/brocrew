@@ -84,6 +84,7 @@ export class PluginLifecycleController {
   private draining = false
   private drained = false
   private drainWork: Promise<void> | undefined
+  private readonly drainStops = new Map<Running, Promise<void>>()
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
@@ -753,6 +754,7 @@ export class PluginLifecycleController {
         () => ended(false),
       )
       .catch(() => undefined)
+    if (this.draining) this.stopForDrain(running)
     const connection = await run.ready()
     if (connection.priorityClamped !== undefined)
       running.priorityClamped =
@@ -1507,37 +1509,34 @@ export class PluginLifecycleController {
       }
     })
   }
+  private stopForDrain(running: Running): void {
+    if (this.drainStops.has(running)) return
+    const stopped = (async () => {
+      const [, exit] = await Promise.allSettled([
+        Promise.resolve().then(() => running.run.stop()),
+        running.run.exited,
+      ])
+      if (exit.status !== 'fulfilled')
+        throw new PluginSupervisorError('cleanup-pending', {
+          cause: new Error(`${running.package.manifest.id}: its exit was not proven`, {
+            cause: exit.reason,
+          }),
+        })
+      await running.revocation
+    })()
+    void stopped.catch(() => undefined)
+    this.drainStops.set(running, stopped)
+  }
   /** Trusted owner teardown only. Mark intent synchronously before any child can be stopped. */
   drain(): Promise<void> {
     this.draining = true
     for (const call of this.profileCalls.values()) call.abort()
     // The supervisor bounds its caller's wait while retaining this exact cleanup barrier.
     this.drainWork ??= (async () => {
-      const stopping = new Map<Running, Promise<void>>()
-      const stopRuns = () => {
-        for (const running of this.runs.values()) {
-          if (stopping.has(running)) continue
-          const stopped = (async () => {
-            const [, exit] = await Promise.allSettled([
-              Promise.resolve().then(() => running.run.stop()),
-              running.run.exited,
-            ])
-            if (exit.status !== 'fulfilled')
-              throw new PluginSupervisorError('cleanup-pending', {
-                cause: new Error(`${running.package.manifest.id}: its exit was not proven`, {
-                  cause: exit.reason,
-                }),
-              })
-            await running.revocation
-          })()
-          void stopped.catch(() => undefined)
-          stopping.set(running, stopped)
-        }
-      }
-      stopRuns()
+      for (const running of this.runs.values()) this.stopForDrain(running)
+      // Work already admitted may start another run. Stop it before waiting for its readiness.
       await this.pluginWork.settled()
-      stopRuns()
-      const results = await Promise.allSettled(stopping.values())
+      const results = await Promise.allSettled(this.drainStops.values())
       const failed = results.filter((one) => one.status === 'rejected')
       if (failed.length)
         throw new PluginSupervisorError('cleanup-pending', {
