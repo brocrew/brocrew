@@ -526,3 +526,20 @@ it('rows of the kinds Activity does not draw never make, move or cap a line', ()
   )
   expect(read()).toEqual(before)
 })
+
+it('is read in part only for a torn row of a kind it draws (BroBot, 30 Nov)', () => {
+  const torn = db.prepare(
+    `INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at)
+    VALUES(?,'owner',0,?,?,'{',?)`,
+  )
+  torn.run('torn-tool', 100, 'tool_call', 850)
+  expect(engine.read({ kind: 'activity', from: 800, to: 900 })).toMatchObject({
+    lines: [],
+    read: { rowsUnread: 0 },
+  })
+  torn.run('torn-give', 101, 'work_given', 860)
+  expect(engine.read({ kind: 'activity', from: 800, to: 900 })).toMatchObject({
+    lines: [],
+    read: { rowsUnread: 1 },
+  })
+})

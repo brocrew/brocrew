@@ -2,6 +2,14 @@ import type { DigestRead } from './digest'
 
 export const RECENT_ACTIVITY_LINES = 200
 
+/** The kinds an Activity line is drawn from; the read selects only these. */
+export const ACTIVITY_EVENT_TYPES = [
+  'work_given',
+  'work_replied',
+  'work_taken_back',
+  'work_closed',
+] as const
+
 export interface SkillImportNotice {
   readonly id: string
   readonly at: number

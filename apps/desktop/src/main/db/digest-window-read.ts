@@ -2,6 +2,7 @@ import type { AppDatabase } from './connection'
 import type { DigestRow, EventRow } from './ledger-row-types'
 import type { LedgerWalk } from '../../shared/question-contracts'
 import { DIGEST_EVENT_TYPES } from '../../shared/digest'
+import { ACTIVITY_EVENT_TYPES } from '../../shared/recent-activity'
 import { toPersistedEvents } from './stored-event-codec'
 
 /** A digest row as the database holds it — a ledger row plus the conversation it came from. */
@@ -17,24 +18,33 @@ export function createDigestWindowRead(
   const countPlacedConversations = db.prepare(
     `SELECT count(*) AS n FROM provider_session WHERE agent_identity_id IS NOT NULL`,
   )
-  const selectDigestWindow = db.prepare(
-    `SELECT e.session_id AS session_id, e.ordinal AS ordinal, e.payload AS payload,
-            e.created_at AS created_at
-       FROM provider_session s
-       JOIN events e ON e.session_id = s.id
-      WHERE s.agent_identity_id IS NOT NULL
-        AND e.created_at >= ? AND e.created_at < ?
-        AND e.generation = coalesce(
-              (SELECT d.active FROM derived_generation d WHERE d.session_id = e.session_id), 0)
-        AND e.type IN ('work_given', 'work_replied', 'work_taken_back', 'work_closed',
+  const windowOver = (kinds: string) =>
+    db.prepare(
+      `SELECT e.session_id AS session_id, e.ordinal AS ordinal, e.payload AS payload,
+              e.created_at AS created_at
+         FROM provider_session s
+         JOIN events e ON e.session_id = s.id
+        WHERE s.agent_identity_id IS NOT NULL
+          AND e.created_at >= ? AND e.created_at < ?
+          AND e.generation = coalesce(
+                (SELECT d.active FROM derived_generation d WHERE d.session_id = e.session_id), 0)
+          AND ${kinds}
+        ORDER BY e.created_at, e.session_id, e.ordinal`,
+    )
+  const selectDigestWindow = windowOver(
+    `e.type IN ('work_given', 'work_replied', 'work_taken_back', 'work_closed',
                        'request_routed',
                        'request_escalated', 'request_stranded', 'request_resolved',
                        'request_interrupted',
                        'question_asked', 'user_decision', 'work_interrupted',
                        'work_restarted', 'tool_refused', 'turn',
                        'sub_agent', 'workflow_run',
-                       'tool_call', 'tool_result', 'message_unqueued')
-      ORDER BY e.created_at, e.session_id, e.ordinal`,
+                       'tool_call', 'tool_result', 'message_unqueued')`,
+  )
+  // Activity draws its lines from four kinds, so it reads only those, and a torn row of another
+  // kind does not make its read partial (card 368, BroBot 30 Nov).
+  const selectActivityWindow = windowOver(
+    `e.type IN (${ACTIVITY_EVENT_TYPES.map((type) => `'${type}'`).join(', ')})`,
   )
   const selectPlacedConversationIds = db.prepare(
     `SELECT id FROM provider_session WHERE agent_identity_id IS NOT NULL`,
@@ -141,7 +151,7 @@ export function createDigestWindowRead(
   })
   return {
     activityWindow(from: number, to: number): LedgerWalk<DigestRow> {
-      const selected = selectDigestWindow.all(from, to) as DigestEventRow[]
+      const selected = selectActivityWindow.all(from, to) as DigestEventRow[]
       const decoded = keptDigestRowsOf(selected, from)
       return {
         rows: decoded.flatMap((one) => (one.row === null ? [] : [one.row])),
