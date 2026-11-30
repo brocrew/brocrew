@@ -6,17 +6,20 @@ import { mount, paneProps, record } from './harness'
 export const QUESTION_MARKDOWN =
   '**Choose a draft**\n\n- Read `draft_id`\n- Open [the draft](notes.md).'
 
+/** The row that hands a conversation the ask tool, so its call is drawn as a question card. */
+export const HANDED_THE_ASK_TOOL = {
+  type: 'tool_inventory',
+  naming: { prefix: 'mcp__', separator: '__' },
+  declared: {
+    server: 'brobot',
+    tools: [{ name: 'ask_question', description: '', parameters: [] }],
+  },
+  published: null,
+}
+
 export function aTranscriptQuestionWithMarkdown(folds = false, width = 1180, height = 900) {
   const events = [
-    {
-      type: 'tool_inventory',
-      naming: { prefix: 'mcp__', separator: '__' },
-      declared: {
-        server: 'brobot',
-        tools: [{ name: 'ask_question', description: '', parameters: [] }],
-      },
-      published: null,
-    },
+    HANDED_THE_ASK_TOOL,
     {
       type: 'tool_call',
       id: 'ask_draft',
