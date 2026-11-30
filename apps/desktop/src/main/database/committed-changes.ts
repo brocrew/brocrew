@@ -18,6 +18,8 @@ export interface CommittedRow {
   readonly piece?: string
   /** The conversation a replacement row names. */
   readonly replacedBy?: string
+  /** A person's message that opens a conversation's first turn. */
+  readonly opensItsConversation?: true
 }
 
 /** The facts of `event` a committed row carries. */
@@ -26,6 +28,8 @@ export function committedRowOf(
   generation: number,
   ordinal: number,
   event: TranscriptEvent,
+  /** The number of the turn the write opened in its ledger, or -1 when it opened none. */
+  turnOpened = -1,
 ): CommittedRow {
   const piece = (event as { readonly piece?: unknown }).piece
   return {
@@ -39,6 +43,9 @@ export function committedRowOf(
       : {}),
     ...(typeof piece === 'string' ? { piece } : {}),
     ...(event.type === 'replaced_by' ? { replacedBy: event.sessionId } : {}),
+    ...(turnOpened === 0 && event.type === 'user_turn' && !event.attribution
+      ? { opensItsConversation: true as const }
+      : {}),
   }
 }
 
