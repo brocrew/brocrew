@@ -785,9 +785,6 @@ export function createPersonsQueue(): PersonsQueue {
         )
         for (const key of [...presses.keys()]) if (!listed.has(key)) presses.delete(key)
       }
-      // What is typed on a card goes once its request is over; a read with a hole can't say that.
-      if (next !== null && next.rowsUnread === 0 && !next.ledgersSkipped)
-        cards.wholeRead(new Set(next.rows.map((one) => one.request.requestId)))
       answered.value = next
       decided.value = nextDecisions
       // ⛔ **A caller that names no walls means *nobody has looked*, not *keep the last ones***.
