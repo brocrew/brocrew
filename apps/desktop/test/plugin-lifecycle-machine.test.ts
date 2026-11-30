@@ -61,7 +61,7 @@ function fixture() {
 }
 
 describe('portable plugin lifecycle data', () => {
-  it('admits a completed install, and an aborted one leaves the plugin removed', () => {
+  it('admits a completed install, and an aborted update leaves the release it replaced', () => {
     const { state, request, allocated, run } = fixture()
     admitOperation(state, planOperation(state, request('install'), allocated()))
     expect(state.guards.get('fictional-bakery')?.phase).toBe('prepared')
@@ -69,10 +69,11 @@ describe('portable plugin lifecycle data', () => {
     resolveOperation(state, true)
     expect(state.guards.get('fictional-bakery')?.phase).toBe('active')
     expect([...state.admitted.keys()]).toEqual(['fictional-bakery'])
+    const installed = state.admitted.get('fictional-bakery')
     state.sequence++
     run(request('update', '1.0.1'), false)
-    expect(state.guards.get('fictional-bakery')?.phase).toBe('removed')
-    expect(state.admitted.size).toBe(0)
+    expect(state.guards.get('fictional-bakery')).toEqual(installed)
+    expect([...state.admitted.values()]).toEqual([installed])
   })
   it('refuses stale consent and interleaved operations', () => {
     const { state, request, allocated } = fixture()
