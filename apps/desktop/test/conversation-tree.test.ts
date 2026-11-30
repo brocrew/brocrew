@@ -129,20 +129,16 @@ describe('what ties a tree to conversations outside it', () => {
     expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([])
   })
 
-  it('names work given from outside, words and questions to a helper from outside', () => {
+  it('names work given from outside; words and questions to a helper from outside are no tie', () => {
     aConversation('a')
     aConversation('b', 'a')
     aConversation('z')
     aPiece('w_b', 'b', 'z', rootPieceOf('z'), 'd'.repeat(64))
     store.append('b', 0, { type: 'user_turn', text: 'hi', relayedFrom: 'z' }, 1)
     store.append('z', 0, { type: 'request_routed', requestId: 'r', to: 'an-agent', parent: 'b' }, 1)
-    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual(
-      expect.arrayContaining([
-        { conversation: 'b', with: 'z', how: 'gave-it-work' },
-        { conversation: 'b', with: 'z', how: 'wrote-to-it' },
-        { conversation: 'b', with: 'z', how: 'asked-it' },
-      ]),
-    )
+    expect(whatTiesTheTreeOutside(db, ['a', 'b'])).toEqual([
+      { conversation: 'b', with: 'z', how: 'gave-it-work' },
+    ])
   })
 })
 
