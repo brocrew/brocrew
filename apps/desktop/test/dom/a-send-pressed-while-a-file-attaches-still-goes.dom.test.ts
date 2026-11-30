@@ -19,7 +19,7 @@ const PICTURE = {
 }
 const NOT_SENT = "Not sent: the file didn't attach."
 
-/** Pastes a picture into A that main is still writing, presses send, and leaves for B. */
+/** Pastes a picture into A that main is still writing, and presses send. */
 async function pressWhilePasting(words: string) {
   const writing = held()
   window.api = {
@@ -68,15 +68,48 @@ it('goes once when the person comes back and presses send again first', async ()
   expect(sent.mock.calls.length).toBe(1)
 })
 
-it.each([
-  { how: 'main refuses the picture', answer: 'refused' },
-  { how: 'the paste call fails', answer: 'failed' },
-])('keeps the words and says they were not sent when $how', async ({ answer }) => {
+const answers = {
+  'main refuses the picture': (writing: ReturnType<typeof held>) =>
+    writing.resolve({ refusal: 'The clipboard holds no picture.' }),
+  'the paste call fails': (writing: ReturnType<typeof held>) =>
+    writing.reject(new Error('The fictional bridge went away.')),
+}
+
+it.each(Object.entries(answers))(
+  'keeps the words and says they were not sent when %s',
+  async (_how, answer) => {
+    const { s, writing, sent } = await pressWhilePasting('See this picture')
+    await s.open(B, '')
+    answer(writing)
+    await s.open(A, 'See this picture')
+    await s.says(NOT_SENT)
+    expect(sent.mock.calls.length).toBe(0)
+  },
+)
+
+it.each(Object.entries(answers))(
+  'sends nothing without the file when the person pressed again on coming back and %s',
+  async (_how, answer) => {
+    const { s, writing, sent } = await pressWhilePasting('See this picture')
+    await s.open(B, '')
+    await s.open(A, 'See this picture')
+    await s.press()
+    answer(writing)
+    await s.says(NOT_SENT)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(sent.mock.calls.length).toBe(0)
+    expect(s.box()!.value).toBe('See this picture')
+  },
+)
+
+it('sends nothing without the file when the person stayed, and the next press is theirs', async () => {
   const { s, writing, sent } = await pressWhilePasting('See this picture')
-  await s.open(B, '')
-  if (answer === 'refused') writing.resolve({ refusal: 'The clipboard holds no picture.' })
-  else writing.reject(new Error('The fictional bridge went away.'))
-  await s.open(A, 'See this picture')
+  answers['main refuses the picture'](writing)
   await s.says(NOT_SENT)
+  await new Promise((done) => setTimeout(done, 0))
   expect(sent.mock.calls.length).toBe(0)
+  expect(s.box()!.value).toBe('See this picture')
+  await s.press()
+  await expect.poll(() => sent.mock.calls.length, { timeout: 5_000 }).toBe(1)
+  expect(sent.mock.calls[0]![0]).toMatchObject({ text: 'See this picture' })
 })
