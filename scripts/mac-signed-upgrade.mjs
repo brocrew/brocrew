@@ -238,6 +238,7 @@ async function launch(
       appArguments: [
         `--user-data-dir=${data}`,
         `--proxy-server=${transport.address}`,
+        `--host-resolver-rules=${transport.resolverRules}`,
         `--ignore-certificate-errors-spki-list=${transport.spki}`,
       ],
     }),
