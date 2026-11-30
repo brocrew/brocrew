@@ -32,7 +32,7 @@ jobs:
           test "$(git -C "$GITHUB_WORKSPACE/public-source" rev-parse HEAD)" = 9b022aa9868ff0bb6346773609a7d19154f242ad
           test "$(pnpm --version)" = 10.11.0
           archive="$GITHUB_WORKSPACE/proof-source/card359-policy-probe/a0.zip"
-          printf '%s  %s\n' d7e727c02c06dc8e5ad2ffbe381918b37b9d2c71f577e9a26b67ccd3fa1393b6 "$archive" | shasum -a 256 -c -
+          printf '%s  %s\n' 0fb6fb6e988bb0d7d64d879d4b9cd82acb3e3fa3733e15007f1eb7973bcb5502 "$archive" | shasum -a 256 -c -
           scratch="$(mktemp -d /private/var/tmp/a0-source.XXXXXX)"
           unzip -q "$archive" -d "$scratch"
           cd "$scratch"
