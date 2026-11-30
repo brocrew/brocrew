@@ -39,12 +39,6 @@
   font-size: var(--type-caption);
 }
 
-.time {
-  margin-left: auto;
-  color: var(--faint);
-  font: var(--type-caption) / 1 var(--font-mono);
-}
-
 :deep(.md-lead) {
   font-weight: var(--fw-bold);
 }
