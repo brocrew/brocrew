@@ -66,6 +66,7 @@ import type { UserInputQuestion } from '@brobot2/runtime'
 import type { WorkRow } from '../../db/session-store'
 import { newAskedQuestionId } from '../../db/ids'
 import { errorMessage } from '../session-disclosures'
+import { RecordWriteFailed } from '../record-write'
 import { originalMoveRequest, previousMoveDecision } from '../../database/sqlite/ledger/move-reads'
 
 /** What QuestionsItRaises reaches in RuntimeHost, each read only when called. */
@@ -359,16 +360,22 @@ export class QuestionsItRaises {
         // ⚑ The notice lane is the hold's default; what it reports is the id it held them under.
         to = this.host.theOneInItsPlace(to)
         const heldAs: { id?: string; where?: WhereHeldWordsWait } = {}
-        this.host.holdUntilItStarts(to, text, facts, undefined, (where, id) => {
-          heldAs.where = where
-          heldAs.id = id
-        })
+        try {
+          this.host.holdUntilItStarts(to, text, facts, undefined, (where, id) => {
+            heldAs.where = where
+            heldAs.id = id
+          })
+        } catch (failure) {
+          if (!(failure instanceof RecordWriteFailed)) throw failure
+          heldAs.where = 'nowhere'
+        }
         const running = this.host.runsNow(to)
+        const heldWhileRunning = running && heldAs.where !== 'nowhere'
         return {
-          kept: running
+          kept: heldWhileRunning
             ? null
             : this.anAnswerKept(to, error, held.piece, heldAs.where, held.action !== undefined),
-          ...(running
+          ...(heldWhileRunning
             ? heldAs.id === undefined
               ? {}
               : { delivery: { to, taskLabel: label, kind: 'held', queueId: heldAs.id } }
