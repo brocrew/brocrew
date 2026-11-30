@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/provider-setup'
 
 import type { SetupChild, SetupCommand, SetupCompletion } from '../../provider-setup/service'
+import { findClaudeProgramHere, LOOK_FOR_THE_INSTALLED_ONE } from './program'
 export interface ClaudeSetupDependencies {
   readonly platform: NodeJS.Platform
   readonly systemRoot?: string
@@ -442,4 +443,15 @@ export class ClaudeSetupService {
     this.listeners.clear()
     this.completed.clear()
   }
+}
+
+/** Setup uses the official installed-program lookup, including in a development checkout. */
+export function claudeSetupService(
+  deps: Omit<ClaudeSetupDependencies, 'findProgram'>,
+): ClaudeSetupService {
+  return new ClaudeSetupService({
+    ...deps,
+    findProgram: () =>
+      findClaudeProgramHere({ isPackaged: true, given: LOOK_FOR_THE_INSTALLED_ONE }).path,
+  })
 }
