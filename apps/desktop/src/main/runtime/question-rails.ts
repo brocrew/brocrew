@@ -746,28 +746,6 @@ export function admitAnswer(request: RoutedRequest | undefined): QuestionRefusal
 }
 
 /**
- * ⚑ **D-017 · R6 — why a PERSON's answer to a question this app asked was not sent**, in this app's
- * own words: {@link admitAnswer}'s ending, said to the person who pressed. ⛔ Never the provider's
- * *"no longer waiting"*: no provider ever held this question.
- */
-export const A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION: Readonly<
-  Record<Exclude<RequestState, 'open'>, string>
-> = {
-  answered: 'That question was already answered, so your answer was not sent.',
-  rejected: 'That question was already declined, so your answer was not sent.',
-  decided: 'That question was already settled, so your answer was not sent.',
-  withdrawn: 'The conversation that asked took that question back, so your answer was not sent.',
-  abandoned: 'That question was given up before this answer came, so your answer was not sent.',
-  stranded: 'That question was left behind when this app stopped, so your answer was not sent.',
-  interrupted: 'The turn that asked it was stopped, so your answer was not sent.',
-  'work-withdrawn': 'The work that question was about was taken back, so your answer was not sent.',
-  'work-closed': 'The work that question was about was closed, so your answer was not sent.',
-  'work-replied': 'The work that question was about was handed back, so your answer was not sent.',
-  'recipient-ended':
-    'That question was closed when the one it was asked of was ended, so your answer was not sent.',
-}
-
-/**
  * ⚑ **D-017 · R6 — a person answered a question here that is not theirs to answer here**: it was
  * asked of another conversation, whose answer it waits for, and this window does not hold the one
  * that asked.
