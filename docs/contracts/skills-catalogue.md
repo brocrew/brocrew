@@ -1,5 +1,7 @@
 # Skills catalogue contract
 
+> **Historical.** The SQLite catalogue service below was removed, and none of its checks run. Today the app reads its shipped skills from its own files with their frontmatter as written, and moves saved personal skills into the shared skills library; old catalogue rows stay readable for that move and for upgrade checks.
+
 Slices 1–2 on 135d61be1. One SQLite catalogue serves built-in, personal and plugin skills; plugin code must use this service. No UI, provider-home, launch/resume or native-capture changes here. Settings → Skills is the approved future destination. Reminder is an unprefixed instruction line, with help “A short line the agent sees at every turn.” Source text is never executed by the catalogue.
 
 - **Identity/version:** IDs are `built-in/{name}`, `person/{name}`, `plugin/{pluginId}/{name}`. Names are immutable lower-case slugs, 1–64 characters. Rename creates another skill, initially off. Versions are immutable: personal Save generates v1/v2/…; built-ins use the verified shipped bundle version; plugins supply pinned release versions. A plugin version is scoped to its package version, allowing an unchanged skill release in a new package. Package version/digest pins cannot be replaced. Reusing a version with different bytes or metadata is refused. Selecting on/off/default survives version updates, app restarts and agent display-name changes.

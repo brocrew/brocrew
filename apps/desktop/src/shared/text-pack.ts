@@ -32,7 +32,7 @@ export function textPackRefusalSaid(refusal: TextPackRefusal): string {
     case 'skill-missing':
       return `${refusal.skill}/SKILL.md is missing`
     case 'skill-rules':
-      return 'a skill’s name or description breaks the rules built-in skills follow'
+      return 'a skill’s description is missing or longer than 500 characters'
     case 'too-large':
       return `${refusal.file} is larger than 64 KB`
   }
