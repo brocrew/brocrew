@@ -283,7 +283,7 @@
 }
 
 /* A withdrawn question's kept words sit under it with no line between. */
-.queue-question[data-state='withdrawn'] .part {
+.queue-question.closable .part {
   padding-top: 0;
   border-top: 0;
 }

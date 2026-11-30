@@ -8,6 +8,7 @@ import type { RoutedRequest } from '../../../shared/question-contracts'
 import { aPersonsSince, permissionShaped, REQUEST_IS_OPEN } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
 import type { PieceWaitingOnWhoWrote, WorkGivenEvent } from '../../../shared/task-contracts'
+import { endedUnanswered } from '../../../shared/persons-questions-read'
 import {
   AN_ANSWER_HELD_THEN_LOST,
   theAnswerItCarries,
@@ -687,11 +688,12 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         ledgers: walked.ledgers,
         rowsUnread: walked.rowsUnread,
         ...ledgersSkippedOf(walked.ledgersSkipped),
-        withdrawals: walked.rows.flatMap((one) =>
-          one.state === 'withdrawn' && one.endedAt !== null && forThePerson(one)
-            ? [{ requestId: one.requestId, at: one.endedAt }]
-            : [],
-        ),
+        endings: walked.rows.flatMap((one) => {
+          const ending = endedUnanswered(one.state)
+          return ending !== null && one.endedAt !== null && forThePerson(one)
+            ? [{ requestId: one.requestId, ending, at: one.endedAt }]
+            : []
+        }),
         rows: walked.rows
           .filter((request) => REQUEST_IS_OPEN[request.state] && forThePerson(request))
           .sort(
