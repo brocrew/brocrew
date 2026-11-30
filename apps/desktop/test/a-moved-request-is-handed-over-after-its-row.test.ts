@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aHandoverRowThatFails, aMoveRequestFixture } from './helpers/move-request-world'
+import { appendsATurnLater } from './lib/ledger-appends-a-turn-later'
 
 /**
  * Card 327 W7, row 4: a moved request's handover row is in its new conversation's ledger before
@@ -70,4 +71,8 @@ function theHandoverCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('a moved request is handed over only once its handover row is down', () => {
   theHandoverCases((host) => host)
+})
+
+describe('…when each append starts a turn later', () => {
+  theHandoverCases(appendsATurnLater)
 })

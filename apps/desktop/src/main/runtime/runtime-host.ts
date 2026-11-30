@@ -16894,16 +16894,17 @@ export class RuntimeHost implements LiveHost {
             ...authorship,
             ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
           }
-          // The ordinary recorder may keep a live session after a write fails; a move must not send.
-          const entry = this.deps.store.atomically(() => {
-            const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
-            const at = this.now()
-            this.deps.store.append(session.id, ordinal, event, at)
-            return { sessionId: session.id, ordinal, at, event }
-          })
+          // The ordinary recorder may keep a live session after a write fails; a move must not send,
+          // so it waits for its row before the handover, and a failed one throws before it.
+          const at = this.now()
+          await this.ledgerAppends.appendTheseRows(
+            [{ sessionId: session.id, event, at, ordinal: { atLeast: session.ordinal } }],
+            ([ordinal]) => {
+              session.ordinal = Math.max(session.ordinal, ordinal! + 1)
+              this.emitOurs(session, { sessionId: session.id, ordinal: ordinal!, at, event })
+            },
+          )
           queued.moveHandoverStarted = true
-          session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
-          this.emitOurs(session, entry)
         }
         const [one] = sending
         personalHandover = session.personalHandover + 1
