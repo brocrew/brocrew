@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import type { ProfileSkillMetadata, SharedSkill, SkillsWindow } from '../../shared/skills-window'
 import { SkillsRequest } from '../../shared/skills-window'
 import { SharedSkillLibrary } from './shared-library'
+import { frontmatterValue, oneLine } from './skill-frontmatter'
 import type { VerifiedBuiltInSkills } from './built-in-catalogue'
 import { nodeFs, writeAtomically } from '../recovery/files'
 import { foldProfileName } from '../db/identity'
@@ -30,35 +31,6 @@ export function profileSkillAccess(
 ): ProfileSkillAccess | null {
   const profile = foldProfileName(profileId)
   return store.agentIdentityOf(profile) === null ? null : { profileId: profile }
-}
-
-const oneLine = (text: string, limit: number): string =>
-  text.replace(/\s+/gu, ' ').trim().slice(0, limit)
-
-function metadata(body: string, key: string): string {
-  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(body)?.[1] ?? ''
-  const lines = header.split(/\r?\n/)
-  const at = lines.findIndex((line) => line.startsWith(`${key}:`))
-  if (at < 0) return ''
-  const value = lines[at]!.slice(key.length + 1).trim()
-  if (/^[|>][-+]?$/.test(value)) {
-    const block: string[] = []
-    for (const line of lines.slice(at + 1)) {
-      if (line !== '' && !/^\s/.test(line)) break
-      block.push(line.trim())
-    }
-    return block.join(value.startsWith('>') ? ' ' : '\n').trim()
-  }
-  if (value.startsWith('"')) {
-    try {
-      const text: unknown = JSON.parse(value)
-      return typeof text === 'string' ? text : value
-    } catch {
-      return value
-    }
-  }
-  if (value.startsWith("'")) return value.slice(1, -1).replace(/''/g, "'")
-  return value.replace(/\s+#.*$/, '')
 }
 
 /** One editable tree. Watching invalidates the page; native readers reload at each turn boundary. */
@@ -252,8 +224,8 @@ export class SharedSkillDiscovery {
           const body = bytes.subarray(0, count).toString('utf8')
           skills.push({
             folder: folder.name,
-            name: metadata(body, 'name') || folder.name,
-            description: metadata(body, 'description'),
+            name: frontmatterValue(body, 'name') || folder.name,
+            description: frontmatterValue(body, 'description'),
             body,
             builtIn: false,
             enabled,
@@ -315,8 +287,8 @@ export class SharedSkillDiscovery {
           const header = bytes.subarray(0, count).toString('utf8')
           skills.push({
             folder: folder.name,
-            name: oneLine(metadata(header, 'name'), 256) || folder.name,
-            description: oneLine(metadata(header, 'description'), 500),
+            name: oneLine(frontmatterValue(header, 'name'), 256) || folder.name,
+            description: oneLine(frontmatterValue(header, 'description'), 500),
             builtIn: false,
             enabled,
             given: enabled,

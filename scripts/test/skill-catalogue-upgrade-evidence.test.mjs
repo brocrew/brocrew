@@ -165,18 +165,18 @@ describe('skill catalogue upgrade evidence', () => {
       'a changed catalogue did not advance its revision',
     )
   })
-  it.each(['body', 'missing', 'frontmatter', 'duplicate', 'path'])(
+  it('trusts candidate membership whatever frontmatter a body carries', () => {
+    const { manifest, bodies } = candidateBundle(['delegate'])
+    bodies.set('delegate', Buffer.from('---\nlicense: fictional\nname: other\n---\nDifferent.\n'))
+    expect(verifyCandidateSkills(manifest, bodies).names).toEqual(['delegate'])
+  })
+  it.each(['empty', 'not-utf8', 'missing', 'duplicate', 'path'])(
     'does not trust candidate membership with invalid %s evidence',
     (fault) => {
       const { manifest, bodies } = candidateBundle(['delegate'])
-      if (fault === 'body') bodies.set('delegate', Buffer.from('Different.'))
+      if (fault === 'empty') bodies.set('delegate', Buffer.alloc(0))
+      if (fault === 'not-utf8') bodies.set('delegate', Buffer.from([0x2d, 0xff, 0x0a]))
       if (fault === 'missing') bodies.clear()
-      if (fault === 'frontmatter') {
-        const body = Buffer.from(
-          bodies.get('delegate').toString().replace('name: delegate', 'name: other'),
-        )
-        bodies.set('delegate', body)
-      }
       if (fault === 'duplicate') {
         manifest.skills.push({ ...manifest.skills[0] })
         bodies.set('other', bodies.get('delegate'))

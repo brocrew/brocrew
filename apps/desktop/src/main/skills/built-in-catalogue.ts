@@ -42,7 +42,7 @@ export interface VerifiedBuiltInSkills {
   readonly bodies: ReadonlyMap<string, string>
 }
 
-/** Verifies the catalogue against the bundled bodies and their frontmatter. */
+/** Verifies the catalogue against the bundled bodies. */
 export function verifyBuiltInSkills(
   manifest: unknown,
   bodies: ReadonlyMap<string, string>,
@@ -68,17 +68,6 @@ export function verifyBuiltInSkills(
     const text = bodies.get(item.name)
     if (text === undefined || Buffer.byteLength(text, 'utf8') > 65_536) {
       throw new Error('A built-in skill body does not match its manifest.')
-    }
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text)?.[1]
-    const named = frontmatter?.split(/\r?\n/).filter((line) => line.startsWith('name: '))
-    const described = frontmatter?.split(/\r?\n/).filter((line) => line.startsWith('description: '))
-    if (
-      named?.length !== 1 ||
-      named[0] !== `name: ${item.name}` ||
-      described?.length !== 1 ||
-      described[0] !== `description: ${item.description}`
-    ) {
-      throw new Error('Built-in skill frontmatter does not match its manifest.')
     }
   }
   return { catalogue, digest: skillDigest(JSON.stringify(catalogue)), bodies: new Map(bodies) }

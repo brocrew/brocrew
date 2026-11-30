@@ -16,8 +16,6 @@ export const SkillOrigin = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('plugin'), pluginId: SkillName }),
 ])
 export type SkillOrigin = z.infer<typeof SkillOrigin>
-export const SkillRequirement = z.enum(['create-agents', 'create-agents-or-coordinator']).nullable()
-export type SkillRequirement = z.infer<typeof SkillRequirement>
 export const SkillSelection = z.enum(['default', 'on', 'off'])
 export type SkillSelection = z.infer<typeof SkillSelection>
 
@@ -45,8 +43,6 @@ export type SkillRefusal =
   | 'duplicate-name'
   | 'path'
   | 'size'
-  | 'hash'
-  | 'frontmatter'
   | 'version-conflict'
   | 'stale'
   | 'missing'
