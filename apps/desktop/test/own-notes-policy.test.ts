@@ -738,6 +738,34 @@ describe('own notes tools bind to their caller and person controls stay in the w
     ).toBe(true)
   })
 
+  it.each(['direct', 'turn later'] as const)(
+    'announces only the advancing mark when a repeat and an advance overlap (%s)',
+    async (timing) => {
+      const me = await start('lark')
+      await call(me, 'write_own_notes', input('First note.'))
+      await call(me, 'write_own_notes', { ...input('Second note.'), current_version: 1 })
+      const markSeen = (throughVersion: number) =>
+        command(window, { kind: 'markOwnNotesSeen', profileId: 'lark', throughVersion })
+      expect(await markSeen(1)).toBe(true)
+      announce.mockClear()
+
+      if (timing === 'turn later') {
+        const adapter = host['agentNotes']
+        const mark = adapter.markOwnNotesSeen.bind(adapter)
+        vi.spyOn(adapter, 'markOwnNotesSeen').mockImplementation(async (...args) => {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          return mark(...args)
+        })
+      }
+
+      const repeat = markSeen(1)
+      const advance = markSeen(2)
+      expect(await Promise.all([repeat, advance])).toEqual([true, true])
+      expect(store.ownNotesUnread('lark')).toMatchObject({ seenThrough: 2, unread: false })
+      expect(announce.mock.calls.filter(([message]) => message.what === 'agents')).toHaveLength(1)
+    },
+  )
+
   it('announces a seen marker only when it actually advances, keeping valid repeat calls successful', async () => {
     const me = await start('lark')
     await call(me, 'write_own_notes', input('A note to read.'))
