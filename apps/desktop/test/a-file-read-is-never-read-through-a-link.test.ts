@@ -119,7 +119,6 @@ describe('a text pack, in a build run from its source', () => {
     const folder = join(root, 'pack')
     mkdirSync(folder)
     writeFileSync(join(folder, 'core.md'), CORE)
-    cpSync(join(shipped, 'turn-line.md'), join(folder, 'turn-line.md'))
     for (const name of BUILT_IN_SKILL_NAMES) {
       mkdirSync(join(folder, name))
       cpSync(join(shipped, name, 'SKILL.md'), join(folder, name, 'SKILL.md'))

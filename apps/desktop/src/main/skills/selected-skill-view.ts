@@ -35,7 +35,6 @@ export function selectedSkillView(
     const original = readSkillDraft({
       name: source.name,
       description: source.description,
-      reminder: source.reminder,
       path: source.path,
       body: source.body,
       bytes: source.bytes,
@@ -50,7 +49,6 @@ export function selectedSkillView(
     aliases.add(source.alias)
     let body = source.body,
       description = source.description,
-      reminder = source.reminder,
       version = source.version
     if (source.origin.kind === 'built-in') {
       const item = verified.catalogue.skills.find((one) => one.name === source.name)
@@ -58,14 +56,12 @@ export function selectedSkillView(
       {
         body = verified.bodies.get(item.name)!
         description = item.description
-        reminder = item.reminder.slice(`${item.name} — `.length)
         version = verified.catalogue.version
       }
     }
     const draft = readSkillDraft({
       name: source.name,
       description,
-      reminder,
       path: `${source.name}/SKILL.md`,
       body,
       bytes: Buffer.byteLength(body, 'utf8'),
