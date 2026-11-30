@@ -6,7 +6,8 @@ import {
   fixtureDatabase,
   ObservedProviderLaunches,
 } from './lib/host-fixture'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -399,7 +400,34 @@ describe('§3 · launch instructions and changing turn facts', () => {
     expect(providerHeard(target.id)[0]).not.toContain(LIST_HEADING)
     expect(firstTurn).toContain('This app adds what follows')
     expect(firstTurn).not.toContain(LIST_HEADING)
-    expect(firstTurn).toContain('Rotate the fictional logs')
+    // The folder is said once, over the block; each line names only its file.
+    expect(firstTurn).toMatch(
+      new RegExp(
+        `Saved methods in ${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(observed at [^)]+\\)\\.\\n\\n- Rotate the fictional logs — weekly — verified 2030-01-01 — rotate\\.md(\\n|$)`,
+      ),
+    )
+    expect(firstTurn).not.toContain(join(folder, 'rotate.md'))
+    // ⚑ What a change is told by is still the line with the whole path, so a conversation already
+    // given a method isn't sent it again by the new format.
+    expect(
+      store
+        .events(target.id)
+        .flatMap(({ event }) =>
+          event.type === 'user_turn'
+            ? [event.promptUpdates?.[`method:${join(folder, 'rotate.md')}`]]
+            : [],
+        )
+        .at(-1),
+    ).toBe(
+      createHash('sha256')
+        .update(
+          JSON.stringify([
+            `- Rotate the fictional logs — weekly — verified 2030-01-01 — ${join(folder, 'rotate.md')}`,
+            statSync(join(folder, 'rotate.md')).mtimeMs,
+          ]),
+        )
+        .digest('hex'),
+    )
 
     const lastActivity = () =>
       store.conversationsOf('ali').find((row) => row.conversation === peer.id)?.lastActiveAt ?? 0

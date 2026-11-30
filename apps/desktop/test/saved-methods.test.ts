@@ -69,7 +69,7 @@ describe('the index a launch reads', () => {
     })
   })
 
-  it('keeps a well-formed line, rebuilt with its file’s full path, and nothing around it', () => {
+  it('keeps a well-formed line, rebuilt under its folder’s one line, and nothing around it', () => {
     const folder = aStore({ 'rotate-log.md': METHOD })
     indexOf(folder, ['# Saved methods', '', 'Some prose an agent wrote.', LINE])
     const reading = read(folder)
@@ -85,7 +85,7 @@ describe('the index a launch reads', () => {
     ])
     expect(reading.leftOut).toBe(0)
     expect(reading.index).toBe(
-      `- Rotate a fictional log — when the log passes 1 GB — verified 2026-10-12 — ${join(folder, 'rotate-log.md')}`,
+      `Saved methods in ${folder}\n- Rotate a fictional log — when the log passes 1 GB — verified 2026-10-12 — rotate-log.md`,
     )
     expect(reading.index).not.toContain('prose')
     expect(reading.index).not.toContain('#')
@@ -135,15 +135,15 @@ describe('the index a launch reads', () => {
       expect(reading.methods.map((one) => one.title)).toEqual(['Rotate a fictional log', 'Exact'])
   })
 
-  /** Index lines that, as sent, come to exactly `bytes`. */
+  /** Index lines that, as sent under their folder’s line, come to exactly `bytes`. */
   function linesComingTo(folder: string, bytes: number): string[] {
     const sentOf = (title: string, when: string) =>
-      `- ${title} — ${when} — verified 2026-10-12 — ${join(folder, 'rotate-log.md')}`
+      `- ${title} — ${when} — verified 2026-10-12 — rotate-log.md`
     const lines: { title: string; when: string }[] = []
-    let total = 0
+    let total = Buffer.byteLength(`Saved methods in ${folder}`)
     for (let at = 0; ; at += 1) {
       const title = `M${String(at).padStart(3, '0')}`
-      const next = Buffer.byteLength(sentOf(title, 'b')) + (lines.length > 0 ? 1 : 0)
+      const next = Buffer.byteLength(sentOf(title, 'b')) + 1
       if (total + next > bytes) break
       lines.push({ title, when: 'b' })
       total += next
@@ -167,6 +167,52 @@ describe('the index a launch reads', () => {
       kind: 'refused',
       refusal: { kind: 'too-large', bytes: SAVED_METHODS_MOST_INDEX_BYTES + 1 },
     })
+  })
+
+  it('sends many methods from a long folder, whose path counts once and not on every line', () => {
+    const folder = aStore({ 'rotate-log.md': METHOD })
+    const lines = Array.from(
+      { length: 50 },
+      (_, at) => `- Method ${String(at)} | when it applies | verified 2026-10-12 | rotate-log.md`,
+    )
+    // With the folder repeated on each line, these would pass the limit several times over.
+    expect(50 * Buffer.byteLength(folder)).toBeGreaterThan(SAVED_METHODS_MOST_INDEX_BYTES)
+    indexOf(folder, lines)
+    const reading = read(folder)
+    if (reading.kind !== 'read') throw new Error(`not read: ${JSON.stringify(reading)}`)
+    expect(reading.methods).toHaveLength(50)
+    expect(reading.index.split(folder)).toHaveLength(2)
+    expect(Buffer.byteLength(reading.index)).toBeLessThanOrEqual(SAVED_METHODS_MOST_INDEX_BYTES)
+  })
+
+  it('sends the index that was refused on 30 Nov: 21 lines, 2,293 bytes, a 112-byte folder', () => {
+    // The shape of a real index refused as 4,753 bytes, with a fictional folder and methods.
+    const base = scratch('as-long')
+    const bare = savedMethodsFolder(join(base, 'p'), 'fictional-writer')
+    const folder = savedMethodsFolder(
+      join(base, 'p'.repeat(Math.max(1, 112 - Buffer.byteLength(bare) + 1))),
+      'fictional-writer',
+    )
+    expect(Buffer.byteLength(folder)).toBeGreaterThanOrEqual(112)
+    mkdirSync(folder, { recursive: true })
+    const files = Array.from({ length: 21 }, (_, at) => `method-${String(at + 10)}.md`)
+    for (const file of files) writeFileSync(join(folder, file), METHOD)
+    const lines = files.map(
+      (file, at) => `- Method ${String(at + 10)} | when it applies | verified 2026-11-30 | ${file}`,
+    )
+    // Longer uses, shared out so the file comes to the same size.
+    let short = 2293 - Buffer.byteLength(`${lines.join('\n')}\n`)
+    const padded = lines.map((line, at) => {
+      const more = Math.floor(short / (lines.length - at))
+      short -= more
+      return line.replace('when it applies', `when it applies${'.'.repeat(more)}`)
+    })
+    indexOf(folder, padded)
+    expect(Buffer.byteLength(`${padded.join('\n')}\n`)).toBe(2293)
+
+    const reading = read(folder)
+    if (reading.kind !== 'read') throw new Error(`not read: ${JSON.stringify(reading)}`)
+    expect(reading.methods).toHaveLength(21)
   })
 
   it('refuses an index.md too large to read', () => {

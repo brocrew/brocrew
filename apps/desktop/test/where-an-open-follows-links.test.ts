@@ -221,7 +221,7 @@ describe('a saved-methods index read where an open follows links (Windows)', () 
           path: join(folder, 'rotate-log.md'),
         },
       ],
-      index: `- Someone else’s method — when they say — verified 2026-10-12 — ${join(folder, 'rotate-log.md')}`,
+      index: `Saved methods in ${folder}\n- Someone else’s method — when they say — verified 2026-10-12 — rotate-log.md`,
     })
   })
 
