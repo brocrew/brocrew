@@ -22,6 +22,8 @@ import { foldProfileName } from '../../db/identity'
 import { pluginInstructionSection, readPluginInstructions } from '../../plugins/instructions'
 import {
   savedMethodLine,
+  savedMethodRevisionLine,
+  savedMethodsHeading,
   savedMethodsLeftOutNotice,
   savedMethodsRefusalNotice,
 } from '../../saved-methods'
@@ -297,12 +299,13 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       })
       const methods = reading.kind === 'read' ? reading.methods : []
       for (const method of new Map(methods.map((item) => [item.path, item])).values()) {
-        const text = savedMethodLine(method)
         promptUpdates.push({
           key: `method:${method.path}`,
-          revision: sha256Hex(Buffer.from(JSON.stringify([text, method.modifiedAt]))),
-          description: SAVED_METHODS,
-          text,
+          revision: sha256Hex(
+            Buffer.from(JSON.stringify([savedMethodRevisionLine(method), method.modifiedAt])),
+          ),
+          description: savedMethodsHeading(reading.folder),
+          text: savedMethodLine(method),
           at: now,
           observed: true,
           group: true,

@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, statSync, openSync, readSync, type Stats } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   SAVED_METHODS_MOST_INDEX_BYTES,
   SAVED_METHODS_MOST_METHOD_BYTES,
@@ -47,7 +47,7 @@ export type SavedMethodsReading =
       readonly leftOut: number
       readonly leftOutReasons?: SavedMethodsLeftOut
       readonly leftOutEntries?: ReadonlyMap<string, readonly SavedMethodLeftOutReason[]>
-      /** The index as it is sent: one line per method. */
+      /** The index as it is sent: its folder once, then one line per method. */
       readonly index: string
     }
   | {
@@ -149,7 +149,10 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
       else if (method.size > SAVED_METHODS_MOST_METHOD_BYTES) leaveOut('large-file', file)
       else methods.push({ title, when, verified, path, modifiedAt: method.mtimeMs })
     }
-    const sent = methods.map(savedMethodLine).join('\n')
+    const sent =
+      methods.length === 0
+        ? ''
+        : [savedMethodsHeading(folder), ...methods.map(savedMethodLine)].join('\n')
     const bytes = Buffer.byteLength(sent, 'utf8')
     if (bytes > SAVED_METHODS_MOST_INDEX_BYTES) throw new Refused({ kind: 'too-large', bytes })
     return {
@@ -207,8 +210,22 @@ export function savedMethodsLeftOutNotice(reading: SavedMethodsReading): string 
 const howToSave = (folder: string): string =>
   `To save a method when you may save memory: write it as one file of at most 16 KiB in ${folder}, then add one line for it to ${join(folder, SAVED_METHODS_INDEX)} in this form: \`${SAVED_METHOD_LINE_FORM}\`. Use at most ${SAVED_METHODS_MOST_TITLE_CHARACTERS} characters for the title and ${SAVED_METHODS_MOST_WHEN_CHARACTERS} for “When it applies”. The index is sent only while it stays under 4 KiB.`
 
+const lineNaming = (method: SavedMethod, file: string): string =>
+  `- ${method.title} — ${method.when} — verified ${method.verified} — ${file}`
+
+/** What a block of method lines is headed with: their folder, said once for all of them. */
+export const savedMethodsHeading = (folder: string): string => `Saved methods in ${folder}`
+
 export function savedMethodLine(method: SavedMethod): string {
-  return `- ${method.title} — ${method.when} — verified ${method.verified} — ${method.path}`
+  return lineNaming(method, basename(method.path))
+}
+
+/**
+ * What a change to a method is told by: its line with the whole path, as lines were once sent, so a
+ * conversation already given a method is not sent it again.
+ */
+export function savedMethodRevisionLine(method: SavedMethod): string {
+  return lineNaming(method, method.path)
 }
 
 export function savedMethodsHelp(folder: string): string {
