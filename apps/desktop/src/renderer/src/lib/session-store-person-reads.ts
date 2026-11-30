@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { readPersonsQueue } from './read-persons-queue'
 import type {
@@ -59,7 +60,7 @@ export function createPersonReads(
      */
     personsQueue: () => readPersonsQueue(bridge),
 
-    async questionsForAPerson(): Promise<LedgerWalk<PersonsQuestion> | null> {
+    async questionsForAPerson(): Promise<PersonsQuestionsRead<PersonsQuestion> | null> {
       try {
         return await bridge.questionsForAPerson()
       } catch {

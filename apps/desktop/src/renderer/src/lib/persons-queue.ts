@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -29,7 +30,8 @@ import {
 // {@link PersonsQueueRow.question}.
 import type { QueuePress } from './question-card'
 import { createCardDrafts } from './card-drafts'
-import { namesakesIn, type PersonsQueueWorld } from './persons-queue-rows'
+import { agoWords } from './clock'
+import { namesakesIn, type PersonsQueueRow, type PersonsQueueWorld } from './persons-queue-rows'
 import { personsQueueView } from './persons-queue-view'
 import {
   type StoppedWorkRow,
@@ -321,7 +323,7 @@ const NOTHING_LOOKED_AT_YET: PersonsQueueWorld = {
 }
 
 export function createPersonsQueue(): PersonsQueue {
-  const answered: Ref<LedgerWalk<PersonsQuestion> | null> = ref(null)
+  const answered: Ref<PersonsQuestionsRead<PersonsQuestion> | null> = ref(null)
   const decided: Ref<LedgerWalk<PersonsDecision> | null> = ref(null)
   // ⚑ **533 · the walls, and whether the last look for them answered.** ⛔ Held as ONE ref rather
   // than two, because {@link providerLimitsView} reads them together and a band that had the walls
@@ -366,6 +368,11 @@ export function createPersonsQueue(): PersonsQueue {
   // ⚑ **UI-009 · what each question card's last press came to** — see {@link PersonsQueue.presses}.
   const presses = reactive(new Map<string, QueuePress>())
   const cards = createCardDrafts()
+  // The last row each question the person is answering was drawn from, by request: a short read can
+  // leave it out before a later one says it was withdrawn.
+  const lastAnswering = new Map<string, PersonsQueueRow>()
+  // The rows of questions withdrawn while the person was answering them, by request.
+  const withdrawnFrom = reactive(new Map<string, PersonsQueueRow>())
   // The requests to register an MCP server whose press has not been answered yet, the words for a
   // press that left one waiting, and the ones decided here.
   const deciding = reactive(new Set<string>())
@@ -416,6 +423,21 @@ export function createPersonsQueue(): PersonsQueue {
   const view = computed(() =>
     personsQueueView(questionsOnly(answered.value), decided.value, world.value),
   )
+  // One list for every card to draw from; the view's own while nothing withdrawn is kept.
+  const cardRows = computed((): readonly PersonsQueueRow[] => {
+    const rows = view.value?.rows ?? []
+    if (withdrawnFrom.size === 0) return rows
+    const merged = [...rows]
+    for (const kept of withdrawnFrom.values()) {
+      const since = kept.blockedSince
+      const later = merged.findIndex((row) => (row.blockedSince ?? Infinity) > (since ?? Infinity))
+      merged.splice(later < 0 ? merged.length : later, 0, {
+        ...kept,
+        since: since === null ? null : agoWords(since, world.value.now),
+      })
+    }
+    return merged
+  })
   // ⛔ **The SAME `now` the rows' ages are drawn against** — see {@link ProviderCondition.says}.
   const limits = computed(() =>
     providerLimitsView(
@@ -634,8 +656,16 @@ export function createPersonsQueue(): PersonsQueue {
     },
     presses,
     typedAnswers: cards.typedAnswers,
+    cardRows,
+    withdrawnKeys: computed(() => new Set([...withdrawnFrom.values()].map((row) => row.key))),
+    closeWithdrawn(requestId) {
+      withdrawnFrom.delete(requestId)
+      lastAnswering.delete(requestId)
+      cards.drop(requestId)
+    },
     todoNotes: cards.todoNotes,
     unsentCards: cards.unsent,
+    closedCardSlots: cards.closedSlots,
     restoreCard: cards.restore,
     takeOver(row) {
       doors?.takeOver(row)
@@ -778,6 +808,16 @@ export function createPersonsQueue(): PersonsQueue {
       nextStopped,
       nextIncidents,
     ) {
+      // Read before this look replaces the rows: a withdrawn question the person was answering keeps
+      // the row it was last drawn from.
+      for (const row of view.value?.rows ?? [])
+        if (row.question && cards.answering(row.requestId)) lastAnswering.set(row.requestId, row)
+      for (const requestId of next?.withdrawn ?? []) {
+        if (!cards.answering(requestId)) continue
+        const row = lastAnswering.get(requestId)
+        if (row)
+          withdrawnFrom.set(requestId, { ...row, answers: [], limit: null, noAnswerHere: null })
+      }
       // ⚑ **UI-009 · a press is forgotten when its row leaves** — a look that did not answer keeps them.
       if (next !== null) {
         const listed = new Set(
@@ -823,6 +863,8 @@ export function createPersonsQueue(): PersonsQueue {
     forget() {
       presses.clear()
       cards.clear()
+      withdrawnFrom.clear()
+      lastAnswering.clear()
       deciding.clear()
       pressed.clear()
       settledHere.clear()

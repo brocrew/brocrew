@@ -1,3 +1,4 @@
+import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import { type AskHandoffInput, type AskLedgerReference } from '../../shared/ask-delivery-contracts'
 import { RecordWriteFailed } from './record-write'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -9232,7 +9233,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** The person's questions, shared at the current version of the person's queue. */
-  questionsForAPerson(): LedgerWalk<PersonsQuestion> {
+  questionsForAPerson(): PersonsQuestionsRead<PersonsQuestion> {
     return this.forAPerson('questionsForAPerson', () => this.personsQuestions.questionsForAPerson())
   }
 

@@ -2,7 +2,7 @@ import type { WebContents, WebFrameMain } from 'electron'
 import { lutimesSync, realpathSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isPastedImage } from '../shared/runtime-ipc'
-import { conversationOfSlot, type SavedDrafts } from '../shared/saved-drafts'
+import { cardOfSlot, conversationOfSlot, type SavedDrafts } from '../shared/saved-drafts'
 import type { DraftStorage } from './database/drafts'
 import { pastedImagesRoot } from './runtime/pasted-image'
 import { savedDraftsFrom } from './saved-drafts'
@@ -10,7 +10,7 @@ import { savedDraftsFrom } from './saved-drafts'
 export interface DraftWriter {
   /**
    * Keep the slots a save names, and remove the ones it clears. A slot it does not name is left as
-   * it is. A book marked `last` answers the quit's request.
+   * it is. A card's slot a save closes is retired. A book marked `last` answers the quit's request.
    */
   write(raw: unknown, frame?: string): Promise<void>
   /**
@@ -49,8 +49,15 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
         return Promise.resolve()
       accepted += 1
       const packet = raw as SavedDrafts
+      // A window names every card it has closed; only a card's slot can be closed.
+      const closing = (Array.isArray(packet.retired) ? packet.retired : []).filter(
+        (slot) => typeof slot === 'string' && cardOfSlot(slot) !== null && !retired.has(slot),
+      )
+      for (const slot of closing) retired.add(slot)
       const drafts = savedDraftsFrom(raw).drafts.filter((draft) => !retired.has(draft.slot))
-      const removals = !quitting && Array.isArray(packet.cleared) ? packet.cleared : []
+      const removals = quitting
+        ? []
+        : [...(Array.isArray(packet.cleared) ? packet.cleared : []), ...closing]
       // The reply belongs to the request in effect when it was received.
       const expected = packet.last === true ? pending : undefined
       const owed = frame !== undefined && expected?.has(frame) === true
