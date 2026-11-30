@@ -204,7 +204,8 @@ watch(
 
 onMounted(() => {
   stopChanges = bridge.value?.onChanged?.((change) => {
-    if (change.what === 'agents') void read('notice')
+    // A rules write is announced to agents; a rules request made or settled, to persons.
+    if (change.what === 'agents' || change.what === 'persons') void read('notice')
   })
 })
 
