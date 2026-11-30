@@ -10,6 +10,7 @@ import {
   projection,
 } from './plugin-lifecycle-fixtures'
 import { catalogueBytes, packageFixture } from './plugin-package-fixtures'
+import { diskBytes } from './helpers/plugin-disk-bytes'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { newerPluginVersion } from '../src/main/plugins/catalogue/newer-version'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
@@ -303,6 +304,39 @@ describe.skipIf(process.platform === 'win32')(
       expect(state.inspect().pending).toBeNull()
       const { installId } = state.exportActivation().entries[0]!
       expect(recovered.admitted(handle, 'whatsapp', installId)).toBe(true)
+    })
+    it('a recovered update that cannot start changes no file, and finishes once its release starts', async () => {
+      const f = await setup()
+      await f.offer()
+      let broken = true
+      const start = f.opts.runtime.start.bind(f.opts.runtime)
+      f.opts.runtime.start = async (spec) => {
+        const run = await start(spec)
+        if (!broken || spec.package.manifest.version !== '0.1.3') return run
+        return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
+      }
+      await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
+      const removeData = vi.fn()
+      f.opts.runtime.removeData = removeData
+      const state = reopenLifecycleFixture(f)
+      const before = await diskBytes(f.root)
+      let clock = 1_000_000
+      const recovered = await PluginLifecycleController.open({ ...f.opts, state, now: () => clock })
+      expect(await diskBytes(f.root)).toEqual(before)
+      broken = false
+      await recovered.status()
+      clock += 5_001
+      await recovered.status()
+      await vi.waitFor(() => expect(state.inspect().pending).toBeNull())
+      const handle = await recovered.attach(projection().sink)
+      const [current] = state.exportActivation().entries
+      expect(current).toMatchObject({ release: { version: '0.1.3' } })
+      expect(recovered.admitted(handle, 'whatsapp', current!.installId)).toBe(true)
+      expect(removeData).not.toHaveBeenCalled()
+      expect(f.events).not.toContain('remove-code')
+      expect(fetch).not.toHaveBeenCalled()
+      expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+      expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
     })
     it('an uninstall from another window during an update removes the plugin once', async () => {
       const f = await setup()

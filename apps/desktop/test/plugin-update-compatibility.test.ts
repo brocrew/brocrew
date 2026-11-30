@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFile, readdir, mkdir, writeFile, unlink } from 'node:fs/promises'
+import { readFile, mkdir, writeFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   fixture,
@@ -16,6 +16,7 @@ import { GlobalPluginState as ParentState } from './fixtures/plugin-update-paren
 import { PluginLifecycleController as ParentController } from './fixtures/plugin-update-parent/lifecycle-controller'
 import { servePersonPluginControl as parentServer } from './fixtures/plugin-update-parent/lifecycle-person-control'
 import { connectPluginSettings as parentClient } from './fixtures/plugin-update-parent/lifecycle-settings-client'
+import { diskBytes } from './helpers/plugin-disk-bytes'
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -74,17 +75,6 @@ const clientOptions = (f: Awaited<ReturnType<typeof fixture>>, path: string) => 
   projection: projection().sink,
   propose() {},
 })
-async function diskBytes(root: string, prefix = ''): Promise<Record<string, string>> {
-  const files: Record<string, string> = {}
-  for (const item of await readdir(root, { withFileTypes: true })) {
-    if (item.name.startsWith('writer-lock.sqlite')) continue
-    const path = join(root, item.name),
-      relative = prefix + item.name
-    if (item.isDirectory()) Object.assign(files, await diskBytes(path, relative + '/'))
-    else files[relative] = pluginSha256(await readFile(path))
-  }
-  return files
-}
 describe.skipIf(process.platform === 'win32')(
   'mixed-version plugin owners on fictional roots',
   () => {
@@ -233,7 +223,15 @@ describe.skipIf(process.platform === 'win32')(
         }
       },
     )
-    it.each(['staged', 'prepared', 'prepared-missing', 'ready', 'activated', 'complete'] as const)(
+    it.each([
+      'staged',
+      'prepared',
+      'prepared-missing',
+      'ready',
+      'activated',
+      'complete',
+      'replacement-unready',
+    ] as const)(
       'the parent owner refuses the new state without recovery effects after %s, and the new owner recovers',
       async (boundary) => {
         const f = await prepared()
@@ -241,6 +239,15 @@ describe.skipIf(process.platform === 'win32')(
         f.opts.fault = (point) => {
           if (point === (boundary === 'prepared-missing' ? 'prepared' : boundary))
             throw new Error('fictional interruption')
+        }
+        // The replacement never becomes ready during the update, then starts for the new owner.
+        let unready = boundary === 'replacement-unready'
+        const launch = f.opts.runtime.start
+        f.opts.runtime.start = async (spec) => {
+          const run = await launch(spec)
+          if (!unready || spec.package.manifest.version !== '1.0.3') return run
+          unready = false
+          return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
         }
         await f.controller.update(f.handle, 'whatsapp', operationId).catch(() => {})
         if (boundary === 'prepared-missing')
