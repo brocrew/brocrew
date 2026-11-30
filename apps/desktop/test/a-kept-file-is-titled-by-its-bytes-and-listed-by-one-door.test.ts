@@ -2,7 +2,6 @@ import { personOpener } from './helpers/person-opens-session'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
-import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -27,8 +26,14 @@ import {
   neutralHostDeps,
   fixtureDatabase,
   closeHostFixture,
-  settleFixtureTurns,
 } from './lib/host-fixture'
+import {
+  shaOf,
+  settle,
+  type Answered,
+  type Kept,
+  type Forest,
+} from './helpers/kept-file-listing-fixture'
 
 /**
  * # D-026 · a kept file is titled by its bytes, and one door lists the files a window draws
@@ -54,50 +59,6 @@ import {
  * ⚑ Every file is kept by ONE `update_work` call so each takes its own `tick` timestamp (resource
  * ids are random: a shared timestamp would tie-break at random).
  */
-const shaOf = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// The rig: a real host, a real ledger, the real toolsets, the Fake provider only
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * A stretch of the event loop long enough for everything a provider row starts to have run: five
- * turns of `setImmediate` (each pump, and the flush a mark arms, run there) and a short timer.
- */
-const settle = (): Promise<void> => settleFixtureTurns(2, 30)
-
-type Answered = { structured: Record<string, unknown>; text: string }
-
-/** One kept file as the tests know it: what was written, and the row the store gave it. */
-interface Kept {
-  readonly id: string
-  readonly name: string
-  readonly content: string
-}
-
-/** The forest every §1 test reads: who holds what, and the seven files kept on it. */
-interface Forest {
-  readonly carol: string
-  readonly pm: string
-  readonly aliKid: string
-  readonly bobKid: string
-  /** The PM's root label, read off the ledger — never hard-coded: every opened conversation takes a number. */
-  readonly R: string
-  /** Labels. */
-  readonly label: { root: string; p1: string; p11: string; p2: string; p10: string }
-  /** `work_…` ids. */
-  readonly piece: { root: string; p1: string; p11: string; p2: string; p10: string }
-  readonly file: {
-    plan: Kept
-    in1: Kept
-    out1: Kept
-    leaf: Kept
-    out2: Kept
-    out10: Kept
-    carols: Kept
-  }
-}
-
 describe('D-026 · one door lists the kept files, and every door that keeps one titles it', () => {
   let userData: string
   let root: string

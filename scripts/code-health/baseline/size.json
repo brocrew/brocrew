@@ -44,7 +44,6 @@
   "apps/desktop/test/a-dot-says-one-thing.render.test.ts": 1004,
   "apps/desktop/test/a-draft-survives-a-restart.test.ts": 1122,
   "apps/desktop/test/a-giver-says-who-holds-the-work-it-gave-out.render.test.ts": 1411,
-  "apps/desktop/test/a-kept-file-is-titled-by-its-bytes-and-listed-by-one-door.test.ts": 1314,
   "apps/desktop/test/a-label-names-the-conversation-that-owns-the-piece-and-no-more.test.ts": 1115,
   "apps/desktop/test/a-launch-lists-what-its-profiles-other-conversations-are-doing.test.ts": 1092,
   "apps/desktop/test/a-nights-backlog-rehearsed.render.test.ts": 1651,
