@@ -117,12 +117,11 @@
   "plugins/chrome/src/browser/chromeBrowser.ts": 1017,
   "scripts/app-closes-check.mjs": 1026,
   "scripts/gate-only/clean-base.test.mjs": 1475,
-  "scripts/gates/plugin-windows/gate.mjs": 1234,
+  "scripts/gates/plugin-windows/gate.mjs": 1106,
   "scripts/lib/clean-base.mjs": 1066,
   "scripts/lib/upgrade-path.mjs": 1217,
   "scripts/packaged-smoke.mjs": 1406,
   "scripts/resume-live-smoke.mjs": 1603,
   "scripts/test/owned-process.test.mjs": 1216,
-  "scripts/test/upgrade-path.test.mjs": 1665,
   "scripts/ui-live-smoke.mjs": 25441
 }
