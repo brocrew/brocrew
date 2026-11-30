@@ -8105,14 +8105,43 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private recordOverflow(
+  /**
+   * A piece's handed-over files and its overflow texts as one write, all or none: the files in
+   * order, then each overflow named, `null` where none was.
+   */
+  private async keptForAPiece(
     piece: string,
-    overflow: SendOverflow,
-    sender: string,
+    role: ResourceRole,
+    files: readonly (OfferedFile & { readonly title: string })[],
+    addedBy: string,
     at: number,
-    role?: ResourceRole,
-  ): ResourceRow {
-    return this.keptFiles.recordOverflow(piece, overflow, sender, at, role)
+    overflows: readonly ({ overflow: SendOverflow; role: ResourceRole } | null)[],
+  ): Promise<{
+    rows: readonly ResourceRow[]
+    overflowRow: ResourceRow | null
+    doneOverflowRow: ResourceRow | null
+    closeOverflowRow: ResourceRow | null
+  }> {
+    const named = overflows.map((one) =>
+      one === null ? null : anOverflowToKeep(piece, one.overflow, addedBy, one.role),
+    )
+    const written = await this.keptResources.keepResources(
+      [
+        ...madeFilesToKeep(piece, files, addedBy).map((one) => ({ ...one, role })),
+        ...named.filter((one) => one !== null),
+      ],
+      at,
+    )
+    let next = files.length
+    const [overflowRow, doneOverflowRow, closeOverflowRow] = named.map((one) =>
+      one === null ? null : (written[next++] ?? null),
+    )
+    return {
+      rows: written.slice(0, files.length),
+      overflowRow: overflowRow ?? null,
+      doneOverflowRow: doneOverflowRow ?? null,
+      closeOverflowRow: closeOverflowRow ?? null,
+    }
   }
 
   private recordMadeFiles(
@@ -14081,35 +14110,11 @@ export class RuntimeHost implements LiveHost {
       doneOverflow === null &&
       closeOverflow === null
         ? { rows: [], overflowRow: null, doneOverflowRow: null, closeOverflowRow: null }
-        : this.deps.store.atomically(() => ({
-            rows: kept.files.map((file) =>
-              this.deps.store.addResource(
-                {
-                  piece: named.piece,
-                  role,
-                  title: file.title,
-                  summary: null,
-                  name: file.name,
-                  sha256: file.sha256,
-                  bytes: file.bytes.length,
-                  addedBy: caller,
-                },
-                at,
-              ),
-            ),
-            overflowRow:
-              overflow === null
-                ? null
-                : this.recordOverflow(named.piece, overflow, caller, at, 'input'),
-            doneOverflowRow:
-              doneOverflow === null
-                ? null
-                : this.recordOverflow(named.piece, doneOverflow, caller, at, 'input'),
-            closeOverflowRow:
-              closeOverflow === null
-                ? null
-                : this.recordOverflow(named.piece, closeOverflow, caller, at, 'made'),
-          }))
+        : await this.keptForAPiece(named.piece, role, kept.files, caller, at, [
+            overflow === null ? null : { overflow, role: 'input' },
+            doneOverflow === null ? null : { overflow: doneOverflow, role: 'input' },
+            closeOverflow === null ? null : { overflow: closeOverflow, role: 'made' },
+          ])
     const rows = written.rows
     // The holder reads the brief's start with a pointer; the whole text is the kept file.
     const newBrief =

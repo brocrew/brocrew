@@ -88,7 +88,6 @@ interface KeptFilesDeps {
     | 'conversationBinding'
     | 'filesKept'
     | 'recordedOne'
-    | 'addResource'
   >
   resourcesRoot?(): string
   windowReader?: WindowStoreReader
@@ -627,17 +626,7 @@ export class KeptFiles {
     }
   }
 
-  recordOverflow(
-    piece: string,
-    overflow: SendOverflow,
-    sender: string,
-    at: number,
-    role: ResourceRole = 'made',
-  ): ResourceRow {
-    return this.deps.store.addResource(anOverflowToKeep(piece, overflow, sender, role), at)
-  }
-
-  /** A send's overflow file, kept through the awaited command. `update_work` keeps its own at once. */
+  /** A send's overflow file, kept through the awaited command. */
   async keepOverflow(
     piece: string,
     overflow: SendOverflow,
