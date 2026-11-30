@@ -23,7 +23,12 @@ interface TurnGateHost {
   now(): number
   queueANewerHomeCopy(provider: Provider, profileId: string, stillWanted?: () => boolean): boolean
   providersMoved(message: ProvidersChangedMessage): void
-  noteASignInChange(provider: Provider, lifeSince: number, profileId?: string): boolean
+  noteASignInChange(
+    provider: Provider,
+    lifeSince: number,
+    oldTag: string | null,
+    reporter: string,
+  ): boolean
   whatWaitedForTheSignInBeforeGoes(provider: Provider): void
   publishStateIfChanged(session: HostedSession): void
 }
@@ -305,7 +310,14 @@ export class TurnGate {
         // ⛔ **The loop guard, decided now** ({@link HostedSession.reopenedForWhatWaited}): no
         // change of sign-in, and no reopen by this app again.
         reopened.didNotHelp = true
-      } else if (this.host.noteASignInChange(provider, session.lifeSince, session.profileId)) {
+      } else if (
+        this.host.noteASignInChange(
+          provider,
+          session.lifeSince,
+          session.handle.signInTag?.() ?? null,
+          session.id,
+        )
+      ) {
         // ⚑ **W4.172 · noted now**, so what this delivery answers reads the limits without the old
         // ones; ⚑ what waited goes in a microtask, so this life is marked moved on and published
         // first: its own flush is refused, not sent.

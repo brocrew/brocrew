@@ -38,9 +38,9 @@ export const CODEX_DESCRIPTOR_DATA = {
   capabilities: Object.freeze(CODEX_CAPABILITIES),
   programName: 'Codex',
   signIn: {
-    profileScoped: true,
+    changeReaches: 'lives-on-the-sign-in',
     accountIsSignIn: true,
-    changeWords: 'its profile has been signed in to another account since',
+    changeWords: 'the workspace’s Codex sign-in has moved to another account since',
     manualProbe: false,
     manualProbeSuccess: undefined,
   },

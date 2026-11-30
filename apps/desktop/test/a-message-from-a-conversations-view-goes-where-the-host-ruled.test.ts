@@ -425,7 +425,9 @@ describe('D-017b · a message from a conversation’s view goes where the host r
 
       const refused = notSentOf(await host.startAndSend(id, 'hello', window))
 
-      expect(refused.said).toMatch(/its profile has been signed in to another account since/)
+      expect(refused.said).toMatch(
+        /the workspace’s Codex sign-in has moved to another account since/,
+      )
       expect(refused.running?.liveness.signInSuperseded).toBe(true)
     })
 
