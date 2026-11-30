@@ -74,6 +74,18 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(world.store.resourcesOf(given.piece).some((one) => one.role === 'input')).toBe(true)
   })
 
+  it('a give’s new conversation keeps its agent’s first provider when none was saved', async () => {
+    world.store.createAgentIdentity(
+      { slug: 'fictional-newcomer', displayName: null, provider: null },
+      null,
+    )
+    expect(world.store.providerOf('fictional-newcomer')).toBeNull()
+    const caller = await world.aPersonOpens(host, 'caller')
+    const given = await world.gives(host, caller, 'fictional-newcomer')
+    if (!given.ok) throw new Error('the fictional give failed')
+    expect(world.store.providerOf('fictional-newcomer')).toBe('claude')
+  })
+
   it('a person’s question from a conversation with no root writes its root first', async () => {
     const { given } = await aGive()
     expect(world.store.rootOf(given.owner)).toBeNull()
