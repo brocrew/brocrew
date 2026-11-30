@@ -6,6 +6,7 @@ import { agentPreamble } from '../../runtime/agent-preamble'
 import type { BundlePublish, InstructionInputs, SessionLaunchRead } from '../instruction-types'
 
 import { theProfileFileOf, composeSystemHint, BLOCK_SEPARATOR } from '../instruction-composition'
+import { CODEX_OVERRIDE_FILE } from './layout.mjs'
 
 const NOTE_PROVIDER_READS_ITS_OWN =
   'BroCrew appends nothing for this provider — it reads its own instruction files, and the list ' +
@@ -112,5 +113,5 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
 export const instructions = {
   read: readSessionInstructions,
   given,
-  bundleLeaf: 'AGENTS.override.md',
+  bundleLeaf: CODEX_OVERRIDE_FILE,
 }
