@@ -141,6 +141,25 @@ it('maps each per-piece act, preserves claims and sorts newest first without con
   expect(read()).toEqual(result)
 })
 
+it('a stopped line names who stopped the piece, not the agent that held it', () => {
+  store.create({
+    id: 'giver',
+    provider: 'claude',
+    profileId: 'fictional-giver',
+    cwd: directory,
+    approvalMode: 'ask',
+  })
+  store.setAgentDisplayName('fictional-giver', 'Bea')
+  // Both rows sit in the holder's ledger; `by` says who acted.
+  append(500, { type: 'work_taken_back', piece, by: 'giver' })
+  append(600, { type: 'work_closed', piece, by: null })
+  const stops = read().lines.slice(0, 2)
+  expect(stops.map(({ at, what, agent }) => ({ at, what, agent }))).toEqual([
+    { at: 600, what: 'stopped', agent: 'You' },
+    { at: 500, what: 'stopped', agent: 'Bea' },
+  ])
+})
+
 it('includes a carried-in piece using canonical labels and current titles', () => {
   append(500, { type: 'work_replied', piece, outcome: 'done', summary: 'Private', resources: [] })
   const result = engine.read({ kind: 'activity', from: 400, to: 600 })
