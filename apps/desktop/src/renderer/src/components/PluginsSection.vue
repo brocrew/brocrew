@@ -97,7 +97,7 @@ async function refreshHealth() {
       selected.value ||
       reviews.value.size ||
       confirmation.value ||
-      !cards.value.length
+      (!cards.value.length && listState.value !== 'fetch-error')
     )
       return
     const before = cards.value
@@ -114,8 +114,14 @@ async function refreshHealth() {
       !confirmation.value &&
       answer.ok &&
       answer.cards
-    )
+    ) {
       cards.value = answer.cards
+      // A list that failed at mount is answered by this read once the service answers again.
+      if (listState.value === 'fetch-error' && answer.cards.length) {
+        listState.value = 'ready'
+        listFailureReason.value = undefined
+      }
+    }
   } finally {
     scheduleHealth()
   }
