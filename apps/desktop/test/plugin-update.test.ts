@@ -76,6 +76,21 @@ async function setup(repo = false) {
     },
   }
 }
+/** An update to 0.1.3 is offered, and 0.1.3 never becomes ready; it lists every version started. */
+async function unreadyUpdate() {
+  const f = await setup()
+  await f.offer()
+  const [before] = f.state.exportActivation().entries
+  const started: string[] = []
+  const start = f.opts.runtime.start.bind(f.opts.runtime)
+  f.opts.runtime.start = async (spec) => {
+    const run = await start(spec)
+    started.push(spec.package.manifest.version)
+    if (spec.package.manifest.version !== '0.1.3') return run
+    return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
+  }
+  return { f, before, started }
+}
 describe.skipIf(process.platform === 'win32')(
   'journaled plugin update with fictional data and inert runs',
   () => {
@@ -350,17 +365,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(recovered.admitted(handle, 'whatsapp', installId)).toBe(true)
     })
     it('a recovered update that cannot start goes back, deletes nothing, and is not tried again', async () => {
-      const f = await setup()
-      await f.offer()
-      const [before] = f.state.exportActivation().entries
-      const started: string[] = []
-      const start = f.opts.runtime.start.bind(f.opts.runtime)
-      f.opts.runtime.start = async (spec) => {
-        const run = await start(spec)
-        started.push(spec.package.manifest.version)
-        if (spec.package.manifest.version !== '0.1.3') return run
-        return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
-      }
+      const { f, before, started } = await unreadyUpdate()
       f.opts.fault = (at) => {
         if (at === 'prepared') throw new Error('fictional quit')
       }
@@ -502,17 +507,7 @@ describe.skipIf(process.platform === 'win32')(
     it.each(['the same Update again', 'a restart'] as const)(
       'an update given up just before a quit goes back on %s, never starting its replacement again',
       async (path) => {
-        const f = await setup()
-        await f.offer()
-        const [before] = f.state.exportActivation().entries
-        const started: string[] = []
-        const start = f.opts.runtime.start.bind(f.opts.runtime)
-        f.opts.runtime.start = async (spec) => {
-          const run = await start(spec)
-          started.push(spec.package.manifest.version)
-          if (spec.package.manifest.version !== '0.1.3') return run
-          return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
-        }
+        const { f, before, started } = await unreadyUpdate()
         // The app quits after recording the update as given up, before the state says so.
         const abort = f.state.abort.bind(f.state)
         f.state.abort = () => {
@@ -539,17 +534,7 @@ describe.skipIf(process.platform === 'win32')(
       },
     )
     it('goes back when the abort is published but its write then reports an error', async () => {
-      const f = await setup()
-      await f.offer()
-      const [before] = f.state.exportActivation().entries
-      const started: string[] = []
-      const start = f.opts.runtime.start.bind(f.opts.runtime)
-      f.opts.runtime.start = async (spec) => {
-        const run = await start(spec)
-        started.push(spec.package.manifest.version)
-        if (spec.package.manifest.version !== '0.1.3') return run
-        return { ...run, ready: () => Promise.reject(new Error('fictional readiness timeout')) }
-      }
+      const { f, before, started } = await unreadyUpdate()
       const abort = f.state.abort.bind(f.state)
       f.state.abort = (operationId) => {
         abort(operationId)
