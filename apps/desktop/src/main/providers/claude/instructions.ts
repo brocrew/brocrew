@@ -45,6 +45,30 @@ function linkOf(path: string, real: string): string | undefined {
 
 const INSTRUCTION_DOTDIR = '.claude'
 
+/**
+ * The repository's `AGENTS` layer, selected the way Codex selects it, bridged to Claude.
+ *
+ * Repositories may supply `AGENTS.md` without `CLAUDE.md`; this bridges their conventions to Claude
+ * so both providers receive the same repository rules. It is not a Claude setting source: enabling
+ * one imports permissions, hooks, environment mutation and plugins (a `SessionStart` shell hook ran
+ * before any prompt), and no Claude setting source reads `AGENTS.md` anyway.
+ *
+ * The bytes go to Claude only. Codex already reads `AGENTS.md` natively, so its reader injects
+ * nothing of these bytes (it composes only this conversation's own text). Two routes are declined
+ * for different reasons:
+ *
+ *  - Codex's global override serves every project from one home, so project A's conventions would be
+ *    read by project B. That is a confidentiality cost.
+ *  - `developerInstructions` is per-thread and leaks nothing, but costs context next to a native
+ *    read, and a Codex `collaborationMode` update takes precedence over it, so a layer sent there
+ *    stops applying at the first mode switch (see `collaborationModeFor` in
+ *    `packages/runtime/src/codex/codex-runtime.ts`).
+ *
+ * One file per directory, `AGENTS.override.md` before `AGENTS.md`, over the shared repository walk;
+ * the profile-global pair is first-nonempty instead.
+ */
+const BRIDGED_CONVENTION_FILES = ['AGENTS.override.md', 'AGENTS.md'] as const
+
 export function projectInstructionChain(cwd: string, home = homedir()): string[] {
   const homeResolved = resolve(home)
   const homeReal = realPath(homeResolved)
@@ -191,7 +215,7 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
   const conventionDirs = codexConventionChain(inputs.cwd, home)
   const conventions = new Map<string, string>()
   for (const dir of conventionDirs) {
-    const file = conventionFileIn(dir)
+    const file = conventionFileIn(dir, BRIDGED_CONVENTION_FILES)
     if (file !== null) conventions.set(dir, file)
   }
   const claudeChain = projectInstructionChain(inputs.cwd, home)

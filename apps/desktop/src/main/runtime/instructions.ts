@@ -14,11 +14,7 @@ export {
   conversationBlock,
   headingAsSent,
 } from '../providers/instruction-composition'
-export {
-  repositoryConventionChain as codexConventionChain,
-  AGENTS_OVERRIDE_FILENAME,
-  AGENTS_FILENAME,
-} from '../providers/repository-instructions'
+export { repositoryConventionChain as codexConventionChain } from '../providers/repository-instructions'
 
 /**
  * Called on every start AND every resume, deliberately: a launch reads the live profile again.

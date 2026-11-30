@@ -2,37 +2,14 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { isHomeOrAbove, realPath, safeStat } from './instruction-io'
 
-export const AGENTS_OVERRIDE_FILENAME = 'AGENTS.override.md'
-
-export const AGENTS_FILENAME = 'AGENTS.md'
-
 /**
- * The repository's `AGENTS` layer, selected the way Codex selects it, bridged to Claude only.
+ * The directories a repository convention layer is read from: the nearest `.git` root through the
+ * cwd (no root means the cwd alone), outermost to innermost. Which file each directory supplies is
+ * the adapter's own convention, passed to {@link conventionFileIn}.
  *
- * Repositories may supply `AGENTS.md` without `CLAUDE.md`; this bridges their conventions to Claude
- * so both providers receive the same repository rules. It is not a Claude setting source: enabling
- * one imports permissions, hooks, environment mutation and plugins (a `SessionStart` shell hook ran
- * before any prompt), and no Claude setting source reads `AGENTS.md` anyway.
- *
- * The bytes go to Claude only. Codex already reads `AGENTS.md` natively, so its branch of this reader
- * injects nothing of these bytes (it composes only this conversation's own text). Two routes are
- * declined for different reasons:
- *
- *  - Codex's global override serves every project from one home, so project A's conventions would be
- *    read by project B. That is a confidentiality cost, enforced by this branch.
- *  - `developerInstructions` is per-thread and leaks nothing, but costs context next to a native
- *    read, and a Codex `collaborationMode` update takes precedence over it, so a layer sent there
- *    stops applying at the first mode switch (see `collaborationModeFor` in
- *    `packages/runtime/src/codex/codex-runtime.ts`).
- *
- * Selection: the nearest `.git` root through the cwd (no root means the cwd alone), at most one file
- * per directory (`AGENTS.override.md` before `AGENTS.md`), outermost to innermost. An override that
- * exists shadows the ordinary file in its directory even when empty, because the candidate is chosen
- * before its content is read; the profile-global pair is first-nonempty instead.
- *
- * The home boundary is the same one {@link projectInstructionChain} uses: a `.git` at or above
- * `$HOME` must not open a door that walk closed, so the result is filtered by {@link isHomeOrAbove}
- * on both spellings and a home that is itself a repository yields only the directories below it.
+ * The home boundary is the same one the project instruction walk uses: a `.git` at or above `$HOME`
+ * must not open a door that walk closed, so the result is filtered by {@link isHomeOrAbove} on both
+ * spellings and a home that is itself a repository yields only the directories below it.
  */
 export function repositoryConventionChain(cwd: string, home = homedir()): string[] {
   const homeResolved = resolve(home)
@@ -65,9 +42,15 @@ export function repositoryConventionChain(cwd: string, home = homedir()): string
   )
 }
 
-export function conventionFileIn(dir: string): string | null {
-  const override = join(dir, AGENTS_OVERRIDE_FILENAME)
-  if (safeStat(override) !== null) return override
-  const plain = join(dir, AGENTS_FILENAME)
-  return safeStat(plain) === null ? null : plain
+/**
+ * At most one file per directory: the first of the adapter's `names` that exists. An earlier name
+ * that exists shadows a later one even when empty, because the candidate is chosen before its
+ * content is read.
+ */
+export function conventionFileIn(dir: string, names: readonly string[]): string | null {
+  for (const name of names) {
+    const path = join(dir, name)
+    if (safeStat(path) !== null) return path
+  }
+  return null
 }
