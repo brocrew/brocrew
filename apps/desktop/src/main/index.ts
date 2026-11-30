@@ -171,7 +171,7 @@ import { nativeTitleBarOptions, updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
 import { createDraftWriter, requestLastDraftSaves, type DraftWriter } from './drafts-file'
-import { restoreSavedDrafts } from './saved-drafts'
+import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
 import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
@@ -363,7 +363,7 @@ let dockLabel: Promise<DockLabelHost> | undefined
 
 let soleAtThisLaunch = false
 
-let recordedConversation: ((sessionId: string) => boolean) | null = null
+let draftLookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'> | null = null
 
 let draftWriter: DraftWriter | null = null
 
@@ -497,8 +497,8 @@ function createRuntimeHost(database: AppDatabase, drafts: DraftStorage): Promise
     acquiredHost: (started) => {
       host = started
     },
-    keepRecordedConversation: (recorded) => {
-      recordedConversation = recorded
+    keepDraftLookups: (lookups) => {
+      draftLookups = lookups
     },
   })
 }
@@ -717,7 +717,8 @@ function registerIpc(
   })
   ipcMain.handle('app:saved-drafts', () => {
     return restoreSavedDrafts(drafts.read(), {
-      exists: (sessionId) => recordedConversation?.(sessionId) ?? true,
+      exists: (sessionId) => draftLookups?.exists(sessionId) ?? true,
+      openRequests: () => draftLookups?.openRequests?.() ?? null,
     })
   })
   ipcMain.handle('app:save-drafts', (event, saved: unknown) => {
