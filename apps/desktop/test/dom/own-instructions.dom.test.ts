@@ -104,6 +104,32 @@ const HELD: AgentInstructionsReading = {
   readAt: 1_700_000_300_000,
 }
 
+type ChangeListener = Parameters<NonNullable<RuntimeBridge['onChanged']>>[0]
+
+/** A rules bridge the test announces changes through, as the main process does. */
+function announcingBridge() {
+  const listeners = new Set<ChangeListener>()
+  return {
+    listeners,
+    announce: (what: Parameters<ChangeListener>[0]['what']) => {
+      for (const listener of listeners) listener({ what })
+    },
+    bridge: {
+      agentRulesUnread: async () => ({
+        unread: false,
+        seenThrough: 0,
+        newestDirectVersion: 0,
+      }),
+      markAgentRulesSeen: async () => true,
+      undoAgentRules: async () => null,
+      onChanged: (listener: ChangeListener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+  }
+}
+
 /** ⚑ The column this sheet actually has — `CapabilitiesSheet`'s own box, not a window. */
 const SHEET = { width: 760, height: 900 }
 
@@ -205,26 +231,10 @@ describe('582 · the rules box a person writes in', () => {
       const parts = storeAnswering(HELD)
       let latest = HELD
       parts.store.instructionsFor = async () => latest
-      const listeners = new Set<Parameters<NonNullable<RuntimeBridge['onChanged']>>[0]>()
+      const { listeners, bridge } = announcingBridge()
       const sheet = mount(
         OwnInstructions,
-        {
-          profileSlug: 'worker',
-          store: parts.store,
-          bridge: {
-            agentRulesUnread: async () => ({
-              unread: false,
-              seenThrough: 0,
-              newestDirectVersion: 0,
-            }),
-            markAgentRulesSeen: async () => true,
-            undoAgentRules: async () => null,
-            onChanged: (listener: Parameters<NonNullable<RuntimeBridge['onChanged']>>[0]) => {
-              listeners.add(listener)
-              return () => listeners.delete(listener)
-            },
-          },
-        },
+        { profileSlug: 'worker', store: parts.store, bridge },
         SHEET,
       )
       const editor = () => sheet.q('own-instructions-text') as HTMLTextAreaElement
@@ -335,6 +345,33 @@ describe('582 · the rules box a person writes in', () => {
     await expect
       .poll(() => instruct.mock.calls[1])
       .toEqual(['worker', 'My next edit', undefined, { expectedVersion: 3 }])
+  })
+
+  it('a rules proposal made, then refused, elsewhere shows on the open sheet', async () => {
+    const parts = storeAnswering(HELD)
+    let latest: AgentInstructionsReading = { ...HELD, waiting: [] }
+    parts.store.instructionsFor = async () => latest
+    const { bridge, announce } = announcingBridge()
+    const sheet = mount(
+      OwnInstructions,
+      { profileSlug: 'worker', store: parts.store, bridge },
+      SHEET,
+    )
+    const ask = () =>
+      sheet.q('own-instructions').querySelector('[data-cy="own-instructions-ask-iprop_1"]')
+    await expect
+      .poll(() => sheet.q('own-instructions-versions').textContent)
+      .toContain('Never force-push.')
+    expect(ask()).toBeNull()
+    // An agent proposes rules for this profile. The main process records the request and sends
+    // the notice for what a person is asked (`instruction_proposed`), not an agents notice.
+    latest = HELD
+    announce('persons')
+    await expect.poll(ask).not.toBeNull()
+    // The person refuses it from Waiting on you: the same notice (`instruction_settled`).
+    latest = { ...HELD, waiting: [] }
+    announce('persons')
+    await expect.poll(ask).toBeNull()
   })
 
   it('⚠️ the box does not scroll the page sideways, at the width this sheet actually has', async () => {
