@@ -9,6 +9,8 @@ import ts from 'typescript'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const read = (file) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
 const sourceRoot = 'apps/desktop/src/'
+const adapters =
+  /^(?:apps\/desktop\/src\/main\/providers\/(?:claude|codex)\/|packages\/runtime\/src\/(?:claude|codex)(?:\/|\.ts$))/
 const code = /\.(?:[cm]?[jt]s|[jt]sx|vue|sql)$/
 const tests = /(?:\.(?:test|spec)\.|(?:^|\/)(?:__tests__|__fixtures__|__mocks__|test)\/)/
 const compatibility = 'read-by-codex'
@@ -74,19 +76,6 @@ function unwrap(node) {
   return node
 }
 
-function providerValue(node) {
-  node = unwrap(node)
-  if (ts.isPropertyAccessExpression(node)) node = node.name
-  if (ts.isElementAccessExpression(node)) {
-    node = node.argumentExpression
-    if (!ts.isStringLiteralLike(node)) return false
-  }
-  return (
-    (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
-    /(?:^provider$|Provider(?:Id)?$|^providerId$|^provider_id$)/i.test(node.text)
-  )
-}
-
 function providerNames() {
   const file = 'packages/shared/src/providers.ts'
   const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
@@ -119,6 +108,13 @@ function scriptFindings(file, text, names, lineOffset = 0) {
       (ts.isIdentifier(node) && node.text === 'DEFAULT_CONVERSATION_PROVIDER')
     )
   }
+  const literal = (node) =>
+    ts.isLiteralExpression(unwrap(node)) ||
+    [ts.SyntaxKind.NullKeyword, ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(
+      unwrap(node).kind,
+    )
+  const providerComparison = (left, right) =>
+    (named(left) && !literal(right)) || (named(right) && !literal(left))
   const legacyKind = (node) => {
     node = unwrap(node)
     return ts.isStringLiteralLike(node) && node.text === compatibility
@@ -130,19 +126,13 @@ function scriptFindings(file, text, names, lineOffset = 0) {
   const visit = (node) => {
     if (ts.isBinaryExpression(node) && equality.has(node.operatorToken.kind)) {
       const { left, right } = node
-      if (
-        (providerValue(left) && named(right)) ||
-        (providerValue(right) && named(left)) ||
-        legacyKind(left) ||
-        legacyKind(right)
-      )
-        record(node)
+      if (providerComparison(left, right) || legacyKind(left) || legacyKind(right)) record(node)
     }
     if (ts.isSwitchStatement(node)) {
       for (const clause of node.caseBlock.clauses) {
         if (!ts.isCaseClause(clause)) continue
         if (
-          (providerValue(node.expression) && named(clause.expression)) ||
+          providerComparison(node.expression, clause.expression) ||
           legacyKind(clause.expression)
         ) {
           record(
@@ -156,11 +146,14 @@ function scriptFindings(file, text, names, lineOffset = 0) {
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       node.expression.name.text === 'includes' &&
-      node.arguments.length &&
-      providerValue(node.arguments[0])
+      node.arguments.length
     ) {
       const list = unwrap(node.expression.expression)
-      if (ts.isArrayLiteralExpression(list) && list.elements.some(named)) record(node)
+      if (
+        ts.isArrayLiteralExpression(list) &&
+        list.elements.some((entry) => providerComparison(entry, node.arguments[0]))
+      )
+        record(node)
     }
     ts.forEachChild(node, visit)
   }
@@ -246,15 +239,39 @@ function sqlFindings(text, names) {
   return findings
 }
 
+test('provider-name branches do not depend on variable names', () => {
+  const names = new Set(['claude', 'codex'])
+  const code =
+    "engine === 'claude'; switch (engine) { case 'codex': break }; ['claude'].includes(engine); ['claude', engine].includes('codex'); [engine].includes('codex'); switch ('codex') { case engine: break }"
+  assert.equal(scriptFindings('branch.ts', code, names).length, 6)
+  assert.deepEqual(
+    scriptFindings(
+      'copy.ts',
+      "const copy = 'Claude and Codex'; const binding = { claude: 1 }",
+      names,
+    ),
+    [],
+  )
+  assert.deepEqual(
+    scriptFindings(
+      'data.ts',
+      "['claude', 'codex'].includes('codex'); 'claude' === 'codex'; `codex` !== 'claude'; switch ('codex') { case 'codex': break }; ['claude'].includes(null); if (['claude', engine].includes('custom')) {}",
+      names,
+    ),
+    [],
+  )
+})
+
 test('desktop provider-name branches stay in the provider layer', (t) => {
   const names = providerNames()
-  const files = execFileSync('git', ['ls-files', '-z', '--', sourceRoot], { cwd: root })
+  const files = execFileSync(
+    'git',
+    ['ls-files', '-z', '--', 'apps/*/src/**', 'packages/*/src/**', 'plugins/*/src/**'],
+    { cwd: root },
+  )
     .toString()
     .split('\0')
-    .filter(
-      (file) =>
-        code.test(file) && !tests.test(file) && !file.startsWith(sourceRoot + 'main/providers/'),
-    )
+    .filter((file) => code.test(file) && !tests.test(file) && !adapters.test(file))
   const allowed = new Map(
     exceptions.map(([file, expression, reason]) => [sourceRoot + file + '\0' + expression, reason]),
   )
