@@ -34,6 +34,17 @@ it.each([
   expect(await restored(wholeOpenRequests(walked))).toEqual(CARDS)
 })
 
+it.each([
+  { when: 'its request is over', open: new Set(['req_other']), gone: [[CARDS[0]!.slot]] },
+  { when: 'every request is open', open: new Set(['req_fictional', 'req_other']), gone: [] },
+  { when: 'what is open cannot be said', open: null, gone: [] },
+])('a card’s words are removed from what is kept only when $when', async ({ open, gone }) => {
+  const drop = vi.fn()
+  const drafts = [...CARDS, { slot: 'session:sess_gone', text: 'Another draft', attached: [] }]
+  await restoreSavedDrafts({ drafts }, { exists: () => false, openRequests: () => open, drop })
+  expect(drop.mock.calls.map(([slots]) => slots)).toEqual(gone)
+})
+
 it('what is open is read only when a card’s words are among the drafts', async () => {
   const openRequests = vi.fn(() => new Set<string>())
   const drafts = [{ slot: 'new', text: 'A launcher draft', attached: [] }]
