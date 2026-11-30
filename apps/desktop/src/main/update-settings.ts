@@ -93,7 +93,7 @@ function parseSettingsFile(file: string): unknown {
 }
 
 /** What a reader makes of the file: anything it cannot read or parse is an empty object. */
-function readSettingsObject(file: string): Record<string, unknown> {
+export function readSettingsObject(file: string): Record<string, unknown> {
   return asObject(parseSettingsFile(file))
 }
 
@@ -111,7 +111,7 @@ function settingsToKeep(file: string): Record<string, unknown> {
   }
 }
 
-function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
+export function writeSettingsObject(file: string, settings: Record<string, unknown>): void {
   mkdirSync(dirname(file), { recursive: true })
   writeAtomicallySync(file, `${JSON.stringify(settings, null, 2)}\n`)
 }
