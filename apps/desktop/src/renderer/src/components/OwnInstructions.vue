@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   NOBODY_HAS_WRITTEN_ONE,
   OWN_INSTRUCTIONS_CHARS,
-  TAKES_EFFECT_AT_THE_NEXT_LAUNCH,
+  WHEN_SAVED_RULES_APPLY,
   WROTE_IT_MEANS,
   rulesChangeLabel,
   type InstructionUnread,
@@ -41,10 +41,8 @@ import StandingRuleAsk from './StandingRuleAsk.vue'
  * property of this layer, so Save appends, Clear appends an empty version, and Restore appends an
  * old text forward. ⚠️ Every one of those is a dated, attributed row.
  *
- * ⛔ **It never claims a rule is in force NOW.** {@link TAKES_EFFECT_AT_THE_NEXT_LAUNCH} is the one
- * place that sentence lives, and standing rule 8.2 is why it is worded as it is: a sentence about
- * WHEN a fact is read is itself a fact about the system, and `574` measured what an agent does when
- * ours is wrong.
+ * ⛔ **It says when saved rules apply, once.** {@link WHEN_SAVED_RULES_APPLY} is the one place that
+ * sentence lives: a sentence about WHEN a fact is read is itself a fact about the system.
  */
 type RulesBridge = Pick<
   RuntimeBridge,
@@ -381,11 +379,9 @@ async function reviewChanges(): Promise<void> {
   <div class="own-instructions" data-cy="own-instructions">
     <h3>Standing rules</h3>
 
-    <!-- 🔴 **Standing rule 8.2's sentence, rendered from one constant and scoped to itself.**
-         ⚠️ It says what this write does and what a person must do INSTEAD for a live agent, which
-         is `HO-009` §2.2's *"Both, or the person will believe a rule is in force that is not."* -->
+    <!-- When saved rules apply: a fresh start, and an open conversation's next turn. -->
     <p class="identity-note" data-cy="own-instructions-when">
-      {{ TAKES_EFFECT_AT_THE_NEXT_LAUNCH }}
+      {{ WHEN_SAVED_RULES_APPLY }}
     </p>
 
     <!-- ⛔ **`EXT-015` §2.1's OTHER half — *when it was read*** (626). ⚠️ The sentence above says

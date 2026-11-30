@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { WhatThisAgentWasGiven } from '../../../shared/what-this-agent-was-given'
+import { WHEN_SAVED_RULES_APPLY } from '../../../shared/own-instructions'
 import type { ProviderSnapshot } from '../../../shared/provider-snapshots'
 import type { SessionInstructions } from '../../../shared/instruction-contracts'
 import type {
@@ -315,9 +316,9 @@ const versionLine = computed(() => {
                 version {{ given.ownInstructions.used.version }}:
                 {{ given.ownInstructions.used.whoWroteItMeans }},
                 {{ when(given.ownInstructions.used.writtenAt) }}.
-                <template v-if="given.ownInstructions.changedSinceLaunch">
-                  Newer rules apply on a fresh start. Existing chats get footer updates.</template
-                >
+                <template v-if="given.ownInstructions.changedSinceLaunch">{{
+                  WHEN_SAVED_RULES_APPLY
+                }}</template>
               </span>
               <span v-else>{{
                 given.launch.recorded

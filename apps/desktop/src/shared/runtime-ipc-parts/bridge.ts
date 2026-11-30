@@ -823,9 +823,8 @@ export interface RuntimeBridge {
    * Append one version of this identity's own instructions (582) — the `configured` layer's writer.
    * Null answer when that identity has no row.
    *
-   * ⛔ **Nothing running moves**, and the surface offering it has to say so: a bundle is composed
-   * at launch, so this reaches the NEXT conversation this agent runs — `TAKES_EFFECT_AT_THE_NEXT_LAUNCH`
-   * is where that sentence lives, once.
+   * A bundle is composed at launch, and an open conversation is given the new rules with its next
+   * turn; `WHEN_SAVED_RULES_APPLY` is where the window says so, once.
    */
   instructAgent(input: {
     profileId: string

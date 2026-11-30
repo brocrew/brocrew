@@ -1963,10 +1963,10 @@ async function endTheConversationAndWait(cdp) {
  * read it back byte-equal, so every later launch of those identities renders it into its bundle and
  * no model transcribes it.
  *
- * `instructAgent` answers `null` for a slug with no identity row, and a save reaches the next launch
- * (`TAKES_EFFECT_AT_THE_NEXT_LAUNCH`): call this after the identities' no-turn handshakes and before
- * any provider turn. Each identity must have had no instructions before (`versions: 1`), so the run
- * renders exactly these bytes.
+ * `instructAgent` answers `null` for a slug with no identity row, and a launch composes the newest
+ * rules into its bundle (`WHEN_SAVED_RULES_APPLY`): call this after the identities' no-turn
+ * handshakes and before any provider turn. Each identity must have had no instructions before
+ * (`versions: 1`), so the run renders exactly these bytes.
  */
 async function carrySecurityBlock(cdp, identities, block) {
   const carrier = await cdp.evaluate(`
