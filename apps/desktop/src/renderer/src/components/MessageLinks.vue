@@ -250,6 +250,12 @@ function hide(): void {
   preview.value = null
 }
 
+/** An Escape that closes a preview is the preview's: the turn or the sheet under it doesn't hear it. */
+function escape(event: KeyboardEvent): void {
+  if (preview.value !== null) event.stopPropagation()
+  hide()
+}
+
 function scrolled(): void {
   if (active !== document.activeElement) hide()
 }
@@ -348,7 +354,7 @@ onBeforeUnmount(() => {
     @focusin="enter"
     @mouseout="leave"
     @focusout="leave"
-    @keydown.esc="hide"
+    @keydown.esc="escape"
   >
     <slot />
     <div
