@@ -40,7 +40,7 @@ async function waitingOnYou() {
     runtime.questionsForAPerson.mockResolvedValue({
       ...walk(),
       rows: [],
-      withdrawn: ['req_fictional'],
+      ended: [{ requestId: 'req_fictional', ending: 'withdrawn' }],
     })
     changed({ what: 'persons' })
   }
