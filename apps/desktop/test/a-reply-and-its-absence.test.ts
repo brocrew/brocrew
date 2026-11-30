@@ -1010,8 +1010,23 @@ describe('393 · a reply, and its absence', () => {
       // ⛔ **Busy for real**: a turn the app started and parked on a card.
       await host.send(pm, 'the parent is thinking', window)
       await cardOn(pm)
+      vi.spyOn(store, 'providerLimitsSeen').mockImplementationOnce(() => {
+        throw new Error('fictional unread ledger')
+      })
+      expect(() => host.limitsForAPerson()).toThrow('fictional unread ledger')
+      clock += 6_000
       const held = await reply(worker, { piece: task, outcome: 'done', summary: 'held for you' })
       expect(held.delivered).toBe('held')
+      const first = window.livenessMessages
+        .filter(({ sessionId }) => sessionId === pm)
+        .flatMap(({ liveness }) => liveness.queued ?? [])
+        .find(({ text }) => text.includes('held for you'))
+      expect(first).toMatchObject({ holdReasonStatus: 'current', holdReason: null })
+      const receivedReply = () =>
+        ledger(pm).some(
+          (event) => event.type === 'user_turn' && event.text.includes('held for you'),
+        )
+      expect(receivedReply()).toBe(false)
       expect(taskOf(worker, task)?.state).toBe('answered')
 
       // ⚑ **A second child finishing while the first reply is still held.** ⛔ Until D-010 `354`'s
@@ -1038,6 +1053,8 @@ describe('393 · a reply, and its absence', () => {
       expect(taskOf(secondId, secondTask)).toMatchObject({ state: 'answered', outcome: 'done' })
       const seen = (await callOn(pmTools, 'list_tasks', {})).you_gave as { piece: string }[]
       expect(seen.map((one) => one.piece)).toContain(secondTask)
+      await host.respondPermission(pm, await cardOn(pm), { outcome: 'allow' }, window)
+      await waitFor(receivedReply, 'the busy parent receives its held reply when free')
     })
 
     it('⛔ a parent that cannot be started is named as such, with why, and the reply is kept for its next start', async () => {

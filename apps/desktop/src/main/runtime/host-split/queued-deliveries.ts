@@ -296,11 +296,12 @@ export class QueuedDeliveries {
     }
     // 🔴 **F074 — and never at its provider's usage limit, unless a person wrote it**: held, it goes
     // at the reset ({@link itWaitsForItsLimit}).
-    const idle =
-      !itsSignInMovedOn &&
-      !itsQuestionIsOver &&
-      this.host.itTakesAMessageStraightIn(session, mode) &&
-      !this.host.itWaitsForItsLimit(session, from?.who === 'a-person')
+    let idle = false
+    if (!itsSignInMovedOn && !itsQuestionIsOver) {
+      const straightIn = this.host.itTakesAMessageStraightIn(session, mode)
+      // A held message needs the current limit fact before its first publication too.
+      idle = !this.host.itWaitsForItsLimit(session, from?.who === 'a-person') && straightIn
+    }
     // ⚑ **D-016 · the piece a brief gives** — written down below, once the brief is sent or held.
     const giving = facts.giving ?? null
     // ⚑ **D-016 · the piece the words deliver** — the one a brief gives, or the one a new brief names
