@@ -55,6 +55,23 @@ describe('exporting a session', () => {
 
   let fixture: ExportTranscriptFixture
 
+  /** A one-line Claude transcript of a fictional cedar project, as the next archive reads it. */
+  const aCedarTranscript = (): void => {
+    const cwd = join(dir, 'cedar-project')
+    const providerId = 'fictional-cedar'
+    fixture = {
+      cwd,
+      sessionId: providerId,
+      text:
+        JSON.stringify({
+          type: 'user',
+          cwd,
+          sessionId: providerId,
+          message: { role: 'user', content: 'Sketch a cedar bench.' },
+        }) + '\n',
+    }
+  }
+
   const world = exportSessionWorld(() => fixture)
   const { scratch, plantFixture, buildHost, archivedSession, otherMachine } = world
 
@@ -226,19 +243,7 @@ describe('exporting a session', () => {
   })
 
   it('leaves a half-written last record out of a native export, which stays resumable', async () => {
-    const cwd = join(dir, 'cedar-project')
-    const providerId = 'fictional-cedar'
-    fixture = {
-      cwd,
-      sessionId: providerId,
-      text:
-        JSON.stringify({
-          type: 'user',
-          cwd,
-          sessionId: providerId,
-          message: { role: 'user', content: 'Sketch a cedar bench.' },
-        }) + '\n',
-    }
+    aCedarTranscript()
     const sessionId = await archivedSession()
     const path = plantFixture()
     const complete = fixture.text.trimEnd() + '\n'
@@ -276,6 +281,49 @@ describe('exporting a session', () => {
         "Claude's file for this conversation is gone, so there is nothing to export.",
       )
     }
+  })
+
+  it('exports one ledger generation when a rebuild finishes between pages', async () => {
+    aCedarTranscript()
+    const sessionId = await archivedSession()
+    const generationRows = (text: string) =>
+      Array.from({ length: 1_001 }, (_, ordinal) => ({
+        ordinal,
+        at: 1_700_000_000_000 + ordinal,
+        event: { type: 'assistant_message' as const, text },
+      }))
+    const before = store.beginGeneration(sessionId)
+    store.appendGeneration(sessionId, before, generationRows('Before rebuild'))
+    expect(
+      store.promoteGeneration(sessionId, before, { normalizerVersion: 1, derivedThrough: 0 }),
+    ).toBe(true)
+    const pulls: number[] = []
+    const host = buildHost({
+      store: {
+        ...store,
+        eventsFrom(id, from, limit) {
+          const rows = store.eventsFrom(id, from, limit)
+          pulls.push(from)
+          if (pulls.length === 1) {
+            const after = store.beginGeneration(id)
+            store.appendGeneration(id, after, generationRows('After rebuild'))
+            expect(
+              store.promoteGeneration(id, after, { normalizerVersion: 1, derivedThrough: 0 }),
+            ).toBe(true)
+          }
+          return rows
+        },
+      },
+    })
+
+    const exported = await host.exportSession({ sessionId, exportKind: 'bundle' })
+    const bundle = JSON.parse(readFileSync(exported.path, 'utf8')) as SessionBundle
+    expect(pulls).toContain(1_000)
+    expect(bundle.ledger).toHaveLength(1_001)
+    const messages = bundle.ledger.map(({ event }) =>
+      event.type === 'assistant_message' ? event.text : event.type,
+    )
+    expect([...new Set(messages)]).toEqual([messages[0]])
   })
 
   it('carries a whole session in one document, and takes it back', async () => {
