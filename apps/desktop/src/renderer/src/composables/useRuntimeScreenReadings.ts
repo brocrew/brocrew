@@ -769,10 +769,7 @@ export function useRuntimeScreenReadings({
       teamProfileGraph.markStale()
       void readWhoIsWorking()
       // ⚑ **UI-002 · a file kept anywhere is read again at once** — see {@link readTheFiles}.
-      if (message.kept.length > 0) {
-        filesLibrary.markStale()
-        void readTheFiles()
-      }
+      if (message.kept.length > 0) void readTheFiles()
     })
     // ⚑ **UI-002 · the files' first read** — they have no tick, so a screen that remounts on a
     // conversation already open reads them itself ({@link readTheFiles}); on the launcher it asks nothing.
@@ -781,7 +778,6 @@ export function useRuntimeScreenReadings({
       'starred-conversations': () => void refreshConversationStars(),
       conversations: () => {
         teamProfileGraph.markStale()
-        filesLibrary.markStale()
         void rail.value?.refreshResumable().then(lookAgainIfItMoved)
         void library.value?.reread()
         // 🔴 **547 · and the band on the drawer's first tab**, which draws the SPAWN half of that
@@ -811,7 +807,6 @@ export function useRuntimeScreenReadings({
         void rereadSelectedIdentity()
         workRevision.value += 1
         teamProfileGraph.markStale()
-        filesLibrary.markStale()
         void rereadTheCast()
         void readOwnForest()
         // ⚑ **D-016 · commit 7 · R2 — and the rail's list, for the work that names each
@@ -840,7 +835,6 @@ export function useRuntimeScreenReadings({
         void rereadSelectedIdentity()
         agentIdentityRevision.value += 1
         teamProfileGraph.markStale()
-        filesLibrary.markStale()
         refreshAgents()
         void modelLists.reread()
         // ⚑ **And the files**, whose rows name the agent that added each one: a rename moves that name
@@ -855,6 +849,8 @@ export function useRuntimeScreenReadings({
       },
       // An open All conversations page follows each turn that ends, without a read.
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
+      // Only a commit that changed what a Files reading reads marks the Files library out of date.
+      files: () => filesLibrary.markStale(),
     })
     void refreshConversationStars()
     stopHearingLimits = runtime().onLimitsDisplayChanged((message) => {

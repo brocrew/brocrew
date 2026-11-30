@@ -312,6 +312,7 @@ export async function composeRuntimeHost(
     filesLibraryRevision: filesLibraryRevision(
       database,
       () => store.canReadFreshSnapshot?.() === true,
+      () => windowChangeNotices.announce({ what: 'files' }),
     ),
     teamProfileGraphs: new TeamProfileGraphWindows((admission, failure) =>
       startTeamProfileGraph(database.name, admission, failure),

@@ -14,6 +14,8 @@ export const RUNTIME_CHANGE_SUBJECTS = [
   'persons',
   'starred-conversations',
   'turn-endings',
+  /** What a Files reading reads: a file kept, a task added or retitled, a name, a removal. */
+  'files',
 ] as const
 
 /** One of {@link RUNTIME_CHANGE_SUBJECTS}. */

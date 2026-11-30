@@ -18,9 +18,12 @@ const changesWhatFilesRead = changesWhatIsRead(
   new Set(['work_retitled', 'replaced_by']),
 )
 
-/** A revision that moves when what Files reads changed, or when another connection commits. */
-export const filesLibraryRevision = (db: AppDatabase, canRead: () => boolean) =>
-  committedRevision(db, canRead, changesWhatFilesRead)
+/**
+ * A revision that moves when what Files reads changed, or when another connection commits.
+ * `moved` is told after each commit here that changed what Files reads.
+ */
+export const filesLibraryRevision = (db: AppDatabase, canRead: () => boolean, moved?: () => void) =>
+  committedRevision(db, canRead, changesWhatFilesRead, moved)
 
 /** Dedicated caches and native permits belong to one window in this workspace. */
 export class FilesLibraryWindows {

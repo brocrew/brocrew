@@ -247,7 +247,7 @@ it('shows a search and a task list as an earlier reading while a writer moves du
   }
 })
 
-it('keeps a reading fresh through unrelated writes and marks it stale when what it reads changes', async () => {
+it('keeps a reading fresh through unrelated writes and marks it stale, and tells windows, when what it reads changes', async () => {
   const f = filesLibraryFixture()
   f.example()
   const say = (event: TranscriptEvent) =>
@@ -255,6 +255,7 @@ it('keeps a reading fresh through unrelated writes and marks it stale when what 
   say({ type: 'thinking', phase: 'delta', text: 'fictional old stream' })
   const old = f.db.prepare("SELECT id FROM events WHERE type = 'thinking'").get() as { id: string }
   const trim = eventTrimWriter(f.db)
+  let told = 0
   let during = (): void => {}
   const read = vi.fn(async (...args: Parameters<FilesLibraryReader['read']>) => {
     during()
@@ -263,7 +264,11 @@ it('keeps a reading fresh through unrelated writes and marks it stale when what 
   const host = aLibraryHost(f.directory, {
     store: f.store,
     filesLibraries: new FilesLibraryWindows(() => ({ read, close: async () => {} })),
-    filesLibraryRevision: filesLibraryRevision(f.db, () => true),
+    filesLibraryRevision: filesLibraryRevision(
+      f.db,
+      () => true,
+      () => told++,
+    ),
   })
   try {
     let trimmed: number | null = null
@@ -291,17 +296,22 @@ it('keeps a reading fresh through unrelated writes and marks it stale when what 
     expect(
       await host.filesLibraryForWindow({ operation: 'tasks', query: '', parent: null }, sink),
     ).toMatchObject({ type: 'tasks', stale: false })
+    // Nothing a Files reading reads moved, so no window is told it did.
+    expect(told).toBe(0)
 
     let kept = 0
     during = () => f.keep(`fictional-later-${kept++}`, 't16', 'f'.repeat(64))
     expect(
       await host.filesLibraryForWindow({ operation: 'query', query: workspaceQuery }, sink),
     ).toMatchObject({ type: 'files', stale: true })
+    expect(told).toBeGreaterThan(0)
+    told = 0
     during = () =>
       say({ type: 'work_retitled', piece: 't16', title: `Fictional ${kept++}`, by: 'jae' })
     expect(
       await host.filesLibraryForWindow({ operation: 'tasks', query: '', parent: null }, sink),
     ).toMatchObject({ type: 'tasks', stale: true })
+    expect(told).toBeGreaterThan(0)
   } finally {
     await host.closeAll()
     f.close()

@@ -1043,6 +1043,7 @@ describe('558 · every identity he has', () => {
         'persons',
         'starred-conversations',
         'turn-endings',
+        'files',
       ])
       await host.createAgent({ slug: 'worker', displayName: null, provider: null })
       said.length = 0

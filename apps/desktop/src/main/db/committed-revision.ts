@@ -15,16 +15,20 @@ export const changesWhatIsRead =
 
 /**
  * A revision that moves when a commit on `db` is one `moves` counts, or when another connection
- * commits; `null` while no fresh snapshot can be read.
+ * commits; `null` while no fresh snapshot can be read. `moved` is told after each commit that
+ * moves it.
  */
 export function committedRevision(
   db: AppDatabase,
   canRead: () => boolean,
   moves: (change: Committed) => boolean,
+  moved: () => void = () => {},
 ): () => string | null {
   let changes = 0
   committedChangesOf(db).listen((change) => {
-    if (moves(change)) changes++
+    if (!moves(change)) return
+    changes++
+    moved()
   })
   return () => {
     if (!canRead()) return null
