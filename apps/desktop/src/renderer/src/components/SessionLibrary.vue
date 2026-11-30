@@ -500,7 +500,7 @@ const groups = computed(() => {
               type="search"
               :maxlength="LIBRARY_QUERY_MAX"
               data-cy="library-search"
-              placeholder="Search titles, first messages and working directories"
+              placeholder="Search titles and working directories"
               aria-label="Search sessions"
             />
 

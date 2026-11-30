@@ -72,7 +72,7 @@ const emit = defineEmits<{
       <h2 data-cy="library-no-match">Nothing matches “{{ query.trim() }}”</h2>
 
       <p>
-        No title, first message, working directory or provider name
+        No title, working directory or provider name
         <template v-if="counts">across your {{ counts.total }} conversations </template>
         contains that. Try fewer words, or a directory name.
       </p>
