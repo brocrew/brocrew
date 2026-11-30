@@ -66,7 +66,7 @@ export class GlobalPluginState {
   complete(operationId: string): void {
     this.resolve(operationId, true)
   }
-  /** Fail closed rather than reviving the prior installation after an interrupted mutation. */
+  /** An aborted update keeps the release it was replacing; any other abort leaves its plugin removed. */
   abort(operationId: string): void {
     this.resolve(operationId, false)
   }
