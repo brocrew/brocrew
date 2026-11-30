@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { readCodexDiscovery, type CodexThreadRow } from '../../database/sqlite/evidence/codex'
+import { readCodexDiscovery, type CodexThreadRow } from './native-database'
 import { newestStateDatabase } from './native-record'
 import {
   EMPTY,

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ownsRecord, newestStateDatabase } from './native-record'
-import { readCodexRolloutPaths } from '../../database/sqlite/evidence/codex'
+import { readCodexRolloutPaths } from './native-database'
 import type { ProviderSessionOf } from '../../db/conversation-tree'
 import {
   entryAt,

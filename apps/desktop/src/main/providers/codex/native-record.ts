@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { realPathOrResolved as real } from '../../real-path'
-import { readCodexRolloutPath } from '../../database/sqlite/evidence/codex'
+import { readCodexRolloutPath } from './native-database'
 import type { SessionRef } from '@brobot2/runtime'
 
 function codexRolloutPath(providerHome: string, threadId: string): string | null {
