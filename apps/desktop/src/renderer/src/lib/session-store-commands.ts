@@ -223,18 +223,24 @@ export function createSessionCommands(
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
     // This answer's own reply: it stops being out however it ends, even a call that throws at once,
-    // and a failure is kept in its own words.
+    // and a failure is kept in its own words. Heard beside the caller, who waits no step longer.
     let failed: string | null = null
-    const reply = async (): Promise<ProviderAnswerAck> => {
+    const replied = (): void => {
+      out.delete(requestId)
+      if (out.size === 0) answersOut.delete(sessionId)
+    }
+    const reply = (): Promise<ProviderAnswerAck> => {
+      let asked: Promise<ProviderAnswerAck>
       try {
-        return await ask()
+        asked = Promise.resolve(ask())
       } catch (cause) {
-        failed = readableError(cause)
-        throw cause
-      } finally {
-        out.delete(requestId)
-        if (out.size === 0) answersOut.delete(sessionId)
+        asked = Promise.reject(cause)
       }
+      void asked.then(replied, (cause: unknown) => {
+        failed = readableError(cause)
+        replied()
+      })
+      return asked
     }
     if (!sessions.has(sessionId)) {
       // The conversation may be opened before the reply: the card it then shows is told too.
