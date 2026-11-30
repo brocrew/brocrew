@@ -269,31 +269,38 @@ it.each([false, true])(
   },
 )
 
-it('wait_for_download reports its own routed download, not a newer file with the same name', async () => {
+it.each([
+  ['report.pdf', 'report.pdf', 'report (1).pdf'],
+  [`${'e\u0301'.repeat(110)}.pdf`, `${'é'.repeat(98)}.pdf`, `${'é'.repeat(98)} (1).pdf`],
+])('wait_for_download reports its own routed file for %s', async (suggested, placed, duplicate) => {
   const f = await routed()
   // The tools and the router share one plugin downloads folder, as in the app.
   f.h.deps.downloadsRoot = f.native
-  const own = new FakeDownload(
-    'report.pdf',
-    Buffer.from('fresh bytes'),
-    path.join(f.stage, 'own-guid'),
-  )
+  const ownStage = path.join(f.stage, 'own-guid')
+  const own = new FakeDownload(suggested, Buffer.from('fresh bytes'), ownStage)
   await f.routedBrowser.agentCall(['fern'], async () => {
-    f.begin('own-guid', 'report.pdf')
+    f.begin('own-guid', suggested)
     f.page.emit('download', own)
     f.complete('own-guid')
   })
-  const mine = path.join(f.native, 'report.pdf')
-  await vi.waitFor(() => expect(fs.existsSync(mine)).toBe(true))
+  const mine = path.join(f.native, placed)
+  await vi.waitFor(() => {
+    expect(fs.existsSync(ownStage)).toBe(false)
+    expect(fs.readFileSync(mine, 'utf8')).toBe('fresh bytes')
+  })
   await f.routedBrowser.agentCall(['fern'], async () => {
-    f.begin('other-guid', 'report.pdf')
+    f.begin('other-guid', suggested)
+    const otherStage = path.join(f.stage, 'other-guid')
+    fs.writeFileSync(otherStage, 'different bytes')
     const later = new Date(Date.now() + 1000)
-    fs.utimesSync(path.join(f.stage, 'other-guid'), later, later)
+    fs.utimesSync(otherStage, later, later)
     f.complete('other-guid')
   })
-  await vi.waitFor(() => expect(fs.existsSync(path.join(f.native, 'report (1).pdf'))).toBe(true))
+  await vi.waitFor(() =>
+    expect(fs.readFileSync(path.join(f.native, duplicate), 'utf8')).toBe('different bytes'),
+  )
   const result = (await f.h.call('wait_for_download', { tabId: f.tabId })).json as { path: string }
-  expect(result.path).toBe(mine)
+  expect(result).toMatchObject({ path: mine, bytes: 11, savedBy: 'chrome' })
 })
 
 it('releases a fresh claim after saving that same download', async () => {
