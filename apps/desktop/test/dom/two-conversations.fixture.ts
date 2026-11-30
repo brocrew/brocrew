@@ -15,7 +15,7 @@ export const B: ResumableSessionInfo = {
   ref: { provider: 'claude', sessionId: 'thread-2', cwd: '/work/other', rotation: 0 },
 }
 
-async function screen() {
+export async function screen() {
   window.api.runtime.listResumable = async () => [A, B]
   const view = mount(RuntimeScreen, {}, { width: 1300, height: 850 })
   await expect.poll(() => view.all(`open-session-${A.sessionId}`).length).toBe(1)
