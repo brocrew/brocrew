@@ -29,6 +29,7 @@ import { startLimitsReader } from './db/start-limits-reader'
 import { startWindowReader } from './db/start-window-reader'
 import { startFilesLibrary } from './db/start-files-library'
 import { FilesLibraryWindows, filesLibraryRevision } from './database/files-library-windows'
+import { announceTurnEndings } from './runtime/turn-ending-notices'
 import {
   TeamProfileGraphWindows,
   teamProfileGraphRevision,
@@ -281,6 +282,7 @@ export async function composeRuntimeHost(
     }),
   )
   const providerAuth = providerAuthFromModules(providerModules)
+  announceTurnEndings(database, (change) => windowChangeNotices.announce(change))
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {

@@ -276,6 +276,7 @@ const ARMS: Record<RuntimeChangeSubject, readonly ('workspace' | 'forest')[]> = 
   agents: [],
   persons: ['workspace'],
   'starred-conversations': [],
+  'turn-endings': [],
 }
 
 describe('§2 · reads per act, through `whenTheWorldMoves` and `oneReadAtATime`', () => {
@@ -307,6 +308,7 @@ describe('§2 · reads per act, through `whenTheWorldMoves` and `oneReadAtATime`
             for (const one of ARMS.persons) void wrapped[one]()
           },
           'starred-conversations': () => {},
+          'turn-endings': () => {},
         },
         () => false,
       )

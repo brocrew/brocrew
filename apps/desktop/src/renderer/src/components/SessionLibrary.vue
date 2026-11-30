@@ -15,7 +15,13 @@ export { originChipOf } from './SessionLibraryRow.vue'
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { AgentIdentity, LibraryFilters, LibraryPage } from '../../../shared/runtime-ipc'
+import type { TurnEnding } from '@brobot2/shared'
+import type {
+  AgentIdentity,
+  ConversationTurnEnding,
+  LibraryFilters,
+  LibraryPage,
+} from '../../../shared/runtime-ipc'
 import { agentName, LIBRARY_QUERY_MAX } from '../../../shared/runtime-ipc'
 import { useHomeScan } from '../lib/home-scan'
 import { useClientApi } from '../client-provider/injection'
@@ -39,6 +45,7 @@ import {
   windowNoteCta,
   type Recency,
 } from '../lib/library-page-notes'
+import { withTheirEndings } from '../lib/library-turn-endings'
 import { readableError } from '../lib/session-record'
 import FacetBar from './FacetBar.vue'
 import LibraryBundleRestore from './LibraryBundleRestore.vue'
@@ -79,7 +86,7 @@ const emit = defineEmits<{
   searchCaller: [sessionId: string]
 }>()
 
-defineExpose({ reread })
+defineExpose({ reread, noteEndings })
 
 const page = ref<LibraryPage | null>(null)
 const libraryRoot = ref<HTMLElement | null>(null)
@@ -147,6 +154,15 @@ async function reread(): Promise<void> {
   await Promise.all([load(), recorded.refresh()])
 }
 
+/** The turns that ended since the newest read was asked for: that read may predate them. */
+const endedSinceAsked = new Map<string, TurnEnding>()
+
+/** Says on each drawn row how its conversation's turn just ended. */
+function noteEndings(endings: readonly ConversationTurnEnding[]): void {
+  for (const { conversation, ending } of endings) endedSinceAsked.set(conversation, ending)
+  if (page.value !== null) page.value = withTheirEndings(page.value, endedSinceAsked)
+}
+
 /**
  * Which read the list is showing.
  *
@@ -168,6 +184,7 @@ async function load(): Promise<void> {
   const mine = ++issued
   loading.value = true
   error.value = null
+  endedSinceAsked.clear()
   const asked: LibraryFilters = { ...filters.value }
   const words = query.value
   try {
@@ -182,7 +199,7 @@ async function load(): Promise<void> {
       filters: asked,
     })
     if (mine !== issued) return
-    page.value = result
+    page.value = withTheirEndings(result, endedSinceAsked)
     forgetSettledRefusals(result.entries)
     const searchCaller = result.entries.find((entry) => entry.recordId !== null)?.recordId
     if (searchCaller) emit('searchCaller', searchCaller)

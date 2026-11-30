@@ -850,6 +850,8 @@ export function useRuntimeScreenReadings({
       persons: () => {
         lookAfterAQueueNotice()
       },
+      // An open All conversations page follows each turn that ends, without a read.
+      'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
     })
     void refreshConversationStars()
     stopHearingLimits = runtime().onLimitsDisplayChanged((message) => {

@@ -1,3 +1,4 @@
+import type { TurnEnding } from '@brobot2/shared'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import type { AppDatabase } from '../db/connection'
 
@@ -62,6 +63,8 @@ export interface CommittedChange {
   readonly stagedRemovedSeen: ReadonlySet<string>
   /** Files kept on a piece. */
   readonly kept: readonly { readonly piece: string; readonly resource: string }[]
+  /** Turns closed by the commit, in a generation a reader sees. */
+  readonly ended: readonly { readonly conversation: string; readonly ending: TurnEnding }[]
   /** The persistent tables the commit wrote, whatever else it says: a setter's, a note's. */
   readonly tables: ReadonlySet<string>
   /** Those of {@link tables} written outside a staged scope, which a reader of what is shown sees. */
@@ -94,6 +97,7 @@ export interface CommittedChanges {
   /** A staged write removed rows of `session` that a read over every generation sees. */
   stagedRemovedSeen(session: string): void
   kept(piece: string, resource: string): void
+  ended(conversation: string, ending: TurnEnding): void
   /** Runs `write` with its appends recorded as part of a whole change, not row by row. */
   asAWhole<T>(write: () => T): T
   /** Runs `write` with its appends recorded as staged: a generation nobody reads yet. */
@@ -107,6 +111,7 @@ interface Frame {
   staged: Set<string>
   stagedRemovedSeen: Set<string>
   kept: { piece: string; resource: string }[]
+  ended: { conversation: string; ending: TurnEnding }[]
   tables: Set<string>
   visibleTables: Set<string>
   poisoned: boolean
@@ -121,6 +126,7 @@ const frame = (): Frame => ({
   staged: new Set(),
   stagedRemovedSeen: new Set(),
   kept: [],
+  ended: [],
   tables: new Set(),
   visibleTables: new Set(),
   poisoned: false,
@@ -171,6 +177,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
       staged: () => undefined,
       stagedRemovedSeen: () => undefined,
       kept: () => undefined,
+      ended: () => undefined,
       asAWhole: (write) => write(),
       asStaged: (write) => write(),
       check: () => undefined,
@@ -234,6 +241,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
         staged: done.staged,
         stagedRemovedSeen: done.stagedRemovedSeen,
         kept: done.kept,
+        ended: done.ended,
         tables: done.tables,
         visibleTables: done.visibleTables,
         write: {
@@ -253,6 +261,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     for (const session of done.staged) into.staged.add(session)
     for (const session of done.stagedRemovedSeen) into.stagedRemovedSeen.add(session)
     into.kept.push(...done.kept)
+    into.ended.push(...done.ended)
     for (const table of done.tables) into.tables.add(table)
     for (const table of done.visibleTables) into.visibleTables.add(table)
     into.poisoned ||= done.poisoned
@@ -408,6 +417,9 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     },
     kept(piece, resource) {
       frames.at(-1)?.kept.push({ piece, resource })
+    },
+    ended(conversation, ending) {
+      if (stagedDepth === 0 && wholeDepth === 0) frames.at(-1)?.ended.push({ conversation, ending })
     },
     asAWhole(write) {
       wholeDepth += 1

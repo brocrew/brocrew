@@ -181,7 +181,11 @@ import type {
 } from '@brobot2/runtime'
 import { DEFAULT_IDENTITY_PROVIDER } from '@brobot2/shared/providers'
 export { RUNTIME_CHANGE_SUBJECTS } from './runtime-ipc-parts/change-notices'
-export type { RuntimeChangeSubject, RuntimeChangeMessage } from './runtime-ipc-parts/change-notices'
+export type {
+  ConversationTurnEnding,
+  RuntimeChangeSubject,
+  RuntimeChangeMessage,
+} from './runtime-ipc-parts/change-notices'
 export {
   LIBRARY_ORIGINS,
   LIBRARY_KINDS,

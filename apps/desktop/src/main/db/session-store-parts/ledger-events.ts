@@ -696,7 +696,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
         committed.whole(sessionId, 'promoted')
         ledgerWrites.set(sessionId, { ordinal: null, generation })
         const open = selectOpenTurnId.get(sessionId, generation) as { id: string } | undefined
-        if (open) closeTurn.run(now(), 'unknown', open.id)
+        if (open) closeTurn(sessionId, now(), 'unknown', open.id)
         const status = selectStatus.get(sessionId) as { status: SessionStatus } | undefined
         if (status && status.status !== 'ended' && status.status !== 'errored') {
           updateStatus.run(currentStatus(sessionId, null, generation), now(), sessionId)

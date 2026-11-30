@@ -97,10 +97,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectTurnCount = db.prepare(
     `SELECT COUNT(*) AS n FROM turn WHERE session_id = ? AND generation = ?`,
   )
-  const closeTurn = db.prepare(
+  const closeTheTurn = db.prepare(
     `UPDATE turn SET closed_at = ?, end_reason = ?, blocked_at = NULL
       WHERE id = ? AND closed_at IS NULL`,
   )
+  const closeTurn = (conversation: string, at: number, ending: TurnEndReason, turnId: string) => {
+    if (closeTheTurn.run(at, ending, turnId).changes > 0) committed.ended(conversation, ending)
+  }
   const setTurnBlocked = db.prepare(`UPDATE turn SET blocked_at = ? WHERE id = ?`)
   const selectTurns = db.prepare(
     `SELECT id, ordinal, prompt, opened_at, closed_at, end_reason, blocked_at
@@ -346,7 +349,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       invalidateForAppend(sessionId, ordinal, event)
       if (event.type === 'reopened') {
         const left = selectOpenTurn.get(sessionId, generation) as OpenTurnRow | undefined
-        if (left) closeTurn.run(at, 'unknown', left.id)
+        if (left) closeTurn(sessionId, at, 'unknown', left.id)
       }
       const already = (
         event.type === 'user_turn' || event.type === 'provider_turn'
@@ -362,7 +365,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         (event.type === 'user_turn' || event.type === 'provider_turn') &&
         !joinsTheProvidersTurn
       ) {
-        if (already) closeTurn.run(at, 'unknown', already.id)
+        if (already) closeTurn(sessionId, at, 'unknown', already.id)
         const nth = (selectTurnCount.get(sessionId, generation) as { n: number }).n
         const prompt = event.type === 'user_turn' ? event.text : ''
         insertTurn.run(newTurnId(), sessionId, nth, prompt, at, generation)
@@ -407,9 +410,9 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         }
       }
 
-      if (event.type === 'turn' && open) closeTurn.run(at, event.state, open.id)
+      if (event.type === 'turn' && open) closeTurn(sessionId, at, event.state, open.id)
       if (event.type === 'status' && (event.state === 'ended' || event.state === 'errored')) {
-        if (open) closeTurn.run(at, 'ended', open.id)
+        if (open) closeTurn(sessionId, at, 'ended', open.id)
       }
       if (event.type === 'status' && open) {
         if (event.state === 'waiting_permission') setTurnBlocked.run(at, open.id)
@@ -738,7 +741,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     ): boolean => {
       const open = selectOpenTurnId.get(sessionId, activeGeneration(sessionId)) as
         { id: string } | undefined
-      if (open) closeTurn.run(turnEndedAt, reason, open.id)
+      if (open) closeTurn(sessionId, turnEndedAt, reason, open.id)
       const row = selectStatus.get(sessionId) as { status: SessionStatus } | undefined
       if (row && row.status !== 'ended' && row.status !== 'errored') {
         updateStatus.run(terminal ?? 'idle', at, sessionId)

@@ -53,13 +53,13 @@ import type { RuntimeChangeMessage, RuntimeChangeSubject } from '../../../shared
  * page's forest 130 ms. ⚑ **So those three READERS coalesce themselves** — `oneReadAtATime`, one read
  * in the air and one owed, with no window of time — and the rest, each under 5 ms, do not.
  *
- * ⛔ **It does not fold anything.** The message carries no state and this returns none: the window
+ * ⛔ **It does not fold anything.** But for `turn-endings`, the message carries no state: the window
  * asks the question it already asks, and the answer is always the whole answer — which is why a
  * missed message costs one stale interval rather than a gap somebody has to reconcile.
  */
 export function whenTheWorldMoves(
   subscribe: (listener: (message: RuntimeChangeMessage) => void) => () => void,
-  readers: Readonly<Record<RuntimeChangeSubject, () => void>>,
+  readers: Readonly<Record<RuntimeChangeSubject, (message: RuntimeChangeMessage) => void>>,
   /**
    * ⚠️ **Injected with a default rather than read straight off the module**, because
    * {@link beginClosing} is one-way: a test that drove the real ref would poison every test after
@@ -73,6 +73,6 @@ export function whenTheWorldMoves(
     // reaches `readers[what]` as `undefined`, and `undefined()` throws INSIDE an IPC listener —
     // which Electron reports against the channel rather than against this line.
     if (!Object.hasOwn(readers, message.what)) return
-    readers[message.what]()
+    readers[message.what](message)
   })
 }
