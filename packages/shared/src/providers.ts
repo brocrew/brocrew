@@ -20,7 +20,8 @@ export interface ProviderDescriptor {
   /** The provider's own program, as a conversation's words name it. */
   readonly programName: string
   readonly signIn: {
-    readonly profileScoped: boolean
+    /** Which running lives a change of sign-in reaches: every one, or those on that sign-in. */
+    readonly changeReaches: 'every-life' | 'lives-on-the-sign-in'
     /** Whether the sign-in tag already names the account, rather than only its login. */
     readonly accountIsSignIn: boolean
     readonly changeWords: string

@@ -43,7 +43,12 @@ interface SignInReopensHost {
     work: () => T,
   ): T
   runsNow(sessionId: string): boolean
-  aSignInChanged(provider: Provider, lifeSince: number, profileId?: string): void
+  aSignInChanged(
+    provider: Provider,
+    lifeSince: number,
+    oldTag: string | null,
+    reporter: string,
+  ): void
   withProviderLaunch<T>(what: string, run: () => T | Promise<T>): Promise<T>
   whatACarryOnWouldAnswer(life: HostedSession, onlyAGive?: boolean): RefusedInputReference | null
   theCopyHeldNow(session: HostedSession): unknown | null
@@ -174,7 +179,12 @@ export class SignInReopens {
           waitsForThePerson = true
           session.itsSignInMovedOn = true
           this.host.publishStateIfChanged(session)
-          this.host.aSignInChanged(session.provider, session.lifeSince, session.profileId)
+          this.host.aSignInChanged(
+            session.provider,
+            session.lifeSince,
+            session.handle.signInTag?.() ?? null,
+            session.id,
+          )
           return
         }
         session.itsCopyWasReplaced = true
@@ -209,7 +219,12 @@ export class SignInReopens {
           this.host.forgetARefusedLogin(refusedLogin, session.provider)
         }
         // ⚑ The machine's login moved: the limits the login before reached stop applying.
-        this.host.aSignInChanged(session.provider, session.lifeSince, session.profileId)
+        this.host.aSignInChanged(
+          session.provider,
+          session.lifeSince,
+          session.handle.signInTag?.() ?? null,
+          session.id,
+        )
       }
       // Deleted while its login was renewed or read: nothing is left to hold words for or reopen.
       if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return

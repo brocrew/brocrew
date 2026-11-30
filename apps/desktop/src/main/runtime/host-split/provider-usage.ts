@@ -54,6 +54,16 @@ export class ProviderUsage {
     { readonly tag: string; readonly lifeSince: number }
   >()
   /**
+   * For a sign-in every profile shares, the tag of the latest life whose reading was taken and
+   * when it began, in this run only: an untagged reading leaves it, so a late reading from an older
+   * life on another account is still refused. Separate from {@link usageReadOn} on purpose: that one
+   * is kept in the file as what the held readings were read on, and an untagged reading clears it.
+   */
+  private readonly usageOrderedBy = new Map<
+    Provider,
+    { readonly tag: string; readonly lifeSince: number }
+  >()
+  /**
    * The providers whose held readings were kept by a run before this one, and that no conversation
    * of this run has reported usage for yet: they may be another sign-in's, so they are shown and
    * raise no warning ({@link takeTheUsage} settles them).
@@ -211,6 +221,8 @@ export class ProviderUsage {
     let moved = false
     const inUseBefore = accountInUse(provider, [...(this.usage.get(provider)?.values() ?? [])])
     const heldOn = this.usageReadOn.get(provider)
+    const onTheSignIn = providerDescriptor(provider).signIn.changeReaches === 'lives-on-the-sign-in'
+    const orderedBy = onTheSignIn ? this.usageOrderedBy.get(provider) : undefined
     // ⚑ The account decides when it is known for this reading and for what is held; otherwise the
     // sign-in does.
     const heldAccount = this.oneAccountHeld(provider)
@@ -223,18 +235,32 @@ export class ProviderUsage {
       // sign-in, those readings count again; on another, or on one nobody can name, they go.
       if (onAnotherSignIn) this.usage.delete(provider)
       moved = true
-    } else if (
-      onAnotherSignIn &&
-      by.signIn !== null &&
-      heldOn !== undefined &&
-      !providerDescriptor(provider).signIn.profileScoped
-    ) {
+    } else if (onTheSignIn) {
+      // Two accounts on the shared sign-in in one run: a life that began earlier than the latest
+      // whose reading was taken, on another account, runs on the account before, and its reading
+      // is not taken. Each reading keeps its own account, so a later one replaces nothing else.
+      if (
+        by.signIn !== null &&
+        orderedBy !== undefined &&
+        by.signIn !== orderedBy.tag &&
+        by.lifeSince < orderedBy.lifeSince
+      ) {
+        return
+      }
+    } else if (onAnotherSignIn && by.signIn !== null && heldOn !== undefined) {
       // Two sign-ins in one run, for a provider whose sign-in is the Mac's. A life that began
       // earlier than the one whose readings are held runs on the sign-in before: its reading is
       // not taken. A later one runs on the sign-in the Mac has now: what is held was read on the
       // one before, and goes.
       if (by.lifeSince < heldOn.lifeSince) return
       if (this.usage.delete(provider)) moved = true
+    }
+    if (onTheSignIn && by.signIn !== null) {
+      this.usageOrderedBy.set(provider, {
+        tag: by.signIn,
+        lifeSince:
+          orderedBy?.tag === by.signIn ? Math.max(orderedBy.lifeSince, by.lifeSince) : by.lifeSince,
+      })
     }
     // Only a reading that is taken says which account this computer is on now.
     if (named?.learned !== undefined) this.keepTheAccount(named.learned)
@@ -292,10 +318,8 @@ export class ProviderUsage {
     // ⚑ **F096 — kept when a number or the account in use moved**: a frame that says the same again
     // on the same account in use writes nothing, so the file is written as often as those change,
     // not as often as the provider speaks.
-    // Claude's sign-in moving is kept too, so the file never names an older one; Codex's moves
-    // between its profiles' sign-ins, and is kept with the next number or at the quit.
-    if (moved || (tagMoved && !providerDescriptor(provider).signIn.profileScoped))
-      this.keepTheUsage()
+    // The sign-in moving is kept too, so the file never names an older one.
+    if (moved || tagMoved) this.keepTheUsage()
     if (moved) this.host.providersMoved({ what: 'usage', provider })
   }
 
@@ -497,6 +521,7 @@ export class ProviderUsage {
   forgetTheUsage(provider: Provider): void {
     this.usageUnconfirmed.delete(provider)
     this.usageReadOn.delete(provider)
+    this.usageOrderedBy.delete(provider)
     if (!this.usage.delete(provider)) return
     this.keepTheUsage()
     this.host.providersMoved({ what: 'usage', provider })

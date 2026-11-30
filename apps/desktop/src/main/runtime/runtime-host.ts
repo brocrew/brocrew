@@ -13983,8 +13983,8 @@ export class RuntimeHost implements LiveHost {
     queueANewerHomeCopy: (provider, profileId, stillWanted) =>
       this.queueANewerHomeCopy(provider, profileId, stillWanted),
     providersMoved: (message) => this.providersMoved(message),
-    noteASignInChange: (provider, lifeSince, profileId) =>
-      this.noteASignInChange(provider, lifeSince, profileId),
+    noteASignInChange: (provider, lifeSince, oldTag, reporter) =>
+      this.noteASignInChange(provider, lifeSince, oldTag, reporter),
     whatWaitedForTheSignInBeforeGoes: (provider) => this.whatWaitedForTheSignInBeforeGoes(provider),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
   })
@@ -14527,8 +14527,13 @@ export class RuntimeHost implements LiveHost {
    * with the sign-in it was read on, and a reading from a conversation on another one replaces them
    * ({@link takeTheUsage}); kept across a restart, they raise no warning until one arrives.
    */
-  private aSignInChanged(provider: Provider, lifeSince: number, profileId?: string): void {
-    if (this.noteASignInChange(provider, lifeSince, profileId)) {
+  private aSignInChanged(
+    provider: Provider,
+    lifeSince: number,
+    oldTag: string | null,
+    reporter: string,
+  ): void {
+    if (this.noteASignInChange(provider, lifeSince, oldTag, reporter)) {
       this.whatWaitedForTheSignInBeforeGoes(provider)
     }
   }
@@ -14540,57 +14545,63 @@ export class RuntimeHost implements LiveHost {
    * otherwise hold until a turn completed after it. ⚠️ A moment that cannot be written is this run's
    * only, and said so.
    */
-  private noteASignInChange(provider: Provider, lifeSince: number, profileId?: string): boolean {
+  private noteASignInChange(
+    provider: Provider,
+    lifeSince: number,
+    oldTag: string | null,
+    reporter: string,
+  ): boolean {
     this.deps.limitsReader?.signInChanged()
-    // ⚑ A sign-in that belongs to one profile (Codex's) moves that profile's conversations only, and
-    // no moment for the whole provider: the other profiles' accounts, limits and usage are as they were.
-    const itsProfile = providerDescriptor(provider).signIn.profileScoped ? profileId : undefined
-    // Lives that began no later than the reporter used the previous login. Later lives can match
-    // a confirmed native account tag. Claude has no tag, so its later lives are marked only by
-    // their own turn gate when they next send (assertSignInCurrent).
-    const olderLogins = new Set<string>()
-    for (const { session } of this.slots.values()) {
-      if (
-        session?.provider === provider &&
-        session.lifeSince <= lifeSince &&
-        (itsProfile === undefined || session.profileId === itsProfile)
-      ) {
-        session.runsOnAnOlderLogin = true
-        const tag = session.handle.signInTag?.() ?? null
-        if (tag !== null) olderLogins.add(tag)
+    const onTheSignIn = providerDescriptor(provider).signIn.changeReaches === 'lives-on-the-sign-in'
+    if (onTheSignIn) {
+      // A sign-in every profile shares moves the reporter and the lives on the account it named,
+      // wherever they are, that began strictly before it: two lives begun at one clock reading are
+      // not ordered. A later one, or one on a key or an account nobody can name, is left to its own
+      // check, and no moment for the whole provider is set.
+      for (const { session } of this.slots.values()) {
+        if (
+          oldTag !== null &&
+          session?.provider === provider &&
+          session.handle.signInTag?.() === oldTag &&
+          (session.id === reporter || session.lifeSince < lifeSince)
+        ) {
+          session.runsOnAnOlderLogin = true
+        }
       }
-    }
-    for (const { session } of this.slots.values()) {
-      if (
-        session?.provider === provider &&
-        (itsProfile === undefined || session.profileId === itsProfile) &&
-        olderLogins.has(session.handle.signInTag?.() ?? '')
-      ) {
-        session.runsOnAnOlderLogin = true
+    } else {
+      // Lives that began no later than the reporter used the previous login. Later lives can match
+      // a confirmed native account tag. Claude has no tag, so its later lives are marked only by
+      // their own turn gate when they next send (assertSignInCurrent).
+      const olderLogins = new Set<string>()
+      for (const { session } of this.slots.values()) {
+        if (session?.provider === provider && session.lifeSince <= lifeSince) {
+          session.runsOnAnOlderLogin = true
+          const tag = session.handle.signInTag?.() ?? null
+          if (tag !== null) olderLogins.add(tag)
+        }
+      }
+      for (const { session } of this.slots.values()) {
+        if (session?.provider === provider && olderLogins.has(session.handle.signInTag?.() ?? '')) {
+          session.runsOnAnOlderLogin = true
+        }
       }
     }
     const changed = [...this.slots.values()].flatMap(({ session }) =>
-      session?.provider === provider &&
-      session.runsOnAnOlderLogin === true &&
-      (itsProfile === undefined || session.profileId === itsProfile)
-        ? [session.id]
-        : [],
+      session?.provider === provider && session.runsOnAnOlderLogin === true ? [session.id] : [],
     )
     this.providerLimitEpoch++
     this.providerLimitFacts.signInChanged(changed)
     for (const [id, waiting] of this.usageRefusedMail) {
-      if (
-        waiting.provider !== provider ||
-        (itsProfile !== undefined && waiting.profileId !== itsProfile)
-      )
-        continue
+      if (waiting.provider !== provider) continue
       const old = this.slots.get(id)?.session
+      // A stopped conversation has no account tag to match, so on a shared sign-in its mail stays held.
+      if (old == null && onTheSignIn) continue
       if (old == null ? waiting.lifeSince > lifeSince : !changed.includes(id)) continue
       if (this.releaseUsageRefusedMail(id, () => true))
         queueMicrotask(() => this.deliverReleasedUsageMail(id))
     }
     this.publishProviderLimitFactsSoon()
-    if (providerDescriptor(provider).signIn.profileScoped) return false
+    if (onTheSignIn) return false
     const noted = this.signInChangedAt.get(provider)
     if (noted !== undefined && lifeSince < noted) return false
     this.signInChangedAt.set(provider, this.now())
@@ -19816,8 +19827,8 @@ export class RuntimeHost implements LiveHost {
     writeIntoItsLedger: (sessionId, row, landed) => this.writeIntoItsLedger(sessionId, row, landed),
     timedReopen: (phase, work) => this.timedReopen(phase, work),
     runsNow: (sessionId) => this.runsNow(sessionId),
-    aSignInChanged: (provider, lifeSince, profileId) =>
-      this.aSignInChanged(provider, lifeSince, profileId),
+    aSignInChanged: (provider, lifeSince, oldTag, reporter) =>
+      this.aSignInChanged(provider, lifeSince, oldTag, reporter),
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     whatACarryOnWouldAnswer: (life, onlyAGive) => this.whatACarryOnWouldAnswer(life, onlyAGive),
     theCopyHeldNow: (session) => this.theCopyHeldNow(session),

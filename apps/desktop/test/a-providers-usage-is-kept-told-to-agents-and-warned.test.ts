@@ -904,7 +904,7 @@ describe('§2–§4 · on a host', () => {
       expect(host.providerUsage().claude).toMatchObject([{ usedPercent: 5 }])
     })
 
-    it('⚑ a Codex sign-in is its profile’s: conversations on two of them keep each other’s readings, and the account in use is shown', async () => {
+    it('two Codex accounts in one run: conversations on them keep each other’s readings, and the account in use is shown', async () => {
       await reading(await openOn(ONE, 'codex'), [
         { window: 'a 7-day window', usedPercent: 40, resetsAt: clock + WEEK },
       ])
@@ -952,10 +952,17 @@ describe('§2–§4 · on a host', () => {
       ])
       await restart()
       const life = await openOn(ONE, 'codex')
-      // Its profile is signed in to another account under it.
+      // A later life on the account it started on reports that account moved off.
       ;(
-        host as unknown as { aSignInChanged(provider: Provider, lifeSince: number): void }
-      ).aSignInChanged('codex', clock)
+        host as unknown as {
+          aSignInChanged(
+            provider: Provider,
+            lifeSince: number,
+            oldTag: string | null,
+            reporter: string,
+          ): void
+        }
+      ).aSignInChanged('codex', clock + 1, ONE, 'a-later-life')
       await reading(life, [{ window: 'a 7-day window', usedPercent: 95, resetsAt: clock + WEEK }])
       expect(host.providerUsage().codex).toMatchObject([{ usedPercent: 90, unconfirmed: true }])
       expect(limits()).toEqual([])
