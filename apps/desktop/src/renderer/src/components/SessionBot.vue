@@ -6,6 +6,7 @@ import { computed } from 'vue'
 
 import { plateWord, priorityDotToken, standingOf, type AgentFacets } from '../lib/agent-state'
 import AgentState from './AgentState.vue'
+import ProviderLimitHistory from './ProviderLimitHistory.vue'
 
 /**
  * The bot, at one size, in one place, always (090).
@@ -134,13 +135,7 @@ const dot = computed(() => priorityDotToken(props.facets))
           >{{ subtitle }}</span
         >
       </p>
-      <p
-        v-if="props.providerLimit?.history"
-        class="provider-history"
-        data-cy="provider-limit-history"
-      >
-        {{ props.providerLimit.history }}
-      </p>
+      <ProviderLimitHistory :history="props.providerLimit?.history" />
       <slot />
     </div>
   </div>
@@ -232,13 +227,5 @@ const dot = computed(() => priorityDotToken(props.facets))
 .bot-word {
   color: var(--text-soft);
   font-weight: var(--fw-medium);
-}
-
-.provider-history {
-  min-width: 0;
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--type-small);
-  overflow-wrap: anywhere;
 }
 </style>

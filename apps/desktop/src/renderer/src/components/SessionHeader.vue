@@ -5,6 +5,7 @@ import { useHeaderStanding } from '../composables/useHeaderStanding'
 import { useHeaderTools } from '../composables/useHeaderTools'
 import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
+import ProviderLimitHistory from './ProviderLimitHistory.vue'
 import { computed, ref, watch } from 'vue'
 import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
 import { clockTime } from '../../../shared/clock'
@@ -327,13 +328,7 @@ const panelToggleName = computed(() =>
       </template>
     </ConversationRow>
 
-    <p
-      v-if="props.providerLimit?.history"
-      class="provider-history"
-      data-cy="provider-limit-history"
-    >
-      {{ props.providerLimit.history }}
-    </p>
+    <ProviderLimitHistory :history="props.providerLimit?.history" />
 
     <div class="header-spacer"></div>
 
@@ -614,12 +609,7 @@ const panelToggleName = computed(() =>
 }
 
 .provider-history {
-  min-width: 0;
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--type-small);
   grid-column: 1 / -1;
-  overflow-wrap: anywhere;
 }
 
 .standing-word.live {

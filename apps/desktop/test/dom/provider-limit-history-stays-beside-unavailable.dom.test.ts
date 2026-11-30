@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { nextTick, reactive } from 'vue'
+import { nextTick, reactive, type ComponentInternalInstance } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import ProviderLimitHistory from '../../src/renderer/src/components/ProviderLimitHistory.vue'
 import { acceptLiveness } from '../../src/renderer/src/lib/session-record'
 import { assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, record, unmountAll } from './harness'
@@ -30,7 +31,14 @@ describe('historical provider stops are visible as history', () => {
     expect(page.q('session-bot-word').textContent).toBe('Current limit status unavailable')
     const histories = page.host.querySelectorAll<HTMLElement>('[data-cy="provider-limit-history"]')
     expect(histories).toHaveLength(2)
+    // One component draws the line, under the title and under the agent's name.
+    expect(
+      [...histories].map((line) => line.closest('.session-header, .session-bot')?.className),
+    ).toEqual([expect.stringContaining('session-header'), expect.stringContaining('session-bot')])
     for (const line of histories) {
+      expect(
+        (line as { __vueParentComponent?: ComponentInternalInstance }).__vueParentComponent?.type,
+      ).toBe(ProviderLimitHistory)
       expect(line.textContent).toMatch(/Last known: stopped at Claude’s limit · as of /)
       assertDrawn(line, 'the dated previous stop', page.host)
     }
