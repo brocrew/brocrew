@@ -1731,15 +1731,15 @@ onUnmounted(() => {
             @see-recent-activity="place = 'away'"
           />
 
-          <!-- Recent activity: what changed, bounded by the chosen window, apart from Waiting on
-               you, which is complete regardless of age. -->
+          <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
+               does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
             v-else-if="surface === 'away'"
             :reading="activityReading"
             :window-ms="activityWindowMs"
             :clock="activityReading?.window.to ?? clock"
             @choose-window="chooseActivityWindow"
-            @open="(sessionId) => void openConversation(sessionId)"
+            @open="openFoundConversation"
           />
 
           <!-- WIRED (047): every row here is read from our database and from the user's real provider
