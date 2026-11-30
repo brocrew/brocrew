@@ -78,6 +78,7 @@ export async function startControlledTransport({ folder, initial }) {
   await rm(certPath)
   const https = createHttpsServer({ key, cert }, async (request, response) => {
     const record = {
+      route: request.socket.localPort === https.address()?.port ? 'direct' : 'proxy',
       host: request.headers.host,
       path: request.url.split('?')[0],
       method: request.method,
@@ -149,8 +150,25 @@ export async function startControlledTransport({ folder, initial }) {
     proxy.listen(0, '127.0.0.1', done)
   })
   const address = `http://127.0.0.1:${proxy.address().port}`
+  // Chromium has sent a request past --proxy-server to the public feed. These rules make the
+  // controlled names resolve to this server too, so such a request still gets the fixture.
+  https.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+  })
+  await new Promise((done, failed) => {
+    https.once('error', failed)
+    https.listen(0, '127.0.0.1', done)
+  }).catch((error) => {
+    proxy.close()
+    throw error
+  })
+  const resolverRules = [...controlledHosts]
+    .map((host) => `MAP ${host}:443 127.0.0.1:${https.address().port}`)
+    .join(', ')
   return {
     address,
+    resolverRules,
     spki,
     requests,
     failures,
@@ -162,7 +180,7 @@ export async function startControlledTransport({ folder, initial }) {
     },
     async close() {
       for (const socket of sockets) socket.destroy()
-      await new Promise((done) => proxy.close(done))
+      await Promise.all([proxy, https].map((server) => new Promise((done) => server.close(done))))
     },
   }
 }
