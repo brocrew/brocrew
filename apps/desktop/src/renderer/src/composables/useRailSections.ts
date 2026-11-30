@@ -14,7 +14,10 @@ const sectionNames = {
   recent: 'Recent',
 } as const
 export type RailSectionKey = keyof typeof sectionNames
-export type RailSectionRow = Omit<RailRow, 'facets' | 'standing' | 'initialIdentity' | 'section'> & {
+export type RailSectionRow = Omit<
+  RailRow,
+  'facets' | 'standing' | 'initialIdentity' | 'section'
+> & {
   readonly facets: RailRow['facets'] | null
   readonly standing?: RailRow['standing']
   /** A provider-only row has no recorded identity to look up. */
