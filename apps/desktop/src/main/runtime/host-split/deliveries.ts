@@ -412,7 +412,8 @@ function whyItWasNotDelivered(error: unknown): string {
     return 'This conversation did not start: BroCrew could not make or write a folder it needs.'
   }
   if (unwoken?.what === 'no-sign-in-to-copy') {
-    return 'This conversation did not start: there is no Codex sign-in for that agent to start on.'
+    const name = unwoken.provider === undefined ? 'provider' : PROVIDER_NAME[unwoken.provider]
+    return `This conversation did not start: there is no ${name} sign-in for that agent to start on.`
   }
   if (unwoken?.what === 'gone-folder') {
     return 'This conversation did not start: the folder it ran in is no longer there.'
