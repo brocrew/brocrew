@@ -6301,7 +6301,9 @@ export class RuntimeHost implements LiveHost {
         input.launchKey ?? null,
       ),
     )
-    if (spawn !== null) this.saveItsProvider(input.profileId ?? DEFAULT_PROFILE_ID, input.provider)
+    if (spawn !== null) {
+      await this.saveItsProvider(input.profileId ?? DEFAULT_PROFILE_ID, input.provider)
+    }
     try {
       // ⛔ **The substitution is HERE and nowhere below** (336). Every path under this line takes a
       // real {@link RuntimeEventSink} exactly as it did, so *"who owns this"* is decided once, on
@@ -13282,11 +13284,11 @@ export class RuntimeHost implements LiveHost {
    * start's registration announces the roster ({@link register}), and a start that fails leaves it to
    * the next read.
    */
-  private saveItsProvider(profileSlug: string, starting: Provider): void {
+  private async saveItsProvider(profileSlug: string, starting: Provider): Promise<void> {
     try {
       const its = this.itsProvider(profileSlug)
       if (its.from === 'saved' || its.from === 'its-conversations-differ') return
-      this.deps.store.saveProviderIfNoneIsSaved(profileSlug, its.provider ?? starting)
+      await this.creationBook.keepItsFirstProvider(profileSlug, its.provider ?? starting)
     } catch (error) {
       console.warn(`runtime host could not keep ${profileSlug}'s provider: ${errorMessage(error)}`)
     }

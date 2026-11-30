@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import type { AgentCreationBook } from '../src/main/database/agents'
 import type { KeptResources } from '../src/main/database/kept-resources'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
@@ -112,12 +113,17 @@ describe('work updates and asks are written by the time their doors answer', () 
   theCases((host) => host)
 })
 
-describe('…when each kept-resources write starts a turn later', () => {
+describe('…when each kept-resources and first-provider write starts a turn later', () => {
   theCases((host) => {
-    const at = host as unknown as { keptResources: KeptResources }
+    const at = host as unknown as { keptResources: KeptResources; creationBook: AgentCreationBook }
     const real = at.keptResources
     at.keptResources = {
       keepResources: async (...said) => (await later(), real.keepResources(...said)),
+    }
+    const book = at.creationBook
+    at.creationBook = {
+      ...book,
+      keepItsFirstProvider: async (...said) => (await later(), book.keepItsFirstProvider(...said)),
     }
     return host
   })

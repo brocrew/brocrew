@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import type {
   OwnNotesBaseline,
   OwnNotesPage,
@@ -72,4 +73,6 @@ export interface AgentCreationBook {
   createAgentIdentity(said: NewAgent, by: IdentityCreator | null): Promise<AgentIdentity | null>
   /** Its creator's first version of its rules, or `null` when it was not written. */
   writeItsFirstRules(said: OwnInstructionsWrite, at: number): Promise<OwnInstructionsVersion | null>
+  /** The provider it first starts on, kept only while none is saved; `true` when it was written. */
+  keepItsFirstProvider(profileSlug: string, provider: Provider): Promise<boolean>
 }
