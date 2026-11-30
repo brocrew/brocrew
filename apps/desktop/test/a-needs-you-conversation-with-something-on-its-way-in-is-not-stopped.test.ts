@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -21,6 +21,7 @@ import {
   numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { settle, waitFor } from './helpers/test-timing'
+import { ProviderDouble, type Countdown } from './helpers/quiet-conversation-provider'
 
 /**
  * # The idle stop · a start or a delivery on its way in keeps a *needs you* conversation running
@@ -46,36 +47,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** A delay no other timer in the host uses, and no test waits out. */
 const IDLE = 7_654_321
-
-/** The provider double: collects every handle it issues and the toolset each launch was handed. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    private readonly handed: AgentToolset[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
-  }
-}
-
-/** One countdown the host armed: the timer it got back and the callback it armed it with. */
-interface Countdown {
-  readonly timer: ReturnType<typeof setTimeout>
-  readonly fn: () => void
-}
 
 /** The host's private parts this file reaches. */
 interface HostInsides {
