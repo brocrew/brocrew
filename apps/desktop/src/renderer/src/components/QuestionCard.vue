@@ -133,7 +133,11 @@ const waitingElsewhere = computed(
  */
 const answers = computed(() => {
   const request = props.item ? null : reading.value.requestId
-  return request === null ? draft.value.answers : queue.typedAnswers(request)
+  if (request === null) return draft.value.answers
+  return queue.typedAnswers(
+    request,
+    reading.value.parts.some((part) => part.secret),
+  )
 })
 const offer = computed(() => props.item && userInputOffer(props.item.request))
 const shortcuts = computed(() => props.queueOffers !== undefined)
