@@ -55,6 +55,21 @@ describe('an export holds one version of the provider file', () => {
     expect(readFileSync(target, 'utf8')).toBe(text(version('old', 7)))
   })
 
+  it('never splits a record that is finished while its export is under way', async () => {
+    const source = join(dir, 'source.jsonl')
+    const target = join(dir, 'out.jsonl')
+    const record = version('old', 5)[4]!
+    // The second window ends on the half-written fifth record.
+    writeFileSync(source, `${text(version('old', 4))}${record.slice(0, 9)}`)
+    let windows = 0
+    await writeNativeExport(target, linesAsRows(source, true), 3, async () => {
+      if (++windows === 2) appendFileSync(source, `${record.slice(9)}\n`)
+    })
+    expect([text(version('old', 4)), text(version('old', 5))]).toContain(
+      readFileSync(target, 'utf8'),
+    )
+  })
+
   describe.each(Object.keys(rewrites) as (keyof typeof rewrites)[])('a file %s', (how) => {
     it.each([
       ['the same length', 6],
