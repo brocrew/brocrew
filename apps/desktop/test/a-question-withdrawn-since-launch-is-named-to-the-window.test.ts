@@ -91,10 +91,13 @@ it('the person’s list names how each question ended since this launch, and onl
       .poll(async () => (await listed()).rows.map((row) => row.request.requestId))
       .toEqual(['req_open'])
     const { ended } = (await listed()) as { ended?: { requestId: string; ending: string }[] }
-    expect(ended?.toSorted((a, b) => a.requestId.localeCompare(b.requestId))).toEqual([
-      { requestId: 'req_now', ending: 'withdrawn' },
-      { requestId: 'req_piece', ending: 'work-closed' },
-    ])
+    expect(ended).toHaveLength(2)
+    expect(ended).toEqual(
+      expect.arrayContaining([
+        { requestId: 'req_now', ending: 'withdrawn' },
+        { requestId: 'req_piece', ending: 'work-closed' },
+      ]),
+    )
   } finally {
     await host.closeAll()
     db.close()
