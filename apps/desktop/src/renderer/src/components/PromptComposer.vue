@@ -105,6 +105,7 @@ import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
+import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
 import AttachmentChips from './AttachmentChips.vue'
@@ -267,11 +268,6 @@ async function acquire(work: () => Promise<readonly DroppedPathVerdict[] | null>
   await props.handing.acquire(work)
 }
 
-/** Wait until this draft has no operations left open. See {@link DraftHanding.settle}. */
-async function settle(): Promise<void> {
-  await props.handing.settle()
-}
-
 /**
  * Whether the send button is lit: the same canSend both send paths ask, so an empty box with
  * nothing attached is dark and an attachment alone is enough.
@@ -410,7 +406,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // {@link acquiringNow}: an empty `staged` is not the same fact as nothing having been attached,
   // and this is the line that tells the two apart. ⚠️ ABOVE `canSend` on purpose — an empty box
   // with a screenshot mid-write has nothing for it to say yes to yet.
-  if (acquiringNow.value) await settle()
+  if (acquiringNow.value && !(await attachedForSend(props.handing))) return
   // ⚠️ **Asked AFTER the wait, because the wait is a window**: a permission card, a close or an
   // interrupt can all land inside it, and the answer from before it would be a fact about a
   // composer that no longer exists. ⚑ A refusal here costs nothing — the words and the chips are

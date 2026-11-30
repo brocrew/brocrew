@@ -133,16 +133,15 @@ export interface DraftHanding {
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
   /**
-   * Resolve once nothing is, with whether every operation waited for ran: `false` when a bridge
-   * call failed.
+   * Resolve once nothing is, with whether everything waited for was attached: `false` when a file
+   * was refused or a bridge call failed.
    *
    * ⚠️ **It DRAINS rather than snapshots**: a second gesture can begin while the first is settling —
    * ⌘V then ⌘V is one keystroke apart — and a single `allSettled` over the list as it was would
    * return with that one still in flight. ⛔ Bounded by construction: each pass waits only on
    * promises it has already seen and then asks what is left.
    *
-   * ⚠️ **`allSettled`, not `all`.** A rejected bridge call is a gesture that failed, not a reason to
-   * abandon the send — the message still has words and whatever else came back.
+   * ⚠️ **`allSettled`, not `all`.** One failed gesture must not end the wait for the others.
    *
    * ⛔ **UNBOUNDED, and that is a decision rather than an oversight.** A bridge call that never
    * answers holds the send for as long as it is wedged. ⚠️ No timeout, because the only definition
@@ -189,7 +188,7 @@ export function createAttachmentBook(): AttachmentBook {
    * filtering by — so the drain would never finish. What has to be reactive is the list changing,
    * which is the shallow half.
    */
-  const open = shallowReactive(new Map<string, readonly Promise<void>[]>())
+  const open = shallowReactive(new Map<string, readonly Promise<boolean>[]>())
   const refusals = reactive(new Map<string, string>())
   /** ⚠️ Not reactive: handles are identities, not data. See {@link AttachmentBook.handing}. */
   const handles = new Map<string, DraftHanding>()
@@ -239,11 +238,11 @@ export function createAttachmentBook(): AttachmentBook {
       acquire: async (work) => {
         const run = (async () => {
           const verdicts = await work()
-          if (verdicts === null) return
+          if (verdicts === null) return true
           // ⛔ **Swept while this was in flight.** The conversation was closed, so there is no draft
           // left to stage into — and writing anyway would resurrect a slot `keepOnly` had just
           // decided was gone. ⚑ Silent on purpose: there is no surface left to say it on either.
-          if (!open.has(key)) return
+          if (!open.has(key)) return true
           const submitted = hidden.get(key) ?? []
           const reattached = new Map<string, HandedPath>()
           for (const verdict of verdicts) {
@@ -261,6 +260,7 @@ export function createAttachmentBook(): AttachmentBook {
           const { next, refusal } = stageVerdicts(base, remaining)
           write(key, next)
           refuse(key, refusal)
+          return refusal === null
         })()
         open.set(key, [...(open.get(key) ?? []), run])
         try {
@@ -275,14 +275,14 @@ export function createAttachmentBook(): AttachmentBook {
         }
       },
       settle: async () => {
-        let allRan = true
+        let allAttached = true
         for (let waiting = open.get(key) ?? []; waiting.length > 0;) {
           const ended = await Promise.allSettled(waiting)
-          if (ended.some((each) => each.status === 'rejected')) allRan = false
+          if (ended.some((each) => each.status === 'rejected' || !each.value)) allAttached = false
           const done = waiting
           waiting = (open.get(key) ?? []).filter((each) => !done.includes(each))
         }
-        return allRan
+        return allAttached
       },
     }
     handles.set(key, handle)
