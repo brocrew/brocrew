@@ -7,7 +7,7 @@ import { privateChild } from '../node-host-files'
 import { openFileNotThroughALink } from '../private-files'
 import { writeAtomically } from '../../recovery/files'
 import { encodeState, decodeState } from '../state/format'
-import { PluginSupervisorError } from '../supervisor/protocol'
+import { pending } from './refusals'
 
 export const Effect = z.strictObject({
   format: z.literal(1),
@@ -21,9 +21,6 @@ export const Effect = z.strictObject({
   compensates: z.uuid().nullable(),
 })
 export type Effect = z.infer<typeof Effect>
-const refuse = (): never => {
-  throw new PluginSupervisorError('cleanup-pending')
-}
 /** Kept-current operation completion markers; never part of an activation restore set. */
 export class LifecycleEffects {
   private constructor(readonly folder: string) {}
@@ -31,7 +28,7 @@ export class LifecycleEffects {
     return new LifecycleEffects(await privateChild(root, 'lifecycle-effects', create))
   }
   async read(id: string): Promise<Effect | null> {
-    if (!z.uuid().safeParse(id).success) return refuse()
+    if (!z.uuid().safeParse(id).success) return pending()
     let handle
     try {
       handle = await openFileNotThroughALink(
@@ -39,11 +36,11 @@ export class LifecycleEffects {
         constants.O_RDONLY | constants.O_NONBLOCK,
       )
       const stat = await handle.stat()
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 128 * 1024) return refuse()
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 128 * 1024) return pending()
       return decodeState(await handle.readFile(), Effect)
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null
-      return refuse()
+      return pending()
     } finally {
       await handle?.close()
     }
@@ -52,10 +49,10 @@ export class LifecycleEffects {
     const value = Effect.parse(input)
     try {
       await this.read(value.operationId)
-      if ((await readdir(this.folder)).length >= 4096) refuse()
+      if ((await readdir(this.folder)).length >= 4096) pending()
       await writeAtomically(join(this.folder, value.operationId + '.json'), encodeState(value))
     } catch {
-      return refuse()
+      return pending()
     }
   }
 }
