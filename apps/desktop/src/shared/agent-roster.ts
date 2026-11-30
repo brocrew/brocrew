@@ -1,6 +1,6 @@
 import type { Provider } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID, foldProfileName } from './profile-name'
-import { PROVIDER_NAME } from './provider-names'
+import { EVERY_PROVIDER_NAME, PROVIDER_NAME } from './provider-names'
 import type { AgentIdentity } from './agent-identity-contracts'
 
 /**
@@ -308,10 +308,8 @@ export type AgentRemoved =
  * bytes — see `keeping-a-credential-only-a-person-can-replace`. A row can be made again; what is
  * in that folder cannot.
  *
- * ⛔ **It says *its folder*, and 151's register is why.** *"Name the two programs, call the thing a
- * folder"* — `provider-home-words.test.ts` is the rail, and a sentence a person reads may not use
- * this repo's own word for a directory.
+ * It names the programs from their supplied names and calls their storage a folder.
  */
 export const AGENT_REMOVAL_MEANS =
   'Removing an agent removes it from the team and clears its server selections. ' +
-  'Its Claude and Codex folders stay on disk, and creating the same name again picks them back up.'
+  `Its ${EVERY_PROVIDER_NAME} folders stay on disk, and creating the same name again picks them back up.`

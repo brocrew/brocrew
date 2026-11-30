@@ -1,4 +1,5 @@
 import type { ProviderCapabilityMap } from '../src/shared/runtime-ipc'
+import { CODEX_MARK } from '../../../packages/shared/src/providers/codex-mark'
 
 /**
  * ⛔ **Claude's three declarations that reach a drawer tab, as bytes a browser test can import.**
@@ -57,7 +58,7 @@ export const CAPABILITY_FIXTURE = {
     reprovisionAuth: { state: 'available', note: 'The credential can be copied in again.' },
   },
   codex: {
-    mark: { state: 'available', kind: 'blossom' },
+    mark: CODEX_MARK,
     approvals: {
       state: 'available',
       note: 'On Codex the mode also widens what a command may touch.',

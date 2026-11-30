@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { Provider, ProviderCapabilities } from '../../../shared/runtime-ipc'
-import blossomBlack from '../assets/OAI_OpenAI-Blossom_Black.svg'
-import blossomWhite from '../assets/OAI_OpenAI-Blossom_White.svg'
 
+/** Draws the mark a provider supplies: the first letter of its name, or its own picture. */
 defineProps<{
   provider: Provider | string
   name?: string
-  kind?: ProviderCapabilities['mark']['kind'] | null
+  mark?: ProviderCapabilities['mark'] | null
   size?: 'card' | 'setup'
 }>()
 </script>
@@ -18,12 +17,12 @@ defineProps<{
     :data-provider-mark="provider"
     aria-hidden="true"
   >
-    <span v-if="kind === 'letter'" class="provider-mark__letter">{{
+    <span v-if="mark?.kind === 'letter'" class="provider-mark__letter">{{
       (name ?? provider).slice(0, 1).toUpperCase()
     }}</span>
-    <template v-else-if="kind === 'blossom'">
-      <img class="provider-mark__black" :src="blossomBlack" alt="" />
-      <img class="provider-mark__white" :src="blossomWhite" alt="" />
+    <template v-else-if="mark?.kind === 'picture'">
+      <img class="provider-mark__on-light" :src="mark.onLight" alt="" />
+      <img class="provider-mark__on-dark" :src="mark.onDark" alt="" />
     </template>
   </span>
 </template>
@@ -60,24 +59,24 @@ defineProps<{
   height: 100%;
   object-fit: contain;
 }
-.provider-mark__black {
+.provider-mark__on-light {
   display: none;
 }
-.provider-mark__white {
+.provider-mark__on-dark {
   display: block;
 }
-:global([data-chat-theme='light'] .provider-mark__black),
-:global([data-on-white] .provider-mark__black) {
+:global([data-chat-theme='light'] .provider-mark__on-light),
+:global([data-on-white] .provider-mark__on-light) {
   display: block;
 }
-:global([data-chat-theme='light'] .provider-mark__white),
-:global([data-on-white] .provider-mark__white) {
+:global([data-chat-theme='light'] .provider-mark__on-dark),
+:global([data-on-white] .provider-mark__on-dark) {
   display: none;
 }
-:global(:root[data-content-scheme='dark'] .provider-mark__black) {
+:global(:root[data-content-scheme='dark'] .provider-mark__on-light) {
   display: none;
 }
-:global(:root[data-content-scheme='dark'] .provider-mark__white) {
+:global(:root[data-content-scheme='dark'] .provider-mark__on-dark) {
   display: block;
 }
 </style>

@@ -1,9 +1,13 @@
 import type { ConversationSearchHit } from '../../../shared/work-search'
 import { providerName, type Provider, type ProviderCommandSet } from '../../../shared/runtime-ipc'
+import { EVERY_PROVIDER_NAME } from '../../../shared/provider-names'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
+
+/** What All conversations holds, said by the rail row and the palette alike. */
+export const ALL_CONVERSATIONS_HOLDS = `Includes chats from ${EVERY_PROVIDER_NAME} on this computer.`
 
 /**
  * **What ⌘K can actually do, and what it looked at to answer** (249).
@@ -356,7 +360,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
     // ⛔ The rail's noun, not a second one (`154`): the page holds both kinds and is named for
     // neither. A palette that called it "Sessions" would reopen the vocabulary split `154` closed.
     title: 'All conversations',
-    detail: 'Includes chats from Claude and Codex on this computer.',
+    detail: ALL_CONVERSATIONS_HOLDS,
     group: 'go',
     keywords: ['sessions', 'library', 'search', 'history', 'archive', 'find', 'export', 'import'],
     action: { kind: 'go', place: 'sessions' },

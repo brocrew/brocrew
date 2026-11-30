@@ -1,15 +1,15 @@
 import type { Provider } from '@brobot2/shared'
-import { providerDescriptor, providerRecord } from '@brobot2/shared/providers'
+import { providerDescriptor, providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 
 /**
- * ⛔ **What the two programs are CALLED, on screen** (151's register, applied by 169 §2).
- *
- * Use the program names Claude and Codex and call their storage location a folder in reader-facing prose. Share this table from main's `session-store.ts` vocabulary with renderer surfaces so they can explain whose folder they mean rather than rely on the unexplained term provider home.
- *
- * ⚠️ **`SideRail` had already written the answer as a literal** — *"Conversations from here, and
- * from Claude's and Codex's own folders"* — and that sentence is what the rest of the sweep was
- * matched to. A second literal beside it is how one of them comes to say `Codex CLI` one day.
+ * What each provider's program is called on screen, as its descriptor supplies it. Sentences a
+ * person reads name the programs and call their storage a folder, never "provider home".
  */
 export const PROVIDER_NAME: Record<Provider, string> = providerRecord(
   (provider) => providerDescriptor(provider).displayName,
+)
+
+/** Every provider's name in one phrase, such as “Claude and Codex”, for a sentence about all of them. */
+export const EVERY_PROVIDER_NAME = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+  SUPPORTED_PROVIDERS.map((provider) => PROVIDER_NAME[provider]),
 )

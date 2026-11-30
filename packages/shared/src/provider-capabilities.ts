@@ -59,16 +59,23 @@ export function isAvailable(status: CapabilityStatus): boolean {
   return status.state === 'available'
 }
 
-/** Presentation artwork sent with a provider's other declared facts. */
-export type ProviderMarkKind = 'letter' | 'blossom'
-
 /**
  * Everything the app asks a provider about. A capability earns a place by being measured and having
  * a consumer; things we know exist but do not consume are left out.
  */
 export interface ProviderCapabilities {
-  /** The provider's mark is presentation data, never a renderer inference from its name. */
-  readonly mark: { readonly state: 'available'; readonly kind: ProviderMarkKind }
+  /**
+   * The provider's mark, supplied as data: the first letter of its name, or its own picture for
+   * light and dark surfaces (image URLs, such as SVG data URIs).
+   */
+  readonly mark:
+    | { readonly state: 'available'; readonly kind: 'letter' }
+    | {
+        readonly state: 'available'
+        readonly kind: 'picture'
+        readonly onLight: string
+        readonly onDark: string
+      }
   /**
    * Plan mode: the agent proposes what it intends to do before acting.
    *
