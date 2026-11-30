@@ -812,20 +812,28 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       unseenRefusals.delete(sessionId)
       starting.handover += 1
       try {
-        const answer = await forLaunch(resumeError, sessionId, (launchKey) =>
-          bridge.startAndSend({
-            sessionId,
-            text,
-            ...(attachments.length === 0 ? {} : { attachments: overTheWire(attachments) }),
-            launchKey,
-          }),
+        // This send's own failure: `resumeError` is shared by every conversation's start.
+        let failed = null as string | null
+        const answer = await forLaunch(
+          resumeError,
+          sessionId,
+          (launchKey) =>
+            bridge.startAndSend({
+              sessionId,
+              text,
+              ...(attachments.length === 0 ? {} : { attachments: overTheWire(attachments) }),
+              launchKey,
+            }),
+          (said) => {
+            failed = said
+          },
         )
         if (answer === undefined) {
-          keepForTheirReturn(starting, sessionId, resumeError.value)
+          keepForTheirReturn(starting, sessionId, failed)
           if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
           // ⚑ **D-017b · the refusal is said where the words were typed**: the conversation's own
           // record, which the composer draws beside the box it gave them back to.
-          else if (resumeError.value !== null) starting.error = resumeError.value
+          else if (failed !== null) starting.error = failed
           return null
         }
         // ⚑ **D-017 · R10 — the conversation it went to**: this one, or the one that took its place
