@@ -24,7 +24,7 @@ interface RenameConversationDependencies {
   >
   readonly itIsAService: (conversation: string) => boolean
   readonly beforeWriting: (conversation: string) => Promise<void>
-  readonly record: (conversation: string, title: ConversationTitledEvent) => void
+  readonly record: (conversation: string, title: ConversationTitledEvent) => Promise<void>
 }
 
 export async function renameConversation(
@@ -56,7 +56,7 @@ export async function renameConversation(
     itIsAService(conversation),
     previous,
   )
-  record(conversation, { type: 'titled', title, author })
+  await record(conversation, { type: 'titled', title, author })
   return {
     ok: true,
     conversation,

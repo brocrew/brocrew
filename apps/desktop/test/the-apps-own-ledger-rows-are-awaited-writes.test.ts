@@ -3,6 +3,7 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { appendsATurnLater } from './lib/ledger-appends-a-turn-later'
 
 /**
  * Card 327 W7, row 1: a row this app writes into the ledger of a conversation nothing runs is in that
@@ -146,4 +147,8 @@ function theOwnRowCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('a row this app writes into a resting conversation is down when its door answers', () => {
   theOwnRowCases((host) => host)
+})
+
+describe('…when each append starts a turn later', () => {
+  theOwnRowCases(appendsATurnLater)
 })

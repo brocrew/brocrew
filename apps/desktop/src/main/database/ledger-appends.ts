@@ -17,3 +17,15 @@ export interface RowToAppend {
  * runs as the reply is handled, before its promise resolves.
  */
 export type RowsAppended = (ordinals: readonly number[]) => void
+
+/** Rows for conversations' ledgers, written as one awaited command (card 327). */
+export interface LedgerAppends {
+  /**
+   * The rows in order, all or none. Answers the ordinal each took, in order; `onAppended` has run by
+   * then, so the caller's counter and windows have moved before anything it does next.
+   */
+  appendTheseRows(
+    rows: readonly RowToAppend[],
+    onAppended: RowsAppended,
+  ): Promise<readonly number[]>
+}

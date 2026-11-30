@@ -181,9 +181,10 @@ import type { WorkReplies } from '../database/work-replies'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
 import type { KeptResources } from '../database/kept-resources'
 import { sqliteKeptResources } from '../database/sqlite/ledger/kept-resources'
+import { sqliteLedgerAppends } from '../database/sqlite/ledger/appends'
 import type { MovedRequests } from '../database/moved-requests'
 import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
-import type { RowToAppend } from '../database/ledger-appends'
+import type { LedgerAppends, RowToAppend } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
 import { outboundQuestionText } from './outbound-question-words'
@@ -1827,6 +1828,8 @@ export class RuntimeHost implements LiveHost {
   /** The awaited write commands a Move and a reply are recorded through (card 327). */
   private readonly workReplies: WorkReplies
   private readonly keptResources: KeptResources
+  /** The awaited command this app's own ledger rows are written through (card 327 W7). */
+  private readonly ledgerAppends: LedgerAppends
   private readonly movedRequests: MovedRequests
 
   constructor(private readonly deps: RuntimeHostDeps) {
@@ -1856,6 +1859,7 @@ export class RuntimeHost implements LiveHost {
     this.agentNotes = createSqliteAgentNotes(this.deps.store)
     this.workReplies = sqliteWorkReplies(this.deps.store)
     this.keptResources = sqliteKeptResources(this.deps.store)
+    this.ledgerAppends = sqliteLedgerAppends(this.deps.store)
     this.mcpServerRequests = new McpServerRequests(this.deps, {
       slotOf: (sessionId) => this.slots.get(sessionId),
       runningAs: (sessionId) => this.runningAs(sessionId),
@@ -8235,6 +8239,8 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
     withCurrentAgentState: (message) => this.withCurrentAgentState(message),
     writeRecord: (sessionId, table, write) => this.writeRecord(sessionId, table, write),
+    writeTheRecord: (sessionId, table, write) => this.writeTheRecord(sessionId, table, write),
+    ledgerAppends: () => this.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
     profileOf: (conversation) => this.profileOf(conversation),
   })
@@ -8290,6 +8296,10 @@ export class RuntimeHost implements LiveHost {
 
   private writeWhileNothingRunsIt(sessionId: string, row: TranscriptEvent): boolean {
     return this.ledgerWrites.writeWhileNothingRunsIt(sessionId, row)
+  }
+
+  private appendWhileNothingRunsIt(sessionId: string, row: TranscriptEvent): Promise<boolean> {
+    return this.ledgerWrites.appendWhileNothingRunsIt(sessionId, row)
   }
 
   private showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void {
@@ -11723,7 +11733,7 @@ export class RuntimeHost implements LiveHost {
     if (store.conversationBinding(input.conversation) === null) return gone
     await this.settledForAPersonsWrite(input.conversation)
     if (store.conversationBinding(input.conversation) === null) return gone
-    this.intoItsOwnLedger(
+    await this.intoItsOwnLedger(
       input.conversation,
       { type: 'current_rules_set', text, by: 'person' },
       'Could not record the current rules.',
@@ -11733,21 +11743,21 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** A row this app writes about a conversation into that conversation's own ledger. */
-  private intoItsOwnLedger(
+  private async intoItsOwnLedger(
     conversation: string,
     row: ConversationTitledEvent | CurrentRulesSetEvent,
     failed: string,
-  ): void {
+  ): Promise<void> {
     const session = this.slots.get(conversation)?.session
     if (session != null) this.publishOurs(session, row)
-    else if (!this.writeWhileNothingRunsIt(conversation, row)) throw new Error(failed)
+    else if (!(await this.appendWhileNothingRunsIt(conversation, row))) throw new Error(failed)
   }
 
   /** The caller's current rules, set or cleared with `update_work`, in its own ledger. */
-  setCurrentRules(text: string, by: Caller): void {
+  async setCurrentRules(text: string, by: Caller): Promise<void> {
     const caller = sessionSpeakingAs(by)
     if (caller === null) return
-    this.intoItsOwnLedger(
+    await this.intoItsOwnLedger(
       caller,
       { type: 'current_rules_set', text },
       'Could not record the current rules.',

@@ -1,5 +1,5 @@
 import type { SessionStore } from '../../../db/session-store'
-import type { RowToAppend } from '../../ledger-appends'
+import type { LedgerAppends, RowToAppend } from '../../ledger-appends'
 
 /**
  * Appends the rows in order, inside a transaction its caller holds, and answers the ordinal each
@@ -18,4 +18,17 @@ export function appendTheseRowsInTransaction(
     store.append(row.sessionId, ordinal, row.event, row.at)
     return ordinal
   })
+}
+
+/** {@link LedgerAppends} over today's synchronous store: one transaction per command. */
+export function sqliteLedgerAppends(
+  store: Pick<SessionStore, 'atomically' | 'append' | 'nextOrdinal'>,
+): LedgerAppends {
+  return {
+    async appendTheseRows(rows, onAppended) {
+      const ordinals = store.atomically(() => appendTheseRowsInTransaction(store, rows))
+      onAppended(ordinals)
+      return ordinals
+    },
+  }
 }

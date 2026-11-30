@@ -118,7 +118,7 @@ export interface AgentToolHost {
     },
     by: Caller,
   ): Promise<UpdateWorkOutcome>
-  setCurrentRules(text: string, by: Caller): void
+  setCurrentRules(text: string, by: Caller): Promise<void>
   whatAPieceIsTo(sender: string, agent: string, spelled: string): WhatAPieceIsToIt
   readResource(
     resourceId: string,

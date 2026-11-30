@@ -497,7 +497,7 @@ export function createUpdateWorkTool(
             ? 'Your current rules are cleared.'
             : 'Your current rules are saved; every turn’s footer shows them.'
         if (newRules !== null && !actsOnAPiece) {
-          host.setCurrentRules(newRules, by)
+          await host.setCurrentRules(newRules, by)
           return answer({ outcome: 'ok' }, rulesSaved)
         }
         const updated = await host.updateWork(
@@ -564,7 +564,7 @@ export function createUpdateWorkTool(
         let rulesSaid: string | null = null
         if (newRules !== null) {
           try {
-            host.setCurrentRules(newRules, by)
+            await host.setCurrentRules(newRules, by)
             rulesSaid = rulesSaved
           } catch {
             // The piece's update already landed, so this answer still says so.

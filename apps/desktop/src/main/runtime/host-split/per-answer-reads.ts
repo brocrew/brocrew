@@ -55,7 +55,7 @@ interface PerAnswerReadsHost {
     conversation: string,
     row: ConversationTitledEvent | CurrentRulesSetEvent,
     failed: string,
-  ): void
+  ): Promise<void>
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   askersWhoRoutedTo(parent: string): ReadonlySet<string>
   whatToCallTheConversation(conversation: string): string
@@ -462,8 +462,12 @@ export class PerAnswerReads {
       store: this.deps.store,
       itIsAService: (id) => this.host.itIsAService(id),
       beforeWriting: (conversation) => this.host.settledForAPersonsWrite(conversation),
-      record: (conversation, titled) => {
-        this.host.intoItsOwnLedger(conversation, titled, 'Could not record the conversation title.')
+      record: async (conversation, titled) => {
+        await this.host.intoItsOwnLedger(
+          conversation,
+          titled,
+          'Could not record the conversation title.',
+        )
         this.host.theWorldMoved('work')
       },
     })

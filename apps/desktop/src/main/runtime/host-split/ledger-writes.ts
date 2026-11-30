@@ -19,7 +19,7 @@ import { transcriptMessageForDisplay } from '../../providers/error-presentation'
 import type { TurnOrigin } from '../turn-origin'
 import type { OneLook } from './answer-reads'
 import type { SessionStore } from '../../db/session-store'
-import type { RowToAppend } from '../../database/ledger-appends'
+import type { LedgerAppends, RowToAppend } from '../../database/ledger-appends'
 import { appendTheseRowsInTransaction } from '../../database/sqlite/ledger/appends'
 
 /** What LedgerWrites reaches in RuntimeHost, each read only when called. */
@@ -43,6 +43,8 @@ interface LedgerWritesHost {
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   withCurrentAgentState(message: RuntimeEventMessage): RuntimeEventMessage
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
+  writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T>
+  ledgerAppends(): LedgerAppends
 }
 
 type LedgerWritesDeps = {
@@ -377,6 +379,33 @@ export class LedgerWrites {
         return { sessionId, ordinal, at, event: row }
       })
       this.showTheWindowsLookingAt(sessionId, written)
+      return true
+    } catch (error) {
+      if (!(error instanceof RecordWriteFailed)) throw error
+      return false
+    }
+  }
+
+  /**
+   * {@link writeWhileNothingRunsIt} as one awaited command (card 327): the row is down, at the
+   * ledger's next ordinal, and shown, before this answers. Answers whether it is down. ⛔ It never
+   * throws for a write that failed: that is said once, where it failed.
+   */
+  async appendWhileNothingRunsIt(sessionId: string, row: TranscriptEvent): Promise<boolean> {
+    const at = this.host.now()
+    try {
+      await this.host.writeTheRecord(sessionId, 'events', () =>
+        this.host
+          .ledgerAppends()
+          .appendTheseRows([{ sessionId, event: row, at, ordinal: { atLeast: 0 } }], ([ordinal]) =>
+            this.showTheWindowsLookingAt(sessionId, {
+              sessionId,
+              ordinal: ordinal!,
+              at,
+              event: row,
+            }),
+          ),
+      )
       return true
     } catch (error) {
       if (!(error instanceof RecordWriteFailed)) throw error
