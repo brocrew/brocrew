@@ -821,9 +821,9 @@ import type {
   SelectedModel,
   WhereItCameFrom,
 } from '../../shared/model-choice-contracts'
+import { A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION } from '../../shared/persons-questions-read'
 import {
   admitAnswer,
-  A_PERSONS_ANSWER_TO_AN_ENDED_QUESTION,
   NOT_A_PERSONS_TO_ANSWER_HERE,
   NO_SUCH_QUESTION_TO_ANSWER,
   questionKey,
