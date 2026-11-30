@@ -16,7 +16,11 @@ import {
   isPathSegment,
 } from '../../shared/runtime-ipc'
 import { isTheDefaultProfile } from '../../shared/profile-name'
-import type { ItsProvider, StartedOn } from '../../shared/agent-roster'
+import {
+  theProviderForAnAgentStart,
+  type ItsProvider,
+  type StartedOn,
+} from '../../shared/agent-roster'
 import { PIECE_TITLE_CHARS } from '../../shared/piece-called'
 import { aConversationTitle } from '../../shared/conversation-title'
 
@@ -839,13 +843,11 @@ export function theProviderAStartRunsOn(
 ): Provider | null {
   if (asked.provider !== undefined) return asked.provider
   if (theNamedModels !== null) return theNamedModels
-  const its: ItsProvider = known
-    ? facts.itsProvider(asked.profile)
-    : { provider: null, from: 'nothing-yet' }
-  if (its.provider !== null) return its.provider
-  if (its.from === 'its-conversations-differ') return null
-  const chosen = known ? facts.modelChoiceOf(asked.profile) : null
-  return chosen?.provider ?? giving.provider
+  if (!known) return giving.provider
+  return theProviderForAnAgentStart(
+    facts.itsProvider(asked.profile),
+    () => facts.modelChoiceOf(asked.profile)?.provider ?? giving.provider,
+  )
 }
 
 /**

@@ -19,6 +19,7 @@ import {
 import type { ProviderConnection, Provider } from '@brobot2/shared'
 import { providerConnections } from '../../connections/runtime'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
+import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Caller, sessionSpeakingAs } from '../conversation-caller'
@@ -354,8 +355,15 @@ export class AgentKnowledgeAndSettings {
   }
 
   resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
-    const identity = this.host.modelCatalogues().itsProvider(input.profileId ?? DEFAULT_PROFILE_ID)
-    return resolveLaunch(input, identity.provider)
+    const profileId = input.profileId ?? DEFAULT_PROFILE_ID
+    const catalogues = this.host.modelCatalogues()
+    const provider =
+      input.askedProvider ??
+      theProviderForAnAgentStart(
+        catalogues.itsProvider(profileId),
+        () => catalogues.agentModelAndEffort(profileId)?.provider ?? null,
+      )
+    return resolveLaunch(input, provider)
   }
 
   addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

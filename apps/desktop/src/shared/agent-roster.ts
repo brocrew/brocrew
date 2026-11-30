@@ -143,6 +143,14 @@ export function theProviderOfAnAgent(saved: Provider | null, startedOn: StartedO
     : { provider: null, from: 'its-conversations-differ', startedOn }
 }
 
+/** A new start can use the saved model’s provider when the identity has no provider yet. */
+export function theProviderForAnAgentStart(
+  identity: ItsProvider,
+  otherwise: () => Provider | null,
+): Provider | null {
+  return identity.from === 'its-conversations-differ' ? null : (identity.provider ?? otherwise())
+}
+
 /**
  * 🔴 **Why an identity may not be removed** (558) — a closed vocabulary, as a value, so the surface
  * that explains a disabled control and the door that refuses the press are derived from one list.
