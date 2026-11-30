@@ -240,7 +240,7 @@ describe.skipIf(process.platform === 'win32')(
           if (point === (boundary === 'prepared-missing' ? 'prepared' : boundary))
             throw new Error('fictional interruption')
         }
-        // The replacement never becomes ready during the update, then starts for the new owner.
+        // The replacement never becomes ready during the update, which goes back to the old release.
         let unready = boundary === 'replacement-unready'
         const launch = f.opts.runtime.start
         f.opts.runtime.start = async (spec) => {
@@ -288,7 +288,9 @@ describe.skipIf(process.platform === 'win32')(
         await current.attach(projection().sink)
         expect(state.inspect().pending).toBeNull()
         expect(state.exportActivation().entries[0]?.release.version).toBe(
-          boundary === 'staged' ? f.pkg.manifest.version : '1.0.3',
+          boundary === 'staged' || boundary === 'replacement-unready'
+            ? f.pkg.manifest.version
+            : '1.0.3',
         )
         expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
         await current.drain()
