@@ -54,7 +54,10 @@ export function asyncAgentRulesBook(store: () => RulesStore): AgentRulesBook {
 
 /** Agent creation over today's synchronous store; each command is one store call. */
 export function asyncAgentCreationBook(
-  store: () => Pick<SessionStore, 'createAgentIdentity' | 'writeOwnInstructions'>,
+  store: () => Pick<
+    SessionStore,
+    'createAgentIdentity' | 'writeOwnInstructions' | 'saveProviderIfNoneIsSaved'
+  >,
 ): AgentCreationBook {
   return {
     async createAgentIdentity(said, by) {
@@ -62,6 +65,9 @@ export function asyncAgentCreationBook(
     },
     async writeItsFirstRules(said, at) {
       return store().writeOwnInstructions(said, at)
+    },
+    async keepItsFirstProvider(profileSlug, provider) {
+      return store().saveProviderIfNoneIsSaved(profileSlug, provider)
     },
   }
 }

@@ -17,6 +17,7 @@ function aTurnLater(book: AgentCreationBook): AgentCreationBook {
   return {
     createAgentIdentity: async (...said) => (await later(), book.createAgentIdentity(...said)),
     writeItsFirstRules: async (...said) => (await later(), book.writeItsFirstRules(...said)),
+    keepItsFirstProvider: async (...said) => (await later(), book.keepItsFirstProvider(...said)),
   }
 }
 
