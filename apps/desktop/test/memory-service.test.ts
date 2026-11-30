@@ -385,22 +385,33 @@ describe('memory writes retain their intent under one profile lock until honest 
     expect(readFileSync(entry(), 'utf8')).toBe(original)
     expect(store.memoryAmendmentsOf('lark')).toEqual([])
   })
-  it('retains a failed settlement as pending until startup records what it finds', async () => {
-    const service = await create({ store: { ...store, settleMemoryAmendment: () => false } })
-    expect(await service.amend(selection(), person)).toMatchObject({
-      ok: false,
-      reason: 'not-recorded',
-    })
-    expect(service.held('lark')).toBe(true)
-    expect(store.memoryAmendmentsOf('lark')[0]?.outcome).toBe('pending')
-    await service.close(0)
-    const resumed = await create()
-    expect(store.memoryAmendmentsOf('lark')[0]).toMatchObject({
-      outcome: 'done',
-      settlement: { by: app },
-    })
-    expect(resumed.held('lark')).toBe(false)
-  })
+  it.each(['direct', 'turn later'] as const)(
+    'retains a failed settlement as pending until startup records what it finds (%s)',
+    async (timing) => {
+      const service = await create({ store: { ...store, settleMemoryAmendment: () => false } })
+      expect(await service.amend(selection(), person)).toMatchObject({
+        ok: false,
+        reason: 'not-recorded',
+      })
+      expect(service.held('lark')).toBe(true)
+      expect(store.memoryAmendmentsOf('lark')[0]?.outcome).toBe('pending')
+      await service.close(0)
+
+      const observe = createMemoryAmendmentObserver(db, () => clock++).reconcile
+      const resumed = await create({
+        reconcile: async (...args) => {
+          if (timing === 'turn later') await new Promise<void>((resolve) => setImmediate(resolve))
+          return observe(...args)
+        },
+      })
+      expect(store.memoryAmendmentsOf('lark')[0]).toMatchObject({
+        by: person,
+        outcome: 'done',
+        settlement: { by: app },
+      })
+      expect(resumed.held('lark')).toBe(false)
+    },
+  )
   it.each(['settlement', 'readback'] as const)(
     'keeps the actual %s database cause after a file publication',
     async (fault) => {
