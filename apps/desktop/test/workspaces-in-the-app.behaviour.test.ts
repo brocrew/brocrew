@@ -212,6 +212,24 @@ it('reports a failed launch and leaves the new folder available to retry', async
   expect(await ask(WORKSPACES_CHANNELS.open, path)).toMatchObject({ opened: true, path })
 })
 
+it('a folder typed from the home folder (~/…) is checked and made there', async () => {
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
+  try {
+    const path = join(root, 'typed-notes')
+    expect(await ask(WORKSPACES_CHANNELS.checkFolder, '~/typed-notes', true)).toMatchObject({
+      ok: true,
+      path,
+    })
+    expect(
+      await ask(WORKSPACES_CHANNELS.create, { name: 'Typed', path: '~/typed-notes' }),
+    ).toMatchObject({ opened: true, path })
+    expect(existsSync(join(path, 'workspace.json'))).toBe(true)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 it('a public dev window refuses packaged-owned folders before checks, reads or spawn', async () => {
   vi.mocked(whoIsOn).mockClear()
   const reserved = ['copper', 'fern', 'birch'].map((name) => join(root, name))
