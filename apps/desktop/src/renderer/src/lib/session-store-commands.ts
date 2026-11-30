@@ -237,8 +237,12 @@ export function createSessionCommands(
         asked = Promise.reject(cause)
       }
       void asked.then(replied, (cause: unknown) => {
-        failed = readableError(cause)
         replied()
+        try {
+          failed = readableError(cause)
+        } catch {
+          // A value that cannot be put into words: the card says this window could not say why.
+        }
       })
       return asked
     }
