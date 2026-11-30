@@ -1442,8 +1442,16 @@ export class PluginLifecycleController {
         continue
       }
       if (pendingEffect.action === 'install') await this.unwind(pendingEffect)
-      else if (pendingEffect.action === 'update') await this.finishUpdate(pendingEffect, next)
-      else await this.finishRemoval(pendingEffect, next)
+      else if (pendingEffect.action === 'update') {
+        try {
+          await this.finishUpdate(pendingEffect, next)
+        } catch (error) {
+          console.error(`[plugins] ${next.pluginId}: its unfinished update did not finish`, error)
+          // As at attach, one plugin that can't start never hides the others. A still-pending
+          // update waits for a later list to retry it; one the state completed is released below.
+          if (pendingOn(this.options.state, next.pluginId)) continue
+        }
+      } else await this.finishRemoval(pendingEffect, next)
       if (
         !this.cleanup.has(next.pluginId) &&
         !this.options.state.inspect().pending &&
