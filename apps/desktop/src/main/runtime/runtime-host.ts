@@ -11891,7 +11891,6 @@ export class RuntimeHost implements LiveHost {
     modelCatalogues: () => this.modelCatalogues,
     replacedBy: () => this.replacedBy,
     canFirstStartAsANormalConversation: (row) => this.canFirstStartAsANormalConversation(row),
-    itsProvider: (profileSlug) => this.itsProvider(profileSlug),
     now: () => this.now(),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     theQuitWaitsFor: (save) => void (this.pickSaves ??= []).push(Promise.allSettled([save])),
