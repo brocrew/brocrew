@@ -303,6 +303,34 @@ it.each([
   expect(result).toMatchObject({ path: mine, bytes: 11, savedBy: 'chrome' })
 })
 
+it('wait_for_download does not report a placed file whose name was reused', async () => {
+  const f = await routed()
+  f.h.deps.downloadsRoot = f.native
+  const destination = path.join(f.native, 'report.pdf')
+  const ownStage = path.join(f.stage, 'own-guid')
+  const own = new FakeDownload('report.pdf', Buffer.from('fresh bytes'), ownStage)
+  await f.routedBrowser.agentCall(['fern'], async () => {
+    f.begin('own-guid', 'report.pdf')
+    f.page.emit('download', own)
+    f.complete('own-guid')
+  })
+  await vi.waitFor(() => {
+    expect(fs.existsSync(ownStage)).toBe(false)
+    expect(fs.readFileSync(destination, 'utf8')).toBe('fresh bytes')
+  })
+  fs.renameSync(destination, path.join(f.native, 'moved.pdf'))
+
+  await f.routedBrowser.agentCall(['fern'], async () => {
+    f.begin('other-guid', 'report.pdf')
+    fs.writeFileSync(path.join(f.stage, 'other-guid'), 'different bytes')
+    f.complete('other-guid')
+  })
+  await vi.waitFor(() => expect(fs.readFileSync(destination, 'utf8')).toBe('different bytes'))
+  expect(await f.h.callError('wait_for_download', { tabId: f.tabId })).toContain(
+    'the file was not found in the plugin downloads folder',
+  )
+})
+
 it('releases a fresh claim after saving that same download', async () => {
   const f = await routed()
   const fresh = new FakeDownload(
