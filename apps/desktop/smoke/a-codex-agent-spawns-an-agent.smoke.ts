@@ -152,14 +152,23 @@ it(
       const called = await until('message_agent in the parent transcript', 300_000, () =>
         parentToolCalls().some((name) => name.includes('message_agent')),
       )
-      const spokeTo = await until('the child to be given the message', 120_000, () =>
-        store
-          .events(child!)
-          .some((one) => one.event.type === 'user_turn' || one.event.type === 'message_queued'),
+      // ⛔ **The note's own marker, not any turn.** Since D-016 the give's brief is the child's first
+      // turn, so a `user_turn` or `message_queued` is there before the note is sent (850, run 3).
+      const spokeTo = await until('the note to reach the child', 120_000, () =>
+        JSON.stringify(store.events(child!).map((one) => one.event)).includes(MARKER),
       )
       const childEvents = store.events(child!).map((one) => one.event)
       const childText = JSON.stringify(childEvents)
+      const parentResults = store
+        .events(parent.sessionId)
+        .map((one) => one.event)
+        .filter(
+          (one): one is Extract<TranscriptEvent, { type: 'tool_result' }> =>
+            one.type === 'tool_result',
+        )
+        .map((one) => `${one.ok ? 'ok' : 'failed'}: ${one.summary.slice(0, 200)}`)
       say(`   parent tool calls, final: ${JSON.stringify(parentToolCalls())}`)
+      say(`   parent tool results: ${JSON.stringify(parentResults)}`)
       say(`   child event kinds: ${JSON.stringify(childEvents.map((one) => one.type))}`)
       say(`   child ledger carries the marker: ${childText.includes(MARKER)}`)
 
