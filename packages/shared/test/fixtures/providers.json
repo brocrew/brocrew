@@ -120,6 +120,10 @@
       }
     },
     "limitClearsOnSignInChange": true,
+    "limitLines": {
+      "phrases": [],
+      "windowPatterns": []
+    },
     "toolInstructionsInText": false,
     "identityPreamble": false,
     "contextPlacement": "system-prompt",
@@ -271,6 +275,15 @@
       }
     },
     "limitClearsOnSignInChange": false,
+    "limitLines": {
+      "phrases": [
+        {
+          "phrase": "has reached its spend control",
+          "standing": "stopped"
+        }
+      ],
+      "windowPatterns": [" on the (.+?) limit\\b", "\\d+% of (.+?) used"]
+    },
     "toolInstructionsInText": true,
     "identityPreamble": true,
     "contextPlacement": "first-message",

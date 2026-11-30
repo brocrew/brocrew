@@ -57,6 +57,12 @@ export const CODEX_DESCRIPTOR_DATA = {
     },
   },
   limitClearsOnSignInChange: false,
+  limitLines: {
+    // A wall by the same measure: Codex stopped answering and named when it starts again.
+    phrases: [{ phrase: 'has reached its spend control', standing: 'stopped' }],
+    // ` on the GPT-5.3-Codex-Spark limit`, then `95% of a 5-hour window used`.
+    windowPatterns: [' on the (.+?) limit\\b', '\\d+% of (.+?) used'],
+  },
   toolInstructionsInText: true,
   identityPreamble: true,
   contextPlacement: 'first-message',
