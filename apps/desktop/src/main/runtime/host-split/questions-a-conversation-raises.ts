@@ -4,7 +4,7 @@ import type {
   QuestionRecipient,
   RequestRoutedEvent,
 } from '../../../shared/question-contracts'
-import type { AgentMessageKind } from '../../../shared/task-contracts'
+import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import {
   type AnAnswersOrigin,
   type AskOutcome,

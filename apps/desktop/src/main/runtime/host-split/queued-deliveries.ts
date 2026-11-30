@@ -7,11 +7,8 @@ import {
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { MailboxKind, QueuedMessageEvent } from '../../../shared/conversation-events'
 import type { TurnFacts, ThePieceWrittenDown } from '../message-records'
-import type {
-  AgentMessageKind,
-  WorkGivenEvent,
-  WorkSentEvent,
-} from '../../../shared/task-contracts'
+import type { AgentMessageKind } from '../../../shared/work-report-contracts'
+import type { WorkGivenEvent, WorkSentEvent } from '../../../shared/task-events'
 import {
   type QueueOutcome,
   TURN_ATTRIBUTION_KEYS,

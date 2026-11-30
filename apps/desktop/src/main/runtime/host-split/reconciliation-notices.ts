@@ -1,7 +1,7 @@
 import type { WorkRow, SessionStore } from '../../db/session-store'
-import type { WaitOn } from '../../../shared/task-contracts'
+import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce } from '../../db/rows-unread'
-import { TASK_IS_OPEN } from '../../../shared/tasks'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type {
   WorkReconciliationEvent,
