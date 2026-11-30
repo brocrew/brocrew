@@ -5,7 +5,8 @@ import type { HandedPath } from './attachment-contracts'
  *
  * Save every draft slot and its attached paths in the app's userData shortly after changes and on quit. Restore them to the same slots on launch. Saving never sends the draft.
  *
- * ⚠️ **The slots are `drafts.ts`' key space, carried as it is**: `new` for the launcher and
+ * ⚠️ **The slots are `drafts.ts`' key space, carried as it is**, beside the question and to-do
+ * cards' own ({@link cardDraftSlot}): `new` for the launcher and
  * `session:<id>` for a conversation, a kept-open pane's included — one slot per conversation, so a
  * draft restored under its id cannot come back in any other conversation (`019`'s rule).
  * {@link conversationOfSlot} is main's reading of that key space, and
@@ -69,12 +70,25 @@ export function profileOfNewAgentSlot(slot: string): string | null {
 
 const CONVERSATION_SLOT = 'session:'
 
+/** What is typed on a request's card: a question's answers, or a to-do's note. */
+type CardDraftKind = 'answer' | 'note'
+
+export function cardDraftSlot(kind: CardDraftKind, request: string): string {
+  return `card:${kind}:${request}`
+}
+
+export function cardOfSlot(slot: string): { kind: CardDraftKind; request: string } | null {
+  const found = /^card:(answer|note):(.+)$/.exec(slot)
+  if (found === null) return null
+  return { kind: found[1] as CardDraftKind, request: found[2]! }
+}
+
 /**
- * ⚑ **Whose slot this is**: the conversation's id, `null` for the launcher, and `undefined` for a
- * string that is neither — which a reader of the saved file DROPS rather than guesses at.
+ * ⚑ **Whose slot this is**: the conversation's id, `null` for a launcher's and a card's, and
+ * `undefined` for a string that is none of these — which a reader of the saved file DROPS rather than guesses at.
  */
 export function conversationOfSlot(slot: string): string | null | undefined {
-  if (slot === LAUNCHER_SLOT || isNewAgentDraftSlot(slot)) return null
+  if (slot === LAUNCHER_SLOT || isNewAgentDraftSlot(slot) || cardOfSlot(slot) !== null) return null
   if (!slot.startsWith(CONVERSATION_SLOT)) return undefined
   const id = slot.slice(CONVERSATION_SLOT.length)
   return id === '' ? undefined : id

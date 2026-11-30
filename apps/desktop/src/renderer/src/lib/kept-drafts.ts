@@ -105,6 +105,23 @@ export async function draftHandoffBeforeDrawing(
 }
 
 /**
+ * The draft book as it is kept on disk: what is typed on question and to-do cards is saved and
+ * restored with it, in slots of their own.
+ */
+export function withCardDrafts(
+  book: DraftBook,
+  cards: { unsentCards(): SavedDraft[]; restoreCard(slot: string, text: string): boolean },
+): DraftBook {
+  return {
+    ...book,
+    saved: () => [...book.saved(), ...cards.unsentCards()],
+    restore: (slot, text, attached) => {
+      if (!cards.restoreCard(slot, text)) book.restore(slot, text, attached)
+    },
+  }
+}
+
+/**
  * ⛔ **One attached path as plain data** — every field copied out, because the book holds Vue
  * proxies and a proxy cannot cross the bridge. ⚠️ `missing` is NOT copied: it is a fact about the
  * filesystem at a launch, and main decides it afresh at the next one.
