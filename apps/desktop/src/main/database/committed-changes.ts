@@ -18,6 +18,8 @@ export interface CommittedRow {
   readonly piece?: string
   /** The conversation a replacement row names. */
   readonly replacedBy?: string
+  /** A person's message that opens a conversation's first turn. */
+  readonly opensItsConversation?: true
 }
 
 /** The facts of `event` a committed row carries. */

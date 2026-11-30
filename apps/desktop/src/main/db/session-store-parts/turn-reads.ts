@@ -362,6 +362,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         already !== undefined &&
         selectAProviderTurnsOpening.get(already.id) !== undefined &&
         selectTheTurnsOpening.get(already.id, sessionId, generation) === undefined
+      let opensItsConversation = false
       if (
         (event.type === 'user_turn' || event.type === 'provider_turn') &&
         !joinsTheProvidersTurn
@@ -369,6 +370,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         if (already) closeTurn(sessionId, at, 'unknown', already.id)
         const nth = (selectTurnCount.get(sessionId, generation) as { n: number }).n
         const prompt = event.type === 'user_turn' ? event.text : ''
+        opensItsConversation = nth === 0 && event.type === 'user_turn' && !event.attribution
         insertTurn.run(newTurnId(), sessionId, nth, prompt, at, generation)
       }
 
@@ -386,7 +388,10 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       )
       // A rolled-back write still invalidates a live allocator; it never publishes a floor.
       ledgerWrites.set(sessionId, { ordinal, generation })
-      committed.appended(committedRowOf(sessionId, generation, ordinal, event))
+      committed.appended({
+        ...committedRowOf(sessionId, generation, ordinal, event),
+        ...(opensItsConversation ? { opensItsConversation } : {}),
+      })
 
       // ⚑ **Card 836 · a stop is not activity.** The provider's `session: ended` and `status: ended`
       // close a run, whoever asked for it; the rail's order and "ago" and an agent's "last active"
