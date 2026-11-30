@@ -821,7 +821,8 @@ export interface RuntimeBridge {
   agentModelAndEffort(input: { profileId: string }): Promise<AgentModelChoice | null>
   /**
    * Append one version of this identity's own instructions (582) — the `configured` layer's writer.
-   * Null answer when that identity has no row.
+   * Null when nothing was written: that identity has no row, or a newer version was saved since
+   * `baseline`.
    *
    * A bundle is composed at launch, and an open conversation is given the new rules with its next
    * turn; `WHEN_SAVED_RULES_APPLY` is where the window says so, once.
