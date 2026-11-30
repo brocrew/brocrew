@@ -30,6 +30,10 @@ const TERMINAL_CODES = new RegExp(
 )
 const UNREADABLE = /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu
 
+/** A cause the launch line may name: fixed-vocabulary words, never an error body. */
+const TOOLS_CAUSE = /^[a-z][a-z0-9-]{0,63}(?:: [a-z][a-z0-9-]{0,63})?$/
+export const toolsCause = (value: unknown): value is string =>
+  typeof value === 'string' && TOOLS_CAUSE.test(value)
 /** The first line of a plugin's stderr that still says something once terminal codes are gone. */
 export function pluginStartupStderr(text: string): string | null {
   const line =
