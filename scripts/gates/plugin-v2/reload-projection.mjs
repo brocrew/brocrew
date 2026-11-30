@@ -103,8 +103,8 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
   )
   entry = once(
     entry,
-    '    if (db !== null) closeDatabase(db)\n    db = null',
-    `    const reloadHeldDb=db;\n    if(reloadHeldDb===null)throw new Error('${RELOAD_MARKER}');\n    closeDatabase(reloadHeldDb);\n    reloadGateFs.writeFileSync(${JSON.stringify(path.join(root, 'reload-native-db-closed.json'))},JSON.stringify({schema:1,closed:true,token:reloadGateToken}),{flag:'wx',mode:0o600});\n    db = null`,
+    '    if (db === null) return\n    await stopCheckpointing?.()\n    await closeWorkspaceDatabase(db, storageWorker)\n    db = null',
+    `    const reloadHeldDb=db;\n    if(reloadHeldDb===null)throw new Error('${RELOAD_MARKER}');\n    await stopCheckpointing?.();\n    await closeWorkspaceDatabase(reloadHeldDb, storageWorker);\n    reloadGateFs.writeFileSync(${JSON.stringify(path.join(root, 'reload-native-db-closed.json'))},JSON.stringify({schema:1,closed:true,token:reloadGateToken}),{flag:'wx',mode:0o600});\n    db = null`,
   )
   demand(!entry.includes('fixtureSource:'))
   const preload =

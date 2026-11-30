@@ -64,7 +64,7 @@ test('actual embedded reload authorizer runs only known gate operations', () => 
   for (const payload of [{ op: 'eval', token }, {}, null, 'arm'])
     assert.throws(() => authorizeReloadRequest(payload), /plugin-reload-main-app-gate-only/)
 })
-test('real reload projection uses actual host/factory/preload and restores ordinary source', () => {
+test('real reload projection uses actual host/factory/preload and restores ordinary source', async () => {
   const root = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-reload-projection-')),
     ),
@@ -119,39 +119,48 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     const start = entry.indexOf('    const reloadHeldDb=db;')
     const end = entry.indexOf('\n    db = null', start)
     assert.ok(start >= 0 && end > start)
-    const closeProjected = new Function(
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    const closeProjected = new AsyncFunction(
       'db',
-      'closeDatabase',
+      'stopCheckpointing',
+      'closeWorkspaceDatabase',
+      'storageWorker',
       'reloadGateFs',
       'reloadGateToken',
       entry.slice(start, end) + '\n    db = null;\nreturn db;',
     )
     const held = {},
+      worker = {},
       events = []
     const files = { writeFileSync: () => events.push('marker') }
-    const close = (actual) => {
+    const stop = async () => {
+      events.push('checkpointing stopped')
+    }
+    const close = async (actual, through) => {
       assert.equal(actual, held)
+      assert.equal(through, worker)
       events.push('closed')
     }
-    assert.equal(closeProjected(held, close, files, 'a'.repeat(64)), null)
-    assert.deepEqual(events, ['closed', 'marker'])
+    assert.equal(await closeProjected(held, stop, close, worker, files, 'a'.repeat(64)), null)
+    assert.deepEqual(events, ['checkpointing stopped', 'closed', 'marker'])
     events.length = 0
-    assert.throws(() => closeProjected(null, close, files, 'a'.repeat(64)))
+    await assert.rejects(closeProjected(null, stop, close, worker, files, 'a'.repeat(64)))
     assert.deepEqual(events, [])
     const failure = new Error('fictional checked close failed')
-    assert.throws(
-      () =>
-        closeProjected(
-          held,
-          () => {
-            throw failure
-          },
-          files,
-          'a'.repeat(64),
-        ),
+    await assert.rejects(
+      closeProjected(
+        held,
+        stop,
+        async () => {
+          throw failure
+        },
+        worker,
+        files,
+        'a'.repeat(64),
+      ),
       (error) => error === failure,
     )
-    assert.deepEqual(events, [])
+    assert.deepEqual(events, ['checkpointing stopped'])
     projected.restore()
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
