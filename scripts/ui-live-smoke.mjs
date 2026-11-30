@@ -20619,7 +20619,7 @@ async function main() {
             }
             if (
               giveCalls.length !== 1 ||
-              giveCalls[0]?.name !== 'brobot__give_work' ||
+              giveCalls[0]?.name !== 'mcp__brobot__give_work' ||
               giveRequest.kind !== 'command' ||
               giveRequest.action !== 'give_work' ||
               giveRequest.detailOmitted !== undefined ||

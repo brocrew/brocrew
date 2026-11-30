@@ -1,9 +1,16 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expect, it } from 'vitest'
-import { CodexRuntime, codexAuthHealth, provisionCodexAuth } from '@brobot2/runtime/codex'
+import {
+  CODEX_TOOL_NAMING,
+  CodexRuntime,
+  codexAuthHealth,
+  provisionCodexAuth,
+} from '@brobot2/runtime/codex'
+import { qualify } from '@brobot2/shared/tool-naming'
 import { type AgentRuntime } from '@brobot2/runtime'
 import { bundledCodexTransportFactory } from '../../../packages/runtime/smoke/bundled-codex'
 import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
+import { AGENT_TOOL_SERVER } from '../src/main/runtime/tool-families/catalog'
 
 import {
   boundedUntil,
@@ -21,9 +28,8 @@ import {
  * The rig still asks for two calls — the give, then a note — so the second verb is still measured.
  *
  * ⛔ **`347` performed this on Claude and left the Codex half empty**: *"A Codex child gets none."*
- * This is that half, and it needed **no stdio server, no socket, no port and no `config.toml`
- * merge** — the published tools ride `ThreadStartParams.dynamicTools` and come back as ordinary
- * `item/tool/call` server requests on the connection the adapter already holds.
+ * This is that half. The published tools now reach Codex through this app's MCP server
+ * (`core-mcp.ts`), so a call comes back as an `mcpToolCall` item on the brobot server.
  *
  * ## ⚠️ What this costs, and what it touches
  *
@@ -58,7 +64,7 @@ const until = boundedUntil(say, {
 })
 
 it(
-  '🔴 a real Codex child calls brobot__give_work, then brobot__message_agent',
+  '🔴 a real Codex child calls mcp__brobot__give_work, then mcp__brobot__message_agent',
   { timeout: 600_000 },
   async () => {
     const world = smokeWorld('codex-agent-spawns-agent')
@@ -132,15 +138,16 @@ it(
           )
           .map((one) => one.name)
 
-      // ⛔ **`brobot__give_work`, and the prefix is the measurement.** Codex declares a namespaced
-      // dynamic tool to the model as `<namespace>__<tool>` (probe:codex-dynamic-tools, arm A), and
-      // `toolItemName` had this item type mapped to the constant `'tool'` until `348` — so a row
-      // that says only `tool` here is `327`'s defect, not a passing run.
+      // ⛔ **The whole qualified name, and the prefix is the measurement.** Codex reaches this app's
+      // tools through its MCP server, so a call is recorded as Codex's own naming applied to this
+      // app's server (`mcp__brobot__give_work`, 850). A row that says only `tool` here is `327`'s
+      // defect, and a bare `give_work` or another server's tool is not this app's call.
+      const ours = (tool: string): string => qualify(CODEX_TOOL_NAMING, AGENT_TOOL_SERVER, tool)
       await until('give_work in the parent transcript', 120_000, () =>
         parentToolCalls().some((name) => name.includes('give_work')),
       )
       say(`4 · parent tool calls after the give: ${JSON.stringify(parentToolCalls())}`)
-      expect(parentToolCalls().some((name) => name === 'brobot__give_work')).toBe(true)
+      expect(parentToolCalls()).toContain(ours('give_work'))
 
       const called = await until('message_agent in the parent transcript', 300_000, () =>
         parentToolCalls().some((name) => name.includes('message_agent')),
@@ -157,7 +164,7 @@ it(
       say(`   child ledger carries the marker: ${childText.includes(MARKER)}`)
 
       expect(called, 'the parent called message_agent').toBe(true)
-      expect(parentToolCalls().some((name) => name === 'brobot__message_agent')).toBe(true)
+      expect(parentToolCalls()).toContain(ours('message_agent'))
       expect(spokeTo, 'the child was given the message').toBe(true)
       expect(childText).toContain(MARKER)
 

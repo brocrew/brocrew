@@ -296,7 +296,7 @@ describe('480 §6 security propagation', () => {
     expect(giveController).not.toContain("approvalMode: 'auto'")
     expect(giveController).toContain("model: 'gpt-5.6-sol'")
     expect(giveController).toContain("giveRequest.action !== 'give_work'")
-    expect(giveController).toContain("giveCalls[0]?.name !== 'brobot__give_work'")
+    expect(giveController).toContain("giveCalls[0]?.name !== 'mcp__brobot__give_work'")
     expect(giveController).toContain('!isDeepStrictEqual(requestedWith, expectedGive)')
     expect(giveController).toContain("decision: { outcome: 'allow' }")
     expect(giveController).toContain('settled.calls.length !== 1')
