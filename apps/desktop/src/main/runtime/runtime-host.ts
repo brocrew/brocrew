@@ -19927,11 +19927,11 @@ export class RuntimeHost implements LiveHost {
     broughtBack: number | undefined,
     by: Caller,
     baseline?: RulesBaseline,
-  ): AgentInstructionsReading | null {
+  ): Promise<AgentInstructionsReading | null> {
     return this.instructionDecisions.instructAgent(profileSlug, text, broughtBack, by, baseline)
   }
 
-  /** What marking an agent's rules seen writes, as an awaited command; the store is read when used. */
+  /** What an agent's rules write, as awaited commands; the store is read when used. */
   private readonly rulesBook: AgentRulesBook = asyncAgentRulesBook(() => this.deps.store)
 
   private readonly instructionDecisions: InstructionDecisions = new InstructionDecisions({
@@ -19970,7 +19970,7 @@ export class RuntimeHost implements LiveHost {
    * ⚑ **`AnswerAck`, exactly as the answer verbs answer**, including `stillOpen`: an approval that
    * could not write is a card a person may press again.
    */
-  decideInstruction(askId: string, approve: boolean, by: Caller): AnswerAck {
+  decideInstruction(askId: string, approve: boolean, by: Caller): Promise<AnswerAck> {
     return this.instructionDecisions.decideInstruction(askId, approve, by)
   }
 
@@ -20043,7 +20043,7 @@ export class RuntimeHost implements LiveHost {
     profile: string,
     expectedVersion: number,
     by: Caller,
-  ): AgentInstructionsReading | null {
+  ): Promise<AgentInstructionsReading | null> {
     return this.instructionDecisions.undoAgentRules(profile, expectedVersion, by)
   }
 

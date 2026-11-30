@@ -432,9 +432,9 @@ describe('what an agent was given', () => {
   it('the own instructions say which version a launch used, who wrote it and when — and that a newer one waits for the next start', async () => {
     const host = buildHost()
     await host.close(await open(host, 'claude', 'worker'), window)
-    expect(host.instructAgent('worker', 'Keep each note to one line.', undefined, window)).not.toBe(
-      null,
-    )
+    expect(
+      await host.instructAgent('worker', 'Keep each note to one line.', undefined, window),
+    ).not.toBe(null)
     const worker = await open(host, 'claude', 'worker')
     const first = await host.whatThisAgentWasGiven(worker)
     expect(first.ownInstructions.used).toMatchObject({ version: 1, whoWroteIt: 'a-person' })
@@ -443,7 +443,7 @@ describe('what an agent was given', () => {
     const own = first.files[0]?.sections.find((one) => one.made === 'own-instructions')
     expect(own?.version?.version).toBe(1)
 
-    host.instructAgent('worker', 'Keep each note to two lines.', undefined, window)
+    await host.instructAgent('worker', 'Keep each note to two lines.', undefined, window)
     const later = await host.whatThisAgentWasGiven(worker)
     expect(later.ownInstructions.used?.version).toBe(1)
     expect(later.ownInstructions.newest?.version).toBe(2)

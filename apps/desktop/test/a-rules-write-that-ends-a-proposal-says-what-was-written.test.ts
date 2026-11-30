@@ -61,15 +61,15 @@ describe('a rules write that ends a waiting proposal answers what was written', 
     }
   }
 
-  const personSaves = (): boolean => {
+  const personSaves = async (): Promise<boolean> => {
     try {
       return (
-        world.host.instructAgent(
+        (await world.host.instructAgent(
           'fictional-worker',
           'Answer the fictional queue first.',
           undefined,
           world.window,
-        ) !== null
+        )) !== null
       )
     } catch {
       return false
@@ -85,7 +85,7 @@ describe('a rules write that ends a waiting proposal answers what was written', 
 
   it('control: the person’s save saves, says so, and ends the waiting proposal', async () => {
     await aCreatorAndAWaitingAsk()
-    expect(personSaves()).toBe(true)
+    expect(await personSaves()).toBe(true)
     expect(rulesVersion()).toBe(1)
     expect(world.host.agentInstructions('fictional-worker').waiting).toHaveLength(0)
   })
@@ -103,7 +103,7 @@ describe('a rules write that ends a waiting proposal answers what was written', 
   it('the person is told the save succeeded whenever the rules were written', async () => {
     await aCreatorAndAWaitingAsk()
     world.theEndingRowCannotBeSaved()
-    const told = personSaves()
+    const told = await personSaves()
     expect({ written: rulesVersion() === 1, told }).toEqual({
       written: rulesVersion() === 1,
       told: rulesVersion() === 1,
@@ -112,7 +112,7 @@ describe('a rules write that ends a waiting proposal answers what was written', 
 
   it('the person is told the undo succeeded whenever it was written', async () => {
     await aCreatorAndAWaitingAsk()
-    expect(personSaves()).toBe(true)
+    expect(await personSaves()).toBe(true)
     const asking = await opens('fictional-asker')
     world.proposes(asking, {
       about: 'fictional-worker',
@@ -124,7 +124,7 @@ describe('a rules write that ends a waiting proposal answers what was written', 
     world.theEndingRowCannotBeSaved()
     let told: boolean
     try {
-      told = world.host.undoAgentRules('fictional-worker', 1, world.window) !== null
+      told = (await world.host.undoAgentRules('fictional-worker', 1, world.window)) !== null
     } catch {
       told = false
     }

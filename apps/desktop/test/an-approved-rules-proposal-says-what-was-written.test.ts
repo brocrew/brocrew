@@ -25,9 +25,9 @@ describe('an approved rules proposal answers what was written', () => {
     return { asking, askId }
   }
 
-  const approve = (askId: string): unknown => {
+  const approve = async (askId: string): Promise<unknown> => {
     try {
-      return world.host.decideInstruction(askId, true, world.window)
+      return await world.host.decideInstruction(askId, true, world.window)
     } catch (error) {
       return { threw: String(error) }
     }
@@ -47,9 +47,9 @@ describe('an approved rules proposal answers what was written', () => {
    * write rolled back, and the person is not told "taken", the proposal still waits, and no
    * ending reached the window.
    */
-  const answersWhatWasWritten = (askId: string): void => {
+  const answersWhatWasWritten = async (askId: string): Promise<void> => {
     const before = world.window.messages.length
-    const said = whatHappened(approve(askId))
+    const said = whatHappened(await approve(askId))
     const ending = world.window.messages
       .slice(before)
       .filter((message) => JSON.stringify(message).includes('instruction_settled'))
@@ -63,7 +63,7 @@ describe('an approved rules proposal answers what was written', () => {
 
   it('control: with every write working, approval writes the rules and says so', async () => {
     const { askId } = await anAskIsWaiting()
-    expect(whatHappened(approve(askId))).toEqual({
+    expect(whatHappened(await approve(askId))).toEqual({
       rulesWritten: true,
       personToldTaken: true,
       stillWaiting: 0,
@@ -73,13 +73,13 @@ describe('an approved rules proposal answers what was written', () => {
   it('while the asking conversation is open', async () => {
     const { askId } = await anAskIsWaiting()
     world.theEndingRowCannotBeSaved()
-    answersWhatWasWritten(askId)
+    await answersWhatWasWritten(askId)
   })
 
   it('after the asking conversation has closed', async () => {
     const { asking, askId } = await anAskIsWaiting()
     await world.host.close(asking, world.window)
     world.theEndingRowCannotBeSaved()
-    answersWhatWasWritten(askId)
+    await answersWhatWasWritten(askId)
   })
 })

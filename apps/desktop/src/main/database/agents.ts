@@ -31,10 +31,32 @@ export interface AgentNotes {
 }
 
 /**
- * What an agent's standing rules write outside a rules change, as awaited commands (card 327). A
- * rules change and the asks it settles stay one store transaction until they move together.
+ * Runs inside a rules write: what it records is kept with that write or not at all, and a throw
+ * keeps nothing. What it answers runs once the write is kept, before the command resolves.
+ */
+export type InTheSameWrite = () => () => void
+
+/**
+ * What an agent's standing rules write, as awaited commands (card 327). A rules change and the
+ * asks it ends are one write: each command runs its step inside it.
  */
 export interface AgentRulesBook {
+  /** The version written with the asks the step ends, or `null` when it was not written. */
+  writeRulesEndingAsks(
+    said: OwnInstructionsWrite,
+    at: number,
+    inTheSameWrite: InTheSameWrite,
+  ): Promise<OwnInstructionsVersion | null>
+  /** The version the undo wrote with the asks the step ends, or `null` when it was not written. */
+  undoRulesEndingAsks(
+    profileSlug: string,
+    expectedVersion: number,
+    by: ActedBy,
+    at: number,
+    inTheSameWrite: InTheSameWrite,
+  ): Promise<OwnInstructionsVersion | null>
+  /** Ends asks with no rules change: the step answers `null` when it ended nothing. */
+  endAsks(inTheWrite: () => (() => void) | null): Promise<boolean>
   markInstructionsSeen(profileSlug: string, version: number, by: ActedBy): Promise<boolean>
 }
 

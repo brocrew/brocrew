@@ -149,8 +149,8 @@ describe('441 M20 · a No is written down as a No', () => {
     // presses wrote and not ones that were already there.
     expect(endingsOnTheLedger()).toEqual({})
 
-    expect(host.decideInstruction(refusedAsk, false, window)).toEqual({ outcome: 'taken' })
-    expect(host.decideInstruction(approvedAsk, true, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(refusedAsk, false, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(approvedAsk, true, window)).toEqual({ outcome: 'taken' })
 
     // ⛔ **One row each, and each carries the WORD the person pressed.** ⚠️ The plant writes
     // `approved` for both, which every outcome-level check above this file cannot tell apart.
@@ -176,8 +176,8 @@ describe('441 M20 · a No is written down as a No', () => {
     await host.close(asking, window)
     expect(host.agentInstructions('worker-a').waiting).toHaveLength(1)
 
-    expect(host.decideInstruction(refusedAsk, false, window)).toEqual({ outcome: 'taken' })
-    expect(host.decideInstruction(approvedAsk, true, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(refusedAsk, false, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(approvedAsk, true, window)).toEqual({ outcome: 'taken' })
 
     expect(endingsOnTheLedger()).toEqual({
       [refusedAsk]: ['refused'],

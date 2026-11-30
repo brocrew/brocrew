@@ -150,13 +150,13 @@ describe('477 M9 · who decided an agent’s ask', () => {
           event.type === 'instruction_settled',
       )
 
-  const decided = (approve: boolean, by: Caller, askId: string): void => {
-    expect(host.decideInstruction(askId, approve, by)).toEqual({ outcome: 'taken' })
+  const decided = async (approve: boolean, by: Caller, askId: string): Promise<void> => {
+    expect(await host.decideInstruction(askId, approve, by)).toEqual({ outcome: 'taken' })
   }
 
   it('🔴 approving as a person records a person on the version AND on the row that ends the ask', async () => {
     const { asking, askId } = await anAskIsWaiting()
-    decided(true, window, askId)
+    await decided(true, window, askId)
     const versions = store.ownInstructionsOf('worker').versions
     expect(versions.map((one) => [one.text, one.whoWroteIt, one.conversation])).toEqual([
       ['Never force-push.', 'an-agents-proposal', asking],
@@ -170,7 +170,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
 
   it('refuses approval by the app itself and keeps the request waiting', async () => {
     const { asking, askId } = await anAskIsWaiting()
-    expect(host.decideInstruction(askId, true, THE_APP_ITSELF)).toMatchObject({
+    expect(await host.decideInstruction(askId, true, THE_APP_ITSELF)).toMatchObject({
       outcome: 'refused',
     })
     expect(store.ownInstructionsOf('worker').versions).toEqual([])
@@ -180,7 +180,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
 
   it('🔴 refusing as a person records a person on the ending, and writes no version', async () => {
     const { asking, askId } = await anAskIsWaiting()
-    decided(false, window, askId)
+    await decided(false, window, askId)
     expect(store.ownInstructionsOf('worker').versions).toEqual([])
     expect(settledRowsOf(asking).map((one) => [one.askId, one.ending, one.by])).toEqual([
       [askId, 'refused', { who: 'a-person' }],
@@ -189,7 +189,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
 
   it('refuses a non-person decision without settling the request', async () => {
     const { asking, askId } = await anAskIsWaiting()
-    expect(host.decideInstruction(askId, false, THE_APP_ITSELF)).toMatchObject({
+    expect(await host.decideInstruction(askId, false, THE_APP_ITSELF)).toMatchObject({
       outcome: 'refused',
     })
     expect(store.ownInstructionsOf('worker').versions).toEqual([])
@@ -201,7 +201,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
     // ⚑ **The store's own path, which `endInstructionAsk` takes when no window is reading the
     // conversation** — the same actor, written by the other of the two writers.
     await host.close(asking, window)
-    decided(true, window, askId)
+    await decided(true, window, askId)
     expect(store.ownInstructionsOf('worker').versions.map((one) => one.by)).toEqual([
       { who: 'a-person' },
     ])
@@ -215,7 +215,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
     // ⚑ **The identity goes while the ask waits** — the one path on which this app, not a person,
     // ends a card a person pressed: the approval cannot be written, so the ask is taken down.
     expect(host.removeAgent('worker')).toEqual({ ok: true, slug: 'worker' })
-    expect(host.decideInstruction(askId, true, window)).toMatchObject({ outcome: 'refused' })
+    expect(await host.decideInstruction(askId, true, window)).toMatchObject({ outcome: 'refused' })
     expect(settledRowsOf(asking).map((one) => [one.askId, one.ending, one.by])).toEqual([
       [askId, 'refused', { who: 'the-app-itself' }],
     ])

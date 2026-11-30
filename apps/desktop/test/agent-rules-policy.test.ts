@@ -42,7 +42,7 @@ type PolicyHost = {
     profile: string,
     expectedVersion: number,
     by: Caller,
-  ): AgentInstructionsReading | null
+  ): Promise<AgentInstructionsReading | null>
   markAgentRulesSeen(profile: string, throughVersion: number, by: Caller): Promise<boolean>
   instructAgent(
     profile: string,
@@ -50,7 +50,7 @@ type PolicyHost = {
     broughtBack: number | undefined,
     by: Caller,
     baseline?: Baseline,
-  ): AgentInstructionsReading | null
+  ): Promise<AgentInstructionsReading | null>
 }
 type PolicyCommand =
   | { kind: 'agentRulesUnread'; profileId: string }
@@ -193,7 +193,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       author: { profile: 'wren' },
       whoWroteIt: 'an-agent-direct',
     })
-    expect(policy().undoAgentRules('lark', 1, window)?.own.versions[0]?.text).toBe('')
+    expect((await policy().undoAgentRules('lark', 1, window))?.own.versions[0]?.text).toBe('')
   })
 
   it('lets every conversation of the creating profile write, not only the one that created', async () => {
@@ -355,7 +355,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     if (!asked.ok) throw new Error('proposal refused')
     store.setAgentDisplayName('wren', 'Finch')
     await host.closeAll()
-    const outcome = host.decideInstruction(asked.askId, true, window)
+    const outcome = await host.decideInstruction(asked.askId, true, window)
     expect(outcome).toEqual({ outcome: 'taken' })
     store = createSessionStore(db, tick)
     expect(store.ownInstructionsOf('lark').versions[0]).toMatchObject({
@@ -370,10 +370,10 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     const me = await start('wren')
     const asked = propose(me)
     if (!asked.ok) throw new Error('proposal refused')
-    policy().instructAgent('lark', 'The person saved this', undefined, window)
+    await policy().instructAgent('lark', 'The person saved this', undefined, window)
     expect(propose(me, 'Stale', 0).ok).toBe(false)
     // 352 · the person's edit already ended it, so a window still showing it is told it is gone.
-    expect(host.decideInstruction(asked.askId, true, window)).toEqual({
+    expect(await host.decideInstruction(asked.askId, true, window)).toEqual({
       outcome: 'refused',
       reason: 'there is no request waiting by that name, so nothing was written',
       stillOpen: false,
@@ -384,7 +384,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
   it('validates the exact person baseline and records replacement, unread state and a compact receipt', async () => {
     const me = await start(DEFAULT_PROFILE_ID)
     await recruit(caller(me))
-    policy().instructAgent('lark', 'Person rules', undefined, window)
+    await policy().instructAgent('lark', 'Person rules', undefined, window)
     expect((await replace(me)).ok).toBe(false)
     const written = await replace(me, { expectedVersion: 1 })
     expect(written).toMatchObject({
@@ -421,7 +421,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     const proposer = await start('wren')
     const asked = propose(proposer, 'Approved proposal')
     if (!asked.ok) throw new Error('proposal refused')
-    expect(host.decideInstruction(asked.askId, true, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(asked.askId, true, window)).toEqual({ outcome: 'taken' })
     const written = await call(me, 'write_agent_rules', {
       agent: 'lark',
       current_version: 1,
@@ -693,7 +693,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     const me = await start(DEFAULT_PROFILE_ID)
     await recruit(caller(me))
     const seen = await call(me, 'read_agent_rules', { agent: 'lark' })
-    policy().instructAgent('lark', 'The person saved this later', undefined, window, {
+    await policy().instructAgent('lark', 'The person saved this later', undefined, window, {
       expectedVersion: 0,
     })
     expect(
@@ -737,10 +737,10 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     await recruit(caller(me))
     expect((await replace(me)).ok).toBe(true)
     expect(propose(me, 'Waiting replacement', 1).ok).toBe(true)
-    expect(policy().undoAgentRules('lark', 1, caller(me))).toBeNull()
+    expect(await policy().undoAgentRules('lark', 1, caller(me))).toBeNull()
     expect(await policy().markAgentRulesSeen('lark', 1, caller(me))).toBe(true)
     expect(
-      policy().instructAgent('lark', 'Stale person save', undefined, window, {
+      await policy().instructAgent('lark', 'Stale person save', undefined, window, {
         expectedVersion: 0,
       }),
     ).toBeNull()
@@ -763,9 +763,9 @@ describe('standing-rule authority belongs to the host and changes remain attribu
     await expect(
       command(agentSink, { kind: 'markAgentRulesSeen', profileId: 'lark', throughVersion: 1 }),
     ).resolves.toBe(true)
-    expect(policy().undoAgentRules('lark', 1, window)?.own.versions[0]?.text).toBe('')
+    expect((await policy().undoAgentRules('lark', 1, window))?.own.versions[0]?.text).toBe('')
     expect(store.instructionAsksWaiting()).toEqual([])
-    expect(policy().undoAgentRules('lark', 1, window)).toBeNull()
+    expect(await policy().undoAgentRules('lark', 1, window)).toBeNull()
     expect(await policy().markAgentRulesSeen('lark', 1, window)).toBe(true)
   })
 })

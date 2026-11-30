@@ -635,7 +635,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
 
     // ⚑ The person decides: it is recorded in the asker's ledger, nothing is started for it — the
     // ask parks nobody, so nothing is owed back — and the asker no longer needs them.
-    expect(host.decideInstruction(askId, false, window)).toEqual({ outcome: 'taken' })
+    expect(await host.decideInstruction(askId, false, window)).toEqual({ outcome: 'taken' })
     expect(store.instructionAsksWaiting()).toEqual([])
     // ⚑ …and the windows are told: the decision moves its state, though nothing runs.
     await waitFor(() => lastSaid(a)?.is === 'idle', 'the asker to be pushed as idle')

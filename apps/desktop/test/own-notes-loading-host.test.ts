@@ -211,7 +211,7 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
       const seed = await start(provider)
       await host.close(seed, window)
       expect(
-        host.instructAgent('lark', 'Standing wishes stay first.', undefined, window),
+        await host.instructAgent('lark', 'Standing wishes stay first.', undefined, window),
       ).not.toBeNull()
       await save('lark', 'First page.')
       const me = await start(provider)

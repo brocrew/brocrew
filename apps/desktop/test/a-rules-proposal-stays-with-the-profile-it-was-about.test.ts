@@ -50,7 +50,7 @@ describe('a rules proposal stays with the profile it was about', () => {
       world.window,
     )
     try {
-      world.host.decideInstruction(askId, true, world.window)
+      await world.host.decideInstruction(askId, true, world.window)
     } catch {
       /* Whatever the answer, the new profile's rules are what is checked. */
     }

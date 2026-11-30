@@ -145,7 +145,7 @@ describe('582 · the layer a person writes', () => {
       expect(bundles.at(-1)).not.toContain('## Your own instructions')
       expect(seen.at(-1)?.configured).toBeNull()
 
-      const saved = host.instructAgent('worker', 'Never force-push.', undefined, window)
+      const saved = await host.instructAgent('worker', 'Never force-push.', undefined, window)
       expect(saved?.own.versions.map((one) => one.version)).toEqual([1])
 
       const second = await personOpens('worker')
@@ -158,8 +158,8 @@ describe('582 · the layer a person writes', () => {
 
     it('🔴 the NEWEST version is what a launch composes, not the first one ever written', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'The first thing I said.', undefined, window)
-      host.instructAgent('worker', 'What I say now.', undefined, window)
+      await host.instructAgent('worker', 'The first thing I said.', undefined, window)
+      await host.instructAgent('worker', 'What I say now.', undefined, window)
       const second = await personOpens('worker')
       // ⛔ **The half `M1` cannot measure**: the seam is fed, the editor works and the history is
       // right, and what the agent is told is a rule the person has already replaced. ⚑ *In force*
@@ -173,17 +173,19 @@ describe('582 · the layer a person writes', () => {
       await bringIdentityIntoBeing('worker')
       const live = await personOpens('worker')
       const composedAtLaunch = bundles.length
-      host.instructAgent('worker', 'Never force-push.', undefined, window)
+      await host.instructAgent('worker', 'Never force-push.', undefined, window)
       // ⚑ **Nothing recomposed**, which is what makes `TAKES_EFFECT_AT_THE_NEXT_LAUNCH` true of the
       // thing it describes rather than a sentence somebody wrote (standing rule 8.2).
       expect(bundles).toHaveLength(composedAtLaunch)
       await host.close(live, window)
     })
 
-    it('⚠️ writing rules for a slug with NO identity row writes nothing and says so', () => {
+    it('⚠️ writing rules for a slug with NO identity row writes nothing and says so', async () => {
       // ⛔ **Criterion 12 through a fourth configuration door** — a person may not configure an
       // identity into existence, and `null` is how this door refuses.
-      expect(host.instructAgent('nobody-has-run-as-this', 'anything', undefined, window)).toBeNull()
+      expect(
+        await host.instructAgent('nobody-has-run-as-this', 'anything', undefined, window),
+      ).toBeNull()
       expect(store.ownInstructionsOf('nobody-has-run-as-this').versions).toEqual([])
     })
   })
@@ -207,8 +209,8 @@ describe('582 · the layer a person writes', () => {
   describe('§2 · nothing is ever replaced', () => {
     it('🔴 a second save APPENDS, and the first version is still readable', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'Rule one.', undefined, window)
-      const after = host.instructAgent('worker', 'Rule two.', undefined, window)
+      await host.instructAgent('worker', 'Rule one.', undefined, window)
+      const after = await host.instructAgent('worker', 'Rule two.', undefined, window)
       expect(after?.own.versions.map((one) => [one.version, one.text])).toEqual([
         [2, 'Rule two.'],
         [1, 'Rule one.'],
@@ -220,8 +222,8 @@ describe('582 · the layer a person writes', () => {
 
     it('⚑ CLEARING writes an empty version rather than deleting one', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'Rule one.', undefined, window)
-      const after = host.instructAgent('worker', '', undefined, window)
+      await host.instructAgent('worker', 'Rule one.', undefined, window)
+      const after = await host.instructAgent('worker', '', undefined, window)
       expect(after?.own.versions).toHaveLength(2)
       // ⛔ **The seam renders NOTHING**, and the history still holds what was taken away — the two
       // facts `configuredLayerOf`'s own note keeps apart.
@@ -231,9 +233,9 @@ describe('582 · the layer a person writes', () => {
 
     it('🔴 a REVERT appends the old text forward and says which version it brought back', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'Rule one.', undefined, window)
-      host.instructAgent('worker', 'Rule two.', undefined, window)
-      const after = host.instructAgent('worker', 'Rule one.', 1, window)
+      await host.instructAgent('worker', 'Rule one.', undefined, window)
+      await host.instructAgent('worker', 'Rule two.', undefined, window)
+      const after = await host.instructAgent('worker', 'Rule one.', 1, window)
       const inForce = whatIsInForce(after!.own)
       expect([inForce?.version, inForce?.text, inForce?.broughtBack]).toEqual([3, 'Rule one.', 1])
       // ⛔ **Version 2 is untouched**, so reverting the revert is available — which is what makes
@@ -243,7 +245,7 @@ describe('582 · the layer a person writes', () => {
 
     it('⛔ the SCHEMA refuses a version that claims to bring back one after it', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'Rule one.', undefined, window)
+      await host.instructAgent('worker', 'Rule one.', undefined, window)
       expect(
         store.writeOwnInstructions(
           {
@@ -304,7 +306,7 @@ describe('582 · the layer a person writes', () => {
 
     it('🔴 a provenance this build cannot read folds to the word that CLAIMS LEAST', async () => {
       await bringIdentityIntoBeing('worker')
-      host.instructAgent('worker', 'Rule one.', undefined, window)
+      await host.instructAgent('worker', 'Rule one.', undefined, window)
       // ⛔ **A hand-edited database, which is the only thing this fold is for** — the column carries
       // a CHECK, so nothing this app's own writers can do reaches it. ⚑ `ignore_check_constraints`
       // is how a test reaches the state a person with a sqlite shell can reach, and without it the
@@ -360,7 +362,7 @@ describe('582 · the layer a person writes', () => {
       expect(host.agentInstructions('worker').waiting).toHaveLength(1)
 
       const askId = asked.ok && asked.wrote === 'a-request' ? asked.askId : ''
-      expect(host.decideInstruction(askId, true, window)).toEqual({ outcome: 'taken' })
+      expect(await host.decideInstruction(askId, true, window)).toEqual({ outcome: 'taken' })
       const now = host.agentInstructions('worker')
       expect(now.own.versions.map((one) => [one.text, one.whoWroteIt, one.conversation])).toEqual([
         ['Never force-push.', 'an-agents-proposal', asking],
@@ -374,7 +376,7 @@ describe('582 · the layer a person writes', () => {
       const asking = await openAsker()
       const asked = propose(asking, 'Never force-push.', 'it keeps coming up')
       const askId = asked.ok && asked.wrote === 'a-request' ? asked.askId : ''
-      expect(host.decideInstruction(askId, false, window)).toEqual({ outcome: 'taken' })
+      expect(await host.decideInstruction(askId, false, window)).toEqual({ outcome: 'taken' })
       expect(store.ownInstructionsOf('worker').versions).toEqual([])
       expect(host.agentInstructions('worker').waiting).toEqual([])
       await host.close(asking, window)
@@ -412,7 +414,7 @@ describe('582 · the layer a person writes', () => {
     it('🔴 a person’s own save SUPERSEDES an ask waiting about that identity', async () => {
       const asking = await openAsker()
       propose(asking, 'The agent’s idea.', 'mine')
-      host.instructAgent('worker', 'The person’s own rule.', undefined, window)
+      await host.instructAgent('worker', 'The person’s own rule.', undefined, window)
       // ⛔ **Otherwise a person answers a card describing a world that moved** — they write their
       // rules and then approve an older proposal on top of them.
       expect(host.agentInstructions('worker').waiting).toEqual([])
@@ -432,7 +434,7 @@ describe('582 · the layer a person writes', () => {
       // `a-bound-written-as-the-constant-cannot-pin-it` is why the NEXT assertion is about the
       // bundle rather than about the length coming back unchanged.
       const long = 'x'.repeat(OWN_INSTRUCTIONS_CHARS)
-      host.instructAgent('worker', long, undefined, window)
+      await host.instructAgent('worker', long, undefined, window)
       const second = await personOpens('worker')
       expect(seen.at(-1)?.configured).toHaveLength(OWN_INSTRUCTIONS_CHARS)
       await host.close(second, window)
@@ -461,7 +463,7 @@ describe('582 · the layer a person writes', () => {
           window,
         )
         await host.close(first.sessionId, window)
-        const saved = host.instructAgent('project-manager', block, undefined, window)
+        const saved = await host.instructAgent('project-manager', block, undefined, window)
         expect(saved?.own.versions[0]?.text).toBe(block)
         const second = await host.createSession(
           { provider, profileId: 'project-manager', cwd: work, approvalMode: 'auto' },

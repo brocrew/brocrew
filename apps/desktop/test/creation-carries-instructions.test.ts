@@ -400,7 +400,7 @@ describe('618 · creation carries instructions', () => {
         profile_slug: 'archivist',
         rules: 'What its maker said.',
       })
-      host.instructAgent('archivist', 'The person’s own.', undefined, window)
+      await host.instructAgent('archivist', 'The person’s own.', undefined, window)
       expect(
         store.ownInstructionsOf('archivist').versions.map((v) => [v.whoWroteIt, v.by]),
       ).toEqual([
@@ -509,7 +509,7 @@ describe('618 · creation carries instructions', () => {
         rules: 'What its maker said.',
       })
 
-      host.instructAgent('archivist', 'What I say now.', undefined, window)
+      await host.instructAgent('archivist', 'What I say now.', undefined, window)
       const held = store.ownInstructionsOf('archivist')
       expect(held.versions.map((v) => [v.version, v.whoWroteIt, v.text])).toEqual([
         [2, 'a-person', 'What I say now.'],

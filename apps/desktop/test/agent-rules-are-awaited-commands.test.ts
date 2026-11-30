@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentRulesBook } from '../src/main/database/agents'
 import { ApiKeys } from '../src/main/runtime/api-keys'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { rulesWritesATurnLater } from './lib/rules-writes-a-turn-later'
 
 /**
  * Card 327 W5b: rules marked seen, and a sealed key's forget, are written by the time the door
@@ -16,12 +16,6 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  */
 const scratch = hostsOverAScratchDatabase('fictional-agent-rules-')
 const later = () => new Promise<void>((resolve) => setImmediate(resolve))
-
-function aTurnLater(rules: AgentRulesBook): AgentRulesBook {
-  return {
-    markInstructionsSeen: async (...said) => (await later(), rules.markInstructionsSeen(...said)),
-  }
-}
 
 function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
   it('rules marked seen, before the roster is told', async () => {
@@ -54,11 +48,7 @@ describe('an agent’s rules marked seen are written when the door answers', () 
 })
 
 describe('…when the write starts a turn later', () => {
-  theCases((host) => {
-    const at = host as unknown as { rulesBook: AgentRulesBook }
-    at.rulesBook = aTurnLater(at.rulesBook)
-    return host
-  })
+  theCases(rulesWritesATurnLater)
 })
 
 describe('a key an earlier version sealed', () => {

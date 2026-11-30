@@ -486,7 +486,7 @@ describe('§3 · launch instructions and changing turn facts', () => {
       const notes = 'The notes now name the violet ledger.\nUse its latest page.'
       const writtenAt = Date.UTC(2030, 0, 1, 0, 30)
       clock = writtenAt
-      expect(host.instructAgent('ali', rules, undefined, window)).not.toBeNull()
+      expect(await host.instructAgent('ali', rules, undefined, window)).not.toBeNull()
       expect(
         await host.saveOwnNotes(
           'ali',

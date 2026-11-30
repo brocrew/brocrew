@@ -278,7 +278,7 @@ it.each(memoryFixtures)(
       expect(await turn('The index is unchanged.')).not.toContain(MEMORY_LINE)
 
       const rule = 'Use the violet notebook for this fictional task.'
-      expect(host.instructAgent(profile, rule, undefined, world.window)).not.toBeNull()
+      expect(await host.instructAgent(profile, rule, undefined, world.window)).not.toBeNull()
       expect(await turn('Read the new rule.')).toContain(rule)
       writeFileSync(ownPath, 'A note recreated before compaction.')
       await compact()
