@@ -316,7 +316,7 @@ const versionLine = computed(() => {
                 {{ given.ownInstructions.used.whoWroteItMeans }},
                 {{ when(given.ownInstructions.used.writtenAt) }}.
                 <template v-if="given.ownInstructions.changedSinceLaunch">
-                  Newer version saved; used next start.</template
+                  Newer rules apply on a fresh start. Existing chats get footer updates.</template
                 >
               </span>
               <span v-else>{{
