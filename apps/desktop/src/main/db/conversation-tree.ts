@@ -1,5 +1,5 @@
 import type { AppDatabase } from './connection'
-import { committedChangesOf } from '../database/committed-changes'
+import { committedChangesOf, type CommittedChanges } from '../database/committed-changes'
 
 /** Every conversation in `root`'s tree: `root` first, each before the ones it started. */
 export function conversationTree(db: AppDatabase, root: string): string[] {
@@ -97,6 +97,74 @@ export interface TreeDeleted {
   noOneNames(file: KeptFileName): boolean
 }
 
+/**
+ * Moves each file the tree sent to another conversation onto a piece of one that was sent it, as
+ * that conversation's input: a file handed over is part of it too, and goes when it is deleted.
+ * Who was sent one is read from the tree's own rows (whom it wrote to or asked, and who wrote to
+ * it, whom it may have answered); that it was, from the receiver's rows, which name the file.
+ */
+function keepWithWhoWasSentThem(db: AppDatabase, ids: string, committed: CommittedChanges): void {
+  const unsent = new Set(
+    (
+      db
+        .prepare(
+          `SELECT id FROM work_resource
+            WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))`,
+        )
+        .all(ids) as { id: string }[]
+    ).map(({ id }) => id),
+  )
+  if (unsent.size === 0) return
+  const others = db
+    .prepare(
+      `WITH tree(id) AS (SELECT value FROM json_each(?)),
+       others(id) AS (
+         SELECT json_extract(payload, '$.to') FROM events
+          WHERE session_id IN (SELECT id FROM tree) AND type = 'message_sent' AND json_valid(payload)
+         UNION
+         SELECT json_extract(payload, '$.parent') FROM events
+          WHERE session_id IN (SELECT id FROM tree) AND type = 'request_routed' AND json_valid(payload)
+         UNION
+         SELECT json_extract(payload, '$.relayedFrom') FROM events
+          WHERE session_id IN (SELECT id FROM tree) AND type IN ('user_turn', 'message_queued')
+            AND json_valid(payload)
+       )
+       SELECT others.id AS id FROM others
+        WHERE others.id NOT IN (SELECT id FROM tree)
+          AND others.id IN (SELECT id FROM provider_session)
+        ORDER BY others.id`,
+    )
+    .all(ids) as { id: string }[]
+  const received = db.prepare(
+    `SELECT payload FROM events
+      WHERE session_id = ? AND type IN ('user_turn', 'message_queued')
+        AND instr(payload, 'res_') > 0`,
+  )
+  // Its own work first, before a piece it was given.
+  const pieceOf = db.prepare(
+    `SELECT id FROM work WHERE owner_session_id = ? ORDER BY parent_id IS NOT NULL, rowid LIMIT 1`,
+  )
+  const move = db.prepare(
+    `UPDATE work_resource SET work_id = ?, role = 'input', added_by_session_id = ? WHERE id = ?`,
+  )
+  for (const { id: receiver } of others) {
+    const piece = pieceOf.get(receiver) as { id: string } | undefined
+    if (piece === undefined) continue
+    // A write cannot run while the rows are being read, so the moves wait for the end of them.
+    const sent: string[] = []
+    for (const row of received.iterate(receiver) as IterableIterator<{ payload: string }>) {
+      for (const [resource] of row.payload.matchAll(/res_[0-9a-f]{32}/g)) {
+        if (unsent.delete(resource)) sent.push(resource)
+      }
+    }
+    for (const resource of sent) {
+      move.run(piece.id, receiver, resource)
+      committed.kept(piece.id, resource)
+    }
+    if (unsent.size === 0) return
+  }
+}
+
 export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDeleted {
   const ids = JSON.stringify(tree)
   const committed = committedChangesOf(db)
@@ -105,6 +173,7 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     named.get(sha256, name) === undefined
   const run = db.transaction((): TreeDeleted => {
     for (const id of tree) committed.whole(id, 'deleted')
+    keepWithWhoWasSentThem(db, ids, committed)
     const kept = db
       .prepare(
         `SELECT DISTINCT sha256, name FROM work_resource
