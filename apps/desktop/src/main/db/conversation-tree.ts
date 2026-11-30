@@ -24,17 +24,11 @@ export interface TiedOutside {
   /** The conversation outside it. */
   readonly with: string
   readonly how:
-    | 'gave-it-work'
-    | 'holds-work-it-gave'
-    | 'wrote-to-it'
-    | 'asked-it'
-    | 'added-files-to-its-work'
-    | 'gave-it-a-piece-below'
+    'gave-it-work' | 'holds-work-it-gave' | 'added-files-to-its-work' | 'gave-it-a-piece-below'
 }
 
 export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[]): TiedOutside[] {
   const inTree = new Set(tree)
-  const [root] = tree
   const ties: TiedOutside[] = []
   const add = (conversation: string, outside: string | null, how: TiedOutside['how']): void => {
     if (outside !== null && !inTree.has(outside)) ties.push({ conversation, with: outside, how })
@@ -45,16 +39,6 @@ export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[])
   )
   const holders = db.prepare(
     `SELECT DISTINCT owner_session_id AS id FROM work WHERE given_by_session_id = ?`,
-  )
-  const writers = db.prepare(
-    `SELECT DISTINCT json_extract(payload, '$.relayedFrom') AS id FROM events
-      WHERE session_id = ? AND type IN ('user_turn', 'message_queued')
-        AND json_valid(payload) AND json_extract(payload, '$.relayedFrom') IS NOT NULL`,
-  )
-  const askers = db.prepare(
-    `SELECT DISTINCT session_id AS id FROM events
-      WHERE type = 'request_routed' AND json_valid(payload)
-        AND json_extract(payload, '$.parent') = ?`,
   )
   const filesAddedOutside = db.prepare(
     `SELECT DISTINCT work.owner_session_id AS id FROM work_resource
@@ -73,9 +57,6 @@ export function whatTiesTheTreeOutside(db: AppDatabase, tree: readonly string[])
     for (const id of ids(holders)) add(conversation, id, 'holds-work-it-gave')
     for (const id of ids(filesAddedOutside)) add(conversation, id, 'added-files-to-its-work')
     for (const id of ids(piecesBelow)) add(conversation, id, 'gave-it-a-piece-below')
-    if (conversation === root) continue
-    for (const id of ids(writers)) add(conversation, id, 'wrote-to-it')
-    for (const id of ids(askers)) add(conversation, id, 'asked-it')
   }
   return ties
 }

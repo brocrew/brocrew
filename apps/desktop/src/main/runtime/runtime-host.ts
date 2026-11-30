@@ -17429,7 +17429,8 @@ export class RuntimeHost implements LiveHost {
           : [],
       ),
       ...this.questionsOthersAskedOf(sessionId).map(
-        ({ asker }) => `The question ${name(asker)} asked it ends unanswered.`,
+        ({ asker, recipient }) =>
+          `The question ${name(asker)} asked ${recipient === sessionId ? 'it' : name(recipient)} ends unanswered.`,
       ),
     ]
     return {
@@ -17602,11 +17603,11 @@ export class RuntimeHost implements LiveHost {
             )
             if (settling.length > 0) return { settling } as const
 
-            const endings = questions.map(({ asker, requestId }) =>
+            const endings = questions.map(({ asker, requestId, recipient }) =>
               this.ledgerWrites.appendInTheTransaction(asker, {
                 type: 'question_recipient_ended',
                 requestId,
-                recipient: sessionId,
+                recipient,
               }),
             )
             const starred = this.libraryImport.hasStarredRecord(tree)
@@ -17681,20 +17682,22 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /** The open questions conversations outside its tree routed to `sessionId`, asked by this app. */
+  /** The open questions conversations outside its tree routed to one in it, asked by this app. */
   private questionsOthersAskedOf(
     sessionId: string,
-  ): readonly { readonly asker: string; readonly requestId: string }[] {
+  ): readonly { readonly asker: string; readonly requestId: string; readonly recipient: string }[] {
     const tree = new Set(this.deps.store.conversationTree(sessionId))
-    const open: { asker: string; requestId: string }[] = []
-    for (const request of this.deps.store.questionsRoutedTo(sessionId)) {
-      if (!REQUEST_IS_OPEN[request.state] || tree.has(request.askedBy)) continue
-      if (request.went.is !== 'the-agent-the-asker-named' && request.went.is !== 'the-parent') {
-        continue
+    const open: { asker: string; requestId: string; recipient: string }[] = []
+    for (const recipient of tree) {
+      for (const request of this.deps.store.questionsRoutedTo(recipient)) {
+        if (!REQUEST_IS_OPEN[request.state] || tree.has(request.askedBy)) continue
+        if (request.went.is !== 'the-agent-the-asker-named' && request.went.is !== 'the-parent') {
+          continue
+        }
+        const asked = this.deps.store.questionsRaisedIn(request.askedBy).get(request.requestId)
+        if (asked?.raisedBy !== 'this-app') continue
+        open.push({ asker: request.askedBy, requestId: request.requestId, recipient })
       }
-      const asked = this.deps.store.questionsRaisedIn(request.askedBy).get(request.requestId)
-      if (asked?.raisedBy !== 'this-app') continue
-      open.push({ asker: request.askedBy, requestId: request.requestId })
     }
     return open
   }

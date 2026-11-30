@@ -225,10 +225,6 @@ function tieInWords(how: TiedOutside['how'], here: string, other: string): strin
       return `${other} gave work to ${here}`
     case 'holds-work-it-gave':
       return `${other} holds work that ${here} gave it`
-    case 'wrote-to-it':
-      return `${other} wrote to ${here}`
-    case 'asked-it':
-      return `${other} asked ${here} a question`
     case 'added-files-to-its-work':
       return `${here} added files to ${other}’s work`
     case 'gave-it-a-piece-below':
