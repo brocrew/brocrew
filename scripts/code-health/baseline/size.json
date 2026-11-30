@@ -122,7 +122,6 @@
   "packages/runtime/src/codex/codex-runtime.ts": 1994,
   "packages/runtime/src/codex/normalize.ts": 2568,
   "packages/runtime/src/internal/provider-home.ts": 1017,
-  "packages/runtime/src/internal/session-machine.ts": 1056,
   "packages/runtime/src/permission.ts": 1008,
   "packages/runtime/test/claude-normalize.test.ts": 2169,
   "packages/runtime/test/claude-runtime.test.ts": 1158,
