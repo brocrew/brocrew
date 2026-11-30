@@ -8,8 +8,6 @@ import { ProfileInUseElsewhereError } from '../profiles/sharedStore.js'
 import { answerDialog, TabError } from '../tabs.js'
 import { randomBytes } from 'node:crypto'
 import type { ToolHandler, ToolResult } from '../shared/toolServer.js'
-import { openGuardedFile } from '../localFileGuard.js'
-import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, mimeFor } from '../files.js'
 import { MAX_TEXT, ToolError, jsonSchemaOf, parseArgs } from './schema.js'
 import {
   DEFAULT_NETWORK_LIMIT,
@@ -17,7 +15,6 @@ import {
   MAX_SCREENSHOT_BYTES,
   cacheTabTitle,
   checkUrl,
-  checkDownloadUrl,
   describeError,
   generationOf,
   jsonValue,
@@ -48,10 +45,9 @@ import {
 import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
 import { openTab } from './openTab.js'
+import { buildFileToolDefs } from './fileTools.js'
 import { buildProfileToolDefs } from './profileTools.js'
 import { buildShowTabDefs } from './showTab.js'
-import { PENDING_DOWNLOAD_MS } from '../tabs.js'
-import { dropPending, fetchToDisk, saveDownload } from './downloads.js'
 import { DESCRIPTION_MAX, ProfileStoreError } from '../profiles/store.js'
 export {
   DEFAULT_TIMEOUT_MS,
@@ -784,227 +780,7 @@ export function buildToolDefs(): ToolDef[] {
         return { json: { ok: true, applied: `to the ${applied} dialog` } }
       },
     },
-    {
-      spec: {
-        name: 'upload_file',
-        description:
-          'Put local file(s) into a file input (ref). Only files under {roots}, up to 50 MB each, are allowed; the bytes are passed to the page, not the path.',
-        props: {
-          tabId,
-          ref,
-          paths: {
-            type: 'array',
-            description: 'Absolute file paths (or ~/...).',
-            maxItems: MAX_UPLOAD_FILES,
-            minItems: 1,
-            itemMaxLength: 1000,
-          },
-          timeoutMs,
-        },
-        required: ['tabId', 'ref', 'paths'],
-      },
-      async run(a, deps) {
-        const ms = timeoutOf(a)
-        const files: Array<{
-          name: string
-          mimeType: string
-          buffer: Buffer
-        }> = []
-        let total = 0
-        for (const p of a.paths as string[]) {
-          const file = openGuardedFile(p, deps.guard())
-          try {
-            total += file.size
-            if (total > MAX_UPLOAD_TOTAL_BYTES)
-              throw new ToolError('the files are too large together (100 MB)')
-            files.push({
-              name: file.name,
-              mimeType: mimeFor(file.name),
-              buffer: file.readAll(),
-            })
-          } finally {
-            file.close()
-          }
-        }
-        const { notes } = await onTab(deps, a, ({ tab, page }) =>
-          locate(tab, page, a.ref as string).setInputFiles(files, {
-            timeout: ms,
-          }),
-        )
-        return withNotes({ ok: true, files: files.length }, notes)
-      },
-    },
-    {
-      spec: {
-        name: 'download',
-        description:
-          'Start and save a download in one call: give exactly one of ref (click the element) or url (navigate this tab). Capture is armed before the action. Saved under {downloads}/<date>/; returns the saved path. Only the first download this tab starts during the call is taken; downloads in other tabs are never taken. Max 200 MB.',
-        props: { tabId, ref, url, timeoutMs },
-        required: ['tabId'],
-      },
-      async run(a, deps) {
-        if ((a.ref === undefined) === (a.url === undefined))
-          throw new ToolError('give exactly one of ref or url')
-        const target = a.url === undefined ? undefined : checkUrl(a.url as string)
-        const ms = timeoutOf(a)
-        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
-          const loc = target === undefined ? locate(tab, page, a.ref as string) : null
-          if (target !== undefined) tab.refs = null
-          let savedFile: string | undefined
-          const save = async () => {
-            const startedAt = Date.now()
-            const [download] = await Promise.all([
-              page.waitForEvent('download', {
-                timeout: ms,
-                predicate: (download) =>
-                  deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-              }),
-              target === undefined
-                ? loc!.click({ timeout: ms })
-                : page
-                    .goto(target, { waitUntil: 'commit', timeout: ms })
-                    .catch((error: unknown) => {
-                      // Chrome ends a navigation when it becomes a download. This
-                      // alone is not success: the matching download must still arrive.
-                      if (
-                        !(error instanceof Error) ||
-                        !/net::ERR_ABORTED|Download is starting/i.test(error.message)
-                      )
-                        throw error
-                    }),
-            ])
-            dropPending(tab, download)
-            return saveDownload(
-              deps,
-              tab.profile,
-              download,
-              ms,
-              startedAt,
-              (file) => {
-                savedFile = file
-              },
-              typeof a.timeoutMs === 'number' ? ms : undefined,
-            )
-          }
-          return deps.browser.captureDownloads(
-            tab.profile,
-            page,
-            save,
-            () => savedFile,
-            () => deps.activity?.('download-received'),
-            undefined,
-            deps.signal,
-          )
-        })
-        return withNotes(value, notes)
-      },
-    },
-    {
-      spec: {
-        name: 'wait_for_download',
-        description:
-          'Wait for and save a download this tab starts independently, from a page timer or script, or from a user in a visible window. For an agent-triggered click or navigation, use download with ref or url to arm capture and trigger the action in one call. Only one tool call runs at a time: another tool cannot trigger the download while this wait is active. A private download from an earlier agent call in the last 60 s also counts. Saved like download; returns the path. A private download kept before this call can return savedBy:"chrome" with its private path. Downloads begun outside an agent call use normal Chrome downloads and are not taken by this tool. Start the wait before an independent event to get a copy under the agent downloads folder. Only this tab\'s first download during the wait is taken (downloads in other tabs go to the private plugin downloads folder as usual); one the user starts in this same tab during the wait may be the one taken. Max 200 MB.',
-        props: { tabId, timeoutMs },
-        required: ['tabId'],
-      },
-      async run(a, deps) {
-        const ms = timeoutOf(a)
-        const tab = await useTab(deps, a)
-        deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        usableProfile(deps, tab.profile)
-        const now = Date.now()
-        tab.pendingDownloads = tab.pendingDownloads.filter((d) => now - d.at <= PENDING_DOWNLOAD_MS)
-        const waiting = tab.pendingDownloads.shift()
-        let savedFile: string | undefined
-        const save = async () => {
-          const startedAt = waiting?.at ?? Date.now()
-          const download =
-            waiting?.download ??
-            (await tab.page.waitForEvent('download', {
-              timeout: ms,
-              predicate: (download) =>
-                deps.browser.downloadIsPrivate?.(tab.profile, download) ?? true,
-            }))
-          dropPending(tab, download)
-          return deps.browser.operate(tab.profile, () =>
-            saveDownload(
-              deps,
-              tab.profile,
-              download,
-              ms,
-              startedAt,
-              (file) => {
-                savedFile = file
-              },
-              typeof a.timeoutMs === 'number' ? ms : undefined,
-            ),
-          )
-        }
-        return {
-          json: await deps.browser.captureDownloads(
-            tab.profile,
-            tab.page,
-            save,
-            () => savedFile,
-            () => deps.activity?.('download-received'),
-            waiting ? { download: waiting.download, signal: deps.signal } : undefined,
-            deps.signal,
-          ),
-        }
-      },
-    },
-    {
-      spec: {
-        name: 'download_url',
-        description:
-          "Fetch a file by URL with the profile's cookies (signed-in downloads, e.g. a PDF link) and save it like download. Give tabId, or profile (uses one of its open tabs). http(s) only, max 200 MB, the file is not opened in a tab.",
-        props: {
-          tabId: {
-            ...tabId,
-            description: "A tab whose profile's cookies are used.",
-          },
-          profile: profileName,
-          url: {
-            ...url,
-            description: 'HTTP(S) URL only; file URLs and local paths are not supported.',
-          },
-          timeoutMs,
-        },
-        required: ['url'],
-      },
-      async run(a, deps) {
-        const ms = timeoutOf(a)
-        if ((a.tabId === undefined) === (a.profile === undefined))
-          throw new ToolError('give exactly one of tabId and profile')
-        const target = checkDownloadUrl(a.url as string)
-        if (target === 'about:blank') throw new ToolError('the URL is not valid')
-        let tab
-        if (a.tabId !== undefined) tab = deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        else {
-          usableProfile(deps, a.profile as string)
-          tab = deps.tabs.list(generationOf(deps), a.profile as string)[0]
-          if (!tab)
-            throw new ToolError(
-              `profile "${a.profile as string}" has no open tab — call open_tab first`,
-            )
-        }
-        usableProfile(deps, tab.profile)
-        const t = tab
-        return {
-          json: await deps.browser.operate(t.profile, async () => {
-            await deps.browser.usePage(t.profile, t.page, deps.signal)
-            deps.tabs.resolve(t.id, generationOf(deps))
-            usableProfile(deps, t.profile)
-            return fetchToDisk(
-              deps,
-              t.page.context(),
-              target,
-              typeof a.timeoutMs === 'number' ? ms : undefined,
-            )
-          }),
-        }
-      },
-    },
+    ...buildFileToolDefs(),
     {
       spec: {
         name: 'mouse',
