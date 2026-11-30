@@ -929,7 +929,8 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     host = buildHost()
     seen = []
     await host.resumeSession(helper, new Sink('webContents:2'))
-    const atResume = seen.at(-1) as InstructionContext
+    const atResume = seen.find((context) => context.profileSlug === 'helper')
+    if (atResume === undefined) throw new Error('the resumed helper was not given instructions')
     expect(atResume.startedBy).toBe(
       `${host.whatToCallTheConversation(worker)}, ${host.nameByItsWork(worker)}`,
     )

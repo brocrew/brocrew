@@ -2200,7 +2200,8 @@ export class RuntimeHost implements LiveHost {
     const leftRunning = this.whatACrashLeftRunning(elsewhere)
     let orphans = 0
     let stranded = 0
-    const stillOpen = new Set([...elsewhere, ...this.deps.store.whatTheQuitClosed()])
+    const quitClosed = this.deps.store.whatTheQuitClosed()
+    const stillOpen = new Set([...elsewhere, ...quitClosed])
     const listening = this.deps.statesMoved !== undefined
     let quitBackground: readonly string[] | null = null
     if (listening) {
@@ -2418,6 +2419,7 @@ export class RuntimeHost implements LiveHost {
           foreign,
         )
       }
+      this.wakeForBriefsTheQuitLeft(quitClosed, running)
       try {
         for (const one of this.deps.store.servicesBorn()) {
           if (running.has(one.conversation)) continue
@@ -3021,7 +3023,7 @@ export class RuntimeHost implements LiveHost {
           this.startComingAfterTheRestart.add(conversation)
           const { noticeId } = record
           this.restartWakes = this.restartWakes.then(() =>
-            this.wakeForACutTurn(conversation, noticeId),
+            this.wakeInRestartOrder(conversation, noticeId),
           )
         }
       } catch (error) {
@@ -3033,12 +3035,48 @@ export class RuntimeHost implements LiveHost {
     for (const provider of limits) this.wakeTheLimitsCuts(provider)
   }
 
-  /**
-   * ⚑ One continuation's start, in the restart line: a quit's or a crash's from
-   * {@link continueTheCutTurns}, a program's from {@link keepWhatItsProgramCut}. Only for the cut it
-   * was planned for: a newer cut of the conversation has its own. ⛔ It never rejects.
-   */
-  private async wakeForACutTurn(conversation: string, noticeId: string): Promise<void> {
+  private wakeForBriefsTheQuitLeft(
+    quitClosed: readonly string[],
+    running: ReadonlySet<string>,
+  ): void {
+    for (const conversation of quitClosed) {
+      if (running.has(conversation) || this.startComingAfterTheRestart.has(conversation)) continue
+      try {
+        if (!this.hasABriefToWakeFor(conversation)) continue
+        this.startComingAfterTheRestart.add(conversation)
+        this.restartWakes = this.restartWakes.then(() => this.wakeInRestartOrder(conversation))
+      } catch (error) {
+        console.warn(
+          `runtime host could not read what the quit left for ${conversation}: ${errorMessage(error)}`,
+        )
+      }
+    }
+  }
+
+  private hasABriefToWakeFor(conversation: string): boolean {
+    if (this.keptStopped(conversation) || this.aCutToContinue(conversation)) return false
+    const waiting = this.deps.store
+      .messagesWaitingIn(conversation)
+      .filter((row) => row.kind === 'work' && row.piece !== undefined && isRunnableHeldMessage(row))
+    if (waiting.length === 0 || this.startable(conversation) === null) return false
+    const service = this.theServiceOf(conversation)
+    if (service === 'unknown') return false
+    const piece = service === null ? null : this.thePieceItIsOn(conversation)
+    if (service !== null && (piece === null || this.deps.profileExecution?.owned !== true))
+      return false
+    // An opening brief still held here has no confirmed handoff. Its existing recovery path
+    // tells the giver and leaves the original record for a deliberate retry.
+    const openingBrief = this.originalBriefForItsStart(conversation)?.messageId
+    return waiting.some(
+      (row) =>
+        row.messageId !== openingBrief &&
+        (piece === null || row.piece === piece.piece) &&
+        this.whyItNoLongerGoes(conversation, this.rebuiltFromItsRow(row)) === null,
+    )
+  }
+
+  /** One start for a cut or a brief in the restart line, paced with the other automatic starts. */
+  private async wakeInRestartOrder(conversation: string, noticeId?: string): Promise<void> {
     const wait = this.lastPacedStart + AT_ONCE_START_GAPS * this.startGapMs - performance.now()
     if (wait > 0) {
       await new Promise<void>((resolve) => {
@@ -3049,9 +3087,22 @@ export class RuntimeHost implements LiveHost {
     // Deleted while it waited its turn: its plan went with it.
     if (!this.startComingAfterTheRestart.has(conversation)) return
     try {
-      if (this.cutsKept.cuts[conversation]?.noticeId === noticeId) {
-        await this.startForTheCut(conversation, noticeId)
+      if (noticeId !== undefined) {
+        if (this.cutsKept.cuts[conversation]?.noticeId === noticeId) {
+          await this.startForTheCut(conversation, noticeId)
+        }
+      } else if (
+        !this.launches.closed &&
+        !workRunningElsewhere(this).has(conversation) &&
+        this.deps.store.whatTheQuitClosed().includes(conversation) &&
+        this.hasABriefToWakeFor(conversation)
+      ) {
+        await this.ensureRunning(conversation, null)
       }
+    } catch (error) {
+      console.warn(
+        `runtime host could not start ${conversation} for its held brief: ${errorMessage(error)}`,
+      )
     } finally {
       this.aPacedStartEnded(conversation, noticeId)
     }
@@ -3309,7 +3360,7 @@ export class RuntimeHost implements LiveHost {
       else this.watchingTheCut.set(conversation, watching)
       const timer = setTimeout(() => {
         this.restartWakes = this.restartWakes.then(() =>
-          this.wakeForACutTurn(conversation, record.noticeId),
+          this.wakeInRestartOrder(conversation, record.noticeId),
         )
       }, this.aProgramStartsAgainAfterMs)
       timer.unref?.()

@@ -1,5 +1,6 @@
 import { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { expect, it, vi } from 'vitest'
+import { archivedInMemory } from '../src/main/database/sqlite/workspace/archived'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { RuntimeBridge } from '../src/shared/runtime-ipc'
@@ -140,6 +141,75 @@ it('delivers an open conversation’s held brief once after a cold restart', asy
     }
   } finally {
     compaction.resolve()
+    await world.cleanUp()
+  }
+})
+
+it('paces open conversations and leaves archived and person-closed conversations asleep', async () => {
+  const world = aServiceWorld()
+  const resume = deferred()
+  const archive = archivedInMemory()
+  const gap = 30
+  try {
+    world.anAgent('author', 'normal')
+    const first = world.aHost({ archived: archive })
+    const author = await world.aPersonOpens(first, 'author')
+    const profiles = ['reviewer-one', 'reviewer-two', 'reviewer-archived', 'reviewer-closed']
+    const conversation = new Map<string, string>()
+    for (const profile of profiles) {
+      world.anAgent(profile, 'normal')
+      const id = await world.aPersonOpens(first, profile)
+      conversation.set(profile, id)
+      const handle = world.handleOf(profile)
+      if (!(handle instanceof FakeSessionHandle)) throw new Error('expected the fake provider')
+      handle.holdNextTurn()
+      await first.send(id, 'Read the draft.', world.window)
+      expect(
+        await world.gives(first, author, profile, {
+          to: id,
+          title: `Review ${profile}`,
+          brief: `Review the fictional draft for ${profile}.`,
+        }),
+      ).toMatchObject({ ok: true, delivery: 'held' })
+    }
+    const archived = conversation.get('reviewer-archived')!
+    const closed = conversation.get('reviewer-closed')!
+    expect(await first.archiveConversation(archived)).toMatchObject({ done: true })
+    await first.close(closed, world.window)
+    await first.closeAll()
+
+    const resumeTimes: Array<{ profile: string; at: number }> = []
+    const before = world.resumesAsked
+    world.resumesWait = resume.promise
+    world.onResumed = (profile, handle) => {
+      resumeTimes.push({ profile, at: performance.now() })
+      if (handle instanceof FakeSessionHandle) handle.holdNextTurn()
+    }
+    const next = world.aHost({
+      archived: archive,
+      startGapMs: gap,
+      deferStartupUntilFirstList: true,
+    })
+    await executeRuntimeCommand(next, world.window, { kind: 'listConversations' })
+    await vi.waitFor(() => expect(world.resumesAsked - before).toBe(1))
+    await settleFixtureTurns(2, 4 * gap)
+    expect(world.resumesAsked - before).toBe(1)
+    resume.resolve()
+    await vi.waitFor(() => expect(resumeTimes).toHaveLength(2))
+    expect(resumeTimes.map(({ profile }) => profile).sort()).toEqual(profiles.slice(0, 2))
+    expect(resumeTimes[1]!.at - resumeTimes[0]!.at).toBeGreaterThanOrEqual(3 * gap)
+    await vi.waitFor(() => {
+      for (const profile of profiles.slice(0, 2)) {
+        const brief = `Review the fictional draft for ${profile}.`
+        expect(
+          world.sent.filter(({ as, words }) => as === profile && words.includes(brief)),
+        ).toHaveLength(1)
+      }
+    })
+    expect(world.resumesAsked - before).toBe(2)
+    expect(archive.has(archived)).toBe(true)
+  } finally {
+    resume.resolve()
     await world.cleanUp()
   }
 })
