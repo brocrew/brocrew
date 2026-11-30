@@ -1,7 +1,8 @@
 import type { HandedPath, PastedImage } from '../shared/attachment-contracts'
 import { isAbsolute } from 'node:path'
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS, hasControlCharacter } from '../shared/runtime-ipc'
-import { conversationOfSlot, type SavedDraft, type SavedDrafts } from '../shared/saved-drafts'
+import type { LedgerWalk } from '../shared/question-contracts'
+import { cardOfSlot, conversationOfSlot, type SavedDraft, type SavedDrafts } from '../shared/saved-drafts'
 import { classifyHandedPath } from './runtime/handed-path'
 
 /**
@@ -119,9 +120,22 @@ async function goneWithin(
   }
 }
 
+/** The ids a read lists as open, or `null` when it could not read everything: then none is over. */
+export function wholeOpenRequests(
+  walk: Pick<LedgerWalk<{ requestId: string }>, 'rows' | 'rowsUnread' | 'ledgersSkipped'>,
+): ReadonlySet<string> | null {
+  if (walk.rowsUnread > 0 || (walk.ledgersSkipped ?? 0) > 0) return null
+  return new Set(walk.rows.map((row) => row.requestId))
+}
+
 export interface RestoreSavedDraftsDeps {
   /** Whether this app has a record of the conversation — a slot for one it has not is DROPPED. */
   exists: (sessionId: string) => boolean
+  /**
+   * The requests still open, an archived asker's among them, or `null` when that cannot be said:
+   * a card's words are dropped only for a request this leaves out ({@link wholeOpenRequests}).
+   */
+  openRequests?: () => ReadonlySet<string> | null
   /** The one classifier's *"is it gone?"*, unless a test says otherwise. */
   isGone?: (path: string) => Promise<boolean>
   /** {@link STILL_THERE_WITHIN_MS}, unless a test says otherwise. */
@@ -148,7 +162,14 @@ export async function restoreSavedDrafts(
   const withinMs = deps.stillThereWithinMs ?? STILL_THERE_WITHIN_MS
   const now = deps.now ?? Date.now
   const until = now() + (deps.restoreWithinMs ?? RESTORE_WITHIN_MS)
-  const kept = savedDraftsFrom(raw).drafts.filter((draft) => {
+  const listed = savedDraftsFrom(raw).drafts
+  // Asked only when a card's words are among them.
+  const open = listed.some((draft) => cardOfSlot(draft.slot) !== null)
+    ? (deps.openRequests?.() ?? null)
+    : null
+  const kept = listed.filter((draft) => {
+    const card = cardOfSlot(draft.slot)
+    if (card !== null) return open === null || open.has(card.request)
     const conversation = conversationOfSlot(draft.slot)
     return conversation === null || (conversation !== undefined && deps.exists(conversation))
   })

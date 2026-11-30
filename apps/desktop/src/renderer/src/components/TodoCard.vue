@@ -6,7 +6,7 @@
  * the conversation that asked. `whole` draws an answered card's whole words instead, for a frame
  * that folds it itself.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePersonsQueue, type TodoCard } from '../lib/persons-queue'
 import { TODO_CANT, TODO_DONE, TODO_NOTE } from '../lib/work-waits'
 import { legacyQuestionFiles } from '../lib/legacy-question-files'
@@ -31,6 +31,10 @@ const note = computed({
   set: (words: string) => queue.todoNotes.set(props.card.row.key, words),
 })
 const noting = ref(note.value !== '')
+// A saved note can load after the card is drawn: its box opens for it.
+watch(note, (words) => {
+  if (words !== '') noting.value = true
+})
 const open = ref(false)
 const text = computed(() => legacyQuestionFiles(props.card.row.text, props.card.row.files).text)
 const words = computed(() => cardLead(text.value))
