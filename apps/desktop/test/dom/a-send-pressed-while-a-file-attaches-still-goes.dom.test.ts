@@ -19,25 +19,36 @@ const PICTURE = {
 }
 const NOT_SENT = "Not sent: the file didn't attach."
 
-/** Pastes a picture into A that main is still writing, and presses send. */
-async function pressWhilePasting(words: string) {
+/** A with words typed, where each paste is a picture main has not finished writing. */
+async function typedInA(words: string) {
   const writing = held()
+  const writingNext = held()
+  const writes = [writing, writingNext]
   window.api = {
     ...window.api,
     pathForDroppedFile: () => '',
     handDroppedPaths: async () => [],
-    pasteImage: () => writing.promise as Promise<DroppedPathVerdict>,
+    pasteImage: () => writes.shift()!.promise as Promise<DroppedPathVerdict>,
   } as unknown as Window['api']
   const sent = runtime.startAndSend.mockReset().mockResolvedValue(wentTo(A.sessionId) as never)
   const s = await screen()
   await s.open(A, '')
   s.type(words)
-  const clipboard = new DataTransfer()
-  clipboard.items.add(new File(['-'], 'image.png', { type: 'image/png' }))
-  s.box()!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }))
-  await expect.poll(() => s.view.all('composer-acquiring').length).toBe(1)
-  await s.press()
-  return { s, writing, sent }
+  const paste = () => {
+    const clipboard = new DataTransfer()
+    clipboard.items.add(new File(['-'], 'image.png', { type: 'image/png' }))
+    s.box()!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }))
+  }
+  return { s, writing, writingNext, sent, paste }
+}
+
+/** Pastes a picture into A that main is still writing, and presses send. */
+async function pressWhilePasting(words: string) {
+  const a = await typedInA(words)
+  a.paste()
+  await expect.poll(() => a.s.view.all('composer-acquiring').length).toBe(1)
+  await a.s.press()
+  return a
 }
 
 it('goes once the file is attached, to the conversation it was pressed in', async () => {
@@ -112,4 +123,36 @@ it('sends nothing without the file when the person stayed, and the next press is
   await s.press()
   await expect.poll(() => sent.mock.calls.length, { timeout: 5_000 }).toBe(1)
   expect(sent.mock.calls[0]![0]).toMatchObject({ text: 'See this picture' })
+})
+
+const tick = () => new Promise((done) => setTimeout(done, 0))
+
+it.each([false, true])(
+  'sends nothing when a file added during the wait fails first (left and came back: %s)',
+  async (left) => {
+    const { s, writing, writingNext, sent, paste } = await pressWhilePasting('Two pictures')
+    if (left) {
+      await s.open(B, '')
+      await s.open(A, 'Two pictures')
+    }
+    paste()
+    answers['main refuses the picture'](writingNext)
+    await tick()
+    writing.resolve({ handed: PICTURE })
+    await s.says(NOT_SENT)
+    await tick()
+    expect(sent.mock.calls.length).toBe(0)
+    expect(s.box()!.value).toBe('Two pictures')
+  },
+)
+
+it('does not hold a later press for a file that had already failed', async () => {
+  const { s, writing, writingNext, sent, paste } = await typedInA('One good picture')
+  paste()
+  paste()
+  answers['main refuses the picture'](writingNext)
+  await s.says('The clipboard holds no picture.')
+  await s.press()
+  writing.resolve({ handed: PICTURE })
+  await expect.poll(() => sent.mock.calls.length, { timeout: 5_000 }).toBe(1)
 })
