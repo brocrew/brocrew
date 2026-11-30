@@ -25,23 +25,18 @@ import { errorMessage } from '../session-disclosures'
 import { DEFAULT_PROFILE_ID } from '../../connections/homes'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { BundleImports } from '../../database/bundle-imports'
 
 type SessionBundlesDeps = {
   readonly store: Pick<
     SessionStore,
-    | 'associateBundleSource'
-    | 'eventsFrom'
-    | 'find'
-    | 'findByProviderRef'
-    | 'importSnapshot'
-    | 'nextOrdinal'
-    | 'recordedOne'
-    | 'sourceSessionIds'
+    'eventsFrom' | 'find' | 'findByProviderRef' | 'nextOrdinal' | 'recordedOne' | 'sourceSessionIds'
   >
 } & Pick<RuntimeHostDeps, 'exportDirectory' | 'nativeTranscriptPath' | 'newSessionId'>
 
 /** What SessionBundles reaches in RuntimeHost, each read only when called. */
 interface SessionBundlesHost {
+  bundleImports(): BundleImports
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   providerHomeFor(session: Pick<ResumableSession, 'adoptedAt' | 'profileId' | 'provider'>): string
 }
@@ -258,7 +253,7 @@ export class SessionBundles {
    * of the same life would read as newer on time alone. Both are handed to the surface, because a
    * person reading *"the file holds 3 more"* wants to know when — and only the count decides.
    */
-  importBundleFile(path: string): ImportedBundle {
+  async importBundleFile(path: string): Promise<ImportedBundle> {
     const read = readBundleFile(path)
     if (!read.ok) return { ok: false, reason: read.reason }
     const existing = this.deps.store.findByProviderRef(
@@ -270,7 +265,7 @@ export class SessionBundles {
     // of itself we just made would answer "the same" about every first import.
     const behind = existing === null ? undefined : this.bundleAheadOf(existing, read.bundle)
     try {
-      const { sessionId } = this.importBundle(read.bundle)
+      const { sessionId } = await this.importBundle(read.bundle)
       return {
         ok: true,
         sessionId,
@@ -319,7 +314,7 @@ export class SessionBundles {
     }
   }
 
-  importBundle(bundle: SessionBundle, profileId?: string): { sessionId: string } {
+  async importBundle(bundle: SessionBundle, profileId?: string): Promise<{ sessionId: string }> {
     // Every shape we have ever written. A version-1 bundle (089) has no per-entry time, which is
     // a gap to fill rather than a reason to refuse a conversation we can read perfectly well —
     // and `created_at` is NOT NULL, so an unfilled gap would fail mid-import and leave a session
@@ -327,52 +322,55 @@ export class SessionBundles {
     if (bundle.bundleVersion !== 1 && bundle.bundleVersion !== 2) {
       throw new Error(`unreadable bundle version: ${String(bundle.bundleVersion)}`)
     }
-    const existing = this.deps.store.findByProviderRef(
-      bundle.meta.provider,
-      bundle.meta.ref.sessionId,
-    )
     const sourceIds = [bundle.meta.sessionId, ...(bundle.meta.sourceSessionIds ?? [])]
     const ledger = bundle.ledger.map((entry) => ({
       ordinal: entry.ordinal,
       event: entry.event,
       at: entry.at ?? bundle.meta.updatedAt,
     }))
-    if (existing !== null) {
-      this.deps.store.associateBundleSource(existing, sourceIds, ledger)
-      return { sessionId: existing }
-    }
-
-    const id = this.deps.newSessionId()
-    this.deps.store.importSnapshot({
-      session: {
-        id,
+    // The look for a conversation that already holds this provider ref and the write are one
+    // command: a second import of the same bundle joins the first one's conversation.
+    const taken = await this.host.bundleImports().takeIn(
+      {
         provider: bundle.meta.provider,
-        sessionId: bundle.meta.ref.sessionId,
-        cwd: bundle.meta.cwd,
-        // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,
-        // from 168 L5). `?? DEFAULT_PROFILE_ID` on the bundle's own value could not tell "this
-        // conversation lived in the user's own home" from "this bundle does not say", and answered
-        // `'default'` to both — so a bundle exported from a `~/.claude` row came back claiming a
-        // home of ours while its file still sat in the user's home: two answers for where one
-        // conversation lives. The third
-        // fallback stays for a bundle whose `meta` predates the field, where absent really is
-        // unknown — and `undefined` would otherwise reach a `NOT NULL`-free column as a silent hole.
-        profileId:
-          profileId ??
-          (bundle.meta.profileId === undefined ? DEFAULT_PROFILE_ID : bundle.meta.profileId),
-        createdAt: bundle.meta.createdAt,
-        updatedAt: bundle.meta.updatedAt,
-        rotation: bundle.meta.ref.rotation,
+        providerSessionId: bundle.meta.ref.sessionId,
+        sourceIds,
+        ledger,
       },
-      sourceSessionId: bundle.meta.sessionId,
-      sourceSessionIds: bundle.meta.sourceSessionIds,
-      derivedThrough: bundle.raw.frames.length,
-      // The times come from the bundle, not from now: a transferred conversation keeps the
-      // timeline it had where it happened. A version-1 bundle carries none, so its entries take the
-      // session's own recorded time — the closest thing to the truth that bundle contains.
-      ledger,
-    })
+      {
+        asNew: () => ({
+          session: {
+            id: this.deps.newSessionId(),
+            provider: bundle.meta.provider,
+            sessionId: bundle.meta.ref.sessionId,
+            cwd: bundle.meta.cwd,
+            // ⛔ **An explicit `null` in the bundle SURVIVES; only a missing field defaults** (188 §1,
+            // from 168 L5). `?? DEFAULT_PROFILE_ID` on the bundle's own value could not tell "this
+            // conversation lived in the user's own home" from "this bundle does not say", and answered
+            // `'default'` to both — so a bundle exported from a `~/.claude` row came back claiming a
+            // home of ours while its file still sat in the user's home: two answers for where one
+            // conversation lives. The third
+            // fallback stays for a bundle whose `meta` predates the field, where absent really is
+            // unknown — and `undefined` would otherwise reach a `NOT NULL`-free column as a silent hole.
+            profileId:
+              profileId ??
+              (bundle.meta.profileId === undefined ? DEFAULT_PROFILE_ID : bundle.meta.profileId),
+            createdAt: bundle.meta.createdAt,
+            updatedAt: bundle.meta.updatedAt,
+            rotation: bundle.meta.ref.rotation,
+          },
+          sourceSessionId: bundle.meta.sessionId,
+          sourceSessionIds: bundle.meta.sourceSessionIds,
+          derivedThrough: bundle.raw.frames.length,
+          // The times come from the bundle, not from now: a transferred conversation keeps the
+          // timeline it had where it happened. A version-1 bundle carries none, so its entries take the
+          // session's own recorded time — the closest thing to the truth that bundle contains.
+          ledger,
+        }),
+      },
+    )
+    if (taken.already) return { sessionId: taken.sessionId }
     this.host.theWorldMoved('conversations')
-    return { sessionId: id }
+    return { sessionId: taken.sessionId }
   }
 }

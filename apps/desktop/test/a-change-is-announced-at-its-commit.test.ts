@@ -98,7 +98,7 @@ describe('a committed change is announced at its commit', () => {
     }
     await loopTurns()
     announced = []
-    host.importBundle(bundle)
+    await host.importBundle(bundle)
     await loopTurns()
     expect(announced.filter((what) => what === 'conversations')).toHaveLength(1)
   })

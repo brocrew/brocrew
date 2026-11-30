@@ -20,6 +20,7 @@ import type { SessionSlot } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionStore } from '../../db/session-store'
+import type { SessionLives } from '../../database/session-lives'
 
 /** What FinalizeAndArchive reaches in RuntimeHost, each read only when called. */
 interface FinalizeAndArchiveHost {
@@ -57,7 +58,8 @@ interface FinalizeAndArchiveHost {
   moveThePersons(): void
   now(): number
   recordItsMissingSessionWake(conversation: string): void
-  record(session: HostedSession, write: () => void, table?: string): void
+  recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
+  sessionLives(): SessionLives
   settleTheNoticesFor(session: HostedSession): void
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
@@ -68,10 +70,7 @@ interface FinalizeAndArchiveHost {
 }
 
 type FinalizeAndArchiveDeps = {
-  readonly store: Pick<
-    SessionStore,
-    'conversationTree' | 'forgetALaunchThatWroteNothing' | 'parentOf' | 'recordedOne' | 'terminate'
-  >
+  readonly store: Pick<SessionStore, 'conversationTree' | 'parentOf' | 'recordedOne'>
 } & Pick<RuntimeHostDeps, 'stopWorkerCommands'>
 
 /** A conversation's finalizer, the starts that carry on what a stop held, and archiving, restoring and deleting its tree. */
@@ -122,13 +121,13 @@ export class FinalizeAndArchive {
       console.warn(`runtime session ${session.id}: command cleanup failed:`, error)
     }
 
-    // The terminal state is the fact the next launch depends on. Through `record()` like every other
-    // write, so a broken database costs durability and not the teardown.
+    // The terminal state is the fact the next launch depends on. Through `recordCommand()` like
+    // every other write, so a broken database costs durability and not the teardown.
     try {
-      this.host.record(
+      await this.host.recordCommand(
         session,
-        () => {
-          const abandoned = this.deps.store.terminate(
+        async () => {
+          const abandoned = await this.host.sessionLives().terminate(
             session.id,
             terminalFor(ending),
             // ⛔ **The turn's ending is the RECEIPT's to state, not the intention's** (222 §3, from
@@ -148,6 +147,9 @@ export class FinalizeAndArchive {
             // over-claimed is how its last TURN ended, and that is the field being corrected.
             stopped ? 'ended' : 'unknown',
             this.host.now(),
+            // A launch its provider never named and no turn went into: its next start is a first
+            // start, as a first message's is. Let go in the same write that ends the session.
+            this.host.aLaunchThatWroteNothing(session, ending),
           )
           // Reported on EVERY ending, including a deliberate close. The first version of this line
           // suppressed the `closed` case as ordinary, which was two mistakes: closing a chat mid-turn is
@@ -156,10 +158,6 @@ export class FinalizeAndArchive {
           if (abandoned) {
             console.warn(`runtime session ${session.id}: a turn was still open (${ending})`)
           }
-          // A launch its provider never named and no turn went into: its next start is a first
-          // start, as a first message's is.
-          const asked = this.host.aLaunchThatWroteNothing(session, ending)
-          if (asked !== null) this.deps.store.forgetALaunchThatWroteNothing(session.id, asked)
         },
         'provider_session,turn,events',
       )

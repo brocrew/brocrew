@@ -81,8 +81,8 @@ describe('import has one completion boundary (051)', () => {
     }
   }
 
-  it('leaves nothing behind when a bundle import fails part-way', () => {
-    expect(() => host.importBundle(bundle(6, { collideAt: 1 }))).toThrow()
+  it('leaves nothing behind when a bundle import fails part-way', async () => {
+    await expect(host.importBundle(bundle(6, { collideAt: 1 }))).rejects.toThrow()
 
     // Not "some rows": NONE. The row is what the retry check reads, so a row without its
     // conversation is precisely the state that made a partial import permanent.
@@ -90,12 +90,12 @@ describe('import has one completion boundary (051)', () => {
     expect(countIn('events')).toBe(0)
   })
 
-  it('stays retryable after that failure, and the retry completes it', () => {
-    expect(() => host.importBundle(bundle(6, { collideAt: 1 }))).toThrow()
+  it('stays retryable after that failure, and the retry completes it', async () => {
+    await expect(host.importBundle(bundle(6, { collideAt: 1 }))).rejects.toThrow()
 
     // The same conversation, this time intact. Before 051 this returned the id of the half-imported
     // row and wrote nothing, and the missing tail was neither retried nor reported.
-    const { sessionId } = host.importBundle(bundle(6))
+    const { sessionId } = await host.importBundle(bundle(6))
     expect(store.events(sessionId)).toHaveLength(6)
     expect(store.ledgerStatus(sessionId).present).toBe(true)
     // The bundle's provider lines are not kept: the ledger records how many it was read from.
@@ -105,8 +105,8 @@ describe('import has one completion boundary (051)', () => {
   // ⚠️ A REGRESSION GUARD, not evidence of the fix: every assertion below passes on the pre-051
   // three-commit version too. It is here because moving three writes into one transaction is
   // exactly the kind of change that quietly alters ordinals or timestamps on the way past.
-  it('imports the whole bundle when nothing fails, unchanged', () => {
-    const { sessionId } = host.importBundle(bundle(4))
+  it('imports the whole bundle when nothing fails, unchanged', async () => {
+    const { sessionId } = await host.importBundle(bundle(4))
     expect(store.events(sessionId).map((entry) => entry.ordinal)).toEqual([0, 1, 2, 3])
     // The bundle's own times, not ours — the behaviour 089 landed and this must not have moved.
     expect(store.events(sessionId)[0]?.at).toBe(1_700_000_000_000)

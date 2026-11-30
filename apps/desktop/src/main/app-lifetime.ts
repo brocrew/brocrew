@@ -36,7 +36,7 @@
 
 export interface AppLifetimeDeps {
   /** Save what is open before any shutdown work can wait. */
-  recordOpenSessions?: () => void
+  recordOpenSessions?: () => void | Promise<void>
   /**
    * ⛔ **Tell every window the app is closing — SYNCHRONOUSLY, before anything is awaited** (271 §2).
    *

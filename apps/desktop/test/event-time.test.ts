@@ -217,7 +217,7 @@ describe('when each event happened', () => {
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
     clock = 1_900_000_000_000
-    const { sessionId: restored } = buildHost({ store: elsewhere }).importBundle(bundle)
+    const { sessionId: restored } = await buildHost({ store: elsewhere }).importBundle(bundle)
 
     expect(elsewhere.events(restored).map((entry) => entry.at)).toEqual(
       before.map((entry) => entry.at),

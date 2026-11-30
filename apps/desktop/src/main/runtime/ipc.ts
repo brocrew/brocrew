@@ -377,7 +377,7 @@ export async function executeRuntimeCommand(
         exportKind: command.exportKind,
       })) satisfies Answer<'exportSession'>
     case 'importBundleFile':
-      return host.importBundleFile(command.path) satisfies Answer<'importBundleFile'>
+      return (await host.importBundleFile(command.path)) satisfies Answer<'importBundleFile'>
     case 'resume':
       // ⚑ **D-017 · R1** — joins a start a delivery is already making, then takes or attaches it.
       return (await host.reopenForAPerson(

@@ -54,7 +54,11 @@ interface WindowReadHost {
   now(): number
   publicationEpoch(): PublicationEpoch
   publicationSeq(): number
-  keepWindowFoldCheckpoint(madeBy: string, rows: readonly CheckpointRow[], seenAt: bigint): boolean
+  keepWindowFoldCheckpoint(
+    madeBy: string,
+    rows: readonly CheckpointRow[],
+    seenAt: bigint,
+  ): Promise<boolean>
 }
 
 /**
@@ -482,16 +486,16 @@ class WindowReadCache {
         const moved = changedSince(before, now)
         if (moved === null) return
         const overtaken = new Set(moved)
-        // No await between the look and the write: this connection writes nothing in between,
-        // and the store refuses the write if another connection committed since.
+        // Nothing awaited between the look and the command: this connection writes nothing in
+        // between, and the store refuses the write if another connection committed since.
         if (
-          !this.host.keepWindowFoldCheckpoint(
+          !(await this.host.keepWindowFoldCheckpoint(
             madeBy,
             result.rows
               .slice(at, at + WINDOW_CHECKPOINT_ROWS_AT_ONCE)
               .filter((row) => !overtaken.has(row.sessionId)),
             now.dataVersion,
-          )
+          ))
         )
           return
         await new Promise((resolve) => setImmediate(resolve))

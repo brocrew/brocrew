@@ -2,6 +2,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionBundle } from '../src/main/archive/export-session'
+import type { BundleImports } from '../src/main/database/bundle-imports'
+import type { SessionLives } from '../src/main/database/session-lives'
+import type { WindowCheckpoint } from '../src/main/database/window-checkpoint'
 import { CLAUDE_JSONL } from '../src/main/providers/claude/transcripts'
 import type { CheckpointRow } from '../src/main/db/window-fold-checkpoint'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
@@ -17,9 +20,25 @@ vi.mock('../src/main/db/window-fold-checkpoint', async (importOriginal) => ({
 /**
  * Card 327 W8a: what a close, a quit, a bundle import and the window checkpoint write is on its
  * rows by the time the door answers. Every expectation reads the rows the moment the caller
- * answers.
+ * answers. The second run makes each command start a turn later, as it will once the writer runs
+ * on its own worker, so a caller that does not await one answers before its write.
  */
 const scratch = hostsOverAScratchDatabase('fictional-teardown-and-import-')
+
+const later = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+/** Each command of `commands` starts a turn later than it is called. */
+function aTurnLater<T extends object>(commands: T): T {
+  return Object.fromEntries(
+    Object.entries(commands).map(([name, command]) => [
+      name,
+      async (...said: unknown[]) => {
+        await later()
+        return (command as (...a: unknown[]) => unknown)(...said)
+      },
+    ]),
+  ) as T
+}
 
 const statusOf = (sessionId: string): string | undefined =>
   (
@@ -227,4 +246,67 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
 describe('what a close, a quit, an import and the checkpoint write is kept when they answer', () => {
   theCases((host) => host)
+})
+
+describe('…when each of their writes starts a turn later', () => {
+  theCases((host) => {
+    const at = host as unknown as {
+      sessionLives: SessionLives
+      bundleImports: BundleImports
+      windowCheckpoint: WindowCheckpoint
+    }
+    at.sessionLives = aTurnLater(at.sessionLives)
+    at.bundleImports = aTurnLater(at.bundleImports)
+    at.windowCheckpoint = aTurnLater(at.windowCheckpoint)
+    return host
+  })
+})
+
+/** `name` of `commands`, held until `release` is called; what else happened is in `said`. */
+function heldUntilReleased<T extends object>(commands: T, name: keyof T, said: string[]) {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  const held = { ...commands } as Record<keyof T, unknown>
+  const command = commands[name] as (...a: unknown[]) => Promise<unknown>
+  held[name] = async (...args: unknown[]) => {
+    await released
+    said.push('written')
+    return command(...args)
+  }
+  return { held: held as T, release }
+}
+
+describe('a door that writes waits for its command, however long the command takes', () => {
+  /** The door's own work, given time to end without the write: it answers first if it does not wait. */
+  const settled = (door: Promise<unknown>) =>
+    Promise.race([door, new Promise<void>((resolve) => setTimeout(resolve, 1_500))])
+
+  it('a close answers only once its ending is written', async () => {
+    const host = scratch.host()
+    const window = new RecordingSink('webContents:1')
+    const sessionId = await running(host, window)
+    const said: string[] = []
+    const at = host as unknown as { sessionLives: SessionLives }
+    const { held, release } = heldUntilReleased(at.sessionLives, 'terminate', said)
+    at.sessionLives = held
+    const closed = host.close(sessionId, window).then(() => said.push('answered'))
+    await settled(closed)
+    release()
+    await closed
+    expect(said).toEqual(['written', 'answered'])
+  })
+
+  it('a quit ends only once its record of what it closed is written', async () => {
+    const host = scratch.host()
+    await running(host, new RecordingSink('webContents:1'))
+    const said: string[] = []
+    const at = host as unknown as { sessionLives: SessionLives }
+    const { held, release } = heldUntilReleased(at.sessionLives, 'closedByTheQuit', said)
+    at.sessionLives = held
+    const quit = host.closeAll().then(() => said.push('answered'))
+    await settled(quit)
+    release()
+    await quit
+    expect(said).toEqual(['written', 'answered'])
+  })
 })

@@ -1049,6 +1049,12 @@ import { type SessionSlot, type TheWordsOfAQuestion, onItsWayOut } from './host-
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
 import type { SessionSettingRows } from '../database/session-settings'
+import type { SessionLives } from '../database/session-lives'
+import { asyncSessionLives } from '../database/sqlite/session-lives'
+import type { BundleImports } from '../database/bundle-imports'
+import { asyncBundleImports } from '../database/sqlite/ledger/bundle-imports'
+import type { WindowCheckpoint } from '../database/window-checkpoint'
+import { asyncWindowCheckpoint } from '../database/sqlite/window-checkpoint'
 import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
@@ -1794,8 +1800,10 @@ export class RuntimeHost implements LiveHost {
     publicationEpoch: () => this.publicationEpoch,
     publicationSeq: () => this.publicationSeq,
     keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
-      this.deps.store.keepWindowFoldCheckpoint(madeBy, rows, seenAt),
+      this.windowCheckpoint.keep(madeBy, rows, seenAt),
   })
+  /** The window reader's folds, kept as an awaited command; the store is read when used. */
+  private readonly windowCheckpoint: WindowCheckpoint = asyncWindowCheckpoint(() => this.deps.store)
   private readonly windowRoutingReads = this.windowReading.routing
   private readonly windowIncidentReads = this.windowReading.incidents
   private readonly windowReads = this.windowReading.cache
@@ -17325,6 +17333,9 @@ export class RuntimeHost implements LiveHost {
     return this.teardown.finalize(session, ending)
   }
 
+  /** How a conversation's life ends on its row, as awaited commands; the store is read when used. */
+  private readonly sessionLives: SessionLives = asyncSessionLives(() => this.deps.store)
+
   private readonly finalizeAndArchive = new FinalizeAndArchive(() => this.deps, {
     archived: () => this.archived,
     bringingBack: () => this.bringingBack,
@@ -17361,7 +17372,8 @@ export class RuntimeHost implements LiveHost {
     moveThePersons: () => this.moveThePersons(),
     now: () => this.now(),
     recordItsMissingSessionWake: (conversation) => this.recordItsMissingSessionWake(conversation),
-    record: (session, write, table) => this.record(session, write, table),
+    recordCommand: (session, command, table) => this.recordCommand(session, command, table),
+    sessionLives: () => this.sessionLives,
     settleTheNoticesFor: (session) => this.settleTheNoticesFor(session),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     stopProvider: (session) => this.stopProvider(session),
@@ -18991,7 +19003,11 @@ export class RuntimeHost implements LiveHost {
     return this.modelProbe.askProviderForModels(provider, profileId)
   }
 
+  /** A bundle taken in, as one awaited command; the store is read when used. */
+  private readonly bundleImports: BundleImports = asyncBundleImports(() => this.deps.store)
+
   private readonly sessionBundles = new SessionBundles(() => this.deps, {
+    bundleImports: () => this.bundleImports,
     theWorldMoved: (what) => this.theWorldMoved(what),
     providerHomeFor: (session) => this.providerHomeFor(session),
   })
@@ -19000,11 +19016,11 @@ export class RuntimeHost implements LiveHost {
     return this.sessionBundles.exportSession(said)
   }
 
-  importBundleFile(path: string): ImportedBundle {
+  importBundleFile(path: string): Promise<ImportedBundle> {
     return this.sessionBundles.importBundleFile(path)
   }
 
-  importBundle(bundle: SessionBundle, profileId?: string): { sessionId: string } {
+  importBundle(bundle: SessionBundle, profileId?: string): Promise<{ sessionId: string }> {
     return this.sessionBundles.importBundle(bundle, profileId)
   }
 
@@ -20350,24 +20366,28 @@ export class RuntimeHost implements LiveHost {
    * for the same reason admission is: nothing new can be admitted after this line, so the snapshot
    * is complete, and taking it late would race a session that finished early out of the picture.
    */
-  recordOpenForQuit(): void {
-    if (this.quitRecorded) return
+  recordOpenForQuit(): Promise<void> {
+    if (this.quitRecorded) return this.quitClosedRecorded
     this.quitRecorded = true
     try {
       this.sessionSettings.keepThePendingPicks()
       const closing = this.whatTheQuitCloses()
       this.keepTheTurnsTheQuitCuts(closing)
-      this.recordWhatTheQuitClosed(closing)
+      this.quitClosedRecorded = this.recordWhatTheQuitClosed(closing)
       this.keepTheUsage()
     } finally {
       this.launches.closeAdmission()
       this.windowReads.rejectWaiters()
       this.workReconciler?.close()
     }
+    return this.quitClosedRecorded
   }
 
   private quitRecorded = false
   private pickSaves: Promise<PromiseSettledResult<void>[]>[] | undefined
+
+  /** The quit's record of what it closed; it never rejects, and `closeAll` waits for it. */
+  private quitClosedRecorded: Promise<void> = Promise.resolve()
 
   private closingAll: Promise<void> | undefined
 
@@ -20431,6 +20451,7 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       failures.push(error)
     } finally {
+      await this.quitClosedRecorded
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
       const pickSaves = (await Promise.all(this.pickSaves ?? [])).flat()
       for (const result of [...(await readersClosed), ...pickSaves])
@@ -20498,12 +20519,15 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  /** Keep the quit's open-conversation list before asynchronous teardown can delay it. */
-  private recordWhatTheQuitClosed(closing: readonly HostedSession[]): void {
+  /**
+   * Keep the quit's open-conversation list before asynchronous teardown can delay it: the command
+   * is sent before anything else of the quit, and the quit waits for it before it ends.
+   */
+  private async recordWhatTheQuitClosed(closing: readonly HostedSession[]): Promise<void> {
     const closed = closing.map((session) => session.id)
     if (closed.length === 0) return
     try {
-      this.deps.store.closedByTheQuit(closed, this.now())
+      await this.sessionLives.closedByTheQuit(closed, this.now())
     } catch (error) {
       console.warn(
         `runtime host could not record the ${closed.length} conversation(s) this quit closed — ` +

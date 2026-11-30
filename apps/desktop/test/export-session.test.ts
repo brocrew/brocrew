@@ -340,7 +340,7 @@ describe('exporting a session', () => {
     const elsewhere = createSessionStore(elsewhereDb)
     const host = buildHost({ store: elsewhere }, elsewhere)
 
-    const { sessionId: restored } = host.importBundle(bundle, 'transferred')
+    const { sessionId: restored } = await host.importBundle(bundle, 'transferred')
 
     expect(elsewhere.events(restored)).toEqual(before.ledger)
     expect(elsewhere.ledgerStatus(restored).derivedThrough).toBe(before.raw.length)
@@ -389,7 +389,7 @@ describe('exporting a session', () => {
     }
 
     // A user-home export: `user-homes.ts` blanks the profile to null on everything it finds there.
-    const restored = host.importBundle(spelt(null, 'th_user_home'))
+    const restored = await host.importBundle(spelt(null, 'th_user_home'))
     expect(elsewhere.find(restored.sessionId)?.profileId).toBeNull()
     // ⛔ …and the consequence, which is the reason the value matters: an imported bundle is
     // recorded as adopted, so a null profile makes it `foundInUserHome` — the row says where the
@@ -397,14 +397,14 @@ describe('exporting a session', () => {
     expect(elsewhere.recordedOne(restored.sessionId)?.foundInUserHome).toBe(true)
 
     // ⚑ The paired positive, three ways. A bundle that NAMES a profile keeps it…
-    const withProfile = host.importBundle(spelt('dev', 'th_named'))
+    const withProfile = await host.importBundle(spelt('dev', 'th_named'))
     expect(elsewhere.find(withProfile.sessionId)?.profileId).toBe('dev')
     // …the caller's own argument still wins over both…
-    const forced = host.importBundle(spelt(null, 'th_forced'), 'transferred')
+    const forced = await host.importBundle(spelt(null, 'th_forced'), 'transferred')
     expect(elsewhere.find(forced.sessionId)?.profileId).toBe('transferred')
     // …and a bundle whose `meta` predates the field still defaults, because absent really is
     // unknown there — and `undefined` reaching the column would be a hole of a different kind.
-    const legacy = host.importBundle(spelt(undefined, 'th_legacy'))
+    const legacy = await host.importBundle(spelt(undefined, 'th_legacy'))
     expect(elsewhere.find(legacy.sessionId)?.profileId).toBe(DEFAULT_PROFILE_ID)
   })
 
@@ -428,7 +428,7 @@ describe('exporting a session', () => {
     const elsewhereDb = scratch.alsoClose(openDatabase(join(dir, 'old-bundle.sqlite')))
     applyMigrations(elsewhereDb, migrations)
     const elsewhere = createSessionStore(elsewhereDb)
-    const { sessionId: restored } = buildHost({ store: elsewhere }, elsewhere).importBundle(
+    const { sessionId: restored } = await buildHost({ store: elsewhere }, elsewhere).importBundle(
       asWrittenBefore,
     )
 
@@ -627,7 +627,7 @@ describe('exporting a session', () => {
       expect(exported.note).toContain('Export includes provider records and BroCrew history')
 
       const away = otherMachine('round-trip.sqlite')
-      const result = away.host.importBundleFile(exported.path)
+      const result = await away.host.importBundleFile(exported.path)
 
       expect(result.ok, result.ok ? '' : result.reason).toBe(true)
       if (!result.ok) return
@@ -644,7 +644,7 @@ describe('exporting a session', () => {
         exportKind: 'bundle',
       })
       const away = otherMachine('placed.sqlite')
-      const result = away.host.importBundleFile(exported.path)
+      const result = await away.host.importBundleFile(exported.path)
       if (!result.ok) throw new Error(result.reason)
 
       // ⛔ 154's ruling: an adopted conversation lives on the Sessions page. It is in `recorded()`,
@@ -671,7 +671,7 @@ describe('exporting a session', () => {
         exportKind: 'bundle',
       })
       const away = otherMachine('no-resume.sqlite')
-      const result = away.host.importBundleFile(exported.path)
+      const result = await away.host.importBundleFile(exported.path)
       if (!result.ok) throw new Error(result.reason)
 
       expect(away.store.resumable().map((row) => row.sessionId)).not.toContain(result.sessionId)
@@ -706,7 +706,7 @@ describe('exporting a session', () => {
         exportKind: 'bundle',
       })
       const away = otherMachine('reopen-boundary.sqlite')
-      const restored = away.host.importBundleFile(exported.path)
+      const restored = await away.host.importBundleFile(exported.path)
       if (!restored.ok) throw new Error(restored.reason)
 
       // ⛔ The command, by id — the door a UI refusal cannot cover.
@@ -730,7 +730,7 @@ describe('exporting a session', () => {
       expect(listed!.reason).toContain('restored from a bundle')
     })
 
-    it('🔴 a malformed or foreign file is REFUSED with a reason, and nothing is half-imported', () => {
+    it('🔴 a malformed or foreign file is REFUSED with a reason, and nothing is half-imported', async () => {
       const away = otherMachine('refusals.sqlite')
       const write = (name: string, body: string): string => {
         const path = join(dir, name)
@@ -756,7 +756,7 @@ describe('exporting a session', () => {
       for (const [name, body, expected] of refusals) {
         // The first row is the only one that must NOT exist on disk.
         const path = name === 'missing.json' ? join(dir, 'nowhere', name) : write(name, body)
-        const result = away.host.importBundleFile(path)
+        const result = await away.host.importBundleFile(path)
         expect(result.ok, `${name} was accepted`).toBe(false)
         if (result.ok) continue
         expect(result.reason, name).toContain(expected)
@@ -791,7 +791,7 @@ describe('exporting a session', () => {
       for (const profileId of ['../../../../tmp/pwned', 'a/b', '..']) {
         const path = join(dir, `profile-${profileId.replace(/[^a-z]/gi, '_')}.json`)
         writeFileSync(path, JSON.stringify({ ...original, meta: { ...original.meta, profileId } }))
-        const result = away.host.importBundleFile(path)
+        const result = await away.host.importBundleFile(path)
         expect(result.ok, `${profileId} was accepted`).toBe(false)
       }
       // ⛔ Nothing reached the database, and no profile row was invented for it either.
@@ -813,7 +813,7 @@ describe('exporting a session', () => {
             .split(original.meta.ref.sessionId)
             .join(`th_ok_${name}`),
         )
-        const result = away.host.importBundleFile(path)
+        const result = await away.host.importBundleFile(path)
         expect(result.ok, result.ok ? '' : `${name}: ${result.reason}`).toBe(true)
       }
     })
@@ -840,7 +840,7 @@ describe('exporting a session', () => {
       )
 
       const away = otherMachine('bad-ref.sqlite')
-      const result = away.host.importBundleFile(path)
+      const result = await away.host.importBundleFile(path)
 
       expect(result.ok).toBe(false)
       if (!result.ok) {
@@ -897,7 +897,7 @@ describe('exporting a session', () => {
       )
 
       const away = otherMachine('self-contradicting.sqlite')
-      const result = away.host.importBundleFile(headerOnly)
+      const result = await away.host.importBundleFile(headerOnly)
 
       expect(result.ok).toBe(false)
       if (!result.ok) {
@@ -914,7 +914,7 @@ describe('exporting a session', () => {
         everywhere,
         JSON.stringify(original).split(original.meta.ref.sessionId).join('th_from_elsewhere'),
       )
-      const good = away.host.importBundleFile(everywhere)
+      const good = await away.host.importBundleFile(everywhere)
       expect(good.ok, good.ok ? '' : good.reason).toBe(true)
       expect(away.store.recorded()).toHaveLength(1)
       // ⛔ …and the row really points at the NEW conversation, which is the fact the refusal above
@@ -947,7 +947,7 @@ describe('exporting a session', () => {
       )
 
       const away = otherMachine('no-session-events.sqlite')
-      const result = away.host.importBundleFile(noSessionEvents)
+      const result = await away.host.importBundleFile(noSessionEvents)
 
       expect(result.ok, result.ok ? '' : result.reason).toBe(true)
     })
@@ -972,7 +972,7 @@ describe('exporting a session', () => {
       )
 
       const away = otherMachine('empty-ledger.sqlite')
-      const restored = away.host.importBundleFile(empty)
+      const restored = await away.host.importBundleFile(empty)
       if (!restored.ok) throw new Error(restored.reason)
 
       const reason = away.store
@@ -984,24 +984,17 @@ describe('exporting a session', () => {
       expect(reason).toContain('restored from a bundle')
 
       // ⚑ **THE PAIRED POSITIVE**, on the same surface: a bundle that DID carry one says so.
-      const full = away.store
-        .unresumable()
-        .map((r) => r.reason)
-        .concat(
-          (() => {
-            const second = away.host.importBundleFile(exported.path)
-            return second.ok
-              ? [
-                  away.store.unresumable().find((r) => r.sessionId === second.sessionId)?.reason ??
-                    '',
-                ]
-              : []
-          })(),
-        )
+      const before = away.store.unresumable().map((r) => r.reason)
+      const second = await away.host.importBundleFile(exported.path)
+      const full = before.concat(
+        second.ok
+          ? [away.store.unresumable().find((r) => r.sessionId === second.sessionId)?.reason ?? '']
+          : [],
+      )
       expect(full.some((r) => r.includes('has the whole conversation'))).toBe(true)
     })
 
-    it('⚠️ a bundle from a NEWER BroBot is refused by version, in its own words', () => {
+    it('⚠️ a bundle from a NEWER BroBot is refused by version, in its own words', async () => {
       const away = otherMachine('future.sqlite')
       const path = join(dir, 'future.brobot-session.json')
       writeFileSync(
@@ -1024,7 +1017,7 @@ describe('exporting a session', () => {
         }),
       )
 
-      const result = away.host.importBundleFile(path)
+      const result = await away.host.importBundleFile(path)
       expect(result.ok).toBe(false)
       // `importBundle` owns this sentence — the reader deliberately checks the field as a NUMBER and
       // leaves membership to the method that knows which shapes it can read.
@@ -1042,8 +1035,8 @@ describe('exporting a session', () => {
       })
       const away = otherMachine('twice.sqlite')
 
-      const first = away.host.importBundleFile(exported.path)
-      const second = away.host.importBundleFile(exported.path)
+      const first = await away.host.importBundleFile(exported.path)
+      const second = await away.host.importBundleFile(exported.path)
 
       expect(first.ok && second.ok).toBe(true)
       if (!first.ok || !second.ok) return
@@ -1084,7 +1077,7 @@ describe('exporting a session', () => {
         const older = join(dir, `older-${basename(first)}`)
         copyFileSync(first, older)
         const away = otherMachine('second-life.sqlite')
-        const landed = away.host.importBundleFile(older)
+        const landed = await away.host.importBundleFile(older)
         if (!landed.ok) throw new Error(landed.reason)
         // ⛑ The conversation goes on HERE, on the machine that ran it — three more entries — and is
         // exported again. That second file is the one a person is handed.
@@ -1106,7 +1099,7 @@ describe('exporting a session', () => {
       it('🔴 says so, with the numbers — rather than “you already have this”', async () => {
         const { away, newer, entries } = await secondLife()
 
-        const result = away.host.importBundleFile(newer)
+        const result = await away.host.importBundleFile(newer)
 
         expect(result.ok, result.ok ? '' : result.reason).toBe(true)
         if (!result.ok) return
@@ -1126,7 +1119,7 @@ describe('exporting a session', () => {
         const before = away.store.recorded().map((row) => row.sessionId)
         const held = away.store.events(before[0]!).length
 
-        const result = away.host.importBundleFile(newer)
+        const result = await away.host.importBundleFile(newer)
 
         expect(result.ok && result.already).toBe(true)
         expect(away.store.recorded().map((row) => row.sessionId)).toEqual(before)
@@ -1138,9 +1131,9 @@ describe('exporting a session', () => {
         // re-import: strictly greater, never merely different. Re-importing the first export after
         // the second has nothing a person could act on.
         const { away, older, newer } = await secondLife()
-        away.host.importBundleFile(newer)
+        await away.host.importBundleFile(newer)
 
-        const again = away.host.importBundleFile(older)
+        const again = await away.host.importBundleFile(older)
 
         expect(again.ok && again.already).toBe(true)
         expect(again.ok && again.behind, 'an older export is not news').toBeUndefined()
@@ -1152,13 +1145,13 @@ describe('exporting a session', () => {
         // still have passed. Here the row holds THIRTY and the file holds twenty-seven.
         const { away, older, newer } = await secondLife()
         const fresh = otherMachine('behind-the-row.sqlite')
-        const landed = fresh.host.importBundleFile(newer)
+        const landed = await fresh.host.importBundleFile(newer)
         if (!landed.ok) throw new Error(landed.reason)
         expect(fresh.store.events(landed.sessionId).length).toBeGreaterThan(
           away.store.events(away.store.recorded()[0]!.sessionId).length,
         )
 
-        const again = fresh.host.importBundleFile(older)
+        const again = await fresh.host.importBundleFile(older)
 
         expect(again.ok && again.already).toBe(true)
         expect(again.ok && again.behind, 'a file BEHIND the row is not news either').toBeUndefined()
@@ -1175,7 +1168,7 @@ describe('exporting a session', () => {
         })
         const away = otherMachine('first-import.sqlite')
 
-        const result = away.host.importBundleFile(exported.path)
+        const result = await away.host.importBundleFile(exported.path)
 
         expect(result.ok && result.already).toBe(false)
         expect(result.ok && result.behind).toBeUndefined()
