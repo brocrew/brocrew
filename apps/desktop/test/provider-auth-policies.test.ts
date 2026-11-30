@@ -32,6 +32,7 @@ interface Policy {
   }
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
+    readonly reprovisionsEveryHome?: true
     same(one: unknown, other: unknown): boolean
     refused(error: unknown): unknown | null
   }
@@ -107,6 +108,11 @@ describe('provider authentication policy facts', () => {
       expect(read({ account })).toBeNull()
     }
     expect(account).not.toHaveBeenCalled()
+  })
+
+  it('re-copies every home at one request on Codex alone', () => {
+    expect(policies().codex.copy.reprovisionsEveryHome).toBe(true)
+    expect(policies().claude.copy.reprovisionsEveryHome).toBeUndefined()
   })
 
   it('keeps no copy of a sign-in to replace on either provider', () => {
