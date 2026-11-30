@@ -1,6 +1,7 @@
 import type { SessionInstructions } from '../src/shared/instruction-contracts'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { claudeMcpServersFor } from '../../../packages/runtime/src/claude/agent-tools'
@@ -98,6 +99,9 @@ describe('two verbs, one sentence', () => {
       expect(Object.keys(fromClaude).length, 'the Claude reader found no tools').toBeGreaterThan(10)
 
       expect(fromClaude).toEqual(fromCodex)
+      expect(fromCodex['create_agent']).toContain(
+        'reuse it with give_work. Choose a provider if needed for a new conversation.',
+      )
     })
   })
 
@@ -152,6 +156,10 @@ describe('two verbs, one sentence', () => {
       const give = toolset.tools.find((one) => one.name === 'give_work')
       const create = toolset.tools.find((one) => one.name === 'create_agent')
       expect(Object.keys(give?.input ?? {})).toContain('brief')
+      const model = give?.input['model']
+      expect(model && z.globalRegistry.get(model)?.description).toContain(
+        "The model from this task on. The provider decides which models it accepts. Leave it out: a new conversation starts on the profile's default, an existing one keeps what it runs on.",
+      )
       expect(Object.keys(create?.input ?? {})).not.toContain('brief')
       expect(Object.keys(create?.input ?? {})).not.toContain('purpose')
       expect(Object.keys(create?.input ?? {})).toContain('rules')
