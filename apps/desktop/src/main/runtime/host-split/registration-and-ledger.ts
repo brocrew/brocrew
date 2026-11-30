@@ -421,9 +421,14 @@ export class RegistrationAndLedger {
   }
 
   /** Says a failed write where it happened, once, and gives what the caller throws. */
-  failedWrite(sessionId: string, table: string, error: unknown): RecordWriteFailed {
+  failedWrite(
+    sessionId: string,
+    table: string,
+    error: unknown,
+    saying?: string,
+  ): RecordWriteFailed {
     if (error instanceof RecordWriteFailed) return error
-    const failed = new RecordWriteFailed(error)
+    const failed = new RecordWriteFailed(error, saying)
     const code = (error as { code?: string } | null)?.code ?? 'unknown'
     const said = errorMessage(error).replace(/[\r\n]+/g, ' ')
     console.warn(
