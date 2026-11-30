@@ -81,8 +81,13 @@ export class FakeBridge implements Bridge {
       removeOnPhone: false,
     }
   }
+  /** False for the first moments after linking, before the bridge has read the groups. */
+  groupsKnown = true
   groups(): readonly BridgeGroup[] {
-    return this.state === 'linked' ? this.groupList : []
+    return this.groupsRead() ? this.groupList : []
+  }
+  groupsRead(): boolean {
+    return this.state === 'linked' && this.groupsKnown
   }
   async refreshGroups(): Promise<void> {
     await this.call('/groups', { refresh: true })

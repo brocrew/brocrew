@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { loadConfig } from '../src/config.js'
-import type { Bridge, BridgeReply } from '../src/bridge.js'
+import { BridgeUnavailable, type Bridge, type BridgeReply } from '../src/bridge.js'
 import { startWhatsApp, VERSION } from '../src/app.js'
 import { silentLogger } from '../src/logger.js'
 import { REFUSALS, fileRefusal } from '../src/refusals.js'
@@ -728,5 +728,46 @@ describe('sending', () => {
       (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
     ).toBe(refused(REFUSALS['not-linked']))
     expect(bridge.sends()).toEqual([])
+  })
+
+  it.each(['starting', 'linked before its groups are read'])(
+    'says try again, not that a ticked group is gone, while the bridge is %s',
+    async (moment) => {
+      const { call, text, bridge } = await boot({ writable: [ROWING.jid] })
+      if (moment === 'starting') bridge.state = 'starting'
+      else bridge.groupsKnown = false
+      expect((await call('list_groups')).content[0].text).toBe(refused(REFUSALS.busy))
+      expect(
+        (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
+      ).toBe(refused(REFUSALS.busy))
+      expect(bridge.sends()).toEqual([])
+      // Reading the ticked group's chat doesn't need the group list.
+      if (moment !== 'starting') expect(JSON.parse(await text('list_chats')).chats).toHaveLength(1)
+    },
+  )
+
+  it('says try again, not that no phone is linked, while a linked bridge reconnects', async () => {
+    const { call, bridge } = await boot({ read: true, writable: [ROWING.jid] })
+    bridge.sendError = 'not_connected'
+    bridge.mediaError = 'not_connected'
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Hello' })).content[0].text,
+    ).toBe(refused(REFUSALS.busy))
+    expect((await call('get_media', { chat: INES, message: 'MSG00003' })).content[0].text).toBe(
+      refused(REFUSALS.busy),
+    )
+  })
+
+  it('says try again, not an empty error, when a read finds the bridge restarting', async () => {
+    const { call, bridge } = await boot({ read: true })
+    vi.spyOn(bridge, 'call')
+      .mockRejectedValueOnce(new BridgeUnavailable())
+      .mockImplementationOnce(async () => {
+        bridge.state = 'unlinked'
+        throw new BridgeUnavailable()
+      })
+    expect((await call('list_chats')).content[0].text).toBe(refused(REFUSALS.busy))
+    // A phone unlinked while the read was on its way is still said to be unlinked.
+    expect((await call('list_chats')).content[0].text).toBe(refused(REFUSALS['not-linked']))
   })
 })
