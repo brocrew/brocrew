@@ -1,6 +1,8 @@
 import type { ProviderCapabilities, ProviderConnectionCapabilities } from './provider-capabilities'
-import { CLAUDE_CAPABILITIES } from './providers/claude-capabilities'
-import { CODEX_CAPABILITIES } from './providers/codex-capabilities'
+import { CLAUDE_DESCRIPTOR_DATA } from './providers/claude-descriptor-data'
+import { CODEX_DESCRIPTOR_DATA } from './providers/codex-descriptor-data'
+
+type ProviderSignInWords = typeof CLAUDE_DESCRIPTOR_DATA.words | typeof CODEX_DESCRIPTOR_DATA.words
 
 /** Static facts every registered coding-agent backend supplies. */
 export interface ProviderDescriptor {
@@ -34,7 +36,7 @@ export interface ProviderDescriptor {
     readonly providerChoice: string
     readonly interruptActionSummary: string
     readonly interruptSummary: string
-    readonly refusedSignIn: 'claude-sign-in' | 'codex-sign-in'
+    readonly refusedSignIn: ProviderSignInWords['refusedSignIn']
     readonly stopForWords: { readonly beforeName: string; readonly afterName: string }
     readonly loginRefusal: {
       readonly key: string
@@ -62,132 +64,18 @@ export interface ProviderDescriptor {
 
 /** Declaration order is also the order used by provider pickers and aggregate values. */
 export const PROVIDER_DESCRIPTORS = [
+  // Source tooling reads the literal ids, display names, and defaults here.
   {
     id: 'claude',
-    defaultModelByName: { model: 'default', effort: 'medium' },
-    apiKey: { spendsToken: true },
-    words: {
-      refusedSignIn: 'claude-sign-in',
-      interruptActionSummary:
-        'the command it is waiting on, while work it sent to the background keeps running',
-      providerChoice: "'claude' runs the conversation through Claude.",
-      interruptSummary:
-        'the command that turn is waiting on ends with it, and work it sent to the background keeps running',
-      stopForWords: {
-        beforeName: 'The command that turn is waiting on ends with it, and anything ',
-        afterName: ' sent to the background keeps running.',
-      },
-      loginRefusal: {
-        key: 'its turn failed because Claude refused the Anthropic API key its conversation was started with, so a person needs to check or replace that key under “API key” on the Claude card in Providers',
-        signIn:
-          'its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login',
-        signInAfterReopen:
-          'its turn failed because Claude refused the login its conversation was started with, as it does when another Claude on this computer renews or switches the login',
-        saysNotReopened: true,
-      },
-    },
     displayName: 'Claude',
-    debugOnly: false,
-    nativeSkills: true,
-    nativePlugins: true,
-    nativeMemory: true,
-    nativeArchive: true,
-    credential: 'machine-or-key',
-    instructionPlacement: 'sdk-context',
-    ownNotesPlacement: 'profile-bundle',
-    connectionKind: 'standard',
-    connections: {
-      contractVersion: 1,
-      authMethods: ['sign-in', 'api-key'],
-      additionalConnections: false,
-    },
-    capabilities: Object.freeze(CLAUDE_CAPABILITIES),
-    programName: 'Claude Code',
-    signIn: {
-      profileScoped: false,
-      accountIsSignIn: false,
-      changeWords: 'this computer has moved on to a different one since — a renewal counts',
-      manualProbe: true,
-      manualProbeSuccess: 'Claude sign-in works.',
-    },
-    skillReminderPrefix: 'brobot:',
-    usageWindows: ['5-hour', 'weekly'],
-    commandPrefix: '/',
     defaults: { conversation: false, identity: true },
-    approval: {
-      autoNote: '⚠ approvals: Auto — nothing is asked',
-      grantReach: 'reads',
-      protections: { ask: ['the-card-before-an-act'], auto: [] },
-    },
-    limitClearsOnSignInChange: true,
-    toolInstructionsInText: false,
-    identityPreamble: false,
-    contextPlacement: 'system-prompt',
+    ...CLAUDE_DESCRIPTOR_DATA,
   },
   {
     id: 'codex',
-    defaultModelByName: null,
-    apiKey: { spendsToken: false },
-    words: {
-      refusedSignIn: 'codex-sign-in',
-      interruptActionSummary: 'every command that turn started, even one it left running',
-      providerChoice: "'codex' runs the conversation through Codex.",
-      interruptSummary:
-        'the command that turn ran last ends with it unless it has used another tool since, and its other commands keep running',
-      stopForWords: {
-        beforeName: 'The command ',
-        afterName:
-          ' ran last in that turn ends with it unless it has used another tool since, and its other commands keep running.',
-      },
-      loginRefusal: {
-        key: 'its turn failed because the API key its Codex conversation was started with was refused, so a person needs to check or replace that key under “API key” on the Codex card in Providers',
-        signIn:
-          'its turn failed because Codex refused the sign-in its conversation was started with, so a person needs to sign its Codex profile in again',
-        signInAfterReopen:
-          'its turn failed because Codex refused the sign-in its conversation was started with, its profile having been signed in to another account since',
-        saysNotReopened: false,
-      },
-    },
     displayName: 'Codex',
-    debugOnly: false,
-    nativeSkills: true,
-    nativePlugins: true,
-    nativeMemory: true,
-    nativeArchive: true,
-    credential: 'profile-or-key',
-    instructionPlacement: 'native-file',
-    ownNotesPlacement: 'first-lead',
-    connectionKind: 'standard',
-    connections: {
-      contractVersion: 1,
-      authMethods: ['sign-in', 'api-key'],
-      additionalConnections: false,
-    },
-    capabilities: Object.freeze(CODEX_CAPABILITIES),
-    programName: 'Codex',
-    signIn: {
-      profileScoped: true,
-      accountIsSignIn: true,
-      changeWords: 'its profile has been signed in to another account since',
-      manualProbe: false,
-      manualProbeSuccess: undefined,
-    },
-    skillReminderPrefix: '',
-    usageWindows: ['weekly'],
-    commandPrefix: '$',
     defaults: { conversation: true, identity: false },
-    approval: {
-      autoNote: '⚠ approvals: Auto — nothing is asked · sandbox OFF',
-      grantReach: 'writes',
-      protections: {
-        ask: ['the-card-before-an-act', 'the-sandbox-around-an-act'],
-        auto: [],
-      },
-    },
-    limitClearsOnSignInChange: false,
-    toolInstructionsInText: true,
-    identityPreamble: true,
-    contextPlacement: 'first-message',
+    ...CODEX_DESCRIPTOR_DATA,
   },
 ] as const satisfies readonly ProviderDescriptor[]
 
