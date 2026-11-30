@@ -87,6 +87,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
   let host: RuntimeHost
   let refusing: boolean
   let counter: number
+  let beforeSavingDefault: (() => void) | undefined
   const window: RuntimeEventSink = {
     ownerId: 'webContents:1',
     aPersonIsBehindIt: true,
@@ -107,6 +108,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
     sessions = createSessionStore(db)
     refusing = false
     counter = 0
+    beforeSavingDefault = undefined
     host = makeHost()
   })
 
@@ -135,6 +137,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
       const { saveModelChoice, recordLastPick } = writes
       vi.spyOn(writes, 'saveModelChoice').mockImplementation(async (...args) => {
         await setImmediate()
+        beforeSavingDefault?.()
         return saveModelChoice(...args)
       })
       vi.spyOn(writes, 'recordLastPick').mockImplementation(async (...args) => {
@@ -243,6 +246,28 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
       effort: changed.settings.reasoningEffort,
     })
   })
+
+  if (timing === 'a turn later') {
+    it('keeps the last pick and reports the provider change while saving the default', async () => {
+      const sessionId = await aConversationOfTheAgent()
+      beforeSavingDefault = () => {
+        expect(sessions.setAgentProvider('worker', 'codex')).toBe(true)
+      }
+
+      const changed = await pickMine(sessionId)
+
+      expect(changed.thePick).toEqual({
+        itsAgentsDefault: false,
+        theLastPick: true,
+        because: 'its-agent-runs-on-another-provider',
+      })
+      expect(sessions.modelChoiceOf('worker')).toBeNull()
+      expect(sessions.lastPicked('claude')).toEqual({
+        model: MINE,
+        effort: changed.settings.reasoningEffort,
+      })
+    })
+  }
 
   it('keeps a resting conversation’s default and last pick before the door answers', async () => {
     const sessionId = await aConversationOfTheAgent()

@@ -25,14 +25,12 @@ import {
   theEffortWhenNoneIsNamed,
   judgeAgainstTheList,
   theListsSpelling,
-  aChoiceIsInForce,
 } from '../../../shared/model-choice'
 import type { Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
-import type { ItsProvider } from '../../../shared/agent-roster'
 import type { ModelCatalogues } from '../../connections/catalogues'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSettingRows } from '../../database/session-settings'
@@ -43,7 +41,6 @@ interface SessionSettingsHost {
   modelCatalogues(): ModelCatalogues
   replacedBy(): ReadonlyMap<string, string>
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
-  itsProvider(profileSlug: string): ItsProvider
   now(): number
   publishStateIfChanged(session: HostedSession): void
   /** A save the quit started: the quit does not finish before it, and reports its failure. */
@@ -474,24 +471,21 @@ export class SessionSettings {
     }
     // ⚑ Kept as the list spells the model, however it was typed.
     const listed = { ...pair, model: theListsSpelling(row, pair.model) }
-    const inForce =
-      profileSlug !== null &&
-      aChoiceIsInForce({ provider, ...listed }, this.host.itsProvider(profileSlug).provider)
     const { writes } = this.host.modelCatalogues()
-    const itsAgentsDefault =
-      inForce &&
-      (await writes.saveModelChoice(profileSlug, { provider, ...listed }, this.host.now())).kind ===
-        'saved'
-    if (!itsAgentsDefault) await writes.recordLastPick(provider, listed, this.host.now())
+    const saved =
+      profileSlug === null
+        ? null
+        : await writes.saveModelChoice(profileSlug, { provider, ...listed }, this.host.now())
+    if (saved?.kind !== 'saved') await writes.recordLastPick(provider, listed, this.host.now())
     this.host.theWorldMoved('agents')
-    if (itsAgentsDefault) return { itsAgentsDefault: true, theLastPick: true }
+    if (saved?.kind === 'saved') return { itsAgentsDefault: true, theLastPick: true }
     return {
       itsAgentsDefault: false,
       theLastPick: true,
       because:
-        inForce || profileSlug === null
-          ? 'it-names-no-agent'
-          : 'its-agent-runs-on-another-provider',
+        saved?.kind === 'not-its-provider'
+          ? 'its-agent-runs-on-another-provider'
+          : 'it-names-no-agent',
     }
   }
 
