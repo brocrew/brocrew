@@ -211,9 +211,9 @@ export function createSessionCommands(
    * Send one answer to a request and return the words to show for it, or `null` when there are none.
    *
    * With no record of the conversation in this window the host is still asked (`forSession` would
-   * answer `!ok` without asking): the asker may be stopped, or running for nobody. There is no card
-   * here to note it on, so the words go back to the caller. With a record, the card is marked sent
-   * before anything is awaited, and the answer or its failure is noted on it.
+   * answer `!ok` without asking): the asker may be stopped, or running for nobody. The words go back
+   * to the caller. With a record, the card is marked sent before anything is awaited, and the
+   * answer or its failure is noted on it.
    */
   async function sendAnswer(
     sessionId: string,
@@ -222,17 +222,23 @@ export function createSessionCommands(
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
+    const replied = (): void => {
+      out.delete(requestId)
+      if (out.size === 0) answersOut.delete(sessionId)
+    }
     if (!sessions.has(sessionId)) {
+      // The conversation may be opened before the reply: the card it then shows is told too.
       try {
-        return whatAnAnswerAckSays(await ask())
+        const ack = await ask().finally(replied)
+        noteAnswer(sessionId, requestId, true, ack)
+        return whatAnAnswerAckSays(ack)
       } catch (cause) {
+        noteAnswer(sessionId, requestId, false, undefined)
         return answerNeverLeftThisWindow(readableError(cause))
-      } finally {
-        out.delete(requestId)
       }
     }
     markSent(sessionId, requestId)
-    const { ok, value } = await forSession(sessionId, ask).finally(() => out.delete(requestId))
+    const { ok, value } = await forSession(sessionId, ask).finally(replied)
     noteAnswer(sessionId, requestId, ok, value)
     if (!ok) return answerNeverLeftThisWindow(sessions.get(sessionId)?.error ?? null)
     return value === undefined ? null : whatAnAnswerAckSays(value)
