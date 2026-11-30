@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
-import { railSectionOf } from '../lib/rail-sections'
+import { railSectionOf, type RailSectionKey } from '../lib/rail-sections'
 import { useRecoveredConversationList } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { agentStateWords } from '../../../shared/agent-state'
@@ -45,6 +45,7 @@ import type { useClientApi } from '../client-provider/injection'
 
 /** ⚑ **D-017b · one row of the one list** — the same markup and the same press, whatever it is doing. */
 export interface RailRow extends PaletteOpenRow {
+  readonly section: RailSectionKey
   readonly brobot: boolean
   readonly initialIdentity?: ConversationIdentity
   readonly activityAt?: number
@@ -249,11 +250,13 @@ export function useRailRows(
     const recentName = agentNamer(props.agents?.identities ?? null)
     for (const row of initialRecent.value) {
       if (drawn.has(row.sessionId)) continue
+      const section = railSectionOf(row.profileId ?? DEFAULT_PROFILE_ID)
       drawn.set(row.sessionId, {
         at: row.updatedAt,
         row: {
           sessionId: row.sessionId,
-          brobot: railSectionOf(row.profileId ?? DEFAULT_PROFILE_ID) === 'brobot',
+          section,
+          brobot: section === 'brobot',
           ...(row.identity === null ? {} : { initialIdentity: row.identity }),
           activityAt: row.updatedAt,
           provider: row.provider,
@@ -300,6 +303,7 @@ export function useRailRows(
       row: {
         ...(worker ? { worker } : {}),
         sessionId: record.sessionId,
+        section: railSectionOf(host?.identity ?? record.meta?.profileId),
         brobot: railSectionOf(host?.identity) === 'brobot',
         activityAt: host?.updatedAt,
         provider: record.meta?.provider ?? null,
@@ -329,11 +333,13 @@ export function useRailRows(
       railMinute.value,
     )
     const shownHere = shown?.sessionId === host.sessionId ? shown : null
+    const section = railSectionOf(host.identity)
     const purpose = onPurposeSaid(host.state.is === 'idle', host.waitingOnPurpose)
     return {
       ...(host.worker ? { worker: host.worker } : {}),
       sessionId: host.sessionId,
-      brobot: railSectionOf(host.identity) === 'brobot',
+      section,
+      brobot: section === 'brobot',
       activityAt: host.updatedAt,
       provider: host.provider,
       facets,

@@ -14,7 +14,7 @@ const sectionNames = {
   recent: 'Recent',
 } as const
 export type RailSectionKey = keyof typeof sectionNames
-export type RailSectionRow = Omit<RailRow, 'facets' | 'standing' | 'initialIdentity'> & {
+export type RailSectionRow = Omit<RailRow, 'facets' | 'standing' | 'initialIdentity' | 'section'> & {
   readonly facets: RailRow['facets'] | null
   readonly standing?: RailRow['standing']
   /** A provider-only row has no recorded identity to look up. */
@@ -52,8 +52,8 @@ export function useRailSections(
   const sectionIdBase = useId()
   const rowsIdOf = (key: RailSectionKey): string => `${sectionIdBase}-rows-${key}`
 
-  const brobotRows = computed(() => rows.value.filter((row) => row.brobot))
-  const otherRows = computed(() => rows.value.filter((row) => !row.brobot))
+  const brobotRows = computed(() => rows.value.filter((row) => row.section === 'brobot'))
+  const otherRows = computed(() => rows.value.filter((row) => row.section !== 'brobot'))
   const waitingRows = computed(() => otherRows.value.filter((row) => row.standing === 'waiting'))
   const recentRows = computed(() => otherRows.value.filter((row) => row.standing !== 'waiting'))
 
