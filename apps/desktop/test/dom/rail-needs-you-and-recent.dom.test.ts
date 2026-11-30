@@ -463,6 +463,30 @@ it('offers recorded search while a first rail page already names a conversation'
   expect(m.all('rail-find-destination')).toHaveLength(1)
 })
 
+it('keeps the open BroBot conversation in its section during the first partial view', async () => {
+  const brobot = row('brobot-open', 'brobot', 2)
+  const helper = row('helper-open', 'reviewer', 1)
+  const opened = record([], brobot.sessionId)
+  opened.meta = { ...opened.meta!, sessionId: brobot.sessionId, profileId: 'brobot' }
+  let finishFull!: () => void
+  const full = new Promise<void>((resolve) => {
+    finishFull = resolve
+  })
+  const m = await rail([helper, brobot], { open: [opened], activeId: brobot.sessionId }, 266, {
+    rows: [helper, brobot].map((item) => ({ ...item, identity: null })),
+    until: full,
+  })
+  const section = () => m.q('open-session-brobot-open').closest('section')?.getAttribute('data-cy')
+
+  expect(m.all('conversations-loading')).toHaveLength(1)
+  const firstSection = section()
+  finishFull()
+  await expect.poll(() => m.all('conversations-loading').length).toBe(0)
+  expect(section()).toBe('rail-section-brobot')
+
+  expect(firstSection).toBe('rail-section-brobot')
+})
+
 it('puts Needs you first, then one Recent list across the existing profiles', async () => {
   const m = await rail(all, {
     agents: {
