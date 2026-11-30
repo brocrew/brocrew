@@ -41,5 +41,26 @@ export function world() {
     if (!result.ok) throw new Error('fictional search failed')
     return result.hits
   }
-  return { db, directory, file, store, create, append, find }
+  /** The giver hands the owner a fictional piece with this title and brief. */
+  const give = (owner: string, giver: string, title: string, brief: string, at: number) => {
+    const parent = store.rootOf(giver)!
+    const number = store.numberUnder(parent.piece)
+    const given = {
+      type: 'work_given' as const,
+      piece: `fictional-piece-${owner}`,
+      label: `${parent.label}.${String(number)}`,
+      parent: parent.piece,
+      givenBy: giver,
+      title,
+      brief,
+      definitionOfDone: 'Fictional done',
+    }
+    store.recordGive(
+      { ...given, number, owner, folder: null, inputs: [] },
+      store.nextOrdinal(owner),
+      given,
+      at,
+    )
+  }
+  return { db, directory, file, store, create, append, find, give }
 }

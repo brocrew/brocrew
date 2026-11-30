@@ -99,6 +99,8 @@ export interface WorkSearchPage {
   readonly candidates_too_large?: number
   readonly title_details_unread?: number
   readonly title_details_pending?: true
+  /** Every hit on this page was on an earlier page: this page adds their details. */
+  readonly title_details_of_shown?: true
   readonly complete: boolean
   readonly next_cursor: string | null
   readonly grouped?: GroupedWorkSearch
@@ -236,6 +238,7 @@ export const workSearchResult = z
             candidates_too_large: count.optional(),
             title_details_unread: count.max(50).optional(),
             title_details_pending: z.literal(true).optional(),
+            title_details_of_shown: z.literal(true).optional(),
             complete: z.boolean(),
             next_cursor: z.string().max(2048).nullable(),
             grouped: groupedSearch.optional(),

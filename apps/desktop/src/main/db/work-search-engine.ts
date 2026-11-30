@@ -42,7 +42,15 @@ const cursorSchema = z
     high: point,
     after: point.nullable(),
     titleAfter: point.nullable().optional(),
-    titleDetails: z.object({ after: point.nullable(), through: point }).strict().optional(),
+    titleDetails: z
+      .object({
+        after: point.nullable(),
+        through: point,
+        // How many of the shown title matches in the range still wait for their details.
+        shown: z.int().nonnegative().max(50),
+      })
+      .strict()
+      .optional(),
     within: point
       .extend({ offset: z.number().int().positive().max(WORK_SEARCH_BOUNDS.ledgerRows) })
       .optional(),
@@ -331,6 +339,7 @@ export class WorkSearchEngine {
     let matchedTasks = 0
     let tooLarge = 0
     let titleDetailsUnread = 0
+    let titleCandidates = 0
     const result = (finished: boolean): WorkSearchPage => {
       const visibleHits = detailsPage ? hits.slice(0, detailsRead) : [...hits]
       const unreadDetails = titleDetailsUnread - (hits.length - visibleHits.length)
@@ -371,6 +380,9 @@ export class WorkSearchEngine {
         ...(tooLarge === 0 ? {} : { candidates_too_large: tooLarge }),
         ...(unreadDetails === 0 ? {} : { title_details_unread: unreadDetails }),
         ...(titleDetails === undefined ? {} : { title_details_pending: true as const }),
+        ...(detailsPage && visibleHits.length > 0 && titleCandidates === cursor?.titleDetails?.shown
+          ? { title_details_of_shown: true as const }
+          : {}),
         complete,
         next_cursor: finished
           ? null
@@ -395,7 +407,6 @@ export class WorkSearchEngine {
       : []
     const titleIds = new Set(titles.map(({ id }) => id))
     const toEnrich: { candidate: Candidate; titleIndex: number }[] = []
-    let titleCandidates = 0
     if (titleFirst && (detailsPage || titleThrough !== null)) {
       const store = createSessionStore(this.db, this.now)
       const readStatus = detailsPage ? null : titleStatusReader(this.db, this.now, pageBudget)
@@ -436,7 +447,7 @@ export class WorkSearchEngine {
             pageBudget.overflowed ||
             pageBudget.returnedRows >= WORK_SEARCH_BOUNDS.pageRows)
         ) {
-          titleDetails = { after: titleStart ?? null, through: lastTitle }
+          titleDetails = { after: titleStart ?? null, through: lastTitle, shown: toEnrich.length }
           return result(false)
         }
       }
@@ -542,7 +553,11 @@ export class WorkSearchEngine {
           titleDetails =
             detailsRead === titleCandidates
               ? undefined
-              : { ...titleDetails, after: { id: candidate.id, at: candidate.at } }
+              : {
+                  ...titleDetails,
+                  after: { id: candidate.id, at: candidate.at },
+                  shown: Math.max(0, titleDetails.shown - 1),
+                }
         }
         checkpoint?.({ ok: true, page: result(false) })
         continue

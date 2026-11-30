@@ -20,24 +20,7 @@ it('work search finds titles and briefs whatever punctuation the words or the te
   let at = 1_800_000_000_000
   for (const [owner, [title, brief]] of Object.entries(owners)) {
     w.create(owner)
-    const parent = w.store.rootOf('fictional-giver')!
-    const number = w.store.numberUnder(parent.piece)
-    const given = {
-      type: 'work_given' as const,
-      piece: `fictional-piece-${owner}`,
-      label: `${parent.label}.${String(number)}`,
-      parent: parent.piece,
-      givenBy: 'fictional-giver',
-      title,
-      brief,
-      definitionOfDone: 'Fictional done',
-    }
-    w.store.recordGive(
-      { ...given, number, owner, folder: null, inputs: [] },
-      w.store.nextOrdinal(owner),
-      given,
-      at++,
-    )
+    w.give(owner, 'fictional-giver', title, brief, at++)
   }
   const label = w.store.rootOf('fictional-card')!.label
   const engine = new WorkSearchEngine(w.file, () => 1)

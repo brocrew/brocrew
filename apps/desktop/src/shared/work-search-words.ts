@@ -15,6 +15,7 @@ export const WORK_SEARCH_WORDS = {
   emptyOfWhatWasRead: 'No matches in the work that could be read.',
   unread: 'Some work could not be read.',
   older: 'Older work has not been searched yet.',
+  detailsOfShown: 'These conversations were on an earlier page; this page adds their details.',
   changing: 'Results may change when work is edited.',
   transcripts: 'To search what was said in conversations, use search_past_work.',
   description:
@@ -67,6 +68,7 @@ export const workSearchHitLines = (page: WorkSearchPage): string[] => page.hits.
 /** What follows the hits: how far the search got, what it could not read, and how to go on. */
 export function workSearchNotes(page: WorkSearchPage): string[] {
   const lines: string[] = []
+  if (page.title_details_of_shown === true) lines.push(WORK_SEARCH_WORDS.detailsOfShown)
   if (page.hits.length <= 1) lines.push(WORK_SEARCH_WORDS.transcripts)
   lines.push(
     `Searched: ${page.searched}; rows_unread: ${page.rows_unread}; ledgers_skipped: ${page.ledgers_skipped}; complete: ${page.complete}.`,
