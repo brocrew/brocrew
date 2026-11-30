@@ -455,3 +455,110 @@ jobs:
           DRAFT_ID: ${{ steps.draft.outputs.id }}
           DRAFT_ASSETS: ${{ steps.draft.outputs.assets }}
         run: *publish-release
+
+  verify-rc29:
+    name: Bind the original RC29 signed builds and both passing upgrades
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'brocrew/brocrew' &&
+      github.ref == 'refs/tags/v0.2.41-mac-signing-check.recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.runs.outputs.tag }}
+      source: ${{ steps.runs.outputs.source }}
+      version: ${{ steps.runs.outputs.version }}
+      predecessor: ${{ steps.runs.outputs.predecessor }}
+      original-run: ${{ steps.runs.outputs.originalRun }}
+      original-artifacts: ${{ steps.runs.outputs.originalArtifacts }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: runs
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { verifyRc29Runs } = require('./scripts/lib/rc29-recovery.mjs')
+            const verified = await verifyRc29Runs(github, context.repo)
+            for (const [key, value] of Object.entries(verified)) core.setOutput(key, value)
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-path-mac-${{ steps.runs.outputs.correctedAttempt }}
+          run-id: ${{ steps.runs.outputs.correctedRun }}
+          github-token: ${{ github.token }}
+          path: upgrade-evidence/mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-path-windows-1
+          run-id: ${{ steps.runs.outputs.originalRun }}
+          github-token: ${{ github.token }}
+          path: upgrade-evidence/windows
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { readFileSync } = require('node:fs')
+            const { verifyRc29UpgradeReceipt, verifyRc29UpgradeSummaries } = require('./scripts/lib/rc29-recovery.mjs')
+            const read = (path) => JSON.parse(readFileSync(`upgrade-evidence/${path}.json`, 'utf8'))
+            verifyRc29UpgradeReceipt(read('mac/original-assets'))
+            verifyRc29UpgradeSummaries(read('windows/summary'), read('mac/summary'))
+
+  draft-rc29:
+    name: Draft RC29 with the original signed assets
+    needs: verify-rc29
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+      assets: ${{ steps.draft.outputs.assets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+        with:
+          install: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.verify-rc29.outputs.original-artifacts }}
+          run-id: ${{ needs.verify-rc29.outputs.original-run }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: release
+      - name: Draft with the original signed files
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify-rc29.outputs.version }}
+          RELEASE_SOURCE: ${{ needs.verify-rc29.outputs.source }}
+          RECOVERY_PREDECESSOR: ${{ needs.verify-rc29.outputs.predecessor }}
+          BROCREW_WINDOWS_SIGNED: 'true'
+        run: *draft-release
+
+  publish-rc29:
+    name: Publish the recovered RC29 draft once approved
+    needs: [verify-rc29, draft-rc29]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify-rc29.outputs.tag }}
+          RECOVERY_PREDECESSOR: ${{ needs.verify-rc29.outputs.predecessor }}
+          RELEASE_SOURCE: ${{ needs.verify-rc29.outputs.source }}
+          DRAFT_ID: ${{ needs.draft-rc29.outputs.id }}
+          DRAFT_ASSETS: ${{ needs.draft-rc29.outputs.assets }}
+        run: *publish-release
