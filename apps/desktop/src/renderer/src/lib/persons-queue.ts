@@ -364,6 +364,8 @@ export function createPersonsQueue(): PersonsQueue {
   let doors: PersonsQueueDoors | null = null
   // ⚑ **UI-009 · what each question card's last press came to** — see {@link PersonsQueue.presses}.
   const presses = reactive(new Map<string, QueuePress>())
+  const typed = new Map<string, Map<string, string | string[]>>()
+  const todoNotes = reactive(new Map<string, string>())
   // The requests to register an MCP server whose press has not been answered yet, the words for a
   // press that left one waiting, and the ones decided here.
   const deciding = reactive(new Set<string>())
@@ -631,6 +633,14 @@ export function createPersonsQueue(): PersonsQueue {
       if (said !== null) presses.set(row.key, { is: 'refused', said })
     },
     presses,
+    typedAnswers(request) {
+      const already = typed.get(request)
+      if (already) return already
+      const answers = reactive(new Map<string, string | string[]>())
+      typed.set(request, answers)
+      return answers
+    },
+    todoNotes,
     takeOver(row) {
       doors?.takeOver(row)
     },
@@ -816,6 +826,8 @@ export function createPersonsQueue(): PersonsQueue {
     },
     forget() {
       presses.clear()
+      typed.clear()
+      todoNotes.clear()
       deciding.clear()
       pressed.clear()
       settledHere.clear()

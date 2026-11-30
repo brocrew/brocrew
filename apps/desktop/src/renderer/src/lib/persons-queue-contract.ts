@@ -237,6 +237,13 @@ export interface PersonsQueue {
    * corner and *Waiting on you* cannot say one press two ways.
    */
   readonly presses: ReadonlyMap<string, QueuePress>
+  /**
+   * What the person has chosen and typed on a request's card and not sent. Kept for the window, so
+   * the card holds it wherever it is drawn next.
+   */
+  typedAnswers(request: string): Map<string, string | string[]>
+  /** Each to-do's note as typed so far, by row key. */
+  readonly todoNotes: Map<string, string>
   /** Take the conversation over without leaving — {@link PersonsQueueDoors.takeOver}. */
   takeOver(row: PersonsQueueRow): void
   /**

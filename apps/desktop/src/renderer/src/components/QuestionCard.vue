@@ -56,6 +56,7 @@ import {
   type QuestionPart,
   type QuestionState,
 } from '../lib/question-card'
+import { usePersonsQueue } from '../lib/persons-queue'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
@@ -113,6 +114,7 @@ const ownDraft = reactive<RequestDraft>({
   open: false,
 })
 const draft = computed(() => props.draft ?? ownDraft)
+const queue = usePersonsQueue()
 
 /** ⚑ How it stands — the record's in-flight mark makes an open question *answer sent*. */
 const reading = computed(
@@ -128,6 +130,15 @@ const waitingElsewhere = computed(
     props.takenWithoutThisWindow != null &&
     reading.value.state === 'open',
 )
+/**
+ * What is chosen and typed. This app's own question outlives its conversation's record, which is
+ * dropped when the person leaves, so the queue keeps its answers. A provider's card keeps them on
+ * the record.
+ */
+const answers = computed(() => {
+  const request = props.item ? null : reading.value.requestId
+  return request === null ? draft.value.answers : queue.typedAnswers(request)
+})
 const offer = computed(() => props.item && userInputOffer(props.item.request))
 const shortcuts = computed(() => props.queueOffers !== undefined)
 const rejectsHere = computed(
@@ -182,7 +193,7 @@ const quickChoices = computed(
 const response = computed<UserInputResponse | null>(() =>
   props.item && reading.value.parts.length === 0
     ? { kind: 'answer', answers: {} }
-    : answerOf(reading.value.parts, draft.value.answers, props.item !== undefined),
+    : answerOf(reading.value.parts, answers.value, props.item !== undefined),
 )
 const complete = computed(() => response.value !== null)
 /** ⚑ *Send* — always beside several parts or choices; beside a one-press question once words are typed. */
@@ -229,7 +240,7 @@ function boxLabel(part: QuestionPart, index: number): string | undefined {
 
 /** ⚑ Lit by a press only — words typed in the box are the box's, whatever they spell. */
 function chosen(part: QuestionPart, label: string): boolean {
-  return pickedOf(part, draft.value.answers).includes(label)
+  return pickedOf(part, answers.value).includes(label)
 }
 
 function queuedChoice(part: QuestionPart, label: string): AttentionDecision | undefined {
@@ -279,11 +290,11 @@ function press(part: QuestionPart, label: string): void {
     submit(props.item ? { kind: 'answer', answers: { [part.id]: label } } : oneAnswer(part, label))
     return
   }
-  pick(part, draft.value.answers, label, combinesChoiceAndWords.value)
+  pick(part, answers.value, label, combinesChoiceAndWords.value)
 }
 
 function type(part: QuestionPart, text: string): void {
-  setTyped(part, draft.value.answers, text, combinesChoiceAndWords.value)
+  setTyped(part, answers.value, text, combinesChoiceAndWords.value)
 }
 
 function send(): void {
@@ -606,7 +617,7 @@ watch(
             :type="part.secret ? 'password' : 'text'"
             :data-cy="boxHook(part)"
             :aria-labelledby="boxLabel(part, index)"
-            :value="typedOf(part, draft.answers)"
+            :value="typedOf(part, answers)"
             :disabled="!open"
             :placeholder="
               item
@@ -626,7 +637,7 @@ watch(
             rows="1"
             data-cy="question-box"
             :aria-labelledby="boxLabel(part, index)"
-            :value="typedOf(part, draft.answers)"
+            :value="typedOf(part, answers)"
             :disabled="!open"
             :placeholder="
               part.options.length > 0 && !combinesChoiceAndWords ? TYPE_YOUR_OWN : TYPE_YOUR_ANSWER
@@ -640,8 +651,8 @@ watch(
             item &&
             open &&
             part.multiSelect &&
-            pickedOf(part, draft.answers).length === 0 &&
-            typedOf(part, draft.answers).trim() === ''
+            pickedOf(part, answers).length === 0 &&
+            typedOf(part, answers).trim() === ''
           "
           class="aside"
           :data-cy="`user-input-empty-${part.id}`"

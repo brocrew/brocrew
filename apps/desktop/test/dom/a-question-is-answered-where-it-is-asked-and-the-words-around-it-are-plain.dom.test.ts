@@ -441,7 +441,7 @@ describe('a question is answered on the page of the conversation that asked it',
     expect(early.all('question-option')).toHaveLength(0)
   })
 
-  it('⚑ words typed into a question’s box outlive a remount of the pane', async () => {
+  it('⚑ words typed into a question’s box outlive a remount of the pane and its record', async () => {
     const free = pageEvents({ questions: [partOf('q1')] })
     const held = reactive(record(free))
     const first = await page(free, [], { record: held })
@@ -451,14 +451,14 @@ describe('a question is answered on the page of the conversation that asked it',
     expect(box.value).toBe('add_orders')
     first.unmount()
 
-    // ⚑ A new pane over the SAME record: the words are the record's, not the card's.
+    // ⚑ A new pane over the same record: the words are not the card's.
     const again = await page(free, [], { record: held })
     expect((again.q('question-box') as HTMLTextAreaElement).value).toBe('add_orders')
     again.unmount()
 
-    // One fact over: a pane over a fresh record shows an empty box.
+    // …nor the record's, which is dropped when the person leaves: they stay with the question.
     const fresh = await page(free, [])
-    expect((fresh.q('question-box') as HTMLTextAreaElement).value).toBe('')
+    expect((fresh.q('question-box') as HTMLTextAreaElement).value).toBe('add_orders')
   })
 })
 
@@ -581,6 +581,8 @@ describe('a question asked with no options, one press, several parts and several
     keydown(box, { key: 'Enter' })
     expect(m.answers.map(flat)).toEqual([{ q1: ['Yes'] }, { q1: ['Maybe'] }])
     unmountAll()
+    // The next card reuses this one's request id for a different question.
+    usePersonsQueue().forget()
 
     // One fact over: no `allowOther`, so the card has options and no box, and a press still answers.
     const plain = card(readingOf(ofAPerson([partOf('q1', { options: choices('Yes', 'No') })])))

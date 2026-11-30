@@ -26,8 +26,11 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ open: [] }>()
 const queue = usePersonsQueue()
-const note = ref('')
-const noting = ref(false)
+const note = computed({
+  get: () => queue.todoNotes.get(props.card.row.key) ?? '',
+  set: (words: string) => queue.todoNotes.set(props.card.row.key, words),
+})
+const noting = ref(note.value !== '')
 const open = ref(false)
 const text = computed(() => legacyQuestionFiles(props.card.row.text, props.card.row.files).text)
 const words = computed(() => cardLead(text.value))
