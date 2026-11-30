@@ -4,6 +4,7 @@ import type { Provider } from '@brobot2/shared'
 import { z } from 'zod'
 import {
   clippedWorkText,
+  searchText,
   searchWords,
   WORK_SEARCH_BOUNDS,
   WORK_SEARCH_GROUP_BOUNDS,
@@ -130,8 +131,9 @@ const CANDIDATES =
 const DATE_SCOPE =
   '(@profile IS NULL OR a.slug = @profile) AND s.updated_at >= @from AND s.updated_at <= @to'
 const matches = (words: readonly string[], fields: readonly (string | null)[]): boolean => {
-  const text = fields.join('\n').toLocaleLowerCase('en')
-  return words.every((word) => text.includes(word))
+  const typed = fields.join('\n').toLocaleLowerCase('en')
+  const read = fields.map((field) => searchText(field ?? '')).join('\n')
+  return words.every((word) => read.includes(word) || typed.includes(word))
 }
 
 function latestRecordedStatus(pieces: readonly PieceRow[], root: StatusLine | null) {

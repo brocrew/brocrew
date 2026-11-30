@@ -246,8 +246,22 @@ export const workSearchResult = z
   ])
   .refine((value) => JSON.stringify(value).length <= WORK_SEARCH_BOUNDS.responseUnits)
 
+/**
+ * Text as work search reads it: lower case, with every run of punctuation a gap between words, so
+ * "Card-842" reads "card 842" and a curly apostrophe reads like a straight one, as transcript search
+ * reads them.
+ */
+export function searchText(text: string): string {
+  return text
+    .toLocaleLowerCase('en')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+/** The words searched for, read as {@link searchText} reads text. A word of punctuation alone stays as typed. */
 export function searchWords(words: string | undefined): readonly string[] {
-  return [...new Set((words ?? '').toLocaleLowerCase('en').trim().split(/\s+/u).filter(Boolean))]
+  const typed = (words ?? '').toLocaleLowerCase('en').trim().split(/\s+/u).filter(Boolean)
+  return [...new Set(typed.map((word) => searchText(word) || word))]
 }
 
 export function clippedWorkText(
