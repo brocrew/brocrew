@@ -40,6 +40,7 @@ import {
   workspaceListFile,
   workspaceRows,
 } from './workspaces'
+import { expandHome } from './runtime/scratch-cwd'
 import { sameFolder, samePath } from './same-folder'
 import { DEFAULT_THEME_ID } from './themes/defaults'
 import { writeActiveTheme } from './themes/state'
@@ -398,9 +399,14 @@ export function startWorkspaces(options: {
   return openOn
 }
 
-/** A path from the window: a non-empty string of a sane length, or null. */
+/**
+ * A path from the window: a non-empty string of a sane length, or null. A typed `~` is the home
+ * folder, as for every other hand-typed folder (`expandHome`).
+ */
 function aPath(said: unknown): string | null {
-  return typeof said === 'string' && said.trim() !== '' && said.length <= 4096 ? said : null
+  return typeof said === 'string' && said.trim() !== '' && said.length <= 4096
+    ? expandHome(said)
+    : null
 }
 
 /** Whether `path` is a folder there now. */
