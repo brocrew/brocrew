@@ -33,7 +33,6 @@
   "apps/desktop/src/renderer/src/components/TranscriptView.vue": 1265,
   "apps/desktop/src/renderer/src/components/WorkingTogether.vue": 1026,
   "apps/desktop/src/renderer/src/lib/agent-state.ts": 1800,
-  "apps/desktop/src/renderer/src/lib/request-order.ts": 1073,
   "apps/desktop/src/renderer/src/lib/session-record.ts": 1131,
   "apps/desktop/src/renderer/src/lib/session-store.ts": 2531,
   "apps/desktop/src/renderer/src/lib/transcript.ts": 5238,
