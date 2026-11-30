@@ -1,14 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import { privateFolder } from '../privatePaths.js'
-import {
-  browserProcessesOf,
-  parseCimRows,
-  BROWSER_EXE,
-  WINDOWS_LIST_SCRIPT,
-} from '../browser/processes.js'
 import {
   createProfileStore,
   checkDescription,
@@ -30,7 +23,9 @@ import type {
   SharedProfileAdmission,
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
-export type ChromeState = 'ended' | 'live' | 'unknown'
+import { inspectChrome, type ChromeState } from './chromeLiveness.js'
+import { directoryStat, readJson, same, type FileIdentity } from './fileIdentity.js'
+export { inspectChrome } from './chromeLiveness.js'
 export { ProfileInUseElsewhereError } from './store.js'
 interface Workspace {
   label: string
@@ -43,15 +38,6 @@ interface Lease extends ProcessIdentity {
   workspaceId: string
   label: string
   startedAt: string
-}
-interface FileIdentity {
-  dev: string
-  ino: string
-  volume?: string
-  uid?: string
-  mode?: string
-  birthtime?: string
-  type?: 'directory'
 }
 interface Migration {
   id: string
@@ -102,112 +88,6 @@ export interface SharedStoreOptions {
   rename?: (source: string, destination: string) => void
   /** Trusted fictional-volume tests only; never a plugin or workspace configuration field. */
   readVolumeIdentity?: (path: string, device: string) => string | undefined
-}
-function readJson<T>(file: string, absent: () => T): T {
-  try {
-    const stat = fs.lstatSync(file)
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 8 * 1024 * 1024)
-      throw new ProfileStoreError('Shared Chrome metadata is not a regular file.')
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as T
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return absent()
-    throw e
-  }
-}
-const directoryStat = (p: string) => {
-  try {
-    const s = fs.lstatSync(p, { bigint: true })
-    if (!s.isDirectory() || s.isSymbolicLink())
-      throw new ProfileStoreError('Profile folder identity changed.')
-    return s
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw e
-  }
-}
-const same = (a: FileIdentity | undefined, b: FileIdentity | undefined) =>
-  a !== undefined &&
-  b !== undefined &&
-  a.dev === b.dev &&
-  a.ino === b.ino &&
-  a.volume === b.volume &&
-  a.birthtime === b.birthtime &&
-  a.type === b.type
-/** A successful complete process listing AND absent native lock is required for an ended proof.
- * Inspection errors and a native lock with no provable owner remain unknown. */
-export function inspectChrome(
-  dir: string,
-  inspection: { platform?: NodeJS.Platform; list?: () => string | null } = {},
-): ChromeState {
-  try {
-    const win = (inspection.platform ?? process.platform) === 'win32'
-    const text = inspection.list
-      ? inspection.list()
-      : execFileSync(
-          win ? 'powershell' : 'ps',
-          win
-            ? ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST_SCRIPT]
-            : ['-axo', 'pid=,command='],
-          // These synchronous lease and migration callers cannot handle Stop while the child
-          // runs. Bound that blockage. A failed listing leaves the lease and files in place.
-          { encoding: 'utf8', timeout: 10000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-        )
-    if (!text?.trim()) return 'unknown'
-    let listing: string
-    if (win) {
-      const processes = parseCimRows(text)
-      if (!processes?.length) return 'unknown'
-      // CIM withholds command lines for system/other-user processes. A name can identify a
-      // non-browser; an unreadable browser or unidentified row never proves Chrome has ended.
-      if (
-        processes.some(
-          (p) => !p.command && (!p.name || BROWSER_EXE.test(path.win32.basename(p.name))),
-        )
-      )
-        return 'unknown'
-      listing = processes
-        .filter((p) => p.command)
-        .map((p) => `${p.pid} ${p.command.replace(/\s+/g, ' ')}`)
-        .join('\n')
-    } else {
-      listing = text
-      const rows = listing.split(/\r?\n/).filter((line) => line.trim())
-      if (!rows.length || rows.some((line) => !/^\s*\d+\s+\S/.test(line))) return 'unknown'
-    }
-    if (browserProcessesOf(listing, dir, win ? 'win32' : process.platform).length) return 'live'
-    const normalized = win ? listing.toLowerCase() : listing
-    const target = win ? dir.toLowerCase() : dir
-    // Readable commands are checked without guessing the browser executable name. Any process
-    // mentioning the exact profile directory keeps it excluded, including wrappers and renamed Chrome.
-    if (normalized.includes(target)) return 'unknown'
-    for (const name of ['SingletonLock', 'lockfile']) {
-      try {
-        fs.lstatSync(path.join(dir, name))
-        if (win && name === 'lockfile') {
-          const fd = fs.openSync(path.join(dir, name), 'r+')
-          fs.closeSync(fd)
-          continue
-        }
-        if (!win && name === 'SingletonLock') {
-          const target = fs.readlinkSync(path.join(dir, name))
-          const match = /-(\d+)$/.exec(target)
-          if (match) {
-            try {
-              process.kill(Number(match[1]), 0)
-            } catch (e) {
-              if ((e as NodeJS.ErrnoException).code === 'ESRCH') continue
-            }
-          }
-        }
-        return 'unknown'
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return 'unknown'
-      }
-    }
-    return 'ended'
-  } catch {
-    return 'unknown'
-  }
 }
 const displayLabel = (s: string) =>
   Array.from(

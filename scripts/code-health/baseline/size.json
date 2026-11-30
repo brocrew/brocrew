@@ -121,7 +121,6 @@
   "packages/runtime/test/codex-runtime.test.ts": 1907,
   "packages/runtime/test/fake-runtime.ts": 1685,
   "plugins/chrome/src/browser/chromeBrowser.ts": 1017,
-  "plugins/chrome/src/profiles/sharedStore.ts": 1094,
   "scripts/app-closes-check.mjs": 1026,
   "scripts/gate-only/clean-base.test.mjs": 1475,
   "scripts/gates/plugin-windows/gate.mjs": 1234,
