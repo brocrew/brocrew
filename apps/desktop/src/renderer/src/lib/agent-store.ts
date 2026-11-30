@@ -443,10 +443,10 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
                 },
               }),
         })
-        // ⚠️ **Null is criterion 12**, and it is `renameTo`'s sentence one method down: the store
-        // refuses to CREATE a row, so a null means the identity this is about has stopped existing.
+        // Null is any refused write: a newer version was saved since `baseline`, or the identity is
+        // gone. The sheet reads again after a refusal, so the latest rules are on screen.
         if (saved === null) {
-          return `There is no agent identity called ${profileId}, so nothing was saved.`
+          return "These rules weren't saved. Read the latest rules before trying again."
         }
         // ⛔ **No patch of `identities` here, which is where this parts company with `renameTo`.**
         // ⚑ Rules are not on {@link AgentIdentity} — they are their own read — so there is nothing
