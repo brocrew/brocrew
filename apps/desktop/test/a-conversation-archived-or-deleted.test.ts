@@ -7,6 +7,7 @@ import { claudeProjectDirName } from '@brobot2/runtime/claude'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RecordingSink } from './lib/host-fixture'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { CapturingRuntime, F093World, waitFor } from './lib/f093-host'
 
 /**
@@ -52,6 +53,21 @@ function aHelperOf(parent: string, id: string, profileId = 'pm'): string {
     parentSessionId: parent,
   })
   return id
+}
+
+/** The next provider resume waits until it is released. */
+function holdTheNextResume() {
+  const entered = deferred()
+  const release = deferred()
+  const resume = CapturingRuntime.prototype.resume
+  const delayed = vi
+    .spyOn(CapturingRuntime.prototype, 'resume')
+    .mockImplementationOnce(async function (this: CapturingRuntime, ref, options) {
+      entered.resolve()
+      await release.promise
+      return resume.call(this, ref, options)
+    })
+  return { entered, release, delayed }
 }
 
 describe('archiving a conversation', () => {
@@ -117,6 +133,51 @@ describe('archiving a conversation', () => {
       type: 'reopened',
       broughtBack: 'Brought back from the archive: you opened it.',
     })
+  })
+
+  it('reopens with an ended wait in its history and keeps an Archive made during the start', async () => {
+    let now = Date.now()
+    host = world.buildHost(false, { now: () => now })
+    const root = await world.open(host, 'claude', 'pm')
+    const helper = aHelperOf(root, 'helper_1')
+    const work = world.store.rootOf(root)!
+    const at = now + 60_000
+    const status = await agentToolsFor(host, root)
+      .tools.find((tool) => tool.name === 'update_work')!
+      .call({
+        piece: work.label,
+        status: 'Check the sample.',
+        on: { time: new Date(at).toISOString() },
+      })
+    expect(status.structured).toMatchObject({ outcome: 'ok' })
+    expect(await host.archiveConversation(root)).toMatchObject({ done: true })
+    now = at
+    const { entered, release, delayed } = holdTheNextResume()
+    const reopening = host.reopenForAPerson(root, world.window, null)
+    try {
+      await entered.promise
+      // The person's Reopen brings the tree back before its provider starts.
+      expect(listed()).toContain(helper)
+      expect(world.store.rootLines(work.piece).statusLine?.text).toBe(
+        'The wait ended while archived.',
+      )
+      expect(await host.archiveConversation(helper)).toMatchObject({ done: true })
+    } finally {
+      release.resolve()
+      delayed.mockRestore()
+    }
+    const reopened = await reopening
+    expect(reopened.history.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          event: expect.objectContaining({
+            type: 'work_status_set',
+            line: 'The wait ended while archived.',
+          }),
+        }),
+      ]),
+    )
+    expect(listed()).not.toContain(helper)
   })
 
   it('stays archived when a message’s start was waiting on its stop, and the message says why', async () => {
@@ -531,16 +592,7 @@ describe('deleting a conversation', () => {
     await host.close(asker, world.window)
     routeAQuestion(asker, root)
 
-    const entered = deferred()
-    const release = deferred()
-    const resume = CapturingRuntime.prototype.resume
-    const delayed = vi
-      .spyOn(CapturingRuntime.prototype, 'resume')
-      .mockImplementationOnce(async function (this: CapturingRuntime, ref, options) {
-        entered.resolve()
-        await release.promise
-        return resume.call(this, ref, options)
-      })
+    const { entered, release, delayed } = holdTheNextResume()
     const publish = vi.fn()
     const unsubscribe = world.store.onCommitted((change) => {
       if (!change.resync && change.whole.get(root) === 'deleted') {

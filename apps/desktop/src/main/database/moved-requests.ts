@@ -12,6 +12,8 @@ interface MoveToRecord {
   readonly originalOrdinal: number | null
   /** The destination's held words, then the source's decisions. */
   readonly rows: readonly RowToAppend[]
+  /** Written after them, only when the destination leaves the archive with this Move. */
+  readonly leavingTheArchive: readonly RowToAppend[]
   /** Run only when the Move's rows were written: see {@link RowsAppended}. */
   readonly onAppended: RowsAppended
 }

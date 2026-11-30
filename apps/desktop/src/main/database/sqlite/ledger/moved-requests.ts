@@ -11,7 +11,8 @@ export function sqliteMovedRequests(
   archived?: Pick<ArchivedConversations, 'has' | 'removeInTransaction'>,
 ): MovedRequests {
   return {
-    async recordMovedRequest({ source, requestId, offer, by, originalOrdinal, rows, onAppended }) {
+    async recordMovedRequest(move) {
+      const { source, requestId, offer, by, originalOrdinal, rows, leavingTheArchive } = move
       const afterCommit: { archiveRemoval?: () => void } = {}
       const recorded = store.atomically(() => {
         if (by.who !== 'a-person') throw new Error(MOVE_WORDS.personOnly)
@@ -40,14 +41,17 @@ export function sqliteMovedRequests(
         )
         if (original === null || original.ordinal !== originalOrdinal)
           throw new Error(MOVE_WORDS.noOriginal)
-        const ordinals = appendTheseRowsInTransaction(store, rows)
         const removedFromTheArchive = archived?.has(offer.destination) === true
+        const ordinals = appendTheseRowsInTransaction(
+          store,
+          removedFromTheArchive ? [...rows, ...leavingTheArchive] : rows,
+        )
         if (removedFromTheArchive)
           afterCommit.archiveRemoval = archived!.removeInTransaction([offer.destination])
         return { kind: 'recorded' as const, ordinals, removedFromTheArchive }
       })
       afterCommit.archiveRemoval?.()
-      if (recorded.kind === 'recorded') onAppended(recorded.ordinals)
+      if (recorded.kind === 'recorded') move.onAppended(recorded.ordinals)
       return recorded
     },
   }

@@ -50,6 +50,7 @@ interface ReconciliationNoticesHost {
   startGapMs(): number
   workRunningElsewhere(): ReadonlySet<string>
   now(): number
+  archivedAt(id: string): number | null
   theIdsItStandsFor(id: string): readonly string[]
   keptStopped(id: string): boolean
   writeIntoItsLedger(id: string, event: IntoItsLedger, landed?: () => void): void
@@ -122,6 +123,8 @@ export class ReconciliationNotices {
     boundary?: { next: number },
   ): 'wait-target-ended' | 'wait-target-missing' | null {
     if (on.kind === 'time') {
+      const archivedAt = this.host.archivedAt(work.owner)
+      if (archivedAt !== null && archivedAt <= on.at) return null
       const now = this.host.now()
       if (on.at <= now) return 'wait-target-ended'
       // The reading holds until this wait ends.

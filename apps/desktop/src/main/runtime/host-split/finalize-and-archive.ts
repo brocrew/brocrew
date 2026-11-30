@@ -12,7 +12,7 @@ import type { NotStartedBecause } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { ArchivedConversations } from '../../archived-file'
 import type { ReopenQueue } from '../reopen-queue'
-import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
+import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import type { LinkAnswers } from '../link-answers'
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { QueuedMessage } from '../queued-message'
@@ -69,21 +69,31 @@ interface FinalizeAndArchiveHost {
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
+  emitOurs(session: HostedSession, message: RuntimeEventMessage): void
+  showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
 }
 
 type FinalizeAndArchiveDeps = {
   readonly store: Pick<SessionStore, 'conversationTree' | 'parentOf' | 'recordedOne'>
 } & Pick<RuntimeHostDeps, 'stopWorkerCommands'>
 
+/** What writing the statuses of waits that ended while archived reads and writes. */
+type EndedWaitDeps = {
+  readonly store: Pick<
+    SessionStore,
+    'append' | 'atomically' | 'nextOrdinal' | 'openPiecesOf' | 'rootLines' | 'rootOf'
+  >
+}
+
 /** A conversation's finalizer, the starts that carry on what a stop held, and archiving, restoring and deleting its tree. */
 export class FinalizeAndArchive {
   constructor(
-    private readonly readDeps: () => FinalizeAndArchiveDeps,
+    private readonly readDeps: () => FinalizeAndArchiveDeps & EndedWaitDeps,
     private readonly host: FinalizeAndArchiveHost,
   ) {}
 
   /** RuntimeHost's wrapped deps, read when used: the leaf is built before RuntimeHost wraps them. */
-  private get deps(): FinalizeAndArchiveDeps {
+  private get deps(): FinalizeAndArchiveDeps & EndedWaitDeps {
     return this.readDeps()
   }
 
@@ -381,12 +391,80 @@ export class FinalizeAndArchive {
       }
     }
     try {
-      this.host.archived().remove(archived)
+      this.removeArchiveMarksWithWaitStatuses(archived)
     } catch (error) {
       return { done: false, refusal: errorMessage(error) }
     }
     this.publishArchiveRestoration(archived)
     return { done: true, conversations: archived }
+  }
+
+  /** Takes the archive marks off, and a timed wait that ended while archived becomes its status. */
+  private removeArchiveMarksWithWaitStatuses(archived: readonly string[]): void {
+    const now = this.host.now()
+    const { entries, publishRemoval } = this.deps.store.atomically(() => {
+      const entries = archived.flatMap((conversation) => {
+        const since = this.host.archived().archivedAt(conversation)
+        return since === null ? [] : this.appendArchivedWaitStatuses(conversation, since, now)
+      })
+      return {
+        entries,
+        publishRemoval:
+          entries.length === 0 ? null : this.host.archived().removeInTransaction(archived),
+      }
+    })
+    if (publishRemoval === null) this.host.archived().remove(archived)
+    else publishRemoval()
+    this.publishArchivedWaitStatuses(entries)
+  }
+
+  /** Inside the caller's write: each open piece whose timed wait ended while archived says so. */
+  private appendArchivedWaitStatuses(
+    conversation: string,
+    archivedAt: number,
+    restoredAt: number,
+  ): readonly RuntimeEventMessage[] {
+    const rows = this.archivedWaitStatuses(conversation, archivedAt, restoredAt)
+    return rows.map(({ sessionId, event, at, ordinal: { atLeast } }) => {
+      const ordinal = Math.max(atLeast, this.deps.store.nextOrdinal(sessionId))
+      this.deps.store.append(sessionId, ordinal, event, at)
+      return { sessionId, ordinal, at, event }
+    })
+  }
+
+  /** The status rows a conversation's return from the archive writes. */
+  archivedWaitStatuses(conversation: string, archivedAt: number, restoredAt: number) {
+    const store = this.deps.store
+    const root = store.rootOf(conversation)
+    const lines = store
+      .openPiecesOf(conversation)
+      .map(({ piece, statusLine }) => ({ piece, statusLine }))
+    if (root !== null)
+      lines.push({ piece: root.piece, statusLine: store.rootLines(root.piece).statusLine })
+    const atLeast = this.host.slots().get(conversation)?.session?.ordinal ?? 0
+    return lines.flatMap(({ piece, statusLine }) => {
+      const wait = statusLine?.on
+      if (wait?.kind !== 'time' || wait.at < archivedAt || wait.at > restoredAt) return []
+      const event = {
+        type: 'work_status_set',
+        piece,
+        line: 'The wait ended while archived.',
+        by: 'this-app',
+      } as const
+      return [{ sessionId: conversation, event, at: restoredAt, ordinal: { atLeast } }]
+    })
+  }
+
+  /** After the write commits. */
+  private publishArchivedWaitStatuses(entries: readonly RuntimeEventMessage[]): void {
+    for (const entry of entries) {
+      const session = this.host.slots().get(entry.sessionId)?.session
+      if (session == null) this.host.showTheWindowsLookingAt(entry.sessionId, entry)
+      else {
+        session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
+        this.host.emitOurs(session, entry)
+      }
+    }
   }
 
   publishArchiveRestoration(archived: readonly string[]): void {
@@ -419,15 +497,19 @@ export class FinalizeAndArchive {
       return null
     }
     const ids = [conversation]
+    const since = archived.archivedAt(conversation)
+    const statuses =
+      since === null ? [] : this.appendArchivedWaitStatuses(conversation, since, this.host.now())
     const publishRemoval = archived.removeInTransaction(ids)
     return () => {
       publishRemoval()
+      this.publishArchivedWaitStatuses(statuses)
       this.publishArchiveRestoration(ids)
     }
   }
 
   private removeArchiveMarks(archived: readonly string[]): void {
-    this.host.archived().remove(archived)
+    this.removeArchiveMarksWithWaitStatuses(archived)
     this.host.moveTheListing()
     this.host.moveThePersons()
   }

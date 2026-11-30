@@ -74,12 +74,14 @@ export async function recordMovedRequest(
     destinationTitle = offer.destinationName,
     archived,
     commands = sqliteMovedRequests(store, archived),
+    leavingTheArchive = [],
     onRecorded = () => {},
   }: {
     forNextStart?: boolean
     destinationTitle?: string
     archived?: Pick<ArchivedConversations, 'has' | 'removeInTransaction'>
     commands?: MovedRequests
+    leavingTheArchive?: readonly RowToAppend[]
     /** As the rows commit, before the command resolves: see `RowsAppended`. */
     onRecorded?: (entries: readonly RuntimeEventMessage[]) => void
   } = {},
@@ -130,13 +132,13 @@ export async function recordMovedRequest(
     by,
     originalOrdinal: original?.ordinal ?? null,
     rows,
+    leavingTheArchive: queued === null ? [] : leavingTheArchive,
     onAppended: (ordinals) => {
-      entries = rows.map(({ sessionId, event }, index) => ({
-        sessionId,
-        ordinal: ordinals[index]!,
-        at,
-        event,
-      }))
+      const written = [...rows, ...leavingTheArchive]
+      entries = ordinals.map((ordinal, index) => {
+        const { sessionId, event } = written[index]!
+        return { sessionId, ordinal, at, event }
+      })
       onRecorded(entries)
     },
   })

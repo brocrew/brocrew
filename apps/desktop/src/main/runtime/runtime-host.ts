@@ -9659,6 +9659,7 @@ export class RuntimeHost implements LiveHost {
           } else if (
             folded?.stalledBecause != null &&
             folded.stalledAt !== null &&
+            (line?.by !== 'this-app' || folded.stalledAt > line.at) &&
             (work.givenBy === null ||
               folded.stalledBecause === 'message_never_sent' ||
               folded.stalledBecause === 'turn_ended')
@@ -9745,6 +9746,7 @@ export class RuntimeHost implements LiveHost {
     heldAtAStop: () => this.heldAtAStop,
     workRunningElsewhere: () => workRunningElsewhere(this),
     now: () => this.now(),
+    archivedAt: (id) => this.archived.archivedAt(id),
     theIdsItStandsFor: (id) => this.theIdsItStandsFor(id),
     keptStopped: (id) => this.keptStopped(id),
     writeIntoItsLedger: (id, event, landed) => this.writeIntoItsLedger(id, event, landed),
@@ -15962,6 +15964,7 @@ export class RuntimeHost implements LiveHost {
       const at = this.now()
       const forNextStart = !this.runsNow(offer.destination)
       const destinationName = named?.title ?? this.whatToCallTheConversation(offer.destination)
+      const archivedAt = this.archived.archivedAt(offer.destination)
       recorded = await recordMovedRequest(
         this.deps.store,
         input.sessionId,
@@ -15976,6 +15979,10 @@ export class RuntimeHost implements LiveHost {
           destinationTitle: destinationName,
           archived: this.archived,
           commands: this.movedRequests,
+          leavingTheArchive:
+            archivedAt === null
+              ? []
+              : this.finalizeAndArchive.archivedWaitStatuses(offer.destination, archivedAt, at),
           // As the rows commit: each running conversation's counter moves past its rows, and they
           // are shown.
           onRecorded: (entries) => {
@@ -16781,6 +16788,9 @@ export class RuntimeHost implements LiveHost {
     announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
     stopTheTree: (tree) => this.stopTheTree(tree),
     aLaunchThatWroteNothing: (session, ending) => this.aLaunchThatWroteNothing(session, ending),
+    emitOurs: (session, message) => this.emitOurs(session, message),
+    showTheWindowsLookingAt: (sessionId, message) =>
+      this.showTheWindowsLookingAt(sessionId, message),
   })
 
   /**

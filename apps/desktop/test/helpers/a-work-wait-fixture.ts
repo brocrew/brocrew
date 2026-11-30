@@ -170,6 +170,7 @@ export const waitContext = {
   create,
   waiting,
   store: () => store,
+  database: () => db,
   build: (reader?: WindowStoreReader) => build(reader),
   openReconciliationReader: () => new WindowReadEngine(join(userData, 'brobot2.sqlite')),
   holdStartup: () => {

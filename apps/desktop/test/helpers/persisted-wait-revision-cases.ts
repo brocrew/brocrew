@@ -1,7 +1,9 @@
 import { expect, it, vi } from 'vitest'
+import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import type { WindowStoreReader } from '../../src/main/database/window-read-protocol'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { ReconciliationReceipt } from '../../src/shared/reconciliation-contracts'
+import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { waitFor } from '../lib/f093-host'
 import { deferred } from './quit-open-list-cases'
 import type { WindowReadEngine } from '../../src/main/db/window-read-engine'
@@ -46,6 +48,7 @@ interface PersistedWaitContext {
   create(): Promise<{ owner: string; work: { piece: string; label: string } }>
   waiting(owner: string, piece: string, on?: Record<string, unknown>): void
   store(): SessionStore
+  database(): AppDatabase
   build(reader?: WindowStoreReader): RuntimeHost
   openReconciliationReader(): WindowReadEngine
   holdStartup(): void
@@ -63,6 +66,7 @@ export function registerPersistedWaitCases({
   create,
   waiting,
   store,
+  database,
   build,
   openReconciliationReader,
   holdStartup,
@@ -72,6 +76,91 @@ export function registerPersistedWaitCases({
   notices,
   receipts,
 }: PersistedWaitContext): void {
+  it('restoring an archived holder records its expired timed wait without starting a turn', async () => {
+    const { owner, work } = await create()
+    const at = now() + 60_000
+    const status = await agentToolsFor(host(), owner)
+      .tools.find((one) => one.name === 'update_work')!
+      .call({
+        piece: work.label,
+        status: 'Check the sample at the backstop.',
+        on: { time: new Date(at).toISOString() },
+      })
+    expect(status.structured).toMatchObject({ outcome: 'ok' })
+    expect(await host().archiveConversation(owner)).toMatchObject({ done: true })
+    advanceTo(at)
+    await cycle()
+    await cycle()
+    expect(notices(owner)).toHaveLength(0)
+    expect(host().restoreConversation(owner)).toMatchObject({ done: true })
+    await cycle()
+    await cycle()
+    expect(notices(owner)).toHaveLength(0)
+    const line = store().rootLines(work.piece).statusLine
+    expect(line?.text).toBe('The wait ended while archived.')
+    expect(line?.on).toBeUndefined()
+  })
+
+  it('a give that restores an archived holder records its expired timed wait', async () => {
+    const giver = await create()
+    const { owner, work } = await create()
+    const at = now() + 60_000
+    waiting(owner, work.piece, { kind: 'time', at })
+    expect(await host().archiveConversation(owner)).toMatchObject({ done: true })
+    advanceTo(at)
+    const given = await agentToolsFor(host(), giver.owner)
+      .tools.find((one) => one.name === 'give_work')!
+      .call({
+        to: owner,
+        profile: DEFAULT_PROFILE_ID,
+        title: 'Check the next sample',
+        brief: 'Check the next fictional sample.',
+        definition_of_done: 'The sample is checked.',
+      })
+    expect(given.structured).toMatchObject({ outcome: 'ok' })
+    expect(host().whenItWasArchived(owner)).toBeNull()
+    const line = store().rootLines(work.piece).statusLine
+    expect(line?.text).toBe('The wait ended while archived.')
+    expect(line?.on).toBeUndefined()
+  })
+
+  it('a delivery that restores an archived holder records its expired timed wait', async () => {
+    const sender = await create()
+    const { owner, work } = await create()
+    const at = now() + 60_000
+    waiting(owner, work.piece, { kind: 'time', at })
+    expect(await host().archiveConversation(owner)).toMatchObject({ done: true })
+    advanceTo(at)
+    const sent = await agentToolsFor(host(), sender.owner)
+      .tools.find((one) => one.name === 'message_agent')!
+      .call({ agent: owner, text: 'The fictional sample arrived.' })
+    expect(sent.structured).toMatchObject({ outcome: 'ok' })
+    await waitFor(() => host().whenItWasArchived(owner) === null, 'the delivery to restore it')
+    const line = store().rootLines(work.piece).statusLine
+    expect(line?.text).toBe('The wait ended while archived.')
+    expect(line?.on).toBeUndefined()
+  })
+
+  it('keeps the archive and timed wait when the status cannot be saved', async () => {
+    const { owner, work } = await create()
+    const at = now() + 60_000
+    waiting(owner, work.piece, { kind: 'time', at })
+    expect(await host().archiveConversation(owner)).toMatchObject({ done: true })
+    advanceTo(at)
+    database().exec(`
+      CREATE TRIGGER reject_work_status BEFORE INSERT ON events
+      WHEN NEW.type = 'work_status_set'
+      BEGIN SELECT RAISE(ABORT, 'fictional status write failure'); END;
+    `)
+    expect(host().restoreConversation(owner)).toMatchObject({ done: false })
+    expect(store().rootLines(work.piece).statusLine?.on).toEqual({ kind: 'time', at })
+    await cycle()
+    expect(notices(owner)).toHaveLength(0)
+    database().exec('DROP TRIGGER reject_work_status')
+    expect(host().restoreConversation(owner)).toMatchObject({ done: true })
+    expect(store().rootLines(work.piece).statusLine?.text).toBe('The wait ended while archived.')
+  })
+
   it('uses the persisted wait event revision across restart and distinguishes waits at the same time', async () => {
     type Reading = {
       reconcileWork(): void
