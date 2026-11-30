@@ -147,6 +147,10 @@ export function readerFields() {
         .describe(
           'Only turns that began at or before this time: an ISO 8601 date (all of that day), or a date and time with its zone.',
         ),
+      before: z
+        .number()
+        .optional()
+        .describe('Only turns that began before this place, as an answer names it to read on.'),
       about: z
         .string()
         .optional()

@@ -77,6 +77,7 @@ export class TranscriptReads {
         ...(from === undefined ? {} : { from }),
         ...(read.since === undefined ? {} : { since: read.since }),
         ...(read.until === undefined ? {} : { until: read.until }),
+        ...(read.before === undefined ? {} : { before: read.before }),
         ...(about === undefined ? {} : { about }),
         ...(read.kind === undefined ? {} : { kind: read.kind }),
       }),

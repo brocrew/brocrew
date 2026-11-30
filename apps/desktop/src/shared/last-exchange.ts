@@ -125,6 +125,8 @@ export interface TranscriptAsked {
   readonly from?: string
   readonly since?: number
   readonly until?: number
+  /** A turn's place: only turns that began before it. */
+  readonly before?: number
   /** A task label. */
   readonly about?: string
   readonly kind?: 'received' | 'answers'
@@ -138,6 +140,8 @@ export interface TranscriptRead {
   /** The opening row's time, from and to, both included. */
   readonly since?: number
   readonly until?: number
+  /** A turn's place (its opening row's ordinal): only turns that began before it. */
+  readonly before?: number
   /** A piece id: a message of the turn was sent under it. */
   readonly about?: string
   /** Search only the messages received, or only the answers. */

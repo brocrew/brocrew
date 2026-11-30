@@ -187,25 +187,41 @@ function turnBlocks(
   return lines
 }
 
+/**
+ * How to read the turns older than those shown: a larger turns_back, or, when the read already asked
+ * for the most, the same read before the oldest turn shown, by its place in the record.
+ */
+function olderTurnsWayOn(turnsBack: number, turns: readonly TranscriptTurn[]): string {
+  const oldest = turns[0]
+  return turnsBack < TURNS_BACK_MAX || oldest === undefined
+    ? 'a larger turns_back'
+    : theReadBefore(oldest)
+}
+
+/** The same read, of the turns that began before this one: a way on that follows the record. */
+const theReadBefore = (turn: TranscriptTurn): string =>
+  `the same read with before: ${String(turn.at)}`
+
 /** What a filtered read says: how many turns matched, then each shown turn as its own block. */
 function matchedTurnsText(
   name: string,
   turns: readonly TranscriptTurn[],
   matched: number,
   named: (who: AConversation) => string,
+  wayOn: string,
   kind?: 'received' | 'answers',
 ): string {
   if (matched === 0) return `No turn of ${name} matches.`
   const counted =
     matched === turns.length
       ? `${String(matched)} ${matched === 1 ? 'turn matches' : 'turns match'}, oldest first:`
-      : `${String(matched)} turns match; the newest ${String(turns.length)}, oldest first (a larger turns_back reads more):`
+      : `${String(matched)} turns match; the newest ${String(turns.length)}, oldest first (${wayOn} reads more):`
   return [counted, ...turnBlocks(name, turns, named, kind)].join('\n\n')
 }
 
 /**
  * The short form of a long read: the count, then one line per turn, newest last, as many as fit
- * the inline length.
+ * the inline length, and, when older turns are not on it, the read that goes on from its oldest.
  */
 function shortTranscriptText(
   name: string,
@@ -232,19 +248,30 @@ function shortTranscriptText(
     shown === matched
       ? `${String(matched)} ${matched === 1 ? 'turn matches' : 'turns match'}, oldest first, each cut short:`
       : `${String(matched)} turns match; the newest ${String(shown)}, oldest first, each cut short:`
-  const left = room - counted(0).length - 1
+  const wayOn = (turn: TranscriptTurn): string => `Older ones: ${theReadBefore(turn)} reads them.`
+  const newest = turns.at(-1)
+  const left = room - counted(0).length - 1 - (newest === undefined ? 0 : wayOn(newest).length + 1)
   const lines: string[] = []
+  let oldestShown: TranscriptTurn | undefined
   let used = 0
   for (const turn of [...turns].reverse()) {
     const one = `- ${lineOf(turn)}`
     if (used + one.length + 1 > left) {
-      if (lines.length === 0) lines.push(`${one.slice(0, Math.max(0, left - 2))}…`)
+      if (lines.length === 0) {
+        lines.push(`${one.slice(0, Math.max(0, left - 2))}…`)
+        oldestShown = turn
+      }
       break
     }
     lines.unshift(one)
+    oldestShown = turn
     used += one.length + 1
   }
-  return [counted(lines.length), lines.join('\n')].join('\n')
+  return [
+    counted(lines.length),
+    lines.join('\n'),
+    ...(oldestShown === undefined || lines.length >= matched ? [] : [wayOn(oldestShown)]),
+  ].join('\n')
 }
 
 /**
@@ -255,7 +282,8 @@ export function transcriptText(
   name: string,
   last: Exchange,
   turns: readonly TranscriptTurn[],
-  older: boolean,
+  /** How to read the older turns, or `null` when there are none. */
+  olderWayOn: string | null,
   named: (who: AConversation) => string,
   lastExchangeWords = wordsBlock,
 ): string {
@@ -293,7 +321,7 @@ export function transcriptText(
   }
   if (turns.length === 0) return lines.join('\n\n')
   lines.push(
-    `Its turns, oldest first${older ? ' (there are older ones: a larger turns_back, or a search, reads them)' : ''}:`,
+    `Its turns, oldest first${olderWayOn === null ? '' : ` (there are older ones: ${olderWayOn}, or a search, reads them)`}:`,
   )
   lines.push(...turnBlocks(name, turns, named))
   return lines.join('\n\n')
@@ -468,6 +496,13 @@ export function createReadTranscriptTool(
         }
         const since = timeOf('since')
         const until = timeOf('until')
+        const before = args.before
+        if (
+          before !== undefined &&
+          (typeof before !== 'number' || !Number.isInteger(before) || before < 0)
+        ) {
+          problems.push('before, when given, must be a turn’s place, as an answer names it')
+        }
         const kind = args.kind
         if (kind !== undefined && kind !== 'received' && kind !== 'answers') {
           problems.push('kind, when given, must be one of received, answers')
@@ -485,6 +520,7 @@ export function createReadTranscriptTool(
           ...(from === undefined ? {} : { from }),
           ...(since === undefined ? {} : { since }),
           ...(until === undefined ? {} : { until }),
+          ...(typeof before === 'number' ? { before } : {}),
           ...(about === undefined ? {} : { about }),
           ...(kind === 'received' || kind === 'answers' ? { kind } : {}),
         })
@@ -503,6 +539,7 @@ export function createReadTranscriptTool(
           from !== undefined ||
           since !== undefined ||
           until !== undefined ||
+          before !== undefined ||
           about !== undefined ||
           kind !== undefined
         const shownKind = kind === 'received' || kind === 'answers' ? kind : undefined
@@ -514,8 +551,21 @@ export function createReadTranscriptTool(
         const whole = [
           head,
           filtered
-            ? matchedTurnsText(read.name, read.turns, read.matched, named, shownKind)
-            : transcriptText(read.name, read.lastExchange, read.turns, read.older, named),
+            ? matchedTurnsText(
+                read.name,
+                read.turns,
+                read.matched,
+                named,
+                olderTurnsWayOn(turnsBack, read.turns),
+                shownKind,
+              )
+            : transcriptText(
+                read.name,
+                read.lastExchange,
+                read.turns,
+                read.older ? olderTurnsWayOn(turnsBack, read.turns) : null,
+                named,
+              ),
         ].join('\n\n')
         // The short form, and the folder its path names, only for a reply too long to go whole.
         const short =
