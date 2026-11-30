@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { createHash } from 'node:crypto'
 import { providerAuthPolicies } from '../src/main/providers/index'
 import { AuthUnavailableError } from '@brobot2/runtime'
 import { NoCodexSignInOnThisComputerError } from '@brobot2/runtime/codex'
 import {
   A_REFUSED_ROW_SHOWS,
-  A_START_ITS_SIGN_IN_REFUSED,
   aLaunchThatDidNotStart,
   aStartItsLoginOrSettingsRefused,
   aWakeThatDidNotHappen,
 } from '../src/main/runtime/agent-tools'
+
+/** A provider's own words for a refused start, as its auth policy supplies them. */
+const refusedStartWords = (
+  provider: 'claude' | 'codex',
+  what: 'sign-in' | 'settings' | 'no-sign-in-to-copy',
+) => providerAuthPolicies[provider].refusalWords[what]!
 
 /**
  * # A start refused for its sign-in is told by kind
@@ -44,13 +48,14 @@ describe('a start refused for its sign-in is told by kind', () => {
 
   it('🔴 what a person does opens the sentence, whole inside what a refused row shows', () => {
     const arms = [
-      ['sign-in', 'claude', 'claude-sign-in'],
-      ['sign-in', 'codex', 'codex-sign-in'],
-      ['no-sign-in-to-copy', 'codex', 'no-sign-in-to-copy'],
-      ['settings', 'codex', 'codex-settings'],
+      ['sign-in', 'claude'],
+      ['sign-in', 'codex'],
+      ['no-sign-in-to-copy', 'codex'],
+      ['settings', 'codex'],
     ] as const
-    for (const [what, provider, kind] of arms) {
-      const { lead, more } = A_START_ITS_SIGN_IN_REFUSED[kind]
+    for (const [what, provider] of arms) {
+      const kind = `${provider} ${what}`
+      const { lead, more } = refusedStartWords(provider, what)
       expect(lead.length, kind).toBeLessThanOrEqual(A_REFUSED_ROW_SHOWS)
       expect(lead.startsWith('Ask a person to '), kind).toBe(true)
       for (const door of ['give', 'wake'] as const) {
@@ -73,43 +78,24 @@ describe('a start refused for its sign-in is told by kind', () => {
 
   it('🔴 a Codex sentence names the one sign-in every agent on the account shares', () => {
     // Every Codex agent in a workspace uses the card's one sign-in, so it reaches every agent.
-    const used = A_START_ITS_SIGN_IN_REFUSED['codex-sign-in']
+    const used = refusedStartWords('codex', 'sign-in')
     expect(used.lead).toContain(
       'sign in on the Codex card in Providers, or to save an API key there',
     )
     expect(used.more).toContain('signing in once signs them all in')
     // None in the workspace: signing in on the card makes the one a new agent then starts on.
-    const none = A_START_ITS_SIGN_IN_REFUSED['no-sign-in-to-copy']
+    const none = refusedStartWords('codex', 'no-sign-in-to-copy')
     expect(none.lead).toContain(
       'sign in on the Codex card in Providers, or to save an API key there',
     )
     expect(none.more).toContain('uses the sign-in on the Codex card')
     expect(`${used.more} ${none.more}`).not.toMatch(/cop(y|ies)|this computer keeps/i)
-    for (const kind of ['codex-sign-in', 'no-sign-in-to-copy'] as const) {
-      expect(A_START_ITS_SIGN_IN_REFUSED[kind].more).toContain('BroCrew does not need restarting')
+    for (const what of ['sign-in', 'no-sign-in-to-copy'] as const) {
+      expect(refusedStartWords('codex', what).more).toContain('BroCrew does not need restarting')
     }
     // ⚑ Claude's sign-in is this computer's: its remedy is the same as before.
-    expect(A_START_ITS_SIGN_IN_REFUSED['claude-sign-in'].lead).toContain(
+    expect(refusedStartWords('claude', 'sign-in').lead).toContain(
       'sign in to Claude Code on this computer again, or to save an API key on the Claude card in Providers',
     )
   })
-})
-
-it('keeps every byte of the existing refusal-word catalogue', () => {
-  expect(
-    createHash('sha256').update(JSON.stringify(A_START_ITS_SIGN_IN_REFUSED)).digest('hex'),
-  ).toBe('88830a8169cfc5d7fbae9f44f645a11005071a87a306322fe4d42113640a0dba')
-})
-
-it('shares each native refusal-word object with its provider policy', () => {
-  const one = Reflect.get(providerAuthPolicies.claude, 'refusalWords') as
-    { 'sign-in'?: unknown } | undefined
-  const other = Reflect.get(providerAuthPolicies.codex, 'refusalWords') as
-    { 'sign-in'?: unknown; settings?: unknown; 'no-sign-in-to-copy'?: unknown } | undefined
-  expect(one).toBeDefined()
-  expect(other).toBeDefined()
-  expect(A_START_ITS_SIGN_IN_REFUSED['claude-sign-in']).toBe(one?.['sign-in'])
-  expect(A_START_ITS_SIGN_IN_REFUSED['codex-sign-in']).toBe(other?.['sign-in'])
-  expect(A_START_ITS_SIGN_IN_REFUSED['codex-settings']).toBe(other?.settings)
-  expect(A_START_ITS_SIGN_IN_REFUSED['no-sign-in-to-copy']).toBe(other?.['no-sign-in-to-copy'])
 })

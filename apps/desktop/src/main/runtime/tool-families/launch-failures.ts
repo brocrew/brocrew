@@ -1,7 +1,4 @@
-import {
-  legacyStartRefusalWords as A_START_ITS_SIGN_IN_REFUSED,
-  providerAuthPolicies,
-} from '../../providers/index'
+import { providerAuthPolicies } from '../../providers/index'
 import {
   AuthUnavailableError,
   ResumeError,
@@ -11,7 +8,7 @@ import {
   startRefusalOf,
   transientSetupFailureOf,
 } from '@brobot2/runtime'
-import { type Provider, SUPPORTED_PROVIDERS, providerDescriptor } from '@brobot2/shared'
+import { type Provider, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { type ToolRefusal, type ToolRefusalPayload, refuseTool } from './refusals'
 import { unavailableOf } from '../session-unavailable'
 
@@ -289,7 +286,7 @@ export const A_WAKE_WHOSE_FOLDER_COULD_NOT_BE_MADE =
 export const A_REFUSED_ROW_SHOWS = 169
 
 /**
- * A start refused because the agent's sign-in, or its Codex settings, could not be used. What a
+ * A start refused because the agent's sign-in or settings could not be used. What a
  * person does comes first, then that nothing was done and that the same call will not help yet.
  */
 export function aStartItsLoginOrSettingsRefused(
@@ -297,14 +294,10 @@ export function aStartItsLoginOrSettingsRefused(
   provider: Provider,
   door: 'give' | 'wake',
 ): string {
-  const said =
-    A_START_ITS_SIGN_IN_REFUSED[
-      what === 'no-sign-in-to-copy'
-        ? 'no-sign-in-to-copy'
-        : what === 'settings'
-          ? 'codex-settings'
-          : providerDescriptor(provider).words.refusedSignIn
-    ]
+  const said = providerAuthPolicies[provider].refusalWords[what] ?? {
+    lead: 'Ask a person to check this agent’s provider sign-in or settings.',
+    more: '',
+  }
   const nothing =
     door === 'give'
       ? 'Nothing was given, and giving it again will not help until then.'

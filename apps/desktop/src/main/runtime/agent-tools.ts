@@ -49,7 +49,6 @@ import { themeAgentTools } from '../themes/agent-tools'
 
 export { CONVERSATIONS_LISTED } from './agent-directory'
 export { agentCallerId, sessionSpeakingAs } from './conversation-caller'
-export { legacyStartRefusalWords as A_START_ITS_SIGN_IN_REFUSED } from '../providers/index'
 export { AGENT_TOOL_SERVER } from './tool-families/catalog'
 export { AGENT_TOOL_INSTRUCTIONS } from './tool-families/catalog'
 export { toolsToldInTextFor } from './tool-families/catalog'

@@ -183,8 +183,6 @@ export const providerKnowledge: Readonly<Record<Provider, ProviderKnowledge>> = 
 /** Legacy recorded keys stay readable independently of the selected provider. */
 export const legacyLaunchSettingKeys = [...CLAUDE_LAUNCH_SETTING_KEYS, ...CODEX_LAUNCH_SETTING_KEYS]
 
-import { refusalWords as claudeRefusalWords } from './claude/refusal-words'
-import { refusalWords as codexRefusalWords } from './codex/refusal-words'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { authPolicy as claudeAuthPolicy } from './claude/auth-policy'
 import { authPolicy as codexAuthPolicy } from './codex/auth-policy'
@@ -194,14 +192,6 @@ export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>
   claude: claudeAuthPolicy,
   codex: codexAuthPolicy,
 }
-
-// Existing public keys retain their exact refusal formats, including legacy unsupported combinations.
-export const legacyStartRefusalWords = {
-  'claude-sign-in': claudeRefusalWords['sign-in'],
-  'codex-sign-in': codexRefusalWords['sign-in'],
-  'no-sign-in-to-copy': codexRefusalWords['no-sign-in-to-copy'],
-  'codex-settings': codexRefusalWords.settings,
-} as const
 
 import { ClaudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import { findClaudeProgramHere, LOOK_FOR_THE_INSTALLED_ONE } from './claude/program'
