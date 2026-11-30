@@ -25,7 +25,13 @@ import type { BundleImports } from '../../database/bundle-imports'
 type SessionBundlesDeps = {
   readonly store: Pick<
     SessionStore,
-    'eventsFrom' | 'find' | 'findByProviderRef' | 'nextOrdinal' | 'recordedOne' | 'sourceSessionIds'
+    | 'eventsFrom'
+    | 'find'
+    | 'findByProviderRef'
+    | 'theActiveGeneration'
+    | 'nextOrdinal'
+    | 'recordedOne'
+    | 'sourceSessionIds'
   >
 } & Pick<RuntimeHostDeps, 'exportDirectory' | 'nativeTranscriptPath' | 'newSessionId'>
 
@@ -117,6 +123,7 @@ export class SessionBundles {
         // The ledger is windowed for the same reason the frames are: a bundle carries BOTH, so
         // streaming only the file would have been a bound in name only.
         ledger: (from, limit) => this.deps.store.eventsFrom(sessionId, from, limit),
+        generation: () => this.deps.store.theActiveGeneration(sessionId),
       })
       return {
         kind,

@@ -26,13 +26,8 @@ import { exportSessionWorld, type ExportTranscriptFixture } from './lib/export-s
 import type { RuntimeHost, RuntimeEventSink } from '../src/main/runtime/runtime-host'
 
 /**
- * Writing a session back out (089).
- *
- * The claim under test is a round trip over a REAL transcript: a file goes into the archive
- * (088), comes back out here, and the two are the same bytes. Everything else in this slice is
- * downstream of that — a bundle is the same frames in a document, and "resumable" is a question
- * about where the file lands, which is asserted against the same path the provider's own preflight
- * probes rather than described.
+ * Writing a session back out (089): a real transcript goes into the archive (088) and comes back
+ * out as the same bytes; "resumable" is asserted against the path the provider's preflight probes.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -125,11 +120,8 @@ describe('exporting a session', () => {
   })
 
   it('writes a Codex rollout where Codex will find it, by id rather than by date', async () => {
-    // Measured against the real provider before this was written: a rollout copied into an
-    // otherwise empty home — no state database — resumed, and it still resumed from a deliberately
-    // wrong date folder. Codex locates a thread by ID, so the date path is convention and the
-    // export is genuinely resumable. The opposite was assumed first and was wrong.
-    // A rollout the provider would have written, where the host finds it.
+    // Measured against the real provider: a rollout copied into an empty home resumed, even from a
+    // wrong date folder (Codex finds a thread by ID). A rollout the provider would have written.
     const rollout = join(dir, 'rollout.jsonl')
     writeFileSync(rollout, '{"type":"session_meta"}\n')
     const host = buildHost({ nativeTranscriptPath: () => rollout })
@@ -284,12 +276,13 @@ describe('exporting a session', () => {
     fixture = {
       cwd,
       sessionId: providerId,
-      text: JSON.stringify({
-        type: 'user',
-        cwd,
-        sessionId: providerId,
-        message: { role: 'user', content: 'Sketch a cedar bench.' },
-      }) + '\n',
+      text:
+        JSON.stringify({
+          type: 'user',
+          cwd,
+          sessionId: providerId,
+          message: { role: 'user', content: 'Sketch a cedar bench.' },
+        }) + '\n',
     }
     const sessionId = await archivedSession()
     const generationRows = (text: string) =>
@@ -377,13 +370,9 @@ describe('exporting a session', () => {
   })
 
   /**
-   * ⛔ **168 L5 · a bundle from the user's own home came back claiming a home of ours** (188 §1).
-   *
-   * `profileId ?? bundle.meta.profileId ?? DEFAULT_PROFILE_ID` could not tell *"this conversation
-   * lived in `~/.claude`"* — an explicit null — from *"this bundle does not say"*, and answered
-   * `'default'` to both. `libraryEntry`'s shortcut then described the row from the row alone while
-   * the full read described the file still sitting in the user's home: two answers for one
-   * conversation, about `origin`, `onDisk`, `bytes` and `title`.
+   * ⛔ **168 L5 · a bundle from the user's own home came back claiming a home of ours** (188 §1):
+   * an explicit null profile (it lived in `~/.claude`) was read as *"not said"* and became
+   * `'default'`, so the row and the file in the home gave two answers for one conversation.
    */
   it('keeps an explicit null profile, and defaults only a bundle that does not say', async () => {
     const sessionId = await archivedSession()
@@ -459,12 +448,8 @@ describe('exporting a session', () => {
 
   /**
    * 🔴 **706 · `702` F-3 — a conversation its provider has not NAMED is recorded, not a stranger.**
-   *
-   * ⛔ **Measured on `main`**: every kind answered *"no recorded session"* — this door looked the row
-   * up with `find`, which *"drops a row with no provider ref"*. ⚑ A person meets it through the
-   * palette's *"Export this conversation"* on an OPEN Claude conversation before Claude named it; the
-   * plant is `702` H-f's shape (run, closed, the column NULL), which is the same row to this door —
-   * `exportSession` never asks whether the conversation is open.
+   * Measured on `main`: every kind answered *"no recorded session"*, because `find` drops a row
+   * with no provider ref; a person meets it exporting an open Claude conversation Claude has not named.
    */
   describe('706 · a conversation its provider never named', () => {
     const aConversationNeverNamed = async (): Promise<{ host: RuntimeHost; sessionId: string }> => {
@@ -514,13 +499,9 @@ describe('exporting a session', () => {
   })
 
   /**
-   * ⛔ **A read that deletes** (207 M3).
-   *
-   * The bundle pathname is deterministic, so exporting the same session twice aims at the file the
-   * first export wrote. `writeStreamed` opened it with `'w'` — truncating it before reading a row —
-   * and its failure path then removed that same pathname. So a second export that hit a read error
-   * destroyed a good export it had never written, and `exportSession` takes no
-   * sink (`window-authority.test.ts`), which is how 207 reached it from a NON-OWNER window.
+   * ⛔ **A read that deletes** (207 M3). The bundle path is deterministic, and `writeStreamed`
+   * truncated it before reading a row, then removed it on failure: a second export that hit a read
+   * error destroyed the good export the first one wrote.
    */
   describe('a repeat export cannot destroy the one already there (207 M3)', () => {
     /** A window that opens fine and dies on its first pull — the file going unreadable. */
@@ -600,18 +581,10 @@ describe('exporting a session', () => {
   })
 
   /**
-   * # 🔴 Send one out, bring one back — the loop, end to end (214 §1, from 213 finding 1)
-   *
-   * ⛔ **Everything above this block was already true, and the loop was still open.** `011` proved
-   * the export is byte-identical (70,770 bytes, UI step `11`); `027` proved 2,500 frames with
-   * gap-free ordinals; `importBundle` has existed since `089`. ⚑ **`194` H4, reviewing it:
-   * *"`importBundle` has no production caller at this HEAD."*** So the assertions above prove the
-   * bytes and the ones below prove the DOOR — a path a person can hand the app, the refusal when it
-   * is the wrong file, and where the conversation lands when it is the right one.
-   *
-   * ⚠️ **Through `importBundleFile`, not `importBundle`.** The one takes a value already known to be
-   * a bundle; the other takes a path to a file somebody was sent. Asserting the first and shipping
-   * the second is how `194` M2 got written about code nothing called.
+   * # 🔴 Send one out, bring one back — the loop, end to end (214 §1, from 213 finding 1). The
+   * assertions above prove the bytes; these prove the door: a path a person can hand the app, the
+   * refusal for the wrong file, and where the right one lands. ⚠️ Through `importBundleFile`, the
+   * door that ships, not `importBundle` (194 M2).
    */
   describe('214 §1 · a bundle exported by this app can be brought back', () => {
     it('🔴 the whole conversation comes back, from the PATH — not from a value we handed ourselves', async () => {
@@ -659,10 +632,8 @@ describe('exporting a session', () => {
 
     it('🔴 …and is never offered a Resume it cannot honour (194 M2)', async () => {
       /**
-       * `194` M2, in full: *"import persists a provider ref without restoring the provider-side
-       * referent, then advertises Resume… Clicking Resume asks the provider for a local referent
-       * that import never restored and fails as a missing session."* ⛔ Measured against code with
-       * no production caller. Wiring the door without this would have shipped it.
+       * `194` M2 in full: import kept a provider ref without the provider-side referent, then offered
+       * Resume, which failed as a missing session. Measured against code with no production caller.
        */
       const sessionId = await archivedSession()
       const exported = await buildHost().exportSession({
@@ -688,16 +659,10 @@ describe('exporting a session', () => {
 
     it('🔴 …and the REOPEN COMMAND refuses it too, not just the two lists (194 M2)', async () => {
       /**
-       * ⛔ **Found by an adversarial review of this dispatch's own diff.** 214 unified three
-       * hand-written copies of *"is there a home to reopen into"* in the store and left a FOURTH in
-       * `RuntimeHost.reopenSession` — `row.adoptedAt !== null && row.profileId === null`, at the
-       * boundary that actually starts a provider. A restored bundle whose `meta` carried a profile
-       * passed it, a home that never held the transcript was provisioned, and the reopen came back
-       * as the provider's *"unknown session"*.
-       *
-       * ⚠️ **The lists cannot close this**, and that method's own comment says so: *"IPC does not
-       * restrict `resume` to the resumable list"*. A stale renderer, a replayed command, a deep
-       * link or a smoke step pressing by id all arrive here holding an id.
+       * ⛔ **Found by an adversarial review.** A FOURTH copy of *"is there a home to reopen into"* in
+       * `RuntimeHost.reopenSession` let a restored bundle whose `meta` carried a profile provision a
+       * home that never held the transcript, and the reopen came back as *"unknown session"*. The
+       * lists cannot close it: a stale renderer or a replayed command arrives holding an id.
        */
       const sessionId = await archivedSession()
       const exported = await buildHost().exportSession({
@@ -716,11 +681,9 @@ describe('exporting a session', () => {
 
       expect(refusal, 'the reopen was not refused at all').not.toBeNull()
       expect(refusal).toContain('restored from a bundle')
-      // ⛔ **And it is NOT the OTHER refusal's sentence, which is the whole finding.** A restored
-      // bundle thrown with `read-only` would tell somebody a file they were emailed was "found in
-      // Claude's or Codex's own folder". ⚠️ `session-unavailable.ts` says the user-facing words are
-      // keyed by the CODE alone — so a second class sharing a code is a lie by construction, and
-      // `118` already paid for exactly that with `no-input-end`.
+      // ⛔ **And NOT the other refusal's sentence**: `session-unavailable.ts` keys the words by the
+      // CODE alone, so a restored bundle thrown as `read-only` would say an emailed file was found in
+      // the provider's own folder (`118` paid for exactly that with `no-input-end`).
       expect(refusal).not.toContain('own folder')
       // ⚑ …and both surfaces agree on the FACT, which is what may not drift. The row's own sentence
       // is deliberately the more specific of the two (it can name the provider); this asserts they
@@ -768,16 +731,10 @@ describe('exporting a session', () => {
 
     it('🔴 a bundle whose profile is a PATH is refused — that string becomes a directory name', async () => {
       /**
-       * ⛔ **Found by an adversarial review, and verified against the database before the fix.** A
-       * bundle carrying `"profileId": "../../../../tmp/pwned"` was accepted, and the row afterwards
-       * held an `agent_profile` with that slug — durable, and shown in the library as the row's
-       * profile. `ipc.ts` holds every RENDERER-supplied `profileId` to `isPathSegment` and says the
-       * rule must be the same everywhere; this reader was the one entrance that skipped it, for the
-       * one file this app lets a person be SENT.
-       *
-       * ⚠️ **A filesystem escape was one guarantee away, not zero** — `deriveProviderHome` asserts
-       * the same rule before it builds a path. A guarantee held one call downstream of the door it
-       * belongs at is what `071` and `203` exist to refuse.
+       * ⛔ **Found by an adversarial review, verified against the database.** A bundle carrying
+       * `"profileId": "../../../../tmp/pwned"` was accepted and kept as the row's profile. `ipc.ts`
+       * holds every renderer-supplied `profileId` to `isPathSegment`; this reader, for the one file
+       * a person can be SENT, skipped it, one guarantee away from a filesystem escape.
        */
       const sessionId = await archivedSession()
       const exported = await buildHost().exportSession({
@@ -852,15 +809,10 @@ describe('exporting a session', () => {
 
     it('🔴 a bundle that disagrees with ITSELF about which conversation it is, is refused', async () => {
       /**
-       * ⛔ **Found by the live smoke, on a file this dispatch built by hand** (214 §1).
-       *
-       * `appendTx` writes `external_ref` from the ledger's own `session` events
-       * (`session-store.ts:1718`) — the ledger is the record and `meta` is a header. So a bundle
-       * whose header names a conversation we do NOT have, and whose ledger names one we DO, gets
-       * past `importBundle`'s de-duplication (which reads the header, before the ledger is applied),
-       * is written as a new row, and then has its ref rewritten into a collision. ⛔ **Two rows, one
-       * provider ref** — and the library keys its list on exactly that id, so one of them silently
-       * stops being listed. `194` M2's family, arriving through the door 214 opened.
+       * ⛔ **Found by the live smoke** (214 §1). `appendTx` writes `external_ref` from the ledger's own
+       * `session` events, so a bundle whose header names a conversation we do not have, and whose
+       * ledger names one we do, passed the header-only de-duplication and left two rows with one
+       * provider ref, one of which the library silently stops listing.
        */
       const sessionId = await archivedSession()
       const exported = await buildHost().exportSession({
@@ -1047,16 +999,10 @@ describe('exporting a session', () => {
     })
 
     /**
-     * # 🔴 A bundle that is NEWER than the copy we hold (236 §1, from `194` H4 / `214` / `231` #7)
-     *
-     * ⛔ **The sentence was confidently wrong.** The dedup is by the provider's own ref and compared
-     * nothing else, so a bundle exported after a SECOND life of the conversation was answered with
-     * *"you already have this"* and its new half was dropped without a word. `194` recorded it,
-     * `214` re-recorded it while adding the production caller that made it reachable, and it took a
-     * reviewer going looking for exactly this to read it back.
-     *
-     * ⚠️ **The ruling is COMPARE AND REPORT, not take it in** — see `RuntimeHost.importBundleFile`
-     * for why a generation and an append were both available and both rejected.
+     * # 🔴 A bundle that is NEWER than the copy we hold (236 §1, from `194` H4 / `214` / `231` #7).
+     * The dedup compared only the provider's ref, so a bundle exported after a second life was told
+     * *"you already have this"* and its new half dropped. ⚠️ The ruling is COMPARE AND REPORT; see
+     * `RuntimeHost.importBundleFile` for why a generation and an append were both rejected.
      */
     describe('236 §1 · a file that is further on than the row', () => {
       /** The bundle for a conversation that carried on after the copy the other machine holds. */
