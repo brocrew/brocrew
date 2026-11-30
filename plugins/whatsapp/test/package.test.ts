@@ -770,4 +770,50 @@ describe('sending', () => {
     // A phone unlinked while the read was on its way is still said to be unlinked.
     expect((await call('list_chats')).content[0].text).toBe(refused(REFUSALS['not-linked']))
   })
+
+  it('says try again, and lets the message go once the bridge is back, when no bridge program was running to take it', async () => {
+    const { call, bridge } = await boot({ writable: [ROWING.jid] })
+    bridge.running = false
+    // None of these reaches the bridge, so none counts toward the limits.
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })).content[0].text,
+      ).toBe(refused(REFUSALS.busy))
+    bridge.running = true
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })).content[0].text,
+      ).toContain('"sent":true')
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
+    ).toBe(refused(REFUSALS['too-many']))
+    expect(bridge.sends()).toHaveLength(5)
+  })
+
+  it.each([
+    ['timed out or was cut off on its way', () => Promise.reject(new BridgeUnavailable())],
+    [
+      'failed after the bridge took it',
+      () => Promise.resolve({ status: 502, body: { error: 'send_failed', detail: 'Closed' } }),
+    ],
+  ] as const)('keeps counting a send that %s, which may have gone out', async (_, failed) => {
+    const { call, client, bridge } = await boot({ writable: [ROWING.jid] })
+    const sent = vi.spyOn(bridge, 'call').mockImplementationOnce(failed)
+    const first = await client.callTool({
+      name: 'send_to_group',
+      arguments: { group: ROWING.jid, text: 'Note 0' },
+    })
+    expect(first.isError).toBe(true)
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Note 0' })).content[0].text,
+    ).toBe(refused(REFUSALS.duplicate))
+    for (let i = 1; i < 5; i++)
+      expect(
+        (await call('send_to_group', { group: ROWING.jid, text: `Note ${i}` })).content[0].text,
+      ).toContain('"sent":true')
+    expect(
+      (await call('send_to_group', { group: ROWING.jid, text: 'Sixth' })).content[0].text,
+    ).toBe(refused(REFUSALS['too-many']))
+    expect(sent).toHaveBeenCalledTimes(5)
+  })
 })

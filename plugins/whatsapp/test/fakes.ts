@@ -1,4 +1,11 @@
-import type { Bridge, BridgeGroup, BridgeReply, BridgeState, BridgeStatus } from '../src/bridge.js'
+import {
+  BridgeUnavailable,
+  type Bridge,
+  type BridgeGroup,
+  type BridgeReply,
+  type BridgeState,
+  type BridgeStatus,
+} from '../src/bridge.js'
 
 export const ROWING = { jid: '120363000000000001@g.us', name: 'Harbour Rowing Club' }
 export const ALLOTMENT = { jid: '120363000000000002@g.us', name: 'Allotment Society' }
@@ -67,6 +74,8 @@ export class FakeBridge implements Bridge {
   /** A send waits for this before it answers, like a slow phone. */
   sendHeld: Promise<void> | undefined
   mediaError: string | undefined
+  /** False while the bridge program is down, as after a crash until its restart. */
+  running = true
   unlinked = 0
 
   status(): BridgeStatus {
@@ -93,6 +102,7 @@ export class FakeBridge implements Bridge {
     await this.call('/groups', { refresh: true })
   }
   async call(route: string, body: unknown): Promise<BridgeReply> {
+    if (!this.running) throw new BridgeUnavailable()
     this.requests.push({ route, body })
     const asked = (body ?? {}) as Record<string, unknown>
     const visible = (chat: string) =>
