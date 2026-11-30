@@ -193,21 +193,14 @@ export const providerAuthPolicies: Readonly<Record<Provider, ProviderAuthPolicy>
   codex: codexAuthPolicy,
 }
 
-import { ClaudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
-import { findClaudeProgramHere, LOOK_FOR_THE_INSTALLED_ONE } from './claude/program'
+import { claudeSetupService, type ClaudeSetupDependencies } from './claude/setup-service'
 import type { SetupServices } from '../provider-setup/service'
 
-/** Setup uses the official installed-program lookup, including in a development checkout. */
+/** Each provider's setup service, as its adapter binds it. */
 export function providerSetupServices(
   deps: Omit<ClaudeSetupDependencies, 'findProgram'>,
 ): SetupServices {
-  return {
-    claude: new ClaudeSetupService({
-      ...deps,
-      findProgram: () =>
-        findClaudeProgramHere({ isPackaged: true, given: LOOK_FOR_THE_INSTALLED_ONE }).path,
-    }),
-  }
+  return { claude: claudeSetupService(deps) }
 }
 
 import { metadata as claudeMetadata } from './claude/registration'
