@@ -12,7 +12,6 @@ import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.v
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
-import WorkflowOutputViewer from '../../src/renderer/src/components/WorkflowOutputViewer.vue'
 import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { stalledWorkLead, usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { absenceUnreadSays } from '../../src/renderer/src/lib/rows-unread'
@@ -52,7 +51,7 @@ import {
  * |---|---|---|---|
  * | 1 | draw 1 · `702` GAP-1 — `TeamWorkspace` — ⚑ **D-016: gone with its subject** (no projects, no *Works in* line) | — | — |
  * | 2 | draw 2 · `702` GAP-3 — `PersonsQueue`'s stalled band | *…has not been told.*, whole, and the lib's own lead (⚑ D-016c: R54's first half — *was told a message would start it; not told nothing can start it now.* — went with that notice, so every row's giver was told nothing) | none: what is left is a positive — a sentence drawn and visible — which a surface drawing nothing fails |
- * | 3 | draw 3 · `697` H-a — `WorkflowOutputViewer`, `ChildWorkViewer` | the absence scoped to the rows read, by count; wrapped, not cut, inside a real `OverlayHost` | `0` and absent keep the old sentence; `gone` with a count is unchanged |
+ * | 3 | draw 3 · `697` H-a — `ChildWorkViewer` for workflow output and child work | the absence scoped to the rows read, by count; wrapped, not cut, inside a real `OverlayHost` | `0` and absent keep the old sentence; `gone` with a count is unchanged |
  * | 4 | draw 7 · `707` GAP-1 — `WorkReportEntry`, `QueuedMessage` | *W1.2* on the card and on the held row, one line at the narrow transcript (⚑ *Task #1 in beta* until D-016 took the project out, and the label in the number's place) | another piece's report: *W1.1* |
  * | 5 | draw 10 · **R55** — `SideRail`'s closed row — ⚑ **D-017b: gone with its subject** (no closed row, no crash flag on the wire) | — | — |
  *
@@ -229,7 +228,7 @@ async function overlay(open: () => unknown, width: number): Promise<Mounted> {
 }
 
 const output = (result: WorkflowOutputResult) => () =>
-  h(WorkflowOutputViewer, { result, workflow: 'find-flaky-tests' })
+  h(ChildWorkViewer, { output: result, label: 'find-flaky-tests' })
 const child = (result: ChildWorkResult) => () =>
   h(ChildWorkViewer, { result, label: 'fixture:overflow', agent: null })
 
@@ -274,7 +273,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
   })
 
   for (const width of VIEWPORTS) {
-    it(`🔴 WorkflowOutputViewer at ${String(width)} px — *no output* with 1 row unread says so, drawn whole`, async () => {
+    it(`🔴 Workflow output at ${String(width)} px — *no output* with 1 row unread says so, drawn whole`, async () => {
       const m = await overlay(output({ ok: false, reason: 'no-output', rowsUnread: 1 }), width)
       const refusal = m.q('workflow-output-refusal')
       expect(visible(refusal)).toBe(true)
@@ -289,7 +288,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
     })
   }
 
-  it(`🔴 WorkflowOutputViewer at ${String(NARROWER_THAN_THE_APP)} px — the longer sentence WRAPS inside its panel, and nothing is cut`, async () => {
+  it(`🔴 Workflow output at ${String(NARROWER_THAN_THE_APP)} px — the longer sentence WRAPS inside its panel, and nothing is cut`, async () => {
     const m = await overlay(
       output({ ok: false, reason: 'no-output', rowsUnread: 1 }),
       NARROWER_THAN_THE_APP,
@@ -300,14 +299,14 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
     drawnInsideThePanel(refusal, m.q('workflow-output-viewer'), 'the wrapped no-output refusal')
   })
 
-  it('🔴 WorkflowOutputViewer — 2 rows unread: *2 rows*', async () => {
+  it('🔴 Workflow output — 2 rows unread: *2 rows*', async () => {
     const m = await overlay(output({ ok: false, reason: 'no-output', rowsUnread: 2 }), 1100)
     expect(m.q('workflow-output-refusal').innerText.trim()).toBe(
       'This run did not report an output file in the rows this app could read; 2 rows of this app’s record could not be read.',
     )
   })
 
-  it('⚑ THE CONTROL — WorkflowOutputViewer: 0 unread, and no count at all, keep the old sentence; *gone* with a count is unchanged', async () => {
+  it('⚑ THE CONTROL — Workflow output: 0 unread, and no count at all, keep the old sentence; *gone* with a count is unchanged', async () => {
     const zero = await overlay(output({ ok: false, reason: 'no-output', rowsUnread: 0 }), 1100)
     expect(zero.q('workflow-output-refusal').innerText.trim()).toBe(
       'This run did not report an output file.',

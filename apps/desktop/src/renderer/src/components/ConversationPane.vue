@@ -24,7 +24,6 @@ import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import WorkflowOutputViewer from './WorkflowOutputViewer.vue'
 import WorkflowEntry from './WorkflowEntry.vue'
 import PlanEntry from './PlanEntry.vue'
 import ToolEntry from './ToolEntry.vue'
@@ -838,9 +837,9 @@ onUnmounted(() => {
       label="Workflow output"
       @close="overlays.readingOutput = null"
     >
-      <WorkflowOutputViewer
-        :result="overlays.outputFor.result"
-        :workflow="overlays.outputFor.workflow"
+      <ChildWorkViewer
+        :output="overlays.outputFor.result"
+        :label="overlays.outputFor.workflow"
         @close="overlays.readingOutput = null"
       />
     </OverlayHost>

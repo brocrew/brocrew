@@ -6,7 +6,6 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import PlanEntry from '../../src/renderer/src/components/PlanEntry.vue'
 import WorkflowEntry from '../../src/renderer/src/components/WorkflowEntry.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
-import WorkflowOutputViewer from '../../src/renderer/src/components/WorkflowOutputViewer.vue'
 import type { PlanItem, WorkflowRunCard } from '../../src/renderer/src/lib/transcript'
 import type { ChildWorkResult, WorkflowOutputResult } from '../../src/shared/runtime-ipc'
 import {
@@ -133,8 +132,8 @@ const SURFACES = [
   },
   {
     what: "the workflow run's output",
-    component: WorkflowOutputViewer as Component,
-    props: { result: OUTPUT, workflow: 'find-flaky-tests' },
+    component: ChildWorkViewer as Component,
+    props: { output: OUTPUT, label: 'find-flaky-tests' },
   },
   {
     what: "a child's journal",

@@ -24,7 +24,6 @@ import FilesTaskPicker from '../../src/renderer/src/components/FilesTaskPicker.v
 import ScheduledJobDialog from '../../src/renderer/src/components/ScheduledJobDialog.vue'
 import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
-import WorkflowOutputViewer from '../../src/renderer/src/components/WorkflowOutputViewer.vue'
 import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
 import type {
   AgentIdentities,
@@ -279,9 +278,9 @@ const PATHS = [
   },
   {
     host: 'ConversationPane',
-    panel: 'WorkflowOutputViewer',
+    panel: 'ChildWorkViewer (workflow output)',
     cy: 'workflow-output-viewer',
-    open: () => h(WorkflowOutputViewer, { result: OUTPUT, workflow: 'find-flaky-tests' }),
+    open: () => h(ChildWorkViewer, { output: OUTPUT, label: 'find-flaky-tests' }),
   },
   {
     host: 'ConversationPane',
@@ -433,9 +432,9 @@ const PATHS = [
   },
   {
     host: 'ReadingPane',
-    panel: 'WorkflowOutputViewer',
+    panel: 'ChildWorkViewer (workflow output)',
     cy: 'workflow-output-viewer',
-    open: () => h(WorkflowOutputViewer, { result: OUTPUT, workflow: 'find-flaky-tests' }),
+    open: () => h(ChildWorkViewer, { output: OUTPUT, label: 'find-flaky-tests' }),
   },
   {
     host: 'ReadingPane',

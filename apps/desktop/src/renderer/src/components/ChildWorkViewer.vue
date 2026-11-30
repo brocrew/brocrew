@@ -8,7 +8,9 @@ import type {
   ChildStateResult,
   ChildTalkRefusal,
   ChildWorkResult,
+  WorkflowOutputResult,
 } from '../../../shared/runtime-ipc'
+import { textViewFor } from '../../../shared/documents'
 import { appClosing } from '../lib/app-closing'
 import { readOnlyTranscript } from '../lib/read-only-transcript'
 import DocumentBody from './DocumentBody.vue'
@@ -30,9 +32,8 @@ import TranscriptView from './TranscriptView.vue'
  *
  * ⚠️ **The toggle is Transcript/Raw rather than Markdown/Raw**, and the standing rule is kept, not
  * bent: paper, and never a rendering you cannot get behind. The left segment names what is actually
- * in the left pane. `WorkflowOutputViewer` makes the same call in the other direction — a `.jsonl`
- * journal opens on Raw, because rendering it as markdown produces one unreadable paragraph — and
- * the journal and the script still take {@link DocumentBody} whole, because they ARE documents.
+ * in the left pane. Workflow output chooses Markdown or Raw by file name.
+ * The journal and the script still take {@link DocumentBody} whole, because they ARE documents.
  *
  * ## What it honestly cannot show
  *
@@ -72,7 +73,8 @@ import TranscriptView from './TranscriptView.vue'
  * for the seven-line wire trace that ruling comes from.
  */
 const props = defineProps<{
-  result: ChildWorkResult
+  result?: ChildWorkResult
+  output?: WorkflowOutputResult
   run?: NativeRun
   /** Who this is — the agent's own label, or the run's name for a journal or a script. */
   label: string
@@ -93,6 +95,11 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ close: [] }>()
+
+const documentResult = computed(() => props.output ?? props.result)
+const documentView = computed(() =>
+  props.output?.ok ? textViewFor(props.output.name) : { raw: true, sourceOnly: false },
+)
 
 const view = ref<'transcript' | 'raw'>('transcript')
 
@@ -126,7 +133,7 @@ const keepAsking = ref(true)
  */
 const addressable = computed(
   () =>
-    props.result.ok &&
+    props.result?.ok &&
     props.result.part === 'transcript' &&
     typeof props.agent === 'string' &&
     props.agent.length > 0 &&
@@ -150,7 +157,7 @@ const addressable = computed(
 const outgrown = computed(
   () =>
     props.onRefresh !== undefined &&
-    props.result.ok &&
+    props.result?.ok &&
     props.result.part === 'transcript' &&
     props.result.truncated,
 )
@@ -338,7 +345,7 @@ async function send(): Promise<void> {
 /** The child's conversation, folded exactly as a live one is. */
 const items = computed(() => {
   const result = props.result
-  if (!result.ok || result.entries === undefined) return []
+  if (!result?.ok || result.entries === undefined) return []
   const state = readOnlyTranscript(
     result.entries.map((event, index) => ({
       event,
@@ -359,7 +366,7 @@ const items = computed(() => {
  * true sentence; drawing three empty cards would claim more, and silence would read as a child that
  * did not think.
  */
-const thinkingBlocks = computed(() => (props.result.ok ? (props.result.thinkingBlocks ?? 0) : 0))
+const thinkingBlocks = computed(() => (props.result?.ok ? (props.result.thinkingBlocks ?? 0) : 0))
 
 const NO_RECORD = 'This conversation has no record of that agent'
 const REFUSAL: Record<string, string> = {
@@ -378,6 +385,13 @@ const REFUSAL: Record<string, string> = {
   unreadable: 'The file is there, and could not be read.',
 }
 
+const NO_OUTPUT = 'This run did not report an output file'
+const OUTPUT_REFUSAL: Record<string, string> = {
+  'no-output': `${NO_OUTPUT}.`,
+  gone: 'Output file is gone.',
+  unreadable: 'The output file is there, and could not be read.',
+}
+
 /**
  * 🔴 **712 · `697` H-a — *no record of that agent* is true of the rows this app could READ.**
  * ⛔ Since `697` a torn `sub_agent`/`workflow_run` row is skipped rather than raised, so beside
@@ -390,7 +404,18 @@ const REFUSAL: Record<string, string> = {
  * this read's count for that read would be a number about a different walk — reported as a GAP.
  */
 const refusal = computed(() => {
-  if (props.result.ok) return null
+  const output = props.output
+  if (output && !output.ok) {
+    const unread = output.reason === 'no-output' ? absenceUnreadSays(output.rowsUnread) : null
+    const text =
+      unread !== null
+        ? `${NO_OUTPUT} ${unread}.`
+        : (OUTPUT_REFUSAL[output.reason] ??
+          REFUSAL[output.reason] ??
+          'The output file could not be opened.')
+    return { text, cy: 'workflow-output-refusal' }
+  }
+  if (!props.result || props.result.ok) return null
   const unread =
     props.result.reason === 'unknown-agent' ? absenceUnreadSays(props.result.rowsUnread) : null
   const text =
@@ -408,12 +433,12 @@ const refusal = computed(() => {
 const notes = computed(() => {
   const result = props.result
   const said: { text: string; cy: string }[] = []
-  if (result.ok && result.truncated)
+  if (documentResult.value?.ok && documentResult.value.truncated)
     said.push({
-      text: `Showing the first part of a ${Math.round(result.bytes / 1024)} KB file.`,
-      cy: 'child-work-truncated',
+      text: `Showing the first part of a ${Math.round(documentResult.value.bytes / 1024)} KB file.`,
+      cy: props.output ? 'workflow-output-truncated' : 'child-work-truncated',
     })
-  if (result.ok && result.unreadable)
+  if (result?.ok && result.unreadable)
     said.push({
       text: `${result.unreadable} ${result.unreadable === 1 ? 'line' : 'lines'} unreadable.`,
       cy: 'child-work-unreadable',
@@ -440,7 +465,7 @@ const PART_WORD: Record<string, string> = {
 
 <template>
   <DocumentViewerFrame
-    data-cy="child-work-viewer"
+    :data-cy="output ? 'workflow-output-viewer' : 'child-work-viewer'"
     :notes="notes"
     :refusal="refusal"
     @close="emit('close')"
@@ -449,14 +474,20 @@ const PART_WORD: Record<string, string> = {
       <!-- ⚠️ **Hooked since 115**: this is who the reader thinks they opened, and it was the one
            thing on this header no test in the repo could even select. The label travels with the
            request from the card that raised it, and an empty one is a heading that says nothing. -->
-      <strong class="name" data-cy="child-work-label">{{ label }}</strong>
-      <span v-if="result.ok" class="file" data-cy="child-work-name">{{ result.name }}</span>
+      <strong class="name" :data-cy="output ? undefined : 'child-work-label'">{{ label }}</strong>
+      <span
+        v-if="documentResult?.ok"
+        class="file"
+        :data-cy="output ? 'workflow-output-name' : 'child-work-name'"
+      >
+        {{ documentResult.name }}
+      </span>
       <!-- The run it belongs to, when it belongs to one. A plain Task child is in no run and this
            says nothing rather than inventing a name for the absence (086/104). -->
-      <span v-if="result.ok && result.runId" class="file" data-cy="child-work-run">
+      <span v-if="result?.ok && result.runId" class="file" data-cy="child-work-run">
         {{ result.runId }}
       </span>
-      <span v-if="result.ok" class="part" data-cy="child-work-part">
+      <span v-if="result?.ok" class="part" data-cy="child-work-part">
         {{ PART_WORD[result.part] ?? result.part }}
       </span>
       <!-- ⚑ **What the sidecar knew and the card could not say** (115): the dispatch's own
@@ -464,19 +495,19 @@ const PART_WORD: Record<string, string> = {
            carries either — a workflow agent's says only that it is a workflow agent — so both are
            conditional, and their absence is silence rather than a blank. -->
       <MarkdownWords
-        v-if="result.ok && result.title"
+        v-if="result?.ok && result.title"
         class="asked"
         data-cy="child-work-title"
         :text="result.title"
       />
-      <span v-if="result.ok && result.parentToolCallId" class="file" data-cy="child-work-parent">
+      <span v-if="result?.ok && result.parentToolCallId" class="file" data-cy="child-work-parent">
         from {{ result.parentToolCallId }}
       </span>
     </template>
 
     <!-- A CHILD'S TRANSCRIPT: the conversation, with the bytes behind it. -->
-    <RunInput :text="run?.input" :progress="run?.progress" :result="run?.result" />
-    <template v-if="result.ok && result.part === 'transcript'">
+    <RunInput v-if="result" :text="run?.input" :progress="run?.progress" :result="run?.result" />
+    <template v-if="result?.ok && result.part === 'transcript'">
       <div class="seg-bar">
         <SegmentedControl v-model="view" :options="TRANSCRIPT_VIEWS" />
       </div>
@@ -539,10 +570,13 @@ const PART_WORD: Record<string, string> = {
       </div>
     </template>
 
-    <!-- A JOURNAL or a SCRIPT: genuinely documents, so they take the document body whole — paper,
-         and the Markdown/Raw toggle, opened on Raw because neither is prose. -->
-    <div v-else-if="result.ok" class="stage">
-      <DocumentBody :source="result.text" :filename="result.name" :raw="true" />
+    <div v-else-if="documentResult?.ok" class="stage">
+      <DocumentBody
+        :source="documentResult.text"
+        :filename="documentResult.name"
+        :raw="documentView.raw"
+        :source-only="documentView.sourceOnly"
+      />
     </div>
   </DocumentViewerFrame>
 </template>

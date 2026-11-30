@@ -2,7 +2,6 @@ import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import AgentState from '../../src/renderer/src/components/AgentState.vue'
 import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.vue'
-import WorkflowOutputViewer from '../../src/renderer/src/components/WorkflowOutputViewer.vue'
 import type { ChildWorkResult, WorkflowOutputResult } from '../../src/shared/runtime-ipc'
 import {
   channelGap,
@@ -84,8 +83,8 @@ const OVERLAYS = [
   },
   {
     what: 'the workflow output document',
-    component: WorkflowOutputViewer,
-    props: { result: OUTPUT, workflow: 'find-flaky-tests' },
+    component: ChildWorkViewer,
+    props: { output: OUTPUT, label: 'find-flaky-tests' },
     cy: 'workflow-output-viewer',
   },
 ] as const
@@ -375,8 +374,8 @@ const BODIES = [
   },
   {
     what: "the workflow run's output",
-    component: WorkflowOutputViewer,
-    props: { result: RICH_OUTPUT, workflow: 'find-flaky-tests' },
+    component: ChildWorkViewer,
+    props: { output: RICH_OUTPUT, label: 'find-flaky-tests' },
     body: 'document-body',
     /** Measured: 10, both themes. */
     floor: 8,

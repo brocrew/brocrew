@@ -26,7 +26,6 @@ import {
 import TranscriptView from './TranscriptView.vue'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import WorkflowOutputViewer from './WorkflowOutputViewer.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 
 /**
@@ -340,9 +339,9 @@ const when = computed(() => fullTime(props.entry.updatedAt))
 
     <!-- What a workflow wrote, in a recording (108). Same viewer, same rules. -->
     <OverlayHost v-if="readingOutput" label="Workflow output" @close="readingOutput = null">
-      <WorkflowOutputViewer
-        :result="readingOutput.result"
-        :workflow="readingOutput.workflow"
+      <ChildWorkViewer
+        :output="readingOutput.result"
+        :label="readingOutput.workflow"
         @close="readingOutput = null"
       />
     </OverlayHost>

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.vue'
-import WorkflowOutputViewer from '../../src/renderer/src/components/WorkflowOutputViewer.vue'
 import type { ChildWorkResult, WorkflowOutputResult } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
 
@@ -26,7 +25,7 @@ const read = (name: string, text = '# not a heading\necho hi\n'): WorkflowOutput
 })
 
 const open = (result: WorkflowOutputResult) =>
-  mount(WorkflowOutputViewer, { result, workflow: 'find-flaky-tests' }, { width: 900, height: 700 })
+  mount(ChildWorkViewer, { output: result, label: 'find-flaky-tests' }, { width: 900, height: 700 })
 
 describe('731 · the pane a text file opens on', () => {
   it('🔴 a script opens on Raw — the Markdown pane would make its comment a heading', () => {
