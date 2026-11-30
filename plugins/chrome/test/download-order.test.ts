@@ -269,6 +269,33 @@ it.each([false, true])(
   },
 )
 
+it('wait_for_download reports its own routed download, not a newer file with the same name', async () => {
+  const f = await routed()
+  // The tools and the router share one plugin downloads folder, as in the app.
+  f.h.deps.downloadsRoot = f.native
+  const own = new FakeDownload(
+    'report.pdf',
+    Buffer.from('fresh bytes'),
+    path.join(f.stage, 'own-guid'),
+  )
+  await f.routedBrowser.agentCall(['fern'], async () => {
+    f.begin('own-guid', 'report.pdf')
+    f.page.emit('download', own)
+    f.complete('own-guid')
+  })
+  const mine = path.join(f.native, 'report.pdf')
+  await vi.waitFor(() => expect(fs.existsSync(mine)).toBe(true))
+  await f.routedBrowser.agentCall(['fern'], async () => {
+    f.begin('other-guid', 'report.pdf')
+    const later = new Date(Date.now() + 1000)
+    fs.utimesSync(path.join(f.stage, 'other-guid'), later, later)
+    f.complete('other-guid')
+  })
+  await vi.waitFor(() => expect(fs.existsSync(path.join(f.native, 'report (1).pdf'))).toBe(true))
+  const result = (await f.h.call('wait_for_download', { tabId: f.tabId })).json as { path: string }
+  expect(result.path).toBe(mine)
+})
+
 it('releases a fresh claim after saving that same download', async () => {
   const f = await routed()
   const fresh = new FakeDownload(
